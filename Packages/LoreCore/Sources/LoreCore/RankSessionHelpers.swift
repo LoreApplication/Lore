@@ -10,15 +10,19 @@ public struct RevealStopInfo {
     public let score: Double?
     public let highlight: Bool
     public let bucket: Bucket?
+    /// Minutes since midnight on the night's timeline, when the stop has a time (the share card's
+    /// route and captions).
+    public let timeMinutes: Int?
 
     public init(name: String, category: Category, subtype: String?, score: Double?,
-                highlight: Bool, bucket: Bucket?) {
+                highlight: Bool, bucket: Bucket?, timeMinutes: Int? = nil) {
         self.name = name
         self.category = category
         self.subtype = subtype
         self.score = score
         self.highlight = highlight
         self.bucket = bucket
+        self.timeMinutes = timeMinutes
     }
 }
 
@@ -30,7 +34,7 @@ public func revealStops(stopIds: [String], items: [String: Venue], highlights: S
         guard let v = items[sid] else { return nil }
         return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
                                score: scores[sid], highlight: highlights.contains(sid),
-                               bucket: v.bucket)
+                               bucket: v.bucket, timeMinutes: v.timeMinutes)
     }
 }
 
@@ -85,6 +89,18 @@ public func aggregateFor(_ eveningId: String, _ work: AppDatabase, config: Ranki
     return stopAverage(ev, scores: scores, highlights: work.highlights, config: config)
 }
 
+/// Ranks a stop without asking anything: it goes in the middle of `bucket` in its category. For a
+/// suggested past night, whose stops copy the night's take. Every other stop keeps its order.
+public func placeStopInMiddle(_ stopId: String, bucket: Bucket, in db: inout AppDatabase) {
+    guard let category = db.items[stopId]?.category else { return }
+    let list = (db.catRanks[category] ?? []).filter { $0 != stopId }
+    var ranked = list.compactMap { id in db.items[id]?.bucket.map { RankedItem(id: id, bucket: $0) } }
+    let (start, end) = RankingEngine.bucketRange(ranked, bucket)
+    ranked.insert(RankedItem(id: stopId, bucket: bucket), at: RankingEngine.middleSlot(start, end))
+    db.catRanks[category] = RankingEngine.mergeRanked(into: list, ranked: ranked.map(\.id), newId: stopId)
+    db.items[stopId]?.bucket = bucket
+}
+
 // MARK: - Reveal: rank and climb
 
 /// The night the new one moved past, shown under the reveal as "Was #N".
@@ -133,7 +149,7 @@ public func withLine(_ person: String) -> String? {
 }
 
 /// The person line a night gets from the friends picked in "Who was there?":
-/// "Sam", "Sam and Priya", "Sam, Priya and 2 more". Blank names are skipped.
+/// "Sam", "Sam and Nia", "Sam, Nia and 2 more". Blank names are skipped.
 public func personFromNames(_ names: [String]) -> String {
     let n = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     switch n.count {

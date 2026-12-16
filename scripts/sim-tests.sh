@@ -15,9 +15,11 @@ cd "$(dirname "$0")/.."
 
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-DerivedData}"
 
-# Makes (or reuses) a simulator called "Lore Sim <name>" on the newest iOS runtime, boots it, turns
-# off keyboard tips and autocorrect (they change what tests type), and adds the photo fixtures.
-# A device type the runtime doesn't support falls back to the closest current one.
+# Picks a simulator, boots it, turns off keyboard tips and autocorrect (they change what tests
+# type), and adds the photo fixtures. Like swift.yml, it uses a simulator the machine already has
+# (on CI, one that comes with the runner image), newest iOS first: the wanted model, else the
+# closest current one, else any iPhone. A new "Lore Sim <name>" is made only when there is none:
+# on the macos-26 image a freshly made one wasn't a destination xcodebuild could find.
 device() {
   local want="$1"
   local udid
@@ -29,15 +31,30 @@ fallback = {
     "iPhone 15": ["iPhone 16", "iPhone 17"],
     "iPhone 15 Pro Max": ["iPhone 16 Pro Max", "iPhone 17 Pro Max"],
 }
+names = [want] + fallback.get(want, [])
 def j(*args):
     return json.loads(subprocess.check_output(["xcrun", "simctl", "list", *args, "-j"]))
+def ver(rt):
+    tail = rt.rsplit("iOS-", 1)[-1]
+    return tuple(int(p) for p in tail.split("-") if p.isdigit())
+existing = j("devices", "available")["devices"]
+ios = sorted((k for k in existing if "iOS" in k), key=ver, reverse=True)
+for rt_id in ios:
+    for name in names:
+        for d in existing[rt_id]:
+            if d["name"] in (name, f"Lore Sim {name}"):
+                print(d["udid"]); print(f"using {d['name']} on {rt_id}", file=sys.stderr); sys.exit(0)
+for rt_id in ios:
+    for d in existing[rt_id]:
+        if d["name"].startswith("iPhone"):
+            print(d["udid"]); print(f"no {want}: using {d['name']} on {rt_id}", file=sys.stderr); sys.exit(0)
 types = {t["name"]: t["identifier"] for t in j("devicetypes")["devicetypes"]}
 runtimes = [r for r in j("runtimes", "available")["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
 runtimes.sort(key=lambda r: tuple(int(p) for p in r["version"].split(".")))
 rt = runtimes[-1]
 supported = {d.get("name") for d in rt.get("supportedDeviceTypes", [])}
-devices = j("devices", "available")["devices"].get(rt["identifier"], [])
-for name in [want] + fallback.get(want, []):
+devices = existing.get(rt["identifier"], [])
+for name in names:
     if name not in types or (supported and name not in supported):
         continue
     for d in devices:

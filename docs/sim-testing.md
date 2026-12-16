@@ -88,7 +88,7 @@ failure reproduces: `LORE_CHAOS_SEED`, `LORE_CHAOS_MINUTES`, `LORE_CHAOS_SCENARI
 ## Running locally
 
 ```sh
-scripts/sim-tests.sh smoke              # makes "Lore Sim iPhone 15", builds, runs the 2 smoke journeys
+scripts/sim-tests.sh smoke              # an iPhone 15 simulator (or the closest you have), builds, runs the 2 smoke journeys
 WORKERS=2 scripts/sim-tests.sh test "$UDID"   # split over 2 simulator clones (needs a machine with cores to spare)
 ```
 

@@ -36,13 +36,6 @@ extension AppModel {
         let tagged = db.nightTags.mapValues { tags in tags.map { $0.friend.shownName } }
         return weeklyRecap(db: db, today: today, extraPeople: tagged)
     }
-
-    /// Weeks in a row with a night as of the recap's last day, in the recap's own Monday-to-Sunday
-    /// weeks (`recapWeekStreak`). It used the phone's weeks (Sunday-first in the US) and counted the
-    /// week still going, so a recap of one week could say "2-week streak" (BB-37).
-    func recapStreak(for recap: WeeklyRecap) -> Int {
-        recapWeekStreak(nightDates: db.evenings.values.map(\.date), weekEnd: recap.weekEnd)
-    }
 }
 
 /// The card at the top of Nights.
@@ -127,10 +120,10 @@ struct WeeklyRecapBanner: View {
     }
 }
 
-/// The recap itself. Shown in the sheet and rendered as the shared image.
+/// The recap itself. Shown in the sheet and rendered as the shared image. No streak: it shows
+/// only on the reveal (docs/emotion-guardrails.md, Streak).
 struct WeeklyRecapCard: View {
     let recap: WeeklyRecap
-    let streak: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -155,13 +148,7 @@ struct WeeklyRecapCard: View {
                     Text(recapPeopleLine(recap.people)).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 }
             }
-            HStack {
-                Text("Lore").font(Theme.title).foregroundColor(Theme.text)
-                Spacer()
-                if let streak, streak >= 2 {
-                    Text("\(streak)-week streak").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-            }
+            Text("Lore").font(Theme.title).foregroundColor(Theme.text)
         }
         // Every line at its full height: squeezed for height (the sheet, large text), SwiftUI cut
         // the headline to "3 nights out, 7…" instead of wrapping it. The sheet scrolls instead.
@@ -185,17 +172,16 @@ struct WeeklyRecapCard: View {
 /// The sheet: the recap card, Share, Not now.
 struct WeeklyRecapView: View {
     let recap: WeeklyRecap
-    let streak: Int?
     @Binding var isPresented: Bool
-    @State private var shareImage: UIImage? = nil
-    @State private var sharing = false
+    /// Set by Share; presents the share sheet with the rendered card.
+    @State private var sharing: SharedImage? = nil
     @Environment(\.displayScale) private var displayScale
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         // Normal text: the card on top and Share / Not now pinned under it. When they don't fit
         // (large accessibility text), everything scrolls together, so the buttons never cover
-        // New spots, Out with or the streak row.
+        // New spots or Out with.
         ViewThatFits(in: .vertical) {
             VStack(spacing: Theme.spaceSM) {
                 recapContent
@@ -212,23 +198,20 @@ struct WeeklyRecapView: View {
         }
         .padding(18)
         .background(Theme.background.ignoresSafeArea())
-        .sheet(isPresented: $sharing) {
-            if let img = shareImage { ShareSheet(items: [img]) }
-        }
+        .shareSheet($sharing)
     }
 
     private var recapContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             StepHeader(title: "Your week", sub: recap.weekLabel, onClose: { isPresented = false })
-            WeeklyRecapCard(recap: recap, streak: streak)
+            WeeklyRecapCard(recap: recap)
         }
     }
 
     private var actionButtons: some View {
         VStack(spacing: Theme.spaceSM) {
             PrimaryButton(title: "Share") {
-                shareImage = render()
-                sharing = shareImage != nil
+                sharing = SharedImage(render())
             }
             Button { isPresented = false } label: {
                 Text("Not now").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
@@ -240,14 +223,14 @@ struct WeeklyRecapView: View {
     /// The card as an image, on the page background so its edges show in a story or chat.
     @MainActor
     private func render() -> UIImage? {
-        Self.shareImage(recap: recap, streak: streak, colorScheme: colorScheme, scale: displayScale)
+        Self.shareImage(recap: recap, colorScheme: colorScheme, scale: displayScale)
     }
 
     /// The shared image: the card 360pt wide at its full height.
     @MainActor
-    static func shareImage(recap: WeeklyRecap, streak: Int?, colorScheme: ColorScheme,
+    static func shareImage(recap: WeeklyRecap, colorScheme: ColorScheme,
                            scale: CGFloat) -> UIImage? {
-        let content = WeeklyRecapCard(recap: recap, streak: streak)
+        let content = WeeklyRecapCard(recap: recap)
             .frame(width: shareCardWidth)
             .padding(Theme.spaceXL)
             .background(Theme.background)

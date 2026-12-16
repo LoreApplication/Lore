@@ -11,9 +11,15 @@ These rules apply to every AI coding agent on this repo: Claude Code, Cursor / G
 5. **Tests touch only test files** unless a small change is needed to make code testable. Call that out in the PR.
 6. **Keep tests fast.** Prefer plain XCTest unit tests of logic over UI tests. The whole suite should run in about a minute.
 
+## Emotion guardrails (required on every UI or copy change)
+
+Every UI and copy change follows [docs/emotion-guardrails.md](docs/emotion-guardrails.md): the right emotion per feature, never the wrong one (no guilt, FOMO, follower counts, live locations, or nagging pushes; any new kind of data collected must be flagged in the PR as "New data type" and added to the privacy policy and App Store privacy labels). Screenshot audits check against it, and `CopyLintTests` (LoreCore) fails on banned phrases. For a justified exception, add an allowlist entry with a reason instead of rewording the test.
+
 ## How to run the tests
 
 There are two test suites, and both run in CI (`.github/workflows/swift.yml`) on every PR. "The full test suite" in the rules above means both.
+
+**Prefer CI to local builds.** Push your branch and open the PR: GitHub's macOS runners build the app, run both suites and take simulator screenshots, so you don't run `xcodebuild` or a simulator on the Mac. See [docs/ci.md](docs/ci.md) for how to watch runs and download screenshots with `gh run download`. The local steps below are for when you really need them.
 
 ### 1. Logic tests: LoreCore (seconds, no simulator)
 

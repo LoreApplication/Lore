@@ -132,7 +132,7 @@ final class PendingNightTagsTests: XCTestCase {
         // The same vector is in supabase/tests/pending_night_tags.sql.
         XCTAssertEqual(PhoneHash.sha256Hex("+15552010001"),
                        "74be353cde383ad65d836254153b9d25613fb7fbf989d172a643ce170e44791d")
-        let person = PendingPerson(name: "Priya", phone: "(555) 201-0001")
+        let person = PendingPerson(name: "Nia", phone: "(555) 201-0001")
         XCTAssertEqual(person.e164, "+15552010001")
         XCTAssertEqual(person.phoneHash, PhoneHash.sha256Hex("+15552010001"),
                        "normalized first, so every way of writing the number hashes the same")
@@ -144,17 +144,17 @@ final class PendingNightTagsTests: XCTestCase {
     func testTheRowSendsTheHashNeverTheNumberAndTheTokenGoesInTheLink() async throws {
         server.respond = { [token] method, path in
             path == "/rest/v1/pending_night_tags" && method == "POST"
-                ? (201, #"[{"display_name":"Priya","token":"\#(token.uppercased())"}]"#) : nil
+                ? (201, #"[{"display_name":"Nia","token":"\#(token.uppercased())"}]"#) : nil
         }
         let maker = PendingTokenMaker(nightId: nightId)
-        let priya = PendingPerson(name: "Priya", phone: "(555) 201-0001")
-        let made = await maker.token(for: priya)
+        let nia = PendingPerson(name: "Nia", phone: "(555) 201-0001")
+        let made = await maker.token(for: nia)
         XCTAssertEqual(made, token)
 
         let post = try XCTUnwrap(server.seen.first { $0.path == "/rest/v1/pending_night_tags" })
         XCTAssertEqual(post.method, "POST")
         XCTAssertEqual(post.body["night_id"] as? String, nightId)
-        XCTAssertEqual(post.body["display_name"] as? String, "Priya")
+        XCTAssertEqual(post.body["display_name"] as? String, "Nia")
         XCTAssertEqual(post.body["phone_hash"] as? String, PhoneHash.sha256Hex("+15552010001"))
         XCTAssertNil(post.body["token"], "the server makes the token")
         XCTAssertNil(post.body["phone"])
@@ -244,19 +244,19 @@ final class PendingNightTagsTests: XCTestCase {
         var state = WhoNightState(people: WhoPeople(person: "", tagged: [sam]))
         let me = "+15552010007"
 
-        for (name, e164) in [("Priya", "+15552010001"), ("Dev", "+15552010002")] {
+        for (name, e164) in [("Nia", "+15552010001"), ("Dev", "+15552010002")] {
             let results = try await ContactPickResolver.resolve([phoneCard(name, e164)], followed: [sam],
                                                                 myPhone: me, match: { _ in [] })
             XCTAssertEqual(results.map(\.outcome), [.invite(name: name)])
             state.apply(results)
         }
 
-        XCTAssertEqual(state.people.person, "Sam, Priya and Dev", "both names in the night's with text")
+        XCTAssertEqual(state.people.person, "Sam, Nia and Dev", "both names in the night's with text")
         XCTAssertEqual(state.people.tagged, [sam])
-        XCTAssertEqual(state.people.icons().map(\.name), ["Sam", "Priya", "Dev"])
-        XCTAssertEqual(state.waiting.map(\.name), ["Priya", "Dev"])
+        XCTAssertEqual(state.people.icons().map(\.name), ["Sam", "Nia", "Dev"])
+        XCTAssertEqual(state.waiting.map(\.name), ["Nia", "Dev"])
         XCTAssertEqual(state.waiting.map(\.phone), ["+15552010001", "+15552010002"])
-        XCTAssertEqual(state.invitees.map(\.name), ["Priya", "Dev"], "both get the night after saving")
+        XCTAssertEqual(state.invitees.map(\.name), ["Nia", "Dev"], "both get the night after saving")
         // Search no longer offers a card with Dev's number, or your own.
         let cards = [WhoContact(id: "d2", name: "Dev Patel", phone: "(555) 201-0002"),
                      WhoContact(id: "me", name: "Devon Me", phone: "(555) 201-0007")]
@@ -314,10 +314,10 @@ final class PendingNightTagsTests: XCTestCase {
     func testInviteesSkipAnyoneAlreadyInvited() {
         var state = WhoNightState(people: WhoPeople(person: "", tagged: []))
         state.apply([
-            ContactPickResult(contact: phoneCard("Priya", "+15552010001"), outcome: .invite(name: "Priya")),
+            ContactPickResult(contact: phoneCard("Nia", "+15552010001"), outcome: .invite(name: "Nia")),
             ContactPickResult(contact: phoneCard("Dev", "+15552010002"), outcome: .invite(name: "Dev")),
         ])
-        state.pending["priya"]?.invited = true
+        state.pending["nia"]?.invited = true
         XCTAssertEqual(state.invitees.map(\.name), ["Dev"])
     }
 
@@ -429,10 +429,10 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(store.current(), token, "kept for after sign-up")
     }
 
-    func testLogOutDropsAnUnclaimedToken() {
+    func testLogOutDropsAnUnclaimedToken() async {
         let standard = PendingClaimStore()
         standard.save(token)
-        AuthModel().logOut()
+        await AuthModel().logOut()
         XCTAssertNil(standard.current(), "the next person to sign in here doesn't get it")
     }
 
@@ -456,10 +456,10 @@ final class PendingNightTagsTests: XCTestCase {
 /// The icon row at large text: it wraps onto more lines rather than running off the edge.
 @MainActor
 final class WhoIconRowLayoutTests: XCTestCase {
-    private let icons = WhoPeople(person: "Sam, Jordan, Priya Shah and Dev",
+    private let icons = WhoPeople(person: "Sam, Jordan, Nia Brooks and Dev",
                                   tagged: [SBFriend(id: "s", username: "sam.k", displayName: "Sam", avatarUrl: nil),
                                            SBFriend(id: "j", username: "jordanlee", displayName: "Jordan", avatarUrl: nil)])
-        .icons(invited: ["priya shah"])
+        .icons(invited: ["nia brooks"])
 
     private func row() -> some View {
         WhoIconRow(icons: icons, onRemove: { _ in })

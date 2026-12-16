@@ -440,7 +440,8 @@ class SimTestCase: XCTestCase {
 
     /// The whole add flow after the details: rank, the reveal, and "Who was there?".
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
-        let rankButton = button("Rank this night →")
+        // A non-breaking space before the arrow, as on the button (AddFlow.swift).
+        let rankButton = button("Rank this night\u{00A0}→")
         reveal(rankButton, file: file, line: line)
         let deadline = Date().addingTimeInterval(20)
         while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }

@@ -4,7 +4,8 @@ import LoreCore
 
 /// `SupabaseAPI.fetchTogetherStats` calls `together_stats` with `other_user` and reads its one
 /// row. Offline: every request is answered from memory by this stub, never by Supabase. Every
-/// reply is a 200, so nothing here queues an error report. (Telling "function missing" apart is
+/// reply is a 200, so nothing here queues an error report. Only RPC calls are recorded, so an
+/// error report another test queued, sent while this stub is up, can't change the counts. (Telling "function missing" apart is
 /// `Err.isMissingFunction`, covered in FriendProfilesTests.)
 final class TogetherStatsStub: URLProtocol {
     final class Server: @unchecked Sendable {
@@ -31,12 +32,18 @@ final class TogetherStatsStub: URLProtocol {
 
     override func startLoading() {
         var reply = "[]"
+        let path = request.url?.path ?? ""
         let body = Self.bodyData(request)
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
         Self.lock.withLock {
             guard let s = Self.server else { return }
-            s.requests.append((request.url?.path ?? "", body))
-            reply = s.reply
+            // Only RPC calls are recorded and given the scripted reply. ErrorReporter can send a
+            // report queued by an earlier test (POST /rest/v1/app_errors) while this stub is up;
+            // that is background traffic, not a request from fetchTogetherStats.
+            if path.hasPrefix("/rest/v1/rpc/") {
+                s.requests.append((path, body))
+                reply = s.reply
+            }
         }
         let response = HTTPURLResponse(url: request.url!, statusCode: 200,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!
@@ -99,7 +106,7 @@ final class TogetherStatsAPITests: XCTestCase {
         XCTAssertEqual(server.requests.first?.path, "/rest/v1/rpc/together_stats")
         XCTAssertEqual(server.requests.first?.body["other_user"] as? String, friend)
         XCTAssertEqual(server.requests.first?.body.count, 1, "only other_user is sent; the caller comes from the token")
-        XCTAssertEqual(stats, TogetherStats(nightsTogether: 5, matchedSpots: 4, sameBandSpots: 3,
+        XCTAssertEqual(stats, TogetherStatsRow(nightsTogether: 5, matchedSpots: 4, sameBandSpots: 3,
                                             lovedTogether: ["Cafe Rose", "Trick Dog"]))
         XCTAssertEqual(try XCTUnwrap(stats.tasteMatch), 0.75, accuracy: 1e-9)
     }
@@ -107,13 +114,13 @@ final class TogetherStatsAPITests: XCTestCase {
     func testZerosRowReadsAsEmpty() async throws {
         server.reply = #"[{"nights_together":0,"matched_spots":0,"same_band_spots":0,"loved_together":[]}]"#
         let stats = try await api.fetchTogetherStats(otherUser: friend)
-        XCTAssertEqual(stats, TogetherStats.empty)
+        XCTAssertEqual(stats, TogetherStatsRow.empty)
         XCTAssertNil(stats.tasteMatch)
     }
 
     func testSampleProfileIdMakesNoRequest() async throws {
         let stats = try await api.fetchTogetherStats(otherUser: "sample-friend")
-        XCTAssertEqual(stats, TogetherStats.empty)
+        XCTAssertEqual(stats, TogetherStatsRow.empty)
         XCTAssertTrue(server.requests.isEmpty)
     }
 

@@ -48,7 +48,7 @@ enum FakeSeed {
     static let cast: [Person] = [
         Person(username: "maya", name: "Maya Chen", isPrivate: false, phone: "+12125550101"),
         Person(username: "leo", name: "Leo Park", isPrivate: false, phone: "+12125550102"),
-        Person(username: "priya", name: "Priya Shah", isPrivate: false, phone: "+12125550103"),
+        Person(username: "dana", name: "Dana Kim", isPrivate: false, phone: "+12125550103"),
         Person(username: "sam", name: "Sam Ortiz", isPrivate: false, phone: "+12125550104"),
         Person(username: "jordan", name: "Jordan Lee", isPrivate: false, phone: "+12125550105"),
         Person(username: "ava", name: "Ava Rossi", isPrivate: false, phone: "+12125550106"),
@@ -76,17 +76,17 @@ enum FakeSeed {
         switch scenario {
         case "empty":
             return Me(username: "newbie", name: "Nia Brooks", isPrivate: false, nights: 0,
-                      follows: ["maya", "leo", "priya"], followers: ["maya"], incoming: [], sent: [],
+                      follows: ["maya", "leo", "dana"], followers: ["maya"], incoming: [], sent: [],
                       friendNights: 3...5)
         case "regular":
             return Me(username: "alex", name: "Alex Rivera", isPrivate: false, nights: 8,
-                      follows: ["maya", "leo", "priya", "sam", "jordan", "kai"],
-                      followers: ["maya", "leo", "priya"], incoming: ["omar"], sent: [],
+                      follows: ["maya", "leo", "dana", "sam", "jordan", "kai"],
+                      followers: ["maya", "leo", "dana"], incoming: ["omar"], sent: [],
                       friendNights: 4...6)
         case "power":
             return Me(username: "jules", name: "Jules Moreau", isPrivate: false, nights: 60,
-                      follows: ["maya", "leo", "priya", "sam", "jordan", "ava", "noor", "kai", "zoe", "ines"],
-                      followers: ["maya", "leo", "priya", "sam", "ava", "zoe"], incoming: ["omar", "theo"],
+                      follows: ["maya", "leo", "dana", "sam", "jordan", "ava", "noor", "kai", "zoe", "ines"],
+                      followers: ["maya", "leo", "dana", "sam", "ava", "zoe"], incoming: ["omar", "theo"],
                       sent: [], friendNights: 8...14)
         case "private":
             return Me(username: "robin", name: "Robin Hale", isPrivate: true, nights: 8,
@@ -212,7 +212,7 @@ enum FakeSeed {
         }
 
         static let myTitles = [
-            "Rooftop and ramen", "Museum, then martinis", "Karaoke till close", "Tacos and a long walk",
+            "Rooftop and ramen", "Museum, then martinis", "Karaoke till close", "Oysters and a ferry ride",
             "Jazz in a basement", "Birthday dinner", "Dumplings and a movie", "Wine bar hop",
             "Comedy night", "Late-night slices", "Brunch that went long", "Gallery opening",
             "Dive bar crawl", "Picnic and sunset", "Omakase splurge", "Bowling league",
@@ -250,7 +250,7 @@ enum FakeSeed {
             for n in nights {
                 let rank = ranked.firstIndex { $0.id == n.id } ?? 0
                 let bucket = n.score >= 6.8 ? "loved" : (n.score >= 3.4 ? "fine" : "meh")
-                let who = rng.int(0...2) == 0 ? "" : ["Maya", "Leo", "Priya", "Sam"][rng.int(0...3)]
+                let who = rng.int(0...2) == 0 ? "" : ["Maya", "Leo", "Dana", "Sam"][rng.int(0...3)]
                 add("nights", ["id": n.id, "user_id": userId, "title": n.title, "person": who,
                                "date": dayString(n.offset), "score": n.score,
                                "created_at": FakeStore.isoTimestamp(day(n.offset + 1, hour: 11)),
@@ -345,13 +345,13 @@ enum FakeSeed {
                                      "stop_id": p == 0 ? firstStop as Any : NSNull() as Any,
                                      "created_at": FakeStore.isoTimestamp(Date().addingTimeInterval(-2 * 3600))])
             }
-            for name in ["leo", "priya", "sam", "jordan"] {
+            for name in ["leo", "dana", "sam", "jordan"] {
                 if let liker = people[name] {
                     add("night_likes", ["night_id": nid, "user_id": liker,
                                         "created_at": FakeStore.isoTimestamp(Date().addingTimeInterval(-3600))])
                 }
             }
-            let comments: [(String, String)] = [("leo", "The basement set was unreal."), ("priya", "Next time I'm coming.")]
+            let comments: [(String, String)] = [("leo", "The basement set was unreal."), ("dana", "Next time I'm coming.")]
             for (i, c) in comments.enumerated() {
                 if let author = people[c.0] {
                     add("night_comments", ["id": id(kind: 5, i + 1), "night_id": nid, "user_id": author,

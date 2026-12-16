@@ -170,7 +170,7 @@ final class NewUserFirstNightTests: SimTestCase {
         tap(logLastNight)
 
         wait(text(containing: "New night out"), "New night out")
-        type("First night out", into: field("e.g. Tacos and a long walk"))
+        type("First night out", into: field("night.name"))
         dismissKeyboard()
         addStop("Taco Spot")
         addStop("Corner Bar")
@@ -233,7 +233,7 @@ final class PowerUserTests: SimTestCase {
         }
 
         tap(button("Edit night"), "Edit night on the #1 night")
-        let title = field("e.g. Tacos and a long walk")
+        let title = field("night.name")
         type("Best night, edited", into: title, clearing: true)
         dismissKeyboard()
         let rerank = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Re-rank night")).firstMatch
@@ -256,7 +256,7 @@ final class MultiStopNightTests: SimTestCase {
         launch("regular")
         waitForFeed()
         openNewNight()
-        type("Four stop Friday", into: field("e.g. Tacos and a long walk"))
+        type("Four stop Friday", into: field("night.name"))
         dismissKeyboard()
         for stop in ["Ramen House", "Corner Bar", "Jazz Cellar", "Bagel Place"] { addStop(stop) }
         shot("four-stops")
@@ -322,7 +322,7 @@ final class OfflineMidLogTests: SimTestCase {
         launch("regular")
         waitForFeed()
         openNewNight()
-        type("Offline night", into: field("e.g. Tacos and a long walk"))
+        type("Offline night", into: field("night.name"))
         dismissKeyboard()
         addStop("Wine Bar")
         setOffline(true)
@@ -387,7 +387,7 @@ final class PermissionsDeniedTests: SimTestCase {
         tap(button("Done"))
 
         openNewNight()
-        type("Denied night", into: field("e.g. Tacos and a long walk"))
+        type("Denied night", into: field("night.name"))
         dismissKeyboard()
         addStop("Taco Spot")
         addPhotos(toStop: 0, count: 1)
@@ -431,7 +431,7 @@ final class LargestTextAccessibilityTests: SimTestCase {
         let search = field("log.stopSearch")
         XCTAssertEqual(search.label, "Search a place")
         addStop("Taco Spot")
-        reveal(button("Rank this night →"))
+        reveal(button("Rank this night\u{00A0}→"))
         shot("log-largest")
         report += unlabeledButtons().map { "log: \($0)" }
 

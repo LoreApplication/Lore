@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UIKit
+import LoreCore
 
 /// Reusable "add photos" section: shows selected photos as thumbnails plus a
 /// picker button. Binds to an array of UIImages held by the parent.
@@ -34,7 +35,7 @@ struct NightPhotosSection: View {
                 Spacer()
                 Text("\(alreadySaved + images.count)/\(maxCount)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundColor(Theme.textSecondary)
                     .monospacedDigit()
             }
 
@@ -72,9 +73,13 @@ struct NightPhotosSection: View {
                                     .font(Theme.body)
                                     .foregroundColor(Theme.onScrim)
                                     .background(Circle().fill(Theme.scrim))
+                                    .padding(Theme.spaceXS)
+                                    // Same glyph in the same corner; the target is the 44 pt
+                                    // square around it (Apple HIG).
+                                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget, alignment: .topTrailing)
+                                    .contentShape(Rectangle())
                             }
                             .accessibilityLabel("Remove photo \(i + 1)")
-                            .padding(Theme.spaceXS)
                         }
                     }
                 }
@@ -163,9 +168,11 @@ extension UIImage {
 // MARK: - Showing photos
 
 /// Horizontal strip of uploaded photos. Tapping one opens the full-screen pager on it.
+/// With `cover` (your own night only), a long press offers "Set as cover", and so does the pager.
 struct PhotoStrip: View {
     let urls: [String]
     var size: CGFloat = 64
+    var cover: NightCoverControl? = nil
     @State private var opened: PhotoPage? = nil
 
     var body: some View {
@@ -186,11 +193,12 @@ struct PhotoStrip: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
+                    .modifier(CoverContextMenu(cover: cover, url: url))
                 }
             }
         }
         .fullScreenCover(item: $opened) { page in
-            PhotoPagerView(urls: urls, startIndex: page.index)
+            PhotoPagerView(urls: urls, startIndex: page.index, cover: cover)
         }
     }
 }
@@ -200,16 +208,19 @@ struct PhotoPage: Identifiable {
     var id: Int { index }
 }
 
-/// Full-screen, swipeable viewer for a set of photos.
+/// Full-screen, swipeable viewer for a set of photos. With `cover` (your own night only) it has
+/// "Set as cover" under the photo, or "Cover ★" on the photo that already is the cover.
 struct PhotoPagerView: View {
     let urls: [String]
+    var cover: NightCoverControl? = nil
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
     /// The close circle grows with its glyph so the xmark never spills out of it.
     @ScaledMetric(relativeTo: .body) private var closeSize: CGFloat = 36
 
-    init(urls: [String], startIndex: Int) {
+    init(urls: [String], startIndex: Int, cover: NightCoverControl? = nil) {
         self.urls = urls
+        self.cover = cover
         _index = State(initialValue: min(max(startIndex, 0), max(urls.count - 1, 0)))
     }
 
@@ -253,9 +264,214 @@ struct PhotoPagerView: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
+
+            if let cover, urls.indices.contains(index) {
+                CoverPagerBar(cover: cover, url: urls[index])
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    // Clear of the page dots.
+                    .padding(.bottom, urls.count > 1 ? 36 : Theme.spaceLG)
+            }
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+    }
+}
+
+// MARK: - Cover photo
+
+/// What a photo view needs to offer "Set as cover" for one night. Only views of your own night
+/// make one (Profile's night cards, Edit night); a friend's photos never get one.
+struct NightCoverControl {
+    let nightId: String
+    /// The signed-in user and the night's owner. The controls show only when they match.
+    let viewerId: String?
+    let ownerId: String?
+    /// Every photo of the night with its id and stop, oldest first.
+    let photos: [NightPhotoRef]
+    /// `stops.id` of the starred stops, in night order (the default cover's stop).
+    let starredStopIds: [String]
+
+    /// Your own night, from this phone's library.
+    static func own(nightId: String, photos: [NightPhotoRef], starredStopIds: [String]) -> NightCoverControl {
+        let me = SupabaseAPI.shared.userId
+        return NightCoverControl(nightId: nightId, viewerId: me, ownerId: me, photos: photos,
+                                 starredStopIds: starredStopIds)
+    }
+
+    var isOwner: Bool { NightCover.canSetCover(viewerId: viewerId, ownerId: ownerId) }
+
+    /// The `night_photos.id` of the photo at `url`, if known.
+    func photoId(for url: String) -> String? { photos.first { $0.url == url }?.id }
+
+    func isCover(_ url: String, chosen: String?) -> Bool {
+        NightCover.isCover(photoId(for: url), in: photos, chosen: chosen, starredStopIds: starredStopIds)
+    }
+}
+
+/// A failed "Set as cover", said briefly and then gone.
+struct CoverNotice: Identifiable, Equatable {
+    let id = UUID()
+    let nightId: String
+    let text: String
+}
+
+/// Every night's chosen cover as this phone knows it. A tap shows at once (`CoverChoices`); a
+/// failed save puts the old cover back and leaves a short notice. Cleared on log out.
+@MainActor
+final class NightCoverStore: ObservableObject {
+    static let shared = NightCoverStore()
+
+    @Published private(set) var choices = CoverChoices()
+    @Published private(set) var notice: CoverNotice? = nil
+    /// False once the server said `nights.cover_photo_id` isn't there yet (its migration isn't
+    /// applied): the controls hide and every night keeps the default cover.
+    @Published private(set) var available = true
+
+    private let save: (String, String) async throws -> Void
+    private let fetch: ([String]) async -> [String: String]?
+    private let columnMissing: () -> Bool
+
+    init(save: @escaping (String, String) async throws -> Void = { try await SupabaseAPI.shared.setCoverPhoto(nightId: $0, photoId: $1) },
+         fetch: @escaping ([String]) async -> [String: String]? = { await SupabaseAPI.shared.fetchCoverPhotoIds(nightIds: $0) },
+         columnMissing: @escaping () -> Bool = { SupabaseAPI.shared.coverColumnMissing }) {
+        self.save = save
+        self.fetch = fetch
+        self.columnMissing = columnMissing
+    }
+
+    func chosen(for nightId: String) -> String? { choices.chosen(for: nightId) }
+
+    /// Loads the chosen covers of these nights. Any failure keeps what was known (or the default).
+    func load(nightIds: [String]) async {
+        let ids = nightIds.filter { isServerUUID($0) }
+        guard !ids.isEmpty else { return }
+        let loaded = await fetch(ids)
+        available = !columnMissing()
+        guard let loaded else { return }
+        choices.merge(loaded, for: ids)
+    }
+
+    /// Makes `photoId` the night's cover. It shows at once; if the save fails the old cover comes
+    /// back with a notice. Returns whether it saved.
+    @discardableResult
+    func setCover(nightId: String, photoId: String) async -> Bool {
+        guard let edit = choices.begin(nightId: nightId, photoId: photoId) else { return false }
+        notice = nil
+        var saved = true
+        do {
+            try await save(nightId, photoId)
+        } catch {
+            // A failed request is already reported by `SupabaseAPI.send`.
+            saved = false
+        }
+        available = !columnMissing()
+        if choices.finish(edit, saved: saved) {
+            notice = CoverNotice(nightId: edit.nightId,
+                                 text: available ? SupabaseAPI.coverNotSaved : SupabaseAPI.coverUnavailable)
+        }
+        return saved
+    }
+
+    func dismiss(_ shown: CoverNotice) {
+        if notice?.id == shown.id { notice = nil }
+    }
+
+    /// Log out: the next account starts with no covers known.
+    func removeAll() {
+        choices = CoverChoices()
+        notice = nil
+        available = true
+    }
+}
+
+/// The pager's bar: "Set as cover", or "Cover ★" on the cover, and the notice after a failed save.
+private struct CoverPagerBar: View {
+    let cover: NightCoverControl
+    let url: String
+    @ObservedObject private var store = NightCoverStore.shared
+
+    var body: some View {
+        if cover.isOwner, store.available, let photoId = cover.photoId(for: url) {
+            let isCover = cover.isCover(url, chosen: store.chosen(for: cover.nightId))
+            VStack(spacing: Theme.spaceSM) {
+                if let notice = store.notice, notice.nightId == cover.nightId.lowercased() {
+                    Text(notice.text)
+                        .font(Theme.caption)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .task(id: notice.id) {
+                            try? await Task.sleep(nanoseconds: 2_500_000_000)
+                            store.dismiss(notice)
+                        }
+                        .accessibilityAddTraits(.isStaticText)
+                }
+                if isCover {
+                    Text("Cover ★")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .padding(.horizontal, Theme.spaceLG)
+                        .minTapTarget()
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .accessibilityLabel("Cover photo")
+                } else {
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Task { await store.setCover(nightId: cover.nightId, photoId: photoId) }
+                    } label: {
+                        Text("Set as cover")
+                            .font(Theme.body).fontWeight(.semibold)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, Theme.spaceLG)
+                            .minTapTarget()
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows this photo first on your profile and night card")
+                }
+            }
+            .padding(.horizontal, Theme.spaceLG)
+            .animation(.easeOut(duration: 0.15), value: isCover)
+        }
+    }
+}
+
+/// Long press on a thumb of your own night: "Set as cover" (or a dimmed "Cover ★" on the cover).
+private struct CoverContextMenu: ViewModifier {
+    let cover: NightCoverControl?
+    let url: String
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let cover, cover.isOwner, let photoId = cover.photoId(for: url) {
+            content.contextMenu { CoverMenuItem(cover: cover, url: url, photoId: photoId) }
+        } else {
+            content
+        }
+    }
+}
+
+private struct CoverMenuItem: View {
+    let cover: NightCoverControl
+    let url: String
+    let photoId: String
+    @ObservedObject private var store = NightCoverStore.shared
+
+    var body: some View {
+        if store.available {
+            if cover.isCover(url, chosen: store.chosen(for: cover.nightId)) {
+                Button {} label: { Label("Cover ★", systemImage: "star.fill") }
+                    .disabled(true)
+            } else {
+                Button {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    Task { await store.setCover(nightId: cover.nightId, photoId: photoId) }
+                } label: {
+                    Label("Set as cover", systemImage: "star")
+                }
+            }
+        }
     }
 }
 
@@ -290,7 +506,8 @@ struct StopPhotoRetryBanner: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("\(photoCountLabel(failed.count)) didn't upload", systemImage: "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    // Not `.orange`: 2.0:1 on this light card. `warning` is 4.9:1 (dark is unchanged).
+                    .foregroundStyle(Theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
                 if let reason = failed.first?.problem {
                     Text(reason)

@@ -1,7 +1,20 @@
 import Foundation
 @preconcurrency import Contacts
 
-enum ContactPermission { case notDetermined, granted, denied }
+enum ContactPermission {
+    case notDetermined, granted, denied
+    /// iOS 18's "Select Contacts": Lore sees only the ones picked.
+    case limited
+
+    var canRead: Bool { self == .granted || self == .limited }
+}
+
+/// Where Find friends gets contacts from: the phone, or a test's stand-in.
+struct ContactSource {
+    var status: () -> ContactPermission = ContactSync.permissionStatus
+    var request: () async -> Bool = ContactSync.requestAccess
+    var fetch: () async -> [DeviceContact] = ContactSync.fetchContacts
+}
 
 /// A person from the device address book who can be texted an invite.
 /// Names and identifiers stay on the device; only normalized numbers are
@@ -18,9 +31,11 @@ struct DeviceContact: Identifiable, Hashable {
 struct ContactSync {
 
     static func permissionStatus() -> ContactPermission {
-        let status = CNContactStore.authorizationStatus(for: .contacts)
-        // iOS 18 lets someone share only some of their contacts. That still counts as on.
-        if #available(iOS 18.0, *), status == .limited { return .granted }
+        access(CNContactStore.authorizationStatus(for: .contacts))
+    }
+
+    static func access(_ status: CNAuthorizationStatus) -> ContactPermission {
+        if #available(iOS 18.0, *), status == .limited { return .limited }
         switch status {
         case .authorized: return .granted
         case .notDetermined: return .notDetermined

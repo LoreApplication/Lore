@@ -57,4 +57,40 @@ final class FeedOwnPostsTests: XCTestCase {
         XCTAssertEqual(askedFor, [["me"]])
         XCTAssertEqual(nights.map(\.id), ["1"])
     }
+
+    // MARK: Option B: ranked_feed ranks your own nights (20261216165822_ranked_feed_own_nights.sql)
+
+    /// The server now sends your own nights inside the ranked pages, at their ranked spot. The
+    /// loader shows them where the server put them: not dropped, not moved to the end, and with no
+    /// newest-first request while the ranked feed lasts.
+    func testYourNightsInTheRankedPageKeepTheirRankedSpot() async throws {
+        let fake = FakeEngagementService()
+        let page = [night("f1", by: "a"), night("m1", by: "me"), night("f2", by: "b"), night("m2", by: "me")]
+        fake.ranked = .success(page.map { RankedFeedNight(night: $0, score: nil) })
+        fake.rankedServerCount = SupabaseAPI.feedPageSize   // a full page: the ranked feed goes on
+        var cursor = EngagementFeedLoader.Cursor()
+        var askedFor: [[String]] = []
+        let nights = try await EngagementFeedLoader.next(
+            &cursor, followedIds: FeedView.feedAuthors(["a", "b"], me: "me"), service: fake,
+            newest: { ids, _ in askedFor.append(ids); return [] },
+            isBlocked: { _ in false })
+        XCTAssertEqual(nights.map(\.id), ["f1", "m1", "f2", "m2"])
+        XCTAssertEqual(cursor.source, .ranked)
+        XCTAssertTrue(askedFor.isEmpty)
+    }
+
+    /// Following nobody, the ranked page is your own nights; once it runs out the newest-first
+    /// pages still go on (to older nights of yours past the server's 30 days).
+    func testFollowingNobodyTheRankedPageIsYourNightsAndTheFeedGoesOn() async throws {
+        let fake = FakeEngagementService()
+        fake.ranked = .success([RankedFeedNight(night: night("m1", by: "me"), score: 0.4)])
+        var cursor = EngagementFeedLoader.Cursor()
+        let nights = try await EngagementFeedLoader.next(
+            &cursor, followedIds: FeedView.feedAuthors([], me: "me"), service: fake,
+            newest: { _, _ in XCTFail("no newest-first page until the next load"); return [] },
+            isBlocked: { _ in false })
+        XCTAssertEqual(nights.map(\.id), ["m1"])
+        XCTAssertEqual(cursor.source, .newest)
+        XCTAssertTrue(cursor.hasMore)
+    }
 }

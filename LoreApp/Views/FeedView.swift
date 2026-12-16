@@ -410,8 +410,9 @@ struct FeedView: View {
         do {
             let ids = try await api.fetchFollowedIds()
             // The relevance feed while it lasts (#198), then main's newest-first pager. The
-            // newest-first pages are the follows and you (#270); following nobody, there are still
-            // your own nights to load once the relevance feed comes back empty.
+            // newest-first pages are the follows and you (#270); with
+            // 20261216165822_ranked_feed_own_nights.sql the relevance feed ranks your nights in
+            // too. Following nobody, your nights still load once the relevance feed runs out.
             var fresh = EngagementFeedLoader.Cursor()
             let nights = try await EngagementFeedLoader.next(
                 &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: engagement,

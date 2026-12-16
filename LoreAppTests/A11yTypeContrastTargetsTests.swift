@@ -54,8 +54,6 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
     }
 
     /// At accessibility sizes rows that sat side by side stack or wrap, so nothing is cut off.
-    /// (The night recap's old timeline row is gone: main's #218 night page puts each stop's name
-    /// over its meta line at every size, covered by FirstHourLayoutTests.)
     func testLayoutsStackOnlyAtAccessibilitySizes() {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
             XCTAssertFalse(SpotDetailView.statsStack(at: size))
@@ -72,19 +70,17 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
     }
 
     /// Preview XL round 1: at accessibility sizes nothing sits beside a name that needs the
-    /// width. Spot detail's icon goes above the name, the timeline's subtype and star / ✕ go
-    /// under the stop's name, and the feed card's date goes under the byline and its score under
-    /// the title (main's round 3 card). Standard sizes keep them side by side.
+    /// width. Spot detail's icon goes above the name and the timeline's subtype and star / ✕ go
+    /// under the stop's name. Standard sizes keep them side by side. (The feed card and night
+    /// page are main's round-3 versions now, #214 / #218, with their own XL rules and tests.)
     func testNamesGetTheWholeWidthAtAccessibilitySizes() {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
             XCTAssertFalse(SpotDetailView.iconAboveName(at: size))
             XCTAssertFalse(TimelineStopCard.controlsBelowName(at: size))
-            XCTAssertFalse(FeedPostCard.actionsBelow(at: size))
         }
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             XCTAssertTrue(SpotDetailView.iconAboveName(at: size))
             XCTAssertTrue(TimelineStopCard.controlsBelowName(at: size))
-            XCTAssertTrue(FeedPostCard.actionsBelow(at: size))
         }
     }
 

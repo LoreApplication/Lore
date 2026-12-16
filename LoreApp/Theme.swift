@@ -125,7 +125,6 @@ enum Theme {
     static func targetOverflow(drawnHeight: CGFloat) -> CGFloat {
         max(0, (minTarget - drawnHeight) / 2)
     }
-
     // The simplified Profile and feed card (round 3). Serif only for names and night titles;
     // the sans in a few sizes. All Dynamic Type styles.
     /// A profile's name: serif, 28 at the default size.

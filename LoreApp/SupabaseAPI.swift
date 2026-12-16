@@ -55,6 +55,9 @@ struct RankedFeedPage {
     let scores: [String: Double]
     /// False when the server has no `ranked_feed` yet and this is the chronological page.
     let isRanked: Bool
+    /// Ranked pages: how many rows the server sent, before blocked people's nights were dropped.
+    /// The next page's offset and "was that the last ranked page?" go by this, not `nights.count`.
+    var serverCount: Int? = nil
 }
 
 /// One `night_tags` row as embedded on a feed night. `tagged` is the tagged user's
@@ -2483,7 +2486,8 @@ final class SupabaseAPI {
             var scores: [String: Double] = [:]
             for row in rows where scores[row.id.lowercased()] == nil { scores[row.id.lowercased()] = row.feedScore }
             await enrichFeed(&nights)
-            return RankedFeedPage(nights: nights, scores: scores, isRanked: true)
+            return RankedFeedPage(nights: nights, scores: scores, isRanked: true,
+                                  serverCount: rows.isEmpty ? nil : rows.count)
         } catch let error as Err where error.isMissingFunction {
             let followed = try await fetchFollowedIds()
             return RankedFeedPage(nights: try await fetchFeed(followedIds: followed, offset: offset),
@@ -2494,12 +2498,12 @@ final class SupabaseAPI {
     /// Suggested follows from `suggested_follows` (tiers 1-3; the server re-checks follows,
     /// blocks, pending requests and dismissals). Merge contact matches with LoreCore
     /// `mergingContactMatches`. Empty until the migration is applied.
-    func fetchSuggestedFollows(limit: Int = 30) async throws -> [SuggestedFollow] {
+    func fetchSuggestedFollows(limit: Int = 30) async throws -> [LoreCore.SuggestedFollow] {
         guard isLoggedIn else { return [] }
         do {
             let data = try await call("/rest/v1/rpc/suggested_follows", method: "POST",
                                       body: ["p_limit": min(max(limit, 1), 50)])
-            return try decode([SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
+            return try decode([LoreCore.SuggestedFollow].self, data).filter { !isBlocked($0.userId) }
         } catch let error as Err where error.isMissingFunction {
             return []
         }
@@ -3652,6 +3656,101 @@ final class SupabaseAPI {
         ])
         return SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
                                            blocked: blockedIds, id: { $0.id })
+    }
+
+    // MARK: Shared night: contributions and the verdict nudge
+
+    // supabase/migrations/20261213210000_shared_night_contributions.sql (a migration PR for Ben
+    // to apply). Until it is applied each call throws `Err.isMissingFunction`, and the night page
+    // shows none of this (`NightContributionsModel`).
+
+    /// Everything the people on a night added to it. Nil when you can't see that night (the
+    /// function answers null) and for ids that aren't on the server.
+    func nightContributions(nightId: String) async throws -> NightContributions? {
+        guard SupabaseAPI.isUUID(nightId) else { return nil }
+        let data = try await call("/rest/v1/rpc/shared_night_contributions", method: "POST",
+                                  body: ["p_night_id": nightId])
+        return try Self.nightContributions(from: data)
+    }
+
+    /// The function returns one JSON value: the object, or `null`.
+    static func nightContributions(from data: Data) throws -> NightContributions? {
+        let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty || text == "null" { return nil }
+        return try JSONDecoder().decode(NightContributions.self, from: data)
+    }
+
+    /// Adds one of your photos to a night you're tagged on (or your own): uploads it to your folder
+    /// under that night (night-photos/<you>/<night>/...), then `add_shared_night_photo`. If the
+    /// server refuses the row, the file is taken back out so nothing is left behind.
+    @discardableResult
+    func addNightContributionPhoto(_ jpeg: Data, nightId: String) async throws -> String {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let path = "\(uid.lowercased())/\(nightId.lowercased())/\(Int(Date().timeIntervalSince1970))_\(Int.random(in: 1000...9999)).jpg"
+        var rq = URLRequest(url: URL(string: "\(base)/storage/v1/object/\(nightPhotoBucket)/\(path)")!)
+        rq.httpMethod = "POST"
+        rq.setValue(anon, forHTTPHeaderField: "apikey")
+        rq.setValue("Bearer \(accessToken ?? anon)", forHTTPHeaderField: "Authorization")
+        rq.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        rq.httpBody = jpeg
+        let (_, resp) = try await send(rq, upload: jpeg, label: "POST /storage/v1/object/night-photos")
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+            throw StorageUploadError(status: h.statusCode)
+        }
+        let url = "\(base)/storage/v1/object/public/\(nightPhotoBucket)/\(path)"
+        do {
+            _ = try await call("/rest/v1/rpc/add_shared_night_photo", method: "POST",
+                               body: ["p_night_id": nightId, "p_url": url])
+        } catch {
+            _ = try? await call("/storage/v1/object/\(nightPhotoBucket)", method: "DELETE", body: ["prefixes": [path]])
+            throw error
+        }
+        return url
+    }
+
+    /// Your line on a night you're tagged on. An empty line removes yours.
+    func setNightContributionLine(nightId: String, body: String) async throws {
+        _ = try await call("/rest/v1/rpc/set_shared_night_line", method: "POST",
+                           body: ["p_night_id": nightId, "p_body": body])
+    }
+
+    /// A stop you were at that whoever started the night didn't log.
+    func addNightContributionStop(nightId: String, name: String, area: String?, timeMinutes: Int?) async throws {
+        let body: [String: Any] = ["p_night_id": nightId, "p_name": name,
+                                   "p_area": area.map { $0 as Any } ?? NSNull(),
+                                   "p_time_minutes": timeMinutes.map { $0 as Any } ?? NSNull()]
+        _ = try await call("/rest/v1/rpc/add_shared_night_stop", method: "POST", body: body)
+    }
+
+    /// Removes a contribution (yours, or anything on your own night). For your own photo the file
+    /// in your folder goes too; someone else's file stays in their folder, unlisted.
+    @discardableResult
+    func removeNightContribution(kind: NightContributionKind, id: String, photoURL: String? = nil) async throws -> Bool {
+        let data = try await call("/rest/v1/rpc/remove_shared_night_contribution", method: "POST",
+                                  body: ["p_kind": kind.rawValue, "p_id": id])
+        let removed = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) == "true"
+        if removed, kind == .photo, let uid = userId?.lowercased(), let url = photoURL,
+           let path = nightPhotoPath(url), path.lowercased().hasPrefix(uid + "/") {
+            do {
+                _ = try await call("/storage/v1/object/\(nightPhotoBucket)", method: "DELETE", body: ["prefixes": [path]])
+            } catch {
+                ErrorReporter.shared.report(error, source: "nightContribution.removePhotoFile")
+            }
+        }
+        return removed
+    }
+
+    /// One friendly nudge to everyone on the night who hasn't ranked it. Returns how many it
+    /// reached (0 when they all had theirs already, or muted them).
+    func sendVerdictNudge(nightId: String) async throws -> Int {
+        let data = try await call("/rest/v1/rpc/send_verdict_nudge", method: "POST", body: ["p_night_id": nightId])
+        return Int(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+    }
+
+    /// Mutes (or unmutes) nudges for one night, or for every night when `nightId` is nil.
+    func setVerdictNudgesMuted(nightId: String?, muted: Bool) async throws {
+        let body: [String: Any] = ["p_night_id": nightId.map { $0 as Any } ?? NSNull(), "p_muted": muted]
+        _ = try await call("/rest/v1/rpc/set_verdict_nudges_muted", method: "POST", body: body)
     }
 }
 

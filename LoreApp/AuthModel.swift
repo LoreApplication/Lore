@@ -30,9 +30,28 @@ final class AuthModel: ObservableObject {
     /// True while `claimPendingNight` runs, so it runs once at a time.
     private var claimingNight = false
 
+    private var rejectedSessionObserver: NSObjectProtocol?
+
     init() {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
+        // A refresh the server refused (not an offline one) ends the session cleanly.
+        rejectedSessionObserver = NotificationCenter.default.addObserver(
+            forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.signOutAfterRejectedSession() }
+        }
+    }
+
+    deinit {
+        if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
+    }
+
+    /// The refresh token was refused: sign out as log out does, so LoreApp shows sign-in.
+    @MainActor
+    func signOutAfterRejectedSession() {
+        guard isLoggedIn else { return }
+        // logOut is async since #176 (it waits for the push-token delete).
+        Task { await logOut() }
     }
 
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an
@@ -171,7 +190,7 @@ final class AuthModel: ObservableObject {
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
                 switchedAccount = true
-                PushManager.shared.sessionWillEnd()
+                await PushManager.shared.sessionWillEnd()
                 self.clearThisPhonesAccountData()
             }
             passwordRecoveryPending = false
@@ -190,7 +209,7 @@ final class AuthModel: ObservableObject {
             // gone. Clean up as log out does and go back to the login screen rather than stay
             // half signed in. Push gets the old token, since the stored one is gone.
             if !api.isLoggedIn {
-                PushManager.shared.sessionWillEnd(bearer: previousToken)
+                await PushManager.shared.sessionWillEnd(bearer: previousToken)
                 // The password change worked; only the username lookup after it failed. When the
                 // link was for the account that was signed in, its half-logged night is still its
                 // own: the draft is stored with its account id and only reopens for that account,
@@ -219,21 +238,36 @@ final class AuthModel: ObservableObject {
         signUpNotice = unfinishedSignUpNotice
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
-        logOut()
+        // Log out may have refreshed the session to delete the push token: end the newest one.
+        let cleared = await logOut()
         if let claimToken { PendingClaimStore().save(claimToken) }
-        await SupabaseAPI.shared.revokeSession(token)
+        await SupabaseAPI.shared.revokeSession(cleared ?? token)
     }
 
+    /// True while log out waits for the push-token delete, so a second tap doesn't start another.
+    private var loggingOut = false
+
+    /// Waits (a few seconds at most) for this phone's push token to be deleted on the server,
+    /// then clears the session. The delete needs the session, and refreshes it if it has expired;
+    /// clearing first, as before, left the row behind whenever the access token had lapsed,
+    /// and the phone kept getting this account's pushes (BB-38).
+    /// Returns the access token that was cleared (nil when a log out was already running).
     @MainActor
-    func logOut() {
+    @discardableResult
+    func logOut() async -> String? {
+        guard !loggingOut else { return nil }
+        loggingOut = true
+        defer { loggingOut = false }
         // Before the session goes: removing this device's push token needs it.
-        PushManager.shared.sessionWillEnd()
+        await PushManager.shared.sessionWillEnd()
+        let cleared = SupabaseAPI.shared.accessToken
         SupabaseAPI.shared.clearSession()
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
         isLoggedIn = false
         currentUsername = ""
+        return cleared
     }
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must
@@ -287,7 +321,7 @@ final class AuthModel: ObservableObject {
         // send them to now. (Log out keeps them for when the account signs in again.)
         if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
         // Push first: it reads the stored device token and session before they go.
-        PushManager.shared.sessionWillEnd()
+        await PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
         // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
         // cache, the last-night reminder, the image cache.

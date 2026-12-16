@@ -183,6 +183,11 @@ struct LoreApp: App {
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - Password reset (`PasswordResetShot`), on the real log in screen and the real sheets:
+///   `forgot-password` ("Reset password" open with an email typed), `forgot-password-sent` (the
+///   same after the link went out), `new-password` (a link that worked: the two password fields),
+///   `new-password-link-retry` (a link checked with no connection: the reason and Try again) and
+///   `new-password-link-expired` (a used link: the reason, no Try again).
 /// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
 ///   Suggested for you), `place-callout` (the map's callout on a long place name),
 ///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
@@ -456,6 +461,8 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
+            case let name where PasswordResetShot(rawValue: name) != nil:
+                PasswordResetShotScreen(shot: PasswordResetShot(rawValue: name) ?? .forgot, auth: auth)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
@@ -1412,6 +1419,69 @@ struct RevealShareShotScreen: View {
         let count = Int(name.split(separator: "-").last ?? "") ?? all.count
         result.photos = Array(all.prefix(count))
         return result
+    }
+}
+
+/// The password reset screens for PR screenshots, by `-LoreShotScreen` name. Each one is the real
+/// log in screen with the real "Reset password" or new-password sheet over it. No network: the
+/// new-password states are set the way a reset link leaves them
+/// (`AuthModel.showPasswordRecoveryForScreenshot`), and nothing is tapped.
+enum PasswordResetShot: String, CaseIterable {
+    /// "Reset password" open, with an email typed on the log in form.
+    case forgot = "forgot-password"
+    /// "Reset password" after the link went out ("If … has a Lore account, we sent it a link.").
+    case forgotSent = "forgot-password-sent"
+    /// A link that worked: "Choose a new password" with its two fields.
+    case newPassword = "new-password"
+    /// A link checked with no connection: the reason, and Try again.
+    case linkRetry = "new-password-link-retry"
+    /// A link already used: the reason, and nothing to try again.
+    case linkExpired = "new-password-link-expired"
+
+    /// A made-up address on example.com.
+    static let email = "maya@example.com"
+
+    /// What the new-password sheet shows, or nil on the "Reset password" screens (no new-password
+    /// sheet). `problem` nil means the link worked.
+    var recovery: (problem: String?, retryCode: String?)? {
+        switch self {
+        case .forgot, .forgotSent: return nil
+        case .newPassword: return (nil, nil)
+        case .linkRetry: return (AuthModel.resetLinkOffline, "screenshot-code")
+        case .linkExpired: return (AuthModel.resetLinkExpired, nil)
+        }
+    }
+
+    /// Puts up the new-password sheet in this shot's state (LoreApp's sheet on
+    /// `passwordRecoveryPending`). Does nothing on the "Reset password" screens.
+    @MainActor
+    func apply(to auth: AuthModel) {
+        guard let recovery else { return }
+        auth.showPasswordRecoveryForScreenshot(linkProblem: recovery.problem, retryCode: recovery.retryCode)
+    }
+}
+
+/// One `PasswordResetShot`.
+struct PasswordResetShotScreen: View {
+    let shot: PasswordResetShot
+    @ObservedObject var auth: AuthModel
+
+    var body: some View {
+        switch shot {
+        case .forgot:
+            LoginView(auth: auth, resetEmail: PasswordResetShot.email)
+        case .forgotSent:
+            LoginView(auth: auth)
+                .sheet(isPresented: .constant(true)) {
+                    ForgotPasswordView(auth: auth, sentTo: PasswordResetShot.email, isPresented: .constant(true))
+                }
+        case .newPassword, .linkRetry, .linkExpired:
+            // After the log in screen is up, as when a link opens the app on it.
+            LoginView(auth: auth)
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { shot.apply(to: auth) }
+                }
+        }
     }
 }
 #endif

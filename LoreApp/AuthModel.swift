@@ -183,6 +183,22 @@ final class AuthModel: ObservableObject {
     /// Counts Cancels, so a check still out when the sheet was cancelled doesn't bring it back.
     private var recoveryCancels = 0
 
+    #if DEBUG
+    /// ScreenshotHarness only: puts up the new-password sheet the way a reset link leaves it,
+    /// with no network. `linkProblem` nil is a link that worked (the two password fields);
+    /// otherwise the sheet shows that sentence, with Try again when there is a `retryCode`.
+    @MainActor
+    func showPasswordRecoveryForScreenshot(linkProblem: String?, retryCode: String? = nil) {
+        if let linkProblem {
+            showResetLinkProblem(linkProblem, retry: retryCode)
+        } else {
+            resetCodeToRetry = nil
+            passwordRecoveryError = nil
+            passwordRecoveryPending = true
+        }
+    }
+    #endif
+
     /// Handles the Universal Link in a reset email, `https://…/reset-password.html?code=…`.
     /// A link that fails leaves the stored session, and so `isLoggedIn`, as they were.
     @MainActor

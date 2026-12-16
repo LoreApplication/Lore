@@ -224,6 +224,24 @@ extension LoginView {
         _password = State(initialValue: password)
         _error = State(initialValue: error)
     }
+
+    /// ScreenshotHarness only (`forgot-password`): the log in form with an email typed and
+    /// "Forgot password?" tapped, so "Reset password" opens over it with that email.
+    init(auth: AuthModel, resetEmail: String) {
+        self.auth = auth
+        _email = State(initialValue: resetEmail)
+        _showReset = State(initialValue: true)
+    }
+}
+
+extension ForgotPasswordView {
+    /// ScreenshotHarness only (`forgot-password-sent`): "Reset password" after the link was sent.
+    init(auth: AuthModel, sentTo email: String, isPresented: Binding<Bool>) {
+        self.auth = auth
+        _email = State(initialValue: email)
+        _isPresented = isPresented
+        _sent = State(initialValue: true)
+    }
 }
 #endif
 

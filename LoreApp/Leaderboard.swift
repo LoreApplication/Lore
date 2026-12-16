@@ -27,6 +27,16 @@ final class LeaderboardModel: ObservableObject {
     /// True when the signed-in user follows nobody the board can show.
     var hasNoFriends: Bool { !people.contains { !$0.isMe } }
 
+    #if DEBUG
+    /// Screenshots only: a board filled in by hand, as if it had loaded.
+    func fillForPreview(people: [LeaderboardPerson], tallies: [String: LeaderboardTally]) {
+        self.people = people
+        self.tallies = tallies
+        hasLoaded = true
+        failed = false
+    }
+    #endif
+
     func standings(_ metric: LeaderboardMetric) -> [LeaderboardEntry] {
         Leaderboard.standings(people: people, tallies: tallies, metric: metric)
     }

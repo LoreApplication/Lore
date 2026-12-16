@@ -96,6 +96,9 @@ struct ExploreView: View {
                                crowdRoutes: crowd, heat: explore.modules.heat, dark: scheme == .dark,
                                selectedId: selectedId, revealCount: revealCount, camera: camera,
                                showsUserLocation: LocationManager.shared.hasPermission,
+                               // Keeps Apple's Maps logo and Legal link above the sheet.
+                               bottomInset: ExploreView.legalInset(sheet: height(selected == nil ? detent : .peek, total: total),
+                                                                   total: total),
                                onSelect: { select($0) },
                                onCenterChange: { c in
                                    if center == nil || center!.distance(to: c) > 2000 { center = c }
@@ -225,6 +228,12 @@ struct ExploreView: View {
     /// the first-run tips and a card's button are all on screen, and 62% otherwise.
     private func peekCap(_ total: CGFloat) -> CGFloat {
         Self.peekCap(total: total, accessibility: typeSize.isAccessibilitySize)
+    }
+
+    /// The map's bottom margin: the sheet's height, at most 70% of the screen, so Apple's Maps
+    /// logo and Legal link (required by MapKit's terms) are never under the sheet or off screen.
+    static func legalInset(sheet: CGFloat, total: CGFloat) -> CGFloat {
+        max(0, min(sheet, total * 0.7))
     }
 
     static func peekCap(total: CGFloat, accessibility: Bool) -> CGFloat {

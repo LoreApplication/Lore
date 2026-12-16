@@ -4,6 +4,9 @@ import LoreCore
 struct ProfileView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
+    /// Goes up each time Profile is switched to. The tab stays built between visits (so it keeps
+    /// its scroll position), and its profile, history and badges reload where they are.
+    var visit: Int = 0
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
     @StateObject private var privacy = AccountPrivacyModel()
@@ -152,15 +155,15 @@ struct ProfileView: View {
         .onChange(of: stepsDone, initial: true) { _, done in
             if done { dismissGetStarted() }
         }
-        .task { await profile.load() }
-        .task { await history.load() }
-        .task { await privacy.load() }
+        .task(id: visit) { await profile.load() }
+        .task(id: visit) { await history.load() }
+        .task(id: visit) { await privacy.load() }
         .task(id: followChanges) { await loadFollowingCount() }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { _ in
             followChanges += 1
         }
-        .task { await badges.load() }
-        .task {
+        .task(id: visit) { await badges.load() }
+        .task(id: visit) {
             #if DEBUG
             // PR screenshots only (`ProfileShotScreen`); nil on every other run.
             if let shot = ProfileShotData.current { cityRank = shot.cityRank; return }

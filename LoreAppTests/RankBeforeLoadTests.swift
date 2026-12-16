@@ -116,7 +116,7 @@ final class RankBeforeLoadTests: XCTestCase {
         var local = emptyDatabase()
         local.evenings["n9"] = Evening(id: "n9", title: "Tacos", person: "P", date: "2026-12-02", stopIds: [])
         model.db = local
-        model.updateNight(eveningId: "n9", title: "Tacos and a walk", person: "P", date: "2026-12-02", stops: [])
+        model.updateNight(eveningId: "n9", title: "Wrong bar, best night", person: "P", date: "2026-12-02", stops: [])
         model.finishLoad(MyLibrary(db: server, rankingColumnsAvailable: true), editsAtStart: 0)
         return model
     }
@@ -128,7 +128,7 @@ final class RankBeforeLoadTests: XCTestCase {
     @MainActor
     func testKeptLocalLoadOffersTryAgainNotLoading() {
         let model = modelWithKeptLocalLoad(server: library())
-        XCTAssertEqual(model.db.evenings["n9"]?.title, "Tacos and a walk", "the local change is kept")
+        XCTAssertEqual(model.db.evenings["n9"]?.title, "Wrong bar, best night", "the local change is kept")
         XCTAssertFalse(model.serverLibraryApplied)
         XCTAssertNotEqual(model.rankGate, .loading, "a finished load must not read as loading")
         XCTAssertEqual(model.rankGate, .failed)
@@ -140,7 +140,7 @@ final class RankBeforeLoadTests: XCTestCase {
     @MainActor
     func testTryAgainAfterKeptLocalLoadAppliesTheLibrary() async throws {
         var server = library()
-        server.evenings["n9"] = Evening(id: "n9", title: "Tacos and a walk", person: "P",
+        server.evenings["n9"] = Evening(id: "n9", title: "Wrong bar, best night", person: "P",
                                         date: "2026-12-02", stopIds: [])
         let saved = server
         let model = modelWithKeptLocalLoad(server: library())

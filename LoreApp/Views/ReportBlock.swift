@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 // Report and block (CB-32): the "…" menu on someone else's night, comment or account row,
 // the report sheet it opens, and the Blocked people list on Profile.
@@ -20,6 +21,16 @@ struct ModerationMenu: View {
     var circled = true
     /// Runs once a block is saved, for a view that should close or reload when that happens.
     var onBlocked: (() -> Void)? = nil
+    /// The feed card's •••: Share first, on any night (your own too), then Report and Block.
+    /// The menu then shows even when there's nothing to report.
+    var onShare: (() -> Void)? = nil
+    /// "Try this night", first in the menu (straight to the share sheet). Nil hides it: not
+    /// offered on this night (`TryThisNight.isOffered`).
+    var onTry: (() -> Void)? = nil
+    /// Set when you're tagged on this night: adds "Leave this night" (just above Report), which
+    /// turns this on. The caller shows the question with `.leaveNight(_:isPresented:onLeft:)`. A
+    /// binding, not a second closure: callers pass `onBlocked` as a trailing closure.
+    var confirmLeave: Binding<Bool>? = nil
 
     @State private var showReport = false
     @State private var confirmBlock = false
@@ -27,19 +38,42 @@ struct ModerationMenu: View {
     @State private var errorText: String? = nil
 
     var body: some View {
-        if target.isActionable {
+        if target.isActionable || onShare != nil || onTry != nil {
             Menu {
-                Button(action: { showReport = true }) {
-                    Label(target.reportLabel, systemImage: "flag")
-                }
-                Button(role: .destructive, action: { confirmBlock = true }) {
-                    Label("Block \(target.handle)", systemImage: "hand.raised")
+                ForEach(feedCardMenuItems(canModerate: target.isActionable, canTry: onTry != nil)
+                            .filter { $0 != .share || onShare != nil },
+                        id: \.self) { item in
+                    switch item {
+                    case .tryThisNight:
+                        Button(action: { onTry?() }) {
+                            Label(TryThisNight.title, systemImage: "paperplane")
+                        }
+                    case .share:
+                        Button(action: { onShare?() }) {
+                            Label("Share", systemImage: "square.and.arrow.up")
+                        }
+                    case .report:
+                        // Only with Report (someone else's night), as before the feed card's
+                        // Share and Try this night joined the menu.
+                        if let confirmLeave {
+                            Button(action: { confirmLeave.wrappedValue = true }) {
+                                Label("Leave this night", systemImage: "person.crop.circle.badge.minus")
+                            }
+                        }
+                        Button(action: { showReport = true }) {
+                            Label(target.reportLabel, systemImage: "flag")
+                        }
+                    case .block:
+                        Button(role: .destructive, action: { confirmBlock = true }) {
+                            Label("Block \(target.handle)", systemImage: "hand.raised")
+                        }
+                    }
                 }
             } label: {
                 glyph
             }
             .disabled(blocking)
-            .accessibilityLabel("More options for \(target.handle)")
+            .accessibilityLabel(target.isActionable ? "More options for \(target.handle)" : "More options")
             .sheet(isPresented: $showReport) {
                 ReportSheet(target: target, isPresented: $showReport, onBlocked: onBlocked)
             }
@@ -64,12 +98,12 @@ struct ModerationMenu: View {
 
     private var glyph: some View {
         Image(systemName: "ellipsis")
-            .font(Theme.caption).fontWeight(.semibold)
+            .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
-            .frame(width: 30, height: 30)
-            .background(circled ? Theme.background : Color.clear)
-            .clipShape(Circle())
-            .frame(width: 34, height: 34)
+            .roundGlyph(filled: circled)
+            // The feed card's ••• gets the full 44 pt.
+            .frame(minWidth: onShare == nil && onTry == nil ? 34 : 44,
+                   minHeight: onShare == nil && onTry == nil ? 34 : 44)
             .contentShape(Rectangle())
     }
 
@@ -84,6 +118,101 @@ struct ModerationMenu: View {
                 errorText = plainMessage(error, fallback: "Couldn't block that account. Try again.")
             }
             blocking = false
+        }
+    }
+}
+
+// MARK: - Leave a night
+
+extension View {
+    /// Asks "Leave this night?" and takes you off it: `nightId` is the friend's night, not your
+    /// copy. `onLeft` runs once the server has done it; a failure shows an alert.
+    func leaveNight(_ nightId: String, isPresented: Binding<Bool>,
+                    onLeft: @escaping () -> Void = {}) -> some View {
+        modifier(LeaveNightConfirmation(nightId: nightId, isPresented: isPresented, onLeft: onLeft))
+    }
+}
+
+struct LeaveNightConfirmation: ViewModifier {
+    static let message = "Your tags come off, and your friend can't tag you on it again unless you rejoin. Your own night, likes and comments stay. If you don't follow your friend, you won't see their night anymore."
+
+    let nightId: String
+    @Binding var isPresented: Bool
+    let onLeft: () -> Void
+
+    @State private var leaving = false
+    @State private var errorText: String? = nil
+
+    func body(content: Content) -> some View {
+        content
+            .question("Leave this night?", message: Self.message, action: "Leave",
+                      isPresented: $isPresented, onConfirm: leave)
+            // Same pattern as a failed block: the card has no line to put this in.
+            .alert("Couldn't leave", isPresented: Binding(
+                get: { errorText != nil },
+                set: { if !$0 { errorText = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(errorText ?? "")
+            }
+    }
+
+    private func leave() {
+        guard !leaving else { return }
+        leaving = true
+        Task { @MainActor in
+            errorText = await leaveFriendsNight(id: nightId)
+            if errorText == nil { onLeft() }
+            leaving = false
+        }
+    }
+}
+
+/// "You left this night." with the way back beside it: Undo right after leaving, Rejoin later.
+/// Show it while `LeftNightsStore` has the night. It goes away once you are back on it.
+struct LeftNightLine: View {
+    let text: String
+    let night: LeftNight
+    var onRejoined: () -> Void = {}
+
+    @State private var rejoining = false
+    @State private var errorText: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceSM) { parts }
+                VStack(alignment: .leading, spacing: 0) { parts }
+            }
+            if let errorText {
+                Text(errorText)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var parts: some View {
+        Text(text)
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        Button(action: rejoin) {
+            Text(night.actionTitle)
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                .underline()
+                .minTapTarget(alignment: .leading)
+        }
+        .disabled(rejoining)
+        .accessibilityLabel(night.justLeft ? "Undo, put me back on this night" : "Rejoin this night")
+    }
+
+    private func rejoin() {
+        guard !rejoining else { return }
+        rejoining = true
+        Task { @MainActor in
+            errorText = await rejoinFriendsNight(id: night.nightId)
+            if errorText == nil { onRejoined() }
+            rejoining = false
         }
     }
 }
@@ -288,7 +417,7 @@ struct BlockedUsersView: View {
                     } else {
                         VStack(spacing: Theme.spaceSM) {
                             Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
-                            Text("You haven't blocked anyone. Use the menu on a night or in Find Friends if you need to.")
+                            Text("You haven't blocked anyone. Use the menu on a night or in Find friends if you need to.")
                                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }

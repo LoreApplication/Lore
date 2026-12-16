@@ -162,8 +162,17 @@ final class AuthErrorMessageTests: XCTestCase {
         XCTAssertEqual(authMessage(400, #"{"code":400,"error_code":"something_new","msg":"Some new problem."}"#),
                        "Some new problem.")
         XCTAssertEqual(authMessage(400, #"{"message":"Another problem."}"#), "Another problem.")
-        XCTAssertEqual(authMessage(500, #"{"code":500}"#), "Something went wrong.")
-        XCTAssertEqual(authMessage(500, "<html>bad gateway</html>"), "Something went wrong.")
+        // The copy review's fallback: it says what to do next.
+        let fallback = "Something went wrong. Try again."
+        XCTAssertEqual(authMessage(400, #"{"code":400}"#), fallback)
+        XCTAssertEqual(authMessage(500, #"{"code":500}"#), fallback)
+        XCTAssertEqual(authMessage(500, "<html>bad gateway</html>"), fallback)
+    }
+
+    /// When the server itself failed, its words mean nothing to the person signing up.
+    func testServerFailureTextIsNotShown() {
+        XCTAssertEqual(authMessage(500, #"{"code":500,"error_code":"unexpected_failure","msg":"Database error saving new user"}"#),
+                       "Something went wrong. Try again.")
     }
 
     /// Database replies are not Auth replies: their text is shown as before.

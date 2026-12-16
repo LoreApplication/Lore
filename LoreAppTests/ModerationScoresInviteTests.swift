@@ -344,6 +344,20 @@ final class LockedScoreDisplayTests: XCTestCase {
                                                      scoresVisible: spot.showScore).text))
     }
 
+    /// The night you open from Nights showed its number (and shared it) before scores unlocked.
+    func testNightRecapShowsAndSharesNoNumberWhileLocked() {
+        let locked = model(nights: 3)
+        for ev in locked.db.evenings.values {
+            let content = NightRecapView.pill(ev.id, model: locked)
+            XCTAssertFalse(hasDigit(content.text), content.text)
+            XCTAssertEqual(content.text, band(for: locked.db.eveningBucket[ev.id]!).label)
+            XCTAssertNil(NightRecapView.shareScore(ev.id, model: locked))
+        }
+        let unlocked = model(nights: RankingConfig.standard.minRankedBeforeScores)
+        XCTAssertTrue(hasDigit(NightRecapView.pill("e0", model: unlocked).text))
+        XCTAssertNotNil(NightRecapView.shareScore("e0", model: unlocked))
+    }
+
     func testSpotTilesShowOnlyTheVisitCountWhileLocked() {
         let tiles = SpotDetailView.statTiles(visits: 3, best: 9.1, average: 7.4, scoresVisible: false)
         XCTAssertEqual(tiles, [SpotDetailView.StatTile(value: "3", label: "visits")])

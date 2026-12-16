@@ -330,6 +330,9 @@ final class OverlapAddOutbox: @unchecked Sendable {
 
     /// Nil keeps nothing on disk (tests that don't need it).
     let store: PendingStopAddStore?
+    /// Every add goes to the server one at a time: two sent at once could each make a new night
+    /// for the date, splitting the first add off onto a second night (see `OneAtATime`).
+    private let oneAtATime = OneAtATime()
     private let lock = NSLock()
     /// Adds a screen is handling now (in their Undo window or on their way): retries leave them be.
     private var busy: Set<String> = []
@@ -376,6 +379,14 @@ final class OverlapAddOutbox: @unchecked Sendable {
         removeFromDisk(add)
     }
 
+    /// One try at the server, after any add already on its way (each try waits its turn, not the
+    /// quiet retries' pauses).
+    private func write(_ add: PendingStopAdd, service: OverlapService) async throws -> AddedToNight {
+        try await oneAtATime.run {
+            try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+        }
+    }
+
     private func removeFromDisk(_ add: PendingStopAdd) {
         guard let store, !add.ownerId.isEmpty else { return }
         do {
@@ -395,7 +406,7 @@ final class OverlapAddOutbox: @unchecked Sendable {
         lock.withLock { _ = busy.insert(add.id) }
         do {
             let result = try await overlapRetrying(delays: retryDelays) {
-                try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+                try await write(add, service: service)
             }
             removeFromDisk(add)
             let handler = lock.withLock { () -> ((Bool) -> Void)? in
@@ -441,7 +452,7 @@ final class OverlapAddOutbox: @unchecked Sendable {
             }
             do {
                 _ = try await overlapRetrying(delays: retryDelays) {
-                    try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+                    try await write(add, service: service)
                 }
                 removeFromDisk(add)
                 lock.withLock {
@@ -853,6 +864,11 @@ final class FakeOverlapService: OverlapService {
     var linkCount = 1
     /// Adds that fail before one goes through (quiet retries).
     var failAddsFirst = 0
+    /// How long an add takes to answer, like a round trip (tests of adds sent close together).
+    var addLatency: UInt64 = 0
+    private var addsInFlight = 0
+    /// The most adds this server had on its way at the same time.
+    private(set) var mostAddsAtOnce = 0
     /// Nights Leave went out for.
     private(set) var left: [String] = []
     var failLeaves = false
@@ -862,6 +878,10 @@ final class FakeOverlapService: OverlapService {
     }
 
     func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
+        addsInFlight += 1
+        mostAddsAtOnce = max(mostAddsAtOnce, addsInFlight)
+        defer { addsInFlight -= 1 }
+        if addLatency > 0 { try? await Task.sleep(nanoseconds: addLatency) }
         if missingFunctions { throw OverlapServiceError.missingFunction }
         if failAdds { throw OverlapServiceError.failed("offline") }
         if failAddsFirst > 0 {

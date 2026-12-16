@@ -49,6 +49,54 @@ public struct UndoWindowLedger<Key: Hashable> {
     public var count: Int { tickets.count }
 }
 
+// MARK: - One write at a time
+
+/// Runs async jobs one at a time, first come first served, from any thread, handing back each
+/// job's value or error. A job that fails lets the next one go.
+///
+/// Every add of a friend's stop goes through one of these. `add_stop_to_my_night` finds your
+/// night for the date or makes one, and its lock is per stop group, so two different stops sent
+/// at once (two Adds whose Undo windows end together) each found no night and each made one: the
+/// first add was split off onto a second night. One at a time, the second add finds the night the
+/// first one made and joins it. Unlike `SerialTaskQueue`, it is safe from any thread and returns
+/// the job's result.
+public actor OneAtATime {
+    private var running = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    public init() {}
+
+    private func enter() async {
+        guard running else {
+            running = true
+            return
+        }
+        // `leave` hands the turn straight to the first waiter, so `running` stays true.
+        await withCheckedContinuation { waiting.append($0) }
+    }
+
+    private func leave() {
+        if waiting.isEmpty {
+            running = false
+        } else {
+            waiting.removeFirst().resume()
+        }
+    }
+
+    /// Waits for the jobs before it, then runs `job`.
+    public nonisolated func run<T>(_ job: () async throws -> T) async throws -> T {
+        await enter()
+        do {
+            let value = try await job()
+            await leave()
+            return value
+        } catch {
+            await leave()
+            throw error
+        }
+    }
+}
+
 // MARK: - An add kept on this phone
 
 /// One friend's stop to add to your night, kept on this phone from the tap until the server has

@@ -58,6 +58,54 @@ final class OverlapPendingAddsTests: XCTestCase {
         XCTAssertFalse(ledger.cancel("s-pisellino"))
     }
 
+    // MARK: Bug 1, part 2: two adds whose windows end together go one at a time
+
+    /// `add_stop_to_my_night` finds your night for the date or makes one. Its lock is per stop
+    /// group, so two different stops sent at once both found no night and made one each: the
+    /// first add ended up on a second night (CI on #277 caught the parallel writes).
+    func testTwoAddsSentTogetherLandOnOneNight() async throws {
+        let server = FindOrMakeNightServer()
+        let gate = OneAtATime()
+        async let first: Void = gate.run { await server.add("s-pisellino", date: "2026-12-12") }
+        async let second: Void = gate.run { await server.add("s-lebain", date: "2026-12-12") }
+        _ = try await (first, second)
+        let nights = await server.nights
+        XCTAssertEqual(nights.count, 1, "both adds on the same night, nothing split off")
+        XCTAssertEqual(Set(nights.first?.stops ?? []), ["s-pisellino", "s-lebain"])
+    }
+
+    func testOneAtATimeNeverRunsTwoJobsAtOnce() async throws {
+        let gate = OneAtATime()
+        let meter = Overlap()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<12 {
+                group.addTask {
+                    try await gate.run {
+                        await meter.enter()
+                        for _ in 0..<5 { await Task.yield() }
+                        await meter.leave()
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        let most = await meter.most
+        XCTAssertEqual(most, 1)
+    }
+
+    func testOneAtATimeHandsBackTheJobsValueAndError() async throws {
+        let gate = OneAtATime()
+        let value = try await gate.run { 42 }
+        XCTAssertEqual(value, 42)
+        struct Offline: Error {}
+        do {
+            _ = try await gate.run { () async throws -> Int in throw Offline() }
+            XCTFail("the job's error comes back")
+        } catch is Offline {}
+        let after = try await gate.run { "next" }
+        XCTAssertEqual(after, "next", "a failed job doesn't hold up the next one")
+    }
+
     // MARK: Bug 2: kept on the phone until the server has it
 
     func testAKeptAddIsReadBackInOrder() throws {
@@ -159,4 +207,29 @@ final class OverlapPendingAddsTests: XCTestCase {
     private func folderFile(_ store: PendingStopAddStore, owner: String) -> URL {
         store.folder.appendingPathComponent(owner.lowercased(), isDirectory: true).appendingPathComponent("adds.json")
     }
+}
+
+/// `add_stop_to_my_night`'s night lookup in miniature: look for your night on the date, wait for
+/// the round trip, then make one if there was none.
+private actor FindOrMakeNightServer {
+    struct Night { let date: String; var stops: [String] }
+    private(set) var nights: [Night] = []
+
+    func add(_ stop: String, date: String) async {
+        let found = nights.firstIndex { $0.date == date }
+        for _ in 0..<3 { await Task.yield() }
+        if let i = found {
+            nights[i].stops.append(stop)
+        } else {
+            nights.append(Night(date: date, stops: [stop]))
+        }
+    }
+}
+
+/// How many jobs ran at the same time, at most.
+private actor Overlap {
+    private var now = 0
+    private(set) var most = 0
+    func enter() { now += 1; most = max(most, now) }
+    func leave() { now -= 1 }
 }

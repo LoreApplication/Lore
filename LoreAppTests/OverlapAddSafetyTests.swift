@@ -42,8 +42,9 @@ final class OverlapAddSafetyTests: XCTestCase {
 
     func testTwoAddsWithinTheUndoWindowBothGoOut() async {
         let service = FakeOverlapService()
+        service.addLatency = 50_000_000
         let model = MorningSuggestionsModel(service: service, preloaded: [OverlapDemo.suggestion, lebain],
-                                            seen: freshSeen())
+                                            seen: freshSeen(), outbox: tempOutbox())
         model.undoWindow = 300_000_000
         model.retryDelays = []
         let first = Task { await model.accept(OverlapDemo.suggestion) }
@@ -53,7 +54,32 @@ final class OverlapAddSafetyTests: XCTestCase {
         await second.value
         XCTAssertEqual(Set(service.added.map { $0.stopId }), ["s-pisellino", "s-lebain"],
                        "the second Add must not call off the first one's write")
+        XCTAssertEqual(service.added.count, 2)
+        // The server makes your night for the date if you have none, so two adds sent at once
+        // could each make one and split the first off (CI caught the parallel writes).
+        XCTAssertEqual(service.mostAddsAtOnce, 1, "one add at a time, so both land on one night")
         XCTAssertTrue(model.suggestions.isEmpty)
+    }
+
+    func testAMorningAddAndAnAddToMyNightNeverGoAtOnce() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
+        service.addLatency = 50_000_000
+        let outbox = tempOutbox()
+        let morning = MorningSuggestionsModel(service: service, preloaded: [lebain], seen: freshSeen(),
+                                              meId: { self.me }, outbox: outbox)
+        morning.undoWindow = 0
+        morning.retryDelays = []
+        let sheet = AddToMyNightModel(sourceNightId: OverlapDemo.samsNight.nightId, ownerName: "Sam",
+                                      service: service, meId: { self.me }, outbox: outbox)
+        sheet.undoWindow = 0
+        sheet.retryDelays = []
+        await sheet.load()
+        async let fromSheet: Void = sheet.addAll()
+        async let fromMorning: Void = morning.accept(lebain)
+        _ = await (fromSheet, fromMorning)
+        XCTAssertEqual(service.mostAddsAtOnce, 1)
+        XCTAssertTrue(service.added.map { $0.stopId }.contains("s-pisellino"))
+        XCTAssertTrue(kept(outbox).isEmpty, "everything landed")
     }
 
     func testNotMeOnAnotherSuggestionKeepsAnAddInItsWindow() async {

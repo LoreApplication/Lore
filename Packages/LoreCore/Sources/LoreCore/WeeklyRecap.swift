@@ -139,28 +139,38 @@ public func weeklyRecap(db: AppDatabase, today: String, extraPeople: [String: [S
 /// in a row with a night, ending with the week that holds `weekEnd` ("yyyy-MM-dd"), counted in
 /// the recap's Monday-to-Sunday weeks, not the phone's. Nights after `weekEnd` don't count.
 /// `nightDates` are stored night dates; only ones that start with a full yyyy-MM-dd count.
-/// 0 when that week has no night or `weekEnd` isn't a date. The weekly recap card itself no
-/// longer shows a streak.
-public func recapWeekStreak(nightDates: [String], weekEnd: String) -> Int {
+/// `nightsInDates` are nights marked "Stayed in": a week with one and no night out keeps the streak
+/// going but doesn't add to it (the moon in the streak strip). 0 when that week has neither a night
+/// nor a night in, or `weekEnd` isn't a date. The weekly recap card itself doesn't show a streak.
+public func recapWeekStreak(nightDates: [String], nightsInDates: [String] = [], weekEnd: String) -> Int {
     let cal = recapCalendar
-    func day(_ s: String) -> Date? {
-        let head = String(s.prefix(10))
-        guard head.count == 10, head.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
-        else { return nil }
-        return recapDay.date(from: head)
-    }
-    guard let end = day(weekEnd), let recapWeek = cal.dateInterval(of: .weekOfYear, for: end)?.start
+    guard let end = recapStreakDay(weekEnd), let recapWeek = cal.dateInterval(of: .weekOfYear, for: end)?.start
     else { return 0 }
-    let weeks = Set(nightDates.compactMap(day).filter { $0 <= end }
-        .compactMap { cal.dateInterval(of: .weekOfYear, for: $0)?.start })
+    let outWeeks = recapStreakWeeks(nightDates, through: end)
+    let inWeeks = recapStreakWeeks(nightsInDates, through: end)
 
     var streak = 0
     var cursor: Date? = recapWeek
-    while let week = cursor, weeks.contains(week) {
-        streak += 1
+    while let week = cursor, outWeeks.contains(week) || inWeeks.contains(week) {
+        if outWeeks.contains(week) { streak += 1 }
         cursor = cal.date(byAdding: .weekOfYear, value: -1, to: week)
     }
     return streak
+}
+
+/// A stored date's day, or nil unless it starts with a full yyyy-MM-dd.
+private func recapStreakDay(_ s: String) -> Date? {
+    let head = String(s.prefix(10))
+    guard head.count == 10, head.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+    else { return nil }
+    return recapDay.date(from: head)
+}
+
+/// The Monday-first weeks (their starts) that hold one of `dates`, up to `end`.
+private func recapStreakWeeks(_ dates: [String], through end: Date) -> Set<Date> {
+    let cal = recapCalendar
+    return Set(dates.compactMap(recapStreakDay).filter { $0 <= end }
+        .compactMap { cal.dateInterval(of: .weekOfYear, for: $0)?.start })
 }
 
 /// "Sam, Nia and 2 more" for the recap's "Out with" line.

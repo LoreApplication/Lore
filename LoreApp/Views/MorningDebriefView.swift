@@ -488,6 +488,13 @@ protocol NightDraftSources: AnyObject {
     func thumbnail(for photoId: String) async -> UIImage?
     /// The photo, shrunk for upload, for the log flow.
     func image(for photoId: String) async -> UIImage?
+    /// The calendar events in `window` that have a place, or none without calendar access.
+    /// Read on the phone only; never asks for access (Add past nights does that).
+    func events(in window: DateInterval) -> [ImportEvent]
+}
+
+extension NightDraftSources {
+    func events(in window: DateInterval) -> [ImportEvent] { [] }
 }
 
 /// The morning draft for one night: it builds the stops (`NightDraftRules` in LoreCore), keeps
@@ -539,6 +546,9 @@ final class AutoDraftModel: ObservableObject {
     @Published private(set) var opening = false
     private(set) var fromVisits = false
     private(set) var fromPhotos = false
+    private(set) var fromCalendar = false
+    /// The first calendar event's title ("Sam's birthday drinks"), for the night's title.
+    private(set) var eventTitle: String?
 
     private let sources: NightDraftSources
     private let calendar: Calendar
@@ -580,7 +590,8 @@ final class AutoDraftModel: ObservableObject {
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
         let stops = NightDraftRules.candidateStops(visits: sources.visits(), photos: sources.photos(in: window),
                                                    nightDate: nightDate, now: now, calendar: calendar)
-        return NightDraftRules.hasDraftMaterial(stops)
+        let events = NightDraftRules.nightEvents(sources.events(in: window), nightDate: nightDate, calendar: calendar)
+        return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(events, to: stops))
     }
 
     /// Builds the draft once (the card's `.task`).
@@ -601,9 +612,14 @@ final class AutoDraftModel: ObservableObject {
         }
         let visits = sources.visits()
         let photos = sources.photos(in: window)
+        // The evening's calendar: an event names the stop at its time and place, or becomes a
+        // "Were you here?" stop of its own.
+        let events = NightDraftRules.nightEvents(sources.events(in: window), nightDate: nightDate, calendar: calendar)
+        eventTitle = NightDraftRules.eventTitle(events)
+        let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
+                                                   now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
-        let candidates = Array(NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
-                                                              now: now(), calendar: calendar).prefix(8))
+        let candidates = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
         var matches: [DraftVenueMatch?] = []
         for stop in candidates {
             let places = await sources.places(near: stop.latitude, stop.longitude)
@@ -618,7 +634,7 @@ final class AutoDraftModel: ObservableObject {
         var review: [ReviewStop] = []
         for (i, assessed) in assessment.stops.enumerated() {
             let stop = assessed.stop
-            var name = assessed.match?.place.name
+            var name = assessed.match?.place.name ?? stop.eventName
             if name == nil { name = await sources.streetName(near: stop.latitude, stop.longitude) }
             review.append(ReviewStop(id: "draft-\(i)", name: name ?? Self.unnamedStop,
                                      category: assessed.match?.place.category ?? .other,
@@ -633,6 +649,7 @@ final class AutoDraftModel: ObservableObject {
         stops = review
         fromVisits = review.contains { $0.fromVisit }
         fromPhotos = review.contains { !$0.photoIds.isEmpty }
+        fromCalendar = assessment.stops.contains { $0.stop.eventName != nil }
         phase = .ready
         await loadThumbnails()
     }
@@ -657,7 +674,7 @@ final class AutoDraftModel: ObservableObject {
 
     /// "Sat, Dec 12 · from your phone's visits and photos".
     var sourceLine: String {
-        let source = NightDraftText.source(fromVisits: fromVisits, fromPhotos: fromPhotos)
+        let source = NightDraftText.source(fromVisits: fromVisits, fromPhotos: fromPhotos, fromCalendar: fromCalendar)
         guard let day = storedDayDate(nightDate, timeZone: calendar.timeZone) else { return source }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -746,7 +763,7 @@ final class AutoDraftModel: ObservableObject {
         defer { opening = false }
         var flow = FlowState()
         flow.date = nightDate
-        flow.title = NightDraftText.title(kept.map(\.name))
+        flow.title = eventTitle ?? NightDraftText.title(kept.map(\.name))
         for stop in kept {
             var photos: [UIImage] = []
             for id in NightDraftRules.pickPhotos(stop.photoIds) {
@@ -766,6 +783,10 @@ final class AutoDraftModel: ObservableObject {
 @MainActor
 final class DeviceNightDraftSources: NightDraftSources {
     static let shared = DeviceNightDraftSources()
+
+    func events(in window: DateInterval) -> [ImportEvent] {
+        CalendarEventReader.readEvents(from: window.start, to: window.end)
+    }
 
     func visits() -> [DraftVisit] {
         let location = LocationManager.shared
@@ -1153,6 +1174,8 @@ final class FixtureNightDraftSources: NightDraftSources {
     /// Places by the stop they're near (any place within 250 m of the stop counts).
     var placeList: [DraftPlaceCandidate]
     var images: [String: UIImage]
+    /// The evening's calendar events (none unless a test sets them).
+    var eventList: [ImportEvent] = []
     private(set) var photoAsks = 0
 
     init(visits: [DraftVisit] = [], photos: [DraftPhoto] = [], photoAccess: DraftPhotoAccess = .allowed,
@@ -1168,6 +1191,9 @@ final class FixtureNightDraftSources: NightDraftSources {
     func visits() -> [DraftVisit] { visitList }
     func photos(in window: DateInterval) -> [DraftPhoto] {
         photoAccess == .allowed ? photoList.filter { window.contains($0.takenAt) } : []
+    }
+    func events(in window: DateInterval) -> [ImportEvent] {
+        eventList.filter { window.contains($0.startsAt) }
     }
     func requestPhotoAccess() async -> DraftPhotoAccess {
         photoAsks += 1

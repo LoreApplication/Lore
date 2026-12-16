@@ -102,6 +102,28 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(unmatched.phase, .nothing, "no place matched: nothing is sure enough to offer")
     }
 
+    /// Location and photos off, but the calendar had Employees Only at 11: a "Were you here?"
+    /// draft named by the calendar, titled by the event.
+    func testTheCalendarAloneDraftsAnAskedStop() async throws {
+        let eo = (lat: 40.7339, lon: -74.0055)
+        let none = sources(visits: [], photoAccess: .denied,
+                           places: [DraftPlaceCandidate(name: "Employees Only", category: .drinks,
+                                                        latitude: eo.lat, longitude: eo.lon)])
+        none.eventList = [ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: at(12, 23), endsAt: at(13, 1),
+                                      location: "Employees Only, 510 Hudson St", latitude: eo.lat, longitude: eo.lon)]
+        XCTAssertTrue(AutoDraftModel.hasMaterial(nightDate: night, sources: none, calendar: calendar, now: at(13, 10)))
+        let draft = model(none)
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertEqual(draft.stops.map(\.name), ["Employees Only"])
+        XCTAssertEqual(draft.stops.map(\.isSure), [false], "a plan, not proof: Were you here?")
+        XCTAssertEqual(draft.sourceLine, "Sat, Dec 12 · from your calendar")
+        draft.answer(draft.stops[0].id, wasThere: true)
+        let flow = try XCTUnwrap(await draft.makeFlow())
+        XCTAssertEqual(flow.title, "WV Holiday Bar Crawl")
+        XCTAssertEqual(flow.stops.map(\.name), ["Employees Only"])
+    }
+
     func testWithoutLocationOrPhotosThereIsNoDraft() async {
         let none = sources(visits: [], photoAccess: .denied)
         XCTAssertFalse(AutoDraftModel.hasMaterial(nightDate: night, sources: none, calendar: calendar,

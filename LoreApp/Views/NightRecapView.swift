@@ -19,8 +19,9 @@ struct NightRecapView: View {
 
     /// The share card's photos: each stop's in timeline order, then the night's others.
     @State private var sharePhotoURLs: [String] = []
-    /// The stop each share-card photo was taken at, as an index into `orderedStops`.
-    @State private var sharePhotoStops: [String: Int] = [:]
+    /// The stop each of `sharePhotoURLs` was taken at, as an index into `orderedStops`.
+    /// (Not named `sharePhotoStops`: that would hide LoreCore's function of that name.)
+    @State private var cardPhotoStops: [String: Int] = [:]
     /// The night's cover among `sharePhotoURLs`: the card's Main to start with.
     @State private var shareCoverURL: String? = nil
     /// Saves the share card's Main as this night's cover.
@@ -37,6 +38,8 @@ struct NightRecapView: View {
     @State private var photoRefs: [NightPhotoRef] = []
     /// `stops.id` of the starred stops, for the default cover.
     @State private var starredStopIds: [String] = []
+    /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
+    @State private var venueForStop: [String: String] = [:]
     @State private var showShareCard = false
     @State private var showCompare = false
     @State private var showRerank = false
@@ -520,7 +523,12 @@ struct NightRecapView: View {
             // The share card's own pick (#216: each stop's photos, cover first) once loaded; the
             // page's photos, cover first, until then (and on screenshot fixtures).
             photoURLs: sharePhotoURLs.isEmpty ? photoURLs : sharePhotoURLs,
-            photoStops: sharePhotoStops,
+            // Each photo's stop, so the card spreads its first picks across the stops (BB-40):
+            // the pick's own stops once loaded, else worked out from the page's photos.
+            photoStops: sharePhotoURLs.isEmpty
+                ? sharePhotoStops(refs: photoRefs, venueForStop: venueForStop,
+                                  stopOrder: orderedStops.map(\.id))
+                : cardPhotoStops,
             bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
             nightDate: ev?.date ?? "",
             coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL
@@ -549,14 +557,16 @@ struct NightRecapView: View {
         guard !Task.isCancelled else { return }
         photoRefs = refs
         starredStopIds = index.starredStopIds[eveningId] ?? []
+        venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
+                                  uniquingKeysWith: { first, _ in first })
         await NightCoverStore.shared.load(nightIds: [eveningId])
         let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: orderedStops.map(\.id),
                                                    chosen: NightCoverStore.shared.chosen(for: ev.id))
         sharePhotoURLs = card.urls.map { signed[$0] ?? $0 }
         shareCoverURL = card.cover.map { signed[$0] ?? $0 }
         shareCover = index.shareCoverControl(nightId: ev.id) { signed[$0] ?? $0 }
-        sharePhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
-                                     uniquingKeysWith: { first, _ in first })
+        cardPhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
+                                    uniquingKeysWith: { first, _ in first })
     }
 
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.

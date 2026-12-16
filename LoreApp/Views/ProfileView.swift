@@ -179,7 +179,8 @@ struct ProfileView: View {
             // PR screenshots only (the `rank-profile-…` screens); nil on every other run.
             if let shot = ProfileShotData.current { cityRank = shot.cityRank; return }
             #endif
-            cityRank = await SupabaseAPI.shared.fetchMyCityRank()
+            // No answer (offline) keeps the Top x% row this visit already had.
+            cityRank = cityRankToShow(current: cityRank, answer: await SupabaseAPI.shared.fetchMyCityRankAnswer())
         }
         .sheet(isPresented: $showBadges) {
             BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)

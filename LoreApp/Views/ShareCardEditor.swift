@@ -522,10 +522,7 @@ struct ShareCardEditor: View {
                 .opacity(position == nil && (picks.isFull || image == nil) ? 0.45 : 1)
 
                 if let caption {
-                    Text(caption)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
+                    PhotoTileCaption(text: caption)
                         .frame(width: Self.tileSize, alignment: .leading)
                 }
             }
@@ -820,5 +817,19 @@ struct CardPicks: Equatable {
         }
         for id in loose { picks.add(id) }
         return picks
+    }
+}
+
+/// The stop name under a photo tile. 10.5 pt at the standard text size, and it grows with the
+/// person's text size (it was a fixed 10.5 pt before).
+struct PhotoTileCaption: View {
+    let text: String
+    @ScaledMetric(relativeTo: .caption2) private var size: CGFloat = 10.5
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: size, weight: .medium))
+            .foregroundColor(Theme.textSecondary)
+            .lineLimit(1)
     }
 }

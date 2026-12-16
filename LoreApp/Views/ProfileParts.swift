@@ -1112,6 +1112,7 @@ struct SimpleNightRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title3) private var thumb: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var rankWidth: CGFloat = 24
+    @ScaledMetric(relativeTo: .subheadline) private var rankDigit: CGFloat = 9
 
     var body: some View {
         // At accessibility sizes the title and meta line get the full width under the rank,
@@ -1157,7 +1158,8 @@ struct SimpleNightRow: View {
         Text(rank.map { "\($0)" } ?? "")
             .font(Theme.meta).foregroundColor(Theme.textSecondary)
             .lineLimit(1).minimumScaleFactor(0.7)
-            .frame(width: min(rankWidth, 40), alignment: .leading)
+            .frame(width: CGFloat(nightRankColumnWidth(rank: rank, minimum: Double(min(rankWidth, 40)),
+                                                       perDigit: Double(rankDigit))), alignment: .leading)
     }
 
     private var photo: some View {

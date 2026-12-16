@@ -5121,6 +5121,15 @@ extension SupabaseAPI {
                                          body: [String: String]()) else { return nil }
         return cityRankBucket(fromRPCBody: data)
     }
+
+    /// Like `fetchMyCityRank`, but nil means the server gave no answer (offline, an error), and
+    /// `.some(nil)` means it answered with no bucket. Profile keeps the row it has on no answer.
+    func fetchMyCityRankAnswer() async -> CityRankBucket?? {
+        guard isLoggedIn,
+              let data = try? await call("/rest/v1/rpc/my_city_rank", method: "POST",
+                                         body: [String: String]()) else { return nil }
+        return .some(cityRankBucket(fromRPCBody: data))
+    }
 }
 
 // MARK: - Name-only people: joined from your links, and undoing a link

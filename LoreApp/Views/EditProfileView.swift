@@ -24,7 +24,7 @@ struct EditProfileView: View {
                                 AvatarView(url: profile.avatarUrl,
                                            initial: String(auth.currentUsername.prefix(1)).uppercased(),
                                            size: 92)
-                                if uploading {
+                                if uploading || profile.photoIsChanging {
                                     ProgressView()
                                         .frame(width: 92, height: 92)
                                         .background(Theme.scrim)
@@ -100,7 +100,7 @@ struct EditProfileView: View {
                         Text(error).font(Theme.caption).foregroundColor(Theme.accent)
                     }
 
-                    PrimaryButton(title: saving ? "Saving…" : "Save profile", disabled: saving || uploading) {
+                    PrimaryButton(title: saving ? "Saving…" : "Save profile", disabled: saving || uploading || profile.photoIsChanging) {
                         Task {
                             saving = true
                             error = await profile.save()

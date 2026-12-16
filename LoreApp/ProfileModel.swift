@@ -61,7 +61,15 @@ final class ProfileModel: ObservableObject {
         }
     }
 
+    /// Shown when Save is tapped while a photo from the viewer is still uploading.
+    static let photoStillUploadingMessage = "Your new photo is still uploading. Save again in a moment."
+
+    /// True while a photo chosen in the viewer is uploading. Saving then would write the old photo
+    /// over it.
+    var photoIsChanging: Bool { pendingAvatar != nil }
+
     func save() async -> String? {
+        guard !photoIsChanging else { return Self.photoStillUploadingMessage }
         guard loaded else { return Self.notLoadedMessage }
         do {
             try await SupabaseAPI.shared.updateProfile(

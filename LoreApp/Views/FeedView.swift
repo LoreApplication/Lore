@@ -604,14 +604,15 @@ struct FeedPostCard: View {
                         Label(stop.name, systemImage: stop.category.icon)
                             .font(Theme.caption).fontWeight(.semibold)
                             .foregroundColor(Theme.textSecondary)
-                        PhotoStrip(urls: stop.photoURLs, size: 96)
+                        // The night's cover leads its strip.
+                        PhotoStrip(urls: NightCover.leading(post.coverURL, in: stop.photoURLs), size: 96)
                     }
                     .padding(.top, 11)
                 }
             }
 
             if !post.photoURLs.isEmpty {
-                PhotoStrip(urls: post.photoURLs, size: 130)
+                PhotoStrip(urls: NightCover.leading(post.coverURL, in: post.photoURLs), size: 130)
                     .padding(.top, 11)
             }
             if post.isServerNight {

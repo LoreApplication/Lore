@@ -109,7 +109,7 @@ struct FeedView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                LazyVStack(spacing: Theme.spaceMD) {
+                postsStack {
                     ForEach(posts) { p in
                         FeedPostCard(post: binding(for: p), showScore: showScores)
                             .onAppear {
@@ -189,6 +189,21 @@ struct FeedView: View {
         // this feed does: numbers once the signed-in user's scores unlock.
         .friendProfileHost()
         .environment(\.nightScoresVisible, showScores)
+    }
+
+    /// The cards, built as they scroll into view. PR screenshots that scroll to a card build every
+    /// card at once instead: a lazy stack never builds one far down the feed (at XL text), so
+    /// `ShotScrollTarget` behind it would never run.
+    @ViewBuilder private func postsStack<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        #if DEBUG
+        if ScreenshotHarness.feed?.scrollTo != nil {
+            VStack(spacing: Theme.spaceMD, content: content)
+        } else {
+            LazyVStack(spacing: Theme.spaceMD, content: content)
+        }
+        #else
+        LazyVStack(spacing: Theme.spaceMD, content: content)
+        #endif
     }
 
     /// The invite button and Find Friends, once the user follows someone.

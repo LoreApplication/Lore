@@ -1,6 +1,35 @@
 import SwiftUI
 import LoreCore
 
+/// The reveal's "Great night · 8.6" beside the big rank. When the pair doesn't fit on one line
+/// (accessibility sizes), the score goes on its own line without the dot: wrapped, the line
+/// started with "· 8.6".
+struct RevealScoreLine: View {
+    let label: String
+    let color: Color
+    /// "8.6", or nil when the night's score isn't shown.
+    let score: String?
+
+    private var labelText: Text {
+        Text(label).foregroundColor(color).fontWeight(.semibold)
+    }
+
+    var body: some View {
+        if let score {
+            ViewThatFits(in: .horizontal) {
+                (labelText + Text(RankFunCopy.dot + score).foregroundColor(Theme.textSecondary))
+                    .font(Theme.body)
+                VStack(alignment: .leading, spacing: 2) {
+                    labelText.font(Theme.body)
+                    Text(score).font(Theme.body).foregroundColor(Theme.textSecondary)
+                }
+            }
+        } else {
+            labelText.font(Theme.body)
+        }
+    }
+}
+
 struct RankStepView: View {
     @Binding var flow: FlowState
     @ObservedObject var model: AppModel
@@ -782,10 +811,8 @@ struct RevealStepView: View {
                 Text(RankFunCopy.savedRankSub(total: result.total))
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                 if let label = label {
-                    (Text(label).foregroundColor(color).fontWeight(.semibold)
-                     + Text(result.showNightScore ? RankFunCopy.dot + String(format: "%.1f", result.nightScore) : "")
-                        .foregroundColor(Theme.textSecondary))
-                        .font(Theme.body)
+                    RevealScoreLine(label: label, color: color,
+                                    score: result.showNightScore ? String(format: "%.1f", result.nightScore) : nil)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

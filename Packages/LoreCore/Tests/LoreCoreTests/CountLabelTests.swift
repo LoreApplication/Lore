@@ -18,11 +18,11 @@ final class CountLabelTests: XCTestCase {
     }
 
     func testRankLineWithOneNightIsSingular() {
-        XCTAssertEqual(nightRankLine(position: 1, of: 1), "#1 of 1 night")
+        XCTAssertEqual(nightPlaceLabel(position: 1, of: 1), "#1 of 1 night")
     }
 
     func testRankLineWithManyNightsIsPlural() {
-        XCTAssertEqual(nightRankLine(position: 1, of: 2), "#1 of 2 nights")
-        XCTAssertEqual(nightRankLine(position: 3, of: 12), "#3 of 12 nights")
+        XCTAssertEqual(nightPlaceLabel(position: 1, of: 2), "#1 of 2 nights")
+        XCTAssertEqual(nightPlaceLabel(position: 3, of: 12), "#3 of 12 nights")
     }
 }

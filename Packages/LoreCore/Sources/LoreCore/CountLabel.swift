@@ -8,6 +8,6 @@ public func sectionCountLabel(_ n: Int, singular: String, plural: String) -> Str
 
 /// The edit screen's place line, "#3 of 12 nights". With one night it reads "#1 of 1 night",
 /// not "#1 of 1 nights".
-public func nightRankLine(position: Int, of count: Int) -> String {
+public func nightPlaceLabel(position: Int, of count: Int) -> String {
     "#\(position) of \(count) \(count == 1 ? "night" : "nights")"
 }

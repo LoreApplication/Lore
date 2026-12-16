@@ -172,6 +172,7 @@ struct LoreApp: App {
 ///   (which scroll with the card at accessibility sizes). `import-card-open-end`: the same with
 ///   Employees Only open: Search, its take and the X.
 /// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
+///   `import-sources-end`: the same scrolled to its end.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -421,9 +422,11 @@ struct ScreenshotHarness: View {
                 if !auth.isLoggedIn { RootView(auth: auth) }
             case let name where name.hasPrefix("import-card"):
                 ShotImportCard(screen: name)
-            case "import-sources":
+            case "import-sources", "import-sources-end":
                 ImportSourcesView(calendar: .allowed, photos: .notAsked, onCalendar: {}, onPhotos: {},
                                   onFind: {}, onClose: {})
+                    // `-end`: scrolled down to the Photos row at accessibility sizes.
+                    .defaultScrollAnchor(screen.hasSuffix("-end") ? .bottom : .top)
                     // As ImportNightsView frames it.
                     .padding(AddFlowView.edgePadding)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

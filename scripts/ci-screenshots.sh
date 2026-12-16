@@ -28,7 +28,7 @@ who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallb
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 login-failed signup-after-failed-login import-card import-card-dark import-card-open
 import-card-open-dark import-card-end import-card-open-end import-card-photos import-card-photos-off
-import-card-search import-sources"
+import-card-search import-sources import-sources-end"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

@@ -27,7 +27,10 @@ log-empty-close log-discard-close tap-targets tap-targets-plain who who-search w
 who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
-age-gate-under-18"
+age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
+share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
+follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
+share-editor-mid share-editor-mid-dark share-card-reveal"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

@@ -1407,6 +1407,7 @@ struct RootView: View {
     private func scenePhaseChanged(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            Task { await SupabaseAPI.shared.refreshSessionIfExpiring() }
             model.retryLoadIfNeeded()
             Task { await model.refreshJoinedOffers() }
             model.retryUnsavedNightsQuietly()

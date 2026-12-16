@@ -445,6 +445,8 @@ struct ScreenshotHarness: View {
                           error: "That email and password don't match.")
             case "edit-night-one":
                 EditNightShotScreen()
+            case "share-card-reveal":
+                RevealShareShotScreen()
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
@@ -1129,6 +1131,40 @@ struct EditNightShotScreen: View {
             model.db = db
             ready = true
         }
+    }
+}
+
+/// `share-card-reveal`: the share card as the reveal opens it (BB-40), for a night with photos
+/// picked on two stops plus one night photo, all still on the phone (no download).
+struct RevealShareShotScreen: View {
+    @State private var open = true
+
+    var body: some View {
+        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result), isPresented: $open)
+    }
+
+    private static func image(_ name: String) -> UIImage {
+        ProfileShots.photos[name].flatMap(URL.init(string:)).flatMap { UIImage(contentsOfFile: $0.path) }
+            ?? UIImage()
+    }
+
+    static var result: RevealResult {
+        let stops = [
+            RevealStopInfo(name: "Los Tacos No. 1", category: .dinner, subtype: nil, score: 8.9,
+                           highlight: false, bucket: .loved),
+            RevealStopInfo(name: "Dante", category: .drinks, subtype: nil, score: 9.4,
+                           highlight: true, bucket: .loved),
+            RevealStopInfo(name: "Lucien", category: .dinner, subtype: nil, score: 7.6,
+                           highlight: false, bucket: .fine),
+        ]
+        var result = RevealResult(nightScore: 9.1, position: 2, total: 12, aggregate: 9.1, stops: stops,
+                                  person: "Sam", title: "WV Holiday Bar Crawl", bucket: .loved,
+                                  showNightScore: true, showStopScores: true, date: "2026-12-12")
+        result.photos = [RevealPhoto(image: image("tacos"), stop: 0),
+                         RevealPhoto(image: image("dante"), stop: 1),
+                         RevealPhoto(image: image("neon"), stop: 1),
+                         RevealPhoto(image: image("lucien"), stop: nil)]
+        return result
     }
 }
 #endif

@@ -1676,19 +1676,22 @@ struct RootView: View {
 
     /// "Log last night": the add flow with yesterday's date filled in.
     private func openAddFlowForLastNight() {
-        if openLastNightDraft() { return }
-        auth.prefillNightDate = yesterdayNightDate()
-        showAddFlow = true
+        Task { @MainActor in
+            if await openLastNightDraft() { return }
+            auth.prefillNightDate = yesterdayNightDate()
+            showAddFlow = true
+        }
     }
 
     /// Log last night, from anywhere: when the phone has something to draft last night from
     /// (visits, photos or calendar), the draft comes up to review and post instead of an empty
     /// night. True when it did.
     @MainActor
-    private func openLastNightDraft() -> Bool {
+    private func openLastNightDraft() async -> Bool {
         guard model.serverLibraryApplied, let night = NightDraftRules.promptNight(
             now: Date(), calendar: .current, loggedNightDates: loggedNightDates, debriefShownNight: nil),
-              AutoDraftModel.hasMaterial(nightDate: night, sources: DeviceNightDraftSources.shared)
+              // The calendar is read off the main thread, so the tap never hitches.
+              await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
         else { return false }
         LastNightReminderScheduler.debriefAsked(nightDate: night)
         debriefDraft = AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared)
@@ -1847,11 +1850,13 @@ struct RootView: View {
 
     /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
     private func logLastNight() {
-        if openLastNightDraft() { return }
-        if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
-            auth.prefillNightDate = isoString(yesterday)
+        Task { @MainActor in
+            if await openLastNightDraft() { return }
+            if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
+                auth.prefillNightDate = isoString(yesterday)
+            }
+            showAddFlow = true
         }
-        showAddFlow = true
     }
 
     private func markMorningDebriefShown() {

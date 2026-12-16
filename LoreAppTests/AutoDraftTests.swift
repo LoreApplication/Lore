@@ -155,6 +155,36 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(flowYes.title, "WV Holiday Bar Crawl")
     }
 
+    /// "Log last night" must not wait on EventKit on the main thread: the check that decides
+    /// whether to offer a draft, and the draft itself, read the calendar the background way, and
+    /// get the same answer as the blocking read.
+    func testLogLastNightReadsTheCalendarOffTheMainThread() async {
+        let eo = (lat: 40.7339, lon: -74.0055)
+        let none = sources(visits: [], photoAccess: .denied,
+                           places: [DraftPlaceCandidate(name: "Employees Only", category: .drinks,
+                                                        latitude: eo.lat, longitude: eo.lon)])
+        none.eventList = [ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: at(12, 23), endsAt: at(13, 1),
+                                      location: "Employees Only, 510 Hudson St", latitude: eo.lat, longitude: eo.lon)]
+        let offered = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: none, calendar: calendar,
+                                                            now: at(13, 10))
+        XCTAssertTrue(offered, "a calendar-only night still gets its draft")
+        XCTAssertEqual(none.backgroundEventReads, 1)
+        XCTAssertEqual(none.blockingEventReads, 0, "the tap must not read the calendar on the main thread")
+        let draft = model(none)
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertEqual(none.backgroundEventReads, 2)
+        XCTAssertEqual(none.blockingEventReads, 0, "building the draft doesn't block on the calendar either")
+    }
+
+    func testTheOffMainCheckAgreesWhenThereIsNothingToDraft() async {
+        let none = sources(visits: [], photoAccess: .denied)
+        let offered = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: none, calendar: calendar,
+                                                            now: at(13, 10))
+        XCTAssertFalse(offered)
+        XCTAssertEqual(none.blockingEventReads, 0)
+    }
+
     func testWithoutLocationOrPhotosThereIsNoDraft() async {
         let none = sources(visits: [], photoAccess: .denied)
         XCTAssertFalse(AutoDraftModel.hasMaterial(nightDate: night, sources: none, calendar: calendar,

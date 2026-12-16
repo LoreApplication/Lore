@@ -495,6 +495,9 @@ protocol NightDraftSources: AnyObject {
 
 extension NightDraftSources {
     func events(in window: DateInterval) -> [ImportEvent] { [] }
+    /// `events(in:)` without blocking the caller. The device reads the calendar on a background
+    /// thread; stand-ins just answer.
+    func loadEvents(in window: DateInterval) async -> [ImportEvent] { events(in: window) }
 }
 
 /// The morning draft for one night: it builds the stops (`NightDraftRules` in LoreCore), keeps
@@ -589,10 +592,26 @@ final class AutoDraftModel: ObservableObject {
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                             now: Date = Date()) -> Bool {
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+        return material(window: window, events: sources.events(in: window), nightDate: nightDate,
+                        sources: sources, calendar: calendar, now: now)
+    }
+
+    /// `hasMaterial`, with the calendar read off the main thread: what "Log last night" uses, so
+    /// tapping it never waits on EventKit.
+    static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
+                                 now: Date = Date()) async -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+        let events = await sources.loadEvents(in: window)
+        return material(window: window, events: events, nightDate: nightDate,
+                        sources: sources, calendar: calendar, now: now)
+    }
+
+    private static func material(window: DateInterval, events: [ImportEvent], nightDate: String,
+                                 sources: NightDraftSources, calendar: Calendar, now: Date) -> Bool {
         let stops = NightDraftRules.candidateStops(visits: sources.visits(), photos: sources.photos(in: window),
                                                    nightDate: nightDate, now: now, calendar: calendar)
-        let events = NightDraftRules.nightEvents(sources.events(in: window), nightDate: nightDate, calendar: calendar)
-        return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(events, to: stops))
+        let nightEvents = NightDraftRules.nightEvents(events, nightDate: nightDate, calendar: calendar)
+        return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(nightEvents, to: stops))
     }
 
     /// Builds the draft once (the card's `.task`).
@@ -615,7 +634,8 @@ final class AutoDraftModel: ObservableObject {
         let photos = sources.photos(in: window)
         // The evening's calendar: an event names the stop at its time and place, or becomes a
         // "Were you here?" stop of its own.
-        let events = NightDraftRules.nightEvents(sources.events(in: window), nightDate: nightDate, calendar: calendar)
+        let events = NightDraftRules.nightEvents(await sources.loadEvents(in: window), nightDate: nightDate,
+                                                 calendar: calendar)
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
@@ -789,6 +809,13 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     func events(in window: DateInterval) -> [ImportEvent] {
         CalendarEventReader.readEvents(from: window.start, to: window.end)
+    }
+
+    /// The same read on a background thread, so the main thread never waits on EventKit.
+    func loadEvents(in window: DateInterval) async -> [ImportEvent] {
+        await Task.detached(priority: .userInitiated) {
+            CalendarEventReader.readEvents(from: window.start, to: window.end)
+        }.value
     }
 
     func visits() -> [DraftVisit] {
@@ -1180,6 +1207,10 @@ final class FixtureNightDraftSources: NightDraftSources {
     /// The evening's calendar events (none unless a test sets them).
     var eventList: [ImportEvent] = []
     private(set) var photoAsks = 0
+    /// How many times the calendar was read the blocking way (`events(in:)`) and the off-main
+    /// way (`loadEvents(in:)`), so a test can tell which one a caller used.
+    private(set) var blockingEventReads = 0
+    private(set) var backgroundEventReads = 0
 
     init(visits: [DraftVisit] = [], photos: [DraftPhoto] = [], photoAccess: DraftPhotoAccess = .allowed,
          grants: DraftPhotoAccess = .allowed, places: [DraftPlaceCandidate] = [], images: [String: UIImage] = [:]) {
@@ -1196,7 +1227,12 @@ final class FixtureNightDraftSources: NightDraftSources {
         photoAccess == .allowed ? photoList.filter { window.contains($0.takenAt) } : []
     }
     func events(in window: DateInterval) -> [ImportEvent] {
-        eventList.filter { window.contains($0.startsAt) }
+        blockingEventReads += 1
+        return eventList.filter { window.contains($0.startsAt) }
+    }
+    func loadEvents(in window: DateInterval) async -> [ImportEvent] {
+        backgroundEventReads += 1
+        return eventList.filter { window.contains($0.startsAt) }
     }
     func requestPhotoAccess() async -> DraftPhotoAccess {
         photoAsks += 1

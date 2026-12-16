@@ -18,6 +18,9 @@ struct NightsView: View {
     /// night (rank, cover, title, one meta line, score). Share, Edit and Re-rank are on a long
     /// press; a tap opens the night.
     var simple: Bool = false
+    /// Profile v2 (`LaunchFlags.profileV2`): every night newest first, the #1 included (there is
+    /// no hero above), with no sort line. Off, the list is as before.
+    var timeline: Bool = false
     @State private var editingId: String? = nil
     @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
@@ -48,7 +51,10 @@ struct NightsView: View {
         var rankOf: [String: Int] = [:]
         for (i, id) in model.db.eveningRank.enumerated() where rankOf[id] == nil { rankOf[id] = i + 1 }
         let dates = model.db.evenings.mapValues(\.date)
-        return profileListNightIds(rankedIds: model.db.eveningRank, dates: dates, order: order)
+        let ids = timeline
+            ? profileTimelineNightIds(rankedIds: model.db.eveningRank, dates: dates)
+            : profileListNightIds(rankedIds: model.db.eveningRank, dates: dates, order: order)
+        return ids
             .compactMap { id in model.db.evenings[id].map { Listed(rank: rankOf[id] ?? 0, ev: $0) } }
     }
 
@@ -81,7 +87,7 @@ struct NightsView: View {
                 SimpleSectionHeading(title: "Your nights", count: rows.count) {
                     NightsSortMenu(order: $order, onSearch: { showSearch = true })
                 }
-            } else if let meta = profileListMeta(nightCount: rows.count) {
+            } else if !timeline, let meta = profileListMeta(nightCount: rows.count) {
                 NightsListMeta(text: meta, order: $order, onSearch: { showSearch = true })
             }
             if !showScores && !rows.isEmpty {

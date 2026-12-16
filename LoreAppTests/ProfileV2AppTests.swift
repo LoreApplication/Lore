@@ -1,0 +1,165 @@
+import XCTest
+import LoreCore
+@testable import LoreApp
+
+/// Profile v2 (behind `LaunchFlags.profileV2`) on the app side: reading `circle` as the server
+/// sends it (supabase/migrations/20261216190000_circle.sql, PR #299), the People tab never
+/// showing an error when the function is missing, and the labels the web and the list read out.
+/// Offline: the circle loader is handed its fetch, nothing goes to Supabase.
+@MainActor
+final class ProfileV2AppTests: XCTestCase {
+
+    /// `circle(p_user)`'s reply, as the migration builds it.
+    static let circleFixture = """
+    {
+      "user_id": "0de00000-0000-4000-8000-0000000000a0",
+      "members": [
+        {"user_id": "0de00000-0000-4000-8000-0000000000a1", "username": "dante.r",
+         "display_name": "Dante Russo", "avatar_url": null, "nights_together": 7, "weight": 11,
+         "last_night_at": "2026-12-12", "is_mutual": true},
+        {"user_id": "0de00000-0000-4000-8000-0000000000a2", "username": "pisellino_fan",
+         "display_name": null, "avatar_url": "https://example.invalid/a.jpg", "nights_together": 2,
+         "weight": 2, "last_night_at": "2026-03-01", "is_mutual": false}
+      ],
+      "edges": [{"a": "0de00000-0000-4000-8000-0000000000a1", "b": "0de00000-0000-4000-8000-0000000000a2",
+                 "nights_together": 2}],
+      "private_count": 1
+    }
+    """
+
+    func testDecodesTheServersCircle() throws {
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(Self.circleFixture.utf8)))
+        XCTAssertEqual(payload.members.count, 2)
+        let dante = payload.members[0]
+        XCTAssertEqual(dante.shownName, "Dante Russo")
+        XCTAssertEqual(dante.nightsTogether, 7)
+        XCTAssertEqual(dante.weight, 11)
+        XCTAssertEqual(dante.lastNightAt, "2026-12-12")
+        XCTAssertTrue(dante.isMutual)
+        XCTAssertNil(dante.avatarUrl)
+        XCTAssertEqual(payload.members[1].shownName, "pisellino_fan")
+        XCTAssertEqual(payload.members[1].avatarUrl, "https://example.invalid/a.jpg")
+        XCTAssertEqual(payload.edges.count, 1)
+        XCTAssertEqual(payload.privateCount, 1)
+    }
+
+    /// The whole result is SQL null when there's nothing the caller may see: nothing to show.
+    func testNullResultIsNothingToShow() {
+        XCTAssertNil(circlePayload(fromRPCBody: Data("null".utf8)))
+    }
+
+    /// Empty arrays and no private people: an empty circle, not a failure.
+    func testEmptyArrays() throws {
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(
+            #"{"user_id": "0de00000-0000-4000-8000-0000000000a0", "members": [], "edges": [], "private_count": 0}"#.utf8)))
+        XCTAssertTrue(payload.isEmpty)
+        XCTAssertEqual(payload.members, [])
+        XCTAssertEqual(payload.edges, [])
+    }
+
+    /// Optional fields left out (and unknown ones added) still read.
+    func testMissingOptionalFields() throws {
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(#"""
+        {"members": [{"user_id": "0de00000-0000-4000-8000-0000000000a1", "username": "dante.r",
+                      "nights_together": 3, "weight": 4, "brand_new_field": 1}]}
+        """#.utf8)))
+        let member = try XCTUnwrap(payload.members.first)
+        XCTAssertNil(member.displayName)
+        XCTAssertNil(member.avatarUrl)
+        XCTAssertNil(member.lastNightAt)
+        XCTAssertFalse(member.isMutual)
+        XCTAssertEqual(member.nightsTogether, 3)
+        XCTAssertEqual(payload.edges, [])
+        XCTAssertEqual(payload.privateCount, 0)
+        XCTAssertNil(payload.userId)
+    }
+
+    // MARK: Loading
+
+    private struct NotThere: Error {}
+
+    /// The function isn't on the server yet (or there's no connection): the People tab is just
+    /// empty, loaded, and nothing says it failed.
+    func testCircleLoadFailureIsAnEmptyCircle() async {
+        let model = CircleModel(userId: "0de00000-0000-4000-8000-0000000000a0", fetch: { _ in throw NotThere() })
+        XCTAssertFalse(model.loaded)
+        await model.load()
+        XCTAssertTrue(model.loaded)
+        XCTAssertEqual(model.circle, .empty)
+    }
+
+    func testCircleNullIsAnEmptyCircle() async {
+        let model = CircleModel(userId: "0de00000-0000-4000-8000-0000000000a0", fetch: { _ in nil })
+        await model.load()
+        XCTAssertTrue(model.loaded)
+        XCTAssertTrue(model.circle.isEmpty)
+    }
+
+    func testCircleLoadKeepsWhatTheWebDraws() async throws {
+        let owner = "0de00000-0000-4000-8000-0000000000a0"
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(Self.circleFixture.utf8)))
+        var asked: [String] = []
+        let model = CircleModel(userId: owner, fetch: { id in
+            asked.append(id)
+            return CirclePayload(userId: owner,
+                                 members: payload.members + [CircleMember(userId: owner, username: "me",
+                                                                          nightsTogether: 99, weight: 99)],
+                                 edges: payload.edges, privateCount: payload.privateCount)
+        })
+        await model.load()
+        XCTAssertEqual(asked, [owner])
+        // The profile's own person is never one of their circle.
+        XCTAssertEqual(model.circle.members.map(\.username), ["dante.r", "pisellino_fan"])
+        XCTAssertEqual(model.circle.privateCount, 1)
+    }
+
+    func testFixtureCircleNeverLoads() async {
+        var calls = 0
+        let model = CircleModel(userId: "x", fixture: .empty, fetch: { _ in calls += 1; return nil })
+        XCTAssertTrue(model.loaded)
+        await model.load()
+        XCTAssertEqual(calls, 0)
+    }
+
+    // MARK: Labels
+
+    func testFaceLabels() throws {
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(Self.circleFixture.utf8)))
+        let dante = payload.members[0]
+        XCTAssertEqual(circleFaceLabel(dante, isMe: false, showsMutual: true), "Dante Russo, 7 nights together, mutual")
+        // Your own circle never says mutual.
+        XCTAssertEqual(circleFaceLabel(dante, isMe: false, showsMutual: false), "Dante Russo, 7 nights together")
+        // You, in someone else's circle.
+        XCTAssertEqual(circleFaceLabel(dante, isMe: true, showsMutual: true), "You, 7 nights together")
+    }
+
+    func testCrumbNames() {
+        XCTAssertEqual(profileCrumbName(FriendRef(id: "1", username: "dante.r", displayName: "Dante Russo")), "Dante")
+        XCTAssertEqual(profileCrumbName(FriendRef(id: "1", username: "dante.r", displayName: "")), "dante.r")
+        XCTAssertEqual(profileCrumbName(FriendRef(id: "1")), "Profile")
+    }
+
+    func testMemberOpensAsAFriendRef() throws {
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(Self.circleFixture.utf8)))
+        let ref = FriendRef(payload.members[1])
+        XCTAssertEqual(ref.id, "0de00000-0000-4000-8000-0000000000a2")
+        XCTAssertEqual(ref.username, "pisellino_fan")
+        XCTAssertNil(ref.displayName)
+        XCTAssertEqual(ref.avatarURL, "https://example.invalid/a.jpg")
+    }
+
+    func testNightBriefsDecodeTolerantly() throws {
+        let rows = try JSONDecoder().decode([SBNightBrief].self, from: Data(#"""
+        [{"id": "n1", "user_id": "u1", "title": "WV Holiday Bar Crawl", "date": "2026-12-12"},
+         {"id": "n2", "title": null, "date": null}]
+        """#.utf8))
+        XCTAssertEqual(rows[0], SBNightBrief(id: "n1", userId: "u1", title: "WV Holiday Bar Crawl", date: "2026-12-12"))
+        XCTAssertEqual(rows[1], SBNightBrief(id: "n2", userId: nil, title: "", date: ""))
+    }
+
+    /// Off for the launch build: Profile and friends' profiles are as on main.
+    func testProfileV2IsOff() {
+        XCTAssertFalse(LaunchFlags.profileV2)
+        XCTAssertNil(ProfileFixture(displayName: "A", username: "a").v2)
+    }
+}

@@ -18,4 +18,13 @@ public enum LaunchFlags {
     /// here. Needs the overlapping-nights functions on the server (`add_stop_to_my_night`,
     /// `link_my_night`, `shared_night`, `leave_shared_night`, `users.auto_link_nights`).
     public static let overlappingNights = false
+
+    /// Profile v2 (Noah's mockups, Dec 16; docs in the PR): yours and other people's profiles get
+    /// People · Nights · Gallery tabs, the circle web (tap a face to walk to their circle, with
+    /// breadcrumbs; tap a line for the nights those two shared), a month calendar over the
+    /// timeline, a photo grid, and "You and Ben · 3 weekends in a row" on a friend's profile.
+    /// Off in every build until it is turned on here: off, Profile is exactly as on main. Needs
+    /// the `circle` and `nights_together` functions on the server; without them the People tab
+    /// is just empty.
+    public static let profileV2 = false
 }

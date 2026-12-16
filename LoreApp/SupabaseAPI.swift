@@ -5168,3 +5168,82 @@ extension SupabaseAPI {
                            prefer: "return=minimal")
     }
 }
+
+// MARK: - Profile v2 (behind `LaunchFlags.profileV2`)
+
+/// A night's id, owner, title and date: the rows a tap on a circle line lists, and the dates
+/// "You and Ben · 3 weekends in a row" counts. Row level security decides which come back.
+struct SBNightBrief: Decodable, Identifiable, Equatable {
+    let id: String
+    let userId: String?
+    let title: String
+    /// Stored "yyyy-MM-dd".
+    let date: String
+
+    init(id: String, userId: String?, title: String, date: String) {
+        self.id = id
+        self.userId = userId
+        self.title = title
+        self.date = date
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, date
+        case userId = "user_id"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        userId = (try? c.decodeIfPresent(String.self, forKey: .userId)) ?? nil
+        title = ((try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil) ?? ""
+        date = ((try? c.decodeIfPresent(String.self, forKey: .date)) ?? nil) ?? ""
+    }
+}
+
+extension SupabaseAPI {
+    /// Someone's circle from `circle(p_user)`: the people shown (never more than 8, never them),
+    /// the lines between those people, and how many more keep their profile private. The server
+    /// applies every privacy rule. Nil when it returns null (the caller can't see that profile)
+    /// or something that isn't a circle. Throws while the function isn't on the server; the
+    /// People tab then just shows its empty state.
+    func fetchCircle(userId id: String) async throws -> CirclePayload? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        let data = try await call("/rest/v1/rpc/circle", method: "POST", body: ["p_user": id])
+        guard let payload = circlePayload(fromRPCBody: data) else { return nil }
+        // A block made on this phone may not have reached the server's answer yet.
+        let unblocked = payload.members.filter { !isBlocked($0.userId) }
+        return CirclePayload(userId: payload.userId, members: unblocked, edges: payload.edges,
+                             privateCount: payload.privateCount).normalized(owner: id)
+    }
+
+    /// The ids of the nights both people are on, newest first, from `nights_together(p_a, p_b)`:
+    /// only nights the caller can see.
+    func fetchNightsTogether(_ a: String, _ b: String) async throws -> [String] {
+        guard isLoggedIn, SupabaseAPI.isUUID(a), SupabaseAPI.isUUID(b) else { return [] }
+        let data = try await call("/rest/v1/rpc/nights_together", method: "POST", body: ["p_a": a, "p_b": b])
+        guard let ids = nightsTogetherIds(fromRPCBody: data) else {
+            throw Err.api("Couldn't load those nights. Try again.")
+        }
+        return ids
+    }
+
+    /// Title and date of each of these nights, in the order asked for. Nights the caller can't
+    /// read, and nights by someone they blocked, are left out.
+    func fetchNightBriefs(ids: [String]) async throws -> [SBNightBrief] {
+        let wanted = ids.filter(SupabaseAPI.isUUID)
+        guard isLoggedIn, !wanted.isEmpty else { return [] }
+        var out: [SBNightBrief] = []
+        for chunk in chunked(wanted) {
+            let data = try await call("/rest/v1/nights", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,user_id,title,date"
+            ])
+            out += try decode([SBNightBrief].self, data)
+        }
+        var place: [String: Int] = [:]
+        for (i, id) in wanted.enumerated() where place[id.lowercased()] == nil { place[id.lowercased()] = i }
+        return out.filter { !isBlocked($0.userId) }
+            .sorted { (place[$0.id.lowercased()] ?? .max) < (place[$1.id.lowercased()] ?? .max) }
+    }
+}

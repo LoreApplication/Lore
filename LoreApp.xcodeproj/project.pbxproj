@@ -47,6 +47,7 @@
 		E7A10F010000000000000003 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000003 /* ExploreView.swift */; };
 		E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000004 /* PeopleSearchView.swift */; };
 		E7A10F010000000000000005 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000005 /* ActivityView.swift */; };
+		AB2D0C010000000000000001 /* ListsHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB2D0C020000000000000001 /* ListsHomeView.swift */; };
 		C0A7AC7200000000000000A1 /* WhoWasThereContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */; };
 		C0A7AD0200000000000000A1 /* RankFun.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AD0100000000000000A1 /* RankFun.swift */; };
 		C0A7AC7400000000000000A1 /* WhoWasTherePeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */; };
@@ -149,6 +150,7 @@
 		E7A10F020000000000000003 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000004 /* PeopleSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleSearchView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000005 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
+		AB2D0C020000000000000001 /* ListsHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListsHomeView.swift; sourceTree = "<group>"; };
 		C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasThereContacts.swift; sourceTree = "<group>"; };
 		C0A7AD0100000000000000A1 /* RankFun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankFun.swift; sourceTree = "<group>"; };
 		C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasTherePeople.swift; sourceTree = "<group>"; };
@@ -265,6 +267,7 @@
 				E7A10F020000000000000003 /* ExploreView.swift */,
 				E7A10F020000000000000004 /* PeopleSearchView.swift */,
 				E7A10F020000000000000005 /* ActivityView.swift */,
+				AB2D0C020000000000000001 /* ListsHomeView.swift */,
 				C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */,
 				C0A7AD0100000000000000A1 /* RankFun.swift */,
 				C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */,
@@ -490,6 +493,7 @@
 				E7A10F010000000000000003 /* ExploreView.swift in Sources */,
 				E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */,
 				E7A10F010000000000000005 /* ActivityView.swift in Sources */,
+				AB2D0C010000000000000001 /* ListsHomeView.swift in Sources */,
 				C0A7AC7200000000000000A1 /* WhoWasThereContacts.swift in Sources */,
 				C0A7AD0200000000000000A1 /* RankFun.swift in Sources */,
 				C0A7AC7400000000000000A1 /* WhoWasTherePeople.swift in Sources */,

@@ -422,8 +422,8 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
-            case "share-card-reveal":
-                RevealShareShotScreen()
+            case let name where name.hasPrefix("share-card-reveal"):
+                RevealShareShotScreen(name: name)
             default:
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
@@ -939,11 +939,14 @@ struct RankShotScreen: View {
 
 /// `share-card-reveal`: the share card as the reveal opens it (BB-40), for a night with photos
 /// picked on two stops plus one night photo, all still on the phone (no download).
+/// Night mode variants (#185): `share-card-reveal-0`, `-1`, `-2` (that many photos) and
+/// `share-card-reveal-locked` (four photos, night scores not unlocked yet: the band label).
 struct RevealShareShotScreen: View {
+    let name: String
     @State private var open = true
 
     var body: some View {
-        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result), isPresented: $open)
+        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result(name)), isPresented: $open)
     }
 
     private static func image(_ name: String) -> UIImage {
@@ -951,22 +954,25 @@ struct RevealShareShotScreen: View {
             ?? UIImage()
     }
 
-    static var result: RevealResult {
+    static func result(_ name: String) -> RevealResult {
         let stops = [
             RevealStopInfo(name: "Los Tacos No. 1", category: .dinner, subtype: nil, score: 8.9,
-                           highlight: false, bucket: .loved),
+                           highlight: false, bucket: .loved, timeMinutes: 20 * 60),
             RevealStopInfo(name: "Dante", category: .drinks, subtype: nil, score: 9.4,
-                           highlight: true, bucket: .loved),
+                           highlight: true, bucket: .loved, timeMinutes: 21 * 60 + 30),
             RevealStopInfo(name: "Lucien", category: .dinner, subtype: nil, score: 7.6,
-                           highlight: false, bucket: .fine),
+                           highlight: false, bucket: .fine, timeMinutes: 23 * 60),
         ]
+        let locked = name.hasSuffix("-locked")
         var result = RevealResult(nightScore: 9.1, position: 2, total: 12, aggregate: 9.1, stops: stops,
                                   person: "Sam", title: "WV Holiday Bar Crawl", bucket: .loved,
-                                  showNightScore: true, showStopScores: true, date: "2026-12-12")
-        result.photos = [RevealPhoto(image: image("tacos"), stop: 0),
-                         RevealPhoto(image: image("dante"), stop: 1),
-                         RevealPhoto(image: image("neon"), stop: 1),
-                         RevealPhoto(image: image("lucien"), stop: nil)]
+                                  showNightScore: !locked, showStopScores: !locked, date: "2026-12-12")
+        let all = [RevealPhoto(image: image("tacos"), stop: 0),
+                   RevealPhoto(image: image("dante"), stop: 1),
+                   RevealPhoto(image: image("neon"), stop: 1),
+                   RevealPhoto(image: image("lucien"), stop: nil)]
+        let count = Int(name.split(separator: "-").last ?? "") ?? all.count
+        result.photos = Array(all.prefix(count))
         return result
     }
 }

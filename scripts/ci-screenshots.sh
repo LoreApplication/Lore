@@ -26,7 +26,8 @@ DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-r
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
-login-failed signup-after-failed-login share-card-reveal"
+login-failed signup-after-failed-login share-card-reveal share-card-reveal-0 share-card-reveal-1
+share-card-reveal-2 share-card-reveal-locked"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

@@ -76,7 +76,7 @@ public func compareNotRankedCaption(isMe: Bool) -> String {
 
 /// One line comparing your take with a friend's, by bucket (Loved / Fine / Meh).
 public func compareVerdict(me: CompareSide, friend: CompareSide) -> String {
-    guard let mine = me.bucket else { return "You haven't ranked yet." }
+    guard let mine = me.bucket else { return "Rank it to see how you compare." }
     guard let theirs = friend.bucket else { return "\(friend.name) hasn't ranked yet." }
     if mine == theirs {
         switch mine {

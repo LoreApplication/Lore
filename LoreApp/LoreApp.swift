@@ -167,7 +167,8 @@ struct LoreApp: App {
 ///   Suggested for you), `place-callout` (the map's callout on a long place name),
 ///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
 ///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
-///   Add `-dark` to any of them for dark appearance (`feed-card-dark`).
+///   Add `-end` to start scrolled to the bottom and `-dark` for dark appearance
+///   (`feed-card-end-dark`).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 ///
@@ -424,6 +425,7 @@ struct ScreenshotHarness: View {
                           error: "That email and password don't match.")
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
+                    .defaultScrollAnchor(name.contains("-end") ? .bottom : .top)
             default: EmptyView()
             }
         }
@@ -576,16 +578,19 @@ private struct ShotXLFollowup: View {
 
     static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor"]
 
-    /// The screen for `<screen>` or `<screen>-dark`; nil for any other name.
+    /// The screen for `<screen>[-end][-dark]`; nil for any other name. `-end` starts scrolled to
+    /// the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
+    /// fold).
     static func base(_ name: String) -> String? {
-        let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
+        var base = name
+        for suffix in ["-dark", "-end"] where base.hasSuffix(suffix) { base = String(base.dropLast(suffix.count)) }
         return screens.contains(base) ? base : nil
     }
 
     /// Dark for the whole run when the name ends in `-dark`. In the registration domain, so
     /// nothing is saved on the phone.
     static func prepareAppearance() {
-        guard let name = ScreenshotHarness.screen, let base = base(name), base != name else { return }
+        guard let name = ScreenshotHarness.screen, base(name) != nil, name.hasSuffix("-dark") else { return }
         UserDefaults.standard.register(defaults: [AppearancePreference.storageKey: AppearancePreference.dark.rawValue])
     }
 

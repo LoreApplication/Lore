@@ -509,11 +509,13 @@ struct NightRecapView: View {
             title: ev?.title ?? "", person: ev?.person ?? "",
             score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
-            venues: orderedStops.map { (name: $0.name, category: $0.category) },
+            venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: photoURLs,
             // Each photo's stop, so the card spreads its first picks across the stops (BB-40).
             photoStops: sharePhotoStops(refs: photoRefs, venueForStop: venueForStop,
-                                        stopOrder: orderedStops.map(\.id))
+                                        stopOrder: orderedStops.map(\.id)),
+            bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
+            nightDate: ev?.date ?? ""
         )
     }
 

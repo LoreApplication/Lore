@@ -364,11 +364,11 @@ final class SessionKeychainFlowTests: XCTestCase {
         }
     }
 
-    func testLogOutEmptiesTheKeychain() {
+    func testLogOutEmptiesTheKeychain() async {
         session.signIn(uid)
         _ = api.resetVerifiers.begin()
         let auth = AuthModel()
-        auth.logOut()
+        await auth.logOut()
         XCTAssertTrue(session.keychain.isEmpty)
         relaunch()
         XCTAssertFalse(AuthModel().isLoggedIn)

@@ -56,7 +56,8 @@ struct ProfileView: View {
     @State private var peopleTags: NightTagFetch = .idle
     /// The #1 night's recap, opened from the hero.
     @State private var heroRecapId: String? = nil
-    /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or not loaded.
+    /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or never loaded. A
+    /// failed load keeps the last one.
     @State private var cityRank: CityRankBucket? = nil
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
@@ -179,7 +180,9 @@ struct ProfileView: View {
             // PR screenshots only (the `rank-profile-…` screens); nil on every other run.
             if let shot = ProfileShotData.current { cityRank = shot.cityRank; return }
             #endif
-            cityRank = await SupabaseAPI.shared.fetchMyCityRank()
+            // Offline, the last known rank stays up instead of the row going away.
+            let fetch = await SupabaseAPI.shared.fetchMyCityRank()
+            cityRank = cityRankAfterLoad(fetch, current: cityRank)
         }
         .sheet(isPresented: $showBadges) {
             BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)

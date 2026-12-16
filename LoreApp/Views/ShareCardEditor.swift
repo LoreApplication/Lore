@@ -477,6 +477,23 @@ struct ShareCardEditor: View {
         .opacity(picks.isFull || importing ? 0.5 : 1)
     }
 
+    /// The largest text size a photo tile's stop caption grows to. The tile stays 76 pt wide,
+    /// so past this a stop name would be a few letters a line.
+    static let tileCaptionTypeSizeLimit: DynamicTypeSize = .accessibility1
+
+    /// A photo tile's stop name, under the photo. It grows with the text size (caption2, up to
+    /// `tileCaptionTypeSizeLimit`) and takes a second line before it's cut off; it was a fixed
+    /// 10.5 pt that never grew.
+    static func tileCaption(_ caption: String) -> some View {
+        Text(caption)
+            .font(.caption2.weight(.medium))
+            .foregroundColor(Theme.textSecondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: tileSize, alignment: .leading)
+            .dynamicTypeSize(...tileCaptionTypeSizeLimit)
+    }
+
     /// One photo that can go on the card. A tap puts it on or takes it off; the badge is its frame.
     /// `caption` is the stop for a night photo, nil for a library photo.
     private func photoTile(_ key: String, caption: String?) -> some View {
@@ -522,11 +539,7 @@ struct ShareCardEditor: View {
                 .opacity(position == nil && (picks.isFull || image == nil) ? 0.45 : 1)
 
                 if let caption {
-                    Text(caption)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
-                        .frame(width: Self.tileSize, alignment: .leading)
+                    Self.tileCaption(caption)
                 }
             }
         }

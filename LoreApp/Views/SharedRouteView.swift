@@ -28,8 +28,8 @@ struct SharedRouteList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: onCard ? 6 : Theme.spaceMD) {
             if !onCard {
-                Text("The route").font(Theme.title).foregroundColor(Theme.text)
-                    .accessibilityAddTraits(.isHeader)
+                // The night page's own section heading (main's #218), so both routes look alike.
+                SimpleSectionHeading(title: "The route")
             }
             ForEach(shownStops, id: \.stop.id) { item in
                 let story = display.story(at: item.index)

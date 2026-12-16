@@ -153,6 +153,8 @@ struct LoreApp: App {
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
 /// - `feed-cards`: the round 3 feed cards (cover photo, title and score, route, heart, comments
 ///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
+/// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
+///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
@@ -441,6 +443,9 @@ struct ScreenshotHarness: View {
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
                 if screen.hasPrefix("profile-") {
                     ProfileShotScreen(name: screen, auth: auth)
+                } else if screen.hasPrefix("night-page") {
+                    // The round 3 night page (`NightPageShots.screens`, NightRecapView.swift).
+                    NightPageShot(name: screen)
                 } else if ProfileShots.tryScreens.contains(screen) {
                     TryShotScreen(name: screen, auth: auth)
                 } else {

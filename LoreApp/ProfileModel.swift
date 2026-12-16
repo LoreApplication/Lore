@@ -63,8 +63,11 @@ final class ProfileModel: ObservableObject {
 
     func save() async -> String? {
         // A photo picked from the photo viewer may still be uploading: wait for it, so its URL
-        // is saved and not the one from before (which would undo the new photo).
+        // is saved and not the one from before (which would undo the new photo). If that photo
+        // didn't save, say so and save nothing yet: a Save that reports success would hide it.
+        let waited = isChangingAvatar
         await finishAvatarChange()
+        if waited, let problem = avatarChangeError { return problem }
         guard loaded else { return Self.notLoadedMessage }
         do {
             try await SupabaseAPI.shared.updateProfile(
@@ -80,6 +83,8 @@ final class ProfileModel: ObservableObject {
     func uploadAvatar(_ image: UIImage) async -> String? {
         switch await uploadedAvatarURL(image) {
         case .success(let url):
+            // Edit profile closed while this uploaded: don't change the photo behind it.
+            guard !Task.isCancelled else { return nil }
             avatarUrl = url
             return nil
         case .failure(let problem):

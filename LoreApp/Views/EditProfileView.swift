@@ -11,6 +11,13 @@ struct EditProfileView: View {
     @State private var uploading = false
     @State private var saving = false
     @State private var error: String?
+    /// This sheet's own photo upload, stopped if the sheet closes first.
+    @State private var ownUpload: Task<Void, Never>? = nil
+
+    private var status: EditProfileStatus {
+        EditProfileStatus(savingProfile: saving, uploadingHere: uploading,
+                          photoChangeInFlight: profile.isChangingAvatar)
+    }
 
     var body: some View {
         NavigationStack {
@@ -32,7 +39,7 @@ struct EditProfileView: View {
                                                initial: String(auth.currentUsername.prefix(1)).uppercased(),
                                                size: 92)
                                 }
-                                if uploading || profile.isChangingAvatar {
+                                if status.showsSpinner {
                                     ProgressView()
                                         .frame(width: 92, height: 92)
                                         .background(Theme.scrim)
@@ -47,13 +54,15 @@ struct EditProfileView: View {
                                         .clipShape(Circle())
                                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
                                 }
-                                .accessibilityLabel("Change photo")
-                                .disabled(profile.isChangingAvatar)
+                                .accessibilityLabel(status.cameraLabel)
+                                .disabled(status.pickerDisabled)
                             }
-                            Text(profile.isChangingAvatar ? "Saving your new photo…" : "Change photo")
+                            Text(status.photoLine)
                                 .font(Theme.body).fontWeight(.semibold)
                                 .foregroundColor(profile.isChangingAvatar ? Theme.textSecondary : Theme.accent)
                                 .multilineTextAlignment(.center)
+                                // The camera button already says it.
+                                .accessibilityHidden(true)
                         }
                         Spacer()
                     }
@@ -111,7 +120,7 @@ struct EditProfileView: View {
                         Text(error).font(Theme.caption).foregroundColor(Theme.accent)
                     }
 
-                    PrimaryButton(title: saving ? "Saving…" : "Save profile", disabled: saving || uploading) {
+                    PrimaryButton(title: status.saveTitle, disabled: status.saveDisabled) {
                         Task {
                             saving = true
                             error = await profile.save()
@@ -129,13 +138,30 @@ struct EditProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                        // Not while Save is going (it may be waiting for a photo upload).
+                        .disabled(!status.canCancel)
                 }
             }
+            // Nor a swipe down.
+            .interactiveDismissDisabled(!status.canCancel)
+            // A photo from the photo viewer still saving: VoiceOver hears it when the sheet opens
+            // with one, or when one starts.
+            .task(id: profile.isChangingAvatar) {
+                guard let line = status.announcement else { return }
+                UIAccessibility.post(notification: .announcement, argument: line)
+            }
+            // That photo didn't save: say so here, where the person is.
+            .onChange(of: profile.avatarChangeError) { _, message in
+                guard let message else { return }
+                error = message
+                UIAccessibility.post(notification: .announcement, argument: message)
+            }
+            .onDisappear { ownUpload?.cancel() }
             // Profile's own load may have failed (offline). Try again here before anything is saved.
             .task { await profile.load() }
             .onChange(of: photoItem) { _, item in
                 guard let item = item else { return }
-                Task {
+                ownUpload = Task {
                     uploading = true; error = nil
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let img = UIImage(data: data) {

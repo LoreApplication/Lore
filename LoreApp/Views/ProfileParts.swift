@@ -1109,6 +1109,9 @@ struct SimpleNightRow: View {
     /// "8.1", or the band's label while scores are locked.
     let score: String?
     var fresh: Bool = false
+    /// The largest rank in the list this row is in, so every row's rank column is one width and
+    /// the titles line up (`NightRankColumn`). Nil: this row's own rank.
+    var widestRank: Int? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title3) private var thumb: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var rankWidth: CGFloat = 24
@@ -1154,7 +1157,24 @@ struct SimpleNightRow: View {
     private var scoreIsNumber: Bool { score.flatMap { Double($0) } != nil }
 
     private var rankText: some View {
-        NightRowRank(rank: rank, minWidth: min(rankWidth, 40))
+        Text(rank.map { "\($0)" } ?? "")
+            .font(Theme.meta).foregroundColor(Theme.textSecondary)
+            .lineLimit(1).fixedSize()
+            .frame(width: Self.rankColumnWidth(widestRank: widestRank ?? rank, minimum: min(rankWidth, 40),
+                                               at: typeSize),
+                   alignment: .leading)
+    }
+
+    /// The rank column's width at `typeSize`: at least `minimum` (main's scaled 24 pt, at most 40),
+    /// and wide enough for the list's widest rank in the row's rank font (`Theme.meta`,
+    /// subheadline). Main's column was `minimum` alone, which cut 100+ off at the largest sizes.
+    static func rankColumnWidth(widestRank: Int?, minimum: CGFloat, at typeSize: DynamicTypeSize) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: Theme.contentSizeCategory(typeSize))
+        let font = UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits)
+        // Digits aren't all one width, so room for the widest digit in every place.
+        let widestDigit = (0...9).map { ("\($0)" as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let measured = widestDigit * CGFloat(NightRankColumn.templateDigits(widestRank: widestRank))
+        return CGFloat(NightRankColumn.width(minimum: Double(minimum), templateWidth: Double(measured)))
     }
 
     private var photo: some View {
@@ -1185,28 +1205,6 @@ struct SimpleNightRow: View {
                 .foregroundColor(scoreIsNumber ? Theme.text : Theme.textSecondary)
                 .lineLimit(1).fixedSize()
         }
-    }
-}
-
-/// A night row's rank column. It's at least `minWidth` and always room for two digits, so the
-/// titles line up; a longer rank (100 and up) widens its own row instead of being cut off or
-/// shrunk, at every text size (at the largest ones a fixed 40 pt column cut "128" off).
-struct NightRowRank: View {
-    let rank: Int?
-    let minWidth: CGFloat
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            Text("00").hidden()
-            Text(rank.map { "\($0)" } ?? "")
-                .foregroundColor(Theme.textSecondary)
-                .fixedSize()
-        }
-        // Even-width digits, so every one- and two-digit rank is exactly the "00" column.
-        .font(Theme.meta.monospacedDigit())
-        .lineLimit(1)
-        .frame(minWidth: minWidth, alignment: .leading)
-        .accessibilityHidden(true)
     }
 }
 
@@ -1321,6 +1319,7 @@ struct NightsWithPersonSheet: View {
 
     var body: some View {
         let rankOf = Dictionary(model.db.eveningRank.enumerated().map { ($1, $0 + 1) }, uniquingKeysWith: { a, _ in a })
+        let widestRank = person.nightIds.compactMap { rankOf[$0] }.max()
         NavigationStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -1331,7 +1330,8 @@ struct NightsWithPersonSheet: View {
                                                meta: nightRowMeta(person: ev.person, date: ev.date),
                                                score: simpleRowScore(model.eveningScores[id],
                                                                      scoresVisible: model.nightScoresVisible,
-                                                                     bandLabel: model.db.eveningBucket[id].map { band(for: $0).label }))
+                                                                     bandLabel: model.db.eveningBucket[id].map { band(for: $0).label }),
+                                               widestRank: widestRank)
                             }
                             .buttonStyle(.plain)
                         }

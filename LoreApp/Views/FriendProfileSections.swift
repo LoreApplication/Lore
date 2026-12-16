@@ -195,6 +195,8 @@ struct FriendNightCard: View {
     @Binding var post: FeedPost
     let rank: Int
     let showScores: Bool
+    /// The list's largest rank, so the rank column is one width down the list.
+    var widestRank: Int? = nil
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     @ObservedObject private var snapshot = MyNightsSnapshot.shared
     @Environment(\.closeFriendProfile) private var closeProfile
@@ -463,9 +465,11 @@ struct FriendSimpleNights: View {
                     NightsSortMenu(order: $order)
                 }
                 .padding(.top, Theme.spaceXXL).padding(.bottom, Theme.spaceSM)
+                let widestRank = listed.map(\.rank).max()
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(listed) { item in
-                        FriendNightRow(post: item.post, rank: item.rank, showScores: showScores)
+                        FriendNightRow(post: item.post, rank: item.rank, showScores: showScores,
+                                       widestRank: widestRank)
                             .onAppear {
                                 if item.post.id == listed.last?.post.id { model.loadMore() }
                             }
@@ -547,6 +551,8 @@ struct FriendNightRow: View {
     let post: FeedPost
     let rank: Int
     let showScores: Bool
+    /// The list's largest rank, so the rank column is one width down the list.
+    var widestRank: Int? = nil
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     @ObservedObject private var snapshot = MyNightsSnapshot.shared
     @Environment(\.closeFriendProfile) private var closeProfile
@@ -556,7 +562,8 @@ struct FriendNightRow: View {
         let row = SimpleNightRow(rank: rank, coverURL: post.photosCoverFirst.first, title: post.title,
                                  meta: nightRowMeta(person: post.person, date: post.nightDate ?? ""),
                                  score: simpleRowScore(post.score, scoresVisible: showScores,
-                                                       bandLabel: bandForScore(post.score).label))
+                                                       bandLabel: bandForScore(post.score).label),
+                                 widestRank: widestRank)
         if let source = taggedSourceId {
             let ranked = RankedCopies.copy(of: source) != nil
             row

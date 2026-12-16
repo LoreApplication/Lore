@@ -233,41 +233,55 @@ final class AuthModel: ObservableObject {
         signUpNotice = unfinishedSignUpNotice
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
-        // Log out returns the access token it took off the phone (nil if a log out was already
-        // running). A refresh made only for the push-token delete is never stored or returned.
+        // Log out also ends the session on the server, with its newest access token (renewed in
+        // memory if the push-token delete or the server log out needed it; finding 8). It
+        // returns nil only if it couldn't take the session: end this one here instead.
         let cleared = await logOut()
         if let claimToken { PendingClaimStore().save(claimToken) }
-        await SupabaseAPI.shared.revokeSession(cleared ?? token)
+        if cleared == nil { await SupabaseAPI.shared.revokeSession(token) }
     }
 
-    /// True while log out waits for the push-token delete, so a second tap doesn't start another.
+    /// True while log out clears this phone, so a second call doesn't start another.
     private var loggingOut = false
 
+    /// How long log out waits for the server log out (best effort). Tests shorten it.
+    static var serverLogOutTimeout: TimeInterval = 3
+
     /// Clears the stored session and this account's data on the phone first, before anything goes
-    /// over the network, so a force-quit at any point leaves the phone signed out. Then waits (a
-    /// few seconds at most) for this phone's push token to be deleted on the server, with the
-    /// session held in memory; it is refreshed if it has expired, so the row isn't left behind
-    /// and the phone doesn't keep getting this account's pushes (BB-38).
+    /// over the network, so a force-quit at any point leaves the phone signed out, and shows the
+    /// signed-out screen at once. Then, with the session held in memory: deletes this phone's
+    /// push token on the server (a few seconds at most; the session is refreshed if it has
+    /// expired, so the row isn't left behind and the phone doesn't keep getting this account's
+    /// pushes, BB-38), and ends the session on the server (best effort, a few seconds at most).
     /// `refused` is the session a refused refresh already took off the phone
     /// (`signOutAfterRejectedSession`): its access token is used once more, for the push-token
-    /// delete only, and never refreshed.
-    /// Returns the access token that was cleared (nil when a log out was already running).
+    /// delete only, and never refreshed or sent to the server log out (Auth already ended it).
+    /// Returns the newest access token of the session it took (nil when a log out was already
+    /// running, or there was no session).
     @MainActor
     @discardableResult
     func logOut(refused: SupabaseAPI.EndingSession? = nil) async -> String? {
         guard !loggingOut else { return nil }
         loggingOut = true
-        defer { loggingOut = false }
         // First, and written through: waiting for the push delete with the session still stored
         // meant a force-quit in those seconds opened the app signed in again.
-        let ending = SupabaseAPI.shared.takeSessionForLogOut() ?? refused
+        let taken = SupabaseAPI.shared.takeSessionForLogOut()
+        let ending = taken ?? refused
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
-        await PushManager.shared.sessionWillEnd(ending: ending)
+        // Written through too (finding 11): a force-quit next must not bring this data back.
+        UserDefaults.standard.synchronize()
+        // Signed out on screen now, before the network steps below (finding 9): no signed-in
+        // screen stays usable, and writing, while they run. LoreApp shows sign-in on this.
         isLoggedIn = false
         currentUsername = ""
-        return ending?.accessToken
+        loggingOut = false
+        await PushManager.shared.sessionWillEnd(ending: ending)
+        guard let taken else { return nil }
+        let revoke = Task { await SupabaseAPI.shared.endServerSession(taken) }
+        _ = await awaitTask(revoke, within: Self.serverLogOutTimeout)
+        return taken.accessToken
     }
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must

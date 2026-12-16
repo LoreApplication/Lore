@@ -88,7 +88,7 @@ final class SlowStubNetwork: URLProtocol {
 final class PushLogOutTests: XCTestCase {
 
     private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
+                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit", "push.pendingDelete"]
     private var saved: [String: Any] = [:]
     private var savedGrace: TimeInterval = 0
     private var savedDeleteTimeout: TimeInterval = 0
@@ -108,6 +108,7 @@ final class PushLogOutTests: XCTestCase {
         UserDefaults.standard.set(uid, forKey: "sb.uid")
         UserDefaults.standard.set("tester", forKey: "sb.username")
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        UserDefaults.standard.removeObject(forKey: "push.pendingDelete")
         savedGrace = PushManager.uploadGrace
         savedDeleteTimeout = PushManager.deleteTimeout
         // Signed in: uploads are allowed again after an earlier test's log out.

@@ -15,8 +15,10 @@ import LoreCore
 @MainActor
 final class SignInFixesTests: XCTestCase {
     private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
+                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit", "push.pendingDelete"]
     private var saved: [String: Any] = [:]
+    private var savedServerLogOutTimeout: TimeInterval = 0
+    private let otherUid = "99999999-9999-4999-8999-999999999999"
     private var savedGrace: TimeInterval = 0
     private var savedDeleteTimeout: TimeInterval = 0
     private var savedRetryPause: TimeInterval = 0
@@ -36,6 +38,8 @@ final class SignInFixesTests: XCTestCase {
         UserDefaults.standard.set(uid, forKey: "sb.uid")
         UserDefaults.standard.set("tester", forKey: "sb.username")
         UserDefaults.standard.removeObject(forKey: "push.deviceToken")
+        UserDefaults.standard.removeObject(forKey: "push.pendingDelete")
+        savedServerLogOutTimeout = AuthModel.serverLogOutTimeout
         savedGrace = PushManager.uploadGrace
         savedDeleteTimeout = PushManager.deleteTimeout
         savedRetryPause = SupabaseAPI.lostReplyRetryPause
@@ -54,6 +58,7 @@ final class SignInFixesTests: XCTestCase {
         PushManager.deleteTimeout = savedDeleteTimeout
         SupabaseAPI.lostReplyRetryPause = savedRetryPause
         SupabaseAPI.holdAppAwake = savedHold
+        AuthModel.serverLogOutTimeout = savedServerLogOutTimeout
         _ = SupabaseAPI.shared.takeRefusedSession()
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
@@ -126,6 +131,7 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.string(forKey: "sb.uid"))
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(AuthModel().isLoggedIn, "a relaunch now opens signed out")
+        XCTAssertFalse(auth.isLoggedIn, "finding 9: the signed-out screen shows before the network steps")
         XCTAssertTrue(RankedCopies.all.isEmpty, "this account's data is gone too")
         XCTAssertFalse(SlowStubNetwork.events.contains("finish DELETE /rest/v1/device_tokens"),
                        "the delete is still out")
@@ -397,7 +403,10 @@ final class SignInFixesTests: XCTestCase {
         let auth = AuthModel()
 
         await SupabaseAPI.shared.refreshSessionIfExpiring()
-        await waitUntil { !auth.isLoggedIn }
+        // Signed out on screen comes first now (finding 9); the delete follows.
+        await waitUntil { !auth.isLoggedIn
+            && StubNetwork.requests.contains { $0.path == "/rest/v1/device_tokens" } }
+        try? await Task.sleep(nanoseconds: 200_000_000)
 
         XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/device_tokens" }.map(\.auth),
                        ["Bearer \(revoked ?? "")"])
@@ -458,8 +467,18 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertEqual(SupabaseAPI.refreshFailure(URLError(.timedOut)), .replyLost)
         XCTAssertEqual(SupabaseAPI.refreshFailure(URLError(.notConnectedToInternet)), .temporary)
         XCTAssertEqual(SupabaseAPI.refreshFailure(http(400, "refresh_token_already_used")), .alreadyUsed)
+        // Finding 18: the code decides, never the sentence the app would show. Older Auth's raw
+        // reply gets the already-used code from its body (`errorCode`).
         XCTAssertEqual(SupabaseAPI.refreshFailure(http(400, "invalid_grant", "Invalid Refresh Token: Already Used")),
-                       .alreadyUsed)
+                       .refused, "the display text is not read; a refusal signs out the same way")
+        XCTAssertEqual(SupabaseAPI.errorCode(path: "/auth/v1/token", body: Data(Self.alreadyUsedOAuth.utf8)),
+                       "refresh_token_already_used")
+        XCTAssertEqual(SupabaseAPI.errorCode(path: "/auth/v1/token",
+                                             body: Data(#"{"error":"invalid_grant","error_description":"Invalid Refresh Token: Refresh Token Not Found"}"#.utf8)),
+                       "invalid_grant")
+        XCTAssertEqual(SupabaseAPI.errorCode(path: "/auth/v1/token",
+                                             body: Data(#"{"error":"invalid_grant","error_description":{"x":1}}"#.utf8)),
+                       "invalid_grant", "a description that isn't text doesn't hide the error")
         XCTAssertEqual(SupabaseAPI.refreshFailure(http(400, "invalid_grant", "Invalid Refresh Token: Refresh Token Not Found")),
                        .refused)
         XCTAssertEqual(SupabaseAPI.refreshFailure(http(400, "invalid_grant", "some new wording")), .refused,
@@ -525,6 +544,185 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertTrue(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.isEmpty)
         // The renewal itself isn't wasted: the next request uses it.
         XCTAssertEqual(SupabaseAPI.shared.accessToken, fresh)
+    }
+
+    // MARK: #298 review, Noah's side (findings 8-15)
+
+    /// Findings 8 and 14: log out ends the session on the server too, with its newest access
+    /// token. The push delete refreshed it, so the unfinished sign-up's revoke used to go out with
+    /// the refused, pre-refresh token.
+    func testUnfinishedSignUpEndsTheSessionWithTheRefreshedToken() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.shared.sessionDidStart()
+        let renewed = session(access: "new-access")
+        let expired = Self.expired
+        SlowStubNetwork.start { rq in
+            switch rq.url?.path ?? "" {
+            case "/rest/v1/users": return .init(status: 200, body: "[]")   // no profile row
+            case "/auth/v1/token": return .init(status: 200, body: renewed)
+            case "/rest/v1/device_tokens":
+                return rq.value(forHTTPHeaderField: "Authorization") == "Bearer new-access"
+                    ? .init(status: 204) : .init(status: 401, body: expired)
+            case "/auth/v1/logout": return .init(status: 204)
+            default: return .init(status: 500)
+            }
+        }
+        let auth = AuthModel()
+
+        await auth.signOutIfSignUpUnfinished()
+
+        XCTAssertFalse(auth.isLoggedIn)
+        let logouts = SlowStubNetwork.requests.filter { $0.path == "/auth/v1/logout" }
+        XCTAssertEqual(logouts.map(\.auth), ["Bearer new-access"], "once, with the newest token")
+        XCTAssertEqual(logouts.first?.query, "scope=local")
+        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"), "nothing refreshed was stored")
+    }
+
+    /// Finding 14: an ordinary log out ends the server session, and never waits long for it.
+    func testLogOutEndsTheServerSessionWithoutWaitingLong() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        AuthModel.serverLogOutTimeout = 0.3
+        SlowStubNetwork.start { rq in
+            (rq.url?.path ?? "") == "/auth/v1/logout" ? .init(status: 204, delay: 10) : .init(status: 500)
+        }
+        let auth = AuthModel()
+        let started = Date()
+
+        await auth.logOut()
+
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2)
+        XCTAssertEqual(SlowStubNetwork.requests.filter { $0.path == "/auth/v1/logout" }.map(\.auth),
+                       ["Bearer old-access"])
+        XCTAssertFalse(auth.isLoggedIn)
+    }
+
+    /// Finding 14: an access token that has run out is renewed (in memory) first, or the server
+    /// would refuse the log out.
+    func testLogOutRenewsAnExpiredTokenToEndTheServerSession() async {
+        storeAccess(expiresIn: -60)
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let renewed = session(access: fresh)
+        SlowStubNetwork.start { rq in
+            switch rq.url?.path ?? "" {
+            case "/auth/v1/token": return .init(status: 200, body: renewed)
+            case "/auth/v1/logout": return .init(status: 204)
+            default: return .init(status: 500)
+            }
+        }
+        let cleared = await AuthModel().logOut()
+
+        XCTAssertEqual(cleared, fresh)
+        XCTAssertEqual(SlowStubNetwork.requests.filter { $0.path == "/auth/v1/logout" }.map(\.auth),
+                       ["Bearer \(fresh)"])
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn, "the renewed session was not stored")
+    }
+
+    /// Finding 10: a log out cut short before its push-token delete landed leaves a record (no
+    /// credential in it) for the next sign-in.
+    func testPushDeleteCutShortIsRecordedWithoutACredential() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.shared.sessionDidStart()
+        PushManager.deleteTimeout = 0.2
+        SlowStubNetwork.start { rq in
+            (rq.url?.path ?? "") == "/rest/v1/device_tokens" ? .init(status: 204, delay: 5) : .init(status: 500)
+        }
+        await AuthModel().logOut()
+
+        XCTAssertEqual(PendingPushTokenDelete.load(), PendingPushTokenDelete(token: "device-token", userId: uid))
+        let stored = UserDefaults.standard.dictionary(forKey: PendingPushTokenDelete.key) ?? [:]
+        XCTAssertEqual(Set(stored.keys), ["token", "user"], "no access or refresh token in it")
+    }
+
+    func testPushDeleteThatLandsLeavesNoRecord() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.shared.sessionDidStart()
+        SlowStubNetwork.start { rq in
+            (rq.url?.path ?? "") == "/rest/v1/device_tokens" ? .init(status: 204) : .init(status: 500)
+        }
+        await AuthModel().logOut()
+        XCTAssertNil(PendingPushTokenDelete.load())
+    }
+
+    /// Finding 10: the same account signing in again deletes the row the cut-short log out left.
+    func testSameAccountSigningInFinishesThePendingDelete() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        PendingPushTokenDelete(token: "device-token", userId: uid.uppercased()).save()
+        SlowStubNetwork.start { rq in
+            (rq.url?.path ?? "") == "/rest/v1/device_tokens" ? .init(status: 204) : .init(status: 500)
+        }
+        await PushManager.shared.finishPendingTokenDelete()
+
+        let deletes = SlowStubNetwork.requests.filter { $0.path == "/rest/v1/device_tokens" }
+        XCTAssertEqual(deletes.map(\.query), ["token=eq.device-token"])
+        XCTAssertEqual(deletes.map(\.auth), ["Bearer old-access"])
+        XCTAssertNil(PendingPushTokenDelete.load())
+    }
+
+    func testPendingDeleteIsKeptWhenTheServerCantBeReached() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        PendingPushTokenDelete(token: "device-token", userId: uid).save()
+        SlowStubNetwork.start { _ in .init(status: 503) }
+        await PushManager.shared.finishPendingTokenDelete()
+        XCTAssertNotNil(PendingPushTokenDelete.load(), "tried again at the next sign-in")
+    }
+
+    /// Another account can't delete the old row (RLS): nothing is sent, and the record is dropped.
+    func testAnotherAccountSigningInDropsThePendingDelete() async {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        PendingPushTokenDelete(token: "device-token", userId: otherUid).save()
+        SlowStubNetwork.start { _ in .init(status: 204) }
+        await PushManager.shared.finishPendingTokenDelete()
+        XCTAssertTrue(SlowStubNetwork.requests.isEmpty)
+        XCTAssertNil(PendingPushTokenDelete.load())
+    }
+
+    /// Finding 13: log out's refresh waits for the app's refresh already in flight with the same
+    /// token and uses its reply, instead of spending the single-use token a second time.
+    func testLogOutUsesTheInFlightRefreshInsteadOfSpendingTheTokenTwice() async {
+        storeAccess(expiresIn: -60)
+        UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
+        PushManager.shared.sessionDidStart()
+        PushManager.deleteTimeout = 3
+        let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
+        let renewed = session(access: fresh)
+        let expired = Self.expired
+        SlowStubNetwork.start { rq in
+            switch rq.url?.path ?? "" {
+            case "/auth/v1/token": return .init(status: 200, body: renewed, delay: 0.5)
+            case "/rest/v1/device_tokens":
+                return rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(fresh)"
+                    ? .init(status: 204) : .init(status: 401, body: expired)
+            default: return .init(status: 204)
+            }
+        }
+        let appRefresh = Task { await SupabaseAPI.shared.refreshSessionIfExpiring() }
+        await waitUntil { SlowStubNetwork.events.contains("start POST /auth/v1/token") }
+
+        await AuthModel().logOut()
+        await appRefresh.value
+
+        XCTAssertEqual(SlowStubNetwork.requests.filter { $0.path == "/auth/v1/token" }.count, 1)
+        XCTAssertEqual(SlowStubNetwork.requests.filter { $0.path == "/rest/v1/device_tokens" }.last?.auth,
+                       "Bearer \(fresh)")
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn, "the in-flight reply was not stored")
+    }
+
+    /// Finding 14: the sign-out after a refusal doesn't send the refused session to the server
+    /// log out (Auth already ended it; its access token goes out once, for the push delete only).
+    func testSignOutAfterARefusalDoesNotCallTheServerLogOut() async {
+        storeAccess(expiresIn: 120)
+        let alreadyUsed = Self.alreadyUsed
+        StubNetwork.start { rq in
+            (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, alreadyUsed) : (200, "[]")
+        }
+        let auth = AuthModel()
+        await SupabaseAPI.shared.refreshSessionIfExpiring()
+        await waitUntil { !auth.isLoggedIn }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertTrue(StubNetwork.requests.filter { $0.path == "/auth/v1/logout" }.isEmpty)
     }
 }
 

@@ -403,7 +403,7 @@ protocol EditNightServer {
 
 extension SupabaseAPI: EditNightServer {}
 
-/// Delete night and Leave this night (supabase/migrations/20261214130000_leave_delete_night.sql).
+/// Delete night and Leave this night (supabase/migrations/20261215171341_leave_delete_night.sql).
 /// `SupabaseAPI` in the app; tests swap in a fake.
 protocol NightExitServer {
     /// Deletes the signed-in user's own night and everything on it. Its files are removed by
@@ -4870,5 +4870,51 @@ extension SupabaseAPI {
         if let d = f.date(from: s) { return d }
         f.formatOptions = [.withInternetDateTime]
         return f.date(from: s)
+    }
+}
+
+// MARK: - Name-only people: joined from your links, and undoing a link
+
+/// One of your own `pending_night_tags` rows that someone claimed (RLS: only the inviter reads
+/// their rows).
+struct SBClaimedPendingNightTag: Decodable, Equatable {
+    let id: String
+    let nightId: String
+    let displayName: String
+    let claimedBy: String?
+    enum CodingKeys: String, CodingKey {
+        case id
+        case nightId = "night_id"
+        case displayName = "display_name"
+        case claimedBy = "claimed_by"
+    }
+}
+
+extension SupabaseAPI {
+    /// The people who joined from your night links: your own claimed rows, newest first. Read
+    /// only from your own rows; nothing about anyone else's nights or contacts. Empty on any error.
+    func fetchClaimedNightInvites() async -> [ClaimedNightInvite] {
+        guard isLoggedIn else { return [] }
+        do {
+            let data = try await call("/rest/v1/pending_night_tags",
+                                      params: ["claimed_at": "not.is.null",
+                                               "select": "id,night_id,display_name,claimed_by",
+                                               "order": "claimed_at.desc", "limit": "50"])
+            return try decode([SBClaimedPendingNightTag].self, data).compactMap { row in
+                guard let by = row.claimedBy, !isBlocked(by) else { return nil }
+                return ClaimedNightInvite(id: row.id, nightId: row.nightId, displayName: row.displayName, claimedBy: by)
+            }
+        } catch {
+            return []
+        }
+    }
+
+    /// Takes one account's whole-night tag off one of your nights (Undo after a link).
+    func removeNightTag(nightId: String, friendId: String) async throws {
+        guard SupabaseAPI.isUUID(nightId) else { return }
+        _ = try await call("/rest/v1/night_tags", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)", "tagged_user_id": "eq.\(friendId)",
+                                    "stop_id": "is.null"],
+                           prefer: "return=minimal")
     }
 }

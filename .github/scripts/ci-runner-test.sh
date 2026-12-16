@@ -5,7 +5,9 @@
 # The repo is public, so a job that can land on Noah's self-hosted Mac must:
 #   - pick that runner only when USE_NOAH_MAC is true AND the run isn't from a fork;
 #   - stay read-only: no secrets, no write permissions, no token left in .git/config.
-# Every other macOS job (Screenshots included) stays on GitHub's runners.
+# Two jobs may land there: Swift's `tests` and Screenshots' `screenshots`. USE_NOAH_MAC_SCREENSHOTS
+# picks which one (never both): 'false' sends the app tests, anything else (unset too) Screenshots.
+# Every other macOS job (the Bug sweep) stays on GitHub's runners.
 #
 #   bash .github/scripts/ci-runner-test.sh
 set -euo pipefail
@@ -13,6 +15,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 wf="$root/.github/workflows"
 swift="$wf/swift.yml"
+shots="$wf/screenshots.yml"
 fails=0
 n=0
 
@@ -27,36 +30,67 @@ check() { # check "<description>" <command...>
 }
 absent() { ! grep -Eq "$@"; }
 
-# The `tests:` job block of swift.yml (up to the next job or the end of the file).
-tests_job=$(awk '/^  tests:/ {on=1; print; next} on && /^  [A-Za-z0-9_-]+:/ {on=0} on' "$swift")
-# Same, without comment lines (so the comments explaining the rules can't trip them).
-tests_code=$(grep -v '^[[:space:]]*#' <<<"$tests_job" || true)
+# job_block <file> <job id>: that job's block (up to the next job or the end of the file), without
+# comment lines (so the comments explaining the rules can't trip the checks).
+job_block() {
+  awk -v job="  $2:" '$0 == job {on=1; print; next} on && /^  [A-Za-z0-9_-]+:/ {on=0} on' "$1" |
+    grep -v '^[[:space:]]*#' || true
+}
+tests_code=$(job_block "$swift" tests)
+shots_code=$(job_block "$shots" screenshots)
+has() { [[ "$1" == *"$2"* ]]; }          # literal, may span lines
+lacks() { ! grep -Eq -- "$2" <<<"$1"; }
+
+fork_guard="(github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+noah="'[\"self-hosted\",\"macOS\",\"noah-mac\"]' || '\"macos-latest\"') }}"
+want_tests_runs_on="runs-on: \${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSHOTS == 'false' && $fork_guard) && $noah"
+want_shots_runs_on="runs-on: \${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSHOTS != 'false' && $fork_guard) && $noah"
+
+# The rules every job that can land on Noah's Mac must follow.
+# guard_job <label> <job code> <wanted runs-on> <wanted permissions block (up to the next key)>
+guard_job() {
+  local label="$1" code="$2" runs_on="$3" perms="$4"
+  check "$label job exists" test -n "$code"
+  check "$label runs-on: Noah's Mac only with USE_NOAH_MAC, its USE_NOAH_MAC_SCREENSHOTS value and no fork, else macos-latest" has "$code" "$runs_on"
+  check "$label has exactly one runs-on" test "$(grep -c 'runs-on:' <<<"$code")" -eq 1
+  check "$label permissions are contents: read" has "$code" "$perms"
+  check "$label checkout drops the token (persist-credentials: false)" has "$code" $'      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false'
+  check "$label uses no secrets" lacks "$code" 'secrets\.'
+  check "$label has no write permission" lacks "$code" ':[[:space:]]*write'
+  check "$label doesn't pass GH_TOKEN / github.token" lacks "$code" 'github\.token|GH_TOKEN|GITHUB_TOKEN'
+}
+guard_job "Swift tests" "$tests_code" "$want_tests_runs_on" $'    permissions:\n      contents: read\n    timeout-minutes'
+guard_job "Screenshots" "$shots_code" "$want_shots_runs_on" $'    permissions:\n      contents: read\n    timeout-minutes'
+
+# Workflow-wide rules for both files.
+for f in "$swift" "$shots"; do
+  name=$(basename "$f")
+  check "$name uses no secrets" absent 'secrets\.' "$f"
+  check "$name grants no write permission" absent '^[[:space:]]+[a-z-]+:[[:space:]]*write' "$f"
+  check "$name has no pull_request_target trigger" absent 'pull_request_target' "$f"
+  check "$name names noah-mac only in one runs-on" \
+    test "$(grep -v '^[[:space:]]*#' "$f" | grep -c 'noah-mac')" -eq 1
+done
 swift_text=$(cat "$swift")
-has_tests() { [[ "$tests_code" == *"$1"* ]]; }           # literal, may span lines
-tests_lacks() { ! grep -Eq -- "$1" <<<"$tests_code"; }
+shots_text=$(cat "$shots")
+check "swift.yml workflow permissions are contents: read" has "$swift_text" $'\npermissions:\n  contents: read\n\njobs:'
+check "screenshots.yml workflow permissions are read-only" has "$shots_text" $'\npermissions:\n  contents: read\n  pull-requests: read\n\njobs:'
 
-want_runs_on="runs-on: \${{ fromJSON((vars.USE_NOAH_MAC == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '[\"self-hosted\",\"macOS\",\"noah-mac\"]' || '\"macos-latest\"') }}"
-
-check "swift.yml has a tests job" test -n "$tests_job"
-check "tests job runs-on: Noah's Mac only with USE_NOAH_MAC and no fork, else macos-latest" has_tests "$want_runs_on"
-check "tests job has exactly one runs-on" test "$(grep -c 'runs-on:' <<<"$tests_code")" -eq 1
-check "tests job permissions are contents: read" has_tests $'    permissions:\n      contents: read\n    timeout-minutes'
-check "tests job checkout drops the token (persist-credentials: false)" has_tests $'      - uses: actions/checkout@v4\n        with:\n          persist-credentials: false'
-check "tests job uses no secrets" tests_lacks 'secrets\.'
-check "tests job has no write permission" tests_lacks ':[[:space:]]*write'
-check "tests job doesn't pass GH_TOKEN / github.token" tests_lacks 'github\.token|GH_TOKEN|GITHUB_TOKEN'
-check "swift.yml uses no secrets" absent 'secrets\.' "$swift"
-check "swift.yml grants no write permission" absent '^[[:space:]]+[a-z-]+:[[:space:]]*write' "$swift"
-swift_has() { [[ "$swift_text" == *"$1"* ]]; }
-check "swift.yml workflow permissions are contents: read" swift_has $'\npermissions:\n  contents: read\n\njobs:'
-check "swift.yml has no pull_request_target trigger" absent 'pull_request_target' "$swift"
-
-# Only swift.yml's tests job may name the self-hosted runner.
-others=$(grep -l 'self-hosted\|noah-mac' "$wf"/*.yml | grep -v '/swift.yml$' || true)
+# Only those two workflows may name the self-hosted runner.
+others=$(grep -l 'self-hosted\|noah-mac' "$wf"/*.yml | grep -v '/swift.yml$' | grep -v '/screenshots.yml$' || true)
 check "no other workflow uses the self-hosted runner (found: ${others:-none})" test -z "$others"
-check "swift.yml names noah-mac only in the tests job's runs-on" \
-  test "$(grep -v '^[[:space:]]*#' "$swift" | grep -c 'noah-mac')" -eq 1
-check "screenshots stay on macos-latest" grep -Eq '^    runs-on: macos-latest$' "$wf/screenshots.yml"
+
+# Screenshots on a Mac that isn't wiped between jobs: its own build folder per run, a CI-only
+# simulator erased before and after (the last step runs even on failure or cancel), a time limit.
+check "Screenshots builds into a per-run DerivedData under the runner temp folder" \
+  has "$shots_code" 'DERIVED_DATA=$RUNNER_TEMP/DerivedData-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT'
+check "Screenshots passes that DerivedData to xcodebuild" has "$shots_code" '-derivedDataPath "$DERIVED_DATA"'
+check "Screenshots never builds into the workspace's DerivedData" lacks "$shots_code" '-derivedDataPath DerivedData'
+check "Screenshots uses its own simulator name" has "$shots_code" $'    env:\n      SIM_NAME: Lore CI Shots iPhone\n'
+check "Screenshots erases that simulator before shooting" has "$shots_code" $'      - name: Reset the CI simulator\n'
+check "Screenshots shuts down and erases it at the end, always" \
+  has "$shots_code" $'      - name: Shut down and erase the CI simulator\n        if: always()\n'
+check "Screenshots has a time limit" grep -Eq '^    timeout-minutes: [0-9]+$' <<<"$shots_code"
 
 if [[ "$fails" -gt 0 ]]; then
   echo "ci-runner-test: $fails of $n failed"

@@ -34,9 +34,11 @@
 # never starts stays "Expected" forever and blocks the merge). Pushes to main always run the job.
 # See docs/ci.md, "What a PR skips".
 #
-# Runner: macos-latest by default. With the repo variable USE_NOAH_MAC=true, non-fork runs go to
-# Noah's self-hosted Mac (labels self-hosted, macOS, noah-mac) instead; fork PRs always stay on
-# macos-latest. See the `runs-on` comment below and docs/ci.md, "Noah's Mac runner".
+# Runner: macos-latest by default. With the repo variables USE_NOAH_MAC=true and
+# USE_NOAH_MAC_SCREENSHOTS=false, non-fork runs go to Noah's self-hosted Mac (labels self-hosted,
+# macOS, noah-mac) instead; fork PRs always stay on macos-latest. (With USE_NOAH_MAC_SCREENSHOTS
+# unset or anything else, the Mac takes Screenshots instead.) See the `runs-on` comment below and
+# docs/ci.md, "Noah's Mac runner".
 
 name: Swift
 
@@ -93,13 +95,15 @@ jobs:
     needs: changes
     # Skips only on an explicit app=false, so if `changes` fails the tests still run.
     if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
-    # Noah's self-hosted Mac when the repo variable USE_NOAH_MAC is true and the run isn't from a
-    # fork (the repo is public; a fork PR must never run on a self-hosted runner). Otherwise
-    # GitHub's macos-latest. Turn it on or off with `gh variable set USE_NOAH_MAC --body true|false`
-    # (no push needed). See docs/ci.md, "Noah's Mac runner".
+    # Noah's self-hosted Mac when the repo variable USE_NOAH_MAC is true, USE_NOAH_MAC_SCREENSHOTS
+    # is 'false' (the Mac takes this job instead of Screenshots) and the run isn't from a fork (the
+    # repo is public; a fork PR must never run on a self-hosted runner). Otherwise GitHub's
+    # macos-latest. Switch with `gh variable set USE_NOAH_MAC_SCREENSHOTS --body true|false`, or
+    # turn the Mac off for both jobs with `gh variable set USE_NOAH_MAC --body false` (no push
+    # needed). See docs/ci.md, "Noah's Mac runner".
     # This job can land on that runner, so it stays read-only: no secrets, no write permissions,
     # and checkout doesn't leave the token in .git/config. ci-runner-test.sh checks all of that.
-    runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","noah-mac"]' || '"macos-latest"') }}
+    runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSHOTS == 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","noah-mac"]' || '"macos-latest"') }}
     permissions:
       contents: read
     timeout-minutes: 60

@@ -53,6 +53,18 @@ struct SearchView: View {
         return out
     }
 
+    /// What a night result's card is given for its pill. Locked scores stay locked here as on
+    /// the Nights tab: the card shows Loved / Fine / Meh until night scores unlock.
+    static func nightPill(_ ev: Evening, model: AppModel)
+        -> (score: Double?, bucket: Bucket?, showScore: Bool) {
+        (model.eveningScores[ev.id], model.db.eveningBucket[ev.id], model.nightScoresVisible)
+    }
+
+    /// What a place result's row is given for its pill, the way the Spots tab gives it.
+    static func spotPill(_ v: Venue, model: AppModel) -> (score: Double?, showScore: Bool) {
+        (model.venueScores[v.id], model.stopScoresVisible)
+    }
+
     private func rank(of eveningId: String) -> Int {
         (model.db.eveningRank.firstIndex(of: eveningId) ?? 0) + 1
     }
@@ -115,8 +127,9 @@ struct SearchView: View {
             Text("NIGHTS · \(nightResults.count)")
                 .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             ForEach(nightResults) { ev in
-                NightCard(ev: ev, rank: rank(of: ev.id), score: model.eveningScores[ev.id],
-                          db: model.db, fresh: false)
+                let pill = Self.nightPill(ev, model: model)
+                NightCard(ev: ev, rank: rank(of: ev.id), score: pill.score,
+                          db: model.db, fresh: false, bucket: pill.bucket, showScore: pill.showScore)
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
                     .accessibilityAddTraits(.isButton)
@@ -129,8 +142,9 @@ struct SearchView: View {
             Text("PLACES · \(spotResults.count)")
                 .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
             ForEach(Array(spotResults.enumerated()), id: \.element.id) { i, v in
+                let pill = Self.spotPill(v, model: model)
                 SpotRow(index: i + 1, v: v, ev: model.db.evenings[v.eveningId],
-                        score: model.venueScores[v.id])
+                        score: pill.score, showScore: pill.showScore)
                     .contentShape(Rectangle())
                     .onTapGesture { detailSpot = v }
                     .accessibilityAddTraits(.isButton)

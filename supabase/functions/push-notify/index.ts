@@ -1,4 +1,5 @@
-// push-notify: turns a new night or a new friend tag into push notifications.
+// push-notify: turns a new night, a new friend tag or a verdict nudge into push notifications,
+// and sends the daily shared-night digest.
 //
 // DEPLOYED to uuvmkntzriiwnrqbjdtg on 2026-12-08 (version 1, JWT verification off).
 // This copy is AHEAD of version 1 (the logic moved to lib.ts, with tests in
@@ -33,10 +34,12 @@ import {
   DEFAULT_BUNDLE_ID,
   deliver,
   type DeliverDeps,
+  digestAlert,
   handleRequest,
   type Kind,
   mintProviderToken,
   nightAlert,
+  nudgeAlert,
   ProviderTokenCache,
   readApnsError,
   type SendResult,
@@ -69,6 +72,8 @@ Deno.serve((req) =>
     sendTest,
     notifyNight,
     notifyTag,
+    notifyNudge,
+    notifyDigest,
     background: (work) => {
       if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(work);
     },
@@ -86,6 +91,21 @@ async function notifyNight(nightId: string): Promise<Summary> {
 async function notifyTag(tagId: string): Promise<Summary> {
   const targets = await targetsFrom("push_targets_for_tag", { p_tag_id: tagId });
   return send(targets, "night_tag", tagAlert);
+}
+
+async function notifyNudge(nudgeId: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_verdict_nudge", { p_nudge_id: nudgeId });
+  return send(targets, "verdict_nudge", nudgeAlert);
+}
+
+// One push per person per day for everything others added to nights they were on
+// (supabase/migrations/20261213210000_shared_night_contributions.sql, section 7).
+async function notifyDigest(since: string, until: string): Promise<Summary> {
+  const targets = await targetsFrom("push_targets_for_shared_night_digest", {
+    p_since: since,
+    p_until: until,
+  });
+  return send(targets, "night_digest", digestAlert);
 }
 
 async function sendTest(userId: string): Promise<Summary> {

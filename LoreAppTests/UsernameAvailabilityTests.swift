@@ -14,7 +14,7 @@ final class UsernameAvailabilityTests: XCTestCase {
         XCTAssertEqual(usernameAvailability(fromRPCBody: body), .taken)
         XCTAssertEqual(
             usernameAvailabilityMessage(.taken, username: "ada"),
-            "Username 'ada' is already taken."
+            "That username's taken. Try another."
         )
     }
 
@@ -28,7 +28,7 @@ final class UsernameAvailabilityTests: XCTestCase {
         }
         let message = usernameAvailabilityMessage(.unreadable, username: "ada")
         XCTAssertNotNil(message)
-        XCTAssertFalse(message?.contains("already taken") ?? true)
+        XCTAssertFalse(message?.contains("taken") ?? true)
         XCTAssertEqual(message, "We couldn't check that username. Nothing was created. Try again.")
     }
 
@@ -52,6 +52,6 @@ final class UsernameAvailabilityTests: XCTestCase {
 
         let other = SupabaseAPI.Err.http(status: 500, code: "XX000", message: "boom")
         XCTAssertFalse(other.isMissingUsernameCheck)
-        XCTAssertFalse(SupabaseAPI.Err.api("Username 'ada' is already taken.").isMissingUsernameCheck)
+        XCTAssertFalse(SupabaseAPI.Err.api(usernameTakenMessage).isMissingUsernameCheck)
     }
 }

@@ -127,6 +127,7 @@ struct FriendProfileSheet: View {
             // Tapping the person whose page this already is goes nowhere.
             if ref.id.lowercased() != (path.last ?? root).id.lowercased() { path.append(ref) }
         })
+        .environment(\.closeFriendProfile, { dismiss() })
     }
 }
 
@@ -218,6 +219,55 @@ func followFailureMessage(_ error: Error) -> String {
     return "Couldn't save that. Try again."
 }
 
+// MARK: - Unfollowing a private account
+
+/// Unfollowing a private account can't be undone with one tap (following again sends a
+/// request they have to accept), so it asks first. `isPrivate` nil means it couldn't be
+/// checked: that asks too, rather than risk the one-tap unfollow.
+func unfollowNeedsConfirm(state: FollowState, isPrivate: Bool?) -> Bool {
+    state == .following && isPrivate != false
+}
+
+/// The line under "Unfollow @name?".
+func unfollowConfirmMessage(isPrivate: Bool?) -> String {
+    isPrivate == true
+        ? "Their account is private, so you'd have to ask to follow them again."
+        : "If their account is private, you'd have to ask to follow them again."
+}
+
+/// Whether this account is private, from `friend_profile`. Nil when it can't be read. For rows
+/// (search, suggestions) whose profile data doesn't say.
+func accountIsPrivate(_ userId: String) async -> Bool? {
+    try? await SupabaseAPI.shared.fetchFriendProfile(userId: userId).isPrivate
+}
+
+/// The unfollow being asked about.
+struct UnfollowPrompt: Identifiable, Equatable {
+    let userId: String
+    let username: String
+    let isPrivate: Bool?
+    var id: String { userId }
+}
+
+extension View {
+    /// The "Unfollow @name?" confirmation a profile page shows for a private account. Every
+    /// Following pill uses it, so the question reads the same wherever it is asked.
+    func unfollowConfirmation(_ prompt: Binding<UnfollowPrompt?>,
+                              onConfirm: @escaping (UnfollowPrompt) -> Void) -> some View {
+        let title = prompt.wrappedValue.map { $0.username.isEmpty ? "Unfollow?" : "Unfollow @\($0.username)?" }
+            ?? "Unfollow?"
+        return confirmationDialog(title,
+                                  isPresented: Binding(get: { prompt.wrappedValue != nil },
+                                                       set: { if !$0 { prompt.wrappedValue = nil } }),
+                                  titleVisibility: .visible,
+                                  presenting: prompt.wrappedValue) { shown in
+            Button("Unfollow", role: .destructive) { onConfirm(shown) }
+        } message: { shown in
+            Text(unfollowConfirmMessage(isPrivate: shown.isPrivate))
+        }
+    }
+}
+
 /// Reads a `SupabaseAPI.followStateChanged` notification.
 func followStateChange(_ note: Notification) -> (userId: String, state: FollowState)? {
     guard let userId = note.userInfo?["userId"] as? String,
@@ -239,7 +289,13 @@ final class FriendProfileModel: ObservableObject {
     @Published private(set) var requestedMe = false
     @Published private(set) var loading = true
     @Published private(set) var loadFailed = false
+    /// The signed-in user has blocked this account. `friend_profile` hides a blocked account
+    /// (`block_between`), so its load fails; the page says they're blocked instead.
+    @Published private(set) var blocked = false
     @Published var posts: [FeedPost] = []
+    /// The same nights as `posts`, as the server sent them: the map's pins, their spots, and
+    /// the Together card read these.
+    @Published private(set) var nights: [SBNight] = []
     @Published private(set) var nightsLoading = false
     @Published private(set) var nightsFailed = false
     @Published private(set) var loadingMore = false
@@ -252,14 +308,39 @@ final class FriendProfileModel: ObservableObject {
     private var hasMore = false
     private var nextOffset = 0
 
-    init(ref: FriendRef) {
+    init(ref: FriendRef, fixture: FriendProfileFixture? = nil) {
         userId = ref.id
         username = ref.username
         displayName = ref.displayName
         avatarURL = ref.avatarURL
+        // Screenshot screens: the profile and nights given, and nothing loads.
+        if let fixture {
+            didLoad = true
+            profile = fixture.profile
+            username = fixture.profile.username
+            displayName = fixture.profile.displayName
+            avatarURL = fixture.profile.avatarUrl
+            state = fixture.profile.state
+            requestedMe = fixture.profile.requestedMe
+            loading = false
+            if state == .following {
+                nights = fixture.nights
+                posts = fixture.nights.map { $0.toFeedPost() }
+                hasMore = fixture.moreToLoad
+            }
+        }
     }
 
+    /// More of their nights are still to load.
+    var moreToLoad: Bool { hasMore }
+
     var isMe: Bool { SupabaseAPI.shared.userId?.lowercased() == userId.lowercased() }
+    /// Report and Block for this account: on anyone's page but your own. Not once blocked,
+    /// where the page offers Unblock instead.
+    var moderationTarget: ReportTarget? {
+        guard !isMe, !blocked else { return nil }
+        return .user(id: userId, name: username)
+    }
     var isPrivate: Bool { profile?.isPrivate ?? false }
     /// The server decides what comes back; this only decides whether to ask and what to say.
     var canSeeNights: Bool { isMe || state == .following }
@@ -278,11 +359,26 @@ final class FriendProfileModel: ObservableObject {
         await reload()
     }
 
+    /// "You blocked @riley."
+    var blockedText: String {
+        username.isEmpty ? "You blocked this account." : "You blocked @\(username)."
+    }
+
     func reload() async {
         loading = true
         loadFailed = false
+        if BlockList.shared.contains(userId) {
+            showBlocked()
+            return
+        }
         do {
             let loaded = try await SupabaseAPI.shared.fetchFriendProfile(userId: userId)
+            // Blocked while the profile was loading (from a night's menu, or another device's
+            // list arriving): stay blocked rather than show the profile that came back.
+            if blocked || BlockList.shared.contains(userId) {
+                showBlocked()
+                return
+            }
             profile = loaded
             username = loaded.username
             displayName = loaded.displayName
@@ -292,8 +388,42 @@ final class FriendProfileModel: ObservableObject {
             loading = false
             if canSeeNights { await loadNights() }
         } catch {
-            loadFailed = true
-            loading = false
+            // The block may have been made on another device, so this phone's list doesn't
+            // have it yet. Check the server's list once before calling it a failure.
+            await BlockList.shared.refresh()
+            if BlockList.shared.contains(userId) {
+                showBlocked()
+            } else {
+                loadFailed = true
+                loading = false
+            }
+        }
+    }
+
+    private func showBlocked() {
+        blocked = true
+        profile = nil
+        state = .none
+        requestedMe = false
+        posts = []
+        nights = []
+        hasMore = false
+        loadFailed = false
+        loading = false
+        // A follow or unblock failure from before the block no longer applies.
+        actionError = nil
+    }
+
+    /// The block list changed while this page is open: blocked from a night's menu here, or
+    /// unblocked somewhere else. `ids` is the new list (lowercased ids).
+    func blockListChanged(_ ids: Set<String>) async {
+        guard !busy else { return }   // `unblock` reloads by itself
+        let nowBlocked = ids.contains(userId.lowercased())
+        if nowBlocked && !blocked {
+            showBlocked()
+        } else if !nowBlocked && blocked {
+            blocked = false
+            await reload()
         }
     }
 
@@ -308,7 +438,9 @@ final class FriendProfileModel: ObservableObject {
             // An unfollow while this was loading has already emptied the page.
             if canSeeNights {
                 var seen = Set<String>()
-                posts = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
+                let unique = nights.filter { seen.insert($0.id).inserted }
+                self.nights = unique
+                posts = unique.map { $0.toFeedPost() }
                 nextOffset = nights.count
                 hasMore = nights.count == SupabaseAPI.feedPageSize
                 fresh = posts.map { $0.id }
@@ -335,7 +467,9 @@ final class FriendProfileModel: ObservableObject {
                 let nights = try await SupabaseAPI.shared.fetchNights(of: userId, offset: nextOffset)
                 if canSeeNights {
                     var seen = Set(posts.map { $0.id })
-                    let added = nights.filter { seen.insert($0.id).inserted }.map { $0.toFeedPost() }
+                    let addedNights = nights.filter { seen.insert($0.id).inserted }
+                    let added = addedNights.map { $0.toFeedPost() }
+                    self.nights.append(contentsOf: addedNights)
                     posts.append(contentsOf: added)
                     nextOffset += nights.count
                     // A page of nothing new would leave no last card to ask for the next one.
@@ -387,6 +521,7 @@ final class FriendProfileModel: ObservableObject {
             try await SupabaseAPI.shared.unfollow(self.userId)
             self.state = .none
             self.posts = []
+            self.nights = []
             self.hasMore = false
         }
     }
@@ -418,6 +553,14 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    func unblock() async {
+        await act {
+            try await BlockList.shared.unblock(self.userId)
+            self.blocked = false
+        }
+        if !blocked { await reload() }
+    }
+
     private func act(_ work: @escaping () async throws -> Void) async {
         guard !busy else { return }
         busy = true
@@ -436,58 +579,92 @@ final class FriendProfileModel: ObservableObject {
 struct FriendProfileView: View {
     @StateObject private var model: FriendProfileModel
     @Environment(\.nightScoresVisible) private var showScores
-    @State private var confirmUnfollow = false
+    @State private var confirmUnfollow: UnfollowPrompt?
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Nights, Spots or Map, under their #1 night.
+    @State private var tab: ProfileTab = .nights
+    /// Their profile photo, full screen.
+    @State private var showAvatar = false
 
-    init(ref: FriendRef) {
-        _model = StateObject(wrappedValue: FriendProfileModel(ref: ref))
+    init(ref: FriendRef, fixture: FriendProfileFixture? = nil) {
+        _model = StateObject(wrappedValue: FriendProfileModel(ref: ref, fixture: fixture))
+    }
+
+    /// Their nights are showing: the tabs go under the #1 night.
+    private var showsNightTabs: Bool {
+        ProfileFlags.showsTabs && !model.blocked && !model.loading && !model.loadFailed && model.canSeeNights && !model.posts.isEmpty
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
-            VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                header
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    header
 
-                if model.requestedMe { theirRequestCard }
+                    if model.requestedMe { theirRequestCard }
 
-                if let bio = model.profile?.bio, !bio.isEmpty {
-                    Text(bio)
-                        .font(Theme.body).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    if ProfileFlags.showsTabs, let bio = model.profile?.bio, !bio.isEmpty {
+                        Text(bio)
+                            .font(Theme.body).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
-                if let tags = model.profile?.tasteTags, !tags.isEmpty {
-                    WrapHStack(spacing: 6) {
-                        ForEach(tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(Theme.caption).foregroundColor(Theme.accent)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Theme.accentWash).clipShape(Capsule())
+                    if ProfileFlags.showsTabs, let tags = model.profile?.tasteTags, !tags.isEmpty {
+                        WrapHStack(spacing: 6) {
+                            ForEach(tags, id: \.self) { tag in
+                                Text(tag)
+                                    .font(Theme.caption).foregroundColor(Theme.accent)
+                                    .padding(.horizontal, 10).padding(.vertical, 5)
+                                    .background(Theme.accentWash).clipShape(Capsule())
+                            }
                         }
                     }
-                }
 
-                if let actionError = model.actionError {
-                    Text(actionError)
-                        .font(Theme.caption).foregroundColor(Theme.accent)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    if let actionError = model.actionError {
+                        Text(actionError)
+                            .font(Theme.caption).foregroundColor(Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
 
-                nights
+                    nights
+                }
+                .padding(.horizontal, ProfileFlags.showsTabs ? 18 : Theme.pageEdge)
+                .padding(.vertical, ProfileFlags.showsTabs ? 18 : Theme.spaceLG)
+                .padding(.bottom, ProfileFlags.showsTabs ? 0 : Theme.spaceXL)
+                if showsNightTabs {
+                    Section {
+                        FriendNightsTabContent(model: model, tab: tab, showScores: showScores)
+                    } header: {
+                        ProfileTabBar(tabs: ProfileTab.friend, selection: $tab,
+                                      counts: [.nights: model.posts.count,
+                                               .spots: friendSpots(model.nights).count])
+                    }
+                }
             }
-            .padding(18)
+        }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.scrollFriendProfileNotification)) { _ in
+            proxy.scrollTo(FriendSimpleNights.togetherAnchor, anchor: .top)
+        }
+        #endif
         }
         .background(Theme.background.ignoresSafeArea())
         // No title: the header already shows the name and @username, as your own Profile
         // does. A "@username" title as well repeated it (and was clipped at the top).
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.load() }
-        .confirmationDialog("Unfollow @\(model.username)?", isPresented: $confirmUnfollow,
-                            titleVisibility: .visible) {
-            Button("Unfollow", role: .destructive) { Task { await model.unfollow() } }
-        } message: {
-            Text("Their account is private, so you'd have to ask to follow them again.")
+        .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
+        .toolbar {
+            // Report or block from their page. A block switches the page to its blocked
+            // state through `blockListChanged`, so there is nothing to do here afterwards.
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if let target = model.moderationTarget {
+                    ModerationMenu(target: target, circled: false)
+                }
+            }
         }
+        .unfollowConfirmation($confirmUnfollow) { _ in Task { await model.unfollow() } }
     }
 
     // MARK: Header
@@ -499,15 +676,25 @@ struct FriendProfileView: View {
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
             : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
-        return layout {
-            AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+        if !ProfileFlags.showsTabs { return AnyView(simpleHeader) }
+        return AnyView(layout {
+            avatar
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.shownName)
-                    .font(Theme.title).foregroundColor(Theme.text)
+                    .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if !model.username.isEmpty {
                     WrappingText("@\(model.username)")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+                // "31 nights · 74 spots · 9.6 best", from the nights loaded so far.
+                if model.canSeeNights, let best = model.posts.map(\.score).max(),
+                   let line = friendSummaryLine(nights: model.posts.count, moreToLoad: model.moreToLoad,
+                                                spots: friendSpots(model.nights).count, best: best,
+                                                scoresVisible: showScores) {
+                    Text(line)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if model.isPrivate {
                     HStack(spacing: Theme.spaceXS) {
@@ -523,7 +710,71 @@ struct FriendProfileView: View {
                 FollowPill(state: model.state, busy: model.busy) { followTapped() }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading))
+    }
+
+    /// Round 3: avatar, name, @handle, "31 nights", and Follow / Following under that line.
+    private var simpleHeader: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceLG))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceLG))
+        return layout {
+            avatar
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.shownName)
+                    .font(Theme.nameSerif).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !model.username.isEmpty {
+                    WrappingText("@\(model.username)")
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                }
+                if model.canSeeNights, !model.posts.isEmpty {
+                    Text(model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                }
+                if model.isPrivate {
+                    HStack(spacing: Theme.spaceXS) {
+                        Image(systemName: "lock").font(Theme.caption)
+                        Text("Private account").font(Theme.meta)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundColor(Theme.textSecondary)
+                }
+                if !model.isMe && model.profile != nil {
+                    FollowPill(state: model.state, busy: model.busy) { followTapped() }
+                        .padding(.top, Theme.spaceSM)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Their avatar. With a photo it's a button that opens the photo full screen, to look at
+    /// only; the letter avatar isn't a button.
+    @ViewBuilder
+    private var avatar: some View {
+        let action = avatarTapAction(isOwn: false, avatarURL: model.avatarURL)
+        if action == .nothing {
+            AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
+        } else {
+            Button { showAvatar = true } label: {
+                AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
+            .accessibilityHint(action.accessibilityHint ?? "")
+            .fullScreenCover(isPresented: $showAvatar) {
+                AvatarPhotoViewer(url: model.avatarURL, initial: model.initial)
+            }
+            #if DEBUG
+            .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.tapFriendAvatarNotification)) { _ in
+                showAvatar = true
+            }
+            #endif
+        }
     }
 
     private func followTapped() {
@@ -534,7 +785,12 @@ struct FriendProfileView: View {
             Task { await model.cancelRequest() }
         case .following:
             // Unfollowing a private account can't be undone with one tap, so ask first.
-            if model.isPrivate { confirmUnfollow = true } else { Task { await model.unfollow() } }
+            if unfollowNeedsConfirm(state: model.state, isPrivate: model.isPrivate) {
+                confirmUnfollow = UnfollowPrompt(userId: model.userId, username: model.username,
+                                                 isPrivate: model.isPrivate)
+            } else {
+                Task { await model.unfollow() }
+            }
         }
     }
 
@@ -570,44 +826,65 @@ struct FriendProfileView: View {
 
     @ViewBuilder
     private var nights: some View {
-        if model.loading {
+        if model.blocked {
+            blockedNote
+        } else if model.loading {
             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
         } else if model.loadFailed {
             note(icon: "person.slash", text: "Couldn't load this profile.") {
                 Task { await model.reload() }
             }
         } else if !model.canSeeNights {
-            note(icon: model.isPrivate ? "lock" : "heart", text: lockedText)
-        } else {
-            Text("NIGHTS")
-                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-                .padding(.top, Theme.spaceSM)
-
-            if model.nightsLoading && model.posts.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
-            } else if model.nightsFailed && model.posts.isEmpty {
-                note(icon: "heart", text: "Couldn't load their nights.") {
-                    Task { await model.loadNights() }
-                }
-            } else if model.posts.isEmpty {
-                note(icon: "heart", text: "No nights logged yet.")
+            if model.isPrivate {
+                // Their #1 behind a frosted stand-in, and what they'd show once they accept.
+                FriendProfileTop(model: model, showScores: showScores)
             } else {
-                LazyVStack(spacing: Theme.spaceMD) {
-                    ForEach(model.posts) { post in
-                        FeedPostCard(post: model.binding(for: post), showScore: showScores)
-                            .onAppear { model.loadMoreIfNeeded(after: post) }
-                    }
-                    if model.loadingMore {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
-                    } else if model.loadMoreFailed {
-                        Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
-                            .font(Theme.caption)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
-                    }
+                note(icon: "heart", text: lockedText)
+            }
+        } else if model.nightsLoading && model.posts.isEmpty {
+            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+        } else if model.nightsFailed && model.posts.isEmpty {
+            note(icon: "heart", text: "Couldn't load their nights.") {
+                Task { await model.loadNights() }
+            }
+        } else if ProfileFlags.showsTabs {
+            // The Together card and their #1 night (or the empty #1 frame).
+            FriendProfileTop(model: model, showScores: showScores)
+        } else {
+            // Their #1 night as its card, You & them, then their nights.
+            FriendSimpleNights(model: model, showScores: showScores)
+        }
+    }
+
+    /// Shown instead of the profile for someone the signed-in user has blocked.
+    private var blockedNote: some View {
+        VStack(spacing: Theme.spaceSM) {
+            Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
+            Text(model.blockedText)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("You won't see each other's nights, and neither of you can follow or tag the other.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if model.busy {
+                ProgressView().padding(.top, Theme.spaceXS)
+            } else {
+                Button(action: { Task { await model.unblock() } }) {
+                    Text("Unblock")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent)
+                        .padding(.horizontal, 18).padding(.vertical, 8)
+                        .background(Theme.accentWash)
+                        .clipShape(Capsule())
                 }
+                .padding(.top, Theme.spaceXS)
+                .accessibilityLabel(model.username.isEmpty ? "Unblock" : "Unblock @\(model.username)")
             }
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40).padding(.horizontal, Theme.spaceXL)
     }
 
     /// Why there are no nights here, then what to do about it.

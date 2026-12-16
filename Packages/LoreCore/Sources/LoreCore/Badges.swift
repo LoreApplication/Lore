@@ -1,6 +1,6 @@
 import Foundation
 
-/// The 16 badge kinds. The server awards them (see `supabase/migrations/20261209180000_server_badges.sql`);
+/// The 16 badge kinds. The server awards them (see `supabase/migrations/20261209191952_server_badges.sql`);
 /// the phone only shows them, so these raw values must match the server's `badge_tiers.kind`.
 public enum BadgeKind: String, CaseIterable, Codable {
     case regular, critic, explorer
@@ -38,6 +38,13 @@ public struct BadgeProgress: Equatable {
     public let value: Int
     public let tier: BadgeTier?
     public let nextThreshold: Int?
+
+    public init(kind: BadgeKind, value: Int, tier: BadgeTier?, nextThreshold: Int?) {
+        self.kind = kind
+        self.value = value
+        self.tier = tier
+        self.nextThreshold = nextThreshold
+    }
 }
 
 public enum BadgeCatalog {

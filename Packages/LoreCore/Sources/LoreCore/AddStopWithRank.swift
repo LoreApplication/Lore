@@ -1,7 +1,7 @@
 import Foundation
 
 // The app side of `public.add_stop_with_rank`
-// (supabase/migrations/20261209191500_add_stop_with_rank.sql): one database call that saves a
+// (supabase/migrations/20261209195335_add_stop_with_rank.sql): one database call that saves a
 // stop together with its rank, so a stop never lands on the server without one.
 // `SupabaseAPI.addStopWithRank` sends `rpcBody` and reads the reply with `addedStopWithRank`.
 

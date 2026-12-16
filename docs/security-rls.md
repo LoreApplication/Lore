@@ -29,11 +29,18 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 
 **nights / stops / night_photos**
 - You can read a night when it's yours, when you follow its owner, or when you're tagged on it (once friend-tagging exists). One function, `can_see_night`, decides this.
-- You can create and edit only your own nights, and you can't move a night to another user. Nobody can delete a night from the app.
+- You can create and edit only your own nights, and you can't move a night to another user. Nobody can delete from the table directly.
+- Four functions, once `20261215171341_leave_delete_night.sql` is applied. None of them says anything about a night that isn't there, is private or blocked, or that you were never on: the answer is the same for all of those.
+  - `delete_night(id)` deletes your own night and everything on it. Friends' own nights stay, unlinked from it.
+  - `leave_night(id)` removes your tags from someone else's night and unlinks your own night there. Until you rejoin, nothing puts you back: a tag from the owner is skipped without an error (as a tag across a block is), an invite link for the night answers `invalid`, and no stop of yours is linked with that night again.
+  - `rejoin_night(id)` puts your tags, your copy and your links back. Only you can do it, and only while the night is public, there is no block, and you can see the owner's account.
+  - `my_left_nights()` lists the nights you left and could rejoin now. Nobody else can read who left a night.
+- After you leave a night, you can read it only if you follow its owner, as any follower can. Your likes and comments on it stay, and you can always read and delete your own. The owner's typed "with" text isn't changed, so it can still name you.
 - You can add stops and photos only to your own nights. Stops and photos can't be edited or deleted from the app.
 
 **follows**
-- You can follow, unfollow and list only your own follows. You can't follow yourself, and you can't see who follows other people.
+- You can follow, unfollow and list only your own follows. You can't follow yourself, and you can't list who follows other people.
+- Suggested follows (`suggested_follows`, migration `20261213235415_engagement_core.sql`) show a count of mutual friends, and 1 mutual friend is enough to be suggested ("1 mutual friend"). The count never names anyone, but if you have only one friend who could link you to that person, "1 mutual friend" tells you that a follow exists between them. Private accounts you don't follow are left out of the count, so their follows and followers never show up this way. Ben chose this on Dec 13 over requiring 2 or more mutual friends.
 
 **invites**
 - The app has no direct access. `redeem_invite` writes the row on the server.
@@ -42,7 +49,7 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 - `code_is_valid(code)`: anyone can call it. It returns only yes or no, never a user id, and returns false on any error.
 - `username_is_available(name)`: anyone can call it. An empty name returns false.
 - `redeem_invite(code)`: logged-in users only. It runs right after signup, finds the inviter, records the invite, and makes the new user follow the inviter. The follow goes one way only.
-- `match_contacts(phones)`: logged-in users only. Exact matches, at most 300 numbers, and numbers with fewer than 7 digits are ignored. It never returns a phone number. It still answers "is this exact number registered?", so someone with an account can check whether a number they already know uses Lore. It doesn't reveal anything else about that person.
+- `match_contacts(phones)`: logged-in users only. Exact matches, at most 300 numbers, and numbers with fewer than 7 digits are ignored. It never returns anyone's stored phone number. Since 20261211180000 (BB-16) each row also has `matched_phone`, which is the caller's own input number that matched, as they sent it, so the app can leave that contact out of the invite list. It still answers "is this exact number registered?", so someone with an account can check whether a number they already know uses Lore. It doesn't reveal anything else about that person.
 - `inviter_for_code` is deleted.
 
 **Profile insert trigger**
@@ -173,7 +180,7 @@ select count(*) from public.nights where user_id = '<B_ID>';  -- B's nights
 select count(*) from public.nights where user_id = '<C_ID>';  -- 0
 select public.can_see_night('<A_NIGHT_ID>');       -- true
 select public.can_see_night('<C_NIGHT_ID>');       -- false
-select * from public.match_contacts(array['<B_PHONE>', '123']); -- B, without phone
+select * from public.match_contacts(array['<B_PHONE>', '123']); -- B, without B's stored phone (matched_phone is the '<B_PHONE>' sent)
 select * from public.invites;                      -- ERROR: permission denied
 rollback;
 

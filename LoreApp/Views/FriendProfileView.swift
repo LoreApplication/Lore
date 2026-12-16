@@ -615,10 +615,11 @@ struct FriendProfileView: View {
 
     /// Their nights are showing: the tabs go under the #1 night.
     private var showsNightTabs: Bool {
-        !model.blocked && !model.loading && !model.loadFailed && model.canSeeNights && !model.posts.isEmpty
+        ProfileFlags.showsTabs && !model.blocked && !model.loading && !model.loadFailed && model.canSeeNights && !model.posts.isEmpty
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
@@ -626,13 +627,13 @@ struct FriendProfileView: View {
 
                     if model.requestedMe { theirRequestCard }
 
-                    if let bio = model.profile?.bio, !bio.isEmpty {
+                    if ProfileFlags.showsTabs, let bio = model.profile?.bio, !bio.isEmpty {
                         Text(bio)
                             .font(Theme.body).foregroundColor(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    if let tags = model.profile?.tasteTags, !tags.isEmpty {
+                    if ProfileFlags.showsTabs, let tags = model.profile?.tasteTags, !tags.isEmpty {
                         WrapHStack(spacing: 6) {
                             ForEach(tags, id: \.self) { tag in
                                 Text(tag)
@@ -651,7 +652,9 @@ struct FriendProfileView: View {
 
                     nights
                 }
-                .padding(18)
+                .padding(.horizontal, ProfileFlags.showsTabs ? 18 : Theme.pageEdge)
+                .padding(.vertical, ProfileFlags.showsTabs ? 18 : Theme.spaceLG)
+                .padding(.bottom, ProfileFlags.showsTabs ? 0 : Theme.spaceXL)
                 if showsNightTabs {
                     Section {
                         FriendNightsTabContent(model: model, tab: tab, showScores: showScores)
@@ -662,6 +665,12 @@ struct FriendProfileView: View {
                     }
                 }
             }
+        }
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.scrollFriendProfileNotification)) { _ in
+            proxy.scrollTo(FriendSimpleNights.togetherAnchor, anchor: .top)
+        }
+        #endif
         }
         .background(Theme.background.ignoresSafeArea())
         // No title: the header already shows the name and @username, as your own Profile
@@ -690,7 +699,8 @@ struct FriendProfileView: View {
         let layout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
             : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
-        return layout {
+        if !ProfileFlags.showsTabs { return AnyView(simpleHeader) }
+        return AnyView(layout {
             avatar
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.shownName)
@@ -723,6 +733,44 @@ struct FriendProfileView: View {
                 FollowPill(state: model.state, busy: model.busy) { followTapped() }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading))
+    }
+
+    /// Round 3: avatar, name, @handle, "31 nights", and Follow / Following under that line.
+    private var simpleHeader: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceLG))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceLG))
+        return layout {
+            avatar
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.shownName)
+                    .font(Theme.nameSerif).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !model.username.isEmpty {
+                    WrappingText("@\(model.username)")
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                }
+                if model.canSeeNights, !model.posts.isEmpty {
+                    Text(model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                }
+                if model.isPrivate {
+                    HStack(spacing: Theme.spaceXS) {
+                        Image(systemName: "lock").font(Theme.caption)
+                        Text("Private account").font(Theme.meta)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundColor(Theme.textSecondary)
+                }
+                if !model.isMe && model.profile != nil {
+                    FollowPill(state: model.state, busy: model.busy) { followTapped() }
+                        .padding(.top, Theme.spaceSM)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -732,10 +780,10 @@ struct FriendProfileView: View {
     private var avatar: some View {
         let action = avatarTapAction(isOwn: false, avatarURL: model.avatarURL)
         if action == .nothing {
-            AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+            AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
         } else {
             Button { showAvatar = true } label: {
-                AvatarView(url: model.avatarURL, initial: model.initial, size: 64)
+                AvatarView(url: model.avatarURL, initial: model.initial, size: 64, bg: personFaceColor("u:" + model.userId.lowercased()))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -822,9 +870,12 @@ struct FriendProfileView: View {
             note(icon: "heart", text: "Couldn't load their nights.") {
                 Task { await model.loadNights() }
             }
-        } else {
+        } else if ProfileFlags.showsTabs {
             // The Together card and their #1 night (or the empty #1 frame).
             FriendProfileTop(model: model, showScores: showScores)
+        } else {
+            // Their #1 night as its card, You & them, then their nights.
+            FriendSimpleNights(model: model, showScores: showScores)
         }
     }
 

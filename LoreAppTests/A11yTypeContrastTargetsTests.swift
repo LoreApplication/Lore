@@ -58,33 +58,29 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
             XCTAssertFalse(SpotDetailView.statsStack(at: size))
             XCTAssertEqual(SpotDetailView.rowLineLimit(at: size), 1)
-            XCTAssertFalse(RecapStopRow.stacksTime(at: size))
             XCTAssertFalse(PlacesMapView.legendStacks(at: size))
             XCTAssertEqual(PlaceCallout.lineLimit(at: size), 1)
         }
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             XCTAssertTrue(SpotDetailView.statsStack(at: size))
             XCTAssertNil(SpotDetailView.rowLineLimit(at: size))
-            XCTAssertTrue(RecapStopRow.stacksTime(at: size))
             XCTAssertTrue(PlacesMapView.legendStacks(at: size))
             XCTAssertNil(PlaceCallout.lineLimit(at: size))
         }
     }
 
     /// Preview XL round 1: at accessibility sizes nothing sits beside a name that needs the
-    /// width. Spot detail's icon goes above the name, the timeline's subtype and star / ✕ go
-    /// under the stop's name, and the feed card's Save / Share / ⋯ go under the byline (and the
-    /// stop line's bookmark under the stop line). Standard sizes keep them side by side.
+    /// width. Spot detail's icon goes above the name and the timeline's subtype and star / ✕ go
+    /// under the stop's name. Standard sizes keep them side by side. (The feed card and night
+    /// page are main's round-3 versions now, #214 / #218, with their own XL rules and tests.)
     func testNamesGetTheWholeWidthAtAccessibilitySizes() {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
             XCTAssertFalse(SpotDetailView.iconAboveName(at: size))
             XCTAssertFalse(TimelineStopCard.controlsBelowName(at: size))
-            XCTAssertFalse(FeedPostCard.actionsBelow(at: size))
         }
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             XCTAssertTrue(SpotDetailView.iconAboveName(at: size))
             XCTAssertTrue(TimelineStopCard.controlsBelowName(at: size))
-            XCTAssertTrue(FeedPostCard.actionsBelow(at: size))
         }
     }
 

@@ -1,25 +1,47 @@
 import SwiftUI
 import LoreCore
 
-/// A full-screen "memory" view of a single night: header + score, a photo
-/// gallery, the night's timeline (read-only), and a share-card entry point.
-/// Opened by tapping a night in Nights.
+/// The night page (round 3, simple): one of your nights as a memory. Opened by tapping a night.
+///
+/// Top to bottom: the cover photo, the title (serif) with one grey meta line, the people line
+/// ("You, Sam, Ben and Maya") with its faces and, when everyone has ranked it, one verdict line,
+/// then the route, the photos three across, and the comments. One accent button (Share). Every
+/// other action sits in the one •••: Add a stop, Add photos, Set cover, Re-rank, Edit details.
+/// Tap the thing: the cover and each photo open the photo pager (Set as cover is in it too), a
+/// stop opens Maps, the people line opens who ranked what. Mockup:
+/// cards-v2/round3/night-before-after.png.
 struct NightRecapView: View {
     let eveningId: String
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
+    /// DEBUG screenshots only: made-up photos, people, ranks and comments. Nothing loads.
+    let fixture: NightPageFixture?
 
-    @State private var photoURLs: [String] = []
-    @State private var loadingPhotos = true
-    @State private var showShareCard = false
-    @State private var showEdit = false
-    @State private var showCompare = false
+    /// Leave your friend's night and Delete night, from the •••.
     @State private var confirmLeave = false
     @State private var confirmDelete = false
     @State private var deleting = false
     @State private var deleteError: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// Redraws "Compare with friends" when the copies cache changes (your nights finish loading).
+    @ObservedObject private var covers = NightCoverStore.shared
+    @ObservedObject private var uploads = StopPhotoUploads.shared
+    /// Every saved photo of the night with its id and stop, oldest first (urls ready to show).
+    @State private var photoRefs: [NightPhotoRef] = []
+    /// `stops.id` of the starred stops, for the default cover.
+    @State private var starredStopIds: [String] = []
+    @State private var showShareCard = false
+    @State private var showCompare = false
+    @State private var showRerank = false
+    @State private var showComments = false
+    @State private var editing: EditNightOpen? = nil
+    @State private var pager: PhotoPage? = nil
+    /// How you and the friends who were there ranked it (`compare_night`). Empty until loaded,
+    /// and when nobody else was tagged.
+    @State private var sides: [CompareSide] = []
+    @State private var comments: [SBNightComment] = []
+    /// The comments sheet works on a feed post; this one stands for this night.
+    @State private var commentsPost: FeedPost
+    /// Redraws "who ranked what" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The friend's night you left, if this one was your copy of it: offers the way back.
     @ObservedObject private var leftNights = LeftNightsStore.shared
@@ -29,21 +51,26 @@ struct NightRecapView: View {
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
 
-    init(eveningId: String, model: AppModel, isPresented: Binding<Bool>) {
+    init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil) {
         self.eveningId = eveningId
         self._model = ObservedObject(wrappedValue: model)
         self._isPresented = isPresented
+        self.fixture = fixture
         _nudge = StateObject(wrappedValue: ShareNudgeModel(nightId: eveningId))
-    }
-
-    /// The original night to compare on: this one, or the friend's night it was ranked from.
-    /// Only shown when someone else could have ranked it (it has tags, or it's a copy).
-    private var compareSourceId: String? {
-        compareSource(nightId: eveningId, rankedFrom: RankedCopies.source(of: eveningId),
-                      tagFetch: tagFetch, localTags: model.db.nightTags[eveningId] ?? [])
+        let ev = model.db.evenings[eveningId]
+        _commentsPost = State(initialValue: FeedPost(
+            id: eveningId, who: "you", initials: "", when: "", title: ev?.title ?? "",
+            person: ev?.person ?? "", score: 0, stops: [], rankContext: "", comments: 0,
+            ownerId: SupabaseAPI.shared.userId, nightId: eveningId))
+        if let fixture {
+            _photoRefs = State(initialValue: fixture.photos)
+            _sides = State(initialValue: fixture.sides)
+            _comments = State(initialValue: fixture.comments)
+        }
     }
 
     private var ev: Evening? { model.db.evenings[eveningId] }
+    private var onServer: Bool { isServerUUID(eveningId) }
 
     /// The evening this night is about, so a New Year's Eve logged at 2 AM (dated Jan 1) still
     /// compares as "Our NYE, ranked".
@@ -56,62 +83,122 @@ struct NightRecapView: View {
         return venues.sorted { nightTimelineKey($0.timeMinutes ?? 20 * 60) < nightTimelineKey($1.timeMinutes ?? 20 * 60) }
     }
 
+    /// The photos, cover first (the chosen one, else the starred stop's, else the first).
+    private var photoURLs: [String] {
+        NightCover.coverFirst(photoRefs, chosen: covers.chosen(for: eveningId), starredStopIds: starredStopIds)
+            .map(\.url)
+    }
+
+    /// "Set as cover" in the pager. Your own night only, once its photos have ids.
+    private var coverControl: NightCoverControl? {
+        guard onServer, covers.available, !photoRefs.isEmpty else { return nil }
+        if let fixture {
+            return NightCoverControl(nightId: eveningId, viewerId: fixture.myId, ownerId: fixture.myId,
+                                     photos: photoRefs, starredStopIds: starredStopIds)
+        }
+        return NightCoverControl.own(nightId: eveningId, photos: photoRefs, starredStopIds: starredStopIds)
+    }
+
+    /// The original night "who ranked what" opens on, or nil when nobody else could have ranked it.
+    private var compareSourceId: String? {
+        if let fixture { return fixture.canCompare ? eveningId : nil }
+        return compareSource(nightId: eveningId, rankedFrom: RankedCopies.source(of: eveningId),
+                             tagFetch: tagFetch, localTags: model.db.nightTags[eveningId] ?? [])
+    }
+
+    private var tagged: [SBFriend] {
+        fixture?.tagged ?? tagFetch.friends(on: eveningId, local: model.db.nightTags[eveningId] ?? [])
+    }
+
+    private var people: NightPeople {
+        nightPeople(tagged: tagged.map { (name: $0.displayName ?? "", username: $0.username) },
+                    withText: ev?.person ?? "")
+    }
+
+    private var meta: NightPageMeta {
+        let ranked = model.db.eveningRank
+        let position = model.db.eveningBucket[eveningId] == nil ? nil : ranked.firstIndex(of: eveningId).map { $0 + 1 }
+        return nightPageMeta(date: ev?.date ?? "", stopCount: orderedStops.count, position: position,
+                             total: ranked.count)
+    }
+
+    private var menuItems: [NightPageMenuItem] {
+        nightPageMenuItems(onServer: onServer, photoCount: photoRefs.count, coversAvailable: covers.available,
+                           rerankEnabled: model.rerankEnabled)
+    }
+
+    /// Accessibility text sizes: Share follows the page instead of being pinned under it.
+    private var shareScrolls: Bool { ScreenWithActions<EmptyView, EmptyView>.actionsScroll(at: typeSize) }
+
     var body: some View {
         NavigationStack {
-            ScrollViewReader { page in
+            ScrollViewReader { proxy in
                 ScrollView {
-                    if let ev = ev {
-                        VStack(alignment: .leading, spacing: 20) {
-                            header(ev)
-                            if let line = nudge.message {
-                                ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
-                                               onMakePublic: { Task { await nudge.makePublic { id in
-                                                   try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
-                                               } } },
-                                               onDismiss: { nudge.dismiss() })
-                            }
-                            if !photoURLs.isEmpty || loadingPhotos { gallery }
-                            timeline
-                            actions(ev)
-                        }
-                        .padding(18)
-                        .padding(.bottom, 24)
+                    if let ev {
+                        page(ev)
                     } else {
                         Text("This night is no longer available.")
-                            .font(Theme.body).foregroundColor(Theme.textSecondary)
-                            .padding(40)
+                            .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Theme.pageEdge)
                     }
                 }
-                // The line goes in under the last button, which can be the bottom of the screen.
-                .onChange(of: deleteError) { _, error in
-                    guard error != nil else { return }
-                    withAnimation { page.scrollTo(Self.deleteErrorID, anchor: .bottom) }
+                .safeAreaInset(edge: .bottom) {
+                    if ev != nil && !shareScrolls {
+                        shareButton
+                            .padding(.horizontal, Theme.pageEdge)
+                            .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceSM)
+                            .background(Theme.background)
+                    }
+                }
+                .onAppear {
+                    guard let anchor = fixture?.scrollTo else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(anchor, anchor: .top) }
                 }
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Night")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
-                        .disabled(deleting)
+                    Button { isPresented = false } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(Theme.text)
+                    }
+                    .accessibilityLabel("Close")
+                    .disabled(deleting)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    if ev != nil { moreMenu }
                 }
             }
             .interactiveDismissDisabled(deleting)
             .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
                       isPresented: $confirmDelete, onConfirm: deleteNight)
             .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
-            .task { await loadPhotos() }
+            // The page has no button row to put the line under, so it comes up as an alert.
+            .alert("Couldn't delete this night", isPresented: Binding(
+                get: { deleteError != nil },
+                set: { if !$0 { deleteError = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(deleteError ?? "")
+            }
+            .task(id: uploads.landed) { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
+                guard fixture == nil else { return }
                 await nudge.load(sourceId: RankedCopies.source(of: eveningId), userId: SupabaseAPI.shared.userId,
                                  isPrivate: { await SupabaseAPI.shared.nightIsPrivate(nightId: $0) },
                                  compareRows: { try await SupabaseAPI.shared.compareNight(nightId: $0) })
             }
             .task {
-                guard SupabaseAPI.isUUID(eveningId) else { return }
+                guard fixture == nil, SupabaseAPI.isUUID(eveningId) else { return }
                 tagFetch = await NightTagFetch.load(nightIds: [eveningId])
             }
+            .task(id: compareSourceId ?? "") { await loadSides() }
+            .task { await loadComments() }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
             }
@@ -122,38 +209,20 @@ struct NightRecapView: View {
                                 isPresented: $showCompare)
                 }
             }
-            .sheet(isPresented: $showEdit) {
-                EditNightView(eveningId: eveningId, model: model, isPresented: $showEdit)
+            .sheet(item: $editing, onDismiss: { Task { await loadPhotos() } }) { opened in
+                EditNightView(eveningId: eveningId, model: model,
+                              isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
+                              focus: opened.focus)
             }
-        }
-    }
-
-    // MARK: Header
-
-    private func header(_ ev: Evening) -> some View {
-        // At accessibility text sizes the pill goes under the name, which keeps the full width.
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.spaceMD))
-        return layout {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(formatNightDate(ev.date).uppercased())
-                    .font(Theme.caption).fontWeight(.bold).tracking(1.4)
-                    .foregroundColor(Theme.accent)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(ev.title)
-                    .font(Theme.score).fontWeight(.bold)
-                    .foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                if withLine(ev.person) != nil {
-                    (Text("with ").foregroundColor(Theme.textSecondary) +
-                     Text(ev.person).foregroundColor(Theme.accent).fontWeight(.semibold))
-                        .font(Theme.caption)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+            .sheet(isPresented: $showRerank) {
+                RerankView(target: .night(eveningId), model: model, isPresented: $showRerank)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            ScorePill(Self.pill(ev.id, model: model))
+            .sheet(isPresented: $showComments, onDismiss: { Task { await loadComments() } }) {
+                NightCommentsView(post: $commentsPost, isPresented: $showComments)
+            }
+            .fullScreenCover(item: $pager) { page in
+                PhotoPagerView(urls: photoURLs, startIndex: page.index, cover: coverControl)
+            }
         }
     }
 
@@ -168,94 +237,257 @@ struct NightRecapView: View {
         model.nightScoresVisible ? model.eveningScores[nightId] : nil
     }
 
-    // MARK: Photo gallery
+    // MARK: Page
 
-    private var gallery: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if loadingPhotos && photoURLs.isEmpty {
-                    ForEach(0..<2, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 14).fill(Theme.surface)
-                            .frame(width: 190, height: 220)
-                            .overlay(ProgressView())
-                    }
-                } else {
-                    ForEach(photoURLs, id: \.self) { url in
-                        AsyncImage(url: URL(string: url)) { phase in
-                            if let img = phase.image { img.resizable().scaledToFill() }
-                            else { Theme.surface }
-                        }
-                        .frame(width: 190, height: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 14))
-                    }
+    private func page(_ ev: Evening) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let cover = photoURLs.first {
+                coverPhoto(cover)
+                    .padding(.bottom, Theme.spaceXL)
+            }
+            header(ev)
+            if let line = nudge.message {
+                ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
+                               onMakePublic: { Task { await nudge.makePublic { id in
+                                   try await SupabaseAPI.shared.setNightPrivate(nightId: id, false)
+                               } } },
+                               onDismiss: { nudge.dismiss() })
+                    .padding(.top, Theme.spaceLG)
+            }
+            if let line = people.line {
+                peopleLine(line)
+                    .padding(.top, Theme.spaceXL)
+            }
+            // Your copy of a friend's night you left: the line and the way back (main's #243).
+            if RankedCopies.source(of: eveningId) == nil, let left = leftNights.nights.left(copy: eveningId) {
+                LeftNightLine(text: "You left your friend's night.", night: left)
+                    .padding(.top, Theme.spaceLG)
+            }
+            route
+                .padding(.top, Theme.spaceXXL)
+                .id(NightPageAnchor.route)
+            // One photo is the cover itself; the grid starts at two.
+            if photoURLs.count > 1 {
+                photos
+                    .padding(.top, Theme.spaceXXL)
+                    .id(NightPageAnchor.photos)
+            }
+            if onServer {
+                commentsSection
+                    .padding(.top, Theme.spaceXXL)
+                    .id(NightPageAnchor.comments)
+            }
+            if shareScrolls {
+                shareButton.padding(.top, Theme.spaceXXL)
+            }
+        }
+        .padding(.horizontal, Theme.pageEdge)
+        .padding(.top, Theme.spaceSM)
+        .padding(.bottom, Theme.spaceXXL)
+    }
+
+    /// The cover, big. A tap opens the photos on it.
+    private func coverPhoto(_ url: String) -> some View {
+        Button { pager = PhotoPage(index: 0) } label: {
+            Color.clear
+                .aspectRatio(1.25, contentMode: .fit)
+                .overlay(NightPagePhoto(url: url))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Cover photo")
+        .accessibilityHint("Opens the photos")
+    }
+
+    /// The title in the serif, the score right-aligned once scores show, and one grey meta line.
+    private func header(_ ev: Evening) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            // At accessibility sizes the score goes under the title, so the title never breaks
+            // mid-word ("Hal-" / "loween") to make room for it.
+            let titleLayout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
+            titleLayout {
+                Text(ev.title)
+                    .font(Theme.nameSerif).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .layoutPriority(1)
+                if model.nightScoresVisible, let score = model.eveningScores[eveningId] {
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    Text(String(format: "%.1f", score))
+                        .font(Theme.rowScore).foregroundColor(Theme.text)
+                        .monospacedDigit()
+                        .fixedSize()
+                        .accessibilityLabel("Score \(String(format: "%.1f", score))")
                 }
             }
+            let m = meta
+            (Text(m.lead).foregroundColor(Theme.textSecondary)
+             + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator).foregroundColor(Theme.textSecondary)
+             + Text(m.rank ?? "").foregroundColor(m.isFirst ? Theme.accent : Theme.textSecondary)
+                .fontWeight(m.isFirst ? .semibold : .regular))
+                .font(Theme.meta)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    // MARK: Timeline (read-only)
+    /// Faces, "You, Sam, Ben and Maya", and the verdict when there is one. A tap shows who ranked
+    /// what, once someone else could have ranked it.
+    @ViewBuilder
+    private func peopleLine(_ line: String) -> some View {
+        let verdict = nightVerdictLine(sides)
+        // At accessibility sizes the faces sit above the names, so the names get the full width.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceMD))
+        let content = layout {
+            NightFaces(people: people, tagged: tagged,
+                       myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
+                       myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line)
+                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let verdict {
+                    Text(verdict)
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        if compareSourceId != nil {
+            Button { showCompare = true } label: { content }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Shows who ranked what")
+        } else {
+            content.accessibilityElement(children: .combine)
+        }
+    }
 
-    private var timeline: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            FieldLabel(label: "The night")
-                .padding(.bottom, 8)
+    /// "The route": each stop with one grey line, the star on the highlight. A tap opens Maps.
+    private var route: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            SimpleSectionHeading(title: "The route")
             if orderedStops.isEmpty {
                 Text("No stops on this night.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
             } else {
-                ForEach(Array(orderedStops.enumerated()), id: \.element.id) { pos, v in
-                    RecapStopRow(
-                        venue: v,
-                        isFirst: pos == 0,
-                        isLast: pos == orderedStops.count - 1,
-                        highlight: model.db.highlights.contains(v.id)
-                    )
+                ForEach(orderedStops) { v in
+                    NightPageStopRow(venue: v, highlight: model.db.highlights.contains(v.id))
                 }
             }
         }
     }
 
-    // MARK: Actions
-
-    private func actions(_ ev: Evening) -> some View {
-        VStack(spacing: 10) {
-            PrimaryButton(title: "Share this night") { showShareCard = true }
-            if compareSourceId != nil {
-                TextLinkButton(title: compareNightDate.map(isNewYearsEve) == true ? ourNYETitle : "Compare with friends") {
-                    showCompare = true
+    /// The photos, three across, cover first. A tap opens the pager on that photo.
+    private var photos: some View {
+        let urls = photoURLs
+        return VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            SimpleSectionHeading(title: "Photos", count: urls.count)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 3),
+                      spacing: Theme.spaceSM) {
+                ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
+                    Button { pager = PhotoPage(index: i) } label: {
+                        Color.clear
+                            .aspectRatio(1, contentMode: .fit)
+                            .overlay(NightPagePhoto(url: url))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusThumb, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
                 }
             }
-            TextLinkButton(title: "Edit night") { showEdit = true }
+        }
+    }
+
+    /// The two newest comments, then one grey link to the whole thread (or to add the first).
+    private var commentsSection: some View {
+        let shown = Array(comments.suffix(2))
+        return VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            SimpleSectionHeading(title: "Comments", count: comments.isEmpty ? nil : comments.count)
+            ForEach(shown) { c in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(c.username ?? "someone")
+                        .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
+                        .lineLimit(1).truncationMode(.middle)
+                    Text(c.body)
+                        .font(Theme.meta).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            Button { showComments = true } label: {
+                Text(nightCommentsLink(total: comments.count, shown: shown.count))
+                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                    .frame(minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, -Theme.spaceSM)
+        }
+    }
+
+    /// The one accent button.
+    private var shareButton: some View {
+        Button { showShareCard = true } label: {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "square.and.arrow.up")
+                Text("Share")
+            }
+            .font(Theme.body.weight(.semibold))
+            .foregroundColor(Theme.onAccent)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(Theme.accent)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Share this night")
+    }
+
+    /// The night's one •••: everything secondary.
+    private var moreMenu: some View {
+        Menu {
+            ForEach(menuItems, id: \.self) { item in
+                Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
+            }
+            // The ways out (main's #243), last and apart from the edits.
+            Divider()
             // Your copy of a friend's night: take yourself off theirs. Yours stays.
             if RankedCopies.source(of: eveningId) != nil {
-                quietButton("Leave your friend's night") { confirmLeave = true }
-            } else if let left = leftNights.nights.left(copy: eveningId) {
-                LeftNightLine(text: "You left your friend's night.", night: left)
+                Button { confirmLeave = true } label: {
+                    Label("Leave your friend's night", systemImage: "person.crop.circle.badge.minus")
+                }
             }
-            quietButton(deleting ? "Deleting…" : "Delete night") { confirmDelete = true }
-            if let deleteError {
-                Text(deleteError)
-                    .font(Theme.caption).foregroundColor(Theme.accent)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .id(Self.deleteErrorID)
+            Button(role: .destructive) { confirmDelete = true } label: {
+                Label("Delete night", systemImage: "trash")
             }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.body.weight(.semibold))
+                .foregroundColor(Theme.text)
         }
         .disabled(deleting)
-        .padding(.top, 4)
+        .accessibilityLabel("More")
     }
 
-    /// A way out, kept quieter than Share and Edit.
-    private func quietButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .minTapTarget()
+    private func run(_ item: NightPageMenuItem) {
+        switch item {
+        case .addStop: editing = EditNightOpen(focus: .addStop)
+        case .addPhotos: editing = EditNightOpen(focus: .photos)
+        // Opens the photos on the cover; "Set as cover" is under each of the others.
+        case .setCover: pager = PhotoPage(index: 0)
+        case .rerank: showRerank = true
+        case .editDetails: editing = EditNightOpen(focus: .details)
         }
     }
 
     static let deleteMessage = "Its stops, photos, tags, likes and comments go too, for good. Friends who ranked it keep their own night."
-    private static let deleteErrorID = "deleteError"
 
     private func deleteNight() {
         guard !deleting else { return }
@@ -280,129 +512,165 @@ struct NightRecapView: View {
         )
     }
 
+    // MARK: Loading
+
+    /// The night's photos with their ids and stops, ready to show, then its chosen cover.
+    @MainActor
     private func loadPhotos() async {
-        loadingPhotos = true
-        photoURLs = (try? await SupabaseAPI.shared.fetchNightPhotos(nightId: eveningId)) ?? []
-        loadingPhotos = false
+        guard fixture == nil, onServer, let ev = model.db.evenings[eveningId] else { return }
+        let api = SupabaseAPI.shared
+        let index = await api.photoIndex(for: [ev], db: model.db, perStop: false, covers: true)
+        guard !Task.isCancelled else { return }
+        var refs = index.refsByNight[eveningId] ?? []
+        if refs.isEmpty, let urls = try? await api.fetchNightPhotos(nightId: eveningId) {
+            refs = urls.map { NightPhotoRef(id: nil, url: $0) }
+        } else if !refs.isEmpty {
+            let resolved = await api.resolveNightPhotoURLs(refs.map(\.url))
+            refs = refs.map { NightPhotoRef(id: $0.id, url: resolved[$0.url] ?? $0.url, stopId: $0.stopId) }
+        }
+        guard !Task.isCancelled else { return }
+        photoRefs = refs
+        starredStopIds = index.starredStopIds[eveningId] ?? []
+        await NightCoverStore.shared.load(nightIds: [eveningId])
+    }
+
+    /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.
+    @MainActor
+    private func loadSides() async {
+        guard fixture == nil else { return }
+        guard let source = compareSourceId, let me = SupabaseAPI.shared.userId,
+              let rows = try? await SupabaseAPI.shared.compareNight(nightId: source) else {
+            sides = []
+            return
+        }
+        sides = compareSides(rows: compareSideRows(rows), myId: me)
+    }
+
+    @MainActor
+    private func loadComments() async {
+        guard fixture == nil, onServer,
+              let loaded = try? await SupabaseAPI.shared.fetchComments(nightId: eveningId) else { return }
+        comments = loaded
+        commentsPost.comments = loaded.count
     }
 }
 
-// MARK: - One read-only timeline row
+/// Which part of Edit night the ••• opened.
+struct EditNightOpen: Identifiable {
+    let id = UUID()
+    let focus: EditNightFocus
+}
 
-/// Internal, not private, so tests can measure it.
-struct RecapStopRow: View {
-    let venue: Venue
-    let isFirst: Bool
-    let isLast: Bool
-    let highlight: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// The rail's node grows with the row's text.
-    @ScaledMetric(relativeTo: .subheadline) private var node: CGFloat = 30
+/// Where the screenshots scroll the night page to.
+enum NightPageAnchor {
+    static let route = "night-page-route"
+    static let photos = "night-page-photos"
+    static let comments = "night-page-comments"
+}
 
-    /// At accessibility sizes the name gets its own lines and the time goes under it; side by
-    /// side, the name was cut to a few letters.
-    static func stacksTime(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+extension NightPageMenuItem {
+    /// The glyph beside each item in the ••• menu.
+    var systemImage: String {
+        switch self {
+        case .addStop: return "plus"
+        case .addPhotos: return "photo"
+        case .setCover: return "star"
+        case .rerank: return "arrow.up.arrow.down"
+        case .editDetails: return "pencil"
+        }
+    }
+}
+
+// MARK: - Pieces
+
+/// A photo filling its frame, or the soft empty square while it loads.
+private struct NightPagePhoto: View {
+    let url: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            // Vertical rail with a node
-            VStack(spacing: 0) {
-                Rectangle()
-                    .fill(isFirst ? Color.clear : Theme.border)
-                    .frame(width: 2, height: 14)
-                Circle()
-                    .fill(highlight ? Theme.fine.opacity(0.28) : Theme.accentWash)
-                    .frame(width: node, height: node)
-                    .overlay(
-                        Image(systemName: venue.category.icon)
-                            .scaledFont(size: 12)
-                            .foregroundColor(highlight ? Theme.fine : Theme.accent)
-                    )
-                Rectangle()
-                    .fill(isLast ? Color.clear : Theme.border)
-                    .frame(width: 2)
-                    .frame(maxHeight: .infinity)
+        AsyncImage(url: URL(string: url)) { phase in
+            if let image = phase.image {
+                image.resizable().scaledToFill()
+            } else {
+                Theme.surface
             }
-            .frame(width: node)
+        }
+    }
+}
 
-            VStack(alignment: .leading, spacing: 5) {
-                if Self.stacksTime(at: typeSize) {
-                    // Every part on its own line, so the name keeps the card's full width.
-                    VStack(alignment: .leading, spacing: 5) {
-                        name
-                        if let st = venue.subtype { kind(st) }
-                        if highlight { star }
-                        time
-                    }
-                } else {
-                    // One line when the whole name fits. If not, the kind of place moves under the
-                    // name, which wraps rather than being cut ("Smalls Jazz Cl…").
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) {
-                            name
-                            if let st = venue.subtype { kind("· \(st)") }
-                            if highlight { star }
-                            Spacer(minLength: 4)
-                            time
-                        }
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                name
-                                if highlight { star }
-                                Spacer(minLength: 4)
-                                time
-                            }
-                            if let st = venue.subtype { kind(st) }
-                        }
+/// One stop: its name (the star on the highlight) and one grey line. A tap opens it in Maps.
+/// Internal, not private, so tests can measure it.
+struct NightPageStopRow: View {
+    let venue: Venue
+    let highlight: Bool
+
+    var body: some View {
+        Link(destination: mapsURL(venue.name)) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceXS) {
+                    Text(venue.name)
+                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if highlight {
+                        Image(systemName: "star.fill")
+                            .font(Theme.caption).foregroundColor(Theme.fine)
+                            .accessibilityLabel("the highlight")
                     }
                 }
-                if venue.area != nil || venue.price != nil {
-                    PlaceMeta(area: venue.area, price: venue.price, compact: true)
-                }
+                Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
+                                   subtype: venue.subtype, area: venue.area))
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(Theme.surface)
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
-            .padding(.bottom, isLast ? 0 : 10)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens in Maps")
     }
+}
 
-    /// The place's name and its map pin, opening Maps.
-    private var name: some View {
-        Link(destination: mapsURL(venue.name)) {
-            HStack(spacing: 4) {
-                Text(venue.name)
-                    .font(Theme.body).fontWeight(.semibold)
-                    .foregroundColor(Theme.text)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "mappin.and.ellipse")
-                    .font(Theme.caption)
-                    .foregroundColor(Theme.accent)
+/// The faces before the people line, overlapping: you, the tagged friends (their photos), then
+/// people named only in the "with" line (their initial on a dashed circle). Five at most.
+private struct NightFaces: View {
+    let people: NightPeople
+    let tagged: [SBFriend]
+    let myInitial: String
+    let myId: String
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
+
+    var body: some View {
+        let side = min(size, 48)
+        HStack(spacing: -side * 0.25) {
+            ForEach(Array(people.names.prefix(5).enumerated()), id: \.offset) { i, name in
+                face(index: i, name: name, side: side)
+                    .overlay(Circle().stroke(Theme.background, lineWidth: 2))
             }
         }
+        .accessibilityHidden(true)
     }
 
-    private func kind(_ text: String) -> some View {
-        Text(text).font(Theme.caption).foregroundColor(Theme.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var star: some View {
-        Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.fine)
-    }
-
-    @ViewBuilder private var time: some View {
-        if let t = venue.timeMinutes {
-            // LoreCore's `fullClockLabel`, shared with the time stepper.
-            Text(fullClockLabel(t))
-                .font(.system(.caption, design: .serif, weight: .semibold))
-                .fixedSize()
-                .foregroundColor(Theme.accent)
-                .monospacedDigit()
+    @ViewBuilder
+    private func face(index: Int, name: String, side: CGFloat) -> some View {
+        let initial = String(name.prefix(1)).uppercased()
+        if index == 0 {
+            AvatarView(url: nil, initial: myInitial, size: side, bg: personFaceColor(myId))
+        } else if index <= people.taggedCount, let account = taggedFriend(named: name) {
+            AvatarView(url: account.avatarUrl, initial: account.initial, size: side, bg: personFaceColor(account.id))
+        } else {
+            Text(initial)
+                .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                .frame(width: side, height: side)
+                .background(Theme.surface)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(Theme.border, style: StrokeStyle(lineWidth: 1.5, dash: [3, 2])))
         }
+    }
+
+    private func taggedFriend(named name: String) -> SBFriend? {
+        tagged.first { firstWord(($0.displayName ?? "").isEmpty ? $0.username : $0.displayName ?? "").lowercased()
+            == name.lowercased() }
     }
 }
 
@@ -495,7 +763,7 @@ final class ShareNudgeModel: ObservableObject {
     }
 }
 
-/// The prompt itself: one warm line and two buttons.
+/// The prompt itself: one warm line and two text buttons, unboxed like the rest of the page.
 struct ShareNudgeCard: View {
     let message: String
     var saving: Bool = false
@@ -518,18 +786,16 @@ struct ShareNudgeCard: View {
                 VStack(alignment: .leading, spacing: Theme.spaceSM) { buttons }
             }
         }
+        // No box (round 3): the space above sets it apart.
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.spaceLG)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
     }
 
     @ViewBuilder private var buttons: some View {
         Button(action: onMakePublic) {
+            // Not in the accent: Share is the page's one accent button.
             Text(shareNudgeAction)
                 .font(Theme.body).fontWeight(.semibold)
-                .foregroundColor(Theme.accent)
+                .foregroundColor(Theme.text)
         }
         .disabled(saving)
         Button(action: onDismiss) {
@@ -540,3 +806,185 @@ struct ShareNudgeCard: View {
         .disabled(saving)
     }
 }
+
+// MARK: - Screenshot data
+
+/// Made-up photos, people, ranks and comments for the night page's screenshots. With one, the
+/// page loads nothing. Only `NightPageShots` (DEBUG) makes one.
+struct NightPageFixture {
+    var photos: [NightPhotoRef] = []
+    var tagged: [SBFriend] = []
+    var sides: [CompareSide] = []
+    var comments: [SBNightComment] = []
+    /// Someone else could have ranked it, so the people line opens who ranked what.
+    var canCompare = false
+    var myId = "0de00000-0000-4000-8000-0000000000b0"
+    var myInitial = "Y"
+    /// A `NightPageAnchor` to scroll to once the page is up.
+    var scrollTo: String? = nil
+}
+
+#if DEBUG
+/// Debug builds only: the night page's screens for PR screenshots, opened with
+/// `-LoreShotScreen <name>` like the rest of `ScreenshotHarness`. Made-up people and places,
+/// drawn photos (`ProfileShots.photos`), no network.
+///
+/// - `night-page`: "Halloween", your #1 of 24: cover, title, meta line, "You, Sam, Ben and
+///   Maya" with "Top 3 for all four of you", the route, Share.
+/// - `night-page-scrolled`: the same, scrolled to the route and the photos.
+/// - `night-page-comments`: the same, scrolled to the comments.
+/// - `night-page-tagged`: a night with Sam tagged who hasn't ranked it: the people line, no
+///   verdict, no photos.
+/// - `night-page-solo`: a night on your own with one photo: no people line, no verdict.
+enum NightPageShots {
+    static let screens = ["night-page", "night-page-scrolled", "night-page-comments",
+                          "night-page-tagged", "night-page-solo"]
+
+    static let halloweenId = "0de00000-0000-4000-8000-00000000e0a1"
+    static let taggedId = "0de00000-0000-4000-8000-00000000e0a2"
+    static let soloId = "0de00000-0000-4000-8000-00000000e0a3"
+
+    static let sam = SBFriend(id: "0de00000-0000-4000-8000-0000000000b1", username: "samokafor",
+                              displayName: "Sam Okafor", avatarUrl: ProfileShots.avatars["sam"])
+    static let ben = SBFriend(id: "0de00000-0000-4000-8000-0000000000b2", username: "benito",
+                              displayName: "Ben Ito", avatarUrl: nil)
+    static let maya = SBFriend(id: "0de00000-0000-4000-8000-0000000000b3", username: "maya_r",
+                               displayName: "Maya Rosen", avatarUrl: nil)
+
+    private struct Night {
+        let id: String
+        let title: String
+        let person: String
+        let date: String
+        let bucket: Bucket
+        let stops: [(name: String, cat: Category, area: String, time: Int?, star: Bool)]
+        var tags: [SBFriend] = []
+    }
+
+    /// 24 ranked nights: Halloween is #1, the solo night #5, the tagged night #9.
+    private static var nights: [Night] {
+        var out: [Night] = []
+        let fillers: [(String, Category, String)] = [
+            ("Bar Pisellino", .drinks, "West Village"), ("Via Carota", .dinner, "West Village"),
+            ("Death & Co", .drinks, "East Village"), ("Le Bain", .club, "Meatpacking"),
+        ]
+        for i in 1...24 {
+            switch i {
+            case 1:
+                out.append(Night(id: halloweenId, title: "Halloween", person: "Sam, Ben, Maya", date: "2026-10-31",
+                                 bucket: .loved,
+                                 stops: [("Lucien", .dinner, "East Village", 19 * 60 + 30, false),
+                                         ("Dante", .drinks, "West Village", 22 * 60, false),
+                                         ("Insa", .club, "Gowanus", 23 * 60 + 45, true),
+                                         ("Joe's Pizza", .dinner, "Greenwich Village", 2 * 60 + 30, false)],
+                                 tags: [sam, ben, maya]))
+            case 5:
+                out.append(Night(id: soloId, title: "Late one after work", person: "", date: "2026-12-10",
+                                 bucket: .loved,
+                                 stops: [("Dante", .drinks, "West Village", 21 * 60 + 40, true),
+                                         ("Los Tacos No. 1", .dinner, "Chelsea Market", 23 * 60, false)]))
+            case 9:
+                out.append(Night(id: taggedId, title: "Karaoke till close", person: "Sam, Jess +2", date: "2026-09-25",
+                                 bucket: .loved,
+                                 stops: [("Nom Wah", .dinner, "Chinatown", 20 * 60, false),
+                                         ("Insa", .club, "Gowanus", 22 * 60 + 30, true)],
+                                 tags: [sam]))
+            default:
+                let place = fillers[i % fillers.count]
+                out.append(Night(id: "np\(i)", title: "Night out \(i)", person: "", date: String(format: "2026-0%d-1%d", 1 + i % 8, i % 9),
+                                 bucket: i < 16 ? .loved : .fine,
+                                 stops: [(place.0, place.1, place.2, 21 * 60, false)]))
+            }
+        }
+        return out
+    }
+
+    static var database: AppDatabase {
+        var db = emptyDatabase()
+        for night in nights {
+            var stopIds: [String] = []
+            for (i, stop) in night.stops.enumerated() {
+                let vid = "\(night.id)-v\(i)"
+                db.items[vid] = Venue(id: vid, name: stop.name, category: stop.cat, eveningId: night.id,
+                                      bucket: night.bucket, area: stop.area, timeMinutes: stop.time)
+                db.catRanks[stop.cat, default: []].append(vid)
+                if stop.star { db.highlights.insert(vid) }
+                stopIds.append(vid)
+            }
+            db.evenings[night.id] = Evening(id: night.id, title: night.title, person: night.person,
+                                            date: night.date, stopIds: stopIds)
+            db.eveningBucket[night.id] = night.bucket
+            if !night.tags.isEmpty { db.nightTags[night.id] = night.tags.map { NightTag(friend: $0, stopId: nil) } }
+            db.eveningRank.append(night.id)
+        }
+        return db
+    }
+
+    private static func photos(_ looks: [String]) -> [NightPhotoRef] {
+        looks.enumerated().compactMap { i, look in
+            ProfileShots.photos[look].map {
+                NightPhotoRef(id: String(format: "0de00000-0000-4000-8000-0000000f%04d", i), url: $0)
+            }
+        }
+    }
+
+    private static func comment(_ i: Int, _ user: SBFriend, _ body: String) -> SBNightComment {
+        SBNightComment(id: "0de00000-0000-4000-8000-0000000c000\(i)", nightId: halloweenId, userId: user.id,
+                       body: body, createdAt: "2026-11-01T1\(i):00:00Z", username: user.username)
+    }
+
+    /// The night a screen shows, and its made-up data.
+    static func screen(_ name: String) -> (nightId: String, fixture: NightPageFixture) {
+        switch name {
+        case "night-page-tagged":
+            return (taggedId, NightPageFixture(
+                tagged: [sam],
+                sides: [CompareSide(name: "You", position: 9, bucket: .loved, isMe: true),
+                        CompareSide(name: "Sam", position: nil, bucket: nil, isMe: false)],
+                canCompare: true))
+        case "night-page-solo":
+            return (soloId, NightPageFixture(photos: photos(["neon"])))
+        default:
+            var fixture = NightPageFixture(
+                photos: photos(["karaoke", "neon", "lucien", "dante", "pisellino", "roof"]),
+                tagged: [sam, ben, maya],
+                sides: [CompareSide(name: "You", position: 1, bucket: .loved, isMe: true),
+                        CompareSide(name: "Sam", position: 1, bucket: .loved, isMe: false),
+                        CompareSide(name: "Ben", position: 3, bucket: .loved, isMe: false),
+                        CompareSide(name: "Maya", position: 2, bucket: .loved, isMe: false)],
+                comments: [comment(1, maya, "Best Halloween yet."),
+                           comment(2, sam, "Insa at midnight was unreal"),
+                           comment(3, ben, "Who has the photo of the pizza line?")],
+                canCompare: true)
+            switch name {
+            case "night-page-scrolled": fixture.scrollTo = NightPageAnchor.route
+            case "night-page-comments": fixture.scrollTo = NightPageAnchor.comments
+            default: break
+            }
+            return (halloweenId, fixture)
+        }
+    }
+}
+
+/// One `night-page…` screen: the night page as it opens, on the made-up library.
+struct NightPageShot: View {
+    let name: String
+    @StateObject private var model = AppModel()
+    @State private var ready = false
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if ready {
+                let shown = NightPageShots.screen(name)
+                NightRecapView(eveningId: shown.nightId, model: model, isPresented: .constant(true),
+                               fixture: shown.fixture)
+            }
+        }
+        .onAppear {
+            model.db = NightPageShots.database
+            ready = true
+        }
+    }
+}
+#endif

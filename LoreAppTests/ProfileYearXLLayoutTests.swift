@@ -173,6 +173,29 @@ final class ProfileYearXLLayoutTests: XCTestCase {
         XCTAssertFalse(isRed, "the page background shows under the tab bar: \(pixel)")
     }
 
+    // MARK: Reveal
+
+    /// "Great night · 8.6" stays one line when it fits; at XL the score goes under the label
+    /// without the dot, so no line starts with "· 8.6". 230pt is the column beside "#4" at XL.
+    func testRevealScoreLineNeverStartsWithTheDot() throws {
+        let line = RevealScoreLine(label: "Great night", color: .green, score: "8.6")
+            .frame(width: 230, alignment: .leading)
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            try ScreenElements.read(line, size: size) { elements in
+                let labels = ScreenElements.labels(elements)
+                if size.isAccessibilitySize {
+                    let label = try frame("Great night", in: elements)
+                    let score = try frame("8.6", in: elements)
+                    XCTAssertGreaterThanOrEqual(score.minY, label.maxY - 0.5, "XL: the score isn't under the label")
+                    XCTAssertFalse(labels.contains { $0.contains("·") }, "XL: the dot is still there: \(labels)")
+                } else {
+                    XCTAssertTrue(labels.contains { $0.hasPrefix("Great night") && $0.hasSuffix("8.6") },
+                                  "standard: label and score should share one line: \(labels)")
+                }
+            }
+        }
+    }
+
     // MARK: Year in review
 
     /// A perfect "10.0" keeps room at both sides of its pill at standard text (it filled the pill

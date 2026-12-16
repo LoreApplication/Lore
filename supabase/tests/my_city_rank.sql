@@ -1,7 +1,7 @@
 -- supabase/tests/my_city_rank.sql
 --
 -- pgTAP tests for public.my_city_rank as defined by
--- supabase/migrations/20261214200000_my_city_rank.sql: the caller's "Top x% in NYC" bucket by
+-- supabase/migrations/20261215161856_my_city_rank.sql: the caller's "Top x% in NYC" bucket by
 -- public NYC nights, the min-users floor, nothing below the top half, and the private-night,
 -- private-account, block and outside-NYC rules.
 --

@@ -119,7 +119,7 @@ struct SettingsView: View {
         .confirmationDialog("Log out of Lore?", isPresented: $confirmLogOut, titleVisibility: .visible) {
             Button("Log out", role: .destructive) {
                 isPresented = false
-                auth.logOut()
+                Task { await auth.logOut() }
             }
             Button("Cancel", role: .cancel) {}
         }
@@ -275,7 +275,8 @@ struct SettingsView: View {
         Section {
             Button(role: .destructive, action: { showDeleteAccount = true }) {
                 Text("Delete account")
-                    .foregroundColor(.red)
+                    // Not `.red`: 3.4:1 on this row in light mode. `danger` is 5.1:1 (dark is unchanged).
+                    .foregroundColor(Theme.danger)
                     .frame(maxWidth: .infinity)
             }
         } footer: {

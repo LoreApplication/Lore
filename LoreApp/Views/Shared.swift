@@ -20,6 +20,9 @@ struct ScorePill: View {
     var small: Bool = false
     /// When true the number is replaced by the band label (Loved it / It was fine / Not great).
     var hidden: Bool = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The least room at each side of the number at standard text sizes.
+    static let standardSidePadding: CGFloat = 6
     var body: some View {
         pill.accessibilityLabel(accessibilityText)
     }
@@ -49,12 +52,38 @@ struct ScorePill: View {
             Text(Self.text(score: score, band: band, hidden: false))
                 .font(Theme.score)
                 .foregroundColor(band.color)
+                // At accessibility sizes the number is wider than the minimum, so it needs its own
+                // room at the sides. At standard size "10.0" is too: with no padding it filled the
+                // pill edge to edge. Short scores still get the 50pt minimum.
+                .padding(.horizontal, typeSize.isAccessibilitySize ? Theme.spaceSM : Self.standardSidePadding)
                 .frame(minWidth: small ? 40 : 50)
                 .padding(.vertical, small ? 3 : 6)
                 .background(band.color.opacity(0.08))
                 .cornerRadius(Theme.radiusMD)
         }
     }
+}
+
+/// The round background behind a small icon button on a card. It grows at accessibility text
+/// sizes, so the circle never cuts the icon off.
+private struct RoundGlyph: ViewModifier {
+    let filled: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var side: CGFloat {
+        guard filled, typeSize.isAccessibilitySize else { return 30 }
+        return typeSize >= .accessibility4 ? 66 : 56
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(width: side, height: side)
+            .background(filled ? Theme.background : Color.clear, in: Circle())
+    }
+}
+
+extension View {
+    func roundGlyph(filled: Bool = true) -> some View { modifier(RoundGlyph(filled: filled)) }
 }
 
 /// What a `ScorePill` is given, worked out apart from the view so tests can read it.
@@ -590,12 +619,14 @@ struct WrappingPlaceholder: ViewModifier {
     /// False keeps the placeholder on one line, scaled down to fit instead of wrapping, so an
     /// address like "you@example.com" never breaks in the middle.
     var wraps: Bool = true
+    /// iOS's placeholder grey by default; `Theme.textSecondary` where it must read at 4.5:1.
+    var color: Color = Color(uiColor: .placeholderText)
     var onTap: () -> Void = {}
     func body(content: Content) -> some View {
         ZStack(alignment: .topLeading) {
             if isShown {
                 Text(text)
-                    .foregroundColor(Color(uiColor: .placeholderText))
+                    .foregroundColor(color)
                     .lineLimit(wraps ? nil : 1)
                     .minimumScaleFactor(wraps ? 1 : 0.5)
                     .fixedSize(horizontal: false, vertical: true)
@@ -609,6 +640,45 @@ struct WrappingPlaceholder: ViewModifier {
     }
 }
 
+/// The Lore wordmark: "lore." as drawn on the app icon. A vector template image
+/// (`LoreWordmark` in Assets.xcassets), so it takes `Theme.text` in light and dark mode. It
+/// replaces the "Lore" title that was set in `Theme.display` on the header and on login.
+struct LoreWordmark: View {
+    /// The asset's name.
+    static let imageName = "LoreWordmark"
+    /// What VoiceOver reads.
+    static let accessibilityLabel = "Lore"
+    /// Height at the default text size. The "l" then stands about as tall as a capital in
+    /// `Theme.display` (34 pt), so the mark sits where the old title did.
+    static let baseHeight: CGFloat = 26
+    /// The most it grows with large text sizes: it's a logo, not text to read.
+    static let maxHeight: CGFloat = 36
+
+    /// The drawn height for `scaled`, the base height scaled for the text size.
+    static func height(scaled: CGFloat) -> CGFloat { min(scaled, maxHeight) }
+
+    /// Marks it as the screen's heading, as the "Lore" title was.
+    let isHeader: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledHeight: CGFloat = LoreWordmark.baseHeight
+
+    init(isHeader: Bool = false) {
+        self.isHeader = isHeader
+    }
+
+    var body: some View {
+        Image(Self.imageName)
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(height: Self.height(scaled: scaledHeight))
+            .foregroundStyle(Theme.text)
+            .accessibilityLabel(Text(Self.accessibilityLabel))
+            // Read as the name it is ("Lore, heading"), not as a picture.
+            .accessibilityRemoveTraits(.isImage)
+            .accessibilityAddTraits(isHeader ? .isHeader : [])
+    }
+}
+
 struct FieldLabel: View {
     let label: String
     var body: some View {
@@ -619,14 +689,26 @@ struct FieldLabel: View {
 struct ProgressDots: View {
     let done: Int
     let total: Int
+    /// The colour of a segment not reached yet. `border` by default; a tinted card passes a
+    /// stronger one, since `border` all but disappears on `accentWash` in dark mode.
+    var emptyColor: Color = Theme.border
     var body: some View {
         HStack(spacing: 5) {
             ForEach(0..<total, id: \.self) { i in
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(i < done ? Theme.accent : Theme.border)
+                    .fill(i < done ? Theme.accent : emptyColor)
                     .frame(height: 3.5)
             }
         }
+    }
+}
+
+/// The back arrow or X in a step header. Its circle has a fixed size, so the icon stops growing
+/// with the text size before it spills out of the circle.
+struct StepHeaderIcon: View {
+    let systemName: String
+    var body: some View {
+        Image(systemName: systemName).dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 }
 
@@ -641,7 +723,7 @@ struct StepHeader: View {
                 if let onBack = onBack {
                     Button(action: onBack) {
                         // 34pt circle, 44pt tap area (Apple's minimum).
-                        Image(systemName: "arrow.left").foregroundColor(Theme.text)
+                        StepHeaderIcon(systemName: "arrow.left").foregroundColor(Theme.text)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -650,7 +732,7 @@ struct StepHeader: View {
                 Spacer()
                 if let onClose = onClose {
                     Button(action: onClose) {
-                        Image(systemName: "xmark").foregroundColor(Theme.textSecondary)
+                        StepHeaderIcon(systemName: "xmark").foregroundColor(Theme.textSecondary)
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
@@ -661,8 +743,13 @@ struct StepHeader: View {
             Text(title)
                 .font(Theme.display)
                 .foregroundColor(Theme.text)
+                .accessibilityAddTraits(.isHeader)
             if let sub = sub {
-                Text(sub).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Group {
+                    // "Stop 1 of 3 · Dinner" wraps between its parts, never leaving a dot at a line's end.
+                    if sub.contains(" · ") { ChoiceCardView.MetaLine(line: sub) } else { Text(sub) }
+                }
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
         .padding(.bottom, 14)
@@ -751,4 +838,152 @@ func appFieldUIFont(at size: DynamicTypeSize) -> UIFont {
     UIFont.preferredFont(forTextStyle: .body,
                          compatibleWith: UITraitCollection(preferredContentSizeCategory:
                                                                Theme.contentSizeCategory(size)))
+}
+
+// MARK: - A question before something is removed
+
+extension View {
+    /// Asks a question in a sheet that shows all of its text: a title, what will happen, the action
+    /// and Cancel. For a question too long for `confirmationDialog`: iOS 26 draws that as a narrow
+    /// bubble with no Cancel button, and at the largest text sizes it cuts the message off.
+    /// `onConfirm` runs once the sheet has closed, so it can show an alert or close the screen.
+    func question(_ title: String, message: String, action: String, isPresented: Binding<Bool>,
+                  onConfirm: @escaping () -> Void) -> some View {
+        modifier(QuestionModifier(title: title, message: message, action: action,
+                                  isPresented: isPresented, onConfirm: onConfirm))
+    }
+}
+
+private struct QuestionModifier: ViewModifier {
+    let title: String
+    let message: String
+    let action: String
+    @Binding var isPresented: Bool
+    let onConfirm: () -> Void
+    @State private var confirmed = false
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: {
+            guard confirmed else { return }
+            confirmed = false
+            onConfirm()
+        }) {
+            QuestionSheet(title: title, message: message, action: action,
+                          onConfirm: { confirmed = true; isPresented = false },
+                          onCancel: { isPresented = false })
+        }
+    }
+}
+
+/// The sheet `question` shows, as tall as its text. If that is taller than the phone it scrolls, with
+/// a "More" bar under the text until the end (the buttons) is on screen.
+struct QuestionSheet: View {
+    let title: String
+    let message: String
+    let action: String
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var contentHeight: CGFloat = 300
+    /// The bottom of the buttons, from the top of the sheet's area.
+    @State private var contentEnd: CGFloat = 0
+    /// The whole area, with the "More" bar. Without the bar's height, a bar shown while the sheet
+    /// was still opening would keep the room it needs to go away.
+    @State private var areaHeight: CGFloat = 0
+
+    private static let space = "question"
+    private static let endID = "question.end"
+    /// Room for the drag handle, so scrolled text never runs under it.
+    private static let handleSpace: CGFloat = 20
+
+    /// True while some of the text or buttons is still below the edge.
+    static func hasMore(contentEnd: CGFloat, areaHeight: CGFloat) -> Bool {
+        areaHeight > 0 && contentEnd > areaHeight + 1
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                ScrollView {
+                    page
+                        .id(Self.endID)
+                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).maxY }) {
+                            contentEnd = $0
+                        }
+                }
+                .coordinateSpace(.named(Self.space))
+                .scrollBounceBehavior(.basedOnSize)
+                if Self.hasMore(contentEnd: contentEnd, areaHeight: areaHeight) {
+                    moreBar { withAnimation { proxy.scrollTo(Self.endID, anchor: .bottom) } }
+                }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { areaHeight = $0 }
+        }
+        .padding(.top, Self.handleSpace)
+        .background(Theme.background.ignoresSafeArea())
+        .presentationDetents([.height(contentHeight + Self.handleSpace)])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Theme.background)
+    }
+
+    private var page: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            Text(title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            // `caption` is still large at accessibility sizes, and keeps more of the words on one
+            // screen with the buttons.
+            Text(message)
+                .font(typeSize.isAccessibilitySize ? Theme.caption : Theme.body)
+                .foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: Theme.spaceXS) {
+                Button(action: onConfirm) {
+                    Text(action)
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.destructive)
+                        .multilineTextAlignment(.center)
+                        .padding(.vertical, Theme.spaceMD)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
+                            .stroke(Theme.fieldBorder, lineWidth: 1))
+                        .contentShape(Rectangle())
+                }
+                Button(action: onCancel) {
+                    Text("Cancel")
+                        .font(Theme.body).fontWeight(.semibold)
+                        .foregroundColor(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, Theme.spaceXS)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.top, Theme.spaceXS)
+        .padding(.bottom, Theme.spaceSM)
+    }
+
+    /// Hidden from VoiceOver, which reads on past the edge by itself.
+    private func moreBar(_ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.spaceSM) {
+                Text("More")
+                Image(systemName: "chevron.down")
+            }
+            .font(Theme.caption).fontWeight(.semibold)
+            .foregroundColor(Theme.accent)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(Theme.surface.ignoresSafeArea())
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .top)
+        .accessibilityHidden(true)
+    }
 }

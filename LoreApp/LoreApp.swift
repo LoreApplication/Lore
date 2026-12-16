@@ -17,6 +17,7 @@ struct LoreApp: App {
         #if DEBUG
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
+        RankShotScreen.prepareAppearance()
         #else
         ErrorReporter.start()
         #endif
@@ -164,6 +165,8 @@ struct LoreApp: App {
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
+///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
 /// notifications that run the same code the buttons run.
@@ -405,6 +408,8 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth).onAppear { auth.pendingNightId = Self.demoLinkedNight.id }
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
+            case let name where name.hasPrefix("rank-"):
+                RankShotScreen(name: name, auth: auth)
             case "name-only-search", "name-only-first":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: "Last call at Smalls",
@@ -667,6 +672,307 @@ private struct ShotTapRow<Control: View>: View {
                         .onChange(of: geo.size) { _, new in size = new }
                 })
         }
+    }
+}
+
+/// What Profile shows on the `rank-profile-…` screens in place of the account's own profile,
+/// follow count and `my_city_rank()`. Nil on every other run.
+@MainActor
+struct ProfileShotData {
+    let displayName: String
+    let bio: String
+    let tasteTags: [String]
+    let cityRank: CityRankBucket?
+    let following: Int
+
+    static let current: ProfileShotData? = {
+        guard let shot = ScreenshotHarness.screen.flatMap(RankShotScreen.Shot.init), shot.view == "profile" else {
+            return nil
+        }
+        return ProfileShotData(displayName: "Morgan Vale", bio: "Dumplings, live jazz, and always one more stop.",
+                               tasteTags: ["Jazz", "Dumplings", "Rooftops"], cityRank: shot.cityRank, following: 5)
+    }()
+}
+
+/// The `rank-…` screens: the screens behind "Top x% in NYC" and streaks-on-Profile-only, on one
+/// made-up account (no real people), signed out so nothing loads from the network. Shows nothing
+/// while signed in, since it would stand in for that account's own data.
+///
+/// Name: `rank-<screen>[-<rank>][-dark][@<page>]`.
+/// - screen: `profile` (Profile as the tabs show it), `board` (the friend leaderboard sheet),
+///   `reveal` (the reveal for the newest night, inside the add flow's padding), `recap` (last
+///   week's recap) or `year` (Year in review).
+/// - rank: `top1`, `top10`, `top50` or `norank` (no bucket: the row is hidden). Profile and the
+///   leaderboard only.
+/// - `-dark`: dark appearance (else light), whatever the simulator is set to.
+/// - `@<page>`: scrolled down page - 1 screens (each step a screen less 80pt, so pages overlap).
+///   Past the end it stays at the bottom.
+struct RankShotScreen: View {
+    let name: String
+    @ObservedObject var auth: AuthModel
+    @StateObject private var model = AppModel()
+    @StateObject private var history = ProfileStatsModel()
+    @State private var ready = false
+
+    struct Shot {
+        let view: String
+        let rank: String?
+        let dark: Bool
+        let page: Int
+
+        init?(_ screen: String) {
+            guard screen.hasPrefix("rank-") else { return nil }
+            var name = String(screen.dropFirst("rank-".count))
+            var page = 1
+            if let at = name.firstIndex(of: "@") {
+                page = Int(name[name.index(after: at)...]) ?? 1
+                name = String(name[..<at])
+            }
+            var parts = name.split(separator: "-").map(String.init)
+            dark = parts.last == "dark"
+            if dark { parts.removeLast() }
+            guard let first = parts.first else { return nil }
+            view = first
+            rank = parts.count > 1 ? parts[1] : nil
+            self.page = max(1, page)
+        }
+
+        var cityRank: CityRankBucket? {
+            switch rank {
+            case "top1": return .top1
+            case "top10": return .top10
+            case "top50": return .top50
+            default: return nil
+            }
+        }
+    }
+
+    /// Light or dark for the whole run, from the screen's name. In the registration domain, so
+    /// nothing is saved on the phone.
+    static func prepareAppearance() {
+        guard let shot = ScreenshotHarness.screen.flatMap(Shot.init) else { return }
+        let appearance: AppearancePreference = shot.dark ? .dark : .light
+        UserDefaults.standard.register(defaults: [AppearancePreference.storageKey: appearance.rawValue])
+    }
+
+    var body: some View {
+        // A ZStack, not a Group: a Group with nothing in it yet has nothing to run `.task` on.
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if ready, let shot = Shot(name) {
+                content(shot)
+            }
+        }
+        .task {
+            guard !ready, !auth.isLoggedIn else { return }
+            model.db = Self.demoDatabase()
+            auth.currentUsername = "morganv"
+            // Signed out this returns at once with no server nights, so nothing waits on it.
+            await history.load()
+            ready = true
+            guard let shot = Shot(name), shot.page > 1 else { return }
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            Self.scroll(toPage: shot.page)
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ shot: Shot) -> some View {
+        switch shot.view {
+        case "profile":
+            // As RootView draws the Profile tab.
+            VStack(spacing: 0) {
+                HeaderView(tab: .profile)
+                NavigationStack {
+                    ScrollView { ProfileView(model: model, auth: auth) }
+                }
+                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+            }
+        case "board":
+            FriendLeaderboardView(isPresented: .constant(true), scoresVisible: model.nightScoresVisible,
+                                  nightsToUnlock: model.nightsToUnlockScores, cityRank: shot.cityRank,
+                                  board: Self.demoBoard())
+        case "reveal":
+            if let result = Self.demoReveal(model: model) {
+                // As the add flow shows it: inside its edge padding.
+                RevealStepView(result: result, onDone: {})
+                    .padding(AddFlowView.edgePadding)
+            }
+        case "recap":
+            if let recap = model.lastWeekRecap() {
+                WeeklyRecapView(recap: recap, isPresented: .constant(true))
+            }
+        case "year":
+            YearInReviewView(model: model, history: history, isPresented: .constant(true))
+        default:
+            EmptyView()
+        }
+    }
+
+    /// Scrolls the screen's main (largest) scroll view down `page - 1` steps.
+    private static func scroll(toPage page: Int) {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return }
+        var best: UIScrollView?
+        var queue: [UIView] = [window]
+        while !queue.isEmpty {
+            let v = queue.removeFirst()
+            if let s = v as? UIScrollView, s.isScrollEnabled, !(s is UITextView), s.bounds.height > 200,
+               (best.map { s.bounds.width * s.bounds.height > $0.bounds.width * $0.bounds.height } ?? true) {
+                best = s
+            }
+            queue.append(contentsOf: v.subviews)
+        }
+        guard let s = best else { return }
+        let top = -s.adjustedContentInset.top
+        let maxY = max(top, s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height)
+        let visible = s.bounds.height - s.adjustedContentInset.top - s.adjustedContentInset.bottom
+        let step = max(100, visible - 80)
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: min(top + CGFloat(page - 1) * step, maxY)),
+                           animated: false)
+    }
+
+    // MARK: Made-up data
+
+    private struct DemoStop { let name: String; let cat: Category; let area: String; let star: Bool }
+    private struct DemoNight { let date: String; let title: String; let person: String; let stops: [DemoStop] }
+
+    private static func s(_ name: String, _ cat: Category, _ area: String, _ star: Bool = false) -> DemoStop {
+        DemoStop(name: name, cat: cat, area: area, star: star)
+    }
+    private static func ferro(_ star: Bool = false) -> DemoStop { s("Little Ferro", .dinner, "West Village", star) }
+    private static func juniper(_ star: Bool = false) -> DemoStop { s("Juniper Room", .drinks, "Lower East Side", star) }
+    private static func blueHour(_ star: Bool = false) -> DemoStop { s("Blue Hour Jazz", .activity, "Harlem", star) }
+    private static func noodle(_ star: Bool = false) -> DemoStop { s("Harbor Noodle", .dinner, "Chinatown", star) }
+    private static func arcade(_ star: Bool = false) -> DemoStop { s("Night Owl Arcade", .activity, "Williamsburg", star) }
+    private static func mezcal(_ star: Bool = false) -> DemoStop { s("Mezcal Cellar", .drinks, "East Village", star) }
+    private static func kettle(_ star: Bool = false) -> DemoStop { s("Kettle & Crumb", .coffee, "Park Slope", star) }
+    private static func lanes(_ star: Bool = false) -> DemoStop { s("Pier 9 Lanes", .activity, "Chelsea", star) }
+    private static func saffron(_ star: Bool = false) -> DemoStop { s("Saffron Table", .dinner, "Jackson Heights", star) }
+    private static func lantern(_ star: Bool = false) -> DemoStop { s("The Lantern", .drinks, "Greenpoint", star) }
+
+    /// 19 nights dated as if today were in the week of Mon Dec 14 2026 (`shifted` moves them to
+    /// the current week): a 9-week run in June and July, two lone September nights, and a 7-week
+    /// run up to last week (two nights in the week of Dec 7).
+    private static let nights: [DemoNight] = [
+        DemoNight(date: "2026-06-06", title: "First warm night", person: "Sam", stops: [ferro(), juniper(true)]),
+        DemoNight(date: "2026-06-13", title: "Arcade night", person: "Jordan", stops: [noodle(), arcade(true)]),
+        DemoNight(date: "2026-06-20", title: "Rooftop with Sam", person: "Sam", stops: [saffron(), lantern(true)]),
+        DemoNight(date: "2026-06-27", title: "Late set in Harlem", person: "Maya", stops: [ferro(), blueHour(true)]),
+        DemoNight(date: "2026-07-04", title: "Fourth on the pier", person: "Leo", stops: [noodle(), lanes(), juniper(true)]),
+        DemoNight(date: "2026-07-11", title: "Mezcal and big plans", person: "Dana", stops: [saffron(), mezcal(true)]),
+        DemoNight(date: "2026-07-18", title: "Bowling rematch", person: "Jordan", stops: [lanes(true), lantern()]),
+        DemoNight(date: "2026-07-25", title: "Birthday dinner for Maya", person: "Maya", stops: [ferro(true), juniper()]),
+        DemoNight(date: "2026-08-01", title: "Saturday in Greenpoint", person: "", stops: [kettle(), lantern(true)]),
+        DemoNight(date: "2026-09-12", title: "Leo's going-away", person: "Leo", stops: [noodle(), mezcal(true)]),
+        DemoNight(date: "2026-09-26", title: "Quiet one", person: "", stops: [kettle(), saffron()]),
+        DemoNight(date: "2026-10-31", title: "Halloween in the East Village", person: "Dana", stops: [mezcal(true), arcade()]),
+        DemoNight(date: "2026-11-07", title: "Jazz and dumplings", person: "Maya", stops: [noodle(), blueHour(true)]),
+        DemoNight(date: "2026-11-14", title: "Noodles, then bowling", person: "Jordan", stops: [noodle(), lanes(true)]),
+        DemoNight(date: "2026-11-21", title: "Friendsgiving warm-up", person: "Sam", stops: [saffron(true), juniper()]),
+        DemoNight(date: "2026-11-28", title: "Leftovers and a show", person: "", stops: [blueHour(true), lantern()]),
+        DemoNight(date: "2026-12-05", title: "First snow", person: "Leo", stops: [kettle(), ferro(true)]),
+        DemoNight(date: "2026-12-10", title: "Thursday night jazz", person: "Maya", stops: [blueHour(true), mezcal()]),
+        DemoNight(date: "2026-12-12", title: "Holiday lights crawl", person: "Sam", stops: [juniper(), arcade(true), noodle()]),
+    ]
+    /// Best first (indexes into `nights`). 8 loved, 8 fine, 3 meh.
+    private static let order = [12, 7, 3, 18, 1, 5, 16, 13, 0, 9, 2, 4, 17, 11, 6, 14, 8, 15, 10]
+    /// The newest night, which the reveal shows.
+    private static let newestNight = "demo-n18"
+
+    /// `date` moved by whole weeks so that "today" falls in the week of Mon Dec 14 2026.
+    private static func shifted(_ date: String) -> String {
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "GMT")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let ref = f.date(from: "2026-12-14"),
+              let today = f.date(from: currentNightDate(now: Date(), calendar: .current)),
+              let day = f.date(from: date) else { return date }
+        let days = Int((today.timeIntervalSince(ref) / 86_400).rounded(.down))
+        let weeks = Int((Double(days) / 7).rounded(.down))
+        return f.string(from: day.addingTimeInterval(Double(weeks * 7) * 86_400))
+    }
+
+    static func demoDatabase() -> AppDatabase {
+        var db = emptyDatabase()
+        var stopBucket: [String: Bucket] = [:]
+        func bucket(forNight i: Int) -> Bucket {
+            let rankIdx = order.firstIndex(of: i) ?? order.count
+            return rankIdx < 8 ? .loved : (rankIdx < 16 ? .fine : .meh)
+        }
+        for (i, n) in nights.enumerated() {
+            let id = "demo-n\(i)"
+            let nightBucket = bucket(forNight: i)
+            var stopIds: [String] = []
+            for (j, st) in n.stops.enumerated() {
+                let sid = "demo-n\(i)-s\(j)"
+                let b: Bucket = st.star ? .loved : (nightBucket == .meh ? .meh : .fine)
+                db.items[sid] = Venue(id: sid, name: st.name, category: st.cat, eveningId: id, bucket: b,
+                                      area: st.area, price: 2, timeMinutes: 19 * 60 + j * 90)
+                stopBucket[sid] = b
+                if st.star { db.highlights.insert(sid) }
+                stopIds.append(sid)
+            }
+            db.evenings[id] = Evening(id: id, title: n.title, person: n.person, date: shifted(n.date), stopIds: stopIds)
+        }
+        for i in order {
+            let id = "demo-n\(i)"
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = bucket(forNight: i)
+        }
+        for c in Category.allCases {
+            db.catRanks[c] = db.items.values.filter { $0.category == c }
+                .sorted { (stopBucket[$0.id]?.rank ?? 3, $0.id) < (stopBucket[$1.id]?.rank ?? 3, $1.id) }
+                .map(\.id)
+        }
+        return db
+    }
+
+    /// The newest night's reveal, with the same position and score the recap and Year in review
+    /// show for it: it moved past the night now just below it.
+    static func demoReveal(model: AppModel) -> RevealResult? {
+        let db = model.db
+        let id = newestNight
+        guard let night = db.evenings[id], let index = db.eveningRank.firstIndex(of: id) else { return nil }
+        let score = model.eveningScores[id] ?? 0
+        let stops = night.stopIds.compactMap { sid -> RevealStopInfo? in
+            guard let v = db.items[sid] else { return nil }
+            return RevealStopInfo(name: v.name, category: v.category, subtype: v.subtype,
+                                  score: model.venueScores[sid], highlight: db.highlights.contains(sid),
+                                  bucket: v.bucket)
+        }
+        let below = index + 1 < db.eveningRank.count ? db.evenings[db.eveningRank[index + 1]] : nil
+        return RevealResult(nightScore: score, position: index + 1, total: db.eveningRank.count, aggregate: score,
+                            stops: stops, person: night.person, title: night.title, bucket: db.eveningBucket[id],
+                            showNightScore: true, showStopScores: true,
+                            climb: below.map { RevealClimb(title: $0.title, wasPosition: index + 1, nowPosition: index + 2) },
+                            date: night.date, nightId: id, rankedNights: db.eveningRank.count)
+    }
+
+    /// You (19 nights, as on Profile) and five people you follow.
+    static func demoBoard() -> LeaderboardModel {
+        let me = "0de00000-0000-4000-8000-00000000c0de"
+        let board = LeaderboardModel()
+        let people = [
+            LeaderboardPerson(id: me, username: "morganv", displayName: "Morgan Vale", isMe: true),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f1", username: "jordanlee", displayName: "Jordan Lee"),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f2", username: "sam.okafor", displayName: "Sam Okafor"),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f3", username: "mayafields", displayName: "Maya Fields"),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f4", username: "leopark"),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f5", username: "danacruz", displayName: "Dana Cruz"),
+        ]
+        let tallies: [String: LeaderboardTally] = [
+            me: LeaderboardTally(nights: 19, scoredNights: 19, scoreSum: 19 * 7.4),
+            "0de00000-0000-4000-8000-0000000000f1": LeaderboardTally(nights: 27, scoredNights: 25, scoreSum: 25 * 7.1),
+            "0de00000-0000-4000-8000-0000000000f2": LeaderboardTally(nights: 14, scoredNights: 14, scoreSum: 14 * 8.2),
+            "0de00000-0000-4000-8000-0000000000f3": LeaderboardTally(nights: 22, scoredNights: 20, scoreSum: 20 * 6.8),
+            "0de00000-0000-4000-8000-0000000000f4": LeaderboardTally(nights: 9, scoredNights: 6, scoreSum: 6 * 7.9),
+            "0de00000-0000-4000-8000-0000000000f5": LeaderboardTally(nights: 3, scoredNights: 0, scoreSum: 0),
+        ]
+        board.fillForPreview(people: people, tallies: tallies)
+        return board
     }
 }
 #endif

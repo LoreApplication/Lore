@@ -77,7 +77,11 @@ final class RankFunSessionTests: XCTestCase {
         s.answerCompare(newIsBetter: false)
         // Lucien lands under Joe's; Dante is the first drinks spot; Insa goes above Dante with no
         // question (the showdown decided it). The stops average 6.7, a Good night, and there is
-        // no other Good night, so the night needs no face-off: saved.
+        // no other Good night, so the night needs no face-off. Showdown B: with 3 stops, the best
+        // stop of the night is asked before the night is saved; skipped here.
+        XCTAssertTrue(s.bestStopOpen)
+        XCTAssertFalse(s.finished)
+        s.skipBestStop()
         XCTAssertTrue(s.finished)
         XCTAssertEqual(s.climbs.map(\.name), ["Lucien", "Insa"],
                        "a climb screen per stop with something to climb past (Dante is alone in Drinks)")
@@ -145,7 +149,9 @@ final class RankFunSessionTests: XCTestCase {
         s.beginSearch(.loved)   // Insa: Dante and Insa share Drinks and Loved it
         XCTAssertEqual(s.ranker?.step, .showdown(newId: id(s, "Insa"), opponentId: id(s, "Dante")))
         s.answerCompare(newIsBetter: true)
-        XCTAssertTrue(s.finished, "no history face-offs, and no other nights")
+        XCTAssertTrue(s.bestStopOpen, "no history face-offs, and no other nights: the best stop is next")
+        s.skipBestStop()
+        XCTAssertTrue(s.finished)
         XCTAssertTrue(s.climbs.isEmpty, "no climb screens on the first log")
         let result = try XCTUnwrap(s.result)
         XCTAssertTrue(result.isFirstLog)

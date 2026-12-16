@@ -1,6 +1,35 @@
 import SwiftUI
 import LoreCore
 
+/// The reveal's "Great night · 8.6" beside the big rank. When the pair doesn't fit on one line
+/// (accessibility sizes), the score goes on its own line without the dot: wrapped, the line
+/// started with "· 8.6".
+struct RevealScoreLine: View {
+    let label: String
+    let color: Color
+    /// "8.6", or nil when the night's score isn't shown.
+    let score: String?
+
+    private var labelText: Text {
+        Text(label).foregroundColor(color).fontWeight(.semibold)
+    }
+
+    var body: some View {
+        if let score {
+            ViewThatFits(in: .horizontal) {
+                (labelText + Text(RankFunCopy.dot + score).foregroundColor(Theme.textSecondary))
+                    .font(Theme.body)
+                VStack(alignment: .leading, spacing: 2) {
+                    labelText.font(Theme.body)
+                    Text(score).font(Theme.body).foregroundColor(Theme.textSecondary)
+                }
+            }
+        } else {
+            labelText.font(Theme.body)
+        }
+    }
+}
+
 struct RankStepView: View {
     @Binding var flow: FlowState
     @ObservedObject var model: AppModel
@@ -9,17 +38,24 @@ struct RankStepView: View {
     /// Made by the add flow (which keeps it) only once the library has loaded, so the night is
     /// ranked against every night you have (`AppModel.newNightRankSession`).
     @ObservedObject private var session: RankSession
+    /// Runs right after the night is committed (New night out deletes its draft here), so a night
+    /// saved as Lore leaves the screen never also comes back as a draft.
+    var onNightSaved: (() -> Void)? = nil
 
     init(flow: Binding<FlowState>, session: RankSession, model: AppModel,
-         onClose: (() -> Void)? = nil) {
+         onClose: (() -> Void)? = nil, onNightSaved: (() -> Void)? = nil) {
         _flow = flow
         self.model = model
         self.onClose = onClose
+        self.onNightSaved = onNightSaved
         _session = ObservedObject(wrappedValue: session)
     }
 
     /// The finished session's reveal, held until the last climb screen has moved on.
     @State private var pendingResult: RevealResult? = nil
+    /// The finished night has been handed to `model.commit` (once only).
+    @State private var saved = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -73,18 +109,29 @@ struct RankStepView: View {
         .onAppear { model.rankingSessionStarted() }
         .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
-            if finished, let result = session.result {
-                // Before commit: commit starts syncNight, which claims these once stop ids exist.
-                stageStopPhotos()
-                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
-                             taggedFromNightId: flow.taggedFromNightId)
-                var shown = result
-                shown.spotImages = session.stopImages
-                pendingResult = shown
-                revealWhenClimbsAreDone()
-            }
+            if finished { saveFinishedNight() }
+        }
+        // Leaving Lore on "Which stop made the night?" saves the ranked night now (as Skip), in
+        // this handler rather than on the next render, which never comes if iOS closes the app.
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active, session.appLeftScreen() { saveFinishedNight() }
         }
         .onChange(of: session.climbs.count) { _, _ in revealWhenClimbsAreDone() }
+    }
+
+    /// Commits the finished night (kept on the phone until the server has it), then the reveal.
+    private func saveFinishedNight() {
+        guard !saved, session.finished, let result = session.result else { return }
+        saved = true
+        // Before commit: commit starts syncNight, which claims these once stop ids exist.
+        stageStopPhotos()
+        model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
+                     taggedFromNightId: flow.taggedFromNightId)
+        onNightSaved?()
+        var shown = result
+        shown.spotImages = session.stopImages
+        pendingResult = shown
+        revealWhenClimbsAreDone()
     }
 
     /// Saved first, then the reveal once the climb on screen (if any) has moved on.
@@ -777,10 +824,8 @@ struct RevealStepView: View {
                 Text(RankFunCopy.savedRankSub(total: result.total))
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                 if let label = label {
-                    (Text(label).foregroundColor(color).fontWeight(.semibold)
-                     + Text(result.showNightScore ? RankFunCopy.dot + String(format: "%.1f", result.nightScore) : "")
-                        .foregroundColor(Theme.textSecondary))
-                        .font(Theme.body)
+                    RevealScoreLine(label: label, color: color,
+                                    score: result.showNightScore ? String(format: "%.1f", result.nightScore) : nil)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -804,6 +849,12 @@ struct RevealStepView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(spot.name).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                // Showdown B: the best stop of the night, picked after the ranking.
+                if spot.id == result.bestStopId {
+                    Label(RankFunCopy.bestStopTag, systemImage: "star.fill")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(RankFunCopy.savedSpotLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

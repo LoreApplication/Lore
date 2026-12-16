@@ -530,6 +530,9 @@ final class AutoDraftModel: ObservableObject {
         var confirmed = false
         /// Other places nearby, for "Change".
         var alternatives: [DraftPlaceCandidate] = []
+        /// The title of the calendar event that named this stop, or nil: the night's title if
+        /// this stop is kept.
+        var eventTitle: String? = nil
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -547,8 +550,6 @@ final class AutoDraftModel: ObservableObject {
     private(set) var fromVisits = false
     private(set) var fromPhotos = false
     private(set) var fromCalendar = false
-    /// The first calendar event's title ("Sam's birthday drinks"), for the night's title.
-    private(set) var eventTitle: String?
 
     private let sources: NightDraftSources
     private let calendar: Calendar
@@ -615,7 +616,6 @@ final class AutoDraftModel: ObservableObject {
         // The evening's calendar: an event names the stop at its time and place, or becomes a
         // "Were you here?" stop of its own.
         let events = NightDraftRules.nightEvents(sources.events(in: window), nightDate: nightDate, calendar: calendar)
-        eventTitle = NightDraftRules.eventTitle(events)
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
@@ -644,7 +644,8 @@ final class AutoDraftModel: ObservableObject {
                                      arrival: stop.arrival, departure: stop.departure,
                                      fromVisit: stop.source == .visit, photoIds: stop.photoIds,
                                      isSure: assessed.isSure,
-                                     alternatives: assessed.match?.alternatives ?? []))
+                                     alternatives: assessed.match?.alternatives ?? [],
+                                     eventTitle: stop.eventTitle))
         }
         stops = review
         fromVisits = review.contains { $0.fromVisit }
@@ -763,7 +764,9 @@ final class AutoDraftModel: ObservableObject {
         defer { opening = false }
         var flow = FlowState()
         flow.date = nightDate
-        flow.title = eventTitle ?? NightDraftText.title(kept.map(\.name))
+        // A calendar event names the night only through a stop that's kept (sure, or "Were you
+        // here?" answered Yes): a plan the person said No to doesn't title the night.
+        flow.title = NightDraftText.title(names: kept.map(\.name), eventTitles: kept.map(\.eventTitle))
         for stop in kept {
             var photos: [UIImage] = []
             for id in NightDraftRules.pickPhotos(stop.photoIds) {

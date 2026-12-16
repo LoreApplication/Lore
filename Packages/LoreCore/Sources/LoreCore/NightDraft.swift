@@ -75,9 +75,12 @@ public struct DraftStop: Equatable {
     public var photoIds: [String]
     /// The place a calendar event at this stop's time and place names ("Dante"), or nil.
     public var eventName: String?
+    /// That event's own title ("WV Holiday Bar Crawl"), or nil. It names the night only if this
+    /// stop is kept: a "Were you here?" answered No doesn't title the night after the plan.
+    public var eventTitle: String?
 
     public init(source: Source, arrival: Date, departure: Date, latitude: Double, longitude: Double,
-                photoIds: [String] = [], eventName: String? = nil) {
+                photoIds: [String] = [], eventName: String? = nil, eventTitle: String? = nil) {
         self.source = source
         self.arrival = arrival
         self.departure = departure
@@ -85,6 +88,7 @@ public struct DraftStop: Equatable {
         self.longitude = longitude
         self.photoIds = photoIds
         self.eventName = eventName
+        self.eventTitle = eventTitle
     }
 
     /// How long the phone was there (for a photo cluster, first to last photo).
@@ -510,18 +514,22 @@ public enum NightDraftRules {
                 return draftDistanceMeters(lat, lng, stop.latitude, stop.longitude) <= eventMatchMeters
             }
             if let i = match {
-                if out[i].eventName == nil { out[i].eventName = name }
+                if out[i].eventName == nil {
+                    out[i].eventName = name
+                    out[i].eventTitle = eventTitle([event])
+                }
             } else if hasSpot, let lat = event.latitude, let lng = event.longitude {
                 out.append(DraftStop(source: .calendar, arrival: event.startsAt,
                                      departure: max(event.endsAt, event.startsAt), latitude: lat, longitude: lng,
-                                     eventName: name))
+                                     eventName: name, eventTitle: eventTitle([event])))
             }
         }
         return out.sorted { $0.arrival < $1.arrival }
     }
 
-    /// The night's title from the calendar: the first event's own title ("Sam's birthday
-    /// drinks"), or nil. The person can change it.
+    /// The first of these events' own titles ("Sam's birthday drinks"), trimmed, or nil. Each
+    /// stop an event names carries its title (`DraftStop.eventTitle`); the night takes the first
+    /// kept stop's (`NightDraftText.title(names:eventTitles:)`). The person can change it.
     public static func eventTitle(_ events: [ImportEvent]) -> String? {
         for e in events {
             let t = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -667,6 +675,12 @@ public enum NightDraftText {
         let photos = photoCount(n)
         if !photos.isEmpty { line += line.isEmpty ? photos : " · \(photos)" }
         return line
+    }
+
+    /// The night's name from its kept stops, in order: the first one a calendar event named
+    /// carries that event's title ("WV Holiday Bar Crawl"); otherwise the stops' names.
+    public static func title(names: [String], eventTitles: [String?]) -> String {
+        eventTitles.lazy.compactMap { $0 }.first ?? title(names)
     }
 
     /// The night's suggested name: "Le Bain", "Le Bain, then Pacha", "Le Bain, Pacha, then

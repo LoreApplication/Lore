@@ -125,6 +125,36 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(flow.stops.map(\.name), ["Employees Only"])
     }
 
+    /// #288 audit: the night took the first event's title even when the person answered No to
+    /// that event's "Were you here?". A plan they didn't go to doesn't name the night.
+    func testAnEventAnsweredNoDoesNotTitleTheNight() async throws {
+        let eo = (lat: 40.7339, lon: -74.0055)
+        let event = ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: at(12, 20), endsAt: at(12, 21, 30),
+                                location: "Employees Only, 510 Hudson St", latitude: eo.lat, longitude: eo.lon)
+
+        let no = sources()
+        no.eventList = [event]
+        let skipped = model(no)
+        await skipped.build()
+        XCTAssertEqual(skipped.stops.first?.name, "Employees Only", "the plan is asked about first")
+        XCTAssertEqual(skipped.stops.first?.isSure, false)
+        let skippedFirst = try XCTUnwrap(skipped.stops.first)
+        skipped.answer(skippedFirst.id, wasThere: false)
+        let made = await skipped.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.title, "Le Bain, then Pacha", "named by the stops, not the skipped plan")
+
+        let yes = sources()
+        yes.eventList = [event]
+        let went = model(yes)
+        await went.build()
+        let wentFirst = try XCTUnwrap(went.stops.first)
+        went.answer(wentFirst.id, wasThere: true)
+        let madeYes = await went.makeFlow()
+        let flowYes = try XCTUnwrap(madeYes)
+        XCTAssertEqual(flowYes.title, "WV Holiday Bar Crawl")
+    }
+
     func testWithoutLocationOrPhotosThereIsNoDraft() async {
         let none = sources(visits: [], photoAccess: .denied)
         XCTAssertFalse(AutoDraftModel.hasMaterial(nightDate: night, sources: none, calendar: calendar,

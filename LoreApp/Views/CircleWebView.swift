@@ -187,7 +187,7 @@ struct CircleWebView: View {
                 }
             }
             ForEach(layout.members, id: \.id) { placement in
-                let weight = circle.members.first { $0.userId == placement.id }?.weight ?? 0
+                let weight = circle.members.first(where: { $0.userId == placement.id })?.weight ?? 0
                 Path { p in
                     p.move(to: centre)
                     p.addLine(to: point(placement.center))
@@ -222,7 +222,7 @@ struct CircleWebView: View {
     private func name(of id: String) -> String {
         if id.lowercased() == myId?.lowercased() { return "You" }
         if id.lowercased() == owner.id.lowercased() { return owner.firstName }
-        return circle.members.first { $0.userId.lowercased() == id.lowercased() }?.firstName ?? "Someone"
+        return circle.members.first(where: { $0.userId.lowercased() == id.lowercased() })?.firstName ?? "Someone"
     }
 
     private func centerFace(_ placement: CircleNodePlacement) -> some View {

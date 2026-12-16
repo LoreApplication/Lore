@@ -115,9 +115,13 @@ struct NightsCalendarView: View {
                 .frame(minHeight: 36)
                 .accessibilityHidden(true)
         } else {
-            let these = ids.compactMap { id in nights.first { $0.id == id } }
+            let these = ids.compactMap { id in nights.first(where: { $0.id == id }) }
             Button {
-                if these.count == 1, let only = these.first { onOpen(only.id) } else { choosing = these }
+                if these.count == 1 {
+                    onOpen(these[0].id)
+                } else {
+                    choosing = these
+                }
             } label: {
                 VStack(spacing: 2) { number; dot }
                     .frame(maxWidth: .infinity, minHeight: Theme.minTarget)

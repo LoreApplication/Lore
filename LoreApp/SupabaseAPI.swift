@@ -2564,14 +2564,12 @@ final class SupabaseAPI {
 
     // MARK: One night (lore://night/<id>)
 
-    /// One night by id, for the screen a night link opens: the night, its stops, and the people
-    /// who were there. The same read as a feed card's, so row level security decides everything
-    /// (followers, tags, private nights and accounts, blocks either way). Nil when the server
-    /// returns no night: it doesn't say why, and neither does the app.
-    /// The night a link opens (docs/night-link.md). Its owner, their followers and the people
-    /// tagged get the whole night from `nights` (row level security decides). Anyone else signed
-    /// in gets the public version from `public_night`, or nil: a private, blocked or deleted
-    /// night, and every night while the server has no `public_night` function.
+    /// One night by id, for the screen a night link opens (docs/night-link.md). Its owner, their
+    /// followers and the people tagged get the whole night: the same read as a feed card's, so row
+    /// level security decides (followers, tags, private nights and accounts, blocks either way).
+    /// Anyone else signed in gets the public version from `public_night`. Nil for a private,
+    /// blocked or deleted night, and for every night that isn't theirs to see while the server
+    /// has no `public_night` function: it doesn't say why, and neither does the app.
     func fetchLinkedNight(id: String) async throws -> LinkedNight? {
         guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
         let data = try await call("/rest/v1/nights", params: [
@@ -2586,8 +2584,10 @@ final class SupabaseAPI {
         let profiles = await publicProfiles(ids: [night.userId] + tagged)
         // Only the owner shares, and the link names only people with public accounts, so only
         // the owner needs to know who is private.
-        let publicIds = night.userId.lowercased() == userId?.lowercased()
-            ? await publicAccountIds([night.userId] + tagged) : []
+        var publicIds: Set<String> = []
+        if night.userId.lowercased() == userId?.lowercased() {
+            publicIds = await publicAccountIds([night.userId] + tagged)
+        }
         return LinkedNight(night: night, taggedIds: tagged, profiles: profiles, publicIds: publicIds)
     }
 
@@ -2604,8 +2604,12 @@ final class SupabaseAPI {
         // One object, or null. A set of rows ([] or [{…}]) is read too.
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text != "null" else { return nil }
-        let found = text.hasPrefix("[") ? try decode([SBPublicNight].self, data).first
-                                        : try decode(SBPublicNight.self, data)
+        let found: SBPublicNight?
+        if text.hasPrefix("[") {
+            found = try decode([SBPublicNight].self, data).first
+        } else {
+            found = try decode(SBPublicNight.self, data)
+        }
         guard let night = found, !isBlocked(night.userId),
               night.id.lowercased() == id.lowercased() else { return nil }
         return LinkedNight(publicNight: night, blockedIds: blockedIds)

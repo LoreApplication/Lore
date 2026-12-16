@@ -168,6 +168,9 @@ struct LoreApp: App {
 /// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
 ///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
 /// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?".
+/// - `import-card-end`: the card scrolled to its end: the last stop, the name and the buttons
+///   (which scroll with the card at accessibility sizes). `import-card-open-end`: the same with
+///   Employees Only open: Search, its take and the X.
 /// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
 ///
 /// simctl can't tap, so the X, Keep editing and Discard are triggered by DEBUG-only
@@ -421,6 +424,9 @@ struct ScreenshotHarness: View {
             case "import-sources":
                 ImportSourcesView(calendar: .allowed, photos: .notAsked, onCalendar: {}, onPhotos: {},
                                   onFind: {}, onClose: {})
+                    // As ImportNightsView frames it.
+                    .padding(AddFlowView.edgePadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .background(Theme.background.ignoresSafeArea())
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
@@ -629,9 +635,11 @@ private struct ShotImportCard: View {
         ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
                        onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
                        onEdit: {}, onSkip: {}, onClose: {}, photos: Photos(),
-                       expandedStop: screen.contains("-open") ? "2" : nil,
+                       expandedStop: screen.contains("-open-end") ? "3" : (screen.contains("-open") ? "2" : nil),
                        photosOpenAt: screen.contains("-photos") ? "1" : nil,
                        searchingStop: screen.contains("-search") ? "2" : nil)
+            // `-end`: scrolled to the bottom, where the buttons are at accessibility sizes.
+            .defaultScrollAnchor(screen.contains("-end") ? .bottom : .top)
             .padding(AddFlowView.edgePadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.background.ignoresSafeArea())

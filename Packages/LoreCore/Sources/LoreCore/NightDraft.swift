@@ -61,6 +61,9 @@ public struct DraftStop: Equatable {
         /// A cluster of photos taken at one place, with no visit (location off, or Core Location
         /// missed it).
         case photos
+        /// A calendar event with a place, where the phone has no visit or photos. Always asked
+        /// about ("Were you here?"): an event is a plan, not proof.
+        case calendar
     }
 
     public var source: Source
@@ -70,15 +73,22 @@ public struct DraftStop: Equatable {
     public var longitude: Double
     /// The photos taken at this stop, oldest first.
     public var photoIds: [String]
+    /// The place a calendar event at this stop's time and place names ("Dante"), or nil.
+    public var eventName: String?
+    /// That event's own title ("WV Holiday Bar Crawl"), or nil. It names the night only if this
+    /// stop is kept: a "Were you here?" answered No doesn't title the night after the plan.
+    public var eventTitle: String?
 
     public init(source: Source, arrival: Date, departure: Date, latitude: Double, longitude: Double,
-                photoIds: [String] = []) {
+                photoIds: [String] = [], eventName: String? = nil, eventTitle: String? = nil) {
         self.source = source
         self.arrival = arrival
         self.departure = departure
         self.latitude = latitude
         self.longitude = longitude
         self.photoIds = photoIds
+        self.eventName = eventName
+        self.eventTitle = eventTitle
     }
 
     /// How long the phone was there (for a photo cluster, first to last photo).
@@ -458,7 +468,74 @@ public enum NightDraftRules {
     /// enough to be sure of (`sureDwell`), or a photo stop. Checked before the debrief opens;
     /// the places are looked up after (`assess` decides whether the draft is offered).
     public static func hasDraftMaterial(_ stops: [DraftStop]) -> Bool {
-        stops.contains { $0.source == .photos || $0.dwell >= sureDwell }
+        stops.contains { $0.source == .photos || $0.source == .calendar || $0.dwell >= sureDwell }
+    }
+
+    // MARK: Calendar
+
+    /// How close an event's place must be to a stop to be the same place.
+    public static let eventMatchMeters = 250.0
+    /// How far outside a stop's time an event may start or end and still be that stop.
+    public static let eventSlack: TimeInterval = 45 * 60
+
+    /// The night's calendar events that can be stops: timed (not all-day), with a place, and
+    /// starting inside the night (`window`), oldest first.
+    public static func nightEvents(_ events: [ImportEvent], nightDate: String, calendar: Calendar) -> [ImportEvent] {
+        guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
+        return events
+            .filter { !$0.isAllDay && $0.startsAt >= window.start && $0.startsAt < window.end
+                && eventPlaceName($0) != nil }
+            .sorted { $0.startsAt < $1.startsAt }
+    }
+
+    /// The place an event names: its location's first part ("Dante, 79 MacDougal St" → "Dante").
+    /// Nil when the location is empty or only a street address (it starts with a number).
+    public static func eventPlaceName(_ event: ImportEvent) -> String? {
+        let first = event.location.split(separator: ",", maxSplits: 1).first
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        guard !first.isEmpty, first.count <= 80, !(first.first?.isNumber ?? true) else { return nil }
+        return first
+    }
+
+    /// The stops with the night's calendar events added. An event at a stop's time (and, when
+    /// it has one, place) names that stop. An event with a place nowhere among the stops becomes
+    /// a stop of its own (`.calendar`, always asked about). Stops come back in time order.
+    public static func addingEvents(_ events: [ImportEvent], to stops: [DraftStop]) -> [DraftStop] {
+        var out = stops
+        for event in events {
+            guard let name = eventPlaceName(event) else { continue }
+            let hasSpot = event.latitude != nil && event.longitude != nil
+            let match = out.indices.first { i in
+                let stop = out[i]
+                let overlaps = event.startsAt <= stop.departure.addingTimeInterval(eventSlack)
+                    && event.endsAt >= stop.arrival.addingTimeInterval(-eventSlack)
+                guard overlaps else { return false }
+                guard let lat = event.latitude, let lng = event.longitude else { return true }
+                return draftDistanceMeters(lat, lng, stop.latitude, stop.longitude) <= eventMatchMeters
+            }
+            if let i = match {
+                if out[i].eventName == nil {
+                    out[i].eventName = name
+                    out[i].eventTitle = eventTitle([event])
+                }
+            } else if hasSpot, let lat = event.latitude, let lng = event.longitude {
+                out.append(DraftStop(source: .calendar, arrival: event.startsAt,
+                                     departure: max(event.endsAt, event.startsAt), latitude: lat, longitude: lng,
+                                     eventName: name, eventTitle: eventTitle([event])))
+            }
+        }
+        return out.sorted { $0.arrival < $1.arrival }
+    }
+
+    /// The first of these events' own titles ("Sam's birthday drinks"), trimmed, or nil. Each
+    /// stop an event names carries its title (`DraftStop.eventTitle`); the night takes the first
+    /// kept stop's (`NightDraftText.title(names:eventTitles:)`). The person can change it.
+    public static func eventTitle(_ events: [ImportEvent]) -> String? {
+        for e in events {
+            let t = e.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !t.isEmpty { return String(t.prefix(80)) }
+        }
+        return nil
     }
 
     // MARK: Places
@@ -480,9 +557,14 @@ public enum NightDraftRules {
     /// after `categoryBonus`, of those within `maxMatchMeters`. Strong when it's within
     /// `strongMatchMeters`. Nil when nothing is close enough.
     public static func pickVenue(for stop: DraftStop, candidates: [DraftPlaceCandidate]) -> DraftVenueMatch? {
+        let eventKey = stop.eventName.map(placeKey)
         let scored = candidates.compactMap { place -> (place: DraftPlaceCandidate, distance: Double, score: Double)? in
             let d = draftDistanceMeters(stop.latitude, stop.longitude, place.latitude, place.longitude)
             guard d <= maxMatchMeters, !place.name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            // The place the calendar named wins over anything nearer.
+            if let eventKey, !eventKey.isEmpty, samePlace(placeKey(place.name), eventKey) {
+                return (place, d, -10_000 + d)
+            }
             return (place, d, d - categoryBonus(place.category))
         }
         .sorted { $0.score != $1.score ? $0.score < $1.score : $0.place.name < $1.place.name }
@@ -507,7 +589,22 @@ public enum NightDraftRules {
         switch stop.source {
         case .visit: return stop.dwell >= sureDwell
         case .photos: return stop.photoIds.count >= minPhotosForPhotoStop
+        case .calendar: return false
         }
+    }
+
+    /// A place name for matching: lowercased, letters and digits only, without a leading "the".
+    static func placeKey(_ name: String) -> String {
+        var key = name.lowercased().filter { $0.isLetter || $0.isNumber || $0 == " " }
+            .trimmingCharacters(in: .whitespaces)
+        if key.hasPrefix("the ") { key.removeFirst(4) }
+        return key.replacingOccurrences(of: " ", with: "")
+    }
+
+    /// One name holds the other ("bar pisellino" and "pisellino"), at least 4 letters.
+    static func samePlace(_ a: String, _ b: String) -> Bool {
+        guard min(a.count, b.count) >= 4 else { return a == b && !a.isEmpty }
+        return a.contains(b) || b.contains(a)
     }
 
     /// Each stop with its place and confidence, and whether the draft is offered: at least one
@@ -517,7 +614,9 @@ public enum NightDraftRules {
             let match = i < matches.count ? matches[i] : nil
             return AssessedDraftStop(stop: stop, match: match, isSure: isSure(stop, match: match))
         }
-        return NightDraftAssessment(stops: assessed, offers: assessed.contains { $0.isSure })
+        // A calendar stop is offered too, asked about: the plan is worth a "Were you here?".
+        return NightDraftAssessment(stops: assessed,
+                                    offers: assessed.contains { $0.isSure || $0.stop.source == .calendar })
     }
 
     // MARK: Into the log flow
@@ -578,6 +677,12 @@ public enum NightDraftText {
         return line
     }
 
+    /// The night's name from its kept stops, in order: the first one a calendar event named
+    /// carries that event's title ("WV Holiday Bar Crawl"); otherwise the stops' names.
+    public static func title(names: [String], eventTitles: [String?]) -> String {
+        eventTitles.lazy.compactMap { $0 }.first ?? title(names)
+    }
+
     /// The night's suggested name: "Le Bain", "Le Bain, then Pacha", "Le Bain, Pacha, then
     /// Gray's Papaya", "Le Bain, then Pacha and 2 more".
     public static func title(_ names: [String]) -> String {
@@ -591,11 +696,18 @@ public enum NightDraftText {
     }
 
     /// Where the draft came from, under its title: "from your phone's visits and photos".
-    public static func source(fromVisits: Bool, fromPhotos: Bool) -> String {
-        switch (fromVisits, fromPhotos) {
-        case (true, true): return "from your phone's visits and photos"
-        case (false, true): return "from your photos"
-        default: return "from your phone's visits"
+    public static func source(fromVisits: Bool, fromPhotos: Bool, fromCalendar: Bool = false) -> String {
+        var parts: [String] = []
+        if fromVisits { parts.append("visits") }
+        if fromPhotos { parts.append("photos") }
+        if fromCalendar { parts.append("calendar") }
+        switch parts.count {
+        case 0: return "from your phone's visits"
+        case 1 where parts[0] == "visits": return "from your phone's visits"
+        case 1: return "from your \(parts[0])"
+        case 2 where fromVisits: return "from your phone's \(parts[0]) and \(parts[1])"
+        case 2: return "from your \(parts[0]) and \(parts[1])"
+        default: return "from your phone's visits, photos and calendar"
         }
     }
 

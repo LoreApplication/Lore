@@ -922,7 +922,11 @@ struct FeedPostCard: View {
                          avatarURL: post.avatarURL)
     }
 
-    private var shareData: ShareCardData {
+    private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
+
+    /// The card for a feed night: each stop's photos in stop order, then the night's others, with
+    /// the night's cover first so the card opens with it as Main.
+    static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
         for (i, stop) in post.stops.enumerated() {
@@ -932,13 +936,15 @@ struct FeedPostCard: View {
             }
         }
         urls += post.photoURLs.filter { photoStops[$0] == nil }
+        let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
-            photoURLs: urls, photoStops: photoStops,
+            photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
             bandLabel: bandForScore(post.score).label,
-            nightDate: post.nightDate ?? ""
+            nightDate: post.nightDate ?? "",
+            coverURL: cover
         )
     }
 }

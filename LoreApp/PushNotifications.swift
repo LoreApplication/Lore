@@ -16,6 +16,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = PushManager.shared
+        if SharedNightFlags.enabled {
+            // "Mute nudges for this night" / "Mute all nudges" on a verdict nudge's push.
+            UNUserNotificationCenter.current().setNotificationCategories([NudgeMute.notificationCategory])
+        }
         return true
     }
 
@@ -216,6 +220,10 @@ enum PushRoute: Equatable {
     /// dated to it (today when there's no date).
     case logLastNight(nightDate: String?)
 
+    /// Push kinds that open the feed on their night: a friend's night, a tag, and the shared
+    /// night's verdict nudge and daily digest.
+    static let feedTypes: Set<String> = ["friend_night", "night_tag", "verdict_nudge", "night_digest"]
+
     init?(userInfo: [AnyHashable: Any]) {
         if userInfo["type"] as? String == LastNightReminderScheduler.payloadType {
             let date = userInfo[LastNightReminderScheduler.nightDateKey] as? String
@@ -224,7 +232,7 @@ enum PushRoute: Equatable {
             return
         }
         guard let type = userInfo["type"] as? String,
-              type == "friend_night" || type == "night_tag",
+              PushRoute.feedTypes.contains(type),
               let raw = userInfo["night_id"] as? String,
               UUID(uuidString: raw) != nil
         else { return nil }
@@ -239,7 +247,16 @@ extension PushManager: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
-        let route = PushRoute(userInfo: response.notification.request.content.userInfo)
+        let userInfo = response.notification.request.content.userInfo
+        if let mute = NudgeMute(action: response.actionIdentifier, userInfo: userInfo) {
+            // A mute action: no route, nothing opens.
+            Task {
+                try? await SupabaseAPI.shared.setVerdictNudgesMuted(nightId: mute.nightId, muted: true)
+                completionHandler()
+            }
+            return
+        }
+        let route = PushRoute(userInfo: userInfo)
         Task { @MainActor in
             if let route { PushManager.shared.pendingRoute = route }
             completionHandler()

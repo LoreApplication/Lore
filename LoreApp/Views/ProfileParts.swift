@@ -999,7 +999,9 @@ extension NightHeroContent {
             },
             photoURLs: photoURLs,
             bandLabel: band.label,
-            nightDate: date)
+            nightDate: date,
+            // The photos come cover first: the card's Main (#216).
+            coverURL: photoURLs.first)
     }
 
     var cardCacheKey: String {

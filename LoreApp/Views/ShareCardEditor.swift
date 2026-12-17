@@ -8,6 +8,8 @@ struct ShareCardEditor: View {
     let nightId: String?           // nil for a feed post we don't own (share only)
     let data: ShareCardData
     @Binding var isPresented: Bool
+    /// Your own night only: choosing a Main photo also makes it the night's cover.
+    var cover: NightCoverControl? = nil
 
     /// Every photo that can go on the card: night photos keyed by URL, library photos by a
     /// "library:" key. The card only draws the picked ones.
@@ -566,6 +568,25 @@ struct ShareCardEditor: View {
         picks.makeMain(key)
         picksTouched = true
         pickHint = nil
+        // The card's Main and the night's cover are one photo: saving it here shows everywhere
+        // at once (and is put back if the save fails).
+        let store = NightCoverStore.shared
+        if let photoId = Self.coverPhotoId(forMain: key, control: cover,
+                                           chosen: cover.flatMap { store.chosen(for: $0.nightId) },
+                                           available: store.available),
+           let nightId = cover?.nightId {
+            Task { await store.setCover(nightId: nightId, photoId: photoId) }
+        }
+    }
+
+    /// The `night_photos.id` to save as the night's cover when `key` becomes the card's Main, or
+    /// nil when nothing should be saved: a photo from the library (not a night photo), someone
+    /// else's night, a photo with no id, the cover already, or covers not on the server yet.
+    static func coverPhotoId(forMain key: String, control: NightCoverControl?, chosen: String?,
+                             available: Bool) -> String? {
+        guard available, !key.hasPrefix(libraryKeyPrefix), let control, control.isOwner,
+              let photoId = control.photoId(for: key), !control.isCover(key, chosen: chosen) else { return nil }
+        return photoId
     }
 
     // MARK: Background
@@ -622,7 +643,8 @@ struct ShareCardEditor: View {
         if !picksTouched {
             let loaded = urls.filter { out[$0] != nil }
             picks = CardPicks.starting(with: loaded.map { (id: $0, stop: data.photoStops[$0]) },
-                                       cap: ShareCardView.maxPhotos)
+                                       cap: ShareCardView.maxPhotos,
+                                       main: data.coverURL)
         }
     }
 
@@ -795,7 +817,9 @@ struct CardPicks: Equatable {
     /// The picks a card opens with: each stop's first photo in stop order, then each stop's second,
     /// and so on, so the frames show different stops. Photos with no stop come after every stop
     /// photo, in the order given, so with no stop photos this is just the first `cap`.
-    static func starting(with photos: [(id: String, stop: Int?)], cap: Int) -> CardPicks {
+    ///
+    /// `main` (the night's cover), when it's one of `photos`, takes slot 1 and the rest follow.
+    static func starting(with photos: [(id: String, stop: Int?)], cap: Int, main: String? = nil) -> CardPicks {
         var byStop: [Int: [String]] = [:]
         var loose: [String] = []
         for photo in photos {
@@ -806,6 +830,7 @@ struct CardPicks: Equatable {
             }
         }
         var picks = CardPicks(cap: cap)
+        if let main, photos.contains(where: { $0.id == main }) { picks.add(main) }
         let stops = byStop.keys.sorted()
         var round = 0
         var anyLeft = true

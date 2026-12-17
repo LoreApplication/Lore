@@ -20,15 +20,15 @@ IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"
 
 # Only what the script uses. Writing HTML into the page throws, so any use of it fails a test.
 STAND_IN = r"""
-function FakeElement(hidden) { this.hidden = hidden; this.textContent = ""; this.href = "#"; this.children = []; this.attributes = {}; }
+function FakeElement(hidden, href) { this.hidden = hidden; this.textContent = ""; this.href = href || "#"; this.children = []; this.attributes = {}; this.listeners = {}; }
 FakeElement.prototype.appendChild = function (child) { this.children.push(child); };
-FakeElement.prototype.addEventListener = function () {};
+FakeElement.prototype.addEventListener = function (type, run) { this.listeners[type] = run; };
 FakeElement.prototype.setAttribute = function (name, value) { this.attributes[name] = String(value); };
 ["innerHTML", "outerHTML"].forEach(function (name) {
   Object.defineProperty(FakeElement.prototype, name, { set: function () { throw new Error(name + " used"); } });
 });
 var elements = {};
-Object.keys(START).forEach(function (id) { elements[id] = new FakeElement(START[id]); });
+Object.keys(START).forEach(function (id) { elements[id] = new FakeElement(START[id], HREFS[id]); });
 var document = {
   title: "",
   getElementById: function (id) { return elements[id] || null; },
@@ -39,7 +39,13 @@ var document = {
   }
 };
 var window = { location: { search: SEARCH, hash: HASH, href: "" } };
+// The clipboard answers at once, as if the copy worked. Each copy is kept in `copied`.
+var copied = [];
 var navigator = { userAgent: AGENT };
+if (CLIPBOARD) navigator.clipboard = { writeText: function (text) {
+  copied.push(text);
+  return { then: function (done) { done(); } };
+} };
 function setTimeout(run) { run(); }
 function URLSearchParams(text) {
   function decode(s) { s = s.replace(/\+/g, " "); try { return decodeURIComponent(s); } catch (e) { return s; } }
@@ -55,8 +61,15 @@ URLSearchParams.prototype.has = function (k) { return this.getAll(k).length > 0;
 URLSearchParams.prototype.get = function (k) { return this.has(k) ? this.getAll(k)[0] : null; };
 """
 
+# Taps the element CLICK (if any) after the page's script has run.
+TAP = r"""
+var prevented = false;
+if (CLICK) elements[CLICK].listeners.click({ preventDefault: function () { prevented = true; } });
+"""
+
 RESULT = r"""
 JSON.stringify({
+  copied: copied, prevented: prevented, storeText: elements["app-store"].textContent,
   shown: Object.keys(elements).filter(function (id) { return !elements[id].hidden; }),
   text: Object.keys(elements).reduce(function (all, id) { all[id] = elements[id].textContent; return all; }, {}),
   stops: elements["night-stops"].children.map(function (e) { return e.textContent; }),
@@ -74,16 +87,19 @@ JSON.stringify({
 
 
 class StartState(HTMLParser):
-    """Each element's id, and whether the page starts with it hidden."""
+    """Each element's id, whether the page starts with it hidden, and its link."""
 
     def __init__(self):
         super().__init__()
         self.hidden = {}
+        self.href = {}
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if "id" in attrs:
             self.hidden[attrs["id"]] = "hidden" in attrs
+            if "href" in attrs:
+                self.href[attrs["id"]] = attrs["href"]
 
 
 def run_js(source):
@@ -115,12 +131,12 @@ def run_js(source):
     return buffer.value.decode("utf-8")
 
 
-def open_page(search="", fragment="", agent="Mac"):
+def open_page(search="", fragment="", agent="Mac", click="", clipboard=True):
     start = StartState()
     start.feed(PAGE)
-    inputs = "var START = %s, SEARCH = %s, HASH = %s, AGENT = %s;" % tuple(
-        json.dumps(v) for v in (start.hidden, search, fragment, agent))
-    return json.loads(run_js("\n".join([inputs, STAND_IN, SCRIPT, RESULT])))
+    inputs = "var START = %s, HREFS = %s, SEARCH = %s, HASH = %s, AGENT = %s, CLICK = %s, CLIPBOARD = %s;" % tuple(
+        json.dumps(v) for v in (start.hidden, start.href, search, fragment, agent, click, clipboard))
+    return json.loads(run_js("\n".join([inputs, STAND_IN, SCRIPT, TAP, RESULT])))
 
 
 def route(title, *stops):
@@ -184,6 +200,71 @@ class AppStoreButton(unittest.TestCase):
     def test_points_at_lores_app_store_page(self):
         hrefs = re.findall(r'<a[^>]*id="app-store"[^>]*href="([^"]*)"', PAGE)
         self.assertEqual(hrefs, ["https://apps.apple.com/app/id6844849858"])
+
+
+TOKEN = "0123456789abcdef0123456789abcdef"
+STORE = "https://apps.apple.com/app/id6844849858"
+INVITE_PAGE = "https://loreapplication.github.io/Lore/invite.html"
+
+
+class ClaimToken(unittest.TestCase):
+    """The claim token `t` goes on to the app (lore://invite/CODE?t=TOKEN), as the app expects."""
+
+    def test_token_goes_on_to_the_app(self):
+        page = open_page("?code=abc&t=" + TOKEN.upper())
+        self.assertEqual(page["open"], "lore://invite/ABC?t=" + TOKEN)
+        self.assertEqual(open_page("?code=abc&t=" + TOKEN, agent=IPHONE)["sentTo"], "lore://invite/ABC?t=" + TOKEN)
+
+    def test_bad_tokens_are_dropped(self):
+        for bad in ("abc", TOKEN + "0", TOKEN[:-1] + "g", "%3Cb%3E", ""):
+            page = open_page("?code=abc&t=" + bad)
+            self.assertEqual(page["open"], "lore://invite/ABC", bad)
+            self.assertEqual(open_page("?code=abc&t=" + bad, click="app-store")["copied"],
+                             [INVITE_PAGE + "?code=ABC"], bad)
+
+    def test_a_night_link_keeps_its_own_app_link(self):
+        page = open_page("?night=" + NIGHT + "&code=abc&t=" + TOKEN)
+        self.assertEqual(page["open"], "lore://night/" + NIGHT + "?code=ABC")
+
+
+class CopyInviteAndGetLore(unittest.TestCase):
+    """The invite survives the App Store install: the button copies it, then goes to the store."""
+
+    def test_with_a_code_the_button_copies_the_invite_first(self):
+        page = open_page("?code=ab12&t=" + TOKEN)
+        self.assertEqual(page["storeText"], "Copy invite and get Lore")
+        self.assertIn("paste-hint", page["shown"])
+        self.assertIn("app-store", page["shown"])
+        tapped = open_page("?code=ab12&t=" + TOKEN, click="app-store")
+        self.assertEqual(tapped["copied"], [INVITE_PAGE + "?code=AB12&t=" + TOKEN])
+        self.assertTrue(tapped["prevented"])
+        self.assertEqual(tapped["sentTo"], STORE)
+
+    def test_a_code_without_a_token(self):
+        tapped = open_page("?code=ab12", click="app-store")
+        self.assertEqual(tapped["copied"], [INVITE_PAGE + "?code=AB12"])
+        self.assertEqual(tapped["sentTo"], STORE)
+
+    def test_never_copies_the_nights_details(self):
+        tapped = open_page("?night=" + NIGHT + "&code=ab12", route("Dumplings", "Corner Bar"), click="app-store")
+        self.assertEqual(tapped["copied"], [INVITE_PAGE + "?code=AB12"])
+
+    def test_without_a_clipboard_the_link_just_goes_to_the_store(self):
+        tapped = open_page("?code=ab12", click="app-store", clipboard=False)
+        self.assertEqual(tapped["copied"], [])
+        self.assertFalse(tapped["prevented"])
+        self.assertEqual(tapped["sentTo"], "")  # the browser follows the link itself
+
+    def test_without_a_code_it_is_the_plain_app_store_link(self):
+        for search in ("", "?code=", "?night=" + NIGHT, "?t=" + TOKEN, "?code=A%20B"):
+            page = open_page(search)
+            self.assertEqual(page["storeText"], "", search)  # left as the page has it
+            self.assertNotIn("paste-hint", page["shown"], search)
+            self.assertEqual(page["copied"], [], search)
+
+    def test_the_copied_invite_is_a_link_the_app_reads(self):
+        # The app's InviteLink.parse(pasted:) wants exactly this page, https, with ?code=.
+        self.assertIn('var INVITE_PAGE = "' + INVITE_PAGE + '";', PAGE)
 
 
 class NightLinks(unittest.TestCase):

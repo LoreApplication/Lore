@@ -5,7 +5,14 @@
 # Runs:
 #   - by hand: Actions > Screenshots > Run workflow (or `gh workflow run screenshots.yml --ref <branch>`);
 #   - on a PR with the `screenshots` label (adding the label starts a run);
-#   - on a PR that changes the app's sources (LoreApp/**) or this screenshot pipeline.
+#   - on a PR that changes the app's sources or assets (LoreApp/**, which includes the harness) or
+#     this screenshot pipeline (scripts/ci-screenshots.sh, this file). The Linux `gate` job decides
+#     with .github/scripts/ci-changes.sh (ui=true); any other PR skips the macOS job, which still
+#     reports its check as skipped (passing). See docs/ci.md, "What a PR skips".
+#
+# Runner: with the repo variable USE_NOAH_MAC=true, non-fork runs go to Noah's self-hosted Mac
+# (labels self-hosted, macOS, noah-mac) unless USE_NOAH_MAC_SCREENSHOTS is 'false'; otherwise, and
+# for fork PRs always, macos-latest. See the `runs-on` comment below and docs/ci.md, "Noah's Mac runner".
 
 name: Screenshots
 
@@ -20,7 +27,9 @@ on:
     types: [ opened, synchronize, reopened, labeled ]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Adding some other label to a PR starts a run that only skips; it gets its own group so it
+  # doesn't cancel a screenshot run already in progress on that PR.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'screenshots') && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -31,17 +40,35 @@ jobs:
   # A cheap Linux check so PRs that don't need screenshots never start a macOS runner.
   gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       run: ${{ steps.decide.outputs.run }}
     steps:
-      - id: decide
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Test the path rules
+        run: bash .github/scripts/ci-changes-test.sh
+
+      - name: Which files changed
+        id: changes
+        if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: bash .github/scripts/ci-changes.sh decide
+
+      - id: decide
+        env:
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           ADDED_LABEL: ${{ github.event.label.name }}
           HAS_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'screenshots') }}
-          PR: ${{ github.event.pull_request.number }}
+          UI: ${{ steps.changes.outputs.ui }}
         run: |
           set -euo pipefail
           run=false
@@ -52,11 +79,9 @@ jobs:
             [[ "$ADDED_LABEL" == "screenshots" ]] && run=true
           elif [[ "$HAS_LABEL" == "true" ]]; then
             run=true
-          else
-            files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
-            if grep -qE '^(LoreApp/|scripts/ci-screenshots\.sh$|\.github/workflows/screenshots\.yml$)' <<<"$files"; then
-              run=true
-            fi
+          elif [[ "$UI" == "true" ]]; then
+            # The PR changes app sources/assets or the screenshot pipeline.
+            run=true
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "Screenshots: $run"
@@ -65,13 +90,52 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     name: Screenshots (standard + XL text)
-    runs-on: macos-latest
+    # Noah's self-hosted Mac when the repo variable USE_NOAH_MAC is true, USE_NOAH_MAC_SCREENSHOTS
+    # isn't 'false' (unset counts as on) and the run isn't from a fork (the repo is public; a fork
+    # PR must never run on a self-hosted runner). Otherwise GitHub's macos-latest. Swift's app tests
+    # use the opposite USE_NOAH_MAC_SCREENSHOTS test, so only one of the two jobs goes to the Mac.
+    # See docs/ci.md, "Noah's Mac runner".
+    # This job can land on that runner, so it stays read-only: no secrets, no write permissions,
+    # and checkout doesn't leave the token in .git/config. ci-runner-test.sh checks all of that.
+    runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSHOTS != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","noah-mac"]' || '"macos-latest"') }}
+    permissions:
+      contents: read
     timeout-minutes: 45
+    env:
+      # A simulator only this job uses (never one of the Mac owner's own). ci-screenshots.sh reuses
+      # it by name or creates it on the newest installed iOS runtime; it's erased before and after.
+      SIM_NAME: Lore CI Shots iPhone
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Xcode version
-        run: xcodebuild -version
+      # A self-hosted Mac may have several Xcodes or runtimes: show which ones this run gets.
+      # DerivedData goes in a per-run folder under the runner's temp folder (which GitHub empties
+      # at the start and end of every job), so a self-hosted Mac never reuses or piles up builds.
+      - name: Xcode, simulator runtimes and build folder
+        run: |
+          echo "DERIVED_DATA=$RUNNER_TEMP/DerivedData-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          echo "Runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT)"
+          xcode-select -p
+          xcodebuild -version
+          xcrun simctl list runtimes available | grep -i ios || { echo "::error::No iOS simulator runtime installed"; exit 1; }
+
+      # Leftovers from an earlier run (a crash, a cancel) would otherwise leak into the shots: the
+      # harness keeps drafts between launches, and the text size or status bar could be changed.
+      - name: Reset the CI simulator
+        run: |
+          set -euo pipefail
+          for UDID in $(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for ds in json.load(sys.stdin)["devices"].values():
+              for d in ds:
+                  if d["name"] == sys.argv[1]:
+                      print(d["udid"])' "$SIM_NAME"); do
+            echo "Erasing $SIM_NAME ($UDID)"
+            xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+            xcrun simctl erase "$UDID"
+          done
 
       - name: Build the app (Debug, simulator)
         run: |
@@ -82,7 +146,7 @@ jobs:
             -sdk iphonesimulator \
             -destination "generic/platform=iOS Simulator" \
             -configuration Debug \
-            -derivedDataPath DerivedData \
+            -derivedDataPath "$DERIVED_DATA" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -93,7 +157,7 @@ jobs:
           SCREENS: ${{ github.event.inputs.screens }}
         run: |
           set -euo pipefail
-          APP=$(find DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -n 1)
+          APP=$(find "$DERIVED_DATA/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
           test -n "$APP"
           [[ -n "${SCREENS:-}" ]] || unset SCREENS
           bash scripts/ci-screenshots.sh "$APP" screenshots
@@ -122,3 +186,20 @@ jobs:
             echo
             find screenshots -name '*.png' 2>/dev/null | sort | sed 's/^/- /'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Shut down and erase the simulator this job used, so it doesn't keep running (or keep the
+      # app and its data) on a self-hosted Mac after the job. Never fails the job.
+      - name: Shut down and erase the CI simulator
+        if: always()
+        run: |
+          for UDID in $(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for ds in json.load(sys.stdin)["devices"].values():
+              for d in ds:
+                  if d["name"] == sys.argv[1]:
+                      print(d["udid"])' "$SIM_NAME"); do
+            echo "Shutting down and erasing $SIM_NAME ($UDID)"
+            xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+            xcrun simctl erase "$UDID" || echo "::warning::Couldn't erase $SIM_NAME ($UDID)"
+          done
+          true

@@ -216,7 +216,7 @@ enum NightClaimRunner {
         case nothing
         /// The night is theirs now: "Noah added you to a night" opens on `nightId` (this line
         /// when the night can't be shown).
-        case claimed(notice: String, nightId: String?)
+        case claimed(notice: String, nightId: String? = nil)
         /// The server said no (used, expired, their own link, a block). Nothing to show.
         case refused
         /// Couldn't ask (offline, or `claim_pending_night_tag` isn't deployed yet): the token is

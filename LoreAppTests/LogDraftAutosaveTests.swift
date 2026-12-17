@@ -548,7 +548,7 @@ final class LogDraftAutosaveTests: XCTestCase {
     /// The made-up feed is for screenshots: without `-LoreShotScreen` there is none.
     func testTheScreenshotFeedIsOffInNormalRuns() {
         XCTAssertNil(ScreenshotHarness.screen)
-        XCTAssertNil(ScreenshotHarness.feedPosts)
+        XCTAssertNil(ScreenshotHarness.feed)
     }
 
     /// The screenshot screens on the real tabs show nothing while someone is signed in. They must
@@ -562,7 +562,7 @@ final class LogDraftAutosaveTests: XCTestCase {
         let auth = AuthModel()
         auth.isLoggedIn = true
 
-        for screen in ["log-empty-close", "log-discard-close"] {
+        for screen in ["log-empty-close", "log-discard-close"] + ScreenshotHarness.ownFeedScreens.sorted() {
             let window = UIWindow(frame: CGRect(origin: .zero, size: XLLayoutProbe.phone))
             window.rootViewController = UIHostingController(rootView: ScreenshotHarness(screen: screen, auth: auth))
             window.makeKeyAndVisible()

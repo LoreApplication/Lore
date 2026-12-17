@@ -59,14 +59,16 @@ final class CopyLintTests: XCTestCase {
                   literal: "Only you can see this",
                   reason: "Privacy reassurance on a private night in (Stayed in), not a comparison with others.",
                   pendingPR: 198),
+        // #205 has merged and overlapping nights is on (Dec 16), so this entry is checked like any
+        // other: it must keep matching the line in OverlapViews.swift.
         Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",
                   literal: "Only you see its name",
-                  reason: "Privacy reassurance about a private place, not a comparison with others.",
-                  pendingPR: 205),
-        Exception(file: "LoreApp/Views/WhoWasTherePeople.swift", phrase: "only you",
-                  literal: "Only you see their number",
-                  reason: "Privacy reassurance about a friend's phone number, not a comparison with others.",
-                  pendingPR: 205),
+                  reason: "Privacy reassurance about a private place, not a comparison with others."),
+        // "Only you see their number" (WhoWasTherePeople.swift) had an entry tagged pendingPR 205.
+        // That line left the app on Dec 13 (91d528ff, one search on Who was there), so with #205
+        // merged the entry matched nothing and would fail testAllowlistEntriesAreUsedAndExplained.
+        // If the line comes back, add it again with the same reason: "Privacy reassurance about a
+        // friend's phone number, not a comparison with others."
     ]
 
     // MARK: - Tests

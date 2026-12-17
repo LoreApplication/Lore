@@ -460,6 +460,8 @@ struct RankGutView: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(RankFunCopy.spotBand(b))
+                        // Simulator tests answer the gut take by this (LoreAppUITests).
+                        .accessibilityIdentifier("rank.bucket.\(b.rawValue)")
                     }
                 }
                 if isFirst {
@@ -571,6 +573,8 @@ struct RankShowdownView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(v.name), \(sub(v))")
         .accessibilityHint("Tap if it was better")
+        // The right card is the stop being placed. Simulator tests pick a side by this (LoreAppUITests).
+        .accessibilityIdentifier(isRight ? "rank.compare.new" : "rank.compare.other")
     }
 
     private func sub(_ v: Venue) -> String {
@@ -683,6 +687,8 @@ struct RankCompareView: View {
         .buttonStyle(.plain)
         .accessibilityLabel([card.title, card.sub].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Tap if it was better")
+        // Simulator tests pick a side by this (LoreAppUITests).
+        .accessibilityIdentifier(isNew ? "rank.compare.new" : "rank.compare.other")
     }
 
     private func nightBandRow(_ night: RankNightBandChip) -> some View {
@@ -748,6 +754,7 @@ struct RankNightGutView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("rank.bucket.\(b.rawValue)")
                     }
                 }
                 RankQuietActions(showsPass: false, canUndo: canUndo, onUndo: onUndo)

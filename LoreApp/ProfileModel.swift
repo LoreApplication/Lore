@@ -56,6 +56,8 @@ final class ProfileModel: ObservableObject {
                 tasteTags = p.tasteTags ?? []
             }
             loaded = true
+            // Edit profile opened before the profile loaded: Cancel goes back to the loaded one.
+            if editStart != nil { editStart = currentEditFields }
         } catch {
             // Fields stay as they are; `loaded` stays false so Save refuses and the next load retries.
         }
@@ -78,10 +80,55 @@ final class ProfileModel: ObservableObject {
         switch await uploadedAvatarURL(image) {
         case .success(let url):
             avatarUrl = url
+            if editStart != nil { editUploadedAvatar = url }
             return nil
         case .failure(let problem):
             return problem.message
         }
+    }
+
+    // MARK: Edit profile's Cancel
+
+    /// What Edit profile opened with. Its fields write straight into this model (the Profile
+    /// header reads them), so Cancel or a swipe down puts these back; before, a cancelled
+    /// name, bio or tag change stayed on the header and went out with the next Save.
+    struct EditFields: Equatable {
+        var displayName: String
+        var bio: String
+        var tasteTags: [String]
+        var avatarUrl: String?
+    }
+    private var editStart: EditFields? = nil
+    /// The photo Edit profile uploaded and hasn't saved yet, so Cancel can take it back.
+    private var editUploadedAvatar: String? = nil
+
+    var currentEditFields: EditFields {
+        EditFields(displayName: displayName, bio: bio, tasteTags: tasteTags, avatarUrl: avatarUrl)
+    }
+
+    /// Edit profile opened.
+    func beginEditing() {
+        editStart = currentEditFields
+        editUploadedAvatar = nil
+    }
+
+    /// Cancel or a swipe down: the name, bio and tags go back to what the sheet opened with, and
+    /// so does a photo picked in the sheet. A photo changed from the photo viewer meanwhile
+    /// (saved on its own) stays.
+    func cancelEditing() {
+        guard let start = editStart else { return }
+        displayName = start.displayName
+        bio = start.bio
+        tasteTags = start.tasteTags
+        if let uploaded = editUploadedAvatar, avatarUrl == uploaded { avatarUrl = start.avatarUrl }
+        editStart = nil
+        editUploadedAvatar = nil
+    }
+
+    /// Saved: nothing to put back.
+    func endEditing() {
+        editStart = nil
+        editUploadedAvatar = nil
     }
 
     /// The avatar's upload, shared by Edit profile and Change photo: the photo is shrunk, sent

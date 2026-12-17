@@ -56,7 +56,14 @@ struct CalendarEventReader: ImportEventReading {
     }
 
     func events(from start: Date, to end: Date) async -> [ImportEvent] {
-        await Task.detached(priority: .userInitiated) {
+        await Task.detached(priority: .userInitiated) { Self.readEvents(from: start, to: end) }.value
+    }
+
+    /// The events between `start` and `end` that have a place, read on the phone. Empty without
+    /// full calendar access (it never asks). Synchronous: a night's window is a quick read.
+    static func readEvents(from start: Date, to end: Date) -> [ImportEvent] {
+        guard access(EKEventStore.authorizationStatus(for: .event)) == .allowed else { return [] }
+        do {
             let store = EKEventStore()
             // Birthdays, holidays and team schedules aren't places you went.
             let calendars = store.calendars(for: .event).filter { $0.type != .birthday && $0.type != .subscription }
@@ -72,7 +79,7 @@ struct CalendarEventReader: ImportEventReading {
                                        isAllDay: e.isAllDay, location: location,
                                        latitude: spot?.latitude, longitude: spot?.longitude)
                 }
-        }.value
+        }
     }
 
     /// Not cancelled, and not an invitation the person declined.

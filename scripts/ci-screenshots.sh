@@ -18,7 +18,14 @@ set -euo pipefail
 
 APP="${1:?path to LoreApp.app}"
 OUT="${2:?output directory}"
-SIM_NAME="${SIM_NAME:-Lore Shots iPhone}"
+# DEVICE="iPhone 17 Pro Max": take the shots on that simulator model instead (App Store 6.9"
+# screenshots are 1320 x 2868, from an iPhone 17 Pro Max or 16 Pro Max). It gets its own simulator.
+DEVICE="${DEVICE:-}"
+if [[ -n "$DEVICE" ]]; then
+  SIM_NAME="${SIM_NAME:-Lore Shots $DEVICE}"
+else
+  SIM_NAME="${SIM_NAME:-Lore Shots iPhone}"
+fi
 SIZES="${SIZES:-large accessibility-extra-large}"
 
 # Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
@@ -49,11 +56,13 @@ if [[ -z "$UDID" ]]; then
   DEVICE_TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
 import json, sys
 types = {t["name"]: t["identifier"] for t in json.load(sys.stdin)["devicetypes"]}
-for name in ("iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15"):
+wanted = sys.argv[1]
+names = (wanted,) if wanted else ("iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15")
+for name in names:
     if name in types:
         print(types[name]); break
 else:
-    sys.exit("no iPhone simulator device type found")')
+    sys.exit("no simulator device type found for: " + ", ".join(names))' "$DEVICE")
   RUNTIME=$(xcrun simctl list runtimes available -j | python3 -c '
 import json, sys
 rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]

@@ -24,7 +24,8 @@
 --   id: null, and nothing is read). Otherwise:
 --     {"user_id": p_user,
 --      "lore":        [{"user_id", "username", "display_name", "avatar_url",
---                       "nights_together", "last_night_at"}],
+--                       "nights_together", "last_night_at",
+--                       "is_private", "i_follow", "last_night_title"}],
 --      "not_on_lore": [{"name", "nights_together", "last_night_at",
 --                       "can_resend", "invite_token", "invite_night_id"}]}
 --   Both lists: nights_together desc, then last_night_at desc, then user_id / name; at most 200
@@ -41,6 +42,10 @@
 --     block between them doesn't count, and anyone with a block either way with you is left out.
 --     Deleted accounts are gone. A claimed invite is a night_tags row (claim_pending_night_tag),
 --     so the person shows here, not under not_on_lore.
+--     is_private: their account is private (users.is_private). i_follow: you follow them.
+--     last_night_title: the title of the newest of those nights that you can read
+--     (lore_private.caller_can_read_night), null when it has none; an unreadable night's title
+--     is never returned.
 --
 --   not_on_lore: names, from nights you own only:
 --     * the names in the night's typed "with" text (nights.person), split exactly as the app's
@@ -75,7 +80,8 @@ begin
     ['nights', 'person'], ['nights', 'visibility'], ['nights', 'tagged_from_night_id'],
     ['pending_night_tags', 'display_name'], ['pending_night_tags', 'claimed_by'],
     ['pending_night_tags', 'expires_at'], ['pending_night_tags', 'token'],
-    ['night_tags', 'tagged_by'], ['users', 'display_name']
+    ['night_tags', 'tagged_by'], ['users', 'display_name'], ['users', 'is_private'],
+    ['follows', 'follower_id'], ['follows', 'following_id'], ['nights', 'title']
   ] loop
     if not exists (select 1 from pg_attribute a
                    where a.attrelid = to_regclass('public.' || c[1])
@@ -175,24 +181,37 @@ begin
       and lore_private.caller_can_read_night(n.id)
   ),
   others as (
-    select n.user_id as other_id, m.k, m.d
+    select n.user_id as other_id, m.id as night_id, m.k, m.d
     from mine m
     join public.nights n on n.id = m.id
     union all
-    select t.tagged_user_id, m.k, m.d
+    select t.tagged_user_id, m.id, m.k, m.d
     from mine m
     join public.night_tags t on t.night_id = m.id
     where not lore_private.block_between(t.tagged_user_id, t.tagged_by)
   ),
   lore as (
     select o.other_id as user_id, u.username, u.display_name, u.avatar_url,
+           coalesce(u.is_private, false) as is_private,
+           exists (select 1 from public.follows f
+                   where f.follower_id = v_uid and f.following_id = o.other_id) as i_follow,
            count(distinct o.k)::integer as nights_together,
            max(o.d) as last_night_at
     from others o
     join public.users u on u.id = o.other_id
     where o.other_id <> v_uid
       and not lore_private.block_between(v_uid, o.other_id)
-    group by o.other_id, u.username, u.display_name, u.avatar_url
+    group by o.other_id, u.username, u.display_name, u.avatar_url, u.is_private
+  ),
+  -- "last: <night>" on the People card: the title of the newest night you share that you can
+  -- read (lore_private.caller_can_read_night, the same test as RLS). Null when that night has no
+  -- title; an unreadable night's title never shows.
+  last_titles as (
+    select distinct on (o.other_id) o.other_id, nullif(btrim(n.title), '') as title
+    from others o
+    join public.nights n on n.id = o.night_id
+    where lore_private.caller_can_read_night(n.id)
+    order by o.other_id, o.d desc nulls last, n.created_at desc nulls last, n.id
   ),
   -- Names, per night you own.
   own_nights as (
@@ -273,10 +292,15 @@ begin
                'display_name', l.display_name,
                'avatar_url', l.avatar_url,
                'nights_together', l.nights_together,
-               'last_night_at', to_char(l.last_night_at, 'YYYY-MM-DD'))
+               'last_night_at', to_char(l.last_night_at, 'YYYY-MM-DD'),
+               'is_private', l.is_private,
+               'i_follow', l.i_follow,
+               'last_night_title', l.last_night_title)
              order by l.nights_together desc, l.last_night_at desc nulls last, l.user_id)
-      from (select * from lore
-            order by nights_together desc, last_night_at desc nulls last, user_id
+      from (select lo.*, lt.title as last_night_title
+            from lore lo
+            left join last_titles lt on lt.other_id = lo.user_id
+            order by lo.nights_together desc, lo.last_night_at desc nulls last, lo.user_id
             limit 200) l), '[]'::jsonb),
     'not_on_lore', coalesce((
       select jsonb_agg(jsonb_build_object(

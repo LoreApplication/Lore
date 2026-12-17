@@ -852,8 +852,8 @@ private struct OverlapSettingsShot: View {
         defaults.removeObject(forKey: autoLinkNightsStorageKey)
         defaults.removeObject(forKey: autoLinkNightsKey(for: shotUser))
         _autoLink = StateObject(wrappedValue: AutoLinkNightsModel(
-            defaults: defaults, userId: { shotUser }, fetch: { true },
-            write: { _ in throw OverlapServiceError.failed("offline") }))
+            defaults: defaults, userId: { shotUser }, fetch: { _ in true },
+            write: { _, _ in throw OverlapServiceError.failed("offline") }))
     }
 
     var body: some View {

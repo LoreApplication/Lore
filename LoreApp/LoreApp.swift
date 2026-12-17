@@ -33,6 +33,7 @@ struct LoreApp: App {
         RankShotScreen.prepareAppearance()
         ScreenshotHarness.prepareNightAppearance()
         ShotXLFollowup.prepareAppearance()
+        WhatsNewShot.prepareAppearance()
         #else
         ErrorReporter.start()
         #endif
@@ -224,6 +225,16 @@ struct LoreApp: App {
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - `settings`: Settings, signed out (no email, nothing loaded). Privacy has Blocked people and
+///   Data and privacy.
+/// - `settings-privacy`: the same, scrolled down to the Privacy section so its Data and privacy row
+///   shows at every text size (at the accessibility sizes it's below the first screen).
+/// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the
+///   Anonymous trends row last.
+/// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
+///   switch on (the default) or off. A fixed setting, never the server.
+/// - `explore`, `explore-half`: Explore on This weekend with made-up v2 layers (heat, two hot
+///   places, one crowd route, two trend lines) and no one's nights: the peek, then the half sheet.
 /// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. `import-card-open`: the same with "Not
 ///   here?" open on the second stop. A `-dark` ending takes either in Dark mode.
@@ -241,6 +252,9 @@ struct LoreApp: App {
 ///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
+/// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
+///   `WhatsNewCatalog.preview`: the newest registered release, or the made-up sample while there
+///   is none (docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
@@ -304,6 +318,9 @@ struct ScreenshotHarness: View {
     let screen: String
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
+    @StateObject private var profile = ProfileModel()
+    @StateObject private var accountPrivacy = AccountPrivacyModel()
+    @StateObject private var explore = ExploreModel(window: .weekend, modules: ScreenshotHarness.demoExploreModules)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
@@ -543,6 +560,19 @@ struct ScreenshotHarness: View {
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
+            case "settings", "settings-privacy", "settings-data-privacy":
+                SettingsView(model: model, auth: auth, profile: profile, privacy: accountPrivacy,
+                             isPresented: .constant(true),
+                             opensDataPrivacy: screen == "settings-data-privacy",
+                             scrollsToPrivacy: screen == "settings-privacy")
+            case "settings-trends", "settings-trends-off":
+                let on = screen == "settings-trends"
+                NavigationStack {
+                    DataPrivacyView(opensTrends: true, makeTrendsModel: { Self.fixedTrends(on: on) })
+                }
+            case "explore", "explore-half":
+                ExploreView(model: model, explore: explore, loads: false,
+                            detent: screen == "explore-half" ? .half : .peek, firstRunNote: false)
             // 18+ at sign up (#246): the filled form, Lore's two cards after Apple's sheet, and
             // the under-18 line. Apple's sheet itself is system UI and can't be shown here.
             case "age-gate-signup":
@@ -555,6 +585,8 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where WhatsNewShot.screens.contains(name):
+                WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
@@ -663,6 +695,32 @@ struct ScreenshotHarness: View {
                  ownerId: "0de00000-0000-4000-8000-0000000000a2",
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
     ]
+
+    /// Anonymous trends with a fixed setting: read and saved on the phone only.
+    private static func fixedTrends(on: Bool) -> AnonymousTrendsModel {
+        let trends = AnonymousTrendsModel()
+        trends.fetch = { on }
+        trends.save = { $0 }
+        return trends
+    }
+
+    /// Explore's v2 layers around the map's New York centre: made-up places, no people.
+    private static var demoExploreModules: ExploreServerModules {
+        let c = ExploreRegion.newYork.center
+        func at(_ dLat: Double, _ dLng: Double) -> ExploreCoordinate {
+            ExploreCoordinate(latitude: c.latitude + dLat, longitude: c.longitude + dLng)
+        }
+        let bar = at(0.004, -0.006), dumplings = at(-0.006, 0.002)
+        return ExploreServerModules(
+            hotPlaces: [.init(name: "Corner Bar", coordinate: bar, area: "East Village"),
+                        .init(name: "Dumpling House", coordinate: dumplings, area: "Lower East Side")],
+            heat: [.init(coordinate: bar, strength: 3), .init(coordinate: dumplings, strength: 2),
+                   .init(coordinate: at(0.011, 0.004), strength: 1), .init(coordinate: at(-0.002, -0.012), strength: 1)],
+            crowdRoutes: [.init(stops: [ExploreStop(name: "Dumpling House", coordinate: dumplings),
+                                        ExploreStop(name: "Corner Bar", coordinate: bar)],
+                                bucket: "10+", title: "Dinner, then a bar")],
+            trends: ["Clubs are up this week", "Coffee is new this month"])
+    }
 
     /// The made-up account (`feed-own*`): its id, and its own night from last night.
     private static let demoMeId = "0de00000-0000-4000-8000-0000000000a9"
@@ -1190,10 +1248,12 @@ private struct OverlapSettingsShot: View {
     init(failed: Bool) {
         self.failed = failed
         let defaults = UserDefaults(suiteName: "overlap-shots-settings") ?? .standard
+        let shotUser = OverlapDemo.me
         defaults.removeObject(forKey: autoLinkNightsStorageKey)
+        defaults.removeObject(forKey: autoLinkNightsKey(for: shotUser))
         _autoLink = StateObject(wrappedValue: AutoLinkNightsModel(
-            defaults: defaults, fetch: { true },
-            write: { _ in throw OverlapServiceError.failed("offline") }))
+            defaults: defaults, userId: { shotUser }, fetch: { _ in true },
+            write: { _, _ in throw OverlapServiceError.failed("offline") }))
     }
 
     var body: some View {

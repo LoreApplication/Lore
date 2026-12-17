@@ -270,7 +270,8 @@ extension EnvironmentValues {
 // MARK: - Feature flags
 
 extension FeatureFlags {
-    /// The flags the app runs with: `shipped` (every addition off). DEBUG builds can override
+    /// The flags the app runs with: `shipped` (the feed additions off, the Anonymous trends
+    /// switch on). DEBUG builds can override
     /// them; the `engage-…` screenshot screens turn everything on.
     static var current: FeatureFlags {
         #if DEBUG

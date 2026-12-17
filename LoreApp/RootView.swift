@@ -719,11 +719,19 @@ final class AppModel: ObservableObject {
     /// the moment, once per night (never twice, even after a relaunch).
     @MainActor
     /// With Settings > Privacy > "Link my nights with friends automatically" off, nothing links on
-    /// its own (the server checks too) and the morning asks first instead.
+    /// its own (the server checks too) and the morning asks first instead. `autoLink` nil (the app):
+    /// the signed-in account's value, waiting for its refresh from the server if that's still out
+    /// or nothing is known yet, and off until it's known (`AutoLinkNightsModel.valueForLinking`).
     func linkAndCelebrate(nightId: String, meId: String? = SupabaseAPI.shared.userId,
                           seen: OverlapSeen = OverlapSeen(),
-                          autoLink: Bool = AutoLinkNightsModel.cachedValue()) async {
-        guard autoLink else { return }
+                          autoLink: Bool? = nil) async {
+        let on: Bool
+        if let autoLink {
+            on = autoLink
+        } else {
+            on = await AutoLinkNightsModel.valueForLinking(flag: overlapLinkingOn)
+        }
+        guard on else { return }
         let linked = await overlapService.linkMyNight(nightId: nightId)
         guard linked > 0, let meId,
               let night = try? await overlapService.fetchSharedNight(nightId: nightId),
@@ -1663,6 +1671,10 @@ struct RootView: View {
     @State private var alwaysAskContinued = false
     /// The night a link opened (`lore://night/<id>`).
     @State private var openNight: IdentifiableStr? = nil
+    /// What's New after a big update (docs/whats-new.md): asked for, and actually on screen. Only
+    /// one that was on screen is marked seen when it closes.
+    @State private var whatsNew: WhatsNewPresentation? = nil
+    @State private var whatsNewOnScreen: WhatsNewPresentation? = nil
 
     var body: some View {
         lifecycle(moreModifiers(presentations(mainContent)))
@@ -1887,6 +1899,20 @@ struct RootView: View {
                     onNotNow: { showAlwaysAsk = false })
                     .onAppear { alwaysAskOnScreen = true }
             }
+            // What's New: once per big release, at a calm moment (`presentWhatsNewIfCalm`).
+            // Continue or a swipe down both mark it seen.
+            .sheet(item: $whatsNew, onDismiss: {
+                if let shown = whatsNewOnScreen {
+                    WhatsNewEvaluator.live.dismissed(shown, userId: SupabaseAPI.shared.userId)
+                }
+                whatsNewOnScreen = nil
+                // What waited for it: the debrief (if Lore came forward while it was up), the Always ask.
+                presentMorningDebriefIfNeeded()
+                scheduleAlwaysAsk()
+            }) { shown in
+                WhatsNewView(release: shown.release) { whatsNew = nil }
+                    .onAppear { whatsNewOnScreen = shown }
+            }
             .task {
                 // The bell's dot: checked on launch, and again on coming back to Lore (below).
                 if LaunchFlags.exploreTab { await activity.refreshForDot() }
@@ -1902,6 +1928,9 @@ struct RootView: View {
                 Task { await SupabaseAPI.shared.removePrivateNightCards() }
                 // Friends' nights you left, for Rejoin.
                 Task { await LeftNightsStore.shared.refresh() }
+                // "Link my nights with friends automatically" for this account, from the server
+                // (overlapping nights flag only), before the save path needs it.
+                Task { await AutoLinkNightsModel.refreshSignedInAccount() }
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()
@@ -1912,6 +1941,10 @@ struct RootView: View {
                 } else {
                     presentMorningDebriefIfNeeded()
                 }
+                // What's New: a fresh install or a new account saves the version it starts on now,
+                // so that version's popup never shows to it. An upgrader's popup waits for the calm
+                // moment below.
+                WhatsNewEvaluator.live.recordVersion(userId: SupabaseAPI.shared.userId)
                 scheduleAlwaysAsk()
             }
             // BB-25: the Always ask comes up at a calm moment after it becomes due (a While Using
@@ -2002,7 +2035,8 @@ struct RootView: View {
             switch isNewYearsEve ? .logFlow : destination {
             case .morningDebrief:
                 // Not when it's already up (opening Lore brought it) or can't go over these.
-                if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights, openNight == nil { presentDebrief() }
+                if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights, openNight == nil,
+                   whatsNew == nil { presentDebrief() }
                 return
             case .none:
                 // Logged already, or the debrief already asked: nothing more to ask.
@@ -2079,11 +2113,39 @@ struct RootView: View {
         showAddFlow = true
     }
 
+    // What's New (after a big update) uses the same calm moments as the Always ask, and goes
+    // first: the Always ask then sees it up and waits for it to close.
     private func scheduleAlwaysAsk() {
-        guard location.alwaysAskDue else { return }
+        let whatsNewDue = WhatsNewEvaluator.live.hasPending(userId: SupabaseAPI.shared.userId)
+        guard location.alwaysAskDue || whatsNewDue else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
+            presentWhatsNewIfCalm()
             presentAlwaysAskIfCalm()
+        }
+    }
+
+    /// Anything RootView knows is up, plus any sheet opened from deeper in the app.
+    private var anythingPresented: Bool {
+        showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen || showAlwaysAsk
+            || alwaysAskOnScreen || compareSource != nil || debriefEditId != nil || openNight != nil
+            || whatsNew != nil || whatsNewOnScreen != nil || auth.passwordRecoveryPending
+            || Self.windowIsPresenting()
+    }
+
+    /// What's New (LoreCore's `whatsNewDecision`; docs/whats-new.md): the newest big release since
+    /// this account last opened Lore, once. Only signed in, past onboarding, with Lore in front and
+    /// nothing else up; otherwise it stays due for the next calm moment.
+    private func presentWhatsNewIfCalm() {
+        guard whatsNew == nil, whatsNewOnScreen == nil else { return }
+        let gate = WhatsNewGate(signedIn: auth.isLoggedIn, onboardingDone: Onboarding.isDone,
+                                appActive: scenePhase == .active, somethingPresented: anythingPresented)
+        guard let shown = WhatsNewEvaluator.live.check(userId: SupabaseAPI.shared.userId, gate: gate) else { return }
+        whatsNew = shown
+        // If SwiftUI couldn't present it, let go (nothing is saved) so a later calm moment retries.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            if whatsNewOnScreen == nil { whatsNew = nil }
         }
     }
 
@@ -2096,6 +2158,7 @@ struct RootView: View {
                 onboardingDone: Onboarding.isDone,
                 somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
                     || compareSource != nil || debriefEditId != nil || openNight != nil
+                    || whatsNew != nil || whatsNewOnScreen != nil
                     || Self.windowIsPresenting(),
                 atTabRoot: true)
         else { return }
@@ -2129,7 +2192,8 @@ struct RootView: View {
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
             let busy = showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
-                || compareSource != nil || debriefEditId != nil || Self.windowIsPresenting()
+                || compareSource != nil || debriefEditId != nil || whatsNew != nil
+                || Self.windowIsPresenting()
             if openNight != nil || (!busy && UIApplication.shared.applicationState == .active) {
                 openNight = IdentifiableStr(value: id)
                 auth.pendingNightId = nil
@@ -2243,6 +2307,7 @@ struct RootView: View {
     /// prompt is the day's one.
     private func presentMorningDebriefIfNeeded() {
         guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, openNight == nil,
+              whatsNew == nil, whatsNewOnScreen == nil,
               !morningDebriefShownToday, unloggedNewYearsEve == nil, shouldShowDebrief() else { return }
         presentDebrief()
     }

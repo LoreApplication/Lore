@@ -331,7 +331,11 @@ func stopRowBody(_ stop: SyncStop, nightId: String, sortOrder: Int, includeRanki
         "area": stop.area.map { $0 as Any } ?? NSNull(),
         "time_minutes": stop.timeMinutes.map { $0 as Any } ?? NSNull()
     ]
-    if let lat = stop.latitude, let lng = stop.longitude {
+    if PrivatePlace.isPrivate(subtype: stop.subtype) {
+        // Someone's place: never a map spot (stops_place_kind_check), and only people who were
+        // there see the row. Set on insert; an existing stop's place_kind isn't changed by an edit.
+        if includeRanking { row["place_kind"] = "private" }
+    } else if let lat = stop.latitude, let lng = stop.longitude {
         row["latitude"] = lat
         row["longitude"] = lng
     }
@@ -1240,6 +1244,8 @@ final class SupabaseAPI {
     }
 
     func clearSession() {
+        // "Link my nights with friends automatically", as this phone kept it for this account.
+        AutoLinkNightsModel.forget(userId: userId)
         [kAccess, kRefresh, kUID, kUsername, kInviteCode, SupabaseAPI.kBlocked]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
         clearSignedURLCache()
@@ -5129,6 +5135,41 @@ extension SupabaseAPI {
             throw unavailable ? Err.api(SupabaseAPI.privateAccountsUnavailable) : error
         }
     }
+
+    // MARK: Anonymous trends (`users.share_in_trends`)
+
+    /// Whether the signed-in person's nights count toward Explore's anonymous trends (popular
+    /// spots, heat, crowd routes, trend lines). On unless they turned it off. Nil when nobody is
+    /// signed in, there's no row, or the server has no `share_in_trends` column yet
+    /// (20261214045056_explore_v2_data.sql adds it).
+    func fetchShareInTrends() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users",
+                                      params: ["id": "eq.\(uid)", "select": "share_in_trends"])
+            struct Row: Decodable { let share_in_trends: Bool? }
+            guard let row = try decode([Row].self, data).first else { return nil }
+            return row.share_in_trends ?? true
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Turns anonymous trends on or off for the signed-in person (`PATCH users?id=eq.<me>`), and
+    /// returns what the server saved. Row level security lets this touch only your own row; the
+    /// column grant is 20261215190000_share_in_trends_opt_out.sql. Throws when nothing was saved.
+    func setShareInTrends(_ on: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/users", method: "PATCH",
+                                  params: ["id": "eq.\(uid)", "select": "share_in_trends"],
+                                  body: ["share_in_trends": on],
+                                  prefer: "return=representation")
+        struct Row: Decodable { let share_in_trends: Bool }
+        guard let saved = try decode([Row].self, data).first?.share_in_trends else {
+            throw Err.api(AnonymousTrendsModel.saveFailed)
+        }
+        return saved
+    }
 }
 
 // MARK: - Stop photo matching
@@ -5734,22 +5775,26 @@ extension SupabaseAPI {
     }
 
     /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
-    /// default on). Nil while the server has no such column yet.
-    func fetchAutoLinkNights() async throws -> Bool? {
-        guard let uid = userId else { return nil }
+    /// default on) for account `uid`. Nil while the server has no such column yet.
+    /// #292 N4: only sent while `uid` is the account signed in, and it asks for that account's
+    /// own row by id, so an answer is never another account's. No row back (not this session's
+    /// to read) is a failure, not the default.
+    func fetchAutoLinkNights(for uid: String) async throws -> Bool? {
+        guard !uid.isEmpty, isStillSignedIn(as: uid) else { throw Err.api("Signed in as someone else.") }
         do {
             let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "auto_link_nights"])
             struct Row: Decodable { let auto_link_nights: Bool? }
-            return try decode([Row].self, data).first?.auto_link_nights ?? true
+            guard let row = try decode([Row].self, data).first else { throw Err.api("Couldn't load that.") }
+            return row.auto_link_nights ?? true
         } catch let error as Err where error.isMissingColumn {
             return nil
         }
     }
 
-    /// Switches automatic linking for the signed-in account, and returns the value the server
-    /// ended on. Only your own row can change (RLS).
-    func setAutoLinkNights(_ on: Bool) async throws -> Bool {
-        guard let uid = userId else { throw Err.api("Not signed in.") }
+    /// Switches automatic linking for account `uid`, and returns the value the server ended on.
+    /// Only sent while `uid` is the account signed in (#292 N4); only your own row can change (RLS).
+    func setAutoLinkNights(_ on: Bool, for uid: String) async throws -> Bool {
+        guard !uid.isEmpty, isStillSignedIn(as: uid) else { throw Err.api("Signed in as someone else.") }
         let data = try await call("/rest/v1/users", method: "PATCH",
                                   params: ["id": "eq.\(uid)", "select": "auto_link_nights"],
                                   body: ["auto_link_nights": on], prefer: "return=representation")

@@ -9,8 +9,7 @@ import LoreCore
 // and when logged out, so the call site needs no checks of its own.
 
 /// What a block does, in one sentence. Shown before blocking and above the blocked list.
-private let blockConsequence =
-    "You won't see each other's nights, comments, likes or tags, and neither of you can follow or tag the other."
+private let blockConsequence = BlockCopy.consequence
 
 // MARK: - Menu
 
@@ -77,12 +76,12 @@ struct ModerationMenu: View {
             .sheet(isPresented: $showReport) {
                 ReportSheet(target: target, isPresented: $showReport, onBlocked: onBlocked)
             }
-            .confirmationDialog("Block \(target.handle)?", isPresented: $confirmBlock,
+            .confirmationDialog(BlockCopy.question(handle: target.handle), isPresented: $confirmBlock,
                                 titleVisibility: .visible) {
-                Button("Block", role: .destructive) { block() }
+                Button(BlockCopy.confirmAction, role: .destructive) { block() }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("\(blockConsequence) They aren't told.")
+                Text(BlockCopy.questionMessage)
             }
             // Same pattern as a failed save from a bookmark: there is no row to put the line in.
             .alert("Couldn't block", isPresented: Binding(
@@ -219,40 +218,137 @@ struct LeftNightLine: View {
 
 // MARK: - Report sheet
 
-/// Pick a reason, add a note if you want, send. Afterwards it offers to block the account.
+/// The Report sheet's state and its two requests. The rules (what may happen next) are LoreCore's
+/// `ReportFlow`; this runs the calls. The calls are passed in, so tests run it on fakes.
+@MainActor
+final class ReportSheetModel: ObservableObject {
+    @Published private(set) var flow: ReportFlow
+    @Published var reason: ReportReason?
+    @Published var note: String
+    /// "Block @name?" is showing. Nothing is blocked while it is.
+    @Published var asksToBlock = false
+
+    private let submit: @MainActor (ReportReason, String) async throws -> Void
+    private let blockAccount: @MainActor () async throws -> Void
+
+    init(flow: ReportFlow = ReportFlow(), reason: ReportReason? = nil, note: String = "",
+         submit: @escaping @MainActor (ReportReason, String) async throws -> Void,
+         block: @escaping @MainActor () async throws -> Void) {
+        self.flow = flow
+        self.reason = reason
+        self.note = note
+        self.submit = submit
+        self.blockAccount = block
+    }
+
+    /// The real calls: the report to Supabase, the block through `BlockList`.
+    convenience init(target: ReportTarget) {
+        self.init(submit: { reason, note in
+                      try await SupabaseAPI.shared.submitReport(target, reason: reason, note: note)
+                  },
+                  block: { try await BlockList.shared.block(target.userId) })
+    }
+
+    /// Send report, or Try again. Does nothing without a reason, or while a send is on its way.
+    func send() async {
+        guard let reason, flow.startSending(reasonPicked: true) else { return }
+        do {
+            try await submit(reason, note)
+            flow.sendSucceeded()
+        } catch {
+            flow.sendFailed(plainMessage(error, fallback: "Couldn't send your report. Try again."))
+        }
+    }
+
+    /// The "Block @name" button. It only asks: nothing is blocked until `confirmBlock`.
+    func askToBlock() {
+        if flow.askToBlock() { asksToBlock = true }
+    }
+
+    /// Cancel on the question, or it was swiped away: nothing is blocked.
+    func cancelBlock() {
+        asksToBlock = false
+        flow.cancelBlock()
+    }
+
+    /// Block on the question: makes the one block call. True once the block is saved.
+    @discardableResult
+    func confirmBlock() async -> Bool {
+        asksToBlock = false
+        guard flow.confirmBlock() else { return false }
+        do {
+            try await blockAccount()
+            flow.blockSucceeded()
+            return true
+        } catch {
+            flow.blockFailed(plainMessage(error, fallback: "Couldn't block that account. Try again."))
+            return false
+        }
+    }
+}
+
+/// Pick a reason, add a note if you want, send. While it sends, the button says "Sending…" and the
+/// sheet stays put; if it fails, a box says the report wasn't sent, with Try again. Once it's in,
+/// the page says "Report sent" with a check, and offers to block the account, which asks first.
 struct ReportSheet: View {
     let target: ReportTarget
     @Binding var isPresented: Bool
     var onBlocked: (() -> Void)? = nil
 
     @ObservedObject private var blocks = BlockList.shared
-    @State private var reason: ReportReason? = nil
-    @State private var note = ""
-    @State private var sending = false
-    @State private var sent = false
-    @State private var blocking = false
-    @State private var failure: String? = nil
+    @StateObject private var model: ReportSheetModel
+    @FocusState private var noteFocused: Bool
+
+    /// `model` is for screenshots and tests; the app leaves it out.
+    init(target: ReportTarget, isPresented: Binding<Bool>, onBlocked: (() -> Void)? = nil,
+         model: ReportSheetModel? = nil) {
+        self.target = target
+        _isPresented = isPresented
+        self.onBlocked = onBlocked
+        _model = StateObject(wrappedValue: model ?? ReportSheetModel(target: target))
+    }
+
+    private var flow: ReportFlow { model.flow }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    if sent { confirmation } else { form }
+                    if flow.isSent { sentPage } else { form }
                 }
                 .padding(18)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle(target.reportLabel)
+            .navigationTitle(flow.isSent ? "Report sent" : target.reportLabel)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    if !sent {
-                        Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                    if !flow.isSent {
+                        Button("Cancel") { isPresented = false }
+                            .foregroundColor(Theme.textSecondary)
+                            .disabled(!flow.canClose)
                     }
                 }
             }
         }
+        // Not while the report or a block is on its way: closing then would leave you guessing.
+        .interactiveDismissDisabled(!flow.canClose)
+        .question(BlockCopy.question(handle: target.handle), message: BlockCopy.questionMessage,
+                  action: BlockCopy.confirmAction, isPresented: $model.asksToBlock,
+                  onConfirm: confirmBlock, onCancel: { model.cancelBlock() })
+        .onChange(of: flow.isSent) { _, sent in
+            guard sent else { return }
+            noteFocused = false
+            UIAccessibility.post(notification: .announcement, argument: "Report sent.")
+        }
+        .onChange(of: flow.sendFailure) { _, failure in
+            guard let failure else { return }
+            UIAccessibility.post(notification: .announcement, argument: "Your report wasn't sent. \(failure)")
+        }
     }
+
+    // MARK: The form
 
     @ViewBuilder
     private var form: some View {
@@ -260,8 +356,8 @@ struct ReportSheet: View {
             FieldLabel(label: "What's wrong?")
             WrapHStack(spacing: 7) {
                 ForEach(ReportReason.allCases) { option in
-                    let on = reason == option
-                    Button(action: { reason = option }) {
+                    let on = model.reason == option
+                    Button(action: { model.reason = option }) {
                         Text(option.label)
                             .font(Theme.caption).fontWeight(.semibold)
                             .foregroundColor(on ? Theme.onAccent : Theme.textSecondary)
@@ -274,68 +370,132 @@ struct ReportSheet: View {
                 }
             }
         }
+        .disabled(!flow.canEdit)
 
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel(label: "Anything to add? (optional)")
-            TextField("A sentence about what happened…", text: $note, axis: .vertical)
+            TextField("A sentence about what happened…", text: $model.note, axis: .vertical)
                 .font(Theme.body)
                 .foregroundColor(Theme.text)
                 .tint(Theme.accent)
                 .lineLimit(3...6)
+                .focused($noteFocused)
                 .padding(Theme.spaceMD)
                 .background(Theme.surface).cornerRadius(Theme.radiusMD)
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
+                .disabled(!flow.canEdit)
             Text("Only the Lore team sees reports. \(sentenceHandle) isn't told.")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        failureLine
+        if let failure = flow.sendFailure {
+            problem("Your report wasn't sent.", failure)
+        }
 
-        PrimaryButton(title: sending ? "Sending…" : "Send report", disabled: reason == nil || sending) {
-            send()
+        PrimaryButton(title: flow.sendTitle,
+                      disabled: !flow.canSend(reasonPicked: model.reason != nil),
+                      busy: flow.isSending) {
+            noteFocused = false
+            Task { await model.send() }
         }
         .padding(.top, Theme.spaceXS)
     }
 
-    @ViewBuilder
-    private var confirmation: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            Text("Report sent.")
-                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-            Text("The Lore team will take a look.")
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
-        }
+    // MARK: Sent
 
-        if blocks.contains(target.userId) {
+    @ViewBuilder
+    private var sentPage: some View {
+        VStack(spacing: Theme.spaceSM) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(Theme.display)
+                .imageScale(.large)
+                .foregroundColor(Theme.accent)
+                // Big enough to see at a glance; capped so it doesn't push the words off screen at XL.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(.bottom, Theme.spaceXS)
+            Text("Report sent")
+                .font(Theme.title).foregroundColor(Theme.text)
+                .accessibilityAddTraits(.isHeader)
+            Text("Thanks for telling us. The Lore team will take a look.")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+            Text("\(sentenceHandle) isn't told.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.spaceMD)
+        .accessibilityElement(children: .combine)
+
+        if blocks.contains(target.userId) && !flow.isBlocking {
             Text("\(sentenceHandle) is blocked.")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-        } else {
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Button(action: block) {
-                    Text(blocking ? "Blocking…" : "Block \(target.handle)")
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
-                }
-                .disabled(blocking)
-                Text(blockConsequence)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                .frame(maxWidth: .infinity)
+        } else if flow.offersBlock || flow.isBlocking {
+            blockOffer
         }
 
-        failureLine
-
-        PrimaryButton(title: "Done") { isPresented = false }
+        PrimaryButton(title: "Done", disabled: !flow.canClose) { isPresented = false }
             .padding(.top, Theme.spaceXS)
     }
 
-    @ViewBuilder
-    private var failureLine: some View {
-        if let failure {
-            Text(failure)
-                .font(Theme.caption).foregroundColor(Theme.accent)
+    /// "Block @name", under a line. Tapping it asks "Block @name?" first (`ReportFlow`).
+    private var blockOffer: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Rectangle().fill(Theme.border).frame(height: 1)
+                .padding(.bottom, Theme.spaceXS)
+            Text("Want to stop seeing \(target.handle)?")
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(blockConsequence)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: { model.askToBlock() }) {
+                HStack(spacing: Theme.spaceSM) {
+                    if flow.isBlocking { ProgressView().tint(Theme.textSecondary) }
+                    Text(flow.isBlocking ? "Blocking…" : "Block \(target.handle)")
+                }
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(flow.isBlocking ? Theme.textSecondary : Theme.destructive)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, Theme.spaceMD)
+                .padding(.horizontal, Theme.spaceSM)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
+                    .stroke(Theme.fieldBorder, lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(flow.isBlocking)
+            .padding(.top, Theme.spaceXS)
+            if let failure = flow.blockFailure {
+                problem("\(sentenceHandle) isn't blocked.", failure)
+            }
         }
+    }
+
+    // MARK: Parts
+
+    /// A failed request, in a box that can't be missed: what didn't happen, then why.
+    private func problem(_ title: String, _ detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(Theme.body)
+                .foregroundColor(Theme.warning)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                Text(detail)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.spaceMD)
+        .background(Theme.surface).cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.warning, lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 
     /// The handle at the start of a sentence: "@maya", or "This account".
@@ -344,34 +504,14 @@ struct ReportSheet: View {
         return handle.hasPrefix("@") ? handle : handle.prefix(1).uppercased() + handle.dropFirst()
     }
 
-    private func send() {
-        guard let reason, !sending else { return }
-        sending = true
-        failure = nil
+    /// Block on the question (the sheet has closed by then). Once it's saved, this sheet closes
+    /// too and the caller hears about it.
+    private func confirmBlock() {
         Task { @MainActor in
-            do {
-                try await SupabaseAPI.shared.submitReport(target, reason: reason, note: note)
-                sent = true
-            } catch {
-                failure = plainMessage(error, fallback: "Couldn't send your report. Try again.")
-            }
-            sending = false
-        }
-    }
-
-    private func block() {
-        guard !blocking else { return }
-        blocking = true
-        failure = nil
-        Task { @MainActor in
-            do {
-                try await blocks.block(target.userId)
+            if await model.confirmBlock() {
                 isPresented = false
                 onBlocked?()
-            } catch {
-                failure = plainMessage(error, fallback: "Couldn't block that account. Try again.")
             }
-            blocking = false
         }
     }
 }
@@ -509,3 +649,69 @@ struct BlockedUsersView: View {
         }
     }
 }
+
+// MARK: - Screenshots
+
+#if DEBUG
+/// Debug builds only: the Report sheet's states for PR screenshots (`report-…`), on made-up data.
+/// The sheet runs on fake calls that never reach the network.
+enum ReportShots {
+    /// - `report-form`: a reason picked and a note typed, ready to send.
+    /// - `report-sending`: the same while it sends: "Sending…" with a spinner, the form locked.
+    /// - `report-failed`: the send didn't go through: "Your report wasn't sent." and Try again.
+    /// - `report-sent`: "Report sent" with a check, then the offer to block.
+    /// - `report-block-confirm`: Block tapped on that page: "Block @…?" with Block and Cancel.
+    /// - `report-block-failed`: the block didn't go through: the offer again, with why.
+    static let screens = ["report-form", "report-sending", "report-failed", "report-sent",
+                          "report-block-confirm", "report-block-failed"]
+
+    /// A long handle, so the XL shots show how it wraps.
+    static let target = ReportTarget.night(id: "0de00000-0000-4000-8000-0000000000f1",
+                                           ownerId: "0de00000-0000-4000-8000-0000000000f2",
+                                           ownerName: "alexandra.montgomery")
+}
+
+/// One `report-…` screen: the Report sheet, presented over a plain page as in the app.
+struct ReportShotScreen: View {
+    let name: String
+    @StateObject private var model: ReportSheetModel
+    @State private var presented = true
+
+    init(name: String) {
+        self.name = name
+        let flow: ReportFlow
+        switch name {
+        case "report-sending": flow = ReportFlow(submit: .sending)
+        case "report-failed": flow = ReportFlow(submit: .failed("No connection. Try again."))
+        case "report-sent", "report-block-confirm": flow = ReportFlow(submit: .sent)
+        case "report-block-failed": flow = ReportFlow(submit: .sent, block: .failed("No connection. Try again."))
+        default: flow = ReportFlow()
+        }
+        // Calls that never finish: the screens hold still on the state they were given.
+        let preview = ReportSheetModel(flow: flow, reason: .spam,
+                                       note: "Keeps posting the same link on everyone's nights.",
+                                       submit: { _, _ in try await Task.sleep(nanoseconds: 3_600_000_000_000) },
+                                       block: { try await Task.sleep(nanoseconds: 3_600_000_000_000) })
+        _model = StateObject(wrappedValue: preview)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Lore").font(Theme.display).foregroundColor(Theme.text)
+            Spacer()
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.background.ignoresSafeArea())
+        .sheet(isPresented: $presented) {
+            ReportSheet(target: ReportShots.target, isPresented: $presented, model: model)
+        }
+        .task {
+            guard name == "report-block-confirm" else { return }
+            // After the Report sheet is up: the same call the "Block @…" button makes.
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            model.askToBlock()
+        }
+    }
+}
+#endif

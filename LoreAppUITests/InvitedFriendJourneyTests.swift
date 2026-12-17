@@ -108,7 +108,10 @@ final class InvitedFriendJourneyTests: SimTestCase {
         shot("sam-reveal")
         tap(button("reveal.done"), "Done")
         goToTab("profile")
-        let samsNight = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.nightTitle)).firstMatch
+        // His only night, so his #1: the card at the top of Profile (or a row, if he has more).
+        let samsNight = app.buttons.matching(NSPredicate(
+            format: "(label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
+            "#1 night of", "Number ", Self.nightTitle)).firstMatch
         wait(samsNight, "the night in Sam's Nights", timeout: 30)
         shot("sam-nights")
         app.terminate()
@@ -162,7 +165,10 @@ final class InvitedFriendJourneyTests: SimTestCase {
     /// iOS's share sheet (the simulator can't text): Copy, as someone pasting the link into
     /// another app would, else close it.
     private func closeShareSheet() {
-        let copy = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Copy", "Copy")).firstMatch
+        // A cell in the share sheet's action list on most iOS versions, a button on some.
+        let copy = app.descendants(matching: .any).matching(NSPredicate(
+            format: "elementType IN %@ AND (label == %@ OR identifier == %@)",
+            [XCUIElement.ElementType.button, .cell].map { NSNumber(value: $0.rawValue) }, "Copy", "Copy")).firstMatch
         if copy.waitForExistence(timeout: 10) {
             copy.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             log("share sheet: Copy")

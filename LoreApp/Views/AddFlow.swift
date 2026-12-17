@@ -213,6 +213,8 @@ struct LogNightView: View {
                     FieldLabel(label: "Name the night (optional)")
                     AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. WV Holiday Bar Crawl",
                                  text: $flow.title, wraps: true)
+                        // Simulator tests find the field by this, not its example (LoreAppUITests).
+                        .accessibilityIdentifier("night.name")
                 }
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -1126,6 +1128,7 @@ struct StopSearchField: View {
                         // with it the field's name: VoiceOver read just "text field". As AppTextField.
                         .accessibilityLabel(StopSearchField.label)
                         .focused($searchFocused)
+                        .accessibilityIdentifier("log.stopSearch")
                         // Secondary text, not iOS's placeholder grey (1.8:1 light, 2.7:1 dark).
                         .modifier(WrappingPlaceholder(text: StopSearchField.label, isShown: name.isEmpty,
                                                       color: Theme.textSecondary) {
@@ -1157,6 +1160,7 @@ struct StopSearchField: View {
                             .frame(width: 46, height: 46).background(Theme.accent).cornerRadius(Theme.radiusMD)
                     }
                     .accessibilityLabel("Add \(name) as a stop")
+                    .accessibilityIdentifier("log.addStop")
                 }
             }
 

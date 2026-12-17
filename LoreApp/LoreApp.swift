@@ -18,6 +18,9 @@ struct LoreApp: App {
         // Ends when RootView (or, signed out, LoginView) first appears.
         PerfSignpost.beginLaunch()
         #if DEBUG
+        // Simulator tests: `-LoreFakeServer <scenario>` swaps Supabase for an in-memory fake
+        // before anything reads the session. Does nothing without that launch argument.
+        FakeServer.activateFromLaunchArguments()
         // Screenshot hook for the signed night photo screens: made-up nights, no network.
         if PhotoShots.isOn { PhotoShots.prepare(); return }
         #endif

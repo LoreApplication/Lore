@@ -1214,7 +1214,15 @@ final class SupabaseAPI {
     static let shared = SupabaseAPI()
     private init() {}
 
-    private let base = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
+    /// The live project. Debug builds launched with `-LoreFakeServer <scenario>` use
+    /// `FakeServer.baseURL` instead (see FakeServer.swift), so simulator tests never reach it.
+    static let liveBase = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
+    private var base: String {
+        #if DEBUG
+        if let fake = FakeServer.activeBaseURL { return fake }
+        #endif
+        return SupabaseAPI.liveBase
+    }
     private let anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1dm1rbnR6cmlpd25ycWJqZHRnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjY4NDksImV4cCI6MjA5ODI0Mjg0OX0.cQlz33AjVf8l7aCg7lvb01L2c6QjxFGbi_SJQxzkCyA"
 
     private let kAccess = "sb.access", kRefresh = "sb.refresh"

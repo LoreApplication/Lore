@@ -2601,6 +2601,7 @@ struct TabBarView: View {
                     .clipShape(Circle())
             }
             .accessibilityLabel("Log a night")
+            .accessibilityIdentifier("tab.add")
             .padding(6)
             .background(Theme.surface)
             .clipShape(Circle())
@@ -2658,6 +2659,8 @@ struct TabBarView: View {
         }
         .accessibilityLabel(dot ? "\(label), new activity" : label)
         .accessibilityAddTraits(tab == t ? .isSelected : [])
+        // Simulator tests find the tabs by these (LoreAppUITests).
+        .accessibilityIdentifier("tab.\(t.rawValue)")
     }
 }
 

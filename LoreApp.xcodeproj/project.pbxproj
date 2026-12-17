@@ -93,6 +93,7 @@
 		E1A6E0010000000000000001 /* EngagementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000001 /* EngagementService.swift */; };
 		E1A6E0010000000000000002 /* EngagementViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000002 /* EngagementViews.swift */; };
 		E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000003 /* EngagementScreenshots.swift */; };
+		5A7E0001000000000000A001 /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0002000000000000A001 /* WhatsNewView.swift */; };
 		4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */; };
 		4F1C9A2E6B7D4E0C8A3B5D25 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */; };
 /* End PBXBuildFile section */
@@ -198,6 +199,7 @@
 		E1A6E0020000000000000001 /* EngagementService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementService.swift; sourceTree = "<group>"; };
 		E1A6E0020000000000000002 /* EngagementViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementViews.swift; sourceTree = "<group>"; };
 		E1A6E0020000000000000003 /* EngagementScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementScreenshots.swift; sourceTree = "<group>"; };
+		5A7E0002000000000000A001 /* WhatsNewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -299,6 +301,7 @@
 				E1A6E0020000000000000001 /* EngagementService.swift */,
 				E1A6E0020000000000000002 /* EngagementViews.swift */,
 				E1A6E0020000000000000003 /* EngagementScreenshots.swift */,
+				5A7E0002000000000000A001 /* WhatsNewView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -545,6 +548,7 @@
 				E1A6E0010000000000000001 /* EngagementService.swift in Sources */,
 				E1A6E0010000000000000002 /* EngagementViews.swift in Sources */,
 				E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */,
+				5A7E0001000000000000A001 /* WhatsNewView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

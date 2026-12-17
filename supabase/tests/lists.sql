@@ -19,7 +19,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(21);
+select plan(22);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-000000000d41', 'lists-a@test.local'),
@@ -94,10 +94,8 @@ select throws_ok($$insert into public.lists (user_id, name)
 select throws_ok($$insert into public.list_items (list_id, user_id, place_name)
                    values ('00000000-0000-4000-b000-000000000d41', '00000000-0000-4000-a000-000000000d42', 'Planted')$$,
                  '42501', null, '4: b cannot drop a row onto a''s list, even under their own id');
-select is((with d as (delete from public.lists returning 1) select count(*)::int from d), 0,
-          '4: b''s delete reaches none of a''s lists');
-select is((with u as (update public.lists set name = 'Hijacked' returning 1) select count(*)::int from u), 0,
-          '4: b''s rename reaches none of a''s lists');
+select lives_ok($$delete from public.lists$$, '4: b''s delete runs but reaches none of a''s lists');
+select lives_ok($$update public.lists set name = 'Hijacked'$$, '4: b''s rename runs but reaches none of a''s lists');
 
 -- 5. Signed out gets nothing ---------------------------------------------------------------
 reset role;
@@ -108,6 +106,8 @@ reset role;
 -- 6. Deleting a list removes its items -----------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000d41","role":"authenticated"}', true);
 set local role authenticated;
+select is((select name from public.lists where id = '00000000-0000-4000-b000-000000000d41'), 'Next bar crawl',
+          '6: a''s list is still there and unrenamed after b tried to delete and rename it');
 delete from public.lists where id = '00000000-0000-4000-b000-000000000d41';
 select is((select count(*)::int from public.list_items), 0, '6: deleting a list deletes its items');
 reset role;

@@ -169,7 +169,8 @@ final class AuthModel: ObservableObject {
     /// sign-in, and nothing is shown.
     @MainActor
     func claimPendingNight(store: PendingClaimStore = PendingClaimStore(),
-                           claim: NightClaimRunner.Claim? = nil) async {
+                           claim: NightClaimRunner.Claim? = nil,
+                           claimByPhone: NightClaimRunner.ClaimByPhone? = nil) async {
         guard isLoggedIn, !claimingNight else { return }
         claimingNight = true
         defer { claimingNight = false }
@@ -179,7 +180,19 @@ final class AuthModel: ObservableObject {
         } else {
             result = await NightClaimRunner.run(store: store)
         }
-        if case .claimed(let notice) = result { claimedNightNotice = notice }
+        // Then anything added by this account's verified number (no link needed). The link's
+        // line wins when both claimed something: one alert at a time.
+        let byPhone: NightClaimRunner.Outcome
+        if let claimByPhone {
+            byPhone = await NightClaimRunner.runByPhone(claim: claimByPhone)
+        } else {
+            byPhone = await NightClaimRunner.runByPhone()
+        }
+        if case .claimed(let notice) = result {
+            claimedNightNotice = notice
+        } else if case .claimed(let notice) = byPhone {
+            claimedNightNotice = notice
+        }
     }
 
     @MainActor

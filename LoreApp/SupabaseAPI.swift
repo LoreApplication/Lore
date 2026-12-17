@@ -4215,6 +4215,19 @@ final class SupabaseAPI {
         return out
     }
 
+    // MARK: App config
+
+    /// `app_config.min_ios_version`, the oldest app version still allowed (AppVersionGate). Sent
+    /// with the anon key so it works signed out and with an expired session. Nil on any failure:
+    /// the caller then never blocks.
+    func fetchMinimumIOSVersion() async -> String? {
+        guard let data = try? await call("/rest/v1/app_config", params: [
+            "key": "eq.\(AppVersionGate.minimumKey)",
+            "select": "value",
+        ], authd: false) else { return nil }
+        return AppVersionGate.minimum(fromResponse: data)
+    }
+
     // MARK: Cover photo
 
     /// `ranked_feed` returns photos without `night_photos.id`, so a chosen cover can't be matched

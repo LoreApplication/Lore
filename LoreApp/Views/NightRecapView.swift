@@ -53,10 +53,10 @@ struct NightRecapView: View {
     @State private var tagFetch: NightTagFetch = .idle
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
-    /// Overlapping nights (flag off): friends' linked copies of this night. Nil keeps the page as today.
+    /// Overlapping nights (flag on): friends' linked copies of this night. Nil keeps the page as today.
     @StateObject private var shared: SharedNightModel
     /// PR screenshots only: the shared night is already loaded (on a fake service) and the page is
-    /// drawn as if the flag were on. Nil everywhere else.
+    /// drawn with the flag on, whatever it is set to. Nil everywhere else.
     private let sharedPreview: Bool
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
@@ -86,7 +86,7 @@ struct NightRecapView: View {
     /// `LaunchFlags.overlappingNights`, or on for a screenshot preview.
     private var overlapOn: Bool { sharedPreview || LaunchFlags.overlappingNights }
 
-    /// Overlapping nights (flag off): the linked shared night, when there is one to show.
+    /// Overlapping nights (flag on): the linked shared night, when there is one to show.
     private var sharedDisplay: SharedNightDisplay? {
         OverlapUI.showsSharedSection(shared.display, flag: overlapOn) ? shared.display : nil
     }
@@ -278,7 +278,7 @@ struct NightRecapView: View {
                                onDismiss: { nudge.dismiss() })
                     .padding(.top, Theme.spaceLG)
             }
-            // Overlapping nights (flag off): a linked shared night's verdict, faces, share and Leave
+            // Overlapping nights (flag on): a linked shared night's verdict, faces, share and Leave
             // take the people line's place; otherwise the people line as before.
             if let display = sharedDisplay {
                 SharedNightSection(display: display, onLeave: OverlapUI.showsAutoLinkSetting(flag: overlapOn) ? {
@@ -300,7 +300,7 @@ struct NightRecapView: View {
                 LeftNightLine(text: "You left your friend's night.", night: left)
                     .padding(.top, Theme.spaceLG)
             }
-            // Overlapping nights (flag off): when paths differ, the route with faces (friends'
+            // Overlapping nights (flag on): when paths differ, the route with faces (friends'
             // stops too); otherwise the route as before.
             Group {
                 if let display = sharedDisplay, display.pathsDiffer {

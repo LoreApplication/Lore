@@ -908,7 +908,8 @@ enum HeroCardCache {
 
     static func image(for key: String, data: ShareCardData) async -> UIImage? {
         if let hit = cached(key) { return hit }
-        let images = await loadImages(Array(data.photoURLs.prefix(ShareCardView.maxPhotos)))
+        let requested = Array(data.photoURLs.prefix(ShareCardView.maxPhotos))
+        let images = await loadImages(requested)
         guard !Task.isCancelled else { return nil }
         // Night mode (#185): the background comes from the main photo (the first that loaded),
         // made off the main thread as in the share editor.
@@ -921,7 +922,12 @@ enum HeroCardCache {
                                                             showsWordmark: false))
         renderer.scale = 2
         guard let image = renderer.uiImage else { return nil }
-        cache.setObject(image, forKey: key as NSString)
+        // Kept only when every photo made it. A card drawn offline (as the no-photo receipt, or
+        // with 2 of 3 photos) is shown now but drawn again on the next visit, instead of for
+        // the rest of the session.
+        if heroCardRenderIsComplete(requestedURLs: requested, loadedURLs: Set(images.keys)) {
+            cache.setObject(image, forKey: key as NSString)
+        }
         return image
     }
 
@@ -954,13 +960,16 @@ struct HeroNightCard: View {
     let accessibilityText: String
     var fresh: Bool = false
     var onOpen: (() -> Void)? = nil
-    @State private var image: UIImage? = nil
+    /// The last card drawn here, with the key it was drawn for.
+    @State private var rendered: (key: String, image: UIImage)? = nil
 
     /// The card's own proportions (360 x 640).
     static let aspect: CGFloat = 360.0 / 640.0
 
     var body: some View {
-        let shown = image ?? HeroCardCache.cached(cacheKey)
+        // Only a card drawn for this key: when the #1 night, its title or cover changes, the old
+        // card doesn't stay up under the new night's label while the new one draws.
+        let shown = (rendered?.key == cacheKey ? rendered?.image : nil) ?? HeroCardCache.cached(cacheKey)
         Group {
             if let shown {
                 Image(uiImage: shown).resizable().aspectRatio(contentMode: .fit)
@@ -981,7 +990,7 @@ struct HeroNightCard: View {
         .accessibilityHint(onOpen == nil ? "" : "Opens the night")
         .task(id: cacheKey) {
             if let made = await HeroCardCache.image(for: cacheKey, data: data) {
-                image = made
+                rendered = (key: cacheKey, image: made)
             }
         }
     }

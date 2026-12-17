@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-// Overlapping nights' screens (behind `LaunchFlags.overlappingNights`, off). Each person's path
+// Overlapping nights' screens (behind `LaunchFlags.overlappingNights`, on). Each person's path
 // comes from their own night, so the screens ask for very little: "New group from here" while
 // logging, ONE add button on a friend's night, a verdict line on your night page, a one-line
 // "You too?" in the morning, and a small moment when two nights link. The route with faces and

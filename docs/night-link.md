@@ -69,3 +69,23 @@ let url = NightLink.url(for: night, blockedIds: SupabaseAPI.shared.blockedIds)  
 ```
 
 Build `night` from a fresh read of the night and its tags, as `LinkedNight.shareURL` does. `isPrivate` has no default on purpose.
+
+## Invite links (someone added to a night who isn't on Lore)
+
+"Send the night to Jess" texts each person their own invite link. It holds their invite code and the claim token for their spot on the night, and, after the `#`, a short preview the invite page shows:
+
+```
+https://loreapplication.github.io/Lore/invite.html?code=<invite code>&t=<claim token>#from=<first name>&title=<title>&when=<YYYY-MM-DD>&stop=<name>&stop=<name>
+```
+
+- Built by `Invite.link(code:claimToken:preview:senderName:)` and `InviteNightPreview` in `Packages/LoreCore/Sources/LoreCore/InviteNightPreview.swift`. The text is `nightInviteMessage(senderName:preview:link:holdsSpot:)`.
+- `t` is 32 hex characters. The page passes it on: "Open in Lore" is `lore://invite/<code>?t=<token>`, and the app keeps it until sign-up or log-in, then claims the night.
+- With no `t` there is no `#` part: the page only shows a night when the link holds the person's spot on it.
+- Values are encoded as on a night link. Stops are names only (no `~` pieces), at most 6.
+
+Privacy rules, on top of the night link's:
+
+1. **Only a night known to be public shows anything.** The app reads the night's privacy from the server just before the text goes out. Private, or not known: the text says "a night you were at" and the link carries `from` alone.
+2. **Only places on the map are named.** A stop shows only when it has a map spot. A name typed by hand that never matched a place, and someone's place (a house party), never show. No times, coordinates or areas.
+3. **The sender is the only person named**, by first name (the same rules as `with`). Nobody else on the night is named, in the text or the link, so nobody learns who else was there.
+4. **Nothing new is collected.** The preview is built on the phone from the night as saved, and stays after the `#`, which browsers never send to a server.

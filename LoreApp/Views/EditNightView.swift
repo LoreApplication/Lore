@@ -51,6 +51,17 @@ struct EditNightView: View {
     /// A seed night ("e1") or one whose insert never ran has no server row for photos to point at.
     private var nightIsOnServer: Bool { isServerUUID(eveningId) }
 
+    /// The night as an invite shows it (`InviteNightPreview`). The drafts here don't keep map
+    /// spots, so each stop's comes from the saved stop.
+    private var invitePreview: InviteNightPreview {
+        InviteNightPreview(title: title, date: date, isPrivate: nil, stops: stops.map { s in
+            let saved = model.db.items[s.tmpId]
+            return InviteNightPreview.Stop(name: s.name, subtype: s.subtype,
+                                           latitude: s.latitude ?? saved?.latitude,
+                                           longitude: s.longitude ?? saved?.longitude)
+        })
+    }
+
     /// Stops with no server row can't take photos (there's nothing for stop_id to reference), so
     /// they show this instead of a picker. A stop added in this sheet has no row until it is ranked
     /// after Save; for the rest it's only known once the stops fetch has worked. Without this, a new stop's
@@ -88,7 +99,8 @@ struct EditNightView: View {
                         taggedRow
                         // People added on "Who was there?" who haven't joined yet: their invite.
                         if nightIsOnServer {
-                            PendingInvitesSection(nightId: eveningId, nightTitle: title)
+                            PendingInvitesSection(nightId: eveningId, nightTitle: title,
+                                                  preview: invitePreview)
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {

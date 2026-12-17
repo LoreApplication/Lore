@@ -109,7 +109,10 @@ struct AddFlowView: View {
                                 onUndoLink: { model.undoLinkNameOnly($0) })
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
-                                tokenMaker: tokenMaker, onDone: finish, askFriends: askFriends)
+                                tokenMaker: tokenMaker, onDone: finish, askFriends: askFriends,
+                                preview: InviteNightPreview(title: flow.result?.title ?? "",
+                                                            date: flow.result?.date ?? flow.date,
+                                                            drafts: flow.stops))
             default:
                 EmptyView()
             }

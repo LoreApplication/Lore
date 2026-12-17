@@ -22,8 +22,23 @@
 # The only cache is Swift Package Manager's, keyed on Package.resolved, and only once the app has
 # remote packages (today it has none, so the step is skipped).
 #
-# Runs on PRs into any branch (stacked PRs too) and on pushes to main. Docs-only changes
+# Runs on PRs into any branch (stacked PRs too) and on pushes to main. Docs-only pushes to main
 # (docs/ and .md files) skip it. A newer push to the same PR cancels the older run.
+#
+# PRs that can't affect the app skip the macOS job. A cheap Linux `changes` job runs
+# .github/scripts/ci-changes.sh on the PR's changed files, and the macOS job runs only if it says
+# app=true: the PR changes something other than docs/, .md files, supabase/, scripts/, .github/
+# (except this file) or .gitignore. A skipped job still reports its check (as skipped, which
+# GitHub counts as passing), so `LoreCore + app tests` can be a required check: there is no
+# workflow-level `paths` filter on pull_request for that reason (a required check whose workflow
+# never starts stays "Expected" forever and blocks the merge). Pushes to main always run the job.
+# See docs/ci.md, "What a PR skips".
+#
+# Runner: macos-latest by default. With the repo variables USE_NOAH_MAC=true and
+# USE_NOAH_MAC_SCREENSHOTS=false, non-fork runs go to Noah's self-hosted Mac (labels self-hosted,
+# macOS, noah-mac) instead; fork PRs always stay on macos-latest. (With USE_NOAH_MAC_SCREENSHOTS
+# unset or anything else, the Mac takes Screenshots instead.) See the `runs-on` comment below and
+# docs/ci.md, "Noah's Mac runner".
 
 name: Swift
 
@@ -34,9 +49,6 @@ on:
       - 'docs/**'
       - '**/*.md'
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '**/*.md'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -47,13 +59,51 @@ permissions:
   contents: read
 
 jobs:
+  # Cheap Linux check: does this PR change anything the macOS job tests? (Always yes off PRs.)
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      app: ${{ steps.changes.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Test the path rules
+        run: bash .github/scripts/ci-changes-test.sh
+
+      - name: Check the self-hosted runner guard
+        run: bash .github/scripts/ci-runner-test.sh
+
+      - name: Decide
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: bash .github/scripts/ci-changes.sh decide
+
   tests:
     name: LoreCore + app tests
+    needs: changes
+    # Skips only on an explicit app=false, so if `changes` fails the tests still run.
+    if: ${{ !cancelled() && needs.changes.outputs.app != 'false' }}
     # TEST RUN ONLY (not for merge)
     runs-on: [self-hosted, macOS, noah-mac]
+    permissions:
+      contents: read
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # continue-on-error so the app tests still run; the last step fails the job if this failed.
       - name: LoreCore logic tests

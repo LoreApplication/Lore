@@ -362,15 +362,28 @@ final class ProfileV2Tests: XCTestCase {
 
     // MARK: - Copy
 
-    func testYouAndLine() {
-        XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 3, nightsTogether: 7),
-                       "You and Ben · 3 weekends in a row")
-        XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 1, nightsTogether: 7),
-                       "You and Ben · 7 nights together")
-        XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 0, nightsTogether: 1),
-                       "You and Ben · 1 night together")
+    func testYouAndLineCountsNightsTogetherAndNeverAStreak() {
+        XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", nightsTogether: 9), "You and Ben · 9 nights together")
+        XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", nightsTogether: 1), "You and Ben · 1 night together")
         // Nothing at all rather than "0 nights" or anything that sounds like a miss.
-        XCTAssertNil(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 0, nightsTogether: 0))
+        XCTAssertNil(ProfileV2Copy.youAnd(name: "Ben", nightsTogether: 0))
+        XCTAssertNil(ProfileV2Copy.youAnd(name: "Ben", nightsTogether: -1))
+        // Streak wording is gone from the card (Noah, Dec 17), however many nights.
+        for n in [1, 2, 3, 7, 52] {
+            let line = ProfileV2Copy.youAnd(name: "Ben", nightsTogether: n) ?? ""
+            XCTAssertFalse(line.lowercased().contains("streak"), line)
+            XCTAssertFalse(line.lowercased().contains("in a row"), line)
+            XCTAssertFalse(line.lowercased().contains("weekend"), line)
+        }
+    }
+
+    func testLastTogetherLine() {
+        let us = Locale(identifier: "en_US")
+        XCTAssertEqual(ProfileV2Copy.lastTogether(day: "2026-12-12", title: "WV Holiday Bar Crawl", locale: us),
+                       "Last one Dec 12, WV Holiday Bar Crawl")
+        XCTAssertEqual(ProfileV2Copy.lastTogether(day: "2026-12-12", title: "  ", locale: us), "Last one Dec 12")
+        XCTAssertNil(ProfileV2Copy.lastTogether(day: "", title: "Dante", locale: us))
+        XCTAssertNil(ProfileV2Copy.lastTogether(day: "Dec 12", title: "Dante", locale: us))
     }
 
     func testCircleCopy() {

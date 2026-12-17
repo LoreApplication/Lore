@@ -277,8 +277,8 @@ struct ProfileView: View {
             }
     }
 
-    /// Avatar, name, @handle and "42 nights"; your bio; "Top 5% in NYC" and your streak (on your
-    /// profile only); Following (no counts, ever); Edit profile and Share profile.
+    /// Avatar, name, @handle and "42 nights"; your bio; "Top 5% in NYC"; Following (no counts,
+    /// ever); Edit profile and Share profile. No streak (Noah, Dec 17).
     private func v2Header(_ st: NightStats) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             ProfileV2Identity(avatar: AnyView(simpleAvatarButton), name: shownName, username: handle,
@@ -294,7 +294,7 @@ struct ProfileView: View {
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ProfileV2Highlights(cityRank: cityRank, streakWeeks: fixture?.currentStreak ?? st.currentStreak)
+            ProfileV2Highlights(cityRank: cityRank)
             Button { showFollowing = true } label: {
                 Text("Following")
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)

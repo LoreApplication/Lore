@@ -11,8 +11,9 @@ import LoreCore
 //   hero on top.
 // - Gallery: every photo from their posted nights, newest first.
 //
-// On someone else's profile, "You and Ben · 3 weekends in a row" sits under the header when you
-// share nights. No follower or following counts anywhere (docs/emotion-guardrails.md).
+// On someone else's profile, "You and Ben · 9 nights together" sits under the header when you
+// share nights. Under the header on both: the shelf (your #1 and Lately, ProfileShelf.swift).
+// No follower or following counts and no streaks anywhere (docs/emotion-guardrails.md).
 //
 // ProfileView and FriendProfileView switch to these with the flag (or a screenshot fixture);
 // with it off they are exactly as on main.
@@ -25,7 +26,11 @@ struct ProfileV2Fixture {
     /// The signed-in person on the screenshot (their face says "You").
     var myId: String? = nil
     var togetherLine: String? = nil
+    /// "Last one Dec 12, WV Holiday Bar Crawl".
+    var togetherDetail: String? = nil
     var togetherNightIds: [String] = []
+    /// The friend's #1 for their shelf (nil: no card).
+    var friendTopNight: ShelfTopNight? = nil
     var initialTab: ProfileV2Tab = .people
 }
 
@@ -70,17 +75,20 @@ final class CircleModel: ObservableObject {
     }
 }
 
-/// "You and Ben · 3 weekends in a row": the nights you both posted, from `nights_together`, and
-/// their dates for the streak. Nothing shows when there are none or it couldn't load.
+/// "You and Ben · 9 nights together" and "Last one Dec 12, WV Holiday Bar Crawl": the nights you
+/// both posted, from `nights_together`, newest first. Nothing shows when there are none or it
+/// couldn't load. Never a streak.
 @MainActor
 final class TogetherLineModel: ObservableObject {
     @Published private(set) var line: String?
+    @Published private(set) var detail: String?
     @Published private(set) var nightIds: [String] = []
     private let isFixture: Bool
 
     init(fixture: ProfileV2Fixture? = nil) {
         isFixture = fixture != nil
         line = fixture?.togetherLine
+        detail = fixture?.togetherDetail
         nightIds = fixture?.togetherNightIds ?? []
     }
 
@@ -89,14 +97,16 @@ final class TogetherLineModel: ObservableObject {
         guard let me, me.lowercased() != friend.lowercased(),
               let ids = try? await SupabaseAPI.shared.fetchNightsTogether(me, friend), !ids.isEmpty else {
             line = nil
+            detail = nil
             nightIds = []
             return
         }
-        let briefs = (try? await SupabaseAPI.shared.fetchNightBriefs(ids: ids)) ?? []
+        // The newest one, for "Last one Dec 12, …" (the ids come newest first).
+        let latest = (try? await SupabaseAPI.shared.fetchNightBriefs(ids: Array(ids.prefix(1))))?.first
         guard !Task.isCancelled else { return }
-        let streak = WeekendStreak.count(nightDays: briefs.map(\.date), now: Date(), calendar: storedDayCalendar())
         nightIds = ids
-        line = ProfileV2Copy.youAnd(name: name, weekendStreak: streak, nightsTogether: ids.count)
+        line = ProfileV2Copy.youAnd(name: name, nightsTogether: ids.count)
+        detail = latest.flatMap { ProfileV2Copy.lastTogether(day: $0.date, title: $0.title) }
     }
 }
 
@@ -308,23 +318,13 @@ struct ProfileV2Identity: View {
     }
 }
 
-/// "Top 5% in NYC" and "3 week streak" on one line (wrapping when they don't fit). The streak is
-/// on your own profile only. Nothing when neither is there.
+/// "Top 5% in NYC" on your own profile. Nothing when it isn't there. No streak (Noah, Dec 17).
 struct ProfileV2Highlights: View {
     let cityRank: CityRankBucket?
-    let streakWeeks: Int?
 
     var body: some View {
-        let streak = streakWeeks.flatMap { $0 > 0 ? $0 : nil }
-        if cityRank != nil || streak != nil {
-            WrapHStack(spacing: Theme.spaceLG) {
-                if let cityRank {
-                    item(symbol: "trophy.fill", text: cityRankLine(cityRank))
-                }
-                if let streak {
-                    item(symbol: "flame.fill", text: "\(streak) week streak")
-                }
-            }
+        if let cityRank {
+            item(symbol: "trophy.fill", text: cityRankLine(cityRank))
         }
     }
 
@@ -376,9 +376,10 @@ struct ProfileV2PillRow<Content: View>: View {
     }
 }
 
-/// "You and Ben · 3 weekends in a row" with "See nights".
+/// "You and Ben · 9 nights together", "Last one Dec 12, WV Holiday Bar Crawl", and "See nights".
 struct YouAndCard: View {
     let line: String
+    var detail: String? = nil
     let onSeeNights: () -> Void
 
     var body: some View {
@@ -400,9 +401,17 @@ struct YouAndCard: View {
     }
 
     private var text: some View {
-        Text(line)
-            .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
-            .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(line)
+                .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Text(detail)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private var seeNights: some View {
@@ -474,6 +483,7 @@ struct ProfileV2OwnPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                     .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+                OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
                 ProfileV2TabBar(selection: $tab)
                     .padding(.top, Theme.spaceLG)
                 switch tab {
@@ -601,7 +611,7 @@ struct FriendProfileV2Page: View {
                         .padding(.horizontal, Theme.pageEdge)
                 } else {
                     if let line = together.line, !model.isMe {
-                        YouAndCard(line: line) {
+                        YouAndCard(line: line, detail: together.detail) {
                             if let myId {
                                 pair = CirclePair(a: myId, b: model.userId, title: "You and \(firstName)",
                                                   nightIds: together.nightIds.isEmpty ? nil : together.nightIds)
@@ -609,6 +619,8 @@ struct FriendProfileV2Page: View {
                         }
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
                     }
+                    FriendProfileShelf(model: model, myId: myId, togetherIds: together.nightIds,
+                                       preview: fixture.map { $0.friendTopNight })
                     ProfileV2TabBar(selection: $tab)
                         .padding(.top, Theme.spaceLG)
                     tabContent

@@ -135,6 +135,33 @@ final class CopyLintTests: XCTestCase {
                       + violations.joined(separator: "\n"))
     }
 
+    /// Noah's Dec 17 call: Profile v2 (yours and a friend's, the "You and Ben" card and the shelf)
+    /// has no streak copy at all: no "3 weekends in a row", no "3 week streak". "You and Ben ·
+    /// 9 nights together" says what you shared instead.
+    func testProfileV2HasNoStreakCopy() {
+        let v2Files: Set<String> = [
+            "LoreApp/Views/ProfileV2View.swift",
+            "LoreApp/Views/ProfileShelf.swift",
+            "Packages/LoreCore/Sources/LoreCore/ProfileV2.swift",
+            "Packages/LoreCore/Sources/LoreCore/ProfileShelf.swift",
+        ]
+        let found = Self.copyFiles.filter { v2Files.contains($0.path) }
+        XCTAssertEqual(Set(found.map(\.path)), v2Files, "Profile v2 files not found")
+        var violations: [String] = []
+        for file in found {
+            for literal in file.literals {
+                let text = Self.normalized(literal.text)
+                for phrase in ["streak", "in a row", "weekends"] where text.contains(phrase) {
+                    violations.append("\(file.path):\(literal.line): \"\(literal.text)\"")
+                }
+                for code in literal.interpolations where code.lowercased().contains("streak") {
+                    violations.append("\(file.path):\(literal.line): shows \\(\(code))")
+                }
+            }
+        }
+        XCTAssertTrue(violations.isEmpty, "Streak copy on Profile v2:\n" + violations.joined(separator: "\n"))
+    }
+
     /// Ben's Dec 14 call (docs/emotion-guardrails.md): the friend leaderboard, the "Top x% in NYC"
     /// rank and profile streaks are allowed. The banned list must never block that copy, and
     /// the guardrail doc must keep saying so.

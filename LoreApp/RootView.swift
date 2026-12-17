@@ -1499,6 +1499,12 @@ struct RootView: View {
                 logWith.request = nil
                 openAddFlow(loggingWith: friend)
             }
+            // Profile v2: "You" tapped in someone else's circle switches to your own Profile.
+            .onReceive(OwnProfileRouter.shared.$request) { request in
+                guard request != nil else { return }
+                if tab != .profile { tapTab(.profile) }
+                DispatchQueue.main.async { OwnProfileRouter.shared.request = nil }
+            }
             // A friend's profile shows their nights the way the feed does: numbers once your own
             // scores unlock. Set here, after the sheets, so every way into a profile agrees,
             // including Profile → Follow requests and Edit night opened from the debrief.

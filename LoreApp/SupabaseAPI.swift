@@ -6239,6 +6239,16 @@ struct SBNightClaim: Decodable, Equatable {
     }
 }
 
+/// One night `claim_pending_night_tags_by_phone` claimed.
+struct SBNightClaimedByPhone: Decodable, Equatable {
+    let nightId: String?
+    let nightTitle: String?
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case nightTitle = "night_title"
+    }
+}
+
 extension SupabaseAPI {
     /// Adds someone who isn't on Lore to one of your nights and returns their claim token. The
     /// server makes the token (the app can't choose one). `phoneHash` is `PhoneHash.sha256Hex`
@@ -6292,6 +6302,17 @@ extension SupabaseAPI {
         let data = try await call("/rest/v1/rpc/claim_pending_night_tag", method: "POST", body: ["token": t])
         guard let row = try decode([SBNightClaim].self, data).first else { return .refused }
         return nightClaimStatus(status: row.status, nightTitle: row.nightTitle, nightId: row.nightId)
+    }
+
+    /// Claims every night this account was added to by phone number, when its number is verified
+    /// (`claim_pending_night_tags_by_phone`): the server reads the number itself, so nothing is
+    /// sent. One title per night claimed (nil when the night isn't public); empty for none.
+    /// Throws `Err.isMissingFunction` until the migration is applied.
+    func claimPendingNightTagsByPhone() async throws -> [String?] {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/rpc/claim_pending_night_tags_by_phone", method: "POST",
+                                  body: [String: String]())
+        return try decode([SBNightClaimedByPhone].self, data).map(\.nightTitle)
     }
 
     /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.

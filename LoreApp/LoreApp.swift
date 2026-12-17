@@ -521,6 +521,8 @@ struct ScreenshotHarness: View {
                                 pendingPeople: [PendingPerson(name: "Maya", phone: "555-0102")],
                                 friends: Self.demoFriends)
                     .padding(18)
+            case "who-faster", "who-faster-dark":
+                FasterTaggingShot()
             case "who-invite-batch":
                 // Nia's invite already went out (she shows the paper plane, as on `who-selected`);
                 // Dev's text is next, then Theo's link.

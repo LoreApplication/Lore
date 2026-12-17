@@ -107,7 +107,10 @@ struct AddFlowView: View {
                                 nightTags: model.db.nightTags,
                                 nightId: flow.result?.nightId,
                                 onLink: { plan, target, hash in model.linkNameOnly(plan, to: target, phoneHash: hash) },
-                                onUndoLink: { model.undoLinkNameOnly($0) })
+                                onUndoLink: { model.undoLinkNameOnly($0) },
+                                preview: InviteNightPreview(title: flow.result?.title ?? "",
+                                                            date: flow.result?.date ?? flow.date,
+                                                            drafts: flow.stops))
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker, onDone: { go(ShareEnding.afterInvite(hasNight: hasNight)) },
@@ -509,6 +512,11 @@ struct WhoWasThereView: View {
 
     /// People you follow: "On Lore" results.
     @State private var friends: [SBFriend] = []
+    /// Your contacts' Lore accounts (`match_contacts`), for "On Lore · from your contacts".
+    /// Matched only when Contacts is already on.
+    @State private var contactsOnLore: [SBFriend]
+    /// The night's title, date and stops, for the text a "Not on Lore yet" row's Text writes.
+    var preview: InviteNightPreview? = nil
     /// Your contacts, read only when Lore already has Contacts access (never asked for here).
     @State private var contacts: [WhoContact]
     @State private var query: String
@@ -547,7 +555,8 @@ struct WhoWasThereView: View {
          nights: [Evening] = [], nightTags: [String: [NightTag]] = [:], nightId: String? = nil,
          onLink: @escaping (NameOnlyLinkPlan, NameOnlyTarget, String?) -> NameOnlyLinkUndo? = { _, _, _ in nil },
          onUndoLink: @escaping (NameOnlyLinkUndo) -> Void = { _ in },
-         linkOffer: WhoLinkOffer? = nil, linked: WhoLinked? = nil) {
+         linkOffer: WhoLinkOffer? = nil, linked: WhoLinked? = nil,
+         contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil) {
         _person = person
         _tagged = tagged
         self.onSave = onSave
@@ -573,6 +582,8 @@ struct WhoWasThereView: View {
         self.onUndoLink = onUndoLink
         _linkOffer = State(initialValue: linkOffer)
         _linked = State(initialValue: linked)
+        _contactsOnLore = State(initialValue: contactsOnLore)
+        self.preview = preview
     }
 
     /// Everyone on the night, read from the typed person and the tags.
@@ -654,6 +665,9 @@ struct WhoWasThereView: View {
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
 
                     if whoFold(query).isEmpty {
+                        // Faster tagging (growth F1): your contacts on Lore, one tap each.
+                        WhoContactsOnLoreSection(accounts: contactRowsOnLore, taggedIds: Set(tagged.map(\.id)),
+                                                 onTag: { add($0) }, onUntag: { remove(WhoIcon(lore: $0)) })
                         if !faces.isEmpty {
                             WhoResultGroup(title: "You go out with") {
                                 WhoFacesRow(people: faces, onAdd: addPast)
@@ -668,6 +682,10 @@ struct WhoWasThereView: View {
                         searchFocused = false
                         pickingContacts = true
                     }
+
+                    // Faster tagging (growth F1): one tap texts each person their invite.
+                    WhoNotOnLoreSection(people: state.waiting, nightTitle: nightTitle, tokenMaker: tokenMaker,
+                                        preview: preview, onSent: markInvited)
 
                     followSection
                 }
@@ -686,7 +704,24 @@ struct WhoWasThereView: View {
             // Only when Contacts is already on: this screen never asks for it ("From Contacts"
             // needs no permission).
             if contacts.isEmpty { contacts = await Self.readableContacts() }
+            if contactsOnLore.isEmpty, !contacts.isEmpty {
+                contactsOnLore = await ContactsOnLore.accounts(for: contacts, followed: friends)
+            }
         }
+    }
+
+    /// "On Lore · from your contacts": a few, best first (`whoContactsOnLore`).
+    private var contactRowsOnLore: [SBFriend] {
+        whoContactsOnLore(contactsOnLore, followedIds: Set(friends.map(\.id)), past: past)
+    }
+
+    /// A "Not on Lore yet" row's text went out: they show the paper plane, keep their token, and
+    /// aren't offered again after Save.
+    private func markInvited(_ person: PendingPerson, token: String?) {
+        var p = pendingPeople[person.key] ?? person
+        p.invited = true
+        if let token { p.token = token }
+        pendingPeople[person.key] = p
     }
 
     /// Your contacts, or only the ones you picked under iOS 18's limited access. Empty when
@@ -1081,10 +1116,12 @@ struct WhoWasThereView: View {
         onSave(resolvedPerson(typed: p.person, taggedNames: tagged.map(\.shownName)), tagged, invitees)
     }
 
-    /// Nobody is saved, so any claim rows made here are taken back.
+    /// Nobody is saved, so any claim rows made here are taken back, except for people already
+    /// texted from this screen: their link is out, and still gets them the night.
     private func skip() {
         let maker = tokenMaker
-        Task { @MainActor in await maker.forgetAll() }
+        let keep = state.invitedKeys
+        Task { @MainActor in await maker.forgetAll(keeping: keep) }
         onSkip()
     }
 }

@@ -4,9 +4,11 @@ import LoreCore
 
 // Someone added to a night who isn't on Lore yet gets the night when they join, through a claim
 // token in their invite link (supabase/migrations/20261213225931_pending_night_tags.sql).
-// Phone numbers on profiles aren't verified, so nothing is ever claimed by phone number: the
-// number is kept on the server only as a SHA-256 hash, and the night goes to whoever opens the
-// link and signs in.
+// Phone numbers on profiles aren't verified, so nothing is ever claimed by a profile's number:
+// the number is kept on the server only as a SHA-256 hash, and the night goes to whoever opens
+// the link and signs in. The one exception is a number the account verified with Supabase Auth
+// (an SMS code): claim_pending_night_tags_by_phone matches that against the hashes, so someone
+// added by number gets the night with no link (20261217210000; `NightClaimRunner.runByPhone`).
 
 // MARK: - The number's hash
 
@@ -161,10 +163,13 @@ final class PendingTokenMaker {
         await delete(token)
     }
 
-    /// Every row this session made is taken back (Skip on "Who was there?").
+    /// Every row this session made is taken back (Skip on "Who was there?"), except those of
+    /// people already texted from the screen (`keeping`, by `whoKey`): their link is out, so it
+    /// keeps working.
     @MainActor
-    func forgetAll(delete: (String) async -> Void = { await SupabaseAPI.shared.deletePendingNightTag(token: $0) }) async {
-        for key in Array(tokens.keys) {
+    func forgetAll(keeping: Set<String> = [],
+                   delete: (String) async -> Void = { await SupabaseAPI.shared.deletePendingNightTag(token: $0) }) async {
+        for key in Array(tokens.keys) where !keeping.contains(key) {
             if let token = tokens.removeValue(forKey: key) { await delete(token) }
         }
     }
@@ -238,6 +243,18 @@ enum NightClaimRunner {
         } catch {
             return .keptForLater
         }
+    }
+
+    typealias ClaimByPhone = () async throws -> [String?]
+
+    /// Nights this account was added to by phone number (no link needed), once its number is
+    /// verified: the server matches it to the invite rows' number hashes. Nothing to keep on the
+    /// phone, so any failure (offline, or the function not deployed yet) is `.nothing` and the
+    /// next launch or sign-in asks again.
+    static func runByPhone(claim: ClaimByPhone = { try await SupabaseAPI.shared.claimPendingNightTagsByPhone() })
+        async -> Outcome {
+        guard let titles = try? await claim(), let notice = nightsClaimedByPhoneNotice(titles) else { return .nothing }
+        return .claimed(notice: notice)
     }
 }
 

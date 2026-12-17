@@ -172,6 +172,7 @@ struct NightsView: View {
     }
 
     @State private var shareNightId: String? = nil
+    @State private var shareRequest = LatestRequest<String>()
 
     /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy like the
     /// card list: a plain VStack here built all 60 rows of a long history at once (#230).
@@ -222,8 +223,10 @@ struct NightsView: View {
     }
 
     private func prepareShare(_ ev: Evening) {
+        // Share on another night before this one's photos come back: only the last tap opens
+        // the editor, and its night id always goes with its own data (`LatestRequest`).
+        let ticket = shareRequest.begin(ev.id)
         preparingShare = true
-        shareNightId = ev.id
         // The card's stops, in order. A photo's stop is its index in this list.
         let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
             guard let v = model.db.items[sid] else { return nil }
@@ -237,6 +240,9 @@ struct NightsView: View {
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
             // Each stop's photos in stop order, then the night's other photos.
             let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
+            guard shareRequest.isCurrent(ticket) else { return }
+            shareRequest.finish(ticket)
+            shareNightId = ev.id
             shareData = ShareCardData(
                 title: ev.title, person: ev.person,
                 // Hidden until night scores unlock; a nil score hides the number on the card.

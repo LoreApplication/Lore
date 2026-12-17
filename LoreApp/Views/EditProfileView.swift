@@ -11,6 +11,7 @@ struct EditProfileView: View {
     @State private var uploading = false
     @State private var saving = false
     @State private var error: String?
+    @State private var began = false
 
     var body: some View {
         NavigationStack {
@@ -105,7 +106,10 @@ struct EditProfileView: View {
                             saving = true
                             error = await profile.save()
                             saving = false
-                            if error == nil { isPresented = false }
+                            if error == nil {
+                                profile.endEditing()
+                                isPresented = false
+                            }
                         }
                     }
                     .padding(.top, Theme.spaceXS)
@@ -117,8 +121,19 @@ struct EditProfileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
+                    Button("Cancel") {
+                        profile.cancelEditing()
+                        isPresented = false
+                    }
+                    .foregroundColor(Theme.textSecondary)
                 }
+            }
+            // Once per sheet (not again when the photo picker closes), so Cancel and a swipe
+            // down (the presenter's onDismiss) go back to what it opened with.
+            .onAppear {
+                guard !began else { return }
+                began = true
+                profile.beginEditing()
             }
             // Profile's own load may have failed (offline). Try again here before anything is saved.
             .task { await profile.load() }

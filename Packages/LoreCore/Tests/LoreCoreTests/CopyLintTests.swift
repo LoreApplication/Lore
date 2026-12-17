@@ -139,12 +139,14 @@ final class CopyLintTests: XCTestCase {
                       + violations.joined(separator: "\n"))
     }
 
-    /// Ben's Dec 14 call (docs/emotion-guardrails.md): the friend leaderboard, the "Top x% in NYC"
-    /// rank and profile streaks are allowed. The banned list must never block that copy, and
+    /// Ben's Dec 14 call (docs/emotion-guardrails.md): the friend leaderboard and the "Top x% in
+    /// NYC" rank are allowed. Streak copy is allowed on the profile, the reveal, the weekly recap
+    /// and Year in Review (Ben, Dec 17 2026). The banned list must never block that copy, and
     /// the guardrail doc must keep saying so.
     func testLeaderboardRankAndStreakCopyIsAllowed() throws {
         let allowed = ["Friend leaderboard", "Top 12% in NYC", "You're in the top 5% of nights out in NYC",
-                       "3-week streak", "Week streak", "Most nights in a month"]
+                       "3-week streak", "Week streak", "Longest weekly streak", "Weeks in a row",
+                       "Most nights in a month"]
         for line in allowed {
             let text = Self.normalized(line)
             for phrase in Self.bannedPhrases {

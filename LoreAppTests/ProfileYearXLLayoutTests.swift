@@ -11,6 +11,8 @@ import LoreCore
 ///   tab bar.
 /// - Year in review: the night cards broke titles mid-word ("dumplin / gs") and "#2" into "#"
 ///   over "2"; the star touched its text; the four tiles had uneven heights.
+/// Plus the Longest weekly streak tile, back on Dec 17 2026, and PR 263's month-chart width cap
+/// and centred rank column.
 @MainActor
 final class ProfileYearXLLayoutTests: XCTestCase {
 
@@ -262,14 +264,84 @@ final class ProfileYearXLLayoutTests: XCTestCase {
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(content, size: size, height: 6_000) { elements in
                 let avg = try frame("Avg night", in: elements)
-                let most = try frame("Most nights in a month", in: elements)
+                let streak = try frame("Longest weekly streak", in: elements)
                 if size.isAccessibilitySize {
-                    XCTAssertGreaterThanOrEqual(most.minY, avg.maxY - 0.5, "XL: the tiles should stack")
+                    XCTAssertGreaterThanOrEqual(streak.minY, avg.maxY - 0.5, "XL: the tiles should stack")
                 } else {
-                    XCTAssertGreaterThan(most.minX, avg.maxX, "standard: the tiles should sit side by side")
+                    XCTAssertGreaterThan(streak.minX, avg.maxX, "standard: the tiles should sit side by side")
                 }
             }
         }
+    }
+
+    // MARK: Year in Review streak (Ben, Dec 17 2026)
+
+    /// The Longest weekly streak tile is back: three nights in three weeks in a row make a 3.
+    func testYearInReviewShowsTheLongestWeeklyStreakTile() throws {
+        let r = review()
+        XCTAssertEqual(r.stats.longestStreak, 3)
+        XCTAssertEqual(YearReviewContent.streakTileLabel, "Longest weekly streak")
+        XCTAssertEqual(YearReviewContent.streakTileValue(3), "3")
+        XCTAssertEqual(YearReviewContent.streakTileValue(nil), "—")
+        for size in [DynamicTypeSize.large, .accessibility5] {
+            try ScreenElements.read(content, size: size, height: 6_000) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertTrue(labels.contains("Longest weekly streak"), "\(size): \(labels)")
+                XCTAssertFalse(labels.contains("Most nights in a month"),
+                               "\(size): the streak tile takes Most nights in a month's place: \(labels)")
+            }
+        }
+    }
+
+    /// Four tiles in two even rows of two at standard size (no half-empty row, rows aligned, tiles
+    /// in a row the same height), one per line at accessibility sizes.
+    func testYearTilesFormAnEvenGrid() throws {
+        let tiles = ["Nights logged", "Spots", "Avg night", "Longest weekly streak"]
+        func frames(_ elements: [NSObject]) throws -> [CGRect] { try tiles.map { try frame($0, in: elements) } }
+        func sameRow(_ a: CGRect, _ b: CGRect) -> Bool { a.minY < b.maxY && b.minY < a.maxY }
+        for size in [DynamicTypeSize.large, .xxxLarge] {
+            try ScreenElements.read(content, size: size, height: 6_000) { elements in
+                let f = try frames(elements)
+                XCTAssertTrue(sameRow(f[0], f[1]), "\(size): first row isn't one row: \(f)")
+                XCTAssertTrue(sameRow(f[2], f[3]), "\(size): second row isn't one row: \(f)")
+                XCTAssertLessThan(f[0].maxX, f[1].minX)
+                XCTAssertLessThan(f[2].maxX, f[3].minX)
+                XCTAssertLessThanOrEqual(max(f[0].maxY, f[1].maxY), min(f[2].minY, f[3].minY), "\(size): rows overlap: \(f)")
+                XCTAssertEqual(f[0].minX, f[2].minX, accuracy: 1, "\(size): columns aren't aligned: \(f)")
+                XCTAssertEqual(f[1].minX, f[3].minX, accuracy: 1, "\(size): columns aren't aligned: \(f)")
+            }
+        }
+        try ScreenElements.read(content, size: .accessibility5, height: 6_000) { elements in
+            let f = try frames(elements)
+            for i in 1..<f.count {
+                XCTAssertLessThanOrEqual(f[i - 1].maxY, f[i].minY + 0.5, "AX5: tiles should stack: \(f)")
+                XCTAssertEqual(f[i - 1].minX, f[i].minX, accuracy: 1)
+            }
+        }
+    }
+
+    // MARK: PR 263's XL fixes carried over
+
+    /// At AX5 the month chart's twelve fixed-size columns made Year in Review wider than the
+    /// phone, so the page's left edge was cut off. Its text is capped at xxxLarge, and the page
+    /// fits the phone's width at every text size.
+    func testYearInReviewFitsThePhoneWidthAtEveryTextSize() {
+        XCTAssertEqual(MonthBars.maxTextSize, .xxxLarge)
+        XCTAssertFalse(MonthBars.maxTextSize.isAccessibilitySize)
+        for size in [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5] {
+            let fitted = XLLayoutProbe.fittingSize(content, width: XLLayoutProbe.phone.width, size: size)
+            XCTAssertLessThanOrEqual(fitted.width, XLLayoutProbe.phone.width + 0.5,
+                                     "\(size): Year in Review is wider than the phone")
+        }
+    }
+
+    /// The rank column is centred beside the title at standard sizes (it went flush left when it
+    /// became a minimum width) and flush left when the card stacks.
+    func testYearNightRankColumnIsCentredBesideTheTitle() throws {
+        XCTAssertEqual(YearNightCard.rankAlignment(stacked: false), .center)
+        XCTAssertEqual(YearNightCard.rankAlignment(stacked: true), .leading)
+        XCTAssertFalse(nightCardStacks(at: .large))
+        XCTAssertTrue(nightCardStacks(at: .accessibility3))
     }
 
     /// The highlight row's icon stays in its 22pt column: at XL the star spilled into the gap

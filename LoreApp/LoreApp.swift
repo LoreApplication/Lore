@@ -1567,7 +1567,8 @@ struct ProfileShotData {
     }()
 }
 
-/// The `rank-…` screens: the screens behind "Top x% in NYC" and streaks-on-Profile-only, on one
+/// The `rank-…` screens: the screens behind "Top x% in NYC" and the streak surfaces (profile,
+/// reveal, weekly recap and Year in Review, per Ben on Dec 17 2026), on one
 /// made-up account (no real people), signed out so nothing loads from the network. Shows nothing
 /// while signed in, since it would stand in for that account's own data.
 ///
@@ -1672,7 +1673,8 @@ struct RankShotScreen: View {
             }
         case "recap":
             if let recap = model.lastWeekRecap() {
-                WeeklyRecapView(recap: recap, isPresented: .constant(true))
+                // Signed out, so no Stayed in nights: the streak counts nights out only.
+                WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: .constant(true))
             }
         case "year":
             YearInReviewView(model: model, history: history, isPresented: .constant(true))

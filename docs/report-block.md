@@ -24,7 +24,7 @@ People can report a night, a comment or an account, and block another account.
 | A friend's night in the feed | A "…" button next to Share with **Report night** and **Block @name**. |
 | A friend's night opened from the map | The same "…" button beside the score. |
 | A person in Find Friends (search results and contact suggestions) | A "…" button with **Report account** and **Block @name**. |
-| Report | A sheet: pick Spam, Harassment, Inappropriate content or Something else, add a note if you want, **Send report**. Afterwards it says "Report sent." and offers to block the account. |
+| Report | A sheet: pick Spam, Harassment, Inappropriate content or Something else, add a note if you want, **Send report**. While it sends, the button says "Sending…" with a spinner and the sheet can't be closed. If it fails, a box says "Your report wasn't sent." with the reason, and the button says **Try again**. Once it's in, the page shows a check and "Report sent", and offers **Block @name**, which asks "Block @name?" (Block or Cancel) before it blocks. |
 | Block | A confirmation that says what blocking does. After it, that person's nights leave your feed and they leave Find Friends. |
 | Profile → gear (Settings) → Privacy | **Blocked people**: everyone you've blocked, each with **Unblock**. |
 
@@ -249,7 +249,7 @@ You need two accounts, A and B. Two phones is easiest; one phone works if you lo
 
 **Report**
 
-3. On B: on A's night tap **…** → **Report night** → pick **Spam** → type a note → **Send report**. You should see "Report sent."
+3. On B: on A's night tap **…** → **Report night** → pick **Spam** → type a note → **Send report**. You should see a check and "Report sent". Tap **Block @A** there: it asks "Block @A?" first; tap **Cancel** and nothing is blocked. (Block from the menu in step 6.)
 4. In the dashboard, Table Editor → `reports`: one new row. `target_type` is `night`, `snapshot` is the night's title, `status` is `open`.
 5. On B: report the same night again. It says "Report sent." and the table still has one row.
 

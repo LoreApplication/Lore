@@ -40,9 +40,12 @@ follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark 
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-trends
-engage-trends-off engage-last-night activity-requests activity-requests-many activity-search
-feed-own feed-own-night feed-own-first-run feed-own-first-run-night forgot-password
-forgot-password-sent new-password new-password-link-retry new-password-link-expired"
+engage-trends-off engage-last-night report-form report-sending report-failed report-sent
+report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
+feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark
+import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
+import-card-photos-off import-card-search import-sources import-sources-end
+forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -89,6 +92,8 @@ xcrun simctl install "$UDID" "$APP"
 wait_for() {
   case "$1" in
     log-*) echo 8 ;;
+    # Map tiles come over the network.
+    import-*) echo 8 ;;
     # feed-own*-night scrolls to your night 1 s after the feed lays out.
     feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.

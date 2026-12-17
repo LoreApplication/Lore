@@ -1,6 +1,7 @@
 import Foundation
 import EventKit
 import Photos
+import UIKit
 import LoreCore
 
 // "Add past nights": reads the calendar and photo library on the phone, and steps through the
@@ -104,7 +105,8 @@ struct PhotoLibraryReader: ImportPhotoReading {
         Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
     }
 
-    /// Only when and where each photo was taken. No image is opened.
+    /// Only when and where each photo was taken. The card shows a night's photos later, from
+    /// `PhotoLibraryImages`.
     func photos(from start: Date, to end: Date) async -> [ImportPhoto] {
         await Task.detached(priority: .userInitiated) {
             let options = PHFetchOptions()
@@ -120,6 +122,42 @@ struct PhotoLibraryReader: ImportPhotoReading {
             }
             return found
         }.value
+    }
+}
+
+/// The photos on a suggested night's card, read from the phone's library by local identifier.
+/// They're shown on the phone only: never uploaded, and not saved with a kept night.
+protocol ImportPhotoImages {
+    /// A small square picture for a map pin.
+    func thumbnail(_ id: String) async -> UIImage?
+    /// A screen-sized picture for the pager.
+    func image(_ id: String) async -> UIImage?
+}
+
+struct PhotoLibraryImages: ImportPhotoImages {
+    func thumbnail(_ id: String) async -> UIImage? {
+        await image(id, size: CGSize(width: 180, height: 180), mode: .aspectFill)
+    }
+
+    func image(_ id: String) async -> UIImage? {
+        await image(id, size: CGSize(width: 1600, height: 1600), mode: .aspectFit)
+    }
+
+    private func image(_ id: String, size: CGSize, mode: PHImageContentMode) async -> UIImage? {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        let options = PHImageRequestOptions()
+        // One answer, not a blurry one first. A photo kept only in iCloud comes down to the phone.
+        options.deliveryMode = .highQualityFormat
+        options.isNetworkAccessAllowed = true
+        options.resizeMode = .fast
+        return await withCheckedContinuation { (cont: CheckedContinuation<UIImage?, Never>) in
+            let once = ResumeOnce()
+            PHImageManager.default().requestImage(for: asset, targetSize: size, contentMode: mode,
+                                                  options: options) { image, _ in
+                guard once.claim() else { return }
+                cont.resume(returning: image)
+            }
+        }
     }
 }
 
@@ -170,6 +208,9 @@ struct ImportCard: Equatable, Identifiable {
     var title: String
     /// Takes picked for single stops, by stop id. A stop that isn't here copies the night's.
     private(set) var takes: [String: Bucket] = [:]
+    /// Photos the person unchecked. Every photo starts checked, to be added to its stop when the
+    /// night is kept.
+    private(set) var unchecked: Set<String> = []
     var id: String { date }
 
     init(date: String, stops: [MatchedStop]) {
@@ -197,6 +238,53 @@ struct ImportCard: Equatable, Identifiable {
     }
 
     var photoCount: Int { stops.reduce(0) { $0 + $1.photoCount } }
+
+    // MARK: Photos to add
+
+    /// Checks or unchecks one of the night's photos.
+    mutating func togglePhoto(_ id: String) {
+        guard stops.contains(where: { $0.photoIds.contains(id) }) else { return }
+        if unchecked.contains(id) { unchecked.remove(id) } else { unchecked.insert(id) }
+    }
+
+    func isChecked(_ id: String) -> Bool { !unchecked.contains(id) }
+
+    /// The stop's photos that go up with the night: the checked ones, up to the stop photo cap
+    /// (`NightDraftRules.maxPhotosPerStop`), spread across the stay.
+    func addedPhotoIds(_ stop: MatchedStop) -> [String] {
+        NightDraftRules.pickPhotos(stop.photoIds.filter(isChecked))
+    }
+
+    /// Checked photos over a stop's cap, which stay in the library.
+    func photosLeftInLibrary(_ stop: MatchedStop) -> Int {
+        stop.photoIds.filter(isChecked).count - addedPhotoIds(stop).count
+    }
+
+    /// How many photos keeping the night adds, so the card never promises more than go up.
+    var addedPhotoCount: Int { stops.reduce(0) { $0 + addedPhotoIds($1).count } }
+
+    /// "9 photos will be added"
+    var addedPhotosLine: String {
+        switch addedPhotoCount {
+        case 0: return "No photos will be added"
+        case 1: return "1 photo will be added"
+        case let n: return "\(n) photos will be added"
+        }
+    }
+
+    /// Reads the photos to add from the phone, for the stops they belong to. Only after Keep:
+    /// nothing is read at full size, or sent anywhere, before. Shrunk as any logged night's are.
+    func loadAddedPhotos(from images: ImportPhotoImages) async -> [String: [UIImage]] {
+        var out: [String: [UIImage]] = [:]
+        for stop in stops {
+            var found: [UIImage] = []
+            for id in addedPhotoIds(stop) {
+                if let image = await images.image(id) { found.append(image.preparedForUpload()) }
+            }
+            if !found.isEmpty { out[stop.id] = found }
+        }
+        return out
+    }
     var eventTitles: [String] {
         stops.compactMap(\.eventTitle).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
@@ -387,10 +475,12 @@ final class NightImportModel: ObservableObject {
     func setTitle(_ title: String) { edit { $0.title = title } }
     func removeStop(_ id: String) { edit { $0.removeStop(id) } }
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
+    func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
+    /// To one of the stop's alternatives, or a place found with Search.
     func change(_ id: String, to place: ImportPlace) {
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
-            card.stops[i].change(to: place)
+            card.stops[i].choose(place)
         }
     }
 
@@ -455,8 +545,10 @@ final class NightImportModel: ObservableObject {
 extension FlowState {
     /// A kept suggestion as a night to rank, through the same flow and save as any other night.
     /// `editFirst` opens New night out filled in; otherwise it starts at ranking. Either way the
-    /// ranking asks for one take for the whole night (`RankSession.oneTake`).
-    init(importing card: ImportCard, username: String, editFirst: Bool) {
+    /// ranking asks for one take for the whole night (`RankSession.oneTake`). `photos` are the
+    /// checked photos read at Keep (`ImportCard.loadAddedPhotos`), by stop id: they go up with the
+    /// night through the same upload as photos added in New night out.
+    init(importing card: ImportCard, username: String, editFirst: Bool, photos: [String: [UIImage]] = [:]) {
         self.init()
         isImport = true
         phase = editFirst ? "log" : "rank"
@@ -466,7 +558,8 @@ extension FlowState {
         stops = card.stops.map { s in
             StopDraft(tmpId: IDGen.next(), name: s.place.name, category: s.place.category,
                       subtype: s.place.subtype, area: s.place.area, timeMinutes: s.timeMinutes(),
-                      latitude: s.place.latitude, longitude: s.place.longitude, take: card.takes[s.id])
+                      latitude: s.place.latitude, longitude: s.place.longitude, photos: photos[s.id] ?? [],
+                      photosInLibrary: card.photosLeftInLibrary(s), take: card.takes[s.id])
         }
     }
 }

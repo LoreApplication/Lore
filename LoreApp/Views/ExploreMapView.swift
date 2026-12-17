@@ -64,8 +64,14 @@ struct ExploreMapView: UIViewRepresentable {
     var revealCount: Int
     var camera: ExploreCameraRequest?
     var showsUserLocation: Bool
+    /// How much of the map's bottom the sheet covers. Apple's Maps logo and its "Legal" link sit
+    /// in the map's bottom margin, and Apple's terms require them to stay visible, so the margin
+    /// is raised above the sheet.
+    var bottomInset: CGFloat = 0
     var onSelect: (String?) -> Void
     var onCenterChange: (ExploreCoordinate) -> Void = { _ in }
+    /// Each fix of the blue dot (yours only, never anyone else's), so Explore can open on you.
+    var onUserLocation: (ExploreCoordinate) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -98,6 +104,9 @@ struct ExploreMapView: UIViewRepresentable {
         c.parent = self
         map.overrideUserInterfaceStyle = dark ? .dark : .light
         map.showsUserLocation = showsUserLocation
+        if map.layoutMargins.bottom != bottomInset {
+            map.layoutMargins = UIEdgeInsets(top: 0, left: 8, bottom: bottomInset, right: 8)
+        }
         if let camera, camera.id != c.lastCameraId {
             c.lastCameraId = camera.id
             map.setRegion(Self.mkRegion(camera.region), animated: camera.animated)
@@ -263,6 +272,13 @@ struct ExploreMapView: UIViewRepresentable {
             mapView.deselectAnnotation(annotation, animated: false)
             guard let id else { return }
             DispatchQueue.main.async { self.parent.onSelect(id) }
+        }
+
+        func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
+            guard let loc = userLocation.location else { return }
+            let c = ExploreCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)
+            guard c.isValid else { return }
+            DispatchQueue.main.async { self.parent.onUserLocation(c) }
         }
 
         func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {

@@ -17,8 +17,11 @@ public enum LaunchFlags {
     /// Overlapping nights (#205): "New group from here" on Who was there?, one "Add the 2 stops I was at"
     /// on a friend's night (in place of Rank it too), the shared night's verdict line and route with
     /// faces, the "both at" moment, morning "You too?" lines, one-tap Leave and the Settings > Privacy
-    /// "Link my nights with friends automatically" switch. Off in every build until it is turned on
-    /// here. Needs the overlapping-nights functions on the server (`add_stop_to_my_night`,
-    /// `link_my_night`, `shared_night`, `leave_shared_night`, `users.auto_link_nights`).
-    public static let overlappingNights = false
+    /// "Link my nights with friends automatically" switch. On in every build, Debug and Release:
+    /// Ben turned it on for launch on Dec 16. Needs the overlapping-nights functions on the server
+    /// (`add_stop_to_my_night`, `link_my_night`, `shared_night`, `leave_shared_night`,
+    /// `users.auto_link_nights`), which are live (migrations overlapping_nights,
+    /// overlap_shared_hardening, leave_delete_night and leave_delete_night_fixes).
+    /// Off would mean every screen's old view (Rank it too, no shared section), as before.
+    public static let overlappingNights = true
 }

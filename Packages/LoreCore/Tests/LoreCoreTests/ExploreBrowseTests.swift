@@ -130,10 +130,19 @@ final class ExploreListOrderTests: XCTestCase {
     }
 
     func testNoNotEnoughDataCopy() {
-        let lines = [ExploreListOrder.popularTitle, ExplorePeekCopy.tagRow, ExplorePeekCopy.firstRunNote]
-            + [0, 1].flatMap { f in [0, 1].flatMap { o in [0, 1].map { p in
-                ExplorePeekCopy.make(window: .tonight, friendRoutes: f, ownRoutes: o, picks: p) } } }
-                .flatMap { [$0.title, $0.subtitle] }
+        var lines: [String] = [ExploreListOrder.popularTitle, ExplorePeekCopy.tagRow, ExplorePeekCopy.firstRunNote]
+        for window in ExploreTimeWindow.allCases {
+            for friends in 0...1 {
+                for own in 0...1 {
+                    for picks in 0...1 {
+                        let copy = ExplorePeekCopy.make(window: window, friendRoutes: friends, ownRoutes: own,
+                                                        picks: picks)
+                        lines.append(copy.title)
+                        lines.append(copy.subtitle)
+                    }
+                }
+            }
+        }
         for line in lines {
             for word in ["not enough", "Not enough", "no data", "No data", "quiet", "Nothing here"] {
                 XCTAssertFalse(line.contains(word), "\"\(line)\"")

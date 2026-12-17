@@ -33,8 +33,13 @@ struct CircleWebView: View {
     let owner: CircleOwner
     /// The signed-in person: their face says "You".
     let myId: String?
+    /// Your own photo and initial, for "You" in someone else's circle.
+    var myAvatarURL: String? = nil
+    var myInitial: String? = nil
     let onOpenMember: (CircleMember) -> Void
     let onOpenPair: (CirclePair) -> Void
+    /// A tap on "You": your own Profile tab, on People.
+    var onOpenOwnProfile: () -> Void = {}
 
     @State private var showsPrivateNote = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -130,8 +135,16 @@ struct CircleWebView: View {
 
     private var maxWeight: Int { circle.members.map(\.weight).max() ?? 0 }
 
-    private func label(for member: CircleMember) -> String {
-        member.userId.lowercased() == myId?.lowercased() ? "You" : member.firstName
+    private func display(_ member: CircleMember) -> CircleMemberDisplay {
+        CircleMemberDisplay(member: member, myId: myId, isOwnCircle: isOwn,
+                            myAvatarURL: myAvatarURL, myInitial: myInitial)
+    }
+
+    private func tap(_ member: CircleMember) {
+        switch display(member).tap {
+        case .pushProfile: onOpenMember(member)
+        case .showOwnProfile: onOpenOwnProfile()
+        }
     }
 
     /// Every line: one from the middle to each member, and each friend-to-friend edge.
@@ -166,7 +179,7 @@ struct CircleWebView: View {
         .frame(height: CircleLayout.preferredHeight)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(ProfileV2Copy.webSummary(isOwn: isOwn, firstName: owner.firstName,
-                                                     memberNames: circle.members.map(label(for:)),
+                                                     memberNames: circle.members.map { display($0).label },
                                                      privateCount: circle.privateCount))
     }
 
@@ -235,31 +248,24 @@ struct CircleWebView: View {
 
     private func face(_ member: CircleMember, _ placement: CircleNodePlacement) -> some View {
         let side = CGFloat(placement.radius * 2)
-        let isMe = member.userId.lowercased() == myId?.lowercased()
-        let avatar = AvatarView(url: member.avatarUrl, initial: String(member.shownName.prefix(1)).uppercased(),
-                                size: side, bg: personFaceColor("u:" + member.userId.lowercased()))
-            .overlay(Circle().stroke(isMe ? Theme.accent : Color.clear, lineWidth: 1.5).padding(-3))
-            .frame(width: max(side, Theme.minTarget), height: max(side, Theme.minTarget))
-            .contentShape(Circle())
+        let shown = display(member)
         return ZStack {
-            // You, in someone else's circle: shown, but not a way back into your own profile.
-            if isMe {
-                avatar
-                    .position(point(placement.center))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(faceLabel(member, isMe: true))
-            } else {
-                Button { onOpenMember(member) } label: { avatar }
-                    .buttonStyle(.plain)
-                    .position(point(placement.center))
-                    .accessibilityLabel(faceLabel(member, isMe: false))
-                    .accessibilityHint("Opens their circle")
+            Button { tap(member) } label: {
+                AvatarView(url: shown.avatarURL, initial: shown.initial, size: side,
+                           bg: personFaceColor("u:" + member.userId.lowercased()))
+                    .overlay(Circle().stroke(shown.isMe ? Theme.accent : Color.clear, lineWidth: 1.5).padding(-3))
+                    .frame(width: max(side, Theme.minTarget), height: max(side, Theme.minTarget))
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .position(point(placement.center))
+            .accessibilityLabel(shown.accessibilityLabel)
+            .accessibilityHint(shown.isMe ? "Opens your profile" : "Opens their circle")
             // The names would crowd the faces at accessibility sizes; the list below has them.
             if !typeSize.isAccessibilitySize {
-                Text(label(for: member))
-                    .font(Theme.caption.weight(isMe ? .semibold : .medium))
-                    .foregroundColor(isMe ? Theme.accent : Theme.text)
+                Text(shown.label)
+                    .font(Theme.caption.weight(shown.isMe ? .semibold : .medium))
+                    .foregroundColor(shown.isMe ? Theme.accent : Theme.text)
                     .lineLimit(1)
                     .frame(width: CircleLayout.labelHalfWidth * 2)
                     .position(x: placement.center.x, y: placement.center.y + placement.radius + 9)
@@ -267,12 +273,6 @@ struct CircleWebView: View {
                     .accessibilityHidden(true)
             }
         }
-    }
-
-    /// What VoiceOver reads for a face or a row. No "mutual" on your own profile (the server
-    /// never marks anyone mutual there).
-    private func faceLabel(_ member: CircleMember, isMe: Bool) -> String {
-        circleFaceLabel(member, isMe: isMe, showsMutual: !isOwn)
     }
 
     private func privateBubble(_ placement: CircleNodePlacement) -> some View {
@@ -300,9 +300,8 @@ struct CircleWebView: View {
     private var memberList: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(circle.members) { member in
-                CircleMemberRow(member: member, isMe: member.userId.lowercased() == myId?.lowercased(),
-                                showsMutual: !isOwn,
-                                onOpen: { onOpenMember(member) },
+                CircleMemberRow(shown: display(member), member: member,
+                                onOpen: { tap(member) },
                                 onNights: { onOpenPair(pair(CircleLayout.centerId, member.userId)) })
                 Rectangle().fill(Theme.border).frame(height: 1)
             }
@@ -311,64 +310,44 @@ struct CircleWebView: View {
     }
 }
 
-/// What VoiceOver reads for a face or a row: "Ben Wilson, 7 nights together, mutual", or
-/// "You, 7 nights together".
-func circleFaceLabel(_ member: CircleMember, isMe: Bool, showsMutual: Bool) -> String {
-    if isMe { return "You, \(ProfileV2Copy.nightsTogether(member.nightsTogether))" }
-    if showsMutual { return ProfileV2Copy.faceLabel(member) }
-    return "\(member.shownName), \(ProfileV2Copy.nightsTogether(member.nightsTogether))"
-}
-
-/// One person under the web. You (in someone else's circle) aren't a button; the "Nights
-/// together" action is there either way.
+/// One person under the web: name, "7 nights together", "Mutual" (never on your own circle,
+/// never on you). A tap opens their profile, or your own Profile tab for "You"; an action lists
+/// the nights together.
 struct CircleMemberRow: View {
+    let shown: CircleMemberDisplay
     let member: CircleMember
-    let isMe: Bool
-    /// False on your own profile, where nobody is marked mutual.
-    var showsMutual: Bool = true
     let onOpen: () -> Void
     let onNights: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var face: CGFloat = 36
 
-    private var mutual: Bool { showsMutual && member.isMutual && !isMe }
-
     var body: some View {
-        if isMe {
-            content
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(circleFaceLabel(member, isMe: true, showsMutual: showsMutual))
-                .accessibilityAction(named: "Nights together", onNights)
-        } else {
-            Button(action: onOpen) { content }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(circleFaceLabel(member, isMe: false, showsMutual: showsMutual))
-                .accessibilityHint("Opens their circle")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction(named: "Nights together", onNights)
-        }
-    }
-
-    private var content: some View {
-        HStack(spacing: Theme.spaceMD) {
-            AvatarView(url: member.avatarUrl, initial: String(member.shownName.prefix(1)).uppercased(),
-                       size: min(face, 64), bg: personFaceColor("u:" + member.userId.lowercased()))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(isMe ? "You" : member.shownName)
-                    .font(Theme.body.weight(.semibold)).foregroundColor(isMe ? Theme.accent : Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(ProfileV2Copy.nightsTogether(member.nightsTogether))
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if mutual && typeSize.isAccessibilitySize { mutualTag }
+        Button(action: onOpen) {
+            HStack(spacing: Theme.spaceMD) {
+                AvatarView(url: shown.avatarURL, initial: shown.initial,
+                           size: min(face, 64), bg: personFaceColor("u:" + member.userId.lowercased()))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shown.name)
+                        .font(Theme.body.weight(.semibold)).foregroundColor(shown.isMe ? Theme.accent : Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(ProfileV2Copy.nightsTogether(member.nightsTogether))
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if shown.showsMutual && typeSize.isAccessibilitySize { mutualTag }
+                }
+                Spacer(minLength: 0)
+                if shown.showsMutual && !typeSize.isAccessibilitySize { mutualTag }
             }
-            Spacer(minLength: 0)
-            if mutual && !typeSize.isAccessibilitySize { mutualTag }
+            .padding(.vertical, Theme.spaceSM)
+            .frame(minHeight: Theme.minTarget)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, Theme.spaceSM)
-        .frame(minHeight: Theme.minTarget)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(shown.accessibilityLabel)
+        .accessibilityHint(shown.isMe ? "Opens your profile" : "Opens their circle")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: "Nights together", onNights)
     }
 
     private var mutualTag: some View {

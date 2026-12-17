@@ -393,6 +393,36 @@ final class ProfileV2Tests: XCTestCase {
         XCTAssertEqual(ProfileV2Tab.allCases.map(\.title), ["People", "Nights", "Gallery"])
     }
 
+    // MARK: - How a member shows
+
+    func testMemberDisplayForYouAndOthers() {
+        let ben = CircleMember(userId: "u-ben", username: "ben", displayName: "Ben Wilson", avatarUrl: "b.jpg",
+                               nightsTogether: 14, weight: 20, isMutual: true)
+        let you = CircleMember(userId: "U-ME", username: "noah", displayName: "Noah Butler", avatarUrl: "server.jpg",
+                               nightsTogether: 9, weight: 12, isMutual: true)
+        let benOnTheirs = CircleMemberDisplay(member: ben, myId: "u-me", isOwnCircle: false)
+        XCTAssertFalse(benOnTheirs.isMe)
+        XCTAssertEqual(benOnTheirs.name, "Ben Wilson")
+        XCTAssertEqual(benOnTheirs.label, "Ben")
+        XCTAssertEqual(benOnTheirs.initial, "B")
+        XCTAssertEqual(benOnTheirs.avatarURL, "b.jpg")
+        XCTAssertTrue(benOnTheirs.showsMutual)
+        XCTAssertEqual(benOnTheirs.tap, .pushProfile)
+        // Nobody is mutual on your own circle.
+        XCTAssertFalse(CircleMemberDisplay(member: ben, myId: "u-me", isOwnCircle: true).showsMutual)
+
+        let shown = CircleMemberDisplay(member: you, myId: "u-me", isOwnCircle: false, myAvatarURL: "mine.jpg",
+                                        myInitial: "n")
+        XCTAssertTrue(shown.isMe)
+        XCTAssertEqual(shown.name, "You")
+        XCTAssertEqual(shown.label, "You")
+        XCTAssertEqual(shown.avatarURL, "mine.jpg")
+        XCTAssertEqual(shown.initial, "N")
+        XCTAssertFalse(shown.showsMutual)
+        XCTAssertEqual(shown.tap, .showOwnProfile)
+        XCTAssertEqual(shown.accessibilityLabel, "You, 9 nights together")
+    }
+
     // MARK: - Nights tab and gallery
 
     func testTimelineIsEveryNightNewestFirst() {

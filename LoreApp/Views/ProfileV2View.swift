@@ -63,7 +63,9 @@ final class CircleModel: ObservableObject {
             result = nil
         }
         guard !Task.isCancelled else { return }
-        circle = result ?? .empty
+        // Each person once, at most 8, never the profile's own person. The signed-in person
+        // stays when they're in someone else's circle: they show as "You".
+        circle = (result ?? .empty).normalized(owner: userId)
         loaded = true
     }
 }
@@ -96,6 +98,20 @@ final class TogetherLineModel: ObservableObject {
         nightIds = ids
         line = ProfileV2Copy.youAnd(name: name, weekendStreak: streak, nightsTogether: ids.count)
     }
+}
+
+// MARK: - Back to your own profile
+
+/// A tap on "You" in someone else's circle: RootView switches to your Profile tab, and your
+/// Profile opens on People. Never a push of your own profile onto the stack.
+final class OwnProfileRouter: ObservableObject {
+    static let shared = OwnProfileRouter()
+
+    struct Request: Equatable {
+        let id = UUID()
+    }
+
+    @Published var request: Request? = nil
 }
 
 // MARK: - Breadcrumbs
@@ -486,6 +502,10 @@ struct ProfileV2OwnPage: View {
             }
         }
         .task(id: visit) { await circle.load() }
+        // "You" tapped in someone else's circle: back here, on People.
+        .onReceive(OwnProfileRouter.shared.$request) { request in
+            if request != nil { tab = .people }
+        }
         // A night just logged: show it on the Nights tab. Any scroll request is done with here.
         .onChange(of: scrollRequest, initial: true) { _, request in
             guard let request else { return }
@@ -526,6 +546,8 @@ struct FriendProfileV2Page: View {
     /// A face tapped where nobody above pushes profiles (outside a profile sheet).
     @State private var shownProfile: FriendRef?
     @Environment(\.openFriendProfile) private var openProfile
+    @Environment(\.closeFriendProfile) private var closeProfile
+    @ObservedObject private var snapshot = MyNightsSnapshot.shared
 
     init(model: FriendProfileModel, showScores: Bool, crumbDepth: Int?, header: AnyView, status: AnyView?,
          fixture: ProfileV2Fixture? = nil) {
@@ -601,11 +623,16 @@ struct FriendProfileV2Page: View {
         switch tab {
         case .people:
             CircleWebView(circle: circle.circle, loaded: circle.loaded, isOwn: model.isMe, owner: owner, myId: myId,
+                          myAvatarURL: snapshot.avatarURL, myInitial: snapshot.initial,
                           onOpenMember: { member in
                               let ref = FriendRef(member)
                               if let openProfile { openProfile(ref) } else { shownProfile = ref }
                           },
-                          onOpenPair: { pair = $0 })
+                          onOpenPair: { pair = $0 },
+                          onOpenOwnProfile: {
+                              guard fixture == nil else { return }
+                              afterClosingFriendProfile(closeProfile) { OwnProfileRouter.shared.request = OwnProfileRouter.Request() }
+                          })
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
         case .nights:
             NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },

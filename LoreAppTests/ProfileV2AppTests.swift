@@ -123,14 +123,74 @@ final class ProfileV2AppTests: XCTestCase {
 
     // MARK: Labels
 
-    func testFaceLabels() throws {
+    // MARK: You, in someone else's circle
+
+    private static let me = "0de00000-0000-4000-8000-0000000000b9"
+
+    /// The server can send the signed-in person as a member of someone else's circle. They stay
+    /// in it (the profile's own person never does).
+    func testCallerStaysInSomeoneElsesCircle() async throws {
+        let owner = "0de00000-0000-4000-8000-0000000000a0"
         let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(Self.circleFixture.utf8)))
-        let dante = payload.members[0]
-        XCTAssertEqual(circleFaceLabel(dante, isMe: false, showsMutual: true), "Dante Russo, 7 nights together, mutual")
-        // Your own circle never says mutual.
-        XCTAssertEqual(circleFaceLabel(dante, isMe: false, showsMutual: false), "Dante Russo, 7 nights together")
-        // You, in someone else's circle.
-        XCTAssertEqual(circleFaceLabel(dante, isMe: true, showsMutual: true), "You, 7 nights together")
+        let you = CircleMember(userId: Self.me, username: "me", nightsTogether: 4, weight: 6, isMutual: true)
+        let model = CircleModel(userId: owner, fetch: { _ in
+            CirclePayload(userId: owner, members: payload.members + [you], edges: payload.edges,
+                          privateCount: payload.privateCount)
+        })
+        await model.load()
+        XCTAssertEqual(model.circle.members.map(\.username), ["dante.r", "me", "pisellino_fan"])
+    }
+
+    /// "You", with your own photo and initial.
+    func testCallerShowsAsYouWithTheirOwnPhoto() {
+        let you = CircleMember(userId: Self.me.uppercased(), username: "riley", displayName: "Riley Park",
+                               avatarUrl: "https://example.invalid/server.jpg", nightsTogether: 4, weight: 6)
+        let shown = CircleMemberDisplay(member: you, myId: Self.me, isOwnCircle: false,
+                                        myAvatarURL: "https://example.invalid/mine.jpg", myInitial: "r")
+        XCTAssertTrue(shown.isMe)
+        XCTAssertEqual(shown.name, "You")
+        XCTAssertEqual(shown.label, "You")
+        XCTAssertEqual(shown.avatarURL, "https://example.invalid/mine.jpg")
+        XCTAssertEqual(shown.initial, "R")
+        XCTAssertEqual(shown.accessibilityLabel, "You, 4 nights together")
+        // Your photo not loaded yet: the server's photo of you.
+        XCTAssertEqual(CircleMemberDisplay(member: you, myId: Self.me, isOwnCircle: false).avatarURL,
+                       "https://example.invalid/server.jpg")
+    }
+
+    /// A tap on "You" goes to your own Profile tab; a tap on anyone else pushes their profile.
+    func testTappingYouShowsYourOwnProfile() throws {
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(Self.circleFixture.utf8)))
+        let you = CircleMember(userId: Self.me, username: "me", nightsTogether: 4, weight: 6)
+        XCTAssertEqual(CircleMemberDisplay(member: you, myId: Self.me, isOwnCircle: false).tap, .showOwnProfile)
+        XCTAssertEqual(CircleMemberDisplay(member: payload.members[0], myId: Self.me, isOwnCircle: false).tap,
+                       .pushProfile)
+        // Signed out (no id): nobody is you.
+        XCTAssertEqual(CircleMemberDisplay(member: you, myId: nil, isOwnCircle: false).tap, .pushProfile)
+    }
+
+    /// The switch RootView and your Profile listen for.
+    func testOwnProfileRouterCarriesAFreshRequest() {
+        let router = OwnProfileRouter()
+        XCTAssertNil(router.request)
+        let first = OwnProfileRouter.Request(), second = OwnProfileRouter.Request()
+        XCTAssertNotEqual(first, second)
+        router.request = first
+        XCTAssertEqual(router.request, first)
+    }
+
+    /// You are never marked mutual, even if the server says so; nor is anyone on your own circle.
+    func testMutualRules() throws {
+        let payload = try XCTUnwrap(circlePayload(fromRPCBody: Data(Self.circleFixture.utf8)))
+        let dante = payload.members[0]   // is_mutual: true
+        let onTheirs = CircleMemberDisplay(member: dante, myId: Self.me, isOwnCircle: false)
+        XCTAssertTrue(onTheirs.showsMutual)
+        XCTAssertEqual(onTheirs.accessibilityLabel, "Dante Russo, 7 nights together, mutual")
+        let onMine = CircleMemberDisplay(member: dante, myId: Self.me, isOwnCircle: true)
+        XCTAssertFalse(onMine.showsMutual)
+        XCTAssertEqual(onMine.accessibilityLabel, "Dante Russo, 7 nights together")
+        let you = CircleMember(userId: Self.me, username: "me", nightsTogether: 4, weight: 6, isMutual: true)
+        XCTAssertFalse(CircleMemberDisplay(member: you, myId: Self.me, isOwnCircle: false).showsMutual)
     }
 
     func testCrumbNames() {

@@ -235,6 +235,51 @@ public func nightsTogetherIds(fromRPCBody data: Data) -> [String]? {
     return out
 }
 
+// MARK: - How a member shows
+
+/// What a tap on a face or a row does.
+public enum CircleFaceTap: Equatable, Sendable {
+    /// Push that person's profile, on its People tab.
+    case pushProfile
+    /// It's you: switch to your own Profile tab (People), never push your profile onto the stack.
+    case showOwnProfile
+}
+
+/// How one member is drawn, from who is looking. The signed-in person can be in someone else's
+/// circle (the server sends them as a member): they show as "You", with their own photo, are
+/// never marked mutual, and a tap goes to their own Profile tab.
+public struct CircleMemberDisplay: Equatable, Sendable {
+    public let isMe: Bool
+    /// "You", or the member's name (list rows).
+    public let name: String
+    /// "You", or the first name (under the face).
+    public let label: String
+    public let avatarURL: String?
+    public let initial: String
+    public let showsMutual: Bool
+    public let tap: CircleFaceTap
+    /// What VoiceOver reads: "Ben Wilson, 7 nights together, mutual" or "You, 7 nights together".
+    public let accessibilityLabel: String
+
+    /// `isOwnCircle`: the circle is the signed-in person's own (nobody is mutual there).
+    /// `myAvatarURL` / `myInitial`: the signed-in person's own photo and initial, when known.
+    public init(member: CircleMember, myId: String?, isOwnCircle: Bool,
+                myAvatarURL: String? = nil, myInitial: String? = nil) {
+        let me = myId.map { $0.lowercased() == member.userId.lowercased() } ?? false
+        isMe = me
+        name = me ? "You" : member.shownName
+        label = me ? "You" : member.firstName
+        avatarURL = me ? (myAvatarURL ?? member.avatarUrl) : member.avatarUrl
+        let own = myInitial.flatMap { $0.isEmpty ? nil : String($0.prefix(1)).uppercased() }
+        initial = me ? (own ?? String(member.shownName.prefix(1)).uppercased())
+            : String(member.shownName.prefix(1)).uppercased()
+        showsMutual = !me && !isOwnCircle && member.isMutual
+        tap = me ? .showOwnProfile : .pushProfile
+        let nights = ProfileV2Copy.nightsTogether(member.nightsTogether)
+        accessibilityLabel = [name, nights, showsMutual ? "mutual" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
 // MARK: - Copy
 
 public enum ProfileV2Copy {

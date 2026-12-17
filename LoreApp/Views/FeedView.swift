@@ -68,6 +68,15 @@ struct FeedView: View {
         self.onAnswerJoined = onAnswerJoined
     }
 
+    /// Whose nights the feed shows: the people you follow, and you. Your own posts sit in the
+    /// feed like everyone else's; "Following" counts and the first-run screen still use the
+    /// follows alone.
+    static func feedAuthors(_ followed: [String], me: String?) -> [String] {
+        guard let me, !me.isEmpty,
+              !followed.contains(where: { $0.lowercased() == me.lowercased() }) else { return followed }
+        return followed + [me]
+    }
+
     static func newPager() -> FeedPager<SBNight> {
         EngagementFeedLoader.newestPager()
     }
@@ -124,7 +133,7 @@ struct FeedView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                LazyVStack(spacing: Theme.spaceXXL) {
+                postsStack {
                     if let top = layout.hintAtTop, top < inline.count {
                         placeCard(inline[top])
                     }
@@ -133,6 +142,11 @@ struct FeedView: View {
                             .onAppear {
                                 if p.id == posts.last?.id { loadMore() }
                             }
+                            #if DEBUG
+                            .background {
+                                if ScreenshotHarness.feed?.scrollTo == p.id { ShotScrollTarget() }
+                            }
+                            #endif
                         if let h = layout.hintAfterNight[i], h < inline.count {
                             placeCard(inline[h])
                         }
@@ -215,6 +229,21 @@ struct FeedView: View {
         // this feed does: numbers once the signed-in user's scores unlock.
         .friendProfileHost()
         .environment(\.nightScoresVisible, showScores)
+    }
+
+    /// The cards, built as they scroll into view. PR screenshots that scroll to a card build every
+    /// card at once instead: a lazy stack never builds one far down the feed (at XL text), so
+    /// `ShotScrollTarget` behind it would never run.
+    @ViewBuilder private func postsStack<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        #if DEBUG
+        if ScreenshotHarness.feed?.scrollTo != nil {
+            VStack(spacing: Theme.spaceXXL, content: content)
+        } else {
+            LazyVStack(spacing: Theme.spaceXXL, content: content)
+        }
+        #else
+        LazyVStack(spacing: Theme.spaceXXL, content: content)
+        #endif
     }
 
     /// The invite button and Find Friends, once the user follows someone.
@@ -348,9 +377,11 @@ struct FeedView: View {
     private func loadFirstPage() async {
         #if DEBUG
         // PR screenshots only: made-up nights, with no session and no network.
-        if let demo = ScreenshotHarness.feedPosts {
-            posts = demo
-            followedIds = demo.compactMap(\.ownerId)
+        // The nights are picked the way the server query picks them: the follows, and you.
+        if let demo = ScreenshotHarness.feed {
+            let authors = Set(FeedView.feedAuthors(demo.followed, me: demo.me).map { $0.lowercased() })
+            posts = demo.nights.filter { authors.contains($0.ownerId?.lowercased() ?? "") }
+            followedIds = demo.followed
             isLoading = false
             return
         }
@@ -379,10 +410,13 @@ struct FeedView: View {
         isLoadingMore = false
         do {
             let ids = try await api.fetchFollowedIds()
-            // The relevance feed while it lasts (this PR), then main's newest-first pager.
+            // The relevance feed while it lasts (#198), then main's newest-first pager. The
+            // newest-first pages are the follows and you (#270); with
+            // 20261216165822_ranked_feed_own_nights.sql the relevance feed ranks your nights in
+            // too. Following nobody, your nights still load once the relevance feed runs out.
             var fresh = EngagementFeedLoader.Cursor()
             let nights = try await EngagementFeedLoader.next(
-                &fresh, followedIds: ids, service: engagement,
+                &fresh, followedIds: FeedView.feedAuthors(ids, me: api.userId), service: engagement,
                 newest: { try await api.fetchFeed(followedIds: $0, offset: $1) })
             guard gen == generation else { return }
             let previous = Dictionary(posts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -497,7 +531,8 @@ struct FeedView: View {
             var added = 0
             repeat {
                 let nights = try await EngagementFeedLoader.next(
-                    &next, followedIds: people, service: engagement,
+                    &next, followedIds: FeedView.feedAuthors(people, me: SupabaseAPI.shared.userId),
+                    service: engagement,
                     newest: { try await SupabaseAPI.shared.fetchFeed(followedIds: $0, offset: $1) },
                     previousAuthors: posts.suffix(feedSpreadMaxRun).map { $0.ownerId ?? "" })
                 guard gen == generation, !Task.isCancelled else { return }
@@ -733,6 +768,41 @@ private struct PullToRefreshProbe: UIViewRepresentable {
         }
     }
 }
+
+#if DEBUG
+/// PR screenshots only (`ScreenshotHarness.DemoFeed.scrollTo`): scrolls the feed so the card this
+/// sits behind is at the top of the screen. simctl can't scroll, and at large text a card lower
+/// in the feed would be off screen.
+private struct ShotScrollTarget: UIViewRepresentable {
+    func makeUIView(context: Context) -> TargetView {
+        let view = TargetView()
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: TargetView, context: Context) {}
+
+    final class TargetView: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            // After the feed has laid out.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in self?.scroll() }
+        }
+
+        private func scroll() {
+            var ancestor = superview
+            while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
+            guard let scrollView = ancestor as? UIScrollView else { return }
+            let top = convert(bounds.origin, to: scrollView).y
+            let inset = scrollView.adjustedContentInset
+            let maxY = max(-inset.top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)
+            let y = min(max(top - inset.top - Theme.spaceMD, -inset.top), maxY)
+            scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+        }
+    }
+}
+#endif
 
 // MARK: - Post card
 

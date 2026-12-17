@@ -33,7 +33,8 @@ follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark 
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
-signed-photos-nights signed-photos-sharecard overlap-settings overlap-settings-failed"
+signed-photos-nights signed-photos-sharecard overlap-settings overlap-settings-failed feed-own
+feed-own-night feed-own-first-run feed-own-first-run-night"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -80,6 +81,8 @@ wait_for() {
     log-*) echo 8 ;;
     # Map tiles; and Settings screens that push one or two screens after they appear.
     explore*|settings-*) echo 6 ;;
+    # feed-own*-night scrolls to your night 1 s after the feed lays out.
+    feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
     *) echo 4 ;;

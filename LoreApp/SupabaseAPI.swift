@@ -3033,7 +3033,8 @@ final class SupabaseAPI {
     /// chronological feed gives (author names and signed photo URLs filled the same way).
     ///
     /// - Ranked (`isRanked`): nights by people you follow from the last 30 days, at most 300,
-    ///   best first; `scores` holds each night's `feed_score` (keys lowercased). The server
+    ///   best first; once 20261216165822_ranked_feed_own_nights.sql is applied, your own nights
+    ///   are ranked in with them (#270). `scores` holds each night's `feed_score` (keys lowercased). The server
     ///   applies the same RLS as today's feed. A page shorter than `feedPageSize` means the
     ///   ranked nights are used up: to keep scrolling, page on with
     ///   `fetchFeed(followedIds:offset:)` and drop nights already shown (by id).

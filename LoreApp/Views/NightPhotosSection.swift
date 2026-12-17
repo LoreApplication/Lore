@@ -273,6 +273,11 @@ struct PhotoPagerView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+        // "Set as cover" moves that photo to the front of the night page's list: stay on it
+        // rather than jumping to whichever photo now sits at the old position.
+        .onChange(of: urls) { old, new in
+            index = photoPagerIndex(following: old, at: index, in: new)
+        }
     }
 }
 

@@ -306,14 +306,31 @@ final class NightOutboxAppTests: XCTestCase {
                     return (201, "")
                 case "/rest/v1/rpc/add_stop_with_rank":
                     if failStops > 0 { failStops -= 1; return (503, "") }
-                    let key = (Sent.rows(rq).first?["p_stop_id"] as? String) ?? "stop"
-                    return have.insert("stop|\(key)").inserted ? (200, "") : (409, NightOutboxAppTests.duplicate)
+                    let body = Sent.rows(rq).first ?? [:]
+                    let key = (body["p_stop_id"] as? String) ?? "stop"
+                    guard have.insert("stop|\(key)").inserted else { return (409, NightOutboxAppTests.duplicate) }
+                    return (200, Self.savedStop(body, id: key))
                 case "/rest/v1/nights":
                     return have.insert("night").inserted ? (201, "") : (409, NightOutboxAppTests.duplicate)
                 default:
                     return (201, "")
                 }
             }
+        }
+
+        /// What the real `add_stop_with_rank` answers on success: the saved stop as a one-row
+        /// table (`returns table (id, night_id, bucket, category_rank, sort_order)`). The app
+        /// treats any other reply as "the server didn't confirm this stop was saved".
+        private static func savedStop(_ body: [String: Any], id: String) -> String {
+            var row: [String: Any] = [
+                "id": id,
+                "night_id": body["p_night_id"] ?? "",
+                "bucket": body["p_bucket"] ?? "",
+                "category_rank": body["p_category_rank"] ?? 0,
+            ]
+            if let sort = body["p_sort_order"] { row["sort_order"] = sort }
+            let data = (try? JSONSerialization.data(withJSONObject: [row])) ?? Data("[]".utf8)
+            return String(decoding: data, as: UTF8.self)
         }
     }
 

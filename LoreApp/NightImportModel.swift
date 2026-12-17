@@ -556,9 +556,12 @@ extension FlowState {
         title = name.isEmpty ? autoTitle(date: card.date, username: username) : name
         date = card.date
         stops = card.stops.map { s in
-            StopDraft(tmpId: IDGen.next(), name: s.place.name, category: s.place.category,
+            // Someone's place keeps no map spot, not even on the phone.
+            let spot = PrivatePlace.coordinates(subtype: s.place.subtype, latitude: s.place.latitude,
+                                                longitude: s.place.longitude)
+            return StopDraft(tmpId: IDGen.next(), name: s.place.name, category: s.place.category,
                       subtype: s.place.subtype, area: s.place.area, timeMinutes: s.timeMinutes(),
-                      latitude: s.place.latitude, longitude: s.place.longitude, photos: photos[s.id] ?? [],
+                      latitude: spot.latitude, longitude: spot.longitude, photos: photos[s.id] ?? [],
                       photosInLibrary: card.photosLeftInLibrary(s), take: card.takes[s.id])
         }
     }

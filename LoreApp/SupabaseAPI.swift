@@ -331,7 +331,11 @@ func stopRowBody(_ stop: SyncStop, nightId: String, sortOrder: Int, includeRanki
         "area": stop.area.map { $0 as Any } ?? NSNull(),
         "time_minutes": stop.timeMinutes.map { $0 as Any } ?? NSNull()
     ]
-    if let lat = stop.latitude, let lng = stop.longitude {
+    if PrivatePlace.isPrivate(subtype: stop.subtype) {
+        // Someone's place: never a map spot (stops_place_kind_check), and only people who were
+        // there see the row. Set on insert; an existing stop's place_kind isn't changed by an edit.
+        if includeRanking { row["place_kind"] = "private" }
+    } else if let lat = stop.latitude, let lng = stop.longitude {
         row["latitude"] = lat
         row["longitude"] = lng
     }

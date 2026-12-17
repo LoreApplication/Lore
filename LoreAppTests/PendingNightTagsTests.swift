@@ -79,8 +79,7 @@ final class PendingTagsStub: URLProtocol {
 @MainActor
 final class PendingNightTagsTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked", "sb.invite"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "43434343-4343-4343-8343-434343434343"
     private let nightId = "44444444-4444-4444-8444-444444444444"
     private let token = "0123456789abcdef0123456789abcdef"
@@ -89,13 +88,8 @@ final class PendingNightTagsTests: XCTestCase {
     private let suite = "PendingNightTagsTests"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
-        UserDefaults.standard.removeObject(forKey: "sb.invite")
+        // Clears sb.blocked and sb.invite too.
+        session = .signedIn(uid)
         defaults = UserDefaults(suiteName: suite)
         defaults.removePersistentDomain(forName: suite)
         server = PendingTagsStub.Server()
@@ -105,10 +99,7 @@ final class PendingNightTagsTests: XCTestCase {
     override func tearDown() async throws {
         PendingTagsStub.stop()
         defaults.removePersistentDomain(forName: suite)
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private var store: PendingClaimStore { PendingClaimStore(defaults: defaults) }
@@ -421,7 +412,7 @@ final class PendingNightTagsTests: XCTestCase {
 
     func testSignedOutNothingIsClaimed() async {
         store.save(token)
-        UserDefaults.standard.removeObject(forKey: "sb.access")
+        SupabaseAPI.shared.clearSession()
         let auth = AuthModel()
         XCTAssertFalse(auth.isLoggedIn)
         await auth.claimPendingNight(store: store)

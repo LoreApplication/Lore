@@ -14,11 +14,10 @@ import LoreCore
 ///    path makes.
 @MainActor
 final class SignInFixesTests: XCTestCase {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit", "push.pendingDelete",
-                        SupabaseAPI.signOutUnfinishedKey]
+    /// An in-memory Keychain (#173), and the stored session set one part at a time through `raw`.
+    private var testSession: TestSession!
+    private var raw: RawSession!
     private var savedHoldLimit: TimeInterval = 0
-    private var saved: [String: Any] = [:]
     private var savedServerLogOutTimeout: TimeInterval = 0
     private let otherUid = "99999999-9999-4999-8999-999999999999"
     private var savedGrace: TimeInterval = 0
@@ -35,13 +34,13 @@ final class SignInFixesTests: XCTestCase {
     private static let expired = #"{"code":"PGRST301","message":"JWT expired"}"#
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        // Clears these, and puts them back in `tearDown`.
+        testSession = .begin(also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit",
+                                    "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey])
+        raw = RawSession()
+        raw.refresh = "refresh-1"
+        raw.uid = uid
         UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "push.deviceToken")
-        UserDefaults.standard.removeObject(forKey: "push.pendingDelete")
-        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         savedHoldLimit = SupabaseAPI.refusalHoldLimit
         savedServerLogOutTimeout = AuthModel.serverLogOutTimeout
         savedGrace = PushManager.uploadGrace
@@ -66,15 +65,12 @@ final class SignInFixesTests: XCTestCase {
         _ = SupabaseAPI.shared.takeRefusedSession()
         await SupabaseAPI.shared.releaseRefusalHold()
         SupabaseAPI.refusalHoldLimit = savedHoldLimit
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        raw = nil
+        testSession.end()
     }
 
     private func storeAccess(expiresIn seconds: TimeInterval) {
-        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(seconds)),
-                                  forKey: "sb.access")
+        raw.access = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(seconds))
     }
 
     private func session(access: String, refresh: String = "refresh-2") -> String {
@@ -107,9 +103,10 @@ final class SignInFixesTests: XCTestCase {
     /// What a relaunch would read right now: no session at all.
     private func assertSessionOffThePhone(_ message: String = "",
                                           file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"), message, file: file, line: line)
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"), message, file: file, line: line)
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.uid"), message, file: file, line: line)
+        XCTAssertNil(raw.access, message, file: file, line: line)
+        XCTAssertNil(raw.refresh, message, file: file, line: line)
+        XCTAssertNil(raw.uid, message, file: file, line: line)
+        XCTAssertTrue(testSession.keychain.isEmpty, "nothing left in the Keychain. \(message)", file: file, line: line)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn, message, file: file, line: line)
         XCTAssertFalse(AuthModel().isLoggedIn, "a relaunch opens signed out. \(message)", file: file, line: line)
     }
@@ -119,7 +116,7 @@ final class SignInFixesTests: XCTestCase {
     /// Regression: log out cleared the session only after the push-token delete (up to ~5 s).
     /// Now the session, and this account's data, are off the phone before the delete goes out.
     func testSessionIsOffThePhoneWhileLogOutWaitsForThePushDelete() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         PushManager.shared.sessionDidStart()
         PushManager.deleteTimeout = 3
@@ -132,9 +129,10 @@ final class SignInFixesTests: XCTestCase {
         await waitUntil { SlowStubNetwork.events.contains("start DELETE /rest/v1/device_tokens") }
 
         // The app is force-quit here, mid log out. What the next launch reads:
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.uid"))
+        XCTAssertNil(raw.access)
+        XCTAssertNil(raw.refresh)
+        XCTAssertNil(raw.uid)
+        XCTAssertTrue(testSession.keychain.isEmpty)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(AuthModel().isLoggedIn, "a relaunch now opens signed out")
         XCTAssertFalse(auth.isLoggedIn, "finding 9: the signed-out screen shows before the network steps")
@@ -152,7 +150,7 @@ final class SignInFixesTests: XCTestCase {
     }
 
     func testLogOutSignedOutDoesNothingOnTheNetwork() async {
-        UserDefaults.standard.removeObject(forKey: "sb.access")
+        raw.access = nil
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         SlowStubNetwork.start { _ in .init(status: 204) }
         let cleared = await AuthModel().logOut()
@@ -185,7 +183,7 @@ final class SignInFixesTests: XCTestCase {
         let refreshes = SignUpStub.requests.filter { $0.path == "/auth/v1/token" }
         XCTAssertEqual(refreshes.count, 2, "one retry was enough")
         XCTAssertTrue(refreshes.allSatisfy { $0.body.contains("refresh-1") }, "same token, inside the window")
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-2")
+        XCTAssertEqual(raw.refresh, "refresh-2")
         XCTAssertEqual(SupabaseAPI.shared.accessToken, fresh)
         XCTAssertEqual(SignUpStub.requests.filter { $0.path == "/rest/v1/nights" }.map(\.auth), ["Bearer \(fresh)"])
     }
@@ -203,7 +201,7 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertEqual(SignUpStub.requests.filter { $0.path == "/auth/v1/token" }.count, 3,
                        "the first try and two retries")
         XCTAssertTrue(SupabaseAPI.shared.isLoggedIn)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1")
+        XCTAssertEqual(raw.refresh, "refresh-1")
     }
 
     /// A lost reply that is retried after the reuse window gets `already_used`: Auth revoked the
@@ -260,8 +258,8 @@ final class SignInFixesTests: XCTestCase {
     func testAlreadyUsedTakesTheSessionOffThePhoneAtOnce() async {
         for body in [Self.alreadyUsed, Self.alreadyUsedOAuth] {
             storeAccess(expiresIn: 120)   // inside the early-renewal window, not expired
-            UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-            UserDefaults.standard.set(uid, forKey: "sb.uid")
+            raw.refresh = "refresh-1"
+            raw.uid = uid
             UserDefaults.standard.set("tester", forKey: "sb.username")
             StubNetwork.start { rq in
                 (rq.url?.path ?? "").hasPrefix("/auth/v1/token") ? (400, body) : (200, "[]")
@@ -547,10 +545,11 @@ final class SignInFixesTests: XCTestCase {
         storeAccess(expiresIn: -60)
         let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
         let alreadyUsed = Self.alreadyUsed, expired = Self.expired
+        let uid = self.uid
         StubNetwork.start { rq in
             if (rq.url?.path ?? "").hasPrefix("/auth/v1/token") {
-                UserDefaults.standard.set(fresh, forKey: "sb.access")
-                UserDefaults.standard.set("refresh-2", forKey: "sb.refresh")
+                // Another refresh stored a newer session for the same account meanwhile.
+                SupabaseAPI.shared.vault.save(SessionVault.Tokens(access: fresh, refresh: "refresh-2", userId: uid))
                 return (400, alreadyUsed)
             }
             return rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(fresh)"
@@ -562,7 +561,7 @@ final class SignInFixesTests: XCTestCase {
 
         await fulfillment(of: [quiet], timeout: 0.3)
         XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.map(\.auth), ["Bearer \(fresh)"])
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-2")
+        XCTAssertEqual(raw.refresh, "refresh-2")
     }
 
     func testRefreshFailuresAreReadForRecovery() {
@@ -658,7 +657,7 @@ final class SignInFixesTests: XCTestCase {
     /// token. The push delete refreshed it, so the unfinished sign-up's revoke used to go out with
     /// the refused, pre-refresh token.
     func testUnfinishedSignUpEndsTheSessionWithTheRefreshedToken() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         PushManager.shared.sessionDidStart()
         let renewed = session(access: "new-access")
@@ -682,12 +681,13 @@ final class SignInFixesTests: XCTestCase {
         let logouts = SlowStubNetwork.requests.filter { $0.path == "/auth/v1/logout" }
         XCTAssertEqual(logouts.map(\.auth), ["Bearer new-access"], "once, with the newest token")
         XCTAssertEqual(logouts.first?.query, "scope=local")
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"), "nothing refreshed was stored")
+        XCTAssertNil(raw.access, "nothing refreshed was stored")
+        XCTAssertTrue(testSession.keychain.isEmpty, "nothing refreshed was stored")
     }
 
     /// Finding 14: an ordinary log out ends the server session, and never waits long for it.
     func testLogOutEndsTheServerSessionWithoutWaitingLong() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         AuthModel.serverLogOutTimeout = 0.3
         SlowStubNetwork.start { rq in
             (rq.url?.path ?? "") == "/auth/v1/logout" ? .init(status: 204, delay: 10) : .init(status: 500)
@@ -727,7 +727,7 @@ final class SignInFixesTests: XCTestCase {
     /// Finding 10: a log out cut short before its push-token delete landed leaves a record (no
     /// credential in it) for the next sign-in.
     func testPushDeleteCutShortIsRecordedWithoutACredential() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         PushManager.shared.sessionDidStart()
         PushManager.deleteTimeout = 0.2
@@ -742,7 +742,7 @@ final class SignInFixesTests: XCTestCase {
     }
 
     func testPushDeleteThatLandsLeavesNoRecord() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         PushManager.shared.sessionDidStart()
         SlowStubNetwork.start { rq in
@@ -754,7 +754,7 @@ final class SignInFixesTests: XCTestCase {
 
     /// Finding 10: the same account signing in again deletes the row the cut-short log out left.
     func testSameAccountSigningInFinishesThePendingDelete() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         PendingPushTokenDelete(token: "device-token", userId: uid.uppercased()).save()
         SlowStubNetwork.start { rq in
             (rq.url?.path ?? "") == "/rest/v1/device_tokens" ? .init(status: 204) : .init(status: 500)
@@ -768,7 +768,7 @@ final class SignInFixesTests: XCTestCase {
     }
 
     func testPendingDeleteIsKeptWhenTheServerCantBeReached() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         PendingPushTokenDelete(token: "device-token", userId: uid).save()
         SlowStubNetwork.start { _ in .init(status: 503) }
         await PushManager.shared.finishPendingTokenDelete()
@@ -779,8 +779,8 @@ final class SignInFixesTests: XCTestCase {
     /// that followed at once, found nobody signed in, took that for "another account" and dropped
     /// the record log out had just written. Signed out, it leaves the record for the next sign-in.
     func testPendingDeleteWaitsWhileSignedOut() async {
-        UserDefaults.standard.removeObject(forKey: "sb.access")
-        UserDefaults.standard.removeObject(forKey: "sb.uid")
+        raw.access = nil
+        raw.uid = nil
         PendingPushTokenDelete(token: "device-token", userId: uid).save()
         SlowStubNetwork.start { _ in .init(status: 204) }
         await PushManager.shared.finishPendingTokenDelete()
@@ -790,7 +790,7 @@ final class SignInFixesTests: XCTestCase {
 
     /// Another account can't delete the old row (RLS): nothing is sent, and the record is dropped.
     func testAnotherAccountSigningInDropsThePendingDelete() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         PendingPushTokenDelete(token: "device-token", userId: otherUid).save()
         SlowStubNetwork.start { _ in .init(status: 204) }
         await PushManager.shared.finishPendingTokenDelete()
@@ -850,7 +850,7 @@ final class SignInFixesTests: XCTestCase {
     /// the old account's session. Now the session is already gone: nothing carries its token but
     /// log out's own delete, and the screen already shows signed out.
     func testAWriteDuringTheLogOutWindowDoesNotUseTheOldSession() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         PushManager.shared.sessionDidStart()
         PushManager.deleteTimeout = 3
@@ -873,7 +873,7 @@ final class SignInFixesTests: XCTestCase {
     /// Finding 10, end to end: the app is killed while log out's push delete is out (here, log out
     /// gives up on it). The same account's next sign-in deletes the row with its new session.
     func testAPushDeleteCutShortIsFinishedAtTheNextSignIn() async {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        raw.access = "old-access"
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         PushManager.shared.sessionDidStart()
         PushManager.deleteTimeout = 0.2
@@ -887,9 +887,9 @@ final class SignInFixesTests: XCTestCase {
         XCTAssertNotNil(PendingPushTokenDelete.load())
 
         // Next launch, the same account signs in again.
-        UserDefaults.standard.set("new-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-2", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        raw.access = "new-access"
+        raw.refresh = "refresh-2"
+        raw.uid = uid
         XCTAssertTrue(AuthModel().isLoggedIn)
         PushManager.shared.sessionDidStart()
         await waitUntil { PendingPushTokenDelete.load() == nil }
@@ -917,7 +917,7 @@ final class SignInFixesTests: XCTestCase {
 
         await fulfillment(of: [quiet], timeout: 0.3)
         XCTAssertEqual(tokenCalls(), 2)
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-2")
+        XCTAssertEqual(raw.refresh, "refresh-2")
         XCTAssertEqual(SupabaseAPI.shared.accessToken, fresh)
     }
 }

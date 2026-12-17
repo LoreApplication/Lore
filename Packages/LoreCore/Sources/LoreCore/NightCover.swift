@@ -107,8 +107,24 @@ public struct CoverChoices: Equatable, Sendable {
     /// The newest unanswered tap of each night.
     private var latest: [String: Int] = [:]
     private var serial = 0
+    /// What the server has said or saved for each night: the covers `merge` loaded and the taps
+    /// that saved. Never a tap still in flight or one that was rolled back, so it's safe to keep
+    /// across launches (`SavedCovers`) and show offline.
+    public private(set) var confirmed: [String: String] = [:]
+    /// The tap behind each night's `confirmed` value, so an older save answered late can't
+    /// replace a newer one.
+    private var confirmedSerial: [String: Int] = [:]
 
     public init() {}
+
+    /// Starts from covers kept from an earlier launch, as if the server had just sent them.
+    public init(saved: [String: String]) {
+        for (night, photo) in saved {
+            guard let n = NightCover.key(night), let p = NightCover.key(photo) else { continue }
+            chosen[n] = p
+            confirmed[n] = p
+        }
+    }
 
     /// The night's chosen photo id, or nil for the default rule.
     public func chosen(for nightId: String) -> String? {
@@ -128,7 +144,12 @@ public struct CoverChoices: Equatable, Sendable {
             if let n = NightCover.key(night), let p = NightCover.key(photo) { byKey[n] = p }
         }
         for night in nightIds {
-            guard let n = NightCover.key(night), latest[n] == nil else { continue }
+            guard let n = NightCover.key(night) else { continue }
+            // The server's answer is confirmed either way; a tap still in flight keeps showing.
+            confirmed[n] = byKey[n]
+            // A tap on this night still in flight wins if it saves; older taps can't.
+            confirmedSerial[n] = latest[n] ?? serial
+            guard latest[n] == nil else { continue }
             chosen[n] = byKey[n]
         }
     }
@@ -149,6 +170,11 @@ public struct CoverChoices: Equatable, Sendable {
     @discardableResult
     public mutating func finish(_ edit: CoverEdit, saved: Bool) -> Bool {
         let n = edit.nightId
+        // A load records the newest tap's serial, so a tap answered after it still counts (`>=`).
+        if saved, edit.serial >= (confirmedSerial[n] ?? 0) {
+            confirmed[n] = edit.photoId
+            confirmedSerial[n] = edit.serial
+        }
         guard latest[n] == edit.serial else { return false }
         latest[n] = nil
         guard !saved else { return false }

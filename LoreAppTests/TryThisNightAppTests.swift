@@ -218,27 +218,19 @@ final class YourPeopleServerTagsTests: XCTestCase {
 
 @MainActor
 final class NightVisibilityAPITests: XCTestCase {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "7a7a7a7a-0000-4000-8000-0000000000aa"
     private let a = "7a7a7a7a-0000-4000-8000-0000000000a1"
     private let b = "7a7a7a7a-0000-4000-8000-0000000000a2"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
         VisibilityStub.start()
     }
 
     override func tearDown() async throws {
         VisibilityStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     func testReadsVisibilityWithOneReadOnlySelect() async throws {

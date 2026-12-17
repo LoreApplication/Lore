@@ -41,3 +41,67 @@ public func cityRankBucket(fromRPCBody data: Data) -> CityRankBucket? {
     guard let value = row?.bucket else { return nil }
     return CityRankBucket(rawValue: value)
 }
+
+/// One load of `my_city_rank()`: what the server said, or that it said nothing.
+public enum CityRankFetch: Equatable, Sendable {
+    /// The server answered: a bucket, or nil when it has none for you (the row hides).
+    case answered(CityRankBucket?)
+    /// Offline, timed out, cancelled or an error reply: no news about the rank.
+    case failed
+}
+
+/// Reads `my_city_rank()`'s reply as an answer or a failure. A body that isn't the RPC's JSON
+/// at all (a captive portal's page with a 200, say) is `.failed`, not "no bucket", so it doesn't
+/// hide the row. A row with no bucket, or no row, is `.answered(nil)`.
+public func cityRankFetch(fromRPCBody data: Data) -> CityRankFetch {
+    struct Row: Decodable { let bucket: Int? }
+    let decoder = JSONDecoder()
+    if let rows = try? decoder.decode([Row].self, from: data) {
+        return .answered(rows.first?.bucket.flatMap(CityRankBucket.init(rawValue:)))
+    }
+    if let row = try? decoder.decode(Row.self, from: data) {
+        return .answered(row.bucket.flatMap(CityRankBucket.init(rawValue:)))
+    }
+    return .failed
+}
+
+/// The last "Top x% in NYC" the server gave this account, kept on this phone so Profile can show
+/// it on a cold launch while offline. One key per account; log out removes them all.
+public struct CityRankMemory {
+    public static let keyPrefix = "profile.cityRank."
+    private let defaults: UserDefaults
+    private let key: String?
+
+    public init(userId: String?, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if let userId, !userId.isEmpty { key = Self.keyPrefix + userId.lowercased() } else { key = nil }
+    }
+
+    /// The last bucket the server gave, or nil (none yet, or the server said none).
+    public var last: CityRankBucket? {
+        guard let key, let raw = defaults.object(forKey: key) as? Int else { return nil }
+        return CityRankBucket(rawValue: raw)
+    }
+
+    /// Keeps the server's answer: a bucket, or nil to forget it ("no bucket").
+    public func remember(_ bucket: CityRankBucket?) {
+        guard let key else { return }
+        if let bucket { defaults.set(bucket.rawValue, forKey: key) } else { defaults.removeObject(forKey: key) }
+    }
+
+    /// Log out: every account's kept rank goes.
+    public static func removeAll(defaults: UserDefaults = .standard) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(keyPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+}
+
+/// The rank Profile shows after a load. A failed load (offline, say) keeps the last known
+/// rank instead of hiding the row; only the server's own "no bucket" hides it.
+public func cityRankAfterLoad(_ fetch: CityRankFetch, current: CityRankBucket?) -> CityRankBucket? {
+    switch fetch {
+    case .answered(let bucket): return bucket
+    case .failed: return current
+    }
+}

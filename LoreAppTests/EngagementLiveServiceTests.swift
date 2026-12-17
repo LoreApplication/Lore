@@ -8,8 +8,7 @@ import LoreCore
 @MainActor
 final class EngagementLiveServiceTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "71717171-7171-4171-8171-717171717171"
     private let sam = "72727272-7272-4272-8272-727272727272"
     private let nia = "73737373-7373-4373-8373-737373737373"
@@ -17,11 +16,7 @@ final class EngagementLiveServiceTests: XCTestCase {
     private var server = EngagementCoreStub.Server()
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
         UserDefaults.standard.set([blocked], forKey: "sb.blocked")
         server = EngagementCoreStub.Server()
         EngagementCoreStub.start(server)
@@ -29,10 +24,7 @@ final class EngagementLiveServiceTests: XCTestCase {
 
     override func tearDown() async throws {
         EngagementCoreStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func night(_ id: String, by author: String, title: String, score: Double) -> String {

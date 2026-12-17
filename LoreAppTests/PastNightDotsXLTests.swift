@@ -42,12 +42,19 @@ final class PastNightDotsXLTests: XCTestCase {
     func testTheSuggestionCard() throws {
         let card = ImportCard(date: "2026-12-04", stops: [
             MatchedStop(id: "a", place: dante, alternatives: [], arrivedAt: Date(timeIntervalSince1970: 1_796_432_400),
-                        photoCount: 3, eventTitle: "Friday dinner"),
+                        photoCount: 3, eventTitle: "Friday dinner", photoIds: ["a1", "a2", "a3"]),
         ])
         let view = ImportCardView(card: card, defaultTitle: "", title: .constant(""), onChangeStop: { _, _ in },
-                                  onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onEdit: {}, onSkip: {}, onClose: {})
+                                  onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {}, onEdit: {}, onSkip: {}, onClose: {},
+                                  photos: NoImages())
         let time = shortTime(card.stops[0].timeMinutes())
-        try assertNoPlainDots(view, has: ["From Friday dinner, 3 photos", "\(time), 3 photos"], "card")
+        // The reason is on the date line now: "Friday, Dec 4, 2026 · Friday dinner · 3 photos".
+        try assertNoPlainDots(view, has: ["Friday dinner, 3 photos", "\(time), 3 photos"], "card")
+    }
+
+    private struct NoImages: ImportPhotoImages {
+        func thumbnail(_ id: String) async -> UIImage? { nil }
+        func image(_ id: String) async -> UIImage? { nil }
     }
 
     func testEditNight() throws {

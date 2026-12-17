@@ -112,9 +112,7 @@ final class SlowStubNetwork: URLProtocol {
 @MainActor
 final class PushLogOutTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit", "push.pendingDelete"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private var savedGrace: TimeInterval = 0
     private var savedDeleteTimeout: TimeInterval = 0
     private let uid = "11111111-1111-4111-8111-111111111111"
@@ -127,13 +125,10 @@ final class PushLogOutTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid, access: "old-access", refresh: "refresh-1",
+                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit",
+                                   "push.pendingDelete"])
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
-        UserDefaults.standard.removeObject(forKey: "push.pendingDelete")
         savedGrace = PushManager.uploadGrace
         savedDeleteTimeout = PushManager.deleteTimeout
         // Signed in: uploads are allowed again after an earlier test's log out.
@@ -144,10 +139,7 @@ final class PushLogOutTests: XCTestCase {
         SlowStubNetwork.stop()
         PushManager.uploadGrace = savedGrace
         PushManager.deleteTimeout = savedDeleteTimeout
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func waitUntil(_ condition: () -> Bool,
@@ -177,7 +169,7 @@ final class PushLogOutTests: XCTestCase {
             let path = rq.url?.path ?? ""
             if path == "/auth/v1/token" { return .init(status: 200, body: fresh) }
             if path == "/rest/v1/device_tokens" {
-                storedDuringDeletes.add(UserDefaults.standard.string(forKey: "sb.access"))
+                storedDuringDeletes.add(SupabaseAPI.shared.accessToken)
                 return rq.value(forHTTPHeaderField: "Authorization") == "Bearer new-access"
                     ? .init(status: 204) : .init(status: 401, body: expired)
             }
@@ -196,8 +188,9 @@ final class PushLogOutTests: XCTestCase {
         XCTAssertEqual(storedDuringDeletes.values, [nil, nil],
                        "The session is cleared before the delete, not after.")
         // Then the session, refreshed one included, is gone.
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertNil(SupabaseAPI.shared.accessToken)
+        XCTAssertNil(session.refreshToken)
+        XCTAssertTrue(session.keychain.isEmpty)
         XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(auth.isLoggedIn)
@@ -250,9 +243,10 @@ final class PushLogOutTests: XCTestCase {
                 || self.index("cancel POST /auth/v1/token") != nil }
         }
 
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.uid"))
+        XCTAssertNil(SupabaseAPI.shared.accessToken)
+        XCTAssertNil(session.refreshToken)
+        XCTAssertTrue(session.keychain.isEmpty, "the late refresh wrote nothing back")
+        XCTAssertNil(SupabaseAPI.shared.userId)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertEqual(deletes().count, 1, "No retry after the session was cleared.")
     }
@@ -326,8 +320,7 @@ final class PushLogOutTests: XCTestCase {
             (rq.url?.path ?? "") == "/rest/v1/device_tokens" ? .init(status: 204) : .init(status: 200)
         }
         await AuthModel().logOut()
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        session.signIn(uid, access: "old-access")
 
         PushManager.shared.sessionDidStart()
         PushManager.shared.didRegister(deviceToken: Data([0x01]))

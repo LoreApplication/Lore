@@ -146,7 +146,8 @@ struct NightsView: View {
         }
         .sheet(isPresented: $showShareCard) {
             if let data = shareData {
-                ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard)
+                ShareCardEditor(nightId: shareNightId, data: data, isPresented: $showShareCard,
+                                cover: shareCover)
             }
         }
         .sheet(item: Binding(
@@ -178,6 +179,8 @@ struct NightsView: View {
     }
 
     @State private var shareNightId: String? = nil
+    /// Saves the share card's Main as this night's cover.
+    @State private var shareCover: NightCoverControl? = nil
     @State private var shareRequest = LatestRequest<String>()
 
     /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy like the
@@ -191,7 +194,8 @@ struct NightsView: View {
                                meta: nightRowMeta(person: ev.person, date: ev.date),
                                score: simpleRowScore(scores[ev.id], scoresVisible: showScores,
                                                      bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
-                               fresh: model.justAdded == ev.id)
+                               fresh: model.justAdded == ev.id,
+                               widestRank: model.db.eveningRank.count)
                     .onTapGesture { recapId = ev.id }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the night's recap")
@@ -233,36 +237,61 @@ struct NightsView: View {
         // the editor, and its night id always goes with its own data (`LatestRequest`).
         let ticket = shareRequest.begin(ev.id)
         preparingShare = true
-        // The card's stops, in order. A photo's stop is its index in this list.
-        let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
-            guard let v = model.db.items[sid] else { return nil }
-            return (sid, v)
-        }
-        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
-                                  timeMinutes: $0.venue.timeMinutes) }
         Task {
+            // This night's chosen cover, asked for here so Share doesn't depend on Profile having
+            // loaded covers first. If it can't be asked (offline), the store keeps what it knew:
+            // this session's, or what the phone kept from the last launch.
+            await NightCoverStore.shared.load(nightIds: [ev.id])
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
-            let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
-            // Each stop's photos in stop order, then the night's other photos.
-            let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
+            let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true,
+                                                            covers: true)
+            // Nothing is awaited from here on. Only the latest Share tap goes on (`LatestRequest`),
+            // and its night id, cover control and card land together, so a stale tap can't pair
+            // one night's id with another's cover or photos.
             guard shareRequest.isCurrent(ticket) else { return }
             shareRequest.finish(ticket)
             shareNightId = ev.id
-            shareData = ShareCardData(
-                title: ev.title, person: ev.person,
+            // `photoIndex` signs every photo, so the card and the cover control both use the
+            // signed URLs.
+            shareCover = index.shareCoverControl(nightId: ev.id)
+            shareData = Self.shareCardData(
+                for: ev, db: model.db,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
-                dateLabel: formatShareCardDate(ev.date),
-                venues: venues, photoURLs: urls, photoStops: photoStops,
-                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label },
-                nightDate: ev.date
-            )
+                index: index,
+                chosenCover: NightCoverStore.shared.chosen(for: ev.id))
             preparingShare = false
             showShareCard = true
         }
     }
 
+    /// The share card for one of your nights: each stop's photos in stop order, then the night's
+    /// other photos, each once. A photo's stop is its index in `venues`. The URLs are the signed
+    /// ones from `index`, so `photoStops` is keyed exactly like `photoURLs`. The night's cover
+    /// (`chosenCover`, else the starred stop's first photo, else the first) goes first, so the card
+    /// opens with it as Main (#216).
+    static func shareCardData(for ev: Evening, db: AppDatabase, score: Double?,
+                              index: NightPhotoIndex, chosenCover: String? = nil) -> ShareCardData {
+        // The card's stops, in order. A photo's stop is its index in this list.
+        let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
+            guard let v = db.items[sid] else { return nil }
+            return (sid, v)
+        }
+        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
+                                  timeMinutes: $0.venue.timeMinutes) }
+        // Each stop's photos in stop order, then the night's other photos, with the cover first.
+        let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: stops.map(\.id),
+                                                   chosen: chosenCover)
+        return ShareCardData(
+            title: ev.title, person: ev.person, score: score,
+            dateLabel: formatShareCardDate(ev.date),
+            venues: venues, photoURLs: card.urls, photoStops: card.stops,
+            bandLabel: db.eveningBucket[ev.id].map { band(for: $0).label },
+            nightDate: ev.date,
+            coverURL: card.cover
+        )
+    }
 }
 
 private struct IdentifiableString: Identifiable {

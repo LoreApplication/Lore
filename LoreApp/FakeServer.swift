@@ -1,6 +1,7 @@
 #if DEBUG
 import Foundation
 import UIKit
+import LoreCore
 
 // MARK: - Fake Supabase (DEBUG builds only)
 
@@ -319,8 +320,10 @@ final class FakeStore {
     func applySession(to defaults: UserDefaults) {
         guard let uid = signedInUserId,
               let user = lock.withLock({ tables["users"]?.first { str($0["id"]) == uid } }) else { return }
-        defaults.set(Self.accessToken(uid), forKey: "sb.access")
-        defaults.set(Self.refreshToken(uid), forKey: "sb.refresh")
+        // The tokens go where a real sign-in puts them: the session vault (the Keychain), which
+        // also stores the account id in UserDefaults (`sb.uid`).
+        SupabaseAPI.shared.vault.save(SessionVault.Tokens(access: Self.accessToken(uid),
+                                                          refresh: Self.refreshToken(uid), userId: uid))
         defaults.set(uid, forKey: "sb.uid")
         defaults.set(str(user["username"]) ?? "", forKey: "sb.username")
         if let code = str(user["invite_code"]) { defaults.set(code, forKey: "sb.invite") }

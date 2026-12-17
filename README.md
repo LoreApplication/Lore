@@ -40,4 +40,6 @@ swift test --package-path Packages/LoreCore   # logic tests, seconds, no simulat
 scripts/test.sh                              # LoreCore, then the app tests on a simulator
 ```
 
+**Shipping a big update?** Give it a one-time "What's new" popup for people who update: see [docs/whats-new.md](docs/whats-new.md). Patches need nothing.
+
 CI runs both on every pull request into `main`. Read [AGENTS.md](AGENTS.md) before opening a PR: its testing rules apply to every change. Database migrations are applied to the live project only with Ben's OK.

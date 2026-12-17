@@ -164,6 +164,13 @@ struct LoginView: View {
             }
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
+            // An invite link pasted into the Invite code box ("Copy invite" on the invite page):
+            // the box gets its code, and the night it holds is claimed after sign-up.
+            .onChange(of: inviteCode) { _, typed in
+                guard let code = PastedInviteHandler.take(typed) else { return }
+                inviteCode = code
+                if !code.isEmpty { auth.pendingInviteCode = code }
+            }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.switchFormNotification)) { _ in

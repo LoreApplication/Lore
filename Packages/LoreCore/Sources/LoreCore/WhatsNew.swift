@@ -250,8 +250,12 @@ public struct WhatsNewGate: Equatable {
     public var appActive: Bool
     /// Any sheet or cover is up (the add flow, the debrief, Settings...). Never over another one.
     public var somethingPresented: Bool
+    /// The please-update screen is up (this version is too old). It always wins: What's New waits.
+    public var updateRequired: Bool
 
-    public init(signedIn: Bool, onboardingDone: Bool, appActive: Bool, somethingPresented: Bool) {
+    public init(signedIn: Bool, onboardingDone: Bool, appActive: Bool, somethingPresented: Bool,
+                updateRequired: Bool = false) {
+        self.updateRequired = updateRequired
         self.signedIn = signedIn
         self.onboardingDone = onboardingDone
         self.appActive = appActive
@@ -259,7 +263,7 @@ public struct WhatsNewGate: Equatable {
     }
 
     /// True when the popup may be presented now.
-    public var isOpen: Bool { signedIn && onboardingDone && appActive && !somethingPresented }
+    public var isOpen: Bool { signedIn && onboardingDone && appActive && !somethingPresented && !updateRequired }
 }
 
 /// What to do about What's New right now.

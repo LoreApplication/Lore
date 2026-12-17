@@ -669,4 +669,31 @@ final class NightOutboxAppTests: XCTestCase {
         await waitUntil { store.night(night, ownerId: accountA)?.photos.isEmpty == true }
         _ = m
     }
+
+    /// Regression (#280): the app killed after a refused refresh took the session off the phone,
+    /// before log out ran, dropped the unsaved night's stop photos when the next launch finished
+    /// the sign-out. They are copied to the outbox first, as a normal log out does.
+    func testStopPhotosSurviveASignOutFinishedAfterAKill() async throws {
+        let kept = try XCTUnwrap(OutboxNight(nightId: night, in: loggedDatabase(serverLibrary().db), ownerId: accountA,
+                                             createdAt: Date()))
+        XCTAssertTrue(store.save(kept))
+        StopPhotoUploads.shared.stage([StopPhotoGroup(localStopId: stop, stopName: "Dante", sortOrder: 0,
+                                                      jpegs: [Data([1, 2, 3])])], nightId: night)
+        let queued = try XCTUnwrap(StopPhotoUploads.shared.pending(for: night).first)
+
+        // The refusal's leftovers: the session is off the phone, the account's data is not.
+        SupabaseAPI.shared.clearSession()
+        UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.set(accountA, forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        defer {
+            UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+            UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
+        }
+
+        AuthModel().finishInterruptedSignOut(outbox: store)
+
+        XCTAssertFalse(StopPhotoUploads.shared.isQueued(queued.id), "the upload queue was emptied")
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.stopPhotos.map(\.id), [queued.id],
+                       "the photo is kept for when the account signs in again")
+    }
 }

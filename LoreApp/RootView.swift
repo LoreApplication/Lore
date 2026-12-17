@@ -999,7 +999,10 @@ final class AppModel: ObservableObject {
     func reportStopAddFailures(_ lines: [String]) {
         guard !lines.isEmpty else { return }
         // Earlier adds' lines stay with the new ones: Try again sends them all.
-        let earlier = (syncMessage ?? "").components(separatedBy: "\n").filter { stopAddLines.contains($0) }
+        // A banner that already has Try again keeps every line on it (an unsaved night's "saved only
+        // on this phone" included); any other message gives way to the new ones.
+        let current = (syncMessage ?? "").components(separatedBy: "\n")
+        let earlier = bannerRetriesNights ? current : current.filter { stopAddLines.contains($0) }
         stopAddLines.formUnion(lines)
         report(earlier + lines, offerRetry: true)
     }
@@ -1913,6 +1916,12 @@ struct RootView: View {
                 WhatsNewView(release: shown.release) { whatsNew = nil }
                     .onAppear { whatsNewOnScreen = shown }
             }
+            // The please-update screen wins: a What's New already up steps aside, without being
+            // marked seen, so it comes back after an update.
+            .onReceive(NotificationCenter.default.publisher(for: .updateRequiredShown)) { _ in
+                whatsNewOnScreen = nil
+                whatsNew = nil
+            }
             .task {
                 // The bell's dot: checked on launch, and again on coming back to Lore (below).
                 if LaunchFlags.exploreTab { await activity.refreshForDot() }
@@ -2139,7 +2148,8 @@ struct RootView: View {
     private func presentWhatsNewIfCalm() {
         guard whatsNew == nil, whatsNewOnScreen == nil else { return }
         let gate = WhatsNewGate(signedIn: auth.isLoggedIn, onboardingDone: Onboarding.isDone,
-                                appActive: scenePhase == .active, somethingPresented: anythingPresented)
+                                appActive: scenePhase == .active, somethingPresented: anythingPresented,
+                                updateRequired: UpdateGate.isUpdateRequired)
         guard let shown = WhatsNewEvaluator.live.check(userId: SupabaseAPI.shared.userId, gate: gate) else { return }
         whatsNew = shown
         // If SwiftUI couldn't present it, let go (nothing is saved) so a later calm moment retries.

@@ -1,0 +1,48 @@
+    1.6s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   17.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   20.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   23.9s tap Sign up instead
+   36.3s tap field you@email.com
+   55.5s type "casey@fake.lore"
+   61.4s tap field From a friend
+   64.6s type "LOREFAKE"
+   70.0s tap field yourname
+   71.6s type "casey"
+   76.4s revealed "Password" SecureTextField after 1 swipes
+   77.4s tap field Password
+   79.3s type "lorefake1"
+   79.6s probe sign-up-filled: 86 elements, snapshot 0.2 s
+   80.1s screenshot 01-sign-up-filled
+   82.2s tap Sign up
+   85.0s probe onboarding: 39 elements, snapshot 0.2 s
+   85.3s screenshot 02-onboarding
+   88.1s tap Log last night →
+   93.3s tap field e.g. WV Holiday Bar Crawl
+   95.3s type "First night out"
+  100.9s tap field Search a place
+  102.8s type "Taco Spot"
+  104.8s tap add stop Taco Spot
+  110.3s tap field Search a place
+  112.4s type "Corner Bar"
+  114.5s tap add stop Corner Bar
+  115.9s probe first-night-filled: 139 elements, snapshot 0.2 s
+  116.2s screenshot 03-first-night-filled
+  119.7s tap Rank this night
+  122.3s tap gut take rank.bucket.loved
+  124.9s tap gut take rank.bucket.loved
+  126.1s ranking done after 2 answers
+  127.4s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  127.6s probe reveal: 47 elements, snapshot 0.1 s
+  127.8s screenshot 04-reveal
+  129.5s tap Done
+  134.2s tap field Search people
+  135.9s type "maya"
+  137.3s probe who-was-there-search: 106 elements, snapshot 0.1 s
+  137.5s screenshot 05-who-was-there-search
+  139.5s tap Skip
+  141.8s probe nights-after-first-night: 50 elements, snapshot 0.8 s
+  142.7s screenshot 06-nights-after-first-night
+  142.7s app_errors reported by the app: 6
+  142.7s hangs: 2026-12-17T00:03:55.075Z main thread blocked 7.8 s
+2026-12-17T00:04:09.388Z main thread blocked 9.1 s
+

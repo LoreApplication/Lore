@@ -270,6 +270,10 @@ struct PeopleWebCanvas: View {
     private func face(_ row: PeopleRow, _ node: PeopleWebNode) -> some View {
         let d = CGFloat(node.diameter)
         let isSelected = selected == row.id
+        let labelGap: Double = row.kind == .notOnLore ? 16 : 10
+        let labelY = CGFloat(node.center.y + node.diameter / 2 + labelGap * layout.scale)
+        let height = layout.side + PeopleWeb.labelRoom * layout.scale
+        let anchor = UnitPoint(x: CGFloat(node.center.x / layout.side), y: CGFloat(node.center.y / height))
         return ZStack {
             Button { onTap(row) } label: {
                 faceImage(row, d, isSelected)
@@ -284,13 +288,12 @@ struct PeopleWebCanvas: View {
             if node.showsLabel {
                 labels(row, isSelected)
                     .frame(width: CGFloat(PeopleWeb.labelWidth) * scale + 12)
-                    .position(x: node.center.x, y: node.center.y + Double(d) / 2 + Double(row.kind == .notOnLore ? 16 : 10) * layout.scale)
+                    .position(x: CGFloat(node.center.x), y: labelY)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         }
-        .scaleEffect(appeared ? 1 : 0.4, anchor: UnitPoint(x: node.center.x / layout.side,
-                                                            y: node.center.y / (layout.side + PeopleWeb.labelRoom * layout.scale)))
+        .scaleEffect(appeared ? 1 : 0.4, anchor: anchor)
         .opacity(appeared ? 1 : 0)
         .animation(pop(node.ring.rawValue), value: appeared)
     }
@@ -340,8 +343,11 @@ struct PeopleWebCanvas: View {
         let d = CGFloat(bubble.diameter)
         let isPrivate = bubble.kind == .privateAccounts
         let badgeOffset = d / 2 * 0.72 + 3.5 * scale
+        let captionY = CGFloat(bubble.center.y + bubble.diameter / 2 + 10 * layout.scale)
         return ZStack {
-            Button { isPrivate ? onPrivate() : onMore() } label: {
+            Button {
+                if isPrivate { onPrivate() } else { onMore() }
+            } label: {
                 Text(PeopleWebCopy.moreBubble(bubble.count))
                     .font(.caption.weight(.bold)).foregroundColor(Theme.text)
                     .lineLimit(1).minimumScaleFactor(0.6)
@@ -364,7 +370,7 @@ struct PeopleWebCanvas: View {
             if isPrivate {
                 Text(PeopleWebCopy.privateBubbleCaption)
                     .font(.caption2).foregroundColor(Theme.textSecondary)
-                    .position(x: bubble.center.x, y: bubble.center.y + Double(d) / 2 + 10 * layout.scale)
+                    .position(x: CGFloat(bubble.center.x), y: captionY)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }

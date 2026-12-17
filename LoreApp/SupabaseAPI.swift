@@ -3970,7 +3970,7 @@ final class SupabaseAPI {
         let url: String
         if let known {
             url = known
-            if try await photoRowExists(url: url) { return }
+            if try await photoRowExists(url) { return }
         } else {
             let path = "\(uid)/\(nightId.lowercased())/\(photoId.lowercased()).jpg"
             url = try await putStopPhotoObject(jpeg, path: path)

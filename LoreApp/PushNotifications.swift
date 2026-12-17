@@ -215,6 +215,17 @@ final class PushManager: NSObject, ObservableObject {
         }
     }
 
+    /// Tests only: the second register waiting for a late launch release, if any. A test that
+    /// expects it gone (log out cancelled it) awaits this instead of sleeping.
+    var secondRegisterForTesting: Task<Void, Never>? { secondRegister }
+
+    /// Tests only: wait until the second register (if one is waiting) and the upload in flight
+    /// have finished, so a test can assert "nothing more was sent" without a real-time sleep.
+    func settleForTesting() async {
+        await secondRegister?.value
+        await uploadTask?.value
+    }
+
     /// Tests only: forget a launch release in doubt and any second register waiting for it, and
     /// which token this launch already stored, so one test's uploads can't change another's.
     func resetForTesting() {

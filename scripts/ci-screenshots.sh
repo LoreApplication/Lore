@@ -46,6 +46,7 @@ settings settings-privacy settings-data-privacy settings-trends settings-trends-
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark
+signed-photos-nights signed-photos-sharecard
 import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
 import-card-photos-off import-card-search import-sources import-sources-end"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"

@@ -637,6 +637,18 @@ struct LastNightSheet: View {
         }
         .friendProfileHost()
         .environment(\.nightScoresVisible, showScores)
+        // The sheet holds its own copy of the cards, so the feed's re-signing doesn't reach it.
+        .signedPhotoReload(id: nightDate) { await resignPhotos() }
+    }
+
+    /// Signs the cards' photo links again before they run out (and after one didn't load).
+    @MainActor
+    func resignPhotos() async {
+        let urls = posts.allPhotoURLs
+        guard !urls.isEmpty else { return }
+        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        guard !Task.isCancelled else { return }
+        posts.replacePhotoURLs(fresh)
     }
 }
 

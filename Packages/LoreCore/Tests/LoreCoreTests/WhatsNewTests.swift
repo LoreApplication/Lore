@@ -142,6 +142,9 @@ final class WhatsNewDecisionTests: XCTestCase {
     func testUnreadableSavedVersionStartsOverAsABaseline() {
         XCTAssertEqual(decide(WhatsNewState(lastSeenVersion: "garbage"), "2.0"),
                        .save(WhatsNewState(lastSeenVersion: "2.0", seenReleaseIds: ["lore-2.0"])))
+        // Releases it had already seen stay seen.
+        XCTAssertEqual(decide(WhatsNewState(lastSeenVersion: "", seenReleaseIds: ["lore-3.0"]), "2.0"),
+                       .save(WhatsNewState(lastSeenVersion: "2.0", seenReleaseIds: ["lore-2.0", "lore-3.0"])))
     }
 
     // Small updates

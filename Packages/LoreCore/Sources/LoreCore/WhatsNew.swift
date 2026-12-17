@@ -290,9 +290,11 @@ public func whatsNewDecision(state: WhatsNewState?, currentVersion: String,
                              gate: WhatsNewGate) -> WhatsNewDecision {
     guard gate.signedIn, let current = AppVersion(currentVersion) else { return .nothing }
     guard let state, let lastSeen = AppVersion(state.lastSeenVersion) else {
-        // First time for this account here (or a saved state that can't be read): a baseline.
+        // First time for this account here (or a saved version that can't be read): a baseline.
+        // Releases already marked seen stay seen.
         let upToNow = releases.filter { ($0.appVersion.map { $0 <= current }) ?? false }.map(\.id)
-        return .save(WhatsNewState(lastSeenVersion: current.description).adding(upToNow, version: current))
+        return .save(WhatsNewState(lastSeenVersion: current.description, seenReleaseIds: state?.seenReleaseIds ?? [])
+            .adding(upToNow, version: current))
     }
     let due = whatsNewDueReleases(lastSeen: lastSeen, seen: Set(state.seenReleaseIds),
                                   current: current, releases: releases)

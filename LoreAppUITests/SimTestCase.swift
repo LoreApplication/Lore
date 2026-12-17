@@ -413,14 +413,30 @@ class SimTestCase: XCTestCase {
         wait(element, what, timeout: 5, file: file, line: line)
     }
 
-    /// A night's row in Profile's "Your nights" list ("Number 1, Offline night, …").
+    /// A night's row in Profile's "Your nights" list ("Number 2, Rooftop and ramen, …"). The #1
+    /// night has no row: it is the card above the list (`profileHeroCard`).
     func profileNightRow(_ title: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Number ", title)).firstMatch
     }
 
-    /// From Profile: opens Edit night on the night titled `title`. Profile lists the nights under
-    /// the #1 night's card; Edit night is on a row's long press (NightsView `simpleRows`).
+    /// Profile's "Your #1 night" card, if it is the night titled `title` ("#1 night of 9. Offline night. …").
+    func profileHeroCard(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "#1 night of", title)).firstMatch
+    }
+
+    /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the
+    /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
+    /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
     func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let hero = profileHeroCard(title)
+        if exists(hero, within: 5) {
+            // Back up to the card (a swipe down here scrolls Profile; no sheet is open).
+            for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
+            tap(hero, "the #1 night's card (\(title))", file: file, line: line)
+            tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
+            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            return
+        }
         let row = profileNightRow(title)
         scrollTo(row, "\(title) in Your nights", file: file, line: line)
         row.press(forDuration: 1.2)

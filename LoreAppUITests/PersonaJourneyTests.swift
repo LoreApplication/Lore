@@ -226,7 +226,9 @@ final class PowerUserTests: SimTestCase {
         // Your nights sits under the #1 card and Your people. It used to build every card at once
         // (a VStack, not lazy): with 60 nights, ~900 accessibility elements. Recorded so the cost
         // shows in every run.
-        scrollTo(profileNightRow(Seed.topNight), "the #1 night in Your nights")
+        // The #1 night is the card above; the list starts at Number 2.
+        let firstRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Number 2,")).firstMatch
+        scrollTo(firstRow, "the first row of Your nights")
         shot("nights-list")
         let started = Date()
         let size = probe("nights-list size")

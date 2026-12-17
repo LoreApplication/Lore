@@ -46,7 +46,7 @@ These are worked out from every GRANT and REVOKE in `supabase/migrations/`. Most
 
 | Function | anon before | anon after | Why |
 |---|---|---|---|
-| `code_is_valid(text)` | yes | **yes** | Sign-up checks the invite code before an account exists. Returns true or false only. Codes are 20 random characters (about 100 bits). |
+| `code_is_valid(text)` | yes | **yes** | Sign-up checks the invite code before an account exists. Returns true or false only. Codes are 20 random characters (over 90 bits). |
 | `username_is_available(text)` | yes | **yes** | Sign-up checks the username before an account exists. Returns true or false only. |
 | `friend_profiles_can_view(uuid)` | yes | no | A helper for the private-account policies. The signed-out app never needs it. |
 | `friend_profiles_can_view_night(uuid)` | yes | no | Same. |

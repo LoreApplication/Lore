@@ -24,6 +24,8 @@
 --   610 kim    only on pz1 with me: never counted (me can't read pz1), nor is pz.
 --   611 pf     private, me follows. Owns a posted night (pf1, 7 days ago) tagging me and lu.
 --   612 lu     only on pf1 with me: counted (me can read pf1), as is pf.
+--   613 mx     private, me doesn't follow. Tagged on me's n9 (20 days ago, no title); owns a newer
+--              posted night (mx1, 1 day ago) tagging me that me can't read: its title never shows.
 --   me's nights (days ago) and typed "with" text:
 --     n1 (5)  "Dante, Maya and Theo"   dante tagged; invite "Maya" (live)
 --     n2 (2)  "Maya & theo"            private ("Only me")
@@ -33,8 +35,9 @@
 --     n6 (11) ""                       invite "Kai" (expired)
 --     n7 (12) "Rae"                    invite "Rae", claimed by rae
 --     n8 (13) "Zed Block"              zb, bm, gone tagged
+--     n9 (20) ""                       mx tagged; the night has no title
 --   Expected lore, by nights desc then last night desc: dante (2), pf and lu (7 days ago, by id),
---   nia (9), rae (12).
+--   nia (9), rae (12), mx (20).
 --   Expected not_on_lore: Maya 2 (n1, n2; spelled "Maya" as on n2), theo 2 ("theo", n2), then the
 --   1-night names by last night: the crew (8), Anderson (9), Jo (10).
 
@@ -43,7 +46,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(47);
+select plan(54);
 
 -- Helpers ----------------------------------------------------------------------------------
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
@@ -139,7 +142,7 @@ $$;
 -- People ----------------------------------------------------------------------------------
 insert into auth.users (id, email)
 select pg_temp.u(n), 'own-' || n || '@test.local'
-from unnest(array[601,602,603,604,605,606,607,608,609,610,611,612]) n;
+from unnest(array[601,602,603,604,605,606,607,608,609,610,611,612,613]) n;
 
 insert into public.invites (id, inviter_id, invitee_id, code_used)
 select gen_random_uuid(), null, u.id, 'OWN-TEST'
@@ -155,7 +158,7 @@ update public.users set display_name = 'Zed Block' where id = pg_temp.u(606);
 
 -- me follows pf while pf is public; then pz and pf go private (as postgres).
 insert into public.follows (follower_id, following_id) values (pg_temp.u(601), pg_temp.u(611));
-update public.users set is_private = true where id in (pg_temp.u(609), pg_temp.u(611));
+update public.users set is_private = true where id in (pg_temp.u(609), pg_temp.u(611), pg_temp.u(613));
 
 create temp table tokens (name text primary key, token text) on commit drop;
 
@@ -174,7 +177,10 @@ begin
   perform pg_temp.night('hid', 605, 3, '{601}', '', 'private');
   perform pg_temp.night('pz1', 609, 4, '{601,610}');
   perform pg_temp.night('pf1', 611, 7, '{601,612}');
+  perform pg_temp.night('n9', 601, 20, '{613}');
+  perform pg_temp.night('mx1', 613, 1, '{601}');
 end $$;
+update public.nights set title = '' where id = pg_temp.nid('n9');
 
 insert into public.pending_night_tags (night_id, inviter_id, display_name) values
   (pg_temp.nid('n1'), pg_temp.u(601), 'Maya'),
@@ -223,7 +229,8 @@ select is((select out from refused where fn = 'helper'), 'ERROR 42501', '0: the 
 select is((select array(select jsonb_object_keys(j) order by 1) from got where call = 'me'),
           array['lore', 'not_on_lore', 'user_id'], '0: top-level keys');
 select is((select array(select jsonb_object_keys(pg_temp.lore('me', 602)) order by 1)),
-          array['avatar_url', 'display_name', 'last_night_at', 'nights_together', 'user_id', 'username'],
+          array['avatar_url', 'display_name', 'i_follow', 'is_private', 'last_night_at', 'last_night_title',
+                'nights_together', 'user_id', 'username'],
           '0: lore keys');
 select is((select array(select jsonb_object_keys(pg_temp.named('me', 'Jo')) order by 1)),
           array['can_resend', 'invite_night_id', 'invite_token', 'last_night_at', 'name', 'nights_together'],
@@ -245,8 +252,8 @@ select ok(not lore_private.is_person_name('2 more') and not lore_private.is_pers
 
 -- 2. Lore accounts --------------------------------------------------------------------------------
 select is((select out from claimed), 'claimed', '2: setup: rae claimed the "Rae" invite');
-select is(pg_temp.lore_ids('me'), array[602, 611, 612, 603, 604],
-          '2: dante (2), then pf and lu, nia, rae (1 each, newest first)');
+select is(pg_temp.lore_ids('me'), array[602, 611, 612, 603, 604, 613],
+          '2: dante (2), then pf and lu, nia, rae, mx (1 each, newest first)');
 select is((pg_temp.lore('me', 602) ->> 'nights_together')::int, 2,
           '2: dante: n1, his own night with me; his Rank it too copy of n1 is the same night out');
 select is(pg_temp.lore('me', 602) ->> 'last_night_at', to_char(current_date - 5, 'YYYY-MM-DD'), '2: last_night_at');
@@ -266,6 +273,24 @@ select ok(pg_temp.lore('me', 606) is null, '2: someone I blocked is left out');
 select ok(pg_temp.lore('me', 607) is null, '2: someone who blocked me is left out');
 select ok(pg_temp.lore('me', 608) is null, '2: a deleted account is left out');
 select ok(pg_temp.lore('me', 601) is null, '2: never me');
+
+-- 2b. The lock and the card's last night ---------------------------------------------------------
+select ok((pg_temp.lore('me', 611) ->> 'is_private')::boolean and (pg_temp.lore('me', 613) ->> 'is_private')::boolean,
+          '2b: is_private: pf and mx are private accounts');
+select ok(not (pg_temp.lore('me', 603) ->> 'is_private')::boolean,
+          '2b: is_private: nia is not');
+select ok((pg_temp.lore('me', 611) ->> 'i_follow')::boolean,
+          '2b: i_follow: me follows pf (so pf is not locked)');
+select ok(not (pg_temp.lore('me', 613) ->> 'i_follow')::boolean and not (pg_temp.lore('me', 603) ->> 'i_follow')::boolean,
+          '2b: i_follow: me doesn''t follow mx or nia');
+select is(pg_temp.lore('me', 603) ->> 'last_night_title', 'WV Holiday Bar Crawl n4',
+          '2b: last_night_title: nia''s newest night with me, which me can read');
+select ok(pg_temp.lore('me', 613) -> 'last_night_title' = 'null'::jsonb
+          and pg_temp.lore('me', 613) ->> 'last_night_at' = to_char(current_date - 20, 'YYYY-MM-DD'),
+          '2b: last_night_title: null for mx: the night me can read has no title, and mx1 (newer) is unreadable');
+select ok((select position('WV Holiday Bar Crawl mx1' in raw) = 0 and position('WV Holiday Bar Crawl pz1' in raw) = 0
+           from got where call = 'me'),
+          '2b: an unreadable night''s title appears nowhere in the JSON');
 
 -- 3. Not on Lore ----------------------------------------------------------------------------------
 select is(pg_temp.names('me'), array['Maya', 'theo', 'the crew', 'Anderson', 'Jo'],

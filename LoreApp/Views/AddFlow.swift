@@ -581,7 +581,7 @@ struct WhoWasThereView: View {
                     StepHeader(title: "Who was there?",
                                sub: "Optional. Anyone not on Lore yet gets the night when they join.")
 
-                    // Overlapping nights (flag off): two groups get a heading and a row each, split
+                    // Overlapping nights (flag on): two groups get a heading and a row each, split
                     // at a stop.
                     if let at = groups.splitAt, stops.indices.contains(at), overlapOn {
                         groupSection(.first, title: nightGroupTitle(stops.prefix(at).map(\.name)))
@@ -596,7 +596,7 @@ struct WhoWasThereView: View {
                         if !icons.isEmpty {
                             WhoIconRow(icons: icons, onRemove: { remove($0) })
                         }
-                        // Overlapping nights (flag off): the stops, with "New group from here" between them.
+                        // Overlapping nights (flag on): the stops, with "New group from here" between them.
                         if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
                             NewGroupStops(stops: stops) { index in startGroup(at: index) }
                         }

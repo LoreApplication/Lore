@@ -159,8 +159,8 @@ struct LoreApp: App {
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
 /// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
-/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
-///   fakes: see `OverlapShots.screens`.
+/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, on; each shot also
+///   passes it on itself), on fakes: see `OverlapShots.screens`.
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".

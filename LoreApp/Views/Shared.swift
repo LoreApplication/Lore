@@ -4,8 +4,10 @@ import LoreCore
 struct SectionLabel: View {
     let n: Int
     let unit: String
+    /// The unit when `n` is 1 ("night" for "nights"). Defaults to `unit`.
+    var singular: String? = nil
     var body: some View {
-        Text("\(n) \(unit.uppercased())")
+        Text(sectionCountLabel(n, singular: singular ?? unit, plural: unit))
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)

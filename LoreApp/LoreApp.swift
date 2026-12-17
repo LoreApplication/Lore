@@ -549,6 +549,8 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: .confirm)
             case "age-gate-under-18":
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
+            case "edit-night-one":
+                EditNightShotScreen()
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
@@ -1717,6 +1719,43 @@ struct ShotShareImage: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.gray.opacity(0.25).ignoresSafeArea())
+    }
+}
+
+/// `edit-night-one`: Edit Night for someone with one ranked night, so the place line reads
+/// "#1 of 1 night". A made-up local night (not a uuid id), so nothing loads from the server.
+struct EditNightShotScreen: View {
+    @StateObject private var model = AppModel()
+    @State private var ready = false
+    @State private var open = true
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if ready {
+                EditNightView(eveningId: "shot-n1", model: model, isPresented: $open)
+            }
+        }
+        .onAppear {
+            guard !ready else { return }
+            var db = emptyDatabase()
+            let stops: [(String, Category, String)] = [("Dante", .drinks, "West Village"),
+                                                       ("Los Tacos No. 1", .dinner, "Chelsea Market")]
+            var stopIds: [String] = []
+            for (i, stop) in stops.enumerated() {
+                let sid = "shot-n1-s\(i)"
+                db.items[sid] = Venue(id: sid, name: stop.0, category: stop.1, eveningId: "shot-n1",
+                                      bucket: .loved, area: stop.2, timeMinutes: 20 * 60 + i * 90)
+                db.catRanks[stop.1, default: []].append(sid)
+                stopIds.append(sid)
+            }
+            db.evenings["shot-n1"] = Evening(id: "shot-n1", title: "WV Holiday Bar Crawl", person: "Sam",
+                                             date: "2026-12-12", stopIds: stopIds)
+            db.eveningBucket["shot-n1"] = .loved
+            db.eveningRank = ["shot-n1"]
+            model.db = db
+            ready = true
+        }
     }
 }
 

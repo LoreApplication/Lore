@@ -104,16 +104,8 @@ final class InvitedFriendJourneyTests: SimTestCase {
         wait(wasThere, "the night marked as one Sam was at (he's tagged on it)", timeout: 20)
         shot("sam-feed-tagged")
         tap(wasThere, "add the night (\(wasThere.label))")
-        rankUntil({ $0.contains("reveal.done") })
-        shot("sam-reveal")
-        tap(button("reveal.done"), "Done")
-        goToTab("profile")
-        // His only night, so his #1: the card at the top of Profile (or a row, if he has more).
-        let samsNight = app.buttons.matching(NSPredicate(
-            format: "(label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
-            "#1 night of", "Number ", Self.nightTitle)).firstMatch
-        wait(samsNight, "the night in Sam's Nights", timeout: 30)
-        shot("sam-nights")
+        // A problem here is kept for the end, so Noah's side is still checked in the same run.
+        let addProblem = addTheNightToSamsNights()
         app.terminate()
 
         // 5. Noah's phone again: Sam is tagged on the night and in Your people.
@@ -126,6 +118,47 @@ final class InvitedFriendJourneyTests: SimTestCase {
         openNightFromProfile(Self.nightTitle)
         wait(text(containing: "@\(Self.samUsername)"), "Sam tagged on the night", timeout: 30)
         shot("noah-night-with-sam")
+        if let addProblem { fail(addProblem) }
+    }
+
+    /// Sam's "Add yours" on the night he was added to: ranking it as his own, so it's in his
+    /// Nights. Nil when it worked, else what went wrong (with screenshots).
+    private func addTheNightToSamsNights() -> String? {
+        // "+ Add to my night" opens the night; with nothing to add from it, Rank it too takes over.
+        let deadline = Date().addingTimeInterval(30)
+        var names = Set<String>()
+        while Date() < deadline {
+            names = buttonNames()
+            if names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done") { break }
+            if text(containing: "New night out").exists { break }
+            handleSystemAlerts()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        shot("sam-after-add")
+        let ranking = names.contains("rank.bucket.loved") || names.contains("rank.compare.new") || names.contains("reveal.done")
+        guard ranking else {
+            describeScreen("after + Add to my night")
+            let blank = text(containing: "New night out").exists
+            let problem = blank
+                ? "Add to my night → Rank it too opened an empty New night out, not ranking \(Self.nightTitle)"
+                : "Add to my night didn't lead to ranking \(Self.nightTitle) within 30 s"
+            log("FINDING: \(problem)")
+            return problem
+        }
+        rankUntil({ $0.contains("reveal.done") })
+        shot("sam-reveal")
+        tap(button("reveal.done"), "Done")
+        goToTab("profile")
+        // His only night, so his #1: the card at the top of Profile (or a row, if he has more).
+        let samsNight = app.buttons.matching(NSPredicate(
+            format: "(label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
+            "#1 night of", "Number ", Self.nightTitle)).firstMatch
+        guard samsNight.waitForExistence(timeout: 30) else {
+            describeScreen("Sam's profile")
+            return "\(Self.nightTitle) isn't in Sam's Nights after ranking it"
+        }
+        shot("sam-nights")
+        return nil
     }
 
     // MARK: Steps
@@ -258,7 +291,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
             if isUsable(button("tab.feed")) {
                 // The claim can land a moment after the tabs come up.
                 let late = app.alerts.firstMatch
-                if late.waitForExistence(timeout: 5) { continue }
+                if claimLine == nil, late.waitForExistence(timeout: 10) { continue }
                 return claimLine
             }
             Thread.sleep(forTimeInterval: 1)

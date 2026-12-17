@@ -69,6 +69,7 @@ final class WhatsNewDecisionTests: XCTestCase {
     static let signedOut = WhatsNewGate(signedIn: false, onboardingDone: false, appActive: true, somethingPresented: false)
     static let onboarding = WhatsNewGate(signedIn: true, onboardingDone: false, appActive: true, somethingPresented: false)
     static let sheetUp = WhatsNewGate(signedIn: true, onboardingDone: true, appActive: true, somethingPresented: true)
+    static let updateRequired = WhatsNewGate(signedIn: true, onboardingDone: true, appActive: true, somethingPresented: false, updateRequired: true)
     static let background = WhatsNewGate(signedIn: true, onboardingDone: true, appActive: false, somethingPresented: false)
 
     private func decide(_ state: WhatsNewState?, _ version: String, _ releases: [WhatsNewRelease] = catalog,
@@ -84,6 +85,14 @@ final class WhatsNewDecisionTests: XCTestCase {
         XCTAssertFalse(Self.onboarding.isOpen)
         XCTAssertFalse(Self.sheetUp.isOpen)
         XCTAssertFalse(Self.background.isOpen)
+    }
+
+    /// The please-update screen wins over What's New (#303): nothing shows, nothing is saved,
+    /// so the popup comes back once the person has updated.
+    func testPleaseUpdateScreenBlocksTheWhatsNewPopup() {
+        XCTAssertFalse(Self.updateRequired.isOpen)
+        let seen = WhatsNewState(lastSeenVersion: "1.0")
+        XCTAssertEqual(decide(seen, "2.0", Self.catalog, Self.updateRequired), .nothing)
     }
 
     // v1.0 ships with nothing

@@ -97,11 +97,17 @@ final class AuthModel: ObservableObject {
     /// data didn't follow, because the app was killed before log out ran (#298 re-review, N1).
     /// Clears it now. The push-token row was noted for that account's next sign-in.
     @MainActor
-    func finishInterruptedSignOut() {
+    func finishInterruptedSignOut(outbox: NightOutbox = .shared) {
         guard UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
               !SupabaseAPI.shared.isLoggedIn else { return }
+        // As log out does: photos of nights not saved yet go to the outbox before the upload
+        // queue is emptied, so they outlive the kill.
+        if let uid = UserDefaults.standard.string(forKey: SupabaseAPI.signOutUnfinishedUserKey) {
+            keepStopPhotos(in: outbox, ownerId: uid)
+        }
         clearThisPhonesAccountData()
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
         UserDefaults.standard.synchronize()
     }
 
@@ -447,6 +453,7 @@ final class AuthModel: ObservableObject {
         clearThisPhonesAccountData()
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedUserKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
         UserDefaults.standard.synchronize()
         // Signed out on screen now, before the network steps below (finding 9): no signed-in

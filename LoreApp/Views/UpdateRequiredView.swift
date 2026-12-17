@@ -5,7 +5,11 @@ import LoreCore
 /// 5 minutes. Fails open: offline, a missing table or an odd value never blocks (AppVersionGate).
 @MainActor
 final class UpdateGate: ObservableObject {
-    @Published private(set) var mustUpdate = false
+    @Published private(set) var mustUpdate = false {
+        didSet { Self.isUpdateRequired = mustUpdate }
+    }
+    /// Readable from anywhere (RootView's What's New check): the please-update screen is up.
+    private(set) static var isUpdateRequired = false
     private var lastCheck: Date?
 
     func check(now: Date = Date()) async {
@@ -18,7 +22,13 @@ final class UpdateGate: ObservableObject {
         let minimum = await SupabaseAPI.shared.fetchMinimumIOSVersion()
         let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         mustUpdate = AppVersionGate.mustUpdate(current: current, minimum: minimum)
+        if mustUpdate { NotificationCenter.default.post(name: .updateRequiredShown, object: nil) }
     }
+}
+
+extension Notification.Name {
+    /// Posted when the please-update screen goes up, so a sheet already showing can step aside.
+    static let updateRequiredShown = Notification.Name("lore.updateRequiredShown")
 }
 
 /// Covers the whole app when this version is too old to keep using.

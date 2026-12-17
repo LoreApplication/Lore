@@ -76,11 +76,28 @@ struct ExploreView: View {
     private var picks: [ExploreRoute] { explore.picks(near: center) }
     private var ownInWindow: [ExploreRoute] { exploreRoutes(ownRoutes, in: explore.window, now: explore.now()) }
     private var crowd: [ExploreRoute] { explore.crowdRoutes }
-    private var allRoutes: [ExploreRoute] { friendRoutes + ownRoutes + picks + crowd }
+    /// People you follow with a posted night: under `ExploreListOrder.friendsLeadAt`, Popular
+    /// near you and Picks lead the list.
+    private var postingFriends: Int { ExploreListOrder.postingFriends(explore.friendRoutes) }
+    /// The city-wide layers have nothing for this window (below their privacy floors).
+    private var cityLayersEmpty: Bool {
+        explore.modules.hotPlaces.isEmpty && crowd.isEmpty && explore.modules.trends.isEmpty
+    }
+    /// "From your people" and "Your nights": the window's, filled from other windows while the
+    /// city layers are empty (`ExploreListOrder.filled`).
+    private var peopleListed: [ExploreRoute] {
+        ExploreListOrder.filled(inWindow: friendRoutes, all: explore.friendRoutes, cityLayersEmpty: cityLayersEmpty)
+    }
+    private var yoursListed: [ExploreRoute] {
+        Array(ExploreListOrder.filled(inWindow: ownInWindow, all: ownRoutes, cityLayersEmpty: cityLayersEmpty).prefix(10))
+    }
+    private var allRoutes: [ExploreRoute] { peopleListed + ownRoutes + picks + crowd }
     private var selected: ExploreRoute? { allRoutes.first { $0.id == selectedId } }
     /// The nights the card swipes through: the sheet's list order, nearest first on Near me.
     private var browseRoutes: [ExploreRoute] {
-        ExploreBrowse.order([friendRoutes, crowd, picks, ownInWindow], near: scope == .nearMe ? userCoordinate : nil)
+        ExploreBrowse.order(ExploreListOrder.browseGroups(postingFriends: postingFriends, people: peopleListed,
+                                                          crowd: crowd, picks: picks, yours: yoursListed),
+                            near: scope == .nearMe ? userCoordinate : nil)
     }
     private var browseIds: [String] { browseRoutes.map(\.id) }
     private var locationAllowed: Bool { LocationManager.shared.hasPermission }
@@ -478,12 +495,27 @@ struct ExploreView: View {
 
     // MARK: Half and full
 
+    /// Under 3 people with posted nights, Popular near you and Picks lead; then your people do
+    /// (`ExploreListOrder`). A section with nothing in it isn't shown.
     @ViewBuilder private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !friendRoutes.isEmpty {
-                section("From your people")
-                ForEach(friendRoutes) { routeRow($0) }
+            ForEach(ExploreListOrder.sections(postingFriends: postingFriends), id: \.self) { listSection($0) }
+            if explore.loadFailed {
+                Button("Couldn't load your people's nights. Try again.") { Task { await explore.load() } }
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .padding(.horizontal, 24).padding(.top, 16)
             }
+        }
+    }
+
+    @ViewBuilder private func listSection(_ which: ExploreSection) -> some View {
+        switch which {
+        case .people:
+            if !peopleListed.isEmpty {
+                section("From your people")
+                ForEach(peopleListed) { routeRow($0) }
+            }
+        case .trends:
             // v2 seams: these light up when the server sends them.
             if !explore.modules.trends.isEmpty {
                 section("Trends")
@@ -492,9 +524,10 @@ struct ExploreView: View {
                         .padding(.horizontal, 24).padding(.vertical, 6)
                 }
             }
+        case .popular:
             if !explore.modules.hotPlaces.isEmpty {
                 // Busiest first in buckets, nearest within one: the order isn't a ranking, so no numbers.
-                section("Hot right now")
+                section(ExploreListOrder.popularTitle)
                 ForEach(Array(explore.modules.hotPlaces.prefix(6).enumerated()), id: \.offset) { _, place in
                     Button(action: {
                         if let c = place.coordinate {
@@ -522,22 +555,20 @@ struct ExploreView: View {
                     .buttonStyle(.plain)
                 }
             }
+        case .crowd:
             if !crowd.isEmpty {
                 section("Crowd favorites")
                 ForEach(crowd) { routeRow($0) }
             }
+        case .picks:
             if !picks.isEmpty {
                 section("Picks")
                 ForEach(picks) { routeRow($0) }
             }
-            if !ownInWindow.isEmpty {
+        case .yours:
+            if !yoursListed.isEmpty {
                 section("Your nights")
-                ForEach(ownInWindow.prefix(10)) { routeRow($0) }
-            }
-            if explore.loadFailed {
-                Button("Couldn't load your people's nights. Try again.") { Task { await explore.load() } }
-                    .font(Theme.caption).foregroundColor(Theme.accent)
-                    .padding(.horizontal, 24).padding(.top, 16)
+                ForEach(yoursListed) { routeRow($0) }
             }
         }
     }

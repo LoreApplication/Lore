@@ -11,7 +11,8 @@ import LoreCore
 ///   for stops the server didn't have yet. It now waits for the try that saves the night, as
 ///   Who was there does.
 ///
-/// The flag stays off: these turn on `AppModel.overlapLinkingOn` and pass a `FakeOverlapService`.
+/// The flag is on (Dec 16). These still set `AppModel.overlapLinkingOn` themselves (on, or off for
+/// the flag-off case) and pass a `FakeOverlapService`.
 @MainActor
 final class OverlapUnsentNightTests: XCTestCase {
 
@@ -139,7 +140,8 @@ final class OverlapUnsentNightTests: XCTestCase {
         let second = AppModel(outbox: store)
         second.editNightServer = server
         second.overlapService = service
-        XCTAssertFalse(second.overlapLinkingOn, "follows LaunchFlags.overlappingNights, off")
+        XCTAssertTrue(second.overlapLinkingOn, "follows LaunchFlags.overlappingNights, on")
+        second.overlapLinkingOn = false
         second.finishLoad(MyLibrary(db: emptyDatabase(), rankingColumnsAvailable: true), editsAtStart: 0)
         await second.serverWritesDone()
         await waitUntil { second.unsavedNights.isEmpty }

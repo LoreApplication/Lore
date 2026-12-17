@@ -18,7 +18,7 @@ struct SettingsView: View {
     var everyone: [ProfilePerson] = []
 
     @ObservedObject private var push = PushManager.shared
-    /// Overlapping nights (flag off): "Link my nights with friends automatically".
+    /// Overlapping nights (flag on): "Link my nights with friends automatically".
     @StateObject private var autoLink = AutoLinkNightsModel()
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
@@ -77,7 +77,8 @@ struct SettingsView: View {
         .task {
             if OverlapUI.showsAutoLinkSetting() { await autoLink.load() }
         }
-        .sheet(isPresented: $showEdit) {
+        // A swipe down is a Cancel: unsaved edits leave the profile (a no-op after Save).
+        .sheet(isPresented: $showEdit, onDismiss: { profile.cancelEditing() }) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .sheet(isPresented: $showPastNights) {
@@ -427,7 +428,7 @@ struct SettingsView: View {
 
 /// Settings > Privacy > "Link my nights with friends automatically" (overlapping nights, Ben's pick
 /// Dec 13): default on; off, nothing links on its own and the morning asks first. Its own view so
-/// the PR screenshots can show it with the flag off.
+/// the PR screenshots can show it on fakes, whatever the flag is set to.
 struct AutoLinkNightsSection: View {
     @ObservedObject var model: AutoLinkNightsModel
     @Environment(\.dynamicTypeSize) private var typeSize

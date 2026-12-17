@@ -135,9 +135,20 @@ final class AppModel: ObservableObject {
     /// Stop photos that landed leave the outbox (`StopPhotoUploads.finish`).
     private var photoLandedObserver: NSObjectProtocol?
 
-    init(outbox: NightOutbox? = nil, retriesOnItsOwn: Bool = false) {
+    /// Overlapping nights: friends' stops added to your nights ("+ Add to my night", the
+    /// morning's "You too? [Add]"), kept on this phone until the server has them. A failed one
+    /// goes on the banner with Try again, and kept ones go again with the nights below (reconnect,
+    /// foreground, the next launch, Try again). The app passes `.shared`; tests pass their own.
+    let overlapAdds: OverlapAddOutbox?
+    /// Banner lines about adds that failed, taken off once every add has landed.
+    private var stopAddLines: Set<String> = []
+    /// Kept adds go once per launch after the first library load (later ones would repeat it).
+    private var sentKeptStopAdds = false
+
+    init(outbox: NightOutbox? = nil, retriesOnItsOwn: Bool = false, overlapAdds: OverlapAddOutbox? = nil) {
         self.outbox = outbox
         self.retriesOnItsOwn = retriesOnItsOwn
+        self.overlapAdds = overlapAdds
         if let outbox {
             photoLandedObserver = NotificationCenter.default.addObserver(
                 forName: .stopPhotoLanded, object: nil, queue: nil) { note in
@@ -145,6 +156,11 @@ final class AppModel: ObservableObject {
                 outbox.dropPhoto(id, ownerId: owner)
             }
         }
+        overlapAdds?.connect(onFailure: { [weak self] lines in
+            Task { @MainActor in self?.reportStopAddFailures(lines) }
+        }, onLanded: { [weak self] fromRetry in
+            Task { @MainActor in self?.stopAddLanded(fromRetry: fromRetry) }
+        })
     }
 
     deinit {
@@ -383,6 +399,12 @@ final class AppModel: ObservableObject {
         if restoredDrafts > 0 {
             report([Self.keptDraftsLine(restoredDrafts)], offerRetry: true)
             restoredDrafts = 0
+        }
+        // Friends' stops added in an earlier run that never reached the server (overlapping
+        // nights): sent once per launch, and a failure shows on the banner with Try again.
+        if !sentKeptStopAdds {
+            sentKeptStopAdds = true
+            retryKeptStopAdds(announce: true)
         }
     }
 
@@ -677,7 +699,8 @@ final class AppModel: ObservableObject {
     private var nightsToLink: Set<String> = []
     var overlapService: OverlapService = OverlapServices.live
 
-    /// `LaunchFlags.overlappingNights` (off). Tests turn it on to follow a night through a relaunch.
+    /// `LaunchFlags.overlappingNights` (on). Tests set it to follow a night through a relaunch with
+    /// linking on or off.
     var overlapLinkingOn = LaunchFlags.overlappingNights
 
     func linkAfterSave(nightId: String, flag: Bool? = nil) {
@@ -898,6 +921,9 @@ final class AppModel: ObservableObject {
         }
         resendFailedFirstSaves(announceFailure: true)
         finishSavedNights(only: { _ in true })
+        // Friends' stops added to your nights that didn't save go again too.
+        stopAddLines = []
+        retryKeptStopAdds(announce: true)
     }
 
     /// On reconnect and on coming to the foreground: sends every night whose first save failed,
@@ -905,9 +931,11 @@ final class AppModel: ObservableObject {
     /// adds nothing to it: the night stays kept, and goes on the next trigger or Try again.
     /// A night kept as a draft (`OutboxRetryPolicy.maxAttempts` failures) waits for Try again.
     /// Nights already on the server with a tag, stop or photo still to send go too (always quietly).
+    /// Kept adds of friends' stops go the same way.
     @MainActor
     func retryUnsavedNightsQuietly() {
         finishSavedNights(only: { _ in true })
+        retryKeptStopAdds(announce: false)
         guard !failedFirstSaves.isEmpty else { return }
         resendFailedFirstSaves(announceFailure: false, only: { $0.state == .waiting })
     }
@@ -949,6 +977,36 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Sends every add of a friend's stop kept for the signed-in account (`overlapAdds`).
+    /// `announce` puts one that fails again on the banner with Try again.
+    @MainActor
+    func retryKeptStopAdds(announce: Bool) {
+        guard let outbox = overlapAdds, let owner = SupabaseAPI.shared.userId else { return }
+        let service = overlapService
+        Task { await outbox.retryKept(ownerId: owner, service: service, announce: announce) }
+    }
+
+    /// An add whose every try failed: its line goes on the banner, with Try again.
+    @MainActor
+    func reportStopAddFailures(_ lines: [String]) {
+        guard !lines.isEmpty else { return }
+        // Earlier adds' lines stay with the new ones: Try again sends them all.
+        let earlier = (syncMessage ?? "").components(separatedBy: "\n").filter { stopAddLines.contains($0) }
+        stopAddLines.formUnion(lines)
+        report(earlier + lines, offerRetry: true)
+    }
+
+    /// An add landed: once none has failed since, their lines leave the banner. One a retry sent
+    /// (not its own screen) reloads your nights, as the screen's own add does.
+    @MainActor
+    private func stopAddLanded(fromRetry: Bool) {
+        if fromRetry { reloadAfterServerAdd() }
+        guard overlapAdds?.hasFailures != true, !stopAddLines.isEmpty else { return }
+        let lines = stopAddLines
+        stopAddLines = []
+        clearRetryLines { lines.contains($0) }
+    }
+
     /// The connection came back (`ConnectionWatch`): a failed launch load and every night whose
     /// first save failed are tried again.
     @MainActor
@@ -988,11 +1046,22 @@ final class AppModel: ObservableObject {
     /// landed. Other lines stay.
     @MainActor
     private func clearNightRetryLines() {
-        guard bannerRetriesNights, let message = syncMessage else { return }
-        let rest = message.components(separatedBy: "\n").filter {
-            !$0.hasPrefix(Self.nightSaveLead) && $0 != Self.peopleWaitLine && !$0.contains("saved only on this phone")
+        // "saved only on this phone": the line about nights kept as drafts (`keptDraftsLine`).
+        clearRetryLines {
+            $0.hasPrefix(Self.nightSaveLead) || $0 == Self.peopleWaitLine || $0.contains("saved only on this phone")
         }
+    }
+
+    /// Takes these lines off a banner that has Try again. Other lines stay, and keep Try again
+    /// while a night or a friend's stop still waits to be sent again.
+    @MainActor
+    private func clearRetryLines(where gone: (String) -> Bool) {
+        guard bannerRetriesNights, let message = syncMessage else { return }
+        let rest = message.components(separatedBy: "\n").filter { !gone($0) }
         syncMessage = rest.isEmpty ? nil : rest.joined(separator: "\n")
+        // Setting `syncMessage` turned Try again off.
+        let stillWaiting = !failedFirstSaves.isEmpty || !unsavedNights.isEmpty || overlapAdds?.hasFailures == true
+        if syncMessage != nil && stillWaiting { bannerRetriesNights = true }
     }
 
     // MARK: Nights on the server with writes still to send
@@ -1533,7 +1602,7 @@ final class AppModel: ObservableObject {
 struct RootView: View {
     @ObservedObject var auth: AuthModel
     /// Keeps new nights on disk until the server has them, so one logged offline isn't lost.
-    @StateObject private var model = AppModel(outbox: .shared, retriesOnItsOwn: true)
+    @StateObject private var model = AppModel(outbox: .shared, retriesOnItsOwn: true, overlapAdds: .shared)
     @State private var tab: AppTab = .feed
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
@@ -1560,6 +1629,9 @@ struct RootView: View {
     @State private var logLastNightAfterOnboarding = false
     /// Set by onboarding to go on to its past-nights step, which opens once the cover is gone.
     @State private var pastNightsAfterOnboarding = false
+    /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
+    /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
+    @State private var pastNightsAfterFirstNight = false
     @State private var showPastNights = false
     /// A night was kept there: closing it lands on Nights, like closing the add flow does.
     @State private var didKeepPastNight = false
@@ -1618,7 +1690,7 @@ struct RootView: View {
                            activityDot: activity.hasUnread)
             }
         }
-        // Overlapping nights (flag off): "You and Sam were both at Le Bain", once, after the add
+        // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
         .overlay(alignment: .bottom) {
             if let moment = model.overlapMoment, !showAddFlow, !addFlowOnScreen {
@@ -1687,19 +1759,27 @@ struct RootView: View {
                 addPrefill = nil
                 addFlowIsNewYearsEve = false
                 addFlowOnScreen = false
-                scheduleAlwaysAsk()
                 // A reminder's date is for that one add flow, never the next "+".
                 auth.prefillNightDate = nil
                 if didLogNight {
                     didLogNight = false
                     apply(.afterLoggingNight(model.justAdded, from: navigation))
                 }
+                // Onboarding goes on to connect calendar and photos, logged or skipped. Past
+                // nights' own close asks for Always location, as onboarding does.
+                switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight) {
+                case .pastNights:
+                    pastNightsAfterFirstNight = false
+                    showPastNights = true
+                case .alwaysAsk: scheduleAlwaysAsk()
+                case .wait: break
+                }
             }) {
                 AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
                             prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve)
                     .onAppear { addFlowOnScreen = true }
             }
-            // Overlapping nights (flag off): a stop added from a friend's night lands on yours.
+            // Overlapping nights (flag on): a stop added from a friend's night lands on yours.
             .onReceive(NotificationCenter.default.publisher(for: .overlapAddedToNight)) { _ in
                 model.reloadAfterServerAdd()
             }
@@ -1715,7 +1795,15 @@ struct RootView: View {
             .fullScreenCover(isPresented: $showDebrief, onDismiss: {
                 markMorningDebriefShown()
                 debriefDraft = nil
-                scheduleAlwaysAsk()
+                // Onboarding's last night came up as a draft: closed, on to calendar and photos;
+                // "Review and post", the add flow's close does that instead.
+                switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight, addFlowOpening: showAddFlow) {
+                case .pastNights:
+                    pastNightsAfterFirstNight = false
+                    showPastNights = true
+                case .alwaysAsk: scheduleAlwaysAsk()
+                case .wait: break
+                }
             }) {
                 MorningDebriefView(
                     model: model, auth: auth,
@@ -1751,6 +1839,7 @@ struct RootView: View {
                 newYearsEvePromptSeen()
                 if logLastNightAfterOnboarding {
                     logLastNightAfterOnboarding = false
+                    pastNightsAfterFirstNight = true
                     openAddFlowForLastNight()
                 } else if pastNightsAfterOnboarding {
                     pastNightsAfterOnboarding = false
@@ -2048,8 +2137,27 @@ struct RootView: View {
 
     /// "Log last night": the add flow with yesterday's date filled in.
     private func openAddFlowForLastNight() {
-        auth.prefillNightDate = yesterdayNightDate()
-        showAddFlow = true
+        Task { @MainActor in
+            if await openLastNightDraft() { return }
+            auth.prefillNightDate = yesterdayNightDate()
+            showAddFlow = true
+        }
+    }
+
+    /// Log last night, from anywhere: when the phone has something to draft last night from
+    /// (visits, photos or calendar), the draft comes up to review and post instead of an empty
+    /// night. True when it did.
+    @MainActor
+    private func openLastNightDraft() async -> Bool {
+        guard model.serverLibraryApplied, let night = NightDraftRules.promptNight(
+            now: Date(), calendar: .current, loggedNightDates: loggedNightDates, debriefShownNight: nil),
+              // The calendar is read off the main thread, so the tap never hitches.
+              await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
+        else { return false }
+        LastNightReminderScheduler.debriefAsked(nightDate: night)
+        debriefDraft = AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared)
+        showDebrief = true
+        return true
     }
 
     // MARK: New Year's Eve (the Jan 1 prompt; the rules are in LoreCore's NewYearsEve.swift)
@@ -2203,10 +2311,13 @@ struct RootView: View {
 
     /// "Log last night →" on the empty Nights and Spots screens: the add flow, dated yesterday.
     private func logLastNight() {
-        if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
-            auth.prefillNightDate = isoString(yesterday)
+        Task { @MainActor in
+            if await openLastNightDraft() { return }
+            if let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) {
+                auth.prefillNightDate = isoString(yesterday)
+            }
+            showAddFlow = true
         }
-        showAddFlow = true
     }
 
     private func markMorningDebriefShown() {
@@ -2372,6 +2483,7 @@ struct TabBarView: View {
                     .clipShape(Circle())
             }
             .accessibilityLabel("Log a night")
+            .accessibilityIdentifier("tab.add")
             .padding(6)
             .background(Theme.surface)
             .clipShape(Circle())
@@ -2425,6 +2537,8 @@ struct TabBarView: View {
         }
         .accessibilityLabel(dot ? "\(label), new activity" : label)
         .accessibilityAddTraits(tab == t ? .isSelected : [])
+        // Simulator tests find the tabs by these (LoreAppUITests).
+        .accessibilityIdentifier("tab.\(t.rawValue)")
     }
 }
 

@@ -104,14 +104,6 @@ struct LoreApp: App {
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)
         }
-        .alert(auth.claimedNightNotice ?? "", isPresented: Binding(
-            get: { auth.claimedNightNotice != nil },
-            set: { if !$0 { auth.claimedNightNotice = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(OverlapUI.claimedNightMessage())
-        }
         .task {
             // Signed in at launch. Sign-in, sign-up and a new password call the same thing
             // themselves (AuthModel), so someone who signs in later is asked too.
@@ -140,7 +132,8 @@ struct LoreApp: App {
             RootView(auth: auth)
                 .id(auth.accountSwitches)
         } else {
-            LoginView(auth: auth)
+            // A new install opens on Sign up; a phone that has had an account, on Log in.
+            LoginView(auth: auth, startsOn: LoginView.firstMode(hasHadAccount: AccountOnThisPhone().hasHadAccount))
                 .onAppear { PerfSignpost.endLaunch() }
         }
     }
@@ -181,6 +174,9 @@ struct LoreApp: App {
 ///   its owner sees it: the public version, with a Follow button.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
+/// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
+/// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
+///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
 /// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
 ///   and From Contacts.
@@ -484,6 +480,9 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
+            case let name where AddedNightShots.screens.contains(name):
+                AddedNightShotScreen(name: name, auth: auth)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},

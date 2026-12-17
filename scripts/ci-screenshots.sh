@@ -49,7 +49,8 @@ feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card 
 signed-photos-nights signed-photos-sharecard
 import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
 import-card-photos-off import-card-search import-sources import-sources-end
-forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired"
+forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired
+added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

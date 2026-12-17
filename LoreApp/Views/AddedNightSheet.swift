@@ -1,0 +1,432 @@
+import SwiftUI
+import LoreCore
+
+// "Noah added you to a night" (growth canvas B1). Replaces the "You were added" alert. A sheet
+// with the night (title, date, who was there, the stops, Noah's photos), "Add yours" and "Later".
+//
+// It comes up:
+//   * when an invite link's night is claimed (`AuthModel.claimedNightId`), and
+//   * when someone already on Lore was tagged on a friend's night and opens the app.
+// One night at a time, each night once. The first check for an account on this phone only notes
+// the nights it is already on, so nobody gets a sheet for every old tag.
+//
+// "Add yours" opens the existing flows for the viewer's own copy of the night: Edit night when
+// they already have one, else "Rank it too", which makes it.
+
+/// One of your `night_tags` rows.
+struct AddedNightTag: Decodable, Equatable {
+    let nightId: String
+    let taggedBy: String?
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case taggedBy = "tagged_by"
+    }
+}
+
+// MARK: - What the sheet shows
+
+struct AddedNight: Identifiable, Equatable {
+    let nightId: String
+    let ownerId: String
+    /// "Noah": first name, else username.
+    let ownerName: String
+    let ownerUsername: String?
+    let title: String
+    /// yyyy-MM-dd
+    let date: String
+    /// "Noah, Ben and Jake": everyone on the night the viewer may see, without the viewer.
+    let people: String?
+    let stops: [LinkedNight.Stop]
+    /// The photos the night's owner added.
+    let photoURLs: [String]
+
+    var id: String { nightId }
+
+    /// The whole night as its tagged viewer may see it (`LinkedNight`, `.full`), or nil: the
+    /// public version, the viewer's own night, or no night at all show nothing.
+    init?(night: LinkedNight, viewerId: String?, photoURLs: [String]) {
+        guard night.access == .full, !night.isOwner(viewerId) else { return nil }
+        let everyone = night.names(viewerId: viewerId)
+        nightId = night.id
+        ownerId = night.ownerId
+        ownerName = NightLink.shownName(night.owner) ?? "A friend"
+        ownerUsername = night.owner.username
+        title = night.title
+        date = night.date
+        people = NightLink.list(NightLink.People(names: everyone.names.filter { $0 != "You" },
+                                                 others: everyone.others))
+        stops = night.stops
+        self.photoURLs = photoURLs
+    }
+
+    /// Screenshots.
+    init(nightId: String, ownerId: String, ownerName: String, ownerUsername: String?, title: String,
+         date: String, people: String?, stops: [LinkedNight.Stop], photoURLs: [String]) {
+        self.nightId = nightId
+        self.ownerId = ownerId
+        self.ownerName = ownerName
+        self.ownerUsername = ownerUsername
+        self.title = title
+        self.date = date
+        self.people = people
+        self.stops = stops
+        self.photoURLs = photoURLs
+    }
+
+    /// "Noah added you to a night"
+    var headline: String { "\(ownerName) added you to a night" }
+
+    /// "Dec 12 · with Noah, Ben and Jake"
+    func detailLine(now: Date = Date()) -> String {
+        [formatNightDate(date, now: now), people.map { "with \($0)" }]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// "Noah added 6 photos. Yours go next to them, with your take." Nil with no photos.
+    var photosLine: String? {
+        switch photoURLs.count {
+        case 0: return nil
+        case 1: return "\(ownerName) added a photo. Yours go next to it, with your take."
+        case let n: return "\(ownerName) added \(n) photos. Yours go next to them, with your take."
+        }
+    }
+
+    /// The night as a feed card, for "Rank it too".
+    var rankPost: FeedPost {
+        let who = ownerUsername ?? "someone"
+        return FeedPost(id: nightId, who: who, initials: String(who.prefix(1)).uppercased(), when: "",
+                        dateLabel: formatNightDate(date), title: title, person: "", score: 0,
+                        stops: stops.map {
+                            FeedStop(name: $0.name, category: $0.category, subtype: nil, highlight: $0.highlight,
+                                     repeatCount: 1, timeMinutes: $0.timeMinutes, area: $0.area,
+                                     latitude: $0.latitude, longitude: $0.longitude)
+                        },
+                        rankContext: "", comments: 0, ownerId: ownerId, nightDate: date, nightId: nightId)
+    }
+}
+
+/// Where "Add yours" goes.
+enum AddYoursRoute: Equatable {
+    /// Edit night, on the viewer's copy.
+    case edit(copyId: String)
+    /// "Rank it too", which makes the copy.
+    case rankIt
+
+    static func route(nightId: String, knownCopy: String?) -> AddYoursRoute {
+        knownCopy.map { .edit(copyId: $0) } ?? .rankIt
+    }
+}
+
+// MARK: - When it comes up
+
+/// The nights each account on this phone has been shown (or was already on at its first check).
+struct AddedNightStore {
+    var defaults: UserDefaults = .standard
+    static let keep = 300
+
+    private func key(_ userId: String) -> String { "lore.addedNight.seen.\(userId.lowercased())" }
+
+    /// Nil before this account's first check on this phone.
+    func seen(userId: String) -> Set<String>? {
+        (defaults.array(forKey: key(userId)) as? [String]).map { Set($0) }
+    }
+
+    func setSeen(_ ids: [String], userId: String) {
+        defaults.set(Array(ids.prefix(Self.keep)), forKey: key(userId))
+    }
+
+    /// Marks one night as shown. Before the account's first check it does nothing: that check
+    /// notes every night the account is on, this one too.
+    func markShown(_ nightId: String, userId: String) {
+        guard let old = defaults.array(forKey: key(userId)) as? [String] else { return }
+        let id = nightId.lowercased()
+        guard !old.contains(id) else { return }
+        setSeen([id] + old, userId: userId)
+    }
+}
+
+enum AddedNightTrigger {
+    struct Pick: Equatable {
+        /// The night to show now, if any.
+        let show: String?
+        /// What the store keeps as seen, when it changes (the first check).
+        let seed: [String]?
+    }
+
+    /// From your tags, newest first: the newest night a friend tagged you on that you haven't been
+    /// shown. Your own tags (on your own nights) never count. At the account's first check
+    /// (`seen` nil) nothing shows, and every night found is kept as seen.
+    static func pick(tags: [AddedNightTag], me: String, seen: Set<String>?) -> Pick {
+        var nights: [String] = []
+        for tag in tags {
+            guard let by = tag.taggedBy, by.lowercased() != me.lowercased() else { continue }
+            let id = tag.nightId.lowercased()
+            if !nights.contains(id) { nights.append(id) }
+        }
+        guard let seen else { return Pick(show: nil, seed: nights) }
+        return Pick(show: nights.first { !seen.contains($0) }, seed: nil)
+    }
+}
+
+/// Loads the night for the sheet: the whole night as its tagged viewer sees it, and its owner's
+/// photos. Nil when the night can't be shown (gone, private, a block, offline).
+enum AddedNightLoader {
+    static func load(nightId: String, viewerId: String? = SupabaseAPI.shared.userId,
+                     fetch: (String) async throws -> LinkedNight? = { try await SupabaseAPI.shared.fetchLinkedNight(id: $0) },
+                     photos: (String, String) async throws -> [String] = {
+                         try await SupabaseAPI.shared.fetchOwnerNightPhotos(nightId: $0, ownerId: $1)
+                     }) async -> AddedNight? {
+        guard let night = try? await fetch(nightId) else { return nil }
+        let urls = (try? await photos(night.id, night.ownerId)) ?? []
+        return AddedNight(night: night, viewerId: viewerId, photoURLs: urls)
+    }
+}
+
+@MainActor
+final class AddedNightPresenter: ObservableObject {
+    /// The sheet on screen.
+    @Published var shown: AddedNight?
+    /// The old "You were added to …" line, for a claimed night the sheet couldn't load.
+    @Published var fallbackNotice: String?
+
+    var store = AddedNightStore()
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+    var fetchTags: () async throws -> [AddedNightTag] = { try await SupabaseAPI.shared.fetchMyNightTags() }
+    var load: (String) async -> AddedNight? = { await AddedNightLoader.load(nightId: $0) }
+    /// Waits while something else is on screen (onboarding, the add flow, another sheet).
+    var waitWhileBusy: @MainActor () async -> Bool = { true }
+
+    private var working = false
+
+    /// At launch and whenever the app comes forward: a night a friend tagged you on since.
+    func checkTags() async {
+        guard !working, shown == nil, let me = userId() else { return }
+        working = true
+        defer { working = false }
+        guard let tags = try? await fetchTags() else { return }
+        let pick = AddedNightTrigger.pick(tags: tags, me: me, seen: store.seen(userId: me))
+        if let seed = pick.seed { store.setSeen(seed, userId: me) }
+        guard let nightId = pick.show, let night = await load(nightId) else { return }
+        await present(night, userId: me)
+    }
+
+    /// An invite link's night was just claimed.
+    func claimed(nightId: String?, notice: String?) async {
+        let night: AddedNight?
+        if let nightId { night = await load(nightId) } else { night = nil }
+        guard let night else {
+            fallbackNotice = notice
+            return
+        }
+        await present(night, userId: userId())
+    }
+
+    private func present(_ night: AddedNight, userId: String?) async {
+        guard shown?.nightId != night.nightId else { return }
+        guard await waitWhileBusy() else { return }
+        if let userId { store.markShown(night.nightId, userId: userId) }
+        shown = night
+    }
+}
+
+// MARK: - The sheet
+
+struct AddedNightSheet: View {
+    let night: AddedNight
+    let onAddYours: () -> Void
+    let onLater: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(night.headline)
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(night.title)
+                    .font(Theme.display).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.top, Theme.spaceSM)
+                Text(night.detailLine())
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceXS)
+                if !night.stops.isEmpty {
+                    ChipFlow {
+                        ForEach(Array(night.stops.enumerated()), id: \.offset) { _, stop in
+                            Chip(name: stop.name, icon: stop.category.icon, highlight: stop.highlight)
+                        }
+                    }
+                    .padding(.top, Theme.spaceLG)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Stops: " + night.stops.map(\.name).joined(separator: ", "))
+                }
+                if let line = night.photosLine {
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        PhotoStrip(urls: night.photoURLs)
+                        Text(line)
+                            .font(Theme.body).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(Theme.spaceMD)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+                    .padding(.top, Theme.spaceLG)
+                }
+                PrimaryButton(title: "Add yours", action: onAddYours)
+                    .padding(.top, Theme.spaceXL)
+                Button(action: onLater) {
+                    Text("Later")
+                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .frame(maxWidth: .infinity)
+                        .minTapTarget()
+                }
+                .buttonStyle(.plain)
+                .padding(.top, Theme.spaceXS)
+            }
+            .padding(.horizontal, Theme.spaceXL)
+            .padding(.top, Theme.spaceXL)
+            .padding(.bottom, Theme.spaceLG)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .presentationDragIndicator(.visible)
+    }
+}
+
+// MARK: - Hooked into RootView
+
+extension View {
+    /// "Noah added you to a night", over the signed-in app. `isBusy` is true while something
+    /// else is on screen; `onAddYours` opens Edit night or "Rank it too" once the sheet is gone.
+    func addedNightSheet(_ presenter: AddedNightPresenter, auth: AuthModel, isBusy: @escaping () -> Bool,
+                         onAddYours: @escaping (AddedNight) -> Void) -> some View {
+        modifier(AddedNightModifier(presenter: presenter, auth: auth, isBusy: isBusy, onAddYours: onAddYours))
+    }
+}
+
+private struct AddedNightModifier: ViewModifier {
+    @ObservedObject var presenter: AddedNightPresenter
+    @ObservedObject var auth: AuthModel
+    let isBusy: () -> Bool
+    let onAddYours: (AddedNight) -> Void
+    /// "Add yours" was tapped: run once the sheet has gone, so the next screen can come up.
+    @State private var addYours: AddedNight?
+
+    func body(content: Content) -> some View {
+        content
+            .task {
+                presenter.waitWhileBusy = { [isBusy] in
+                    // As a night link waits (RootView.openPendingNight): a moment first, so what
+                    // opens with the app is up already, then until nothing else is on screen.
+                    repeat {
+                        try? await Task.sleep(nanoseconds: 400_000_000)
+                        if Task.isCancelled { return false }
+                    } while isBusy() || UIApplication.shared.applicationState != .active
+                    return true
+                }
+                await handleClaim()
+                await presenter.checkTags()
+            }
+            .onChange(of: auth.claimedNightId) { _, _ in Task { await handleClaim() } }
+            .onChange(of: auth.claimedNightNotice) { _, _ in Task { await handleClaim() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                Task { await presenter.checkTags() }
+            }
+            .sheet(item: $presenter.shown, onDismiss: {
+                if let night = addYours {
+                    addYours = nil
+                    onAddYours(night)
+                }
+            }) { night in
+                AddedNightSheet(night: night,
+                                onAddYours: { addYours = night; presenter.shown = nil },
+                                onLater: { presenter.shown = nil })
+            }
+            .alert(presenter.fallbackNotice ?? "", isPresented: Binding(
+                get: { presenter.fallbackNotice != nil },
+                set: { if !$0 { presenter.fallbackNotice = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(OverlapUI.claimedNightMessage())
+            }
+    }
+
+    private func handleClaim() async {
+        guard auth.claimedNightId != nil || auth.claimedNightNotice != nil else { return }
+        let id = auth.claimedNightId
+        let notice = auth.claimedNightNotice
+        auth.claimedNightId = nil
+        auth.claimedNightNotice = nil
+        await presenter.claimed(nightId: id, notice: notice)
+    }
+}
+
+// MARK: - Screenshots
+
+#if DEBUG
+enum AddedNightShots {
+    /// `added-night`: the sheet over the feed. `-dark`: dark appearance. `-noshots`: no photos.
+    static let screens: Set<String> = ["added-night", "added-night-dark", "added-night-noshots",
+                                       "signup-first-launch", "signup-invited", "signup-invited-dark"]
+
+    static let demo = AddedNight(
+        nightId: "0de00000-0000-4000-8000-0000000000b1", ownerId: "0de00000-0000-4000-8000-0000000000a1",
+        ownerName: "Noah", ownerUsername: "noah", title: "WV Holiday Bar Crawl", date: "2026-12-12",
+        people: "Noah, Ben and Jake",
+        stops: ["Dante", "Bar Pisellino", "Employees Only"].map {
+            LinkedNight.Stop(name: $0, category: .drinks, area: nil, highlight: false, timeMinutes: nil,
+                             latitude: nil, longitude: nil, isPrivatePlace: false)
+        },
+        photoURLs: [])
+
+    static let invited = InvitedNight(from: "Noah", title: "WV Holiday Bar Crawl",
+                                      stops: ["Dante", "Bar Pisellino", "Employees Only"])
+}
+
+/// The B1 sheet and the C2 sign-up screens, on made-up data.
+struct AddedNightShotScreen: View {
+    let name: String
+    @ObservedObject var auth: AuthModel
+
+    var body: some View {
+        switch name {
+        case "signup-first-launch":
+            LoginView(auth: auth, startsOn: LoginView.firstMode(hasHadAccount: false))
+        case "signup-invited", "signup-invited-dark":
+            LoginView(auth: auth, startsOn: .signUp)
+                .onAppear {
+                    PendingClaimStore().save("0123456789abcdef0123456789abcdef")
+                    auth.pendingInviteNight = AddedNightShots.invited
+                    auth.pendingInviteCode = "AB12CD"
+                }
+        default:
+            let night = name == "added-night-noshots" ? AddedNightShots.demo : withPhotos
+            Theme.background.ignoresSafeArea()
+                .sheet(isPresented: .constant(true)) {
+                    AddedNightSheet(night: night, onAddYours: {}, onLater: {})
+                }
+        }
+    }
+
+    /// Six made-up photos, as files (the harness makes no network calls).
+    private var withPhotos: AddedNight {
+        let colors: [UIColor] = [.systemPink, .systemTeal, .systemIndigo, .systemOrange, .systemGreen, .systemPurple]
+        let urls = colors.enumerated().compactMap { i, color -> String? in
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("added-night-\(i).jpg")
+            let size = CGSize(width: 200, height: 200)
+            let image = UIGraphicsImageRenderer(size: size).image { ctx in
+                color.setFill()
+                ctx.fill(CGRect(origin: .zero, size: size))
+            }
+            guard let data = image.jpegData(compressionQuality: 0.7), (try? data.write(to: url)) != nil else { return nil }
+            return url.absoluteString
+        }
+        let d = AddedNightShots.demo
+        return AddedNight(nightId: d.nightId, ownerId: d.ownerId, ownerName: d.ownerName,
+                          ownerUsername: d.ownerUsername, title: d.title, date: d.date, people: d.people,
+                          stops: d.stops, photoURLs: urls)
+    }
+}
+#endif

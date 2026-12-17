@@ -209,8 +209,9 @@ enum NightClaimRunner {
     enum Outcome: Equatable {
         /// No token waiting.
         case nothing
-        /// The night is theirs now; show this line.
-        case claimed(notice: String)
+        /// The night is theirs now: "Noah added you to a night" opens on `nightId` (this line
+        /// when the night can't be shown).
+        case claimed(notice: String, nightId: String?)
         /// The server said no (used, expired, their own link, a block). Nothing to show.
         case refused
         /// Couldn't ask (offline, or `claim_pending_night_tag` isn't deployed yet): the token is
@@ -226,7 +227,10 @@ enum NightClaimRunner {
         do {
             let status = try await claim(token)
             store.clear()
-            if let notice = nightClaimNotice(status) { return .claimed(notice: notice) }
+            if let notice = nightClaimNotice(status) {
+                guard case .claimed(_, let nightId) = status else { return .refused }
+                return .claimed(notice: notice, nightId: nightId)
+            }
             return .refused
         } catch let error as SupabaseAPI.Err where error.isMissingFunction {
             // The migration isn't applied yet: quietly keep it for later.

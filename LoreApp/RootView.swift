@@ -1618,6 +1618,8 @@ struct RootView: View {
     /// Set by "Rank it too" on a feed card: the add flow starts at ranking with the friend's night.
     @State private var addPrefill: FlowState? = nil
     @ObservedObject private var rankToo = RankTooRouter.shared
+    /// "Noah added you to a night" (AddedNightSheet.swift).
+    @StateObject private var addedNight = AddedNightPresenter()
     /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
     @State private var compareSource: FeedPost? = nil
     /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
@@ -1767,6 +1769,14 @@ struct RootView: View {
                 NightView(nightId: night.value).id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
+            // "Noah added you to a night": a claimed invite, or a friend's tag. "Add yours" opens
+            // Edit night on your copy, or "Rank it too" when you have none yet.
+            .addedNightSheet(addedNight, auth: auth, isBusy: { somethingOnScreen || openNight != nil }) { night in
+                switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
+                case .edit(let copyId): debriefEditId = copyId
+                case .rankIt: rankToo.request = night.rankPost
+                }
+            }
             .sheet(isPresented: $showAddFlow, onDismiss: {
                 addPrefill = nil
                 addFlowIsNewYearsEve = false
@@ -2181,6 +2191,14 @@ struct RootView: View {
             .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
     }
 
+    /// Onboarding, the debrief, the add flow or any other sheet is up: a night link or "Noah added
+    /// you to a night" waits for it to close.
+    private var somethingOnScreen: Bool {
+        showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
+            || compareSource != nil || debriefEditId != nil || whatsNew != nil
+            || Self.windowIsPresenting()
+    }
+
     /// Opens the night a link asked for (`AuthModel.pendingNightId`). SwiftUI can't present it over
     /// another sheet, and closing one could lose what's in it, so the link waits until onboarding,
     /// the debrief, a half-logged night or any other sheet is gone. A second night link replaces
@@ -2191,9 +2209,7 @@ struct RootView: View {
             // First, so that what opens with the app (onboarding, the debrief) is up already.
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
-            let busy = showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
-                || compareSource != nil || debriefEditId != nil || whatsNew != nil
-                || Self.windowIsPresenting()
+            let busy = somethingOnScreen
             if openNight != nil || (!busy && UIApplication.shared.applicationState == .active) {
                 openNight = IdentifiableStr(value: id)
                 auth.pendingNightId = nil

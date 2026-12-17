@@ -1,0 +1,75 @@
+  120.9s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  141.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  147.1s tap + Log a night
+  156.0s slow: 7.5 s found field "night.name"
+  160.3s tap field e.g. WV Holiday Bar Crawl
+  162.8s type "Offline night"
+  169.5s tap field Search a place
+  172.4s type "Wine Bar"
+  175.4s tap add stop Wine Bar
+  177.0s network: OFFLINE
+  182.0s tap field Search a place
+  187.6s type "Slice Shop"
+  190.3s tap add stop Slice Shop
+  192.0s probe logging-offline: 142 elements, snapshot 0.2 s
+  192.4s screenshot 01-logging-offline
+  197.1s tap Rank this night
+  200.5s tap gut take rank.bucket.loved
+  203.3s tap gut take rank.bucket.loved
+  207.6s tap compare rank.compare.new
+  211.1s tap compare rank.compare.new
+  216.1s tap compare rank.compare.new
+  223.5s tap compare rank.compare.new
+  223.9s ranking done after 6 answers
+  225.8s reveal: #1, of your nights, Great night
+  228.5s tap Done
+  234.3s tap Skip
+  235.9s screenshot failure
+  236.1s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings" @334,78
+  48 id= "Your night didn't save to the server. No connection." @26,150
+  9 id= "Try again" @26,168
+  9 id=xmark "Dismiss" @344,138
+  1 id= "Vertical scroll bar, 19 pages" @369,224
+  1 id= "Vertical scroll bar, 19 pages" @369,224
+  9 id= "Profile photo" @24,241
+  48 id= "alex" @112,240
+  48 id= "@alex" @112,276
+  48 id= "9 nights" @112,296
+  48 id= "4 week streak" @25,326
+  43 id=flame.fill "Flame" @25,328
+  48 id= "4 week streak" @40,326
+  9 id= "Following" @24,356
+  9 id= "Edit profile" @24,412
+  9 id= "Share profile" @207,412
+  9 id= "People" @40,472
+  43 id=person.3 "person.3" @56,481
+  48 id= "People" @40,472
+  9 id= "Nights" @169,472
+  43 id=moon.stars "Clear Night" @194,480
+  48 id= "Nights" @169,472
+  9 id= "Gallery" @296,472
+  43 id=square.grid.3x3 "square.grid.3x3" @321,481
+  48 id= "Gallery" @296,472
+  48 id= "Tag friends on your nights and your circle shows up here" @42,617
+  1 id= "Vertical scroll bar, 2 pages" @369,224
+  1 id= "Vertical scroll bar, 2 pages" @369,224
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper "newspaper" @37,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  48 id= "Explore" @105,797
+  9 id=tab.lists "Lists" @235,771
+  43 id=list.number "Numbered List" @265,778
+  48 id= "Lists" @260,796
+  9 id=tab.profile "Profile" @315,771
+  43 id=person.fill "person.fill" @347,778
+  48 id= "Profile" @335,796
+  9 id=tab.add "Log a night" @175,746
+  236.1s FAILED
+  236.1s app_errors reported by the app: 9
+  236.1s hangs: 2026-12-17T07:22:13.371Z main thread blocked 5.7 s
+

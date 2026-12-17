@@ -105,6 +105,34 @@ final class ListsShelvesTests: XCTestCase {
         }
     }
 
+    /// A shelf shows once it has 1 ranked place; the empty ones fold into one line. With nothing
+    /// ranked, one card invites (and "Log last night →" sits under it).
+    func testOnlyShelvesWithAPlaceShowAndTheRestFoldIntoOneLine() {
+        let barsOnly = ListsShelves.shelves(db: db([venue("b1", "Bar Pisellino", .drinks)], ranks: [.drinks: ["b1"]]),
+                                            scores: [:])
+        XCTAssertEqual(ListsShelves.shown(barsOnly).map(\.kind), [.bars])
+        XCTAssertEqual(ListsShelves.foldedLine(barsOnly), "No restaurants or clubs yet")
+
+        let noClubs = ListsShelves.shelves(db: db([venue("b1", "Bar Pisellino", .drinks), venue("r1", "Dante", .dinner)],
+                                                  ranks: [.drinks: ["b1"], .dinner: ["r1"]]), scores: [:])
+        XCTAssertEqual(ListsShelves.shown(noClubs).map(\.kind), [.bars, .restaurants])
+        XCTAssertEqual(ListsShelves.foldedLine(noClubs), "No clubs yet")
+
+        let clubsOnly = ListsShelves.shelves(db: db([venue("c1", "Le Bain", .club)], ranks: [.club: ["c1"]]), scores: [:])
+        XCTAssertEqual(ListsShelves.shown(clubsOnly).map(\.kind), [.clubs])
+        XCTAssertEqual(ListsShelves.foldedLine(clubsOnly), "No bars or restaurants yet")
+
+        let all = ListsShelves.shelves(db: db([venue("b1", "Bar Pisellino", .drinks), venue("r1", "Dante", .dinner),
+                                               venue("c1", "Le Bain", .club)],
+                                              ranks: [.drinks: ["b1"], .dinner: ["r1"], .club: ["c1"]]), scores: [:])
+        XCTAssertEqual(ListsShelves.shown(all).count, 3)
+        XCTAssertNil(ListsShelves.foldedLine(all))
+
+        let none = ListsShelves.shelves(db: emptyDatabase(), scores: [:])
+        XCTAssertEqual(ListsShelves.shown(none).map(\.kind), [.bars], "one inviting card, not three empty ones")
+        XCTAssertNil(ListsShelves.foldedLine(none))
+    }
+
     // MARK: Map pins
 
     func testPinsAreNumberedByShelfRankAndSkipUnlocatedSpots() {

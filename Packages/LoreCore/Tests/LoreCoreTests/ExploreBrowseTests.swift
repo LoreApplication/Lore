@@ -72,3 +72,81 @@ final class ExploreBrowseTests: XCTestCase {
         XCTAssertNil(ExploreBrowse.nearMe(ExploreCoordinate(latitude: 999, longitude: 0)))
     }
 }
+
+/// Explore always leads with something about you (effortless-logging proposal, D): under 3
+/// people with posted nights, Popular near you and Picks lead; from 3, your people do. Empty
+/// city layers are filled with your nights and your people's latest, never a "not enough" line.
+final class ExploreListOrderTests: XCTestCase {
+    private func friend(_ id: String, owner: String, date: String = "2026-12-12") -> ExploreRoute {
+        ExploreRoute(id: id, kind: .friend, ownerId: owner, title: id, nightDate: date,
+                     stops: [ExploreStop(name: "Dante", coordinate: ExploreCoordinate(latitude: 40.73, longitude: -74.0))])
+    }
+
+    func testPopularAndPicksLeadUnderThreeFriends() {
+        for n in 0..<3 {
+            XCTAssertEqual(ExploreListOrder.sections(postingFriends: n),
+                           [.popular, .picks, .people, .trends, .crowd, .yours], "\(n) friends")
+        }
+        XCTAssertEqual(ExploreListOrder.sections(postingFriends: 3), [.people, .trends, .popular, .crowd, .picks, .yours])
+        XCTAssertEqual(ExploreListOrder.sections(postingFriends: 40).first, .people)
+        XCTAssertEqual(ExploreListOrder.popularTitle, "Popular near you")
+        for n in [0, 2, 3, 9] {
+            XCTAssertEqual(Set(ExploreListOrder.sections(postingFriends: n)), Set(ExploreSection.allCases),
+                           "every section still shows when it has something")
+        }
+    }
+
+    func testPostingFriendsCountsPeopleNotNights() {
+        let routes = [friend("a", owner: "Ben"), friend("b", owner: "ben"), friend("c", owner: "Maya"),
+                      ExploreRoute(id: "p", kind: .pick, title: "Pick", stops: [])]
+        XCTAssertEqual(ExploreListOrder.postingFriends(routes), 2)
+        XCTAssertEqual(ExploreListOrder.postingFriends([]), 0)
+    }
+
+    func testEmptyCityLayersFillWithTheLatestNights() {
+        let window = [friend("w", owner: "ben")]
+        let all = [friend("w", owner: "ben"), friend("older", owner: "sam", date: "2026-11-21")]
+        // The window has nights: just those, whatever the city layers say.
+        XCTAssertEqual(ExploreListOrder.filled(inWindow: window, all: all, cityLayersEmpty: true).map(\.id), ["w"])
+        // Nothing in the window and nothing from the city: nights from any window.
+        XCTAssertEqual(ExploreListOrder.filled(inWindow: [], all: all, cityLayersEmpty: true).map(\.id), ["w", "older"])
+        // The city layers have something to show: the window stays as it is.
+        XCTAssertTrue(ExploreListOrder.filled(inWindow: [], all: all, cityLayersEmpty: false).isEmpty)
+        let many = (0..<30).map { friend("n\($0)", owner: "ben") }
+        XCTAssertEqual(ExploreListOrder.filled(inWindow: [], all: many, cityLayersEmpty: true).count, 10)
+    }
+
+    func testTheSwipeOrderFollowsTheList() {
+        let p = friend("p", owner: "ben")
+        let c = ExploreRoute(id: "c", kind: .crowd, title: "c", stops: [])
+        let k = ExploreRoute(id: "k", kind: .pick, title: "k", stops: [])
+        let y = ExploreRoute(id: "y", kind: .mine, title: "y", stops: [])
+        func order(_ friends: Int) -> [String] {
+            ExploreBrowse.order(ExploreListOrder.browseGroups(postingFriends: friends, people: [p], crowd: [c],
+                                                              picks: [k], yours: [y])).map(\.id)
+        }
+        XCTAssertEqual(order(1), ["k", "p", "c", "y"])
+        XCTAssertEqual(order(3), ["p", "c", "k", "y"])
+    }
+
+    func testNoNotEnoughDataCopy() {
+        var lines: [String] = [ExploreListOrder.popularTitle, ExplorePeekCopy.tagRow, ExplorePeekCopy.firstRunNote]
+        for window in ExploreTimeWindow.allCases {
+            for friends in 0...1 {
+                for own in 0...1 {
+                    for picks in 0...1 {
+                        let copy = ExplorePeekCopy.make(window: window, friendRoutes: friends, ownRoutes: own,
+                                                        picks: picks)
+                        lines.append(copy.title)
+                        lines.append(copy.subtitle)
+                    }
+                }
+            }
+        }
+        for line in lines {
+            for word in ["not enough", "Not enough", "no data", "No data", "quiet", "Nothing here"] {
+                XCTAssertFalse(line.contains(word), "\"\(line)\"")
+            }
+        }
+    }
+}

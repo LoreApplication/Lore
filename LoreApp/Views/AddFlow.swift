@@ -24,6 +24,9 @@ struct AddFlowView: View {
     @StateObject private var draft: LogDraftSession
     /// Opened from the Jan 1 prompt: the logging screen says "Log your New Year's Eve".
     private let newYearsEve: Bool
+    /// A drafted night opened straight on ranking ("Rank it →"): ranking's X goes back to the
+    /// night's details, filled in, rather than closing.
+    private let opensDraftOnRanking: Bool
 
     /// The space around every step of the flow.
     static let edgePadding: CGFloat = 18
@@ -37,7 +40,17 @@ struct AddFlowView: View {
         self.newYearsEve = newYearsEve
         _isPresented = isPresented
         _didLogNight = didLogNight
-        let start = prefill ?? FlowState()
+        var start = prefill ?? FlowState()
+        opensDraftOnRanking = start.phase == "rank" && start.taggedFromNightId == nil && !start.isImport
+        if opensDraftOnRanking, start.title.isEmpty {
+            start.title = autoTitle(date: start.date, username: auth.currentUsername)
+        }
+        // A new night opens on the night you mean: last night the morning after, until it's
+        // logged (`defaultLogNightDate`). A prompt's or a draft's date still wins (`draft.begin`).
+        if prefill == nil {
+            start.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
+                model.db.evenings.values, calendar: .current))
+        }
         _flow = State(initialValue: start)
         let keepsDraft = LogDraftSession.keepsDraft(start)
         _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil))
@@ -54,7 +67,7 @@ struct AddFlowView: View {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
                     // need their own way out.
                     RankStepView(flow: $flow, session: session, model: model,
-                                 onClose: opensOnRanking ? closeFlow : nil)
+                                 onClose: opensOnRanking ? closeFlow : (opensDraftOnRanking ? backToDetails : nil))
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
                     RankWaitView(gate: model.rankGate,
@@ -147,8 +160,12 @@ struct AddFlowView: View {
         rankSession = model.newNightRankSession(flow)
     }
 
-    /// From the rank step's wait, back to the night's details, kept as they were.
-    private func backToDetails() { flow.phase = "log" }
+    /// Back to the night's details, kept as they were: from the rank step's wait, or from a
+    /// drafted night's ranking. Ranking starts over when "Rank this night" is tapped again.
+    private func backToDetails() {
+        rankSession = nil
+        flow.phase = "log"
+    }
 
     private var opensOnRanking: Bool { flow.taggedFromNightId != nil || flow.isImport }
 
@@ -192,6 +209,15 @@ struct LogNightView: View {
     static let newYearsEveNote = "Same as any night. Stayed in counts too."
     static let newYearsEveName = "New Year's Eve"
 
+    /// Under the stops once there are some (it said "Star the stop…", but there is no star).
+    static let stopsHint = "Add them in the order you went."
+
+    /// The name the night gets if the field is left empty ("Noah's Saturday night"), shown as
+    /// the field's placeholder.
+    private var namePlaceholder: String {
+        isNYE ? Self.newYearsEveName : autoTitle(date: flow.date, username: auth.currentUsername)
+    }
+
     private var subtitle: String? {
         if draft.restored { return LogDraftSession.restoredNote }
         return isNYE ? Self.newYearsEveNote : nil
@@ -210,14 +236,6 @@ struct LogNightView: View {
                 dateRow
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    FieldLabel(label: "Name the night (optional)")
-                    AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. WV Holiday Bar Crawl",
-                                 text: $flow.title, wraps: true)
-                        // Simulator tests find the field by this, not its example (LoreAppUITests).
-                        .accessibilityIdentifier("night.name")
-                }
-
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     FieldLabel(label: "Stops")
                     StopSearchField(stops: $flow.stops)
                     if flow.stops.isEmpty {
@@ -229,11 +247,20 @@ struct LogNightView: View {
                                 .accessibilityHint("Adds it as the night's stop")
                         }
                     } else {
-                        Text("Star the stop that made the night. Times reorder the list.")
+                        Text(Self.stopsHint)
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        TimelineSection(stops: $flow.stops)
+                        TimelineSection(stops: $flow.stops, quiet: true)
                     }
+                }
+
+                // Optional, so under the stops. Left empty, the night is saved as the name shown.
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    FieldLabel(label: "Name (optional)")
+                    AppTextField(placeholder: namePlaceholder, text: $flow.title, wraps: true,
+                                 label: "Name the night")
+                        // Simulator tests find the field by this, not its example (LoreAppUITests).
+                        .accessibilityIdentifier("night.name")
                 }
 
                 // Nothing entered yet: a quiet way to say you stayed in instead.

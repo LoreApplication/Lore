@@ -192,7 +192,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showPlaces) {
             PlacesMapView(model: model, isPresented: $showPlaces)
         }
-        .sheet(isPresented: $showEdit) {
+        // A swipe down is a Cancel: unsaved edits leave the profile (a no-op after Save).
+        .sheet(isPresented: $showEdit, onDismiss: { profile.cancelEditing() }) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .modifier(OwnAvatarPresentations(profile: profile, showViewer: $showAvatarViewer,

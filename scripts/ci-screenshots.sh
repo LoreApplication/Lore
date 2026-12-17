@@ -18,7 +18,14 @@ set -euo pipefail
 
 APP="${1:?path to LoreApp.app}"
 OUT="${2:?output directory}"
-SIM_NAME="${SIM_NAME:-Lore Shots iPhone}"
+# DEVICE="iPhone 17 Pro Max": take the shots on that simulator model instead (App Store 6.9"
+# screenshots are 1320 x 2868, from an iPhone 17 Pro Max or 16 Pro Max). It gets its own simulator.
+DEVICE="${DEVICE:-}"
+if [[ -n "$DEVICE" ]]; then
+  SIM_NAME="${SIM_NAME:-Lore Shots $DEVICE}"
+else
+  SIM_NAME="${SIM_NAME:-Lore Shots iPhone}"
+fi
 SIZES="${SIZES:-large accessibility-extra-large}"
 
 # Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
@@ -26,13 +33,15 @@ DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-r
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
-login-failed signup-after-failed-login feed-card place-callout follow-requests unfollow-confirm
+login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
+age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
 share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
 follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-trends
-engage-trends-off engage-last-night activity-requests activity-requests-many activity-search"
+engage-trends-off engage-last-night activity-requests activity-requests-many activity-search
+feed-own feed-own-night feed-own-first-run feed-own-first-run-night"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -49,11 +58,13 @@ if [[ -z "$UDID" ]]; then
   DEVICE_TYPE=$(xcrun simctl list devicetypes -j | python3 -c '
 import json, sys
 types = {t["name"]: t["identifier"] for t in json.load(sys.stdin)["devicetypes"]}
-for name in ("iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15"):
+wanted = sys.argv[1]
+names = (wanted,) if wanted else ("iPhone 17", "iPhone 16", "iPhone 17 Pro", "iPhone 16 Pro", "iPhone 15")
+for name in names:
     if name in types:
         print(types[name]); break
 else:
-    sys.exit("no iPhone simulator device type found")')
+    sys.exit("no simulator device type found for: " + ", ".join(names))' "$DEVICE")
   RUNTIME=$(xcrun simctl list runtimes available -j | python3 -c '
 import json, sys
 rs = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable")]
@@ -77,6 +88,8 @@ xcrun simctl install "$UDID" "$APP"
 wait_for() {
   case "$1" in
     log-*) echo 8 ;;
+    # feed-own*-night scrolls to your night 1 s after the feed lays out.
+    feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
     *) echo 4 ;;

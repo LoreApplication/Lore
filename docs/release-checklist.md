@@ -13,6 +13,7 @@ For Noah, once the paid Apple Developer membership is active. About 20 minutes t
 
 ## Every build
 1. Bump the build number: target → General → **Build** (`CURRENT_PROJECT_VERSION`). Increase it by 1 for every upload (1, 2, 3…). Change **Version** (`MARKETING_VERSION`, 1.0) only for a new App Store release.
+   - **A big update?** Add its What's New popup in the same PR as the Version bump: see [whats-new.md](whats-new.md). Patches and small updates need nothing.
 2. Top bar destination: **Any iOS Device (arm64)**.
 3. **Product → Archive.** Wait for the Organizer window.
 4. **Distribute App → App Store Connect → Distribute.** Keep the defaults: upload symbols on, automatic signing.

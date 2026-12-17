@@ -168,6 +168,9 @@ public struct SuggestedStop: Equatable, Identifiable, Sendable {
     public let id: String
     public var arrivedAt: Date
     public var photoCount: Int
+    /// The photos' local identifiers (`PHAsset.localIdentifier`), in the order they were taken.
+    /// They only ever name photos on the phone, for the card's thumbnails.
+    public var photoIds: [String] = []
     /// The place named in the event's location, to look up. Nil for photos only.
     public var placeHint: String?
     /// The city in the event's location ("Austin, TX"), to look the place up in.
@@ -407,22 +410,24 @@ private func isNightHour(_ date: Date, calendar: Calendar, config: NightImportCo
 private struct PhotoGroup {
     let firstId: String
     let start: Date
-    var count = 0
+    /// In the order they were taken.
+    var ids: [String] = []
     var latitude = 0.0
     var longitude = 0.0
+    var count: Int { ids.count }
 
     init(_ p: ImportPhoto) {
         firstId = p.id
         start = p.takenAt
-        add(count: 1, latitude: p.latitude, longitude: p.longitude)
+        add([p.id], latitude: p.latitude, longitude: p.longitude)
     }
 
     /// Keeps the running middle of the group.
-    mutating func add(count n: Int, latitude lat: Double, longitude lon: Double) {
-        let total = Double(count + n)
-        latitude = (latitude * Double(count) + lat * Double(n)) / total
-        longitude = (longitude * Double(count) + lon * Double(n)) / total
-        count += n
+    mutating func add(_ more: [String], latitude lat: Double, longitude lon: Double) {
+        let total = Double(count + more.count)
+        latitude = (latitude * Double(count) + lat * Double(more.count)) / total
+        longitude = (longitude * Double(count) + lon * Double(more.count)) / total
+        ids += more
     }
 }
 
@@ -434,7 +439,7 @@ func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) 
     for p in ordered {
         if let last = runs.last,
            distanceMeters(last.latitude, last.longitude, p.latitude, p.longitude) <= config.sameStopMeters {
-            runs[runs.count - 1].add(count: 1, latitude: p.latitude, longitude: p.longitude)
+            runs[runs.count - 1].add([p.id], latitude: p.latitude, longitude: p.longitude)
         } else {
             runs.append(PhotoGroup(p))
         }
@@ -444,13 +449,13 @@ func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) 
         if let i = spots.firstIndex(where: {
             distanceMeters($0.latitude, $0.longitude, run.latitude, run.longitude) <= config.sameStopMeters
         }) {
-            spots[i].add(count: run.count, latitude: run.latitude, longitude: run.longitude)
+            spots[i].add(run.ids, latitude: run.latitude, longitude: run.longitude)
         } else {
             spots.append(run)
         }
     }
     return spots.filter { $0.count >= config.minPhotosPerStop }.map {
-        SuggestedStop(id: "photo-\($0.firstId)", arrivedAt: $0.start, photoCount: $0.count,
+        SuggestedStop(id: "photo-\($0.firstId)", arrivedAt: $0.start, photoCount: $0.count, photoIds: $0.ids,
                       latitude: $0.latitude, longitude: $0.longitude,
                       timeZone: localTimeZone(latitude: $0.latitude, longitude: $0.longitude))
     }
@@ -575,18 +580,22 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     public var alternatives: [ImportPlace]
     public var arrivedAt: Date
     public var photoCount: Int
+    /// The stop's photos on the phone (`PHAsset.localIdentifier`), in the order they were taken.
+    /// Shown on the card only: never uploaded or saved with the night.
+    public var photoIds: [String]
     public var eventTitle: String?
     /// The local time `timeMinutes` is in.
     public let timeZone: TimeZone
 
     /// `timeZone` is the place's own unless the stop was read in another one.
     public init(id: String, place: ImportPlace, alternatives: [ImportPlace], arrivedAt: Date,
-                photoCount: Int, eventTitle: String?, timeZone: TimeZone? = nil) {
+                photoCount: Int, eventTitle: String?, timeZone: TimeZone? = nil, photoIds: [String] = []) {
         self.id = id
         self.place = place
         self.alternatives = alternatives
         self.arrivedAt = arrivedAt
         self.photoCount = photoCount
+        self.photoIds = photoIds
         self.eventTitle = eventTitle
         self.timeZone = timeZone ?? localTimeZone(latitude: place.latitude, longitude: place.longitude)
     }
@@ -595,6 +604,15 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     public mutating func change(to other: ImportPlace) {
         guard let i = alternatives.firstIndex(of: other) else { return }
         alternatives[i] = place
+        place = other
+    }
+
+    /// Takes a place the person picked: one of the alternatives (as `change(to:)`), or one they
+    /// searched for, which goes in with the old place first among the alternatives.
+    public mutating func choose(_ other: ImportPlace) {
+        if alternatives.contains(other) { return change(to: other) }
+        guard other != place else { return }
+        alternatives.insert(place, at: 0)
         place = other
     }
 
@@ -628,7 +646,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace],
     return MatchedStop(id: stop.id, place: best,
                        alternatives: Array(ranked.dropFirst().prefix(config.maxAlternatives)),
                        arrivedAt: stop.arrivedAt, photoCount: stop.photoCount, eventTitle: stop.eventTitle,
-                       timeZone: stop.timeZone)
+                       timeZone: stop.timeZone, photoIds: stop.photoIds)
 }
 
 /// Places within reach of a photo stop, likeliest first: close, and somewhere people go at night.
@@ -725,6 +743,7 @@ public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig =
                                   s.place.latitude, s.place.longitude) <= config.sameEventMeters
         }) {
             out[i].photoCount += s.photoCount
+            out[i].photoIds += s.photoIds
             out[i].eventTitle = out[i].eventTitle ?? s.eventTitle
         } else {
             out.append(s)
@@ -746,4 +765,36 @@ public func placeAreaLabel(city: String?, region: String?, country: String?, cou
         parts.append(part)
     }
     return parts.isEmpty ? nil : parts.joined(separator: ", ")
+}
+
+// MARK: - The card's photo map
+
+/// A stop on the card's map: where its pin goes, its number in the list, and the photo it shows.
+public struct ImportMapPin: Equatable, Sendable {
+    public let stopId: String
+    /// 1, 2, 3: the stop's place in the list.
+    public let number: Int
+    public let latitude: Double
+    public let longitude: Double
+    /// The photo on the pin. Nil: the pin shows the place's category instead.
+    public let photoId: String?
+}
+
+/// The pins for a night's stops, numbered in list order. A stop with no real location isn't on
+/// the map, but keeps its number. Empty means there's no map to show.
+public func importMapPins(_ stops: [MatchedStop]) -> [ImportMapPin] {
+    stops.enumerated().compactMap { i, s in
+        guard s.place.spot.isReal else { return nil }
+        return ImportMapPin(stopId: s.id, number: i + 1, latitude: s.place.latitude,
+                            longitude: s.place.longitude, photoId: s.photoIds.first)
+    }
+}
+
+/// The photos the pager steps through after a tap on a stop's pin: that stop's, then the rest of
+/// the night's in stop order. Each photo once.
+public func importPagerPhotoIds(_ stops: [MatchedStop], startingAt stopId: String) -> [String] {
+    let first = stops.filter { $0.id == stopId }
+    let rest = stops.filter { $0.id != stopId }
+    var seen = Set<String>()
+    return (first + rest).flatMap(\.photoIds).filter { seen.insert($0).inserted }
 }

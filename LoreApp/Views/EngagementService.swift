@@ -157,6 +157,20 @@ func isMissingEngagementFunction(_ error: Error) -> Bool {
     return (error as? SupabaseAPI.Err)?.isMissingFunction == true
 }
 
+/// True when the relevance feed failed in a way the newest-first feed may not: the function is
+/// missing, the server erred (a 5xx, or a statement timeout, 57014), or a row it sent didn't
+/// decode. The feed then carries on newest first instead of showing "Couldn't load your feed"
+/// on every pull. Offline, cancelled and auth errors still reach the feed's own error line,
+/// since the newest-first query would fail the same way.
+func relevanceFeedShouldFallBack(_ error: Error) -> Bool {
+    if isMissingEngagementFunction(error) { return true }
+    if error is DecodingError { return true }
+    if case .http(let status, let code, _)? = error as? SupabaseAPI.Err {
+        return status >= 500 || code == "57014"
+    }
+    return false
+}
+
 /// The engagement calls, so tests and DEBUG screenshots can use fakes. The live one calls
 /// `SupabaseAPI.shared`. Every method throws `EngagementError.missingFunction` (or the server's
 /// PGRST202) when the function isn't there; callers then fall back.
@@ -256,7 +270,8 @@ extension EnvironmentValues {
 // MARK: - Feature flags
 
 extension FeatureFlags {
-    /// The flags the app runs with: `shipped` (every addition off). DEBUG builds can override
+    /// The flags the app runs with: `shipped` (the feed additions off, the Anonymous trends
+    /// switch on). DEBUG builds can override
     /// them; the `engage-…` screenshot screens turn everything on.
     static var current: FeatureFlags {
         #if DEBUG
@@ -316,7 +331,7 @@ enum EngagementFeedLoader {
                                     hasMore: true)
                 }
                 return FeedPage(nights: nights, nextSource: .newest, nextOffset: 0, hasMore: !followedIds.isEmpty)
-            } catch let error where isMissingEngagementFunction(error) {
+            } catch let error where relevanceFeedShouldFallBack(error) {
                 // Falls through to newest first, from where this page started.
             }
         }
@@ -377,7 +392,7 @@ enum EngagementFeedLoader {
                 }
                 let shown = spread(batch.nights.map(\.night).filter { !isBlocked($0.userId) }, after: previousAuthors)
                 if !shown.isEmpty || !cursor.hasMore { return shown }
-            } catch let error where isMissingEngagementFunction(error) {
+            } catch let error where relevanceFeedShouldFallBack(error) {
                 cursor.source = .newest
             }
         }

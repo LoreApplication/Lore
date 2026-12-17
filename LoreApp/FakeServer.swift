@@ -1,0 +1,1546 @@
+#if DEBUG
+import Foundation
+import UIKit
+import LoreCore
+
+// MARK: - Fake Supabase (DEBUG builds only)
+
+/// An in-memory stand-in for Supabase, for simulator tests that use the app the way a person does.
+///
+/// Launch a Debug build with `-LoreFakeServer <scenario>` (scenarios: `FakeSeed.scenarios`) and
+/// every request the app makes through `URLSession.shared` (PostgREST, RPCs, Auth, Storage,
+/// AsyncImage) is answered by `FakeStore` in this process. `SupabaseAPI` talks to
+/// `FakeServer.baseURL` (a `.invalid` host), and `FakeSupabaseProtocol` answers anything aimed at
+/// any other host, the live project included, with a connection error. Nothing leaves the phone.
+///
+/// Each launch starts from a clean phone (this app's defaults and Application Support are wiped)
+/// and the scenario's data. Writes (log a night, rank, tag, like, comment, follow) change the
+/// in-memory tables for the rest of that launch only.
+///
+/// Launch environment, all optional:
+/// - `LORE_FAKE_CONTROL_DIR`: a folder the test runner shares with the app. While a file named
+///   `offline` is in it, every request fails as if the phone had no connection.
+/// - `LORE_FAKE_LATENCY_MS`: delay before each answer (default 40 ms).
+/// - `LORE_SIM_OUT`: a folder for `app-errors.jsonl` (rows the app sent to `app_errors`) and
+///   `hangs.log` (main thread blocked for more than 5 s).
+enum FakeServer {
+    /// The launch argument (`-LoreFakeServer <scenario>`) and its UserDefaults key.
+    static let argumentKey = "LoreFakeServer"
+    static let host = "fake-supabase.lore.invalid"
+    static let baseURL = "https://\(host)"
+    /// The live project's host. Never contacted while the fake is on; `FakeServerTests` checks it.
+    static let liveHost = "uuvmkntzriiwnrqbjdtg.supabase.co"
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var current: FakeStore?
+    nonisolated(unsafe) private static var refused: [String] = []
+    nonisolated(unsafe) private static var forcedOffline = false
+    nonisolated(unsafe) private static var controlDir: String?
+    nonisolated(unsafe) private static var outputDir: String?
+    nonisolated(unsafe) private static var delay: TimeInterval = 0.04
+
+    /// The running fake, or nil when the app talks to the real server.
+    static var store: FakeStore? { lock.withLock { current } }
+    static var isActive: Bool { store != nil }
+    /// `SupabaseAPI`'s base URL while the fake is on.
+    static var activeBaseURL: String? { isActive ? baseURL : nil }
+    static var latency: TimeInterval { lock.withLock { delay } }
+
+    /// Hosts of requests the fake refused because they weren't for it (the live project, an
+    /// image CDN). Each refused request failed with "can't connect" and sent nothing.
+    static var refusedHosts: [String] { lock.withLock { refused } }
+    static func noteRefused(_ host: String) { lock.withLock { refused.append(host) } }
+
+    /// True while the test runner says the phone is offline (the control folder's `offline`
+    /// file), or a test set it in-process.
+    static var isOffline: Bool {
+        let (forced, dir) = lock.withLock { (forcedOffline, controlDir) }
+        if forced { return true }
+        guard let dir else { return false }
+        return FileManager.default.fileExists(atPath: (dir as NSString).appendingPathComponent("offline"))
+    }
+
+    static func setOffline(_ on: Bool) { lock.withLock { forcedOffline = on } }
+
+    /// Turns the fake on in this process with a scenario's data. Unit tests call this directly;
+    /// the app calls it through `activateFromLaunchArguments`.
+    @discardableResult
+    static func install(scenario: String) -> FakeStore {
+        let store = FakeStore(seed: FakeSeed.make(scenario))
+        lock.withLock {
+            current = store
+            refused = []
+            forcedOffline = false
+        }
+        URLProtocol.registerClass(FakeSupabaseProtocol.self)
+        return store
+    }
+
+    /// Turns it off again (unit tests).
+    static func uninstall() {
+        URLProtocol.unregisterClass(FakeSupabaseProtocol.self)
+        lock.withLock {
+            current = nil
+            refused = []
+            forcedOffline = false
+            controlDir = nil
+            outputDir = nil
+        }
+    }
+
+    /// App launch: does nothing unless `-LoreFakeServer <scenario>` was passed. Must run before
+    /// anything reads the session (AuthModel, AppModel), so `LoreApp.init` calls it first.
+    static func activateFromLaunchArguments() {
+        let defaults = UserDefaults.standard
+        guard let scenario = defaults.string(forKey: argumentKey), !scenario.isEmpty else { return }
+        // A clean phone on every launch: no session, draft, queued photo or error report left
+        // over from a real account or an earlier run. Launch arguments live in their own domain
+        // and survive this.
+        if let bundle = Bundle.main.bundleIdentifier {
+            defaults.removePersistentDomain(forName: bundle)
+        }
+        clearLocalFiles()
+        let env = ProcessInfo.processInfo.environment
+        lock.withLock {
+            controlDir = env["LORE_FAKE_CONTROL_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+            outputDir = env["LORE_SIM_OUT"].flatMap { $0.isEmpty ? nil : $0 }
+            if let ms = env["LORE_FAKE_LATENCY_MS"].flatMap(Double.init), ms >= 0 { delay = ms / 1000 }
+        }
+        let store = install(scenario: scenario)
+        store.applySession(to: defaults)
+        // No notification sheet and no "Always" location sheet: both would cover the screen a
+        // journey is testing. Their own tests cover them.
+        defaults.set(true, forKey: "push.promptDismissed")
+        defaults.set(true, forKey: AlwaysLocationAskStore.systemPromptKey)
+        if env["LORE_FAKE_OFFLINE"] == "1" { setOffline(true) }
+        // Started once the app is up: a cold launch on a busy simulator is slow, not a hang.
+        let watchdogDir = lock.withLock { outputDir }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            FakeHangWatchdog.start(outputDirectory: watchdogDir)
+        }
+        print("[FakeServer] on: scenario \(scenario), base \(baseURL)")
+    }
+
+    /// Appends one line to a file in `LORE_SIM_OUT`, when set.
+    static func appendOutput(_ line: String, to file: String) {
+        guard let dir = lock.withLock({ outputDir }) else { return }
+        let url = URL(fileURLWithPath: dir).appendingPathComponent(file)
+        let data = Data((line + "\n").utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                     withIntermediateDirectories: true)
+            try? data.write(to: url)
+        }
+    }
+
+    private static func clearLocalFiles() {
+        let fm = FileManager.default
+        for dir in [fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+                    fm.urls(for: .cachesDirectory, in: .userDomainMask).first].compactMap({ $0 }) {
+            for item in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] {
+                try? fm.removeItem(at: item)
+            }
+        }
+    }
+}
+
+// MARK: - URL protocol
+
+/// Answers every `URLSession.shared` request while the fake is on: the fake host from
+/// `FakeStore`, every other host with a connection error (so nothing can reach the network).
+final class FakeSupabaseProtocol: URLProtocol {
+    private let stateLock = NSLock()
+    private var stopped = false
+    private var reply: FakeReply?
+    private var failure: Error?
+
+    override class func canInit(with request: URLRequest) -> Bool { FakeServer.isActive }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let request = self.request
+        guard let url = request.url else {
+            finish(failure: URLError(.badURL))
+            return
+        }
+        guard url.host?.lowercased() == FakeServer.host else {
+            FakeServer.noteRefused(url.host ?? "")
+            finish(failure: URLError(.cannotConnectToHost))
+            return
+        }
+        if FakeServer.isOffline {
+            finish(failure: URLError(.notConnectedToInternet))
+            return
+        }
+        guard let store = FakeServer.store else {
+            finish(failure: URLError(.cannotConnectToHost))
+            return
+        }
+        let body = Self.bodyData(of: request)
+        let headers = request.allHTTPHeaderFields ?? [:]
+        let answer = store.handle(method: request.httpMethod ?? "GET", url: url, headers: headers, body: body)
+        finish(reply: answer)
+    }
+
+    override func stopLoading() {
+        stateLock.withLock { stopped = true }
+    }
+
+    /// Answers after `FakeServer.latency`, on the thread URLSession started this load on.
+    private func finish(reply: FakeReply? = nil, failure: Error? = nil) {
+        stateLock.withLock {
+            self.reply = reply
+            self.failure = failure
+        }
+        let thread = Thread.current
+        var modes = [RunLoop.Mode.default.rawValue]
+        if let mode = RunLoop.current.currentMode?.rawValue, mode != RunLoop.Mode.default.rawValue {
+            modes.append(mode)
+        }
+        let wait = FakeServer.latency
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self else { return }
+            self.perform(#selector(self.deliver), on: thread, with: nil, waitUntilDone: false, modes: modes)
+        }
+    }
+
+    @objc private func deliver() {
+        let (isStopped, reply, failure) = stateLock.withLock { (stopped, self.reply, self.failure) }
+        guard !isStopped, let client = client else { return }
+        if let failure {
+            client.urlProtocol(self, didFailWithError: failure)
+            return
+        }
+        guard let reply, let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: "HTTP/1.1",
+                                             headerFields: ["Content-Type": reply.contentType,
+                                                            "X-Lore-Fake": "1"]) else {
+            client.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if !reply.body.isEmpty { client.urlProtocol(self, didLoad: reply.body) }
+        client.urlProtocolDidFinishLoading(self)
+    }
+
+    /// A URLProtocol sees a JSON body as a stream, not `httpBody`. Upload tasks' bodies aren't
+    /// visible at all; Storage then stores a placeholder.
+    static func bodyData(of request: URLRequest) -> Data {
+        if let data = request.httpBody { return data }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 16_384)
+        while stream.hasBytesAvailable {
+            let read = stream.read(&buffer, maxLength: buffer.count)
+            if read <= 0 { break }
+            data.append(buffer, count: read)
+        }
+        return data
+    }
+}
+
+// MARK: - Replies
+
+struct FakeReply {
+    var status: Int
+    var body: Data
+    var contentType: String = "application/json; charset=utf-8"
+
+    static func json(_ status: Int, _ object: Any) -> FakeReply {
+        // JSONSerialization raises (crashes) on objects it can't write, so check containers first.
+        let data: Data
+        if object is [Any] || object is [String: Any] {
+            data = JSONSerialization.isValidJSONObject(object)
+                ? ((try? JSONSerialization.data(withJSONObject: object)) ?? Data("[]".utf8))
+                : Data("[]".utf8)
+        } else if object is NSNull {
+            data = Data("null".utf8)
+        } else {
+            data = (try? JSONSerialization.data(withJSONObject: object, options: [.fragmentsAllowed]))
+                ?? Data("null".utf8)
+        }
+        return FakeReply(status: status, body: data)
+    }
+
+    static func empty(_ status: Int) -> FakeReply { FakeReply(status: status, body: Data()) }
+
+    /// A PostgREST-shaped error.
+    static func error(_ status: Int, _ code: String, _ message: String) -> FakeReply {
+        let body: [String: Any] = ["code": code, "message": message, "details": NSNull(), "hint": NSNull()]
+        return .json(status, body)
+    }
+
+    /// A Supabase Auth-shaped error.
+    static func authError(_ status: Int, _ code: String, _ message: String) -> FakeReply {
+        let body: [String: Any] = ["code": status, "error_code": code, "msg": message]
+        return .json(status, body)
+    }
+}
+
+// MARK: - Store
+
+typealias FakeRow = [String: Any]
+
+struct FakeAuthUser {
+    let id: String
+    var email: String
+    var password: String
+}
+
+/// Everything the fake server holds: tables, Auth users and Storage objects, behind one lock.
+/// Requests are answered PostgREST-style (filters, order, limit/offset, embedded selects,
+/// `Prefer`), with row level security close to the real policies.
+final class FakeStore {
+    private let lock = NSLock()
+    private var tables: [String: [FakeRow]]
+    private var authUsers: [FakeAuthUser]
+    private var objects: [String: Data] = [:]
+    private var imageCache: [String: Data] = [:]
+    private let signedInUserId: String?
+    private let showOnboarding: Bool
+    /// Every request, as "METHOD /path", for tests.
+    private(set) var log: [String] = []
+
+    init(seed: FakeSeedData) {
+        tables = seed.tables
+        authUsers = seed.authUsers
+        signedInUserId = seed.signedInUserId
+        showOnboarding = seed.showOnboarding
+    }
+
+    // MARK: Session
+
+    /// Puts the scenario's signed-in account (if any) on the phone, as a real sign-in would.
+    func applySession(to defaults: UserDefaults) {
+        guard let uid = signedInUserId,
+              let user = lock.withLock({ tables["users"]?.first { str($0["id"]) == uid } }) else { return }
+        // The tokens go where a real sign-in puts them: the session vault (the Keychain), which
+        // also stores the account id in UserDefaults (`sb.uid`).
+        SupabaseAPI.shared.vault.save(SessionVault.Tokens(access: Self.accessToken(uid),
+                                                          refresh: Self.refreshToken(uid), userId: uid))
+        defaults.set(uid, forKey: "sb.uid")
+        defaults.set(str(user["username"]) ?? "", forKey: "sb.username")
+        if let code = str(user["invite_code"]) { defaults.set(code, forKey: "sb.invite") }
+        if !showOnboarding { defaults.set(true, forKey: "onboardingDone.\(uid)") }
+        // The morning debrief already ran today, so it doesn't cover the screen under test.
+        let f = DateFormatter()
+        f.calendar = Calendar.current
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        defaults.set(f.string(from: Date()), forKey: "lastDebriefDate.\(uid)")
+    }
+
+    static func accessToken(_ uid: String) -> String { "fake-access-\(uid)" }
+    static func refreshToken(_ uid: String) -> String { "fake-refresh-\(uid)" }
+
+    // MARK: Reading state (tests)
+
+    func rows(_ table: String) -> [FakeRow] { lock.withLock { tables[table] ?? [] } }
+    func count(_ table: String) -> Int { rows(table).count }
+    var requestLog: [String] { lock.withLock { log } }
+
+    // MARK: Requests
+
+    func handle(method: String, url: URL, headers: [String: String], body: Data) -> FakeReply {
+        lock.withLock {
+            log.append("\(method) \(url.path)")
+            let me = caller(headers)
+            let path = url.path
+            let query = Self.queryItems(url)
+            if path.hasPrefix("/auth/v1/") {
+                return auth(String(path.dropFirst("/auth/v1/".count)), method: method, query: query,
+                            body: body, me: me)
+            }
+            if path.hasPrefix("/rest/v1/rpc/") {
+                let args = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+                return rpc(String(path.dropFirst("/rest/v1/rpc/".count)), args, me: me)
+            }
+            if path.hasPrefix("/rest/v1/") {
+                let table = String(path.dropFirst("/rest/v1/".count))
+                return rest(table, method: method, query: query, headers: headers, body: body, me: me)
+            }
+            if path.hasPrefix("/storage/v1/") {
+                return storage(String(path.dropFirst("/storage/v1/".count)), method: method, body: body,
+                               me: me)
+            }
+            return .error(404, "PGRST125", "Invalid path \(path)")
+        }
+    }
+
+    /// The signed-in user a request is from: its bearer token, if that names a fake account.
+    private func caller(_ headers: [String: String]) -> String? {
+        let auth = headers.first { $0.key.lowercased() == "authorization" }?.value ?? ""
+        let prefix = "Bearer fake-access-"
+        guard auth.hasPrefix(prefix) else { return nil }
+        let uid = String(auth.dropFirst(prefix.count))
+        return authUsers.contains { $0.id == uid } ? uid : nil
+    }
+
+    /// Query items, percent-decoded, in order. Repeated keys are kept (PostgREST allows them).
+    static func queryItems(_ url: URL) -> [(String, String)] {
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return [] }
+        return items.map { ($0.name, $0.value ?? "") }
+    }
+
+    // MARK: Auth
+
+    private func auth(_ endpoint: String, method: String, query: [(String, String)], body: Data,
+                      me: String?) -> FakeReply {
+        let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+        switch endpoint {
+        case "signup":
+            let email = (str(json["email"]) ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            let password = str(json["password"]) ?? ""
+            guard email.contains("@") else {
+                return .authError(400, "email_address_invalid", "Unable to validate email address: invalid format")
+            }
+            guard password.count >= 6 else {
+                return .authError(422, "weak_password", "Password should be at least 6 characters.")
+            }
+            if authUsers.contains(where: { $0.email == email }) {
+                return .authError(422, "user_already_exists", "User already registered")
+            }
+            let user = FakeAuthUser(id: Self.newId(), email: email, password: password)
+            authUsers.append(user)
+            return .json(200, session(for: user))
+        case "token":
+            let grant = query.first { $0.0 == "grant_type" }?.1 ?? ""
+            if grant == "refresh_token" {
+                let token = str(json["refresh_token"]) ?? ""
+                let prefix = "fake-refresh-"
+                guard token.hasPrefix(prefix),
+                      let user = authUsers.first(where: { $0.id == String(token.dropFirst(prefix.count)) }) else {
+                    return .authError(400, "refresh_token_not_found", "Invalid Refresh Token")
+                }
+                return .json(200, session(for: user))
+            }
+            let email = (str(json["email"]) ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            let password = str(json["password"]) ?? ""
+            guard let user = authUsers.first(where: { $0.email == email && $0.password == password }) else {
+                return .authError(400, "invalid_credentials", "Invalid login credentials")
+            }
+            return .json(200, session(for: user))
+        case "user":
+            guard let me, let user = authUsers.first(where: { $0.id == me }) else {
+                return .authError(401, "bad_jwt", "invalid JWT")
+            }
+            if method == "PUT", let password = str(json["password"]) {
+                if let i = authUsers.firstIndex(where: { $0.id == me }) { authUsers[i].password = password }
+            }
+            return .json(200, ["id": user.id, "email": user.email])
+        case "logout":
+            return .empty(204)
+        case "recover":
+            return .json(200, [String: Any]())
+        default:
+            return .authError(404, "not_found", "Unknown auth endpoint")
+        }
+    }
+
+    private func session(for user: FakeAuthUser) -> [String: Any] {
+        ["access_token": Self.accessToken(user.id), "refresh_token": Self.refreshToken(user.id),
+         "token_type": "bearer", "expires_in": 3600,
+         "user": ["id": user.id, "email": user.email]]
+    }
+
+    // MARK: Storage
+
+    private func storage(_ rest: String, method: String, body: Data, me: String?) -> FakeReply {
+        let parts = rest.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        // object/public/<bucket>/<path>, object/sign/<bucket>/<path>, object/authenticated/...
+        if parts.count >= 3, parts[0] == "object",
+           ["public", "authenticated"].contains(parts[1]) || (parts[1] == "sign" && parts.count >= 4) {
+            let key = parts[2...].joined(separator: "/")
+            return image(for: key)
+        }
+        // POST object/sign/<bucket> {paths}
+        if method == "POST", parts.count == 3, parts[0] == "object", parts[1] == "sign" {
+            let bucket = parts[2]
+            let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            let paths = json["paths"] as? [String] ?? []
+            let rows: [[String: Any]] = paths.map { p in
+                ["path": p, "signedURL": "/object/sign/\(bucket)/\(p)?token=fake", "error": NSNull()]
+            }
+            return .json(200, rows)
+        }
+        // POST/PUT object/<bucket>/<path>: upload
+        if (method == "POST" || method == "PUT"), parts.count >= 3, parts[0] == "object" {
+            guard let me else { return .json(403, ["statusCode": "403", "error": "Unauthorized", "message": "Not signed in"]) }
+            let key = parts[1...].joined(separator: "/")
+            // Policies: you may only write in your own folder.
+            guard parts.count >= 4, parts[2].lowercased() == me.lowercased() else {
+                return .json(403, ["statusCode": "403", "error": "Unauthorized",
+                                   "message": "new row violates row-level security policy"])
+            }
+            objects[key] = body
+            imageCache[key] = nil
+            return .json(200, ["Key": key])
+        }
+        // DELETE object/<bucket> {prefixes}
+        if method == "DELETE", parts.count == 2, parts[0] == "object" {
+            let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] ?? [:]
+            let names = json["prefixes"] as? [String] ?? []
+            var removed: [[String: Any]] = []
+            for name in names {
+                let key = "\(parts[1])/\(name)"
+                if objects.removeValue(forKey: key) != nil { removed.append(["name": name]) }
+            }
+            return .json(200, removed)
+        }
+        return .json(400, ["statusCode": "400", "error": "Bad request", "message": "Unknown storage call"])
+    }
+
+    /// The stored bytes when they are a real image, otherwise a drawn placeholder (colour from
+    /// the path), so every photo and avatar URL in the scenarios shows something.
+    private func image(for key: String) -> FakeReply {
+        if let data = objects[key], data.count > 100, UIImage(data: data) != nil {
+            return FakeReply(status: 200, body: data, contentType: "image/jpeg")
+        }
+        if let cached = imageCache[key] { return FakeReply(status: 200, body: cached, contentType: "image/jpeg") }
+        let data = Self.placeholderJPEG(seed: key)
+        imageCache[key] = data
+        return FakeReply(status: 200, body: data, contentType: "image/jpeg")
+    }
+
+    static func placeholderJPEG(seed: String) -> Data {
+        var hash: UInt64 = 1469598103934665603
+        for b in seed.utf8 { hash = (hash ^ UInt64(b)) &* 1099511628211 }
+        let hue = CGFloat(hash % 360) / 360
+        let size = CGSize(width: 480, height: 480)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            UIColor(hue: hue, saturation: 0.55, brightness: 0.85, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+            UIColor(hue: hue, saturation: 0.7, brightness: 0.55, alpha: 1).setFill()
+            ctx.fill(CGRect(x: 0, y: size.height * 0.62, width: size.width, height: size.height * 0.38))
+            let symbols = ["sparkles", "wineglass", "fork.knife", "music.note", "moon.stars", "camera"]
+            let config = UIImage.SymbolConfiguration(pointSize: 150, weight: .semibold)
+            if let glyph = UIImage(systemName: symbols[Int(hash % UInt64(symbols.count))], withConfiguration: config)?
+                .withTintColor(.white, renderingMode: .alwaysOriginal) {
+                glyph.draw(at: CGPoint(x: (size.width - glyph.size.width) / 2,
+                                       y: (size.height - glyph.size.height) / 2 - 30))
+            }
+        }
+        return image.jpegData(compressionQuality: 0.7) ?? Data()
+    }
+
+    // MARK: Schema
+
+    /// Columns per table. A select, filter or write naming any other column fails the way
+    /// PostgREST does (42703 / PGRST204), so a typo in the app shows up here too.
+    static let schema: [String: [String]] = [
+        "users": ["id", "username", "phone", "display_name", "bio", "avatar_url", "taste_tags",
+                  "invite_code", "is_private", "created_at"],
+        "public_profiles": ["id", "username", "display_name", "avatar_url"],
+        "nights": ["id", "user_id", "title", "person", "date", "score", "created_at", "bucket", "rank_index",
+                   "tagged_from_night_id", "visibility", "card_url"],
+        "stops": ["id", "night_id", "name", "category", "subtype", "area", "highlight", "sort_order",
+                  "time_minutes", "latitude", "longitude", "bucket", "category_rank", "created_at"],
+        "night_photos": ["id", "night_id", "user_id", "url", "stop_id", "created_at"],
+        "night_tags": ["id", "night_id", "tagged_user_id", "tagged_by", "stop_id", "created_at"],
+        "follows": ["follower_id", "following_id", "created_at"],
+        "follow_requests": ["requester_id", "target_id", "created_at"],
+        "night_likes": ["night_id", "user_id", "created_at"],
+        "night_comments": ["id", "night_id", "user_id", "body", "created_at"],
+        "want_to_do": ["id", "user_id", "place_name", "place_id", "lat", "lng", "note", "source_night_id",
+                       "created_at", "done_at"],
+        "blocks": ["blocker_id", "blocked_id", "created_at"],
+        "reports": ["id", "reporter_id", "target_type", "target_night_id", "target_comment_id",
+                    "target_user_id", "reason", "note", "created_at"],
+        "device_tokens": ["token", "user_id", "environment", "created_at"],
+    ]
+
+    /// `app_errors` takes any column: the reporter's row shape isn't the subject of these tests.
+    private static let schemaless: Set<String> = ["app_errors"]
+
+    private static let uniqueKeys: [String: [[String]]] = [
+        "users": [["id"], ["username"]],
+        "nights": [["id"]], "stops": [["id"]], "night_photos": [["id"]], "night_tags": [["id"]],
+        "night_comments": [["id"]], "want_to_do": [["id"]], "reports": [["id"]],
+        "follows": [["follower_id", "following_id"]],
+        "follow_requests": [["requester_id", "target_id"]],
+        "night_likes": [["night_id", "user_id"]],
+        "blocks": [["blocker_id", "blocked_id"]],
+        "device_tokens": [["token"]],
+    ]
+
+    /// Tables whose rows must name an existing night.
+    private static let nightChildren: Set<String> = ["stops", "night_photos", "night_tags", "night_likes",
+                                                     "night_comments"]
+
+    private func columns(_ table: String) -> [String]? { Self.schema[table] }
+
+    // MARK: REST
+
+    private func rest(_ table: String, method: String, query: [(String, String)], headers: [String: String],
+                      body: Data, me: String?) -> FakeReply {
+        guard Self.schema[table] != nil || Self.schemaless.contains(table) else {
+            return .error(404, "PGRST205", "Could not find the table 'public.\(table)' in the schema cache")
+        }
+        let prefer = headers.first { $0.key.lowercased() == "prefer" }?.value ?? ""
+        let returnRows = prefer.contains("return=representation")
+        let parsed: FakeQuery
+        do {
+            parsed = try FakeQuery(table: table, items: query, columns: columns(table))
+        } catch let e as FakeQueryError {
+            return e.reply
+        } catch {
+            return .error(400, "PGRST100", "\(error)")
+        }
+        switch method {
+        case "GET", "HEAD":
+            if table == "app_errors" { return .json(200, [Any]()) }
+            do {
+                let rows = try select(table, parsed, me: me)
+                return .json(200, rows)
+            } catch let e as FakeQueryError {
+                return e.reply
+            } catch {
+                return .error(400, "PGRST100", "\(error)")
+            }
+        case "POST":
+            return insert(table, parsed, body: body, prefer: prefer, returnRows: returnRows, me: me)
+        case "PATCH":
+            return update(table, parsed, body: body, returnRows: returnRows, me: me)
+        case "DELETE":
+            return delete(table, parsed, returnRows: returnRows, me: me)
+        default:
+            return .error(405, "PGRST117", "Unsupported method \(method)")
+        }
+    }
+
+    /// The rows of `table` the caller may read, before any filter.
+    private func readable(_ table: String, me: String?) -> [FakeRow] {
+        switch table {
+        case "public_profiles":
+            guard me != nil else { return [] }
+            return (tables["users"] ?? []).filter { u in
+                // Accounts that blocked you are left out (20261210220000).
+                !blocked(by: str(u["id"]), of: me)
+            }.map { (u: FakeRow) -> FakeRow in
+                var row: FakeRow = [:]
+                for c in Self.schema["public_profiles"] ?? [] { row[c] = u[c] ?? NSNull() }
+                return row
+            }
+        default:
+            return (tables[table] ?? []).filter { canRead(table, $0, me: me) }
+        }
+    }
+
+    private func select(_ table: String, _ q: FakeQuery, me: String?) throws -> [Any] {
+        var rows = readable(table, me: me).filter { q.matches($0) }
+        rows = FakeQuery.sorted(rows, by: q.order)
+        if q.offset > 0 { rows = Array(rows.dropFirst(q.offset)) }
+        if let limit = q.limit { rows = Array(rows.prefix(limit)) }
+        return try rows.map { try project($0, table: table, items: q.select, query: q, me: me) }
+    }
+
+    /// One row as the select asks for it, embeds included.
+    private func project(_ row: FakeRow, table: String, items: [FakeSelectItem], query: FakeQuery,
+                         me: String?) throws -> FakeRow {
+        var out: FakeRow = [:]
+        let cols = columns(table)
+        for item in items {
+            switch item {
+            case .all:
+                for c in cols ?? Array(row.keys) { out[c] = row[c] ?? NSNull() }
+            case .column(let name, let alias):
+                if let cols, !cols.contains(name) {
+                    throw FakeQueryError.missingColumn(table: table, column: name)
+                }
+                out[alias ?? name] = row[name] ?? NSNull()
+            case .embed(let alias, let target, let hint, let children):
+                guard Self.schema[target] != nil else {
+                    throw FakeQueryError.noRelationship(table, target)
+                }
+                let key = alias ?? target
+                switch relation(from: table, to: target, hint: hint) {
+                case .toOne(let column):
+                    let id = str(row[column])
+                    if let id, let hit = readable(target, me: me).first(where: { sameId(str($0["id"]), id) }) {
+                        out[key] = try project(hit, table: target, items: children, query: query, me: me)
+                    } else {
+                        out[key] = NSNull()
+                    }
+                case .toMany(let column):
+                    let id = str(row["id"])
+                    var kids = readable(target, me: me).filter { sameId(str($0[column]), id) }
+                    if let order = query.embedOrders[key] { kids = FakeQuery.sorted(kids, by: order) }
+                    out[key] = try kids.map { try project($0, table: target, items: children, query: query, me: me) }
+                case .none:
+                    throw FakeQueryError.noRelationship(table, target)
+                }
+            }
+        }
+        return out
+    }
+
+    private enum Relation { case toOne(String), toMany(String), none }
+
+    /// How `target` embeds in `table`: a hint (`users!night_tags_tagged_user_id_fkey`) names the
+    /// column; otherwise `<target>_id` on this table (to-one) or `<table>_id` on the target (to-many).
+    private func relation(from table: String, to target: String, hint: String?) -> Relation {
+        let here = columns(table) ?? []
+        let there = columns(target) ?? []
+        if let hint, hint.hasPrefix("\(table)_"), hint.hasSuffix("_fkey") {
+            let column = String(hint.dropFirst(table.count + 1).dropLast("_fkey".count))
+            if here.contains(column) { return .toOne(column) }
+        }
+        let targetFK = "\(Self.singular(target))_id"
+        if here.contains(targetFK) { return .toOne(targetFK) }
+        let tableFK = "\(Self.singular(table))_id"
+        if there.contains(tableFK) { return .toMany(tableFK) }
+        return .none
+    }
+
+    private static func singular(_ table: String) -> String {
+        table.hasSuffix("s") ? String(table.dropLast()) : table
+    }
+
+    // MARK: Writes
+
+    private func insert(_ table: String, _ q: FakeQuery, body: Data, prefer: String, returnRows: Bool,
+                        me: String?) -> FakeReply {
+        let parsedBody = try? JSONSerialization.jsonObject(with: body)
+        let incoming: [FakeRow]
+        if let one = parsedBody as? FakeRow { incoming = [one] }
+        else if let many = parsedBody as? [FakeRow] { incoming = many }
+        else { return .error(400, "PGRST102", "Empty or invalid json") }
+        guard me != nil || table == "app_errors" else {
+            return .error(401, "42501", "permission denied for table \(table)")
+        }
+        let ignoreDuplicates = prefer.contains("resolution=ignore-duplicates")
+        let mergeDuplicates = prefer.contains("resolution=merge-duplicates")
+        var inserted: [FakeRow] = []
+        var pending = tables[table] ?? []
+        for raw in incoming {
+            var row = raw
+            if let cols = columns(table) {
+                for key in row.keys where !cols.contains(key) {
+                    return .error(400, "PGRST204", "Could not find the '\(key)' column of '\(table)' in the schema cache")
+                }
+                if cols.contains("id"), row["id"] == nil || row["id"] is NSNull { row["id"] = Self.newId() }
+                if cols.contains("created_at"), row["created_at"] == nil { row["created_at"] = Self.now() }
+                for c in cols where row[c] == nil { row[c] = defaultValue(table, c, me: me) }
+            } else if row["created_at"] == nil {
+                row["created_at"] = Self.now()
+            }
+            if table == "app_errors" {
+                FakeServer.appendOutput(Self.jsonLine(row), to: "app-errors.jsonl")
+            }
+            if let refusal = insertRefusal(table, row, me: me) { return refusal }
+            if Self.nightChildren.contains(table) {
+                let nightId = str(row["night_id"])
+                guard (tables["nights"] ?? []).contains(where: { sameId(str($0["id"]), nightId) }) else {
+                    return .error(409, "23503", "insert or update on table \"\(table)\" violates foreign key constraint \"\(table)_night_id_fkey\"")
+                }
+            }
+            if let clash = pending.firstIndex(where: { conflicts(table, $0, row) }) {
+                if ignoreDuplicates { continue }
+                if mergeDuplicates {
+                    for (k, v) in row { pending[clash][k] = v }
+                    inserted.append(pending[clash])
+                    continue
+                }
+                return .error(409, "23505", "duplicate key value violates unique constraint \"\(table)_pkey\"")
+            }
+            pending.append(row)
+            inserted.append(row)
+        }
+        tables[table] = pending
+        guard returnRows else { return .empty(201) }
+        do {
+            return .json(201, try inserted.map { try project($0, table: table, items: q.select, query: q, me: me) })
+        } catch let e as FakeQueryError {
+            return e.reply
+        } catch {
+            return .error(400, "PGRST100", "\(error)")
+        }
+    }
+
+    private func update(_ table: String, _ q: FakeQuery, body: Data, returnRows: Bool, me: String?) -> FakeReply {
+        guard let patch = (try? JSONSerialization.jsonObject(with: body)) as? FakeRow else {
+            return .error(400, "PGRST102", "Empty or invalid json")
+        }
+        if let cols = columns(table) {
+            for key in patch.keys where !cols.contains(key) {
+                return .error(400, "PGRST204", "Could not find the '\(key)' column of '\(table)' in the schema cache")
+            }
+        }
+        guard table != "public_profiles" else { return .error(405, "PGRST116", "Read only") }
+        var all = tables[table] ?? []
+        var changed: [FakeRow] = []
+        for i in all.indices where canRead(table, all[i], me: me) && canWrite(table, all[i], me: me)
+            && q.matches(all[i]) {
+            for (k, v) in patch { all[i][k] = v }
+            changed.append(all[i])
+        }
+        tables[table] = all
+        guard returnRows else { return .empty(204) }
+        do {
+            return .json(200, try changed.map { try project($0, table: table, items: q.select, query: q, me: me) })
+        } catch let e as FakeQueryError {
+            return e.reply
+        } catch {
+            return .error(400, "PGRST100", "\(error)")
+        }
+    }
+
+    private func delete(_ table: String, _ q: FakeQuery, returnRows: Bool, me: String?) -> FakeReply {
+        guard table != "public_profiles" else { return .error(405, "PGRST116", "Read only") }
+        let all = tables[table] ?? []
+        var keep: [FakeRow] = []
+        var gone: [FakeRow] = []
+        for row in all {
+            let ownTokenRow = table == "device_tokens"   // deleted by token with the old session
+            if (canWrite(table, row, me: me) || ownTokenRow) && q.matches(row) { gone.append(row) } else { keep.append(row) }
+        }
+        tables[table] = keep
+        for row in gone { cascade(table, row) }
+        guard returnRows else { return .empty(204) }
+        do {
+            return .json(200, try gone.map { try project($0, table: table, items: q.select, query: q, me: me) })
+        } catch let e as FakeQueryError {
+            return e.reply
+        } catch {
+            return .error(400, "PGRST100", "\(error)")
+        }
+    }
+
+    /// ON DELETE CASCADE, as the migrations set it up.
+    private func cascade(_ table: String, _ row: FakeRow) {
+        let id = str(row["id"])
+        switch table {
+        case "nights":
+            for child in Self.nightChildren {
+                tables[child] = (tables[child] ?? []).filter { !sameId(str($0["night_id"]), id) }
+            }
+        case "stops":
+            tables["night_photos"] = (tables["night_photos"] ?? []).filter { !sameId(str($0["stop_id"]), id) }
+            tables["night_tags"] = (tables["night_tags"] ?? []).filter { !sameId(str($0["stop_id"]), id) }
+        default:
+            break
+        }
+    }
+
+    private func defaultValue(_ table: String, _ column: String, me: String?) -> Any {
+        switch (table, column) {
+        case ("nights", "visibility"): return "public"
+        case ("users", "is_private"): return false
+        case ("stops", "highlight"): return false
+        case ("reports", "reporter_id"), ("device_tokens", "user_id"):
+            return me ?? NSNull()
+        default: return NSNull()
+        }
+    }
+
+    private func conflicts(_ table: String, _ a: FakeRow, _ b: FakeRow) -> Bool {
+        for key in Self.uniqueKeys[table] ?? [] {
+            let left = key.map { (str(a[$0]) ?? "").lowercased() }
+            let right = key.map { (str(b[$0]) ?? "").lowercased() }
+            if !left.contains("") && left == right { return true }
+        }
+        return false
+    }
+
+    // MARK: Row level security
+
+    private func owner(ofNight id: String?) -> String? {
+        guard let id else { return nil }
+        return (tables["nights"] ?? []).first { sameId(str($0["id"]), id) }.flatMap { str($0["user_id"]) }
+    }
+
+    private func night(_ id: String?) -> FakeRow? {
+        guard let id else { return nil }
+        return (tables["nights"] ?? []).first { sameId(str($0["id"]), id) }
+    }
+
+    private func follows(_ a: String?, _ b: String?) -> Bool {
+        guard let a, let b else { return false }
+        return (tables["follows"] ?? []).contains {
+            sameId(str($0["follower_id"]), a) && sameId(str($0["following_id"]), b)
+        }
+    }
+
+    private func isPrivateAccount(_ id: String?) -> Bool {
+        guard let id else { return false }
+        return (tables["users"] ?? []).first { sameId(str($0["id"]), id) }.map { bool($0["is_private"]) } ?? false
+    }
+
+    /// True when `blocker` blocked `other`.
+    private func blocked(by blocker: String?, of other: String?) -> Bool {
+        guard let blocker, let other else { return false }
+        return (tables["blocks"] ?? []).contains {
+            sameId(str($0["blocker_id"]), blocker) && sameId(str($0["blocked_id"]), other)
+        }
+    }
+
+    private func nightReadable(_ row: FakeRow, me: String?) -> Bool {
+        guard let me else { return false }
+        let ownerId = str(row["user_id"])
+        if sameId(ownerId, me) { return true }
+        if blocked(by: ownerId, of: me) || blocked(by: me, of: ownerId) { return false }
+        if str(row["visibility"]) == "private" { return false }
+        if isPrivateAccount(ownerId) { return follows(me, ownerId) }
+        return true
+    }
+
+    private func canRead(_ table: String, _ row: FakeRow, me: String?) -> Bool {
+        guard let me else { return false }
+        switch table {
+        case "users": return sameId(str(row["id"]), me)
+        case "nights": return nightReadable(row, me: me)
+        case "stops", "night_photos", "night_tags", "night_likes", "night_comments":
+            guard let parent = night(str(row["night_id"])) else { return false }
+            return nightReadable(parent, me: me)
+        case "follows": return true
+        case "follow_requests":
+            return sameId(str(row["requester_id"]), me) || sameId(str(row["target_id"]), me)
+        case "want_to_do", "device_tokens": return sameId(str(row["user_id"]), me)
+        case "blocks": return sameId(str(row["blocker_id"]), me)
+        case "reports": return sameId(str(row["reporter_id"]), me)
+        default: return false
+        }
+    }
+
+    private func canWrite(_ table: String, _ row: FakeRow, me: String?) -> Bool {
+        guard let me else { return false }
+        switch table {
+        case "users": return sameId(str(row["id"]), me)
+        case "nights": return sameId(str(row["user_id"]), me)
+        case "stops": return sameId(owner(ofNight: str(row["night_id"])), me)
+        case "night_photos": return sameId(str(row["user_id"]), me)
+        case "night_tags":
+            return sameId(str(row["tagged_by"]), me) || sameId(str(row["tagged_user_id"]), me)
+                || sameId(owner(ofNight: str(row["night_id"])), me)
+        case "night_likes": return sameId(str(row["user_id"]), me)
+        case "night_comments":
+            return sameId(str(row["user_id"]), me) || sameId(owner(ofNight: str(row["night_id"])), me)
+        case "follows": return sameId(str(row["follower_id"]), me) || sameId(str(row["following_id"]), me)
+        case "follow_requests":
+            return sameId(str(row["requester_id"]), me) || sameId(str(row["target_id"]), me)
+        case "want_to_do", "device_tokens": return sameId(str(row["user_id"]), me)
+        case "blocks": return sameId(str(row["blocker_id"]), me)
+        default: return false
+        }
+    }
+
+    /// Nil when the insert is allowed; otherwise the 42501 reply.
+    private func insertRefusal(_ table: String, _ row: FakeRow, me: String?) -> FakeReply? {
+        let refused = FakeReply.error(403, "42501", "new row violates row-level security policy for table \"\(table)\"")
+        guard let me else { return table == "app_errors" ? nil : refused }
+        switch table {
+        case "users": return sameId(str(row["id"]), me) ? nil : refused
+        case "nights": return sameId(str(row["user_id"]), me) ? nil : refused
+        case "stops": return sameId(owner(ofNight: str(row["night_id"])), me) ? nil : refused
+        case "night_photos":
+            return sameId(str(row["user_id"]), me) && sameId(owner(ofNight: str(row["night_id"])), me) ? nil : refused
+        case "night_tags":
+            guard sameId(str(row["tagged_by"]), me), sameId(owner(ofNight: str(row["night_id"])), me) else { return refused }
+            // No tag across a block, in either direction.
+            let tagged = str(row["tagged_user_id"])
+            return blocked(by: me, of: tagged) || blocked(by: tagged, of: me) ? refused : nil
+        case "night_likes", "night_comments":
+            guard sameId(str(row["user_id"]), me), let parent = night(str(row["night_id"])),
+                  nightReadable(parent, me: me) else { return refused }
+            return nil
+        case "follows":
+            guard sameId(str(row["follower_id"]), me) else { return refused }
+            let target = str(row["following_id"])
+            return blocked(by: me, of: target) || blocked(by: target, of: me) ? refused : nil
+        case "follow_requests": return sameId(str(row["requester_id"]), me) ? nil : refused
+        case "want_to_do", "device_tokens": return sameId(str(row["user_id"]), me) ? nil : refused
+        case "blocks": return sameId(str(row["blocker_id"]), me) ? nil : refused
+        case "reports": return sameId(str(row["reporter_id"]), me) ? nil : refused
+        default: return nil
+        }
+    }
+
+    // MARK: RPCs
+
+    private func rpc(_ name: String, _ args: [String: Any], me: String?) -> FakeReply {
+        switch name {
+        case "code_is_valid":
+            return .json(200, inviter(forCode: str(args["code"])) != nil)
+        case "username_is_available":
+            let wanted = (str(args["name"]) ?? "").lowercased()
+            let taken = (tables["users"] ?? []).contains { (str($0["username"]) ?? "").lowercased() == wanted }
+            return .json(200, !taken && !wanted.isEmpty)
+        case "redeem_invite":
+            guard let me else { return .error(401, "42501", "Not signed in") }
+            guard let inviterId = inviter(forCode: str(args["code"])) else { return .json(200, false) }
+            if inviterId != me, !follows(me, inviterId) {
+                tables["follows", default: []].append(["follower_id": me, "following_id": inviterId,
+                                                       "created_at": Self.now()])
+            }
+            return .json(200, true)
+        case "request_follow":
+            guard let me, let target = str(args["p_target"]) else { return .error(401, "42501", "Not signed in") }
+            if blocked(by: me, of: target) || blocked(by: target, of: me) {
+                return .error(403, "42501", "new row violates row-level security policy")
+            }
+            if follows(me, target) { return .json(200, "following") }
+            if isPrivateAccount(target) {
+                if !(tables["follow_requests"] ?? []).contains(where: {
+                    sameId(str($0["requester_id"]), me) && sameId(str($0["target_id"]), target)
+                }) {
+                    tables["follow_requests", default: []].append(["requester_id": me, "target_id": target,
+                                                                   "created_at": Self.now()])
+                }
+                return .json(200, "requested")
+            }
+            tables["follows", default: []].append(["follower_id": me, "following_id": target,
+                                                   "created_at": Self.now()])
+            return .json(200, "following")
+        case "accept_follow_request":
+            guard let me, let requester = str(args["p_requester"]) else { return .error(401, "42501", "Not signed in") }
+            let before = (tables["follow_requests"] ?? []).count
+            tables["follow_requests"] = (tables["follow_requests"] ?? []).filter {
+                !(sameId(str($0["requester_id"]), requester) && sameId(str($0["target_id"]), me))
+            }
+            guard (tables["follow_requests"] ?? []).count < before else { return .json(200, false) }
+            if !follows(requester, me) {
+                tables["follows", default: []].append(["follower_id": requester, "following_id": me,
+                                                       "created_at": Self.now()])
+            }
+            return .json(200, true)
+        case "set_account_private":
+            guard let me else { return .error(401, "42501", "Not signed in") }
+            let on = bool(args["p_private"])
+            if let i = (tables["users"] ?? []).firstIndex(where: { sameId(str($0["id"]), me) }) {
+                tables["users"]?[i]["is_private"] = on
+            }
+            if !on {
+                // Going public accepts everyone who was waiting.
+                let waiting = (tables["follow_requests"] ?? []).filter { sameId(str($0["target_id"]), me) }
+                for r in waiting where !follows(str(r["requester_id"]), me) {
+                    tables["follows", default: []].append(["follower_id": str(r["requester_id"]) ?? "",
+                                                           "following_id": me, "created_at": Self.now()])
+                }
+                tables["follow_requests"] = (tables["follow_requests"] ?? []).filter { !sameId(str($0["target_id"]), me) }
+            }
+            return .json(200, on)
+        case "friend_profile":
+            guard let me, let id = str(args["p_user_id"]),
+                  let user = (tables["users"] ?? []).first(where: { sameId(str($0["id"]), id) }),
+                  !blocked(by: id, of: me) else { return .json(200, [Any]()) }
+            let requests = tables["follow_requests"] ?? []
+            let row: [String: Any] = [
+                "id": str(user["id"]) ?? id, "username": user["username"] ?? "",
+                "display_name": user["display_name"] ?? NSNull(), "avatar_url": user["avatar_url"] ?? NSNull(),
+                "bio": user["bio"] ?? NSNull(), "taste_tags": user["taste_tags"] ?? [String](),
+                "is_private": bool(user["is_private"]), "i_follow": follows(me, id),
+                "i_requested": requests.contains { sameId(str($0["requester_id"]), me) && sameId(str($0["target_id"]), id) },
+                "requested_me": requests.contains { sameId(str($0["requester_id"]), id) && sameId(str($0["target_id"]), me) },
+            ]
+            return .json(200, [row])
+        case "night_social_summary":
+            let ids = (args["p_night_ids"] as? [String]) ?? []
+            let rows: [[String: Any]] = ids.compactMap { (id: String) -> [String: Any]? in
+                guard let n = night(id), nightReadable(n, me: me) else { return nil }
+                let likes = (tables["night_likes"] ?? []).filter { sameId(str($0["night_id"]), id) }
+                let comments = (tables["night_comments"] ?? []).filter { sameId(str($0["night_id"]), id) }
+                return ["night_id": id, "like_count": likes.count, "comment_count": comments.count,
+                        "liked_by_me": likes.contains { sameId(str($0["user_id"]), me) }]
+            }
+            return .json(200, rows)
+        case "compare_night":
+            guard let id = str(args["p_night_id"]), let source = night(id), nightReadable(source, me: me) else {
+                return .json(200, [Any]())
+            }
+            return .json(200, compareRows(source))
+        case "add_stop_with_rank":
+            return addStopWithRank(args, me: me)
+        case "match_contacts":
+            guard me != nil else { return .json(200, [Any]()) }
+            let phones = (args["phones"] as? [String]) ?? []
+            var out: [[String: Any]] = []
+            for user in tables["users"] ?? [] where !sameId(str(user["id"]), me) {
+                guard let phone = str(user["phone"]) else { continue }
+                let digits = Self.digits(phone)
+                if let sent = phones.first(where: { Self.digits($0).hasSuffix(digits.suffix(10)) && digits.count >= 7 }) {
+                    let match: [String: Any] = ["id": user["id"] ?? "", "username": user["username"] ?? "",
+                                "display_name": user["display_name"] ?? NSNull(),
+                                "avatar_url": user["avatar_url"] ?? NSNull(), "matched_phone": sent]
+                    out.append(match)
+                }
+            }
+            return .json(200, out)
+        case "register_device_token":
+            guard let me, let token = str(args["p_token"]) else { return .empty(204) }
+            tables["device_tokens"] = (tables["device_tokens"] ?? []).filter { str($0["token"]) != token }
+            tables["device_tokens", default: []].append(["token": token, "user_id": me,
+                                                         "environment": args["p_environment"] ?? NSNull(),
+                                                         "created_at": Self.now()])
+            return .empty(204)
+        case "refresh_my_badges":
+            return .empty(204)
+        case "my_badge_progress":
+            guard let me else { return .json(200, [Any]()) }
+            let nights = (tables["nights"] ?? []).filter { sameId(str($0["user_id"]), me) }.count
+            let progress: [[String: Any]] = [["kind": "nights_logged", "value": nights,
+                                              "tier": nights >= 10 ? 2 : (nights >= 1 ? 1 : 0),
+                                              "next_threshold": nights >= 10 ? 25 : 10]]
+            return .json(200, progress)
+        case "list_my_account_files":
+            guard let me else { return .json(200, [Any]()) }
+            let mine: [[String: Any]] = objects.keys.compactMap { (key: String) -> [String: Any]? in
+                let parts = key.split(separator: "/", maxSplits: 1).map(String.init)
+                guard parts.count == 2, parts[1].lowercased().hasPrefix(me.lowercased() + "/") else { return nil }
+                return ["bucket_id": parts[0], "name": parts[1]]
+            }
+            return .json(200, mine)
+        case "delete_my_account":
+            guard let me else { return .error(401, "42501", "Not signed in") }
+            if bool(args["p_dry_run"]) { return .json(200, true) }
+            for table in Array(tables.keys) {
+                tables[table] = (tables[table] ?? []).filter { row in
+                    !["id", "user_id", "follower_id", "following_id", "requester_id", "target_id",
+                      "blocker_id", "blocked_id", "tagged_user_id"].contains { sameId(str(row[$0]), me) }
+                }
+            }
+            authUsers.removeAll { $0.id == me }
+            return .json(200, true)
+        default:
+            return .error(404, "PGRST202", "Could not find the function public.\(name) in the schema cache")
+        }
+    }
+
+    private func inviter(forCode code: String?) -> String? {
+        let wanted = (code ?? "").trimmingCharacters(in: .whitespaces).uppercased()
+        guard !wanted.isEmpty else { return nil }
+        return (tables["users"] ?? []).first { (str($0["invite_code"]) ?? "").uppercased() == wanted }
+            .flatMap { str($0["id"]) }
+    }
+
+    private func compareRows(_ source: FakeRow) -> [[String: Any]] {
+        let sourceId = str(source["id"])
+        func profile(_ id: String?) -> FakeRow? {
+            (tables["users"] ?? []).first { sameId(str($0["id"]), id) }
+        }
+        var out: [[String: Any]] = []
+        let ownerId = str(source["user_id"])
+        if let p = profile(ownerId) {
+            out.append(["user_id": ownerId ?? "", "username": p["username"] ?? "", "display_name": p["display_name"] ?? NSNull(),
+                        "avatar_url": p["avatar_url"] ?? NSNull(), "night_id": sourceId ?? "",
+                        "bucket": source["bucket"] ?? NSNull(), "rank_index": source["rank_index"] ?? NSNull(),
+                        "is_owner": true, "status": "ranked"])
+        }
+        let tagged = (tables["night_tags"] ?? []).filter { sameId(str($0["night_id"]), sourceId) }
+            .compactMap { str($0["tagged_user_id"]) }
+        for userId in Array(Set(tagged.map { $0.lowercased() })).sorted() {
+            guard let p = profile(userId) else { continue }
+            let copy = (tables["nights"] ?? []).first {
+                sameId(str($0["user_id"]), userId) && sameId(str($0["tagged_from_night_id"]), sourceId)
+            }
+            out.append(["user_id": userId, "username": p["username"] ?? "", "display_name": p["display_name"] ?? NSNull(),
+                        "avatar_url": p["avatar_url"] ?? NSNull(), "night_id": copy?["id"] ?? NSNull(),
+                        "bucket": copy?["bucket"] ?? NSNull(), "rank_index": copy?["rank_index"] ?? NSNull(),
+                        "is_owner": false, "status": copy == nil ? "pending" : "ranked"])
+        }
+        return out
+    }
+
+    private func addStopWithRank(_ a: [String: Any], me: String?) -> FakeReply {
+        guard let me else { return .error(401, "42501", "Not signed in") }
+        guard let nightId = str(a["p_night_id"]), sameId(owner(ofNight: nightId), me) else {
+            return .error(403, "42501", "That night isn't yours.")
+        }
+        let id = str(a["p_stop_id"]) ?? Self.newId()
+        if (tables["stops"] ?? []).contains(where: { sameId(str($0["id"]), id) }) {
+            return .error(409, "23505", "duplicate key value violates unique constraint \"stops_pkey\"")
+        }
+        let row: FakeRow = [
+            "id": id, "night_id": nightId, "name": a["p_name"] ?? "", "category": a["p_category"] ?? "Other",
+            "subtype": a["p_subtype"] ?? NSNull(), "area": a["p_area"] ?? NSNull(),
+            "highlight": bool(a["p_highlight"]), "sort_order": a["p_sort_order"] ?? NSNull(),
+            "time_minutes": a["p_time_minutes"] ?? NSNull(), "latitude": a["p_latitude"] ?? NSNull(),
+            "longitude": a["p_longitude"] ?? NSNull(), "bucket": a["p_bucket"] ?? NSNull(),
+            "category_rank": a["p_category_rank"] ?? NSNull(), "created_at": Self.now(),
+        ]
+        tables["stops", default: []].append(row)
+        let saved: [[String: Any]] = [["id": id, "night_id": nightId, "bucket": row["bucket"] ?? NSNull(),
+                                       "category_rank": row["category_rank"] ?? NSNull(),
+                                       "sort_order": row["sort_order"] ?? NSNull()]]
+        return .json(200, saved)
+    }
+
+    // MARK: Helpers
+
+    static func newId() -> String { UUID().uuidString.lowercased() }
+
+    static func now() -> String { isoTimestamp(Date()) }
+
+    static func isoTimestamp(_ date: Date) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.string(from: date)
+    }
+
+    static func digits(_ s: String) -> String { s.filter(\.isNumber) }
+
+    static func jsonLine(_ row: FakeRow) -> String {
+        guard JSONSerialization.isValidJSONObject(row),
+              let data = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+// MARK: - Value helpers
+
+/// A column value as text: strings as they are, numbers without a trailing ".0", booleans as
+/// true/false, null as nil.
+func fakeText(_ v: Any?) -> String? {
+    guard let v, !(v is NSNull) else { return nil }
+    if let s = v as? String { return s }
+    if let n = v as? NSNumber {
+        if CFGetTypeID(n) == CFBooleanGetTypeID() { return n.boolValue ? "true" : "false" }
+        let d = n.doubleValue
+        if d.rounded() == d && abs(d) < 1e15 { return String(Int64(d)) }
+        return String(d)
+    }
+    return "\(v)"
+}
+
+private func str(_ v: Any?) -> String? { fakeText(v) }
+
+private func bool(_ v: Any?) -> Bool {
+    if let b = v as? Bool { return b }
+    if let n = v as? NSNumber { return n.boolValue }
+    if let s = v as? String { return s == "true" }
+    return false
+}
+
+/// Ids compare without case: the app lowercases some and not others.
+private func sameId(_ a: String?, _ b: String?) -> Bool {
+    guard let a, let b else { return false }
+    return a.caseInsensitiveCompare(b) == .orderedSame
+}
+
+// MARK: - Query parsing
+
+indirect enum FakeSelectItem {
+    case all
+    case column(String, alias: String?)
+    case embed(alias: String?, table: String, hint: String?, children: [FakeSelectItem])
+}
+
+enum FakeQueryError: Error {
+    case missingColumn(table: String, column: String)
+    case noRelationship(String, String)
+    case badFilter(String)
+
+    var reply: FakeReply {
+        switch self {
+        case .missingColumn(let table, let column):
+            return .error(400, "42703", "column \(table).\(column) does not exist")
+        case .noRelationship(let a, let b):
+            return .error(400, "PGRST200", "Could not find a relationship between '\(a)' and '\(b)' in the schema cache")
+        case .badFilter(let text):
+            return .error(400, "PGRST100", "failed to parse filter (\(text))")
+        }
+    }
+}
+
+struct FakeOrderTerm {
+    let column: String
+    let descending: Bool
+    let nullsFirst: Bool
+}
+
+struct FakeFilter {
+    let column: String
+    let negate: Bool
+    let op: String
+    let value: String
+
+    /// `eq.5`, `in.(a,b)`, `not.is.null`, `ilike.*bar*`.
+    init?(column: String, raw: String) {
+        var rest = Substring(raw)
+        var negate = false
+        if rest.hasPrefix("not.") {
+            negate = true
+            rest = rest.dropFirst(4)
+        }
+        guard let dot = rest.firstIndex(of: ".") else { return nil }
+        self.column = column
+        self.negate = negate
+        op = String(rest[..<dot])
+        value = String(rest[rest.index(after: dot)...])
+    }
+
+    func matches(_ row: FakeRow) -> Bool {
+        let result = test(row[column])
+        return negate ? !result : result
+    }
+
+    private func test(_ raw: Any?) -> Bool {
+        let text = fakeText(raw)
+        switch op {
+        case "eq":
+            guard let text else { return false }
+            return Self.same(text, value)
+        case "neq":
+            guard let text else { return false }
+            return !Self.same(text, value)
+        case "gt", "gte", "lt", "lte":
+            guard let text else { return false }
+            let c = Self.compare(text, value)
+            switch op {
+            case "gt": return c == .orderedDescending
+            case "gte": return c != .orderedAscending
+            case "lt": return c == .orderedAscending
+            default: return c != .orderedDescending
+            }
+        case "in":
+            guard let text else { return false }
+            return Self.list(value).contains { Self.same(text, $0) }
+        case "is":
+            switch value.lowercased() {
+            case "null": return text == nil
+            case "true": return text == "true"
+            case "false": return text == "false"
+            default: return false
+            }
+        case "like", "ilike":
+            guard let text else { return false }
+            return Self.like(text, pattern: value, caseInsensitive: op == "ilike")
+        case "cs":
+            let wanted = Self.list(value.replacingOccurrences(of: "{", with: "(").replacingOccurrences(of: "}", with: ")"))
+            let have = (raw as? [Any])?.compactMap { fakeText($0) } ?? []
+            return wanted.allSatisfy { w in have.contains { Self.same($0, w) } }
+        default:
+            return false
+        }
+    }
+
+    static func same(_ a: String, _ b: String) -> Bool {
+        if let x = Double(a), let y = Double(b) { return x == y }
+        return a.caseInsensitiveCompare(b) == .orderedSame
+    }
+
+    static func compare(_ a: String, _ b: String) -> ComparisonResult {
+        if let x = Double(a), let y = Double(b) { return x < y ? .orderedAscending : (x > y ? .orderedDescending : .orderedSame) }
+        return a.lowercased().compare(b.lowercased())
+    }
+
+    /// `(a,b,"c d")` as ["a", "b", "c d"].
+    static func list(_ raw: String) -> [String] {
+        var s = raw.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("(") { s.removeFirst() }
+        if s.hasSuffix(")") { s.removeLast() }
+        guard !s.isEmpty else { return [] }
+        return splitTopLevel(s).map { item in
+            var t = item.trimmingCharacters(in: .whitespaces)
+            if t.hasPrefix("\""), t.hasSuffix("\""), t.count >= 2 { t = String(t.dropFirst().dropLast()) }
+            return t
+        }
+    }
+
+    /// PostgREST LIKE: `*` (or `%`) is any run, `_` one character, `\x` a literal x.
+    static func like(_ text: String, pattern: String, caseInsensitive: Bool) -> Bool {
+        var regex = "^"
+        var escaped = false
+        for ch in pattern {
+            if escaped {
+                regex += NSRegularExpression.escapedPattern(for: String(ch))
+                escaped = false
+                continue
+            }
+            switch ch {
+            case "\\": escaped = true
+            case "*", "%": regex += ".*"
+            case "_": regex += "."
+            default: regex += NSRegularExpression.escapedPattern(for: String(ch))
+            }
+        }
+        regex += "$"
+        let options: NSRegularExpression.Options = caseInsensitive ? [.caseInsensitive, .dotMatchesLineSeparators]
+                                                                   : [.dotMatchesLineSeparators]
+        guard let re = try? NSRegularExpression(pattern: regex, options: options) else { return false }
+        return re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+}
+
+/// Splits on commas outside parentheses and quotes.
+func splitTopLevel(_ s: String) -> [String] {
+    var parts: [String] = []
+    var depth = 0
+    var quoted = false
+    var current = ""
+    for ch in s {
+        if ch == "\"" { quoted.toggle() }
+        if !quoted {
+            if ch == "(" { depth += 1 }
+            if ch == ")" { depth -= 1 }
+            if ch == "," && depth == 0 {
+                parts.append(current)
+                current = ""
+                continue
+            }
+        }
+        current.append(ch)
+    }
+    if !current.isEmpty { parts.append(current) }
+    return parts
+}
+
+/// A PostgREST query string, parsed: select, filters (`and` of all, plus one `or=(…)`), order,
+/// limit, offset and embedded orders (`night_photos.order=created_at.asc`).
+struct FakeQuery {
+    var select: [FakeSelectItem] = [.all]
+    var filters: [FakeFilter] = []
+    var anyOf: [[FakeFilter]] = []
+    var order: [FakeOrderTerm] = []
+    var embedOrders: [String: [FakeOrderTerm]] = [:]
+    var limit: Int?
+    var offset = 0
+
+    init(table: String, items: [(String, String)], columns: [String]?) throws {
+        for (key, value) in items {
+            switch key {
+            case "select":
+                select = Self.parseSelect(value)
+            case "order":
+                order = Self.parseOrder(value)
+            case "limit":
+                limit = Int(value)
+            case "offset":
+                offset = Int(value) ?? 0
+            case "on_conflict", "columns":
+                continue
+            case "or":
+                var group: [FakeFilter] = []
+                for part in FakeFilter.list(value) {
+                    guard let dot = part.firstIndex(of: ".") else { throw FakeQueryError.badFilter(part) }
+                    let column = String(part[..<dot])
+                    if let columns, !columns.contains(column) {
+                        throw FakeQueryError.missingColumn(table: table, column: column)
+                    }
+                    guard let f = FakeFilter(column: column, raw: String(part[part.index(after: dot)...])) else {
+                        throw FakeQueryError.badFilter(part)
+                    }
+                    group.append(f)
+                }
+                anyOf.append(group)
+            default:
+                if key.hasSuffix(".order") {
+                    embedOrders[String(key.dropLast(".order".count))] = Self.parseOrder(value)
+                    continue
+                }
+                if key.contains(".") { continue }   // other embedded options (limit) aren't used
+                if let columns, !columns.contains(key) {
+                    throw FakeQueryError.missingColumn(table: table, column: key)
+                }
+                guard let f = FakeFilter(column: key, raw: value) else { throw FakeQueryError.badFilter("\(key)=\(value)") }
+                filters.append(f)
+            }
+        }
+        if let columns {
+            for term in order where !columns.contains(term.column) {
+                throw FakeQueryError.missingColumn(table: table, column: term.column)
+            }
+        }
+    }
+
+    func matches(_ row: FakeRow) -> Bool {
+        filters.allSatisfy { $0.matches(row) } && anyOf.allSatisfy { group in group.contains { $0.matches(row) } }
+    }
+
+    static func parseOrder(_ raw: String) -> [FakeOrderTerm] {
+        raw.split(separator: ",").map { (part: Substring) -> FakeOrderTerm in
+            let bits = part.split(separator: ".").map(String.init)
+            let descending = bits.contains("desc")
+            let nullsFirst = bits.contains("nullsfirst") || (descending && !bits.contains("nullslast"))
+            return FakeOrderTerm(column: bits.first ?? "", descending: descending, nullsFirst: nullsFirst)
+        }
+    }
+
+    static func sorted(_ rows: [FakeRow], by terms: [FakeOrderTerm]) -> [FakeRow] {
+        guard !terms.isEmpty else { return rows }
+        return rows.enumerated().sorted { (a: (offset: Int, element: FakeRow), b: (offset: Int, element: FakeRow)) -> Bool in
+            for t in terms {
+                let x = fakeText(a.element[t.column])
+                let y = fakeText(b.element[t.column])
+                if x == nil && y == nil { continue }
+                guard let x else { return t.nullsFirst }
+                guard let y else { return !t.nullsFirst }
+                let c = FakeFilter.compare(x, y)
+                if c == .orderedSame { continue }
+                return t.descending ? c == .orderedDescending : c == .orderedAscending
+            }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
+
+    /// `*,stops(*),tagged:users!night_tags_tagged_user_id_fkey(id,username)`.
+    static func parseSelect(_ raw: String) -> [FakeSelectItem] {
+        splitTopLevel(raw).compactMap { (piece: String) -> FakeSelectItem? in
+            let part = piece.trimmingCharacters(in: .whitespaces)
+            if part.isEmpty { return nil }
+            if part == "*" { return .all }
+            if let open = part.firstIndex(of: "("), part.hasSuffix(")") {
+                var head = String(part[..<open])
+                let inner = String(part[part.index(after: open)..<part.index(before: part.endIndex)])
+                var alias: String? = nil
+                if let colon = head.firstIndex(of: ":") {
+                    alias = String(head[..<colon])
+                    head = String(head[head.index(after: colon)...])
+                }
+                var hint: String? = nil
+                if let bang = head.firstIndex(of: "!") {
+                    hint = String(head[head.index(after: bang)...])
+                    head = String(head[..<bang])
+                }
+                return .embed(alias: alias, table: head, hint: hint, children: parseSelect(inner))
+            }
+            var name = part
+            var alias: String? = nil
+            if let colon = name.firstIndex(of: ":"), !name.contains("::") {
+                alias = String(name[..<colon])
+                name = String(name[name.index(after: colon)...])
+            }
+            if let cast = name.range(of: "::") { name = String(name[..<cast.lowerBound]) }
+            return .column(name, alias: alias)
+        }
+    }
+}
+
+// MARK: - Hang watchdog
+
+/// Fake mode only, with `LORE_SIM_OUT` set: a background thread pings the main thread every
+/// second and writes a line to `hangs.log` whenever it stayed blocked for more than 5 seconds.
+/// The chaos test reads it.
+enum FakeHangWatchdog {
+    nonisolated(unsafe) private static var started = false
+
+    static func start(outputDirectory: String?) {
+        guard outputDirectory != nil, !started else { return }
+        started = true
+        let thread = Thread {
+            while true {
+                let answered = DispatchSemaphore(value: 0)
+                let sent = Date()
+                DispatchQueue.main.async { answered.signal() }
+                if answered.wait(timeout: .now() + 5) == .timedOut {
+                    answered.wait()
+                    let blocked = Date().timeIntervalSince(sent)
+                    FakeServer.appendOutput(String(format: "%@ main thread blocked %.1f s",
+                                                   FakeStore.isoTimestamp(sent), blocked), to: "hangs.log")
+                }
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+        thread.name = "LoreFakeHangWatchdog"
+        thread.qualityOfService = .utility
+        thread.start()
+    }
+}
+#endif

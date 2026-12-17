@@ -6,8 +6,25 @@ import LoreCore
 /// Preview + customize + export the share card for a night.
 struct ShareCardEditor: View {
     let nightId: String?           // nil for a feed post we don't own (share only)
-    let data: ShareCardData
+    /// Kept as it was when the editor opened. Photos are keyed by their signed URL, and the
+    /// screen behind may re-sign its photos while this is open (`signedPhotoReload`); new URLs
+    /// here would no longer match the downloaded photos or the picks.
+    @State private var data: ShareCardData
     @Binding var isPresented: Bool
+    /// Your own night only: choosing a Main photo also makes it the night's cover.
+    var cover: NightCoverControl? = nil
+
+    init(nightId: String?, data: ShareCardData, isPresented: Binding<Bool>,
+         cover: NightCoverControl? = nil) {
+        self.nightId = nightId
+        _data = State(initialValue: data)
+        _isPresented = isPresented
+        self.cover = cover
+    }
+
+    /// Shown instead of "Saved to your night." for a private night: nothing is uploaded.
+    static let privateNightNotSaved =
+        "This night is private, so the card stays on your phone. You can still share it."
 
     /// Every photo that can go on the card: night photos keyed by URL, library photos by a
     /// "library:" key. The card only draws the picked ones.
@@ -35,8 +52,14 @@ struct ShareCardEditor: View {
     /// The card's background for each main photo it has had, keyed like `images`. Made once per
     /// main photo (off the main thread), so the preview and the export never blur anything.
     @State private var backdrops: [String: UIImage] = [:]
+    /// Goes up with each "Try again" on a cover that didn't download.
+    @State private var coverRetryTaps = 0
+    /// A try at the cover is running, so "Try again" shows a spinner instead.
+    @State private var retryingCover = false
 
     private static let tileSize: CGFloat = 76
+    /// The photo tiles' width, for `TileCaption`.
+    static var tileWidth: CGFloat { tileSize }
     /// Starts the `images` key of a library photo, so it can't collide with a night photo's URL.
     private static let libraryKeyPrefix = "library:"
 
@@ -58,6 +81,8 @@ struct ShareCardEditor: View {
                         .overlay {
                             if loadingPhotos && !data.photoURLs.isEmpty {
                                 ProgressView().tint(Theme.accent)
+                            } else if mainIsWaiting {
+                                waitingForMainNote
                             }
                         }
                         .padding(.top, 8)
@@ -73,8 +98,10 @@ struct ShareCardEditor: View {
                     }
 
                     VStack(spacing: 10) {
-                        // Off while library photos load: they aren't on the card yet.
-                        PrimaryButton(title: saving ? "Saving…" : "Share", disabled: saving || importing) {
+                        // Off while library photos load: they aren't on the card yet. Off while the
+                        // Main photo hasn't downloaded: the card would draw another photo as Main.
+                        PrimaryButton(title: saving ? "Saving…" : "Share",
+                                      disabled: saving || importing || mainIsWaiting) {
                             exportAndShare()
                         }
                         if nightId != nil {
@@ -83,7 +110,7 @@ struct ShareCardEditor: View {
                                     .font(.system(.subheadline, weight: .semibold))
                                     .foregroundColor(Theme.accent)
                             }
-                            .disabled(saving || importing)
+                            .disabled(saving || importing || mainIsWaiting)
                         }
                     }
                     .padding(.horizontal, 20).padding(.bottom, 24)
@@ -101,6 +128,9 @@ struct ShareCardEditor: View {
             .task { await loadPhotos() }
             // A new main photo (or its image arriving) makes its background once.
             .task(id: backdropTaskID) { await makeBackdrop() }
+            // The cover didn't download: keep trying while the editor is open, so it takes its
+            // place as Main as soon as it can.
+            .task(id: coverRetryTaskID) { await keepLoadingCover() }
             .onChange(of: libraryItems) { _, items in
                 guard !items.isEmpty else { return }
                 // Set before the task starts, so Share and Save are off from the moment of the pick,
@@ -231,7 +261,11 @@ struct ShareCardEditor: View {
                     if let image = images[key] {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
-                        Theme.border
+                        // The cover, kept as Main while it downloads again.
+                        ZStack {
+                            Theme.border
+                            ProgressView()
+                        }
                     }
                 }
                 .overlay(alignment: .bottom) {
@@ -477,6 +511,27 @@ struct ShareCardEditor: View {
         .opacity(picks.isFull || importing ? 0.5 : 1)
     }
 
+    /// The largest text size a photo tile's stop caption grows to. The tile stays 76 pt wide,
+    /// so past this a stop name would be a few letters a line.
+    static let tileCaptionTypeSizeLimit: DynamicTypeSize = .accessibility1
+
+    /// A photo tile's stop name, under the photo (`TileCaption`).
+    static func tileCaption(_ caption: String) -> some View {
+        TileCaption(text: caption)
+    }
+
+    /// The tile caption's point size at `typeSize`: 10.5 pt at the standard size as before,
+    /// growing on caption2's curve up to `tileCaptionTypeSizeLimit`, and a little smaller when
+    /// the longest word wouldn't fit the tile ("Employees" at the cap), so no word breaks
+    /// mid-word. It was a fixed 10.5 pt that never grew.
+    static func tileCaptionPointSize(_ caption: String, at typeSize: DynamicTypeSize) -> CGFloat {
+        let scaled = Theme.scaledSize(10.5, relativeTo: .caption2, at: min(typeSize, tileCaptionTypeSizeLimit))
+        let word = TileCaptionSize.longestWord(caption) as NSString
+        let width = word.size(withAttributes: [.font: UIFont.systemFont(ofSize: scaled, weight: .medium)]).width
+        return CGFloat(TileCaptionSize.pointSize(scaled: Double(scaled), longestWordWidth: Double(width),
+                                                 tileWidth: Double(tileSize), floor: 10.5))
+    }
+
     /// One photo that can go on the card. A tap puts it on or takes it off; the badge is its frame.
     /// `caption` is the stop for a night photo, nil for a library photo.
     private func photoTile(_ key: String, caption: String?) -> some View {
@@ -522,11 +577,7 @@ struct ShareCardEditor: View {
                 .opacity(position == nil && (picks.isFull || image == nil) ? 0.45 : 1)
 
                 if let caption {
-                    Text(caption)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
-                        .frame(width: Self.tileSize, alignment: .leading)
+                    Self.tileCaption(caption)
                 }
             }
         }
@@ -558,14 +609,49 @@ struct ShareCardEditor: View {
     }
 
     private func movePick(from: Int, to: Int) {
-        picks.move(from: from, to: to)
+        let moved = Self.moving(picks, from: from, to: to)
+        picks = moved.picks
         picksTouched = true
+        // An arrow that puts a photo in slot 1 makes it the Main, so it's the cover too, the
+        // same as ☆ Main.
+        if let main = moved.newMain { saveCover(forMain: main) }
+    }
+
+    /// An arrow tap: the picks after the move, and the photo that took slot 1 (nil when slot 1
+    /// didn't change). Moving the Main later puts the next photo in slot 1, so that one counts too.
+    static func moving(_ picks: CardPicks, from: Int, to: Int) -> (picks: CardPicks, newMain: String?) {
+        var after = picks
+        after.move(from: from, to: to)
+        return (after, ShareCardMain.newMain(before: picks.main, after: after.main))
     }
 
     private func makeMain(_ key: String) {
         picks.makeMain(key)
         picksTouched = true
         pickHint = nil
+        saveCover(forMain: key)
+    }
+
+    /// The card's Main and the night's cover are one photo: saving it here shows everywhere at
+    /// once (and is put back if the save fails). Only on your own night, for a night photo.
+    private func saveCover(forMain key: String) {
+        let store = NightCoverStore.shared
+        if let photoId = Self.coverPhotoId(forMain: key, control: cover,
+                                           chosen: cover.flatMap { store.chosen(for: $0.nightId) },
+                                           available: store.available),
+           let nightId = cover?.nightId {
+            Task { await store.setCover(nightId: nightId, photoId: photoId) }
+        }
+    }
+
+    /// The `night_photos.id` to save as the night's cover when `key` becomes the card's Main, or
+    /// nil when nothing should be saved: a photo from the library (not a night photo), someone
+    /// else's night, a photo with no id, the cover already, or covers not on the server yet.
+    static func coverPhotoId(forMain key: String, control: NightCoverControl?, chosen: String?,
+                             available: Bool) -> String? {
+        guard available, !key.hasPrefix(libraryKeyPrefix), let control, control.isOwner,
+              let photoId = control.photoId(for: key), !control.isCover(key, chosen: chosen) else { return nil }
+        return photoId
     }
 
     // MARK: Background
@@ -605,12 +691,8 @@ struct ShareCardEditor: View {
         await withTaskGroup(of: (String, UIImage?).self) { group in
             for url in urls where out[url] == nil {
                 group.addTask {
-                    // Shrunk while decoding: the picker draws every night photo, so a big original
-                    // shouldn't sit in memory at full size.
-                    guard let u = URL(string: url),
-                          let (d, _) = try? await URLSession.shared.data(from: u),
-                          let img = downsampledImage(d, maxPixels: cardPhotoMaxPixels) else { return (url, nil) }
-                    return (url, img)
+                    let image = await downloadCardPhoto(url)
+                    return (url, image)
                 }
             }
             for await (url, img) in group { if let img = img { out[url] = img } }
@@ -620,10 +702,94 @@ struct ShareCardEditor: View {
         failedURLs = Set(urls.filter { out[$0] == nil })
         loadingPhotos = false
         if !picksTouched {
-            let loaded = urls.filter { out[$0] != nil }
-            picks = CardPicks.starting(with: loaded.map { (id: $0, stop: data.photoStops[$0]) },
-                                       cap: ShareCardView.maxPhotos)
+            // The cover keeps slot 1 even if it didn't download: the card waits for it (and keeps
+            // trying) rather than quietly opening with another photo as Main.
+            picks = Self.startingPicks(urls: urls, loaded: Set(out.keys), stops: data.photoStops,
+                                       cover: data.coverURL, cap: ShareCardView.maxPhotos)
         }
+    }
+
+    /// The picks the card opens with: the cover in slot 1, then the downloaded photos spread
+    /// across stops. The cover is there even when it hasn't downloaded yet.
+    static func startingPicks(urls: [String], loaded: Set<String>, stops: [String: Int],
+                              cover: String?, cap: Int) -> CardPicks {
+        let candidates = ShareCardMain.startingCandidates(urls: urls, loaded: loaded, cover: cover)
+        return CardPicks.starting(with: candidates.map { (id: $0, stop: stops[$0]) }, cap: cap, main: cover)
+    }
+
+    /// Slot 1 holds a photo that hasn't downloaded (the cover, after a failed download). Share and
+    /// Save wait, since the card would draw the next photo as Main.
+    private var mainIsWaiting: Bool {
+        !loadingPhotos && ShareCardMain.mainIsWaiting(main: picks.main, loaded: Set(images.keys))
+    }
+
+    /// The cover is one of the night's photos but hasn't downloaded.
+    private var coverMissing: String? {
+        guard !loadingPhotos, let cover = data.coverURL, nightURLs.contains(cover), images[cover] == nil else { return nil }
+        return cover
+    }
+
+    private var coverRetryTaskID: String { "\(coverMissing ?? "")|\(coverRetryTaps)" }
+
+    /// Tries the missing cover again (soon at first, then every 10 s) until it comes or the
+    /// editor closes. A "Try again" tap restarts this with a try straight away.
+    @MainActor
+    private func keepLoadingCover() async {
+        guard let cover = coverMissing else { return }
+        var attempt = 0
+        if coverRetryTaps > 0, await loadCover(cover) { return }
+        while !Task.isCancelled, images[cover] == nil {
+            let delay = ShareCardMain.coverRetryDelay(attempt: attempt)
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            if Task.isCancelled { return }
+            if await loadCover(cover) { return }
+            attempt += 1
+        }
+    }
+
+    /// One try at the cover. True once it's here; it then shows in slot 1 (unless the person has
+    /// since moved it) and Share comes back on.
+    @MainActor
+    private func loadCover(_ cover: String) async -> Bool {
+        retryingCover = true
+        let image = await downloadCardPhoto(cover)
+        retryingCover = false
+        guard let image else { return images[cover] != nil }
+        images[cover] = image
+        failedURLs.remove(cover)
+        return true
+    }
+
+    /// Over the preview while slot 1 waits for its photo: says so, with Try again. Making another
+    /// photo Main (☆ Main or the arrows) shares without it; that's the person's own choice.
+    private var waitingForMainNote: some View {
+        VStack(spacing: 8) {
+            Text(picks.main == data.coverURL
+                 ? "The night's cover photo didn't load yet. It stays the main photo, and Share waits for it."
+                 : "The main photo didn't load yet. Share waits for it.")
+                .font(Theme.caption)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            if retryingCover {
+                ProgressView().tint(Theme.accent)
+            } else {
+                Button { coverRetryTaps += 1 } label: {
+                    Text("Try again")
+                        .font(Theme.caption).fontWeight(.semibold)
+                        .foregroundColor(Theme.accent)
+                        .minTapTarget()
+                }
+                .buttonStyle(.plain)
+            }
+            (Text("Or tap ") + Text(Image(systemName: "star")) + Text(" Main on another photo to use that one."))
+                .font(Theme.caption)
+                .foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 24)
     }
 
     /// Brings in what was chosen in the library. Each photo is shrunk so its longest side is about
@@ -691,8 +857,12 @@ struct ShareCardEditor: View {
         saving = true; status = nil
         Task {
             do {
-                _ = try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId)
-                status = "Saved to your night."
+                switch try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId) {
+                case .saved:
+                    status = "Saved to your night."
+                case .skippedPrivate:
+                    status = Self.privateNightNotSaved
+                }
             } catch {
                 status = plainMessage(error, fallback: "Couldn't save the card to your night. Try again.")
             }
@@ -712,6 +882,14 @@ struct SendableImage: @unchecked Sendable {
 /// Longest side, in pixels, kept for a downloaded night photo. It matches the size photos are
 /// uploaded at and is more than any frame needs in the 3x export.
 private let cardPhotoMaxPixels: CGFloat = 1600
+
+/// Downloads one night photo for the card, shrunk while decoding: the picker draws every night
+/// photo, so a big original shouldn't sit in memory at full size. Nil if it didn't come.
+private func downloadCardPhoto(_ url: String) async -> UIImage? {
+    guard let u = URL(string: url),
+          let (d, _) = try? await URLSession.shared.data(from: u) else { return nil }
+    return downsampledImage(d, maxPixels: cardPhotoMaxPixels)
+}
 
 /// Decodes downloaded bytes straight to an upright image no longer than `maxPixels` on its longest
 /// side, so a large original never sits in memory at full size.
@@ -795,7 +973,9 @@ struct CardPicks: Equatable {
     /// The picks a card opens with: each stop's first photo in stop order, then each stop's second,
     /// and so on, so the frames show different stops. Photos with no stop come after every stop
     /// photo, in the order given, so with no stop photos this is just the first `cap`.
-    static func starting(with photos: [(id: String, stop: Int?)], cap: Int) -> CardPicks {
+    ///
+    /// `main` (the night's cover), when it's one of `photos`, takes slot 1 and the rest follow.
+    static func starting(with photos: [(id: String, stop: Int?)], cap: Int, main: String? = nil) -> CardPicks {
         var byStop: [Int: [String]] = [:]
         var loose: [String] = []
         for photo in photos {
@@ -806,6 +986,7 @@ struct CardPicks: Equatable {
             }
         }
         var picks = CardPicks(cap: cap)
+        if let main, photos.contains(where: { $0.id == main }) { picks.add(main) }
         let stops = byStop.keys.sorted()
         var round = 0
         var anyLeft = true
@@ -820,5 +1001,22 @@ struct CardPicks: Equatable {
         }
         for id in loose { picks.add(id) }
         return picks
+    }
+}
+
+/// The stop name under a share-editor photo tile: up to two lines in the tile's width, sized by
+/// `ShareCardEditor.tileCaptionPointSize`.
+struct TileCaption: View {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: ShareCardEditor.tileCaptionPointSize(text, at: typeSize), weight: .medium))
+            .foregroundColor(Theme.textSecondary)
+            .lineLimit(2)
+            .allowsTightening(true)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: ShareCardEditor.tileWidth, alignment: .leading)
     }
 }

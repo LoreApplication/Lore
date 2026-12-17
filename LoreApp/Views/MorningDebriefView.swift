@@ -11,7 +11,7 @@ struct MorningDebriefView: View {
     var detectedPlace: String? = nil
     var onEditNight: (String) -> Void
     var onStartNight: () -> Void
-    /// Overlapping nights (flag off): "Sam logged Bar Pisellino. You too? [Add]" under last night.
+    /// Overlapping nights (flag on): "Sam logged Bar Pisellino. You too? [Add]" under last night.
     @StateObject private var suggestions = MorningSuggestionsModel()
     /// "The night writes itself": last night drafted from the phone's visits and photos. When
     /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of
@@ -488,6 +488,20 @@ protocol NightDraftSources: AnyObject {
     func thumbnail(for photoId: String) async -> UIImage?
     /// The photo, shrunk for upload, for the log flow.
     func image(for photoId: String) async -> UIImage?
+    /// The calendar events in `window` that have a place, or none without calendar access.
+    /// Read on the phone only; never asks for access (Add past nights does that).
+    func events(in window: DateInterval) -> [ImportEvent]
+    /// `events(in:)` without blocking the caller. A protocol requirement (not just an extension
+    /// method) so calls through `NightDraftSources` reach the device's background read: as an
+    /// extension-only method it dispatched statically to the default and read on the main thread.
+    func loadEvents(in window: DateInterval) async -> [ImportEvent]
+}
+
+extension NightDraftSources {
+    func events(in window: DateInterval) -> [ImportEvent] { [] }
+    /// `events(in:)` without blocking the caller. The device reads the calendar on a background
+    /// thread; stand-ins just answer.
+    func loadEvents(in window: DateInterval) async -> [ImportEvent] { events(in: window) }
 }
 
 /// The morning draft for one night: it builds the stops (`NightDraftRules` in LoreCore), keeps
@@ -523,6 +537,11 @@ final class AutoDraftModel: ObservableObject {
         var confirmed = false
         /// Other places nearby, for "Change".
         var alternatives: [DraftPlaceCandidate] = []
+        /// "Someone's place": saved with no map spot (PrivatePlace).
+        var isPrivatePlace = false
+        /// The title of the calendar event that named this stop, or nil: the night's title if
+        /// this stop is kept.
+        var eventTitle: String? = nil
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -539,6 +558,7 @@ final class AutoDraftModel: ObservableObject {
     @Published private(set) var opening = false
     private(set) var fromVisits = false
     private(set) var fromPhotos = false
+    private(set) var fromCalendar = false
 
     private let sources: NightDraftSources
     private let calendar: Calendar
@@ -578,9 +598,26 @@ final class AutoDraftModel: ObservableObject {
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                             now: Date = Date()) -> Bool {
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+        return material(window: window, events: sources.events(in: window), nightDate: nightDate,
+                        sources: sources, calendar: calendar, now: now)
+    }
+
+    /// `hasMaterial`, with the calendar read off the main thread: what "Log last night" uses, so
+    /// tapping it never waits on EventKit.
+    static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
+                                 now: Date = Date()) async -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+        let events = await sources.loadEvents(in: window)
+        return material(window: window, events: events, nightDate: nightDate,
+                        sources: sources, calendar: calendar, now: now)
+    }
+
+    private static func material(window: DateInterval, events: [ImportEvent], nightDate: String,
+                                 sources: NightDraftSources, calendar: Calendar, now: Date) -> Bool {
         let stops = NightDraftRules.candidateStops(visits: sources.visits(), photos: sources.photos(in: window),
                                                    nightDate: nightDate, now: now, calendar: calendar)
-        return NightDraftRules.hasDraftMaterial(stops)
+        let nightEvents = NightDraftRules.nightEvents(events, nightDate: nightDate, calendar: calendar)
+        return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(nightEvents, to: stops))
     }
 
     /// Builds the draft once (the card's `.task`).
@@ -601,9 +638,14 @@ final class AutoDraftModel: ObservableObject {
         }
         let visits = sources.visits()
         let photos = sources.photos(in: window)
+        // The evening's calendar: an event names the stop at its time and place, or becomes a
+        // "Were you here?" stop of its own.
+        let events = NightDraftRules.nightEvents(await sources.loadEvents(in: window), nightDate: nightDate,
+                                                 calendar: calendar)
+        let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
+                                                   now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
-        let candidates = Array(NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
-                                                              now: now(), calendar: calendar).prefix(8))
+        let candidates = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
         var matches: [DraftVenueMatch?] = []
         for stop in candidates {
             let places = await sources.places(near: stop.latitude, stop.longitude)
@@ -618,7 +660,7 @@ final class AutoDraftModel: ObservableObject {
         var review: [ReviewStop] = []
         for (i, assessed) in assessment.stops.enumerated() {
             let stop = assessed.stop
-            var name = assessed.match?.place.name
+            var name = assessed.match?.place.name ?? stop.eventName
             if name == nil { name = await sources.streetName(near: stop.latitude, stop.longitude) }
             review.append(ReviewStop(id: "draft-\(i)", name: name ?? Self.unnamedStop,
                                      category: assessed.match?.place.category ?? .other,
@@ -628,11 +670,13 @@ final class AutoDraftModel: ObservableObject {
                                      arrival: stop.arrival, departure: stop.departure,
                                      fromVisit: stop.source == .visit, photoIds: stop.photoIds,
                                      isSure: assessed.isSure,
-                                     alternatives: assessed.match?.alternatives ?? []))
+                                     alternatives: assessed.match?.alternatives ?? [],
+                                     eventTitle: stop.eventTitle))
         }
         stops = review
         fromVisits = review.contains { $0.fromVisit }
         fromPhotos = review.contains { !$0.photoIds.isEmpty }
+        fromCalendar = assessment.stops.contains { $0.stop.eventName != nil }
         phase = .ready
         await loadThumbnails()
     }
@@ -657,7 +701,7 @@ final class AutoDraftModel: ObservableObject {
 
     /// "Sat, Dec 12 · from your phone's visits and photos".
     var sourceLine: String {
-        let source = NightDraftText.source(fromVisits: fromVisits, fromPhotos: fromPhotos)
+        let source = NightDraftText.source(fromVisits: fromVisits, fromPhotos: fromPhotos, fromCalendar: fromCalendar)
         guard let day = storedDayDate(nightDate, timeZone: calendar.timeZone) else { return source }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -702,11 +746,24 @@ final class AutoDraftModel: ObservableObject {
         stops[i].area = place.area
         stops[i].latitude = place.latitude
         stops[i].longitude = place.longitude
+        stops[i].isPrivatePlace = false
         stops[i].confirmed = true
     }
 
     func remove(_ id: String) {
         stops.removeAll { $0.id == id }
+    }
+
+    /// "Someone's place": a friend's home or a house party. Keeps its photos and time, loses the
+    /// guessed place and any map spot.
+    func makeSomeonesPlace(_ id: String) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        stops[i].name = PrivatePlace.defaultName
+        stops[i].category = .other
+        stops[i].area = nil
+        stops[i].isPrivatePlace = true
+        stops[i].alternatives = []
+        stops[i].confirmed = true
     }
 
     /// "Allow photos" on the card: iOS's prompt, then the draft again with photos.
@@ -746,16 +803,20 @@ final class AutoDraftModel: ObservableObject {
         defer { opening = false }
         var flow = FlowState()
         flow.date = nightDate
-        flow.title = NightDraftText.title(kept.map(\.name))
+        // A calendar event names the night only through a stop that's kept (sure, or "Were you
+        // here?" answered Yes): a plan the person said No to doesn't title the night.
+        flow.title = NightDraftText.title(names: kept.map(\.name), eventTitles: kept.map(\.eventTitle))
         for stop in kept {
             var photos: [UIImage] = []
             for id in NightDraftRules.pickPhotos(stop.photoIds) {
                 if let image = await sources.image(for: id) { photos.append(image) }
             }
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
+                                        subtype: stop.isPrivatePlace ? PrivatePlace.subtype : nil,
                                         area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
-                                        latitude: stop.latitude, longitude: stop.longitude, photos: photos,
+                                        latitude: stop.isPrivatePlace ? nil : stop.latitude,
+                                        longitude: stop.isPrivatePlace ? nil : stop.longitude, photos: photos,
                                         photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count)))
         }
         return flow
@@ -766,6 +827,17 @@ final class AutoDraftModel: ObservableObject {
 @MainActor
 final class DeviceNightDraftSources: NightDraftSources {
     static let shared = DeviceNightDraftSources()
+
+    func events(in window: DateInterval) -> [ImportEvent] {
+        CalendarEventReader.readEvents(from: window.start, to: window.end)
+    }
+
+    /// The same read on a background thread, so the main thread never waits on EventKit.
+    func loadEvents(in window: DateInterval) async -> [ImportEvent] {
+        await Task.detached(priority: .userInitiated) {
+            CalendarEventReader.readEvents(from: window.start, to: window.end)
+        }.value
+    }
 
     func visits() -> [DraftVisit] {
         let location = LocationManager.shared
@@ -843,7 +915,7 @@ final class DeviceNightDraftSources: NightDraftSources {
 }
 
 /// Makes sure a continuation is resumed once, whatever calls back.
-private final class ResumeOnce: @unchecked Sendable {
+final class ResumeOnce: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
     func claim() -> Bool {
@@ -1085,7 +1157,12 @@ struct DraftStopRow: View {
             ForEach(stop.alternatives, id: \.name) { place in
                 Button(place.name) { draft.change(stop.id, to: place) }
             }
-            if !stop.alternatives.isEmpty { Divider() }
+            Button {
+                draft.makeSomeonesPlace(stop.id)
+            } label: {
+                Label(PrivatePlace.actionTitle, systemImage: PrivatePlace.icon)
+            }
+            Divider()
             Button("Remove stop", role: .destructive) { draft.remove(stop.id) }
         } label: {
             Text("Change")
@@ -1153,7 +1230,13 @@ final class FixtureNightDraftSources: NightDraftSources {
     /// Places by the stop they're near (any place within 250 m of the stop counts).
     var placeList: [DraftPlaceCandidate]
     var images: [String: UIImage]
+    /// The evening's calendar events (none unless a test sets them).
+    var eventList: [ImportEvent] = []
     private(set) var photoAsks = 0
+    /// How many times the calendar was read the blocking way (`events(in:)`) and the off-main
+    /// way (`loadEvents(in:)`), so a test can tell which one a caller used.
+    private(set) var blockingEventReads = 0
+    private(set) var backgroundEventReads = 0
 
     init(visits: [DraftVisit] = [], photos: [DraftPhoto] = [], photoAccess: DraftPhotoAccess = .allowed,
          grants: DraftPhotoAccess = .allowed, places: [DraftPlaceCandidate] = [], images: [String: UIImage] = [:]) {
@@ -1168,6 +1251,14 @@ final class FixtureNightDraftSources: NightDraftSources {
     func visits() -> [DraftVisit] { visitList }
     func photos(in window: DateInterval) -> [DraftPhoto] {
         photoAccess == .allowed ? photoList.filter { window.contains($0.takenAt) } : []
+    }
+    func events(in window: DateInterval) -> [ImportEvent] {
+        blockingEventReads += 1
+        return eventList.filter { window.contains($0.startsAt) }
+    }
+    func loadEvents(in window: DateInterval) async -> [ImportEvent] {
+        backgroundEventReads += 1
+        return eventList.filter { window.contains($0.startsAt) }
     }
     func requestPhotoAccess() async -> DraftPhotoAccess {
         photoAsks += 1

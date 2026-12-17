@@ -1,0 +1,84 @@
+import SwiftUI
+
+/// Follow requests at the top of Activity, answered right there: Accept or Decline on each row,
+/// no sheet to open first. More than `shown` waiting: the rest are one tap away ("See all").
+struct ActivityRequestsSection: View {
+    /// Screenshots: draw what's given without loading.
+    var loads = true
+    var preview: [FollowRequest]? = nil
+    let onSeeAll: () -> Void
+
+    static let shown = 3
+
+    /// The requests drawn inline: the newest few.
+    static func visible(_ incoming: [FollowRequest]) -> [FollowRequest] { Array(incoming.prefix(shown)) }
+
+    /// "See all 5" when some are hidden, else nil.
+    static func seeAllTitle(_ count: Int) -> String? { count > shown ? "See all \(count)" : nil }
+
+    @State private var incoming: [FollowRequest] = []
+    @State private var busy: Set<String> = []
+    @State private var failure: String?
+
+    var body: some View {
+        let requests = preview ?? incoming
+        if !requests.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Follow requests")
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    if let title = Self.seeAllTitle(requests.count) {
+                        Button(title, action: onSeeAll)
+                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                            .frame(minHeight: 44)
+                    }
+                }
+                if let failure {
+                    Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                ForEach(Self.visible(requests)) { request in
+                    FollowRequestRow(request: request, actions: HStack(spacing: Theme.spaceSM) {
+                        RequestPill(title: "Accept", filled: true, disabled: busy.contains(request.id)) {
+                            answer(request) { try await SupabaseAPI.shared.acceptFollowRequest(from: request.id) }
+                        }
+                        RequestPill(title: "Decline", disabled: busy.contains(request.id)) {
+                            answer(request) { try await SupabaseAPI.shared.declineFollowRequest(from: request.id) }
+                        }
+                    })
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 14)
+        }
+        Color.clear.frame(height: 0)
+            .task { if loads && preview == nil { await load() } }
+            .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followRequestsChanged)) { _ in
+                guard loads, preview == nil else { return }
+                Task { await load() }
+            }
+    }
+
+    @MainActor
+    private func load() async {
+        // A failed refresh keeps what's on screen; the inbox row still leads to the full list.
+        if let fresh = try? await SupabaseAPI.shared.fetchFollowRequests() { incoming = fresh.incoming }
+    }
+
+    private func answer(_ request: FollowRequest, _ work: @escaping () async throws -> Void) {
+        let key = request.id
+        guard !busy.contains(key) else { return }
+        busy.insert(key)
+        failure = nil
+        Task { @MainActor in
+            do {
+                try await work()
+                incoming.removeAll { $0.id == key }
+            } catch {
+                failure = followFailureMessage(error)
+            }
+            busy.remove(key)
+        }
+    }
+}

@@ -453,14 +453,19 @@ final class EngagementTests: XCTestCase {
     }
 }
 
-/// The engagement additions ship off.
+/// The feed additions ship off; the Anonymous trends switch ships on.
 final class FeatureFlagsTests: XCTestCase {
     func testAdditionsShipOff() {
         let f = FeatureFlags.shipped
         XCTAssertFalse(f.hintCards)
         XCTAssertFalse(f.wereYouOut)
         XCTAssertFalse(f.stayedIn)
-        XCTAssertFalse(f.anonymousTrends)
         XCTAssertNotEqual(FeatureFlags.allOn, .shipped)
+    }
+
+    /// Explore's trends are on by default at launch, so the way to turn them off ships with them.
+    func testAnonymousTrendsSwitchShips() {
+        XCTAssertTrue(FeatureFlags.shipped.anonymousTrends)
+        XCTAssertTrue(FeatureFlags.allOn.anonymousTrends)
     }
 }

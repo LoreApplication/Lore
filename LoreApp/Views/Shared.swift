@@ -4,8 +4,10 @@ import LoreCore
 struct SectionLabel: View {
     let n: Int
     let unit: String
+    /// The unit when `n` is 1 ("night" for "nights"). Defaults to `unit`.
+    var singular: String? = nil
     var body: some View {
-        Text("\(n) \(unit.uppercased())")
+        Text(sectionCountLabel(n, singular: singular ?? unit, plural: unit))
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -177,16 +179,23 @@ struct PlaceMeta: View {
 struct PrimaryButton: View {
     let title: String
     var disabled: Bool = false
+    /// Shows a spinner before the title, for a request on its way ("Sending…").
+    var busy: Bool = false
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(Theme.body).fontWeight(.semibold)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(disabled ? Theme.border : Theme.accent)
-                .foregroundColor(disabled ? Theme.textSecondary : Theme.onAccent)
-                .cornerRadius(Theme.radiusLG)
+            HStack(spacing: Theme.spaceSM) {
+                if busy {
+                    ProgressView().tint(disabled ? Theme.textSecondary : Theme.onAccent)
+                }
+                Text(title)
+            }
+            .font(Theme.body).fontWeight(.semibold)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(disabled ? Theme.border : Theme.accent)
+            .foregroundColor(disabled ? Theme.textSecondary : Theme.onAccent)
+            .cornerRadius(Theme.radiusLG)
         }
         .disabled(disabled)
     }
@@ -847,10 +856,11 @@ extension View {
     /// and Cancel. For a question too long for `confirmationDialog`: iOS 26 draws that as a narrow
     /// bubble with no Cancel button, and at the largest text sizes it cuts the message off.
     /// `onConfirm` runs once the sheet has closed, so it can show an alert or close the screen.
+    /// `onCancel` runs once it has closed any other way: Cancel, or a swipe down.
     func question(_ title: String, message: String, action: String, isPresented: Binding<Bool>,
-                  onConfirm: @escaping () -> Void) -> some View {
+                  onConfirm: @escaping () -> Void, onCancel: (() -> Void)? = nil) -> some View {
         modifier(QuestionModifier(title: title, message: message, action: action,
-                                  isPresented: isPresented, onConfirm: onConfirm))
+                                  isPresented: isPresented, onConfirm: onConfirm, onCancel: onCancel))
     }
 }
 
@@ -860,11 +870,12 @@ private struct QuestionModifier: ViewModifier {
     let action: String
     @Binding var isPresented: Bool
     let onConfirm: () -> Void
+    var onCancel: (() -> Void)? = nil
     @State private var confirmed = false
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: $isPresented, onDismiss: {
-            guard confirmed else { return }
+            guard confirmed else { onCancel?(); return }
             confirmed = false
             onConfirm()
         }) {

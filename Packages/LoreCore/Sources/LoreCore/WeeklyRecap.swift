@@ -135,13 +135,13 @@ public func weeklyRecap(db: AppDatabase, today: String, extraPeople: [String: [S
                        best: best, newSpots: newSpots, people: people)
 }
 
-/// The streak the recap shows: weeks in a row with a night, ending with the recap's own week (the
-/// Monday-to-Sunday week that holds `weekEnd`, "yyyy-MM-dd"). Uses the recap's weeks, not the
-/// phone's, and stops at `weekEnd`: nights after it, in the week that's still going, don't count.
+/// The weekly streak on the ranking's Saved screen (`RevealStepView`, from `RankSession`): weeks
+/// in a row with a night, ending with the week that holds `weekEnd` ("yyyy-MM-dd"), counted in
+/// the recap's Monday-to-Sunday weeks, not the phone's. Nights after `weekEnd` don't count.
 /// `nightDates` are stored night dates; only ones that start with a full yyyy-MM-dd count.
 /// `nightsInDates` are nights marked "Stayed in": a week with one and no night out keeps the streak
-/// going but doesn't add to it (the moon in the streak strip). 0 when the recap's week has neither
-/// a night nor a night in, or `weekEnd` isn't a date.
+/// going but doesn't add to it (the moon in the streak strip). 0 when that week has neither a night
+/// nor a night in, or `weekEnd` isn't a date. The weekly recap card itself doesn't show a streak.
 public func recapWeekStreak(nightDates: [String], nightsInDates: [String] = [], weekEnd: String) -> Int {
     let cal = recapCalendar
     guard let end = recapStreakDay(weekEnd), let recapWeek = cal.dateInterval(of: .weekOfYear, for: end)?.start

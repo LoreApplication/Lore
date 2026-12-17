@@ -11,6 +11,13 @@ public enum LaunchFlags {
     /// Off would mean the 3-slot tab bar and Find friends, as before.
     public static let exploreTab = true
 
+    /// Profile v2 (profile-spec, Dec 16): Feed · Explore · + · Lists · Profile with Activity as
+    /// Feed's bell (nav v2, #296), and the People · Nights · Gallery profile with the circle web
+    /// (#300). Ships at launch (Noah, Dec 16), so this is on in every build, Debug and Release.
+    /// Off would mean the Activity tab and the old Profile layout, as before. Needs `circle` and
+    /// `nights_together` on the server (#299); without them the People tab is empty, never broken.
+    public static let profileV2 = true
+
     /// Overlapping nights (#205): "New group from here" on Who was there?, one "Add the 2 stops I was at"
     /// on a friend's night (in place of Rank it too), the shared night's verdict line and route with
     /// faces, the "both at" moment, morning "You too?" lines, one-tap Leave and the Settings > Privacy

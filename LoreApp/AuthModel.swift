@@ -238,12 +238,16 @@ final class AuthModel: ObservableObject {
         let previousUserId = api.userId
         // For the failure path below, where the stored session is already gone.
         let previousToken = api.accessToken
+        // Set once the reset link turned out to be for a different account. That account's data
+        // is already cleared by then, so nothing unsent is left to protect.
+        var switchedAccount = false
         do {
             try await api.setNewPassword(password) { resetUserId in
                 // A link for another account: end the signed-in one first, as log out does,
                 // while its session is still stored. The same account keeps everything.
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
+                switchedAccount = true
                 await PushManager.shared.sessionWillEnd()
                 self.clearThisPhonesAccountData()
             }
@@ -264,7 +268,12 @@ final class AuthModel: ObservableObject {
             // half signed in. Push gets the old token, since the stored one is gone.
             if !api.isLoggedIn {
                 await PushManager.shared.sessionWillEnd(bearer: previousToken)
-                clearThisPhonesAccountData()
+                // The password change worked; only the username lookup after it failed. When the
+                // link was for the account that was signed in, its half-logged night is still its
+                // own: the draft is stored with its account id and only reopens for that account,
+                // so keep it. The upload queue is not tied to an account (it sends with whatever
+                // session is stored next), so it and everything else still goes.
+                clearThisPhonesAccountData(keepingDraft: wasSignedIn && !switchedAccount)
                 isLoggedIn = false
                 currentUsername = ""
             }
@@ -321,6 +330,11 @@ final class AuthModel: ObservableObject {
         // meant a force-quit in those seconds opened the app signed in again.
         let taken = SupabaseAPI.shared.takeSessionForLogOut()
         let ending = taken ?? refused
+        // New nights not on the server yet stay in the night outbox for this account (they go
+        // when it signs in again), and so do their stop photos, copied out of the upload queue
+        // that is emptied below. (The session is already off the phone: the account comes from
+        // the session log out took, or the refused one.)
+        if let uid = ending?.userId { keepStopPhotos(in: NightOutbox.shared, ownerId: uid) }
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
@@ -344,12 +358,12 @@ final class AuthModel: ObservableObject {
     /// not get. Log out and delete account both run it, after the session is cleared, so the two
     /// can't drift apart again.
     @MainActor
-    private func clearThisPhonesAccountData() {
+    private func clearThisPhonesAccountData(keepingDraft: Bool = false) {
         // Photos still waiting to upload, and their files on disk. An upload pass that is still
         // running checks the queue before each request, so it sends nothing more.
         StopPhotoUploads.shared.removeAll()
         // A half-logged night on New night out, and its photos.
-        LogDraftStore.shared.clear()
+        if !keepingDraft { LogDraftStore.shared.clear() }
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
         // account's place).
         LocationManager.shared.stopMonitoring()
@@ -368,6 +382,8 @@ final class AuthModel: ObservableObject {
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()
+        // The "Top x% in NYC" kept for an offline Profile.
+        CityRankMemory.removeAll()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -395,7 +411,7 @@ final class AuthModel: ObservableObject {
         // send them to now. (Log out keeps them for when the account signs in again.)
         // The same for friends' stops added to its nights (overlapping nights).
         if let uid = SupabaseAPI.shared.userId {
-            UnsentNightStore.shared.removeAll(ownerId: uid)
+            NightOutbox.shared.removeAll(ownerId: uid)
             OverlapAddOutbox.shared.store?.removeAll(ownerId: uid)
         }
         // Push first: it reads the stored device token and session before they go.

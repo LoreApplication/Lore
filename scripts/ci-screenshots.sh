@@ -33,15 +33,22 @@ DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-r
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
-login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
-age-gate-under-18 feed-card place-callout follow-requests unfollow-confirm
+login-failed signup-after-failed-login settings settings-privacy settings-data-privacy
+settings-trends settings-trends-off explore explore-half feed-card place-callout follow-requests
+unfollow-confirm age-gate-signup age-gate-ask-again age-gate-confirm age-gate-under-18
 share-editor feed-card-end share-editor-end feed-card-dark place-callout-dark
 follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark share-editor-end-dark
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
-engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-trends
-engage-trends-off engage-last-night feed-own feed-own-night feed-own-first-run
-feed-own-first-run-night"
+engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
+signed-photos-nights signed-photos-sharecard overlap-settings overlap-settings-failed feed-own
+feed-own-night feed-own-first-run feed-own-first-run-night edit-night-one import-card
+import-card-dark import-card-open import-card-open-dark import-card-end import-card-open-end
+import-card-photos import-card-photos-off import-card-search import-sources import-sources-end
+activity-requests activity-requests-many activity-search report-form report-sending report-failed
+report-sent report-block-confirm report-block-failed whats-new whats-new-dark profile-v2-people
+profile-v2-nights profile-v2-gallery profile-v2-friend nav-feed nav-activity lists lists-all
+lists-empty whats-new-end"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -88,8 +95,12 @@ xcrun simctl install "$UDID" "$APP"
 wait_for() {
   case "$1" in
     log-*) echo 8 ;;
+    # Map tiles; and Settings screens that push one or two screens after they appear.
+    explore*|settings-*) echo 6 ;;
     # feed-own*-night scrolls to your night 1 s after the feed lays out.
     feed-own*) echo 6 ;;
+    # Map tiles come over the network.
+    import-*) echo 8 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
     *) echo 4 ;;

@@ -255,12 +255,16 @@ final class NightCoverAPITests: XCTestCase {
     /// night shows the default cover.
     func testTheFeedStillLoadsBeforeTheMigration() async throws {
         let stopB = "c0c0c0c0-0000-4000-8000-0000000000b2"
+        let owner = "c0c0c0c0-0000-4000-8000-000000000002"
         let night: [String: Any] = [
-            "id": nightId, "user_id": "c0c0c0c0-0000-4000-8000-000000000002", "title": "Night",
+            "id": nightId, "user_id": owner, "title": "Night",
             "person": "", "date": "2026-12-06", "score": 8.0, "created_at": "2026-12-07T02:00:00Z",
             "stops": [["id": stopB, "name": "Dante", "category": "Drinks", "highlight": true, "sort_order": 0]],
-            "night_photos": [["id": "c0c0c0c0-0000-4000-8000-0000000000d1", "url": "https://example.invalid/a.jpg"],
-                             ["id": photoId, "url": "https://example.invalid/b.jpg", "stop_id": stopB]],
+            // Object paths in the owner's folder, as rows hold them. (This fixture used to name
+            // https://example.invalid/... links; since security audit L4 a row that doesn't point
+            // into our own Storage isn't shown at all.)
+            "night_photos": [["id": "c0c0c0c0-0000-4000-8000-0000000000d1", "url": "\(owner)/\(nightId)/a.jpg"],
+                             ["id": photoId, "url": "\(owner)/\(nightId)/\(stopB)/b.jpg", "stop_id": stopB]],
         ]
         let page = String(data: try JSONSerialization.data(withJSONObject: [night]), encoding: .utf8) ?? "[]"
         CoverStub.reply = { s in
@@ -273,7 +277,9 @@ final class NightCoverAPITests: XCTestCase {
         XCTAssertEqual(nights.count, 1)
         XCTAssertNil(nights.first?.coverPhotoId)
         XCTAssertEqual(nights.first?.nightPhotos?.compactMap(\.id).count, 2, "photo ids come with the embed")
-        XCTAssertEqual(nights.first?.toFeedPost().coverURL, "https://example.invalid/b.jpg",
+        // The stub signs nothing, so the photo falls back to its public link in our project.
+        XCTAssertEqual(nights.first?.toFeedPost().coverURL,
+                       "https://uuvmkntzriiwnrqbjdtg.supabase.co/storage/v1/object/public/night-photos/\(owner)/\(nightId)/\(stopB)/b.jpg",
                        "the starred stop's photo, by the default rule")
         let nightSelects = CoverStub.requests.filter { $0.path == "/rest/v1/nights" }.compactMap { $0.query["select"] }
         XCTAssertTrue(nightSelects.contains { $0.contains("night_photos(id,url,stop_id)") })

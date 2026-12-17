@@ -609,7 +609,9 @@ enum DeleteAccountError: LocalizedError, Equatable {
     case failed(filesRemoved: Bool)
     /// The reply to the final call was lost and the server couldn't be asked whether it went through.
     case unconfirmed
-    /// A request was cancelled (log out stopped it). Never read as success, and not an error to show.
+    /// A request before the final delete was cancelled (log out stopped it), so nothing was deleted.
+    /// Never read as success, and not an error to show. A cancel during the final delete is
+    /// `unconfirmed` instead: that delete may already have gone through.
     case stopped
 
     var errorDescription: String? {

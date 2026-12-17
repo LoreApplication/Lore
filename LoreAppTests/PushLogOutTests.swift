@@ -9,7 +9,12 @@ final class SlowStubNetwork: URLProtocol {
         var body: String = ""
         var delay: TimeInterval = 0
     }
-    struct Seen { let method: String; let path: String; let query: String; let auth: String? }
+    struct Seen {
+        let method: String; let path: String; let query: String; let auth: String?
+        var apikey: String? = nil
+        /// The JSON body as sent, or "" when there was none.
+        var body: String = ""
+    }
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handler: ((URLRequest) -> Reply)?
@@ -30,6 +35,24 @@ final class SlowStubNetwork: URLProtocol {
     static var events: [String] { lock.withLock { log } }
     static var requests: [Seen] { lock.withLock { seen } }
 
+    /// URLProtocol usually gets the body as a stream, not `httpBody`.
+    private static func bodyText(_ rq: URLRequest) -> String {
+        var data = rq.httpBody
+        if data == nil, let stream = rq.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = Data()
+            var chunk = [UInt8](repeating: 0, count: 1024)
+            while stream.hasBytesAvailable {
+                let n = stream.read(&chunk, maxLength: chunk.count)
+                if n <= 0 { break }
+                buffer.append(chunk, count: n)
+            }
+            data = buffer
+        }
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
     /// Guarded by `lock`.
     private var done = false
 
@@ -45,7 +68,9 @@ final class SlowStubNetwork: URLProtocol {
             Self.log.append("start \(name)")
             Self.seen.append(Seen(method: rq.httpMethod ?? "GET", path: rq.url?.path ?? "",
                                   query: rq.url?.query ?? "",
-                                  auth: rq.value(forHTTPHeaderField: "Authorization")))
+                                  auth: rq.value(forHTTPHeaderField: "Authorization"),
+                                  apikey: rq.value(forHTTPHeaderField: "apikey"),
+                                  body: Self.bodyText(rq)))
             return Self.handler?(rq) ?? Reply(status: 500)
         }
         let deliver = { [weak self] in

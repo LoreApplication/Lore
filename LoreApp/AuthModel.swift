@@ -13,13 +13,19 @@ func authFailureMessage(_ error: Error, fallback: String) -> String {
 }
 
 /// True when a request ended because it was cancelled, which is how a sign-out stops one in flight.
-/// That is not a failure to show: the screen it belonged to is gone (#298-16).
+/// On a signed-in screen that is not a failure to show: the screen it belonged to is gone (#298-16).
+/// Signed-out screens (log in, sign up, reset email, new password) don't use it: no sign-out is
+/// stopping their requests, so a cancelled one shows the screen's own "Couldn't …" sentence and
+/// is never taken for success (#298 B2, B3).
 func isStoppedBySignOut(_ error: Error) -> Bool {
     error is CancellationError || (error as? URLError)?.code == .cancelled
 }
 
-/// How `AuthModel.deleteAccount` ended. `stopped` (the request was cancelled) is neither: nothing
-/// is shown, the screen doesn't close as if it worked, and the account is not reported deleted.
+/// How `AuthModel.deleteAccount` ended. `stopped` (a request before the final delete was cancelled,
+/// so nothing was deleted) is neither: nothing is shown, the screen doesn't close as if it worked,
+/// and the account is not reported deleted. A cancel during the final delete is not `stopped`: that
+/// delete may already have gone through, so it is `failed` with `DeleteAccountError.unconfirmed`'s
+/// sentence.
 enum DeleteAccountResult: Equatable {
     case deleted
     case failed(String)
@@ -120,7 +126,8 @@ final class AuthModel: ObservableObject {
             Task { await self.claimPendingNight() }
             return nil
         } catch {
-            if isStoppedBySignOut(error) { return nil }
+            // A cancelled sign-up is not a success either: no sign-out stops a signed-out screen's
+            // request, so it gets the sentence too (#298 B2).
             return authFailureMessage(error, fallback: "Couldn't create your account. Try again.")
         }
     }
@@ -158,7 +165,7 @@ final class AuthModel: ObservableObject {
             Task { await self.claimPendingNight() }
             return nil
         } catch {
-            if isStoppedBySignOut(error) { return nil }
+            // Cancelled: still a sentence, never nothing (#298 B2).
             return authFailureMessage(error, fallback: "Couldn't log in. Try again.")
         }
     }
@@ -167,13 +174,14 @@ final class AuthModel: ObservableObject {
     @Published var passwordRecoveryPending = false
     @Published var passwordRecoveryError: String?
 
-    /// Returns a sentence to show if the email couldn't be sent.
+    /// Returns a sentence to show if the email couldn't be sent. Nil only when the server took the
+    /// request: the screen reads nil as "we sent it a link", so a cancelled request gets the
+    /// sentence too (#298 B2).
     func sendPasswordResetEmail(email: String) async -> String? {
         do {
             try await SupabaseAPI.shared.sendPasswordResetEmail(email: email)
             return nil
         } catch {
-            if isStoppedBySignOut(error) { return nil }
             return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.")
         }
     }
@@ -221,7 +229,8 @@ final class AuthModel: ObservableObject {
         wasSignedIn && previousUserId?.lowercased() != newUserId?.lowercased()
     }
 
-    /// Sets the new password and signs in. Returns a sentence to show if it failed.
+    /// Sets the new password and signs in. Returns a sentence to show if it failed, including when
+    /// the request was cancelled: the sheet stays up, so nil there was a silent dead end (#298 B3).
     @MainActor
     func setNewPassword(_ password: String) async -> String? {
         let api = SupabaseAPI.shared
@@ -259,7 +268,6 @@ final class AuthModel: ObservableObject {
                 isLoggedIn = false
                 currentUsername = ""
             }
-            if isStoppedBySignOut(error) { return nil }
             return authFailureMessage(error, fallback: "Couldn't set your new password. Try again.")
         }
     }
@@ -364,8 +372,10 @@ final class AuthModel: ObservableObject {
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
     /// `failed` carries a sentence to show: nothing on this phone has changed and the person is
-    /// still logged in. `stopped` means the request was cancelled (a log out): it shows nothing and
-    /// never counts as deleted.
+    /// still logged in. `stopped` means a request before the final delete was cancelled (a log
+    /// out), so nothing was deleted: it shows nothing and never counts as deleted. A cancel during
+    /// the final delete can't tell whether it went through, so it is `failed` with the "can't tell
+    /// yet" sentence (`DeleteAccountError.unconfirmed`), never `stopped` or `deleted`.
     @MainActor
     func deleteAccount() async -> DeleteAccountResult {
         // A photo that lands in Storage after the account is gone would be left behind.

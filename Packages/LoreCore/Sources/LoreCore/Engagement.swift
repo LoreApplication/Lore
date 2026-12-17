@@ -569,7 +569,7 @@ public struct FeatureFlags: Equatable, Sendable {
     public var wereYouOut: Bool
     /// The Stayed-in sheet (from "Were you out?" and the add flow).
     public var stayedIn: Bool
-    /// Settings → Privacy → Anonymous trends.
+    /// Settings → Privacy → Data and privacy → Anonymous trends (the opt-out switch, #267).
     public var anonymousTrends: Bool
 
     public init(hintCards: Bool, wereYouOut: Bool, stayedIn: Bool, anonymousTrends: Bool) {
@@ -579,9 +579,10 @@ public struct FeatureFlags: Equatable, Sendable {
         self.anonymousTrends = anonymousTrends
     }
 
-    /// What ships: every addition off.
+    /// What ships: the feed additions off; the Anonymous trends switch on (Ben: it launches Dec 17,
+    /// and Explore's trends are on by default, so the way to turn them off has to be there).
     public static let shipped = FeatureFlags(hintCards: false, wereYouOut: false, stayedIn: false,
-                                             anonymousTrends: false)
+                                             anonymousTrends: true)
     /// Every addition on (DEBUG screenshots).
     public static let allOn = FeatureFlags(hintCards: true, wereYouOut: true, stayedIn: true, anonymousTrends: true)
 }

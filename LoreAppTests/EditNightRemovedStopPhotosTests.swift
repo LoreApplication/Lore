@@ -12,8 +12,7 @@ import LoreCore
 @MainActor
 final class EditNightRemovedStopPhotosTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "88888888-8888-4888-8888-888888888888"
     private let otherUid = "99999999-9999-4999-8999-999999999999"
     private let nightId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -48,19 +47,12 @@ final class EditNightRemovedStopPhotosTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     // MARK: Helpers

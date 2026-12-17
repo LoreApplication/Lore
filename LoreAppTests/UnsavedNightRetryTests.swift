@@ -47,8 +47,7 @@ final class UnsavedNightRetryTests: XCTestCase {
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
     }
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let old = "11111111-1111-4111-8111-111111111111"
     private let night = "33333333-3333-4333-8333-333333333333"
     private let stop = "44444444-4444-4444-8444-444444444444"
@@ -56,21 +55,14 @@ final class UnsavedNightRetryTests: XCTestCase {
     private let offline = "Your night didn't save to the server. No connection. Try again."
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set("77777777-7777-4777-8777-777777777777", forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn("77777777-7777-4777-8777-777777777777", access: "access", refresh: "refresh")
         StubNetwork.start { _ in (200, "[]") }
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
         _ = NightTagQueue.shared.take(nightId: night)
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
@@ -149,7 +141,7 @@ final class UnsavedNightRetryTests: XCTestCase {
     func testNothingIsSentAfterTheAccountChanges() async {
         let server = FakeServer()
         let m = await modelWithUnsavedNight(server)
-        UserDefaults.standard.set("88888888-8888-4888-8888-888888888888", forKey: "sb.uid")
+        session.signIn("88888888-8888-4888-8888-888888888888")
         server.error = nil
         m.retryUnsavedNights()
         await m.serverWritesDone()

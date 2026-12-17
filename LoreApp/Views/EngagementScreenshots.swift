@@ -66,19 +66,18 @@ final class FakeEngagementService: EngagementService {
 /// The engagement screens for PR screenshots, opened with `-LoreShotScreen <name>` (add `-dark` for
 /// dark mode). Made-up people and places, fake services, no session and no network.
 ///
-/// - `engage-feed-core`: what ships with every addition off: the feed in relevance order with
+/// - `engage-feed-core`: what ships with every feed addition off: the feed in relevance order with
 ///   People you might know (reasons, See all) above the nights, as today.
 /// - `engage-feed`: the feed with the friends-went-out card, a trend card after the first night,
 ///   People you might know after the second, and a second place card further down.
 /// - `engage-were-you-out`: "Were you out?" at the top of the feed.
 /// - `engage-stayed-in`, `engage-stayed-in-done`: the Stayed-in sheet and its confirmation.
 /// - `engage-suggested`, `engage-suggested-all`: the People-you-might-know row and full list.
-/// - `engage-trends`, `engage-trends-off`: Settings → Anonymous trends, and its off sheet.
+/// - Anonymous trends is shot as `settings-trends`, `settings-trends-off` (#267's switch).
 /// - `engage-last-night`: what the friends-went-out card opens.
 enum EngagementShots {
     static let screens = ["engage-feed-core", "engage-feed", "engage-were-you-out", "engage-stayed-in", "engage-stayed-in-done",
-                          "engage-suggested", "engage-suggested-all", "engage-trends", "engage-trends-off",
-                          "engage-last-night"]
+                          "engage-suggested", "engage-suggested-all", "engage-last-night"]
 
     static let hints: [EngagementHint] = [
         EngagementHint(kind: .friendsOut, title: "", subtitle: "", count: 3, nightDate: "2026-12-11"),
@@ -170,10 +169,6 @@ struct EngagementShotScreen: View {
             SuggestedFollowsListView(suggested: EngagementShots.suggestions.people,
                                      reasons: EngagementShots.suggestions.reasons,
                                      following: $following, onClose: {})
-        case "engage-trends":
-            NavigationStack { AnonymousTrendsView(previewImpact: 14) }
-        case "engage-trends-off":
-            NavigationStack { AnonymousTrendsView(startWithOffSheet: true, previewImpact: 14) }
         case "engage-last-night":
             LastNightSheet(nightDate: "2026-12-11",
                            posts: EngagementShots.posts.filter { $0.nightDate == "2026-12-11" },
@@ -183,7 +178,7 @@ struct EngagementShotScreen: View {
         }
     }
 
-    /// The feed with every addition off (`FeatureFlags.shipped`): the nights in relevance order.
+    /// The feed with every feed addition off (`FeatureFlags.shipped`): the nights in relevance order.
     /// People you might know is in Find Friends and the first-run feed, not here (round 3, #214).
     private var coreFeed: some View {
         ScrollView {

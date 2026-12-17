@@ -11,25 +11,17 @@ private let riley = "55555555-5555-4555-8555-555555555555"
 private let commentId = "66666666-6666-4666-8666-666666666666"
 private let nightId = "77777777-7777-4777-8777-777777777777"
 
-/// Signs a fake user in through UserDefaults and puts everything back afterwards.
+/// Signs a fake user in through `TestSession` (an in-memory Keychain) and puts everything back afterwards.
 private final class FakeSession {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession?
 
     func start() {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(me, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
+        session = TestSession.signedIn(me, access: "access", refresh: "refresh", username: "tester")
     }
 
     func restore() {
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session?.end()
+        session = nil
     }
 }
 

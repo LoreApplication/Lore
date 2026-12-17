@@ -185,28 +185,20 @@ final class WantToTryStub: URLProtocol {
 @MainActor
 final class WantToTryDedupeFlowTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "31313131-3131-4131-8131-313131313131"
     private let api = SupabaseAPI.shared
     private var server = WantToTryStub.Server()
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
         server = WantToTryStub.Server()
         WantToTryStub.start(server)
     }
 
     override func tearDown() async throws {
         WantToTryStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func requests(_ method: String) -> [WantToTryStub.Seen] {

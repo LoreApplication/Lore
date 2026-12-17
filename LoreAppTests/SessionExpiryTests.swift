@@ -39,7 +39,40 @@ final class SessionExpiryTests: XCTestCase {
 
 /// Offline stand-in for the network: answers every request from `handler` and records them.
 final class StubNetwork: URLProtocol {
-    struct Seen { let path: String; let auth: String? }
+    struct Seen {
+        let path: String
+        let auth: String?
+        var method: String = "GET"
+        var query: [String: String] = [:]
+        var body: Data? = nil
+        /// The JSON body, when there is one.
+        var json: Any? { body.flatMap { try? JSONSerialization.jsonObject(with: $0) } }
+    }
+
+    /// A request's body. URLSession hands it to a URLProtocol as a stream more often than not.
+    static func bodyData(_ request: URLRequest) -> Data? {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let n = stream.read(&buffer, maxLength: buffer.count)
+            if n <= 0 { break }
+            data.append(buffer, count: n)
+        }
+        return data
+    }
+
+    /// A request's query items by name.
+    static func query(_ request: URLRequest) -> [String: String] {
+        guard let url = request.url,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return [:] }
+        var out: [String: String] = [:]
+        for item in items { out[item.name] = item.value ?? "" }
+        return out
+    }
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handler: ((URLRequest) -> (Int, String))?
@@ -61,14 +94,21 @@ final class StubNetwork: URLProtocol {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        // Read the body once, so the handler gets it too even when it came as a stream.
+        var rq = request
+        let body = Self.bodyData(request)
+        if rq.httpBody == nil, let body { rq.httpBody = body }
         // The handler runs outside the lock: a handler that sleeps to simulate a slow server must
         // not block `requests`, or a test can't see the request while it is still in flight.
         let handler = Self.lock.withLock { () -> ((URLRequest) -> (Int, String))? in
             Self.seen.append(Seen(path: request.url?.path ?? "",
-                                  auth: request.value(forHTTPHeaderField: "Authorization")))
+                                  auth: request.value(forHTTPHeaderField: "Authorization"),
+                                  method: request.httpMethod ?? "GET",
+                                  query: Self.query(request),
+                                  body: body))
             return Self.handler
         }
-        let reply = handler?(request) ?? (500, "")
+        let reply = handler?(rq) ?? (500, "")
         // Status -2 stands for a request that timed out with no reply.
         if reply.0 == -2 {
             client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
@@ -88,27 +128,19 @@ final class StubNetwork: URLProtocol {
 @MainActor
 final class StopPhotoExpiryTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let nightId = "22222222-2222-4222-8222-222222222222"
     private let stopId = "33333333-3333-4333-8333-333333333333"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid, access: "old-access", refresh: "refresh-1")
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
         StopPhotoUploads.shared.discard(nightId: nightId)
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     /// Storage's expired-token reply, as in `testStorageExpClaimFailureIsExpired`.
@@ -220,26 +252,20 @@ final class SessionRenewalTests: XCTestCase {
 /// is sent once, with the new token.
 @MainActor
 final class SilentRefreshBeforeRequestTests: XCTestCase {
-    /// A refused refresh also writes the unfinished-sign-out marker; it mustn't leak into other tests.
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "push.pendingDelete",
-                        SupabaseAPI.signOutUnfinishedKey]
-    private var saved: [String: Any] = [:]
+    private var testSession: TestSession!
     private let uid = "11111111-1111-4111-8111-111111111111"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)), forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        // A refused refresh also writes the unfinished-sign-out marker; it mustn't leak into other
+        // tests.
+        testSession = .signedIn(uid, access: SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)),
+                                refresh: "refresh-1",
+                                also: ["push.pendingDelete", SupabaseAPI.signOutUnfinishedKey])
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        testSession.end()
     }
 
     func testExpiredTokenIsRefreshedBeforeTheRequestAndSentOnce() async throws {
@@ -270,7 +296,8 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
         // Changed in #298 (Ben's decision): this asserted "stored session untouched", but the
         // refused session is revoked on the server, so leaving it stored let other requests keep
         // using it. A refused refresh token now takes the session off the phone at once.
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"), "the refused session is gone")
+        XCTAssertNil(testSession.refreshToken, "the refused session is gone")
+        XCTAssertTrue(testSession.keychain.isEmpty, "and out of the Keychain")
         XCTAssertNil(SupabaseAPI.shared.accessToken)
         XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count, 1,
                        "one refresh try, no loop")

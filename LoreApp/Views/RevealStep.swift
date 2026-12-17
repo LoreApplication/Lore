@@ -140,8 +140,12 @@ struct RankStepView: View {
 
     /// The new night's stops, each with the draft it was logged from (`draftsForStops`).
     static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [DraftedStop] {
-        let work = session.work
-        guard let ev = work.evenings[session.eveningId] else { return [] }
+        matchedStops(work: session.work, eveningId: session.eveningId, drafts: drafts)
+    }
+
+    /// The stops of night `eveningId` in `work`, each with the draft it was logged from.
+    static func matchedStops(work: AppDatabase, eveningId: String, drafts: [StopDraft]) -> [DraftedStop] {
+        guard let ev = work.evenings[eveningId] else { return [] }
         // Same list commit sends to syncNight, so the offset is the stop's sort_order.
         let venues = ev.stopIds.compactMap { work.items[$0] }
         return draftsForStops(venues: venues, drafts: drafts, highlights: work.highlights)
@@ -150,6 +154,17 @@ struct RankStepView: View {
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
     @MainActor
     private func stageStopPhotos(_ matched: [DraftedStop]) {
+        let groups = Self.stopPhotoGroups(matched)
+        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+    }
+
+    /// Each stop's photos as JPEG, for the night `eveningId` in `work` (a logged or imported night).
+    static func stopPhotoGroups(flow: FlowState, work: AppDatabase, eveningId: String) -> [StopPhotoGroup] {
+        stopPhotoGroups(matchedStops(work: work, eveningId: eveningId, drafts: flow.stops))
+    }
+
+    /// Each matched stop's photos as JPEG; a stop with none is left out.
+    static func stopPhotoGroups(_ matched: [DraftedStop]) -> [StopPhotoGroup] {
         var groups: [StopPhotoGroup] = []
         for m in matched {
             let jpegs = m.draft.photos.compactMap { $0.uploadJPEG() }
@@ -158,7 +173,7 @@ struct RankStepView: View {
                                              sortOrder: m.order, jpegs: jpegs))
             }
         }
-        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+        return groups
     }
 }
 
@@ -989,6 +1004,11 @@ struct RevealStepView: View {
             images[key] = photo.image
             if let stop = photo.stop, result.stops.indices.contains(stop) { photoStops[key] = stop }
         }
+        // The night's default cover (nothing is chosen yet): the starred stop's first photo, else
+        // the first. It goes first, and the card opens with it as Main.
+        let refs = keys.map { NightPhotoRef(id: $0, url: $0, stopId: photoStops[$0].map(String.init)) }
+        let starred = result.stops.indices.filter { result.stops[$0].highlight }.map(String.init)
+        let cover = NightCover.cover(in: refs, chosen: nil, starredStopIds: starred)?.url
         return ShareCardData(
             title: result.title, person: result.person,
             // Hidden until night scores unlock; a nil score hides the number on the card.
@@ -996,10 +1016,11 @@ struct RevealStepView: View {
             // With the year, like every other share card (#140).
             dateLabel: formatShareCardDate(result.date),
             venues: result.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
-            photoURLs: keys, photoStops: photoStops,
+            photoURLs: NightCover.leading(cover, in: keys), photoStops: photoStops,
             bandLabel: result.bucket.map { band(for: $0).label },
             localImages: images,
-            nightDate: result.date
+            nightDate: result.date,
+            coverURL: cover
         )
     }
 }

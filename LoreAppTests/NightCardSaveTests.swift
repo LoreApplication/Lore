@@ -8,8 +8,7 @@ import XCTest
 @MainActor
 final class NightCardSaveTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "88888888-8888-4888-8888-888888888888"
     private let nightId = "99999999-9999-4999-8999-999999999999"
     private let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
@@ -23,26 +22,22 @@ final class NightCardSaveTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
+    /// `night` answers the read of the night's visibility and current card, which comes first.
     private func stub(patches: Patches, upload: (Int, String) = (200, #"{"Key":"ok"}"#),
+                      night: String = #"[{"visibility":"public","card_url":null}]"#,
                       patchReply: (Int, String)) {
         StubNetwork.start { rq in
             let path = rq.url?.path ?? ""
             if path.hasPrefix("/storage/v1/object/night-cards/") { return upload }
+            if path == "/rest/v1/nights", rq.httpMethod == "GET" { return (200, night) }
             if path == "/rest/v1/nights", rq.httpMethod == "PATCH" {
                 patches.add(rq.url?.query ?? "", rq.value(forHTTPHeaderField: "Prefer"))
                 return patchReply
@@ -70,14 +65,50 @@ final class NightCardSaveTests: XCTestCase {
         XCTAssertTrue(sent.first?.query.contains("select=id") == true, "asks for the row back")
     }
 
+    /// The night's own insert hasn't landed when the card is saved: the same sentence, and since
+    /// the night is read first, nothing is uploaded or patched.
+    func testNightNotOnTheServerYetThrowsTheSameErrorBeforeUploading() async {
+        let patches = Patches()
+        stub(patches: patches, night: "[]", patchReply: (200, "[]"))
+
+        do {
+            _ = try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId)
+            XCTFail("A night with no row must not count as saved.")
+        } catch {
+            XCTAssertEqual(plainMessage(error, fallback: "fallback"), SupabaseAPI.cardNotSavedMessage)
+        }
+        XCTAssertTrue(patches.all.isEmpty)
+        XCTAssertFalse(StubNetwork.requests.contains { $0.path.hasPrefix("/storage/v1/object/night-cards") })
+    }
+
+    /// The night's `card_url` holds the object path, not a public link (security audit H1).
     func testPatchThatReturnsTheRowSaves() async throws {
         let patches = Patches()
         let night = nightId
         stub(patches: patches, patchReply: (200, #"[{"id":"\#(night)"}]"#))
 
-        let url = try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId)
-        XCTAssertTrue(url.contains("/storage/v1/object/public/night-cards/"))
+        let result = try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId)
+        guard case .saved(let path) = result else { return XCTFail("Expected a save, got \(result)") }
+        XCTAssertTrue(path.hasPrefix("\(uid)/\(nightId)/card_"))
+        XCTAssertFalse(path.contains("/object/public/"))
         XCTAssertEqual(patches.all.count, 1)
+    }
+
+    /// A 200 whose body isn't the row (a sign-in page on hotel wifi) isn't "Saved to your night.".
+    /// Whether the update landed is unknown, so no card file is deleted.
+    func testUnreadablePatchReplyIsNotASaveAndDeletesNothing() async {
+        let patches = Patches()
+        stub(patches: patches, night: #"[{"visibility":"public","card_url":"\#(uid)/\#(nightId)/card_old.jpg"}]"#,
+             patchReply: (200, "<html>Sign in</html>"))
+
+        do {
+            _ = try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId)
+            XCTFail("An unreadable reply must not count as saved.")
+        } catch {
+            XCTAssertEqual(plainMessage(error, fallback: "fallback"), "fallback")
+        }
+        XCTAssertEqual(patches.all.count, 1)
+        XCTAssertFalse(StubNetwork.requests.contains { $0.method == "DELETE" })
     }
 
     /// BB-17: Storage's JSON body is never the error's text.

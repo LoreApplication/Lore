@@ -104,8 +104,7 @@ final class UnsentNightDurabilityTests: XCTestCase {
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
     }
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let accountA = "77777777-7777-4777-8777-777777777777"
     private let accountB = "88888888-8888-4888-8888-888888888888"
     private let old = "11111111-1111-4111-8111-111111111111"
@@ -113,31 +112,24 @@ final class UnsentNightDurabilityTests: XCTestCase {
     private let stop = "44444444-4444-4444-8444-444444444444"
     private let friend = "55555555-5555-4555-8555-555555555555"
     private var folder: URL!
-    private var store: UnsentNightStore!
+    private var store: NightOutbox!
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        signIn(accountA)
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(accountA, access: "access", refresh: "refresh")
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("UnsentNightDurabilityTests-\(UUID().uuidString)", isDirectory: true)
-        store = UnsentNightStore(folder: folder)
+        store = NightOutbox(root: folder)
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
         _ = NightTagQueue.shared.take(nightId: night)
         try? FileManager.default.removeItem(at: folder)
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
-    private func signIn(_ uid: String) { UserDefaults.standard.set(uid, forKey: "sb.uid") }
+    private func signIn(_ uid: String) { session.signIn(uid, access: "access", refresh: "refresh") }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
         let deadline = Date().addingTimeInterval(5)
@@ -161,7 +153,7 @@ final class UnsentNightDurabilityTests: XCTestCase {
 
     /// A launch: a new model on the same folder, with the server's library loaded.
     private func launch(_ server: TableServer, library: MyLibrary? = nil) -> AppModel {
-        let m = AppModel(unsentStore: store)
+        let m = AppModel(outbox: store)
         m.editNightServer = server
         m.finishLoad(library ?? serverLibrary(), editsAtStart: 0)
         return m
@@ -195,7 +187,7 @@ final class UnsentNightDurabilityTests: XCTestCase {
         logNight(first)
         await waitUntil { first.syncMessage != nil }
         XCTAssertEqual(first.unsavedNights, [night])
-        XCTAssertEqual(store.nights(for: accountA).map(\.nightId), [night], "kept on disk")
+        XCTAssertEqual(store.nights(for: accountA).map(\.id), [night], "kept on disk")
         XCTAssertTrue(server.rows.isEmpty)
 
         // The app is closed. Next launch, back online.
@@ -401,12 +393,11 @@ final class UnsentNightDurabilityTests: XCTestCase {
     }
 
     func testDeleteAccountsRecordsOnlyGoWithIt() {
-        let a = unsentNight(serverLibrary(including: true).db, nightId: night, ownerId: accountA,
-                            taggedFromNightId: nil, tags: [], photoFiles: [])!
-        let b = UnsentNight(version: a.version, ownerId: accountB, evening: a.evening, stops: a.stops,
+        let a = OutboxNight(nightId: night, in: serverLibrary(including: true).db, ownerId: accountA,
+                            createdAt: Date())!
+        let b = OutboxNight(ownerId: accountB, evening: a.evening, stops: a.stops,
                             highlights: a.highlights, bucket: a.bucket, rankIndex: a.rankIndex,
-                            stopRanks: a.stopRanks, taggedFromNightId: nil, tags: [], photoFiles: [],
-                            savedAt: a.savedAt)
+                            stopRanks: a.stopRanks, createdAt: a.createdAt)
         XCTAssertTrue(store.save(a))
         XCTAssertTrue(store.save(b))
         store.removeAll(ownerId: accountA)
@@ -422,7 +413,7 @@ final class UnsentNightDurabilityTests: XCTestCase {
         let first = launch(server)
         logNight(first, photos: [photo(), photo()])
         await waitUntil { first.bannerRetriesNights }
-        XCTAssertEqual(store.nights(for: accountA).first?.photoFiles.count, 2)
+        XCTAssertEqual(store.nights(for: accountA).first?.photos.count, 2)
         XCTAssertFalse(StubNetwork.requests.contains { $0.path.hasPrefix("/storage/") },
                        "no photo goes before its night")
 
@@ -439,11 +430,11 @@ final class UnsentNightDurabilityTests: XCTestCase {
     /// the app were closed right then.
     private final class RecordAtRequest: @unchecked Sendable {
         private let lock = NSLock()
-        private var _seen: [(path: String, method: String, record: UnsentNight?)] = []
-        func add(_ path: String, _ method: String, _ record: UnsentNight?) {
+        private var _seen: [(path: String, method: String, record: OutboxNight?)] = []
+        func add(_ path: String, _ method: String, _ record: OutboxNight?) {
             lock.withLock { _seen.append((path, method, record)) }
         }
-        var seen: [(path: String, method: String, record: UnsentNight?)] { lock.withLock { _seen } }
+        var seen: [(path: String, method: String, record: OutboxNight?)] { lock.withLock { _seen } }
     }
 
     /// Regression (review of #252, finding 2): the night's photos went up, then "who was there"
@@ -472,11 +463,11 @@ final class UnsentNightDurabilityTests: XCTestCase {
 
         let uploads = snapshots.seen.filter { $0.path.hasPrefix("/storage/") }
         XCTAssertEqual(uploads.count, 2)
-        XCTAssertEqual(uploads.map { $0.record?.photoFiles.count }, [2, 1],
+        XCTAssertEqual(uploads.map { $0.record?.photos.count }, [2, 1],
                        "the first photo left the record as soon as it landed")
         let whoWasThere = snapshots.seen.first { $0.path == "/rest/v1/nights" && $0.method == "PATCH" }
         let keptThen = try? XCTUnwrap(whoWasThere?.record, "the record is still kept while who was there saves")
-        XCTAssertEqual(keptThen?.photoFiles, [], "every photo is up, so none is left to send")
+        XCTAssertEqual(keptThen?.photos.map(\.id), [], "every photo is up, so none is left to send")
 
         // The app is closed right then: the next launch finds the record as it was.
         guard let keptThen else { return }
@@ -532,7 +523,7 @@ final class UnsentNightDurabilityTests: XCTestCase {
         m.addPeople(nightId: night, person: "Maya", friends: [])
         let kept = store.nights(for: accountA).first
         XCTAssertEqual(kept?.evening.person, "Maya")
-        XCTAssertEqual(kept?.tags, [PendingNightTag(taggedUserId: friend, stopIndex: nil)])
+        XCTAssertEqual(kept?.tags, [OutboxTag(taggedUserId: friend, stopId: nil)])
 
         _ = NightTagQueue.shared.take(nightId: night)
         server.offline = false

@@ -7,25 +7,25 @@ import LoreCore
 /// also check the fake answers the way the app expects.
 @MainActor
 final class FakeServerTests: XCTestCase {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite"]
-    private var saved: [String: Any] = [:]
+    /// An in-memory Keychain and no session; `applySession` signs in through it.
+    private var session: TestSession?
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
+        session = TestSession.begin()
     }
 
     override func tearDown() async throws {
         FakeServer.uninstall()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session?.end()
+        session = nil
     }
 
     @discardableResult
     private func start(_ scenario: String) -> FakeStore {
         let store = FakeServer.install(scenario: scenario)
-        for k in keys { UserDefaults.standard.removeObject(forKey: k) }
+        // A fresh vault each time, so one scenario's account never carries into the next.
+        session?.end()
+        session = TestSession.begin()
         store.applySession(to: .standard)
         return store
     }

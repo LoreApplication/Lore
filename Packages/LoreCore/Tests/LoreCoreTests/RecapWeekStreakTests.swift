@@ -1,8 +1,9 @@
 import XCTest
 @testable import LoreCore
 
-/// BB-37: the weekly recap's streak is counted in the recap's own Monday-to-Sunday weeks, as of
-/// the recap's last day, never in the phone's weeks or up to today.
+/// BB-37: the weekly streak (now shown on the ranking's Saved screen, no longer on the recap card)
+/// is counted in the recap's own Monday-to-Sunday weeks, as of the given last day, never in the
+/// phone's weeks or up to today.
 final class RecapWeekStreakTests: XCTestCase {
 
     /// A US phone's calendar: Sunday-first weeks. The old streak used `Calendar.current`.

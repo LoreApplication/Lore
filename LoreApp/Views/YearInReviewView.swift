@@ -299,9 +299,15 @@ private struct MonthBars: View {
                 }
             }
         }
+        // Twelve one-line columns share the card's width (about 24pt each on a phone). At
+        // accessibility sizes the letters and counts didn't fit, so the chart pushed the whole
+        // page wider than the screen and cut off its left edge. VoiceOver reads `spokenSummary`.
+        .dynamicTypeSize(...Self.maxTextSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenSummary)
     }
+
+    static let maxTextSize = DynamicTypeSize.xxxLarge
 
     private var spokenSummary: String {
         let names = calendar.standaloneMonthSymbols
@@ -327,7 +333,8 @@ private struct YearNightCard: View {
         // at full width, then the pill). Side by side, the title broke mid-word ("Jazz and
         // dumplin / gs"), the trophy touched it, and the stop chips were squeezed to a word per
         // line.
-        let layout = nightCardStacks(at: dynamicTypeSize)
+        let stacked = nightCardStacks(at: dynamicTypeSize)
+        let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         layout {
@@ -344,7 +351,8 @@ private struct YearNightCard: View {
                             .fixedSize()
                     }
                 }
-                .frame(minWidth: 24, alignment: .leading)
+                // Centred in its column beside the title, as before; flush left when stacked.
+                .frame(minWidth: 24, alignment: stacked ? .leading : .center)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(night.title)

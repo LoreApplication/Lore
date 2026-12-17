@@ -215,6 +215,8 @@ struct LoreApp: App {
 ///   appearance (`feed-card-end-dark`).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
+/// - `streak-recap`, `streak-share`, `streak-year`, `streak-profile`: no streak on the recap, its
+///   shared image or Year in review; the profile keeps its Week streak (`StreakShotScreen`).
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -447,6 +449,8 @@ struct ScreenshotHarness: View {
                 FeedCardsShot(posts: Self.demoFeedWithCovers)
             case let name where name.hasPrefix("rank-"):
                 RankShotScreen(name: name, auth: auth)
+            case let name where name.hasPrefix("streak-"):
+                StreakShotScreen(name: name, auth: auth)
             case "name-only-search", "name-only-first":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: "Last call at Smalls",
@@ -1444,6 +1448,136 @@ struct RankShotScreen: View {
         ]
         board.fillForPreview(people: people, tallies: tallies)
         return board
+    }
+}
+
+/// The `streak-…` screens: no streak on the weekly recap, its shared image or Year in review, and
+/// the profile keeps its Week streak. Signed out, with made-up nights (no real people), so nothing
+/// loads from the network. Shows nothing while signed in, since it would stand in for that
+/// account's own data.
+///
+/// - `streak-recap`: the weekly recap sheet, for a week that ends an 11-week run of nights.
+/// - `streak-share`: the image Share makes from that recap, as it is shared.
+/// - `streak-year`: Year in review for the same nights.
+/// - `streak-profile`: Profile with the same nights: the Week streak cell and an On a roll badge.
+struct StreakShotScreen: View {
+    let name: String
+    @ObservedObject var auth: AuthModel
+    @StateObject private var model = AppModel()
+    @StateObject private var history = ProfileStatsModel()
+    @State private var ready = false
+
+    /// What `ProfileBadgesModel` shows on `streak-profile` (signed out it loads nothing); nil on
+    /// every other run unless a screenshot render sets it.
+    static var demoBadges: [BadgeProgress]? = ScreenshotHarness.screen == "streak-profile" ? demoBadgeList : nil
+    static let demoBadgeList: [BadgeProgress] = [
+        BadgeCatalog.progress(for: .regular, value: 12), BadgeCatalog.progress(for: .onARoll, value: 12),
+        BadgeCatalog.progress(for: .explorer, value: 9), BadgeCatalog.progress(for: .crew, value: 4),
+    ]
+
+    var body: some View {
+        // A ZStack, not a Group: a Group with nothing in it yet has nothing to run `.task` on.
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if ready {
+                switch name {
+                case "streak-recap":
+                    if let recap = model.lastWeekRecap() {
+                        WeeklyRecapView(recap: recap, isPresented: .constant(true))
+                    }
+                case "streak-share":
+                    if let recap = model.lastWeekRecap() { ShotShareImage(recap: recap) }
+                case "streak-year":
+                    YearInReviewView(model: model, history: history, isPresented: .constant(true))
+                case "streak-profile":
+                    // Profile is its own scroll view; Stats holds the badges.
+                    NavigationStack {
+                        ProfileView(model: model, auth: auth, profileTab: .constant(.stats),
+                                    scrollRequest: .constant(nil), headerSheet: .constant(nil))
+                    }
+                default:
+                    EmptyView()
+                }
+            }
+        }
+        .task {
+            guard !ready, !auth.isLoggedIn else { return }
+            model.db = Self.demoDatabase()
+            auth.currentUsername = "night.owl"
+            // Signed out this returns at once with no nights, so Year in review stops waiting.
+            await history.load()
+            ready = true
+        }
+    }
+
+    /// Twelve nights over eleven weeks in a row (a Saturday each week, and a Wednesday too in the
+    /// last one), ending with last week, so the profile shows a live streak and the recap's week
+    /// closes a long run.
+    static func demoDatabase(now: Date = Date()) -> AppDatabase {
+        var db = AppDatabase()
+        for c in Category.allCases { db.catRanks[c] = [] }
+        guard let week = lastFullWeek(before: currentNightDate(now: now, calendar: .current)) else { return db }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "GMT")
+        f.dateFormat = "yyyy-MM-dd"
+        guard let sunday = f.date(from: week.end) else { return db }
+        func daysBefore(_ n: Int) -> String { f.string(from: sunday.addingTimeInterval(-Double(n) * 86_400)) }
+
+        let nights: [(title: String, person: String, daysBack: Int, stops: [(String, Category, String)])] = [
+            ("Rooftop sunset & dumplings", "Sam", 1, [("Dumpling Den", .dinner, "Dumplings"), ("Skyline Roof", .drinks, "Rooftop bar")]),
+            ("Quiz night", "Jordan", 4, [("The Owl & Anchor", .drinks, "Pub"), ("Late Slice", .dinner, "Pizza")]),
+            ("Gallery late, then noodles", "Maya", 8, [("North Gallery", .activity, "Gallery"), ("Noodle Bar", .dinner, "Noodles")]),
+            ("Karaoke birthday", "Leo", 15, [("Box Karaoke", .activity, "Karaoke"), ("Corner Bar", .drinks, "Bar")]),
+            ("Jazz in the basement", "Sam", 22, [("Blue Cellar", .club, "Jazz club")]),
+            ("Bowling & burgers", "Jordan", 29, [("Lucky Lanes", .activity, "Bowling"), ("Grill House", .dinner, "Burgers")]),
+            ("Comedy club", "Maya", 36, [("Laugh Room", .activity, "Comedy")]),
+            ("Night market", "Leo", 43, [("Harbor Night Market", .other, "Market")]),
+            ("Curry & a movie", "Sam", 50, [("Spice Route", .dinner, "Curry"), ("Rex Cinema", .activity, "Cinema")]),
+            ("Wine bar catch-up", "Jordan", 57, [("Cork & Crate", .drinks, "Wine bar")]),
+            ("Coffee, then a long hike", "Maya", 64, [("Daybreak Cafe", .coffee, "Cafe"), ("Ridge Trail", .activity, "Outdoors")]),
+            ("Dancing till late", "Leo", 71, [("Disco Basement", .club, "Club")]),
+        ]
+        // Best first: the order the nights are ranked in. The top six are "loved".
+        let rankOrder = [0, 3, 2, 4, 1, 6, 5, 8, 7, 10, 9, 11]
+        for (i, n) in nights.enumerated() {
+            let id = "demo-n\(i)"
+            let loved = rankOrder.firstIndex(of: i).map { $0 < 6 } ?? false
+            db.evenings[id] = Evening(id: id, title: n.title, person: n.person, date: daysBefore(n.daysBack), stopIds: [])
+            for (s, stop) in n.stops.enumerated() {
+                let vid = "demo-v\(i)-\(s)"
+                db.items[vid] = Venue(id: vid, name: stop.0, category: stop.1, eveningId: id,
+                                      bucket: loved ? .loved : .fine, subtype: stop.2, area: "Downtown", price: 2)
+                db.evenings[id]?.stopIds.append(vid)
+                db.catRanks[stop.1, default: []].append(vid)
+                if s == 0 { db.highlights.insert(vid) }
+            }
+            db.eveningBucket[id] = loved ? .loved : .fine
+        }
+        db.eveningRank = rankOrder.map { "demo-n\($0)" }
+        return db
+    }
+}
+
+/// The share image as Share makes it, fitted to the screen on a neutral backdrop.
+struct ShotShareImage: View {
+    let recap: WeeklyRecap
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        VStack(spacing: Theme.spaceSM) {
+            Text("Shared image").font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .dynamicTypeSize(.large)
+            if let image = WeeklyRecapView.shareImage(recap: recap, colorScheme: colorScheme, scale: displayScale) {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .overlay(Rectangle().stroke(Theme.border, lineWidth: 1))
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.gray.opacity(0.25).ignoresSafeArea())
     }
 }
 

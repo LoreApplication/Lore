@@ -149,6 +149,13 @@ final class ProfileStatsTests: XCTestCase {
         XCTAssertEqual(r?.current, 2)
     }
 
+    /// The profile's "Weeks in a row" uses the phone's weeks (Sunday-first in the US), counted up
+    /// to now. Moved here from RecapStreakTests when the recap's own streak was removed.
+    func testProfileStreakUsesThePhonesWeeks() {
+        let r = NightStats.weekStreaks(days: [day(2026, 11, 30), day(2026, 12, 6)], now: day(2026, 12, 9), calendar: cal)
+        XCTAssertEqual(r?.current, 2)
+    }
+
     // MARK: Year in review
 
     func testYearOnlyCountsNightsFromThatYear() {

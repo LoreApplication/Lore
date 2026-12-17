@@ -120,8 +120,8 @@ struct WeeklyRecapBanner: View {
     }
 }
 
-/// The recap itself. Shown in the sheet and rendered as the shared image. No streak: it shows
-/// only on the reveal (docs/emotion-guardrails.md, Streak).
+/// The recap itself. Shown in the sheet and rendered as the shared image.
+/// No streak here, and none in the shared image (Ben, Dec 14 2026).
 struct WeeklyRecapCard: View {
     let recap: WeeklyRecap
 
@@ -181,7 +181,7 @@ struct WeeklyRecapView: View {
     var body: some View {
         // Normal text: the card on top and Share / Not now pinned under it. When they don't fit
         // (large accessibility text), everything scrolls together, so the buttons never cover
-        // New spots or Out with.
+        // New spots, Out with or the Lore footer.
         ViewThatFits(in: .vertical) {
             VStack(spacing: Theme.spaceSM) {
                 recapContent
@@ -226,16 +226,20 @@ struct WeeklyRecapView: View {
         Self.shareImage(recap: recap, colorScheme: colorScheme, scale: displayScale)
     }
 
-    /// The shared image: the card 360pt wide at its full height.
-    @MainActor
-    static func shareImage(recap: WeeklyRecap, colorScheme: ColorScheme,
-                           scale: CGFloat) -> UIImage? {
-        let content = WeeklyRecapCard(recap: recap)
+    /// What the shared image draws: the card 360pt wide on the page background. Its own function
+    /// so tests can read exactly what goes into the image.
+    static func shareContent(recap: WeeklyRecap, colorScheme: ColorScheme) -> some View {
+        WeeklyRecapCard(recap: recap)
             .frame(width: shareCardWidth)
             .padding(Theme.spaceXL)
             .background(Theme.background)
             .environment(\.colorScheme, colorScheme)
-        let renderer = ImageRenderer(content: content)
+    }
+
+    /// The shared image: the card 360pt wide at its full height.
+    @MainActor
+    static func shareImage(recap: WeeklyRecap, colorScheme: ColorScheme, scale: CGFloat) -> UIImage? {
+        let renderer = ImageRenderer(content: shareContent(recap: recap, colorScheme: colorScheme))
         renderer.scale = scale
         return renderer.uiImage
     }

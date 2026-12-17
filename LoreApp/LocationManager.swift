@@ -60,6 +60,14 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         return status == .authorizedAlways || status == .authorizedWhenInUse
     }
 
+    /// Where the phone last was (iOS's cached fix), while location is allowed. Explore opens
+    /// there (Near me). Read on the phone only, never sent anywhere.
+    var lastKnownCoordinate: ExploreCoordinate? {
+        guard hasPermission, let loc = manager.location else { return nil }
+        let c = ExploreCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)
+        return c.isValid ? c : nil
+    }
+
     /// Every recent visit (two weeks, oldest first), for the morning draft ("the night writes
     /// itself"). Kept on this phone only, never sent anywhere; log out clears it.
     @Published private(set) var visitLog: [DraftVisit] = []

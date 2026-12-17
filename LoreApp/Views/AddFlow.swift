@@ -213,6 +213,8 @@ struct LogNightView: View {
                     FieldLabel(label: "Name the night (optional)")
                     AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. WV Holiday Bar Crawl",
                                  text: $flow.title, wraps: true)
+                        // Simulator tests find the field by this, not its example (LoreAppUITests).
+                        .accessibilityIdentifier("night.name")
                 }
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -232,6 +234,12 @@ struct LogNightView: View {
                             .fixedSize(horizontal: false, vertical: true)
                         TimelineSection(stops: $flow.stops)
                     }
+                }
+
+                // Nothing entered yet: a quiet way to say you stayed in instead.
+                if FeatureFlags.current.stayedIn, flow.stops.isEmpty, flow.title.isEmpty,
+                   flow.taggedFromNightId == nil {
+                    StayedInLastNightLink()
                 }
             }
             .padding(.bottom, Theme.spaceLG)
@@ -575,7 +583,7 @@ struct WhoWasThereView: View {
                     StepHeader(title: "Who was there?",
                                sub: "Optional. Anyone not on Lore yet gets the night when they join.")
 
-                    // Overlapping nights (flag off): two groups get a heading and a row each, split
+                    // Overlapping nights (flag on): two groups get a heading and a row each, split
                     // at a stop.
                     if let at = groups.splitAt, stops.indices.contains(at), overlapOn {
                         groupSection(.first, title: nightGroupTitle(stops.prefix(at).map(\.name)))
@@ -590,7 +598,7 @@ struct WhoWasThereView: View {
                         if !icons.isEmpty {
                             WhoIconRow(icons: icons, onRemove: { remove($0) })
                         }
-                        // Overlapping nights (flag off): the stops, with "New group from here" between them.
+                        // Overlapping nights (flag on): the stops, with "New group from here" between them.
                         if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
                             NewGroupStops(stops: stops) { index in startGroup(at: index) }
                         }
@@ -1120,6 +1128,7 @@ struct StopSearchField: View {
                         // with it the field's name: VoiceOver read just "text field". As AppTextField.
                         .accessibilityLabel(StopSearchField.label)
                         .focused($searchFocused)
+                        .accessibilityIdentifier("log.stopSearch")
                         // Secondary text, not iOS's placeholder grey (1.8:1 light, 2.7:1 dark).
                         .modifier(WrappingPlaceholder(text: StopSearchField.label, isShown: name.isEmpty,
                                                       color: Theme.textSecondary) {
@@ -1151,6 +1160,7 @@ struct StopSearchField: View {
                             .frame(width: 46, height: 46).background(Theme.accent).cornerRadius(Theme.radiusMD)
                     }
                     .accessibilityLabel("Add \(name) as a stop")
+                    .accessibilityIdentifier("log.addStop")
                 }
             }
 

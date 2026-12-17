@@ -453,7 +453,8 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertEqual(moment.text, "You and Sam were both at Le Bain")
     }
 
-    func testTheFlagIsOff() {
-        XCTAssertFalse(LaunchFlags.overlappingNights)
+    /// On for launch (Ben, Dec 16): the server functions are live.
+    func testTheFlagIsOn() {
+        XCTAssertTrue(LaunchFlags.overlappingNights)
     }
 }

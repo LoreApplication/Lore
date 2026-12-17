@@ -15,11 +15,16 @@ struct ActivityView: View {
     /// Screenshots: draw what's there without loading.
     var loads = true
     var now: () -> Date = { Date() }
+    /// Screenshots: these follow requests at the top instead of loading them.
+    var previewRequests: [FollowRequest]? = nil
+    /// Screenshots: open the people search on these made-up results.
+    var searchFixture: PeopleSearchFixture? = nil
 
     @State private var recapId: String?
     @State private var comments: FeedPost?
     @State private var profile: FriendRef?
     @State private var showRequests = false
+    @State private var showSearch = false
     @State private var following: Set<String> = []
     @State private var followBusy: Set<String> = []
     @State private var failure: String?
@@ -28,15 +33,27 @@ struct ActivityView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Text("Activity")
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .center) {
+                    Text("Activity")
+                        .font(Theme.display).foregroundColor(Theme.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button(action: { showSearch = true }) {
+                        Image(systemName: "magnifyingglass")
+                            .font(Theme.title).foregroundColor(Theme.text)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Search people")
+                }
+                .padding(.leading, 24).padding(.trailing, 14).padding(.top, 16).padding(.bottom, 4)
+                // Requests are answered here, so the inbox doesn't list them a second time.
+                ActivityRequestsSection(loads: loads, preview: previewRequests, onSeeAll: { showRequests = true })
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, 24).padding(.top, 4)
                 }
-                let rows = activity.rows
+                let rows = Self.inboxRows(activity.rows)
                 if rows.isEmpty {
                     if activity.loading && loads {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
@@ -62,7 +79,11 @@ struct ActivityView: View {
         }
         .refreshable { await activity.refresh() }
         .background(Theme.background)
+        // The screen owns the profile sheets its rows open: accepting a request from the
+        // requester's profile removes that row, and a sheet owned by the row would close with it.
+        .friendProfileHost()
         .task {
+            if searchFixture != nil { showSearch = true }
             guard loads else { return }
             await activity.refresh()
             activity.markSeen()
@@ -83,6 +104,15 @@ struct ActivityView: View {
         }
         .sheet(item: $profile) { ref in FriendProfileSheet(root: ref) }
         .sheet(isPresented: $showRequests) { FollowRequestsView(isPresented: $showRequests) }
+        .sheet(isPresented: $showSearch) {
+            PeopleSearchSheet(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
+                              fixture: searchFixture)
+        }
+    }
+
+    /// The inbox under the requests: everything but follow requests, which are answered above.
+    static func inboxRows(_ rows: [ActivityRow]) -> [ActivityRow] {
+        rows.filter { $0.kind != .followRequest }
     }
 
     // MARK: Empty

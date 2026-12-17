@@ -21,4 +21,10 @@ public enum LaunchFlags {
     /// overlap_shared_hardening, leave_delete_night and leave_delete_night_fixes).
     /// Off would mean every screen's old view (Rank it too, no shared section), as before.
     public static let overlappingNights = true
+
+    /// Explore v2 (item 12): sharing a night to a group chat ends "We should do this 🙌" instead of
+    /// "This, tonight? 👀". Text only, through the iOS share sheet; no new server data. Off at launch.
+    /// "Posting tonight's plans" is not built: it would store plans on the server (a new data type),
+    /// so it needs Ben and Noah's call first.
+    public static let exploreV2 = false
 }

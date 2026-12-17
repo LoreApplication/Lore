@@ -9,11 +9,15 @@ struct ProfileGalleryView: View {
     let photos: [GalleryPhoto]
     let isOwn: Bool
     let onOpen: (GalleryPhoto) -> Void
+    /// Your own empty Gallery: "Log a night" under its line. Nil on someone else's.
+    var onLogNight: (() -> Void)? = nil
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 3)
 
     var body: some View {
-        if photos.isEmpty {
+        if photos.isEmpty, isOwn, let onLogNight {
+            EmptyStateBlock(copy: EmptyStates.profileGallery, onLogNight: onLogNight)
+        } else if photos.isEmpty {
             Text(isOwn ? "Photos from your nights show up here." : "Photos from their nights show up here.")
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)

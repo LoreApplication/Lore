@@ -383,6 +383,8 @@ struct PeopleSearchView: View {
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .padding(.horizontal, 24).padding(.vertical, 12)
                 .fixedSize(horizontal: false, vertical: true)
+            // Not a dead end: your invite link works without contacts.
+            inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
         case .granted, .limited:
             if contactState == .limited {
                 Text("Lore sees only the contacts you picked.")
@@ -406,6 +408,7 @@ struct PeopleSearchView: View {
                     Text("None of your contacts are on Lore yet.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .padding(.horizontal, 24).padding(.vertical, 12)
+                    inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
                 }
             }
         }
@@ -537,6 +540,10 @@ struct PeopleSearchView: View {
             results = fixture.results
             following = fixture.following
             query = fixture.query
+            if let contacts = fixture.contacts {
+                contactState = contacts
+                contactsOpen = true
+            }
             return
         }
         if startWithContacts { openContacts() } else { focused = true }
@@ -705,6 +712,8 @@ struct PeopleSearchFixture {
     var suggestions: [SearchPerson] = []
     var results: [SearchPerson] = []
     var following: Set<String> = []
+    /// Open on the contacts list with this access and no contacts (empty-state screenshots).
+    var contacts: ContactPermission? = nil
 }
 
 /// The search in its own sheet: from onboarding ("Find friends first") and the empty feed.

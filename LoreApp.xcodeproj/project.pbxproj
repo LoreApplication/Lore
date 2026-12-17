@@ -47,6 +47,9 @@
 		5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */; };
 		5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */; };
 		5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B02 /* ProfileShelf.swift */; };
+		A7D788859F930BB3B3645304 /* PeopleListScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */; };
+		02753E48EE3CD25ECC4C4696 /* PeopleListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17086D035AAC262F54A7E6C3 /* PeopleListView.swift */; };
+		EB7F837FAB009E6C938C4391 /* PeopleWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6299733BB3C33F810882AF3A /* PeopleWebView.swift */; };
 		32A010A44AD8FC6855CE5A07 /* NightsCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A41628AD1CD9CE28F23F15 /* NightsCalendarView.swift */; };
 		D75F66F6B528954E568ED1BF /* ProfileGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B8F696A55DF4CEA99F431C /* ProfileGalleryView.swift */; };
 		C12A050CCA736A8DADE42991 /* EmptyStateScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BDF5F4E7C073855246FDC5E /* EmptyStateScreenshots.swift */; };
@@ -178,6 +181,9 @@
 		16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2Screenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfScreenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B02 /* ProfileShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelf.swift; sourceTree = "<group>"; };
+		C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleListScreenshots.swift; sourceTree = "<group>"; };
+		17086D035AAC262F54A7E6C3 /* PeopleListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleListView.swift; sourceTree = "<group>"; };
+		6299733BB3C33F810882AF3A /* PeopleWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleWebView.swift; sourceTree = "<group>"; };
 		D0A41628AD1CD9CE28F23F15 /* NightsCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightsCalendarView.swift; sourceTree = "<group>"; };
 		90B8F696A55DF4CEA99F431C /* ProfileGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileGalleryView.swift; sourceTree = "<group>"; };
 		2BDF5F4E7C073855246FDC5E /* EmptyStateScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyStateScreenshots.swift; sourceTree = "<group>"; };
@@ -326,6 +332,9 @@
 				16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */,
 				5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */,
 				5E1F00000000000000000B02 /* ProfileShelf.swift */,
+				C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */,
+				17086D035AAC262F54A7E6C3 /* PeopleListView.swift */,
+				6299733BB3C33F810882AF3A /* PeopleWebView.swift */,
 				D0A41628AD1CD9CE28F23F15 /* NightsCalendarView.swift */,
 				90B8F696A55DF4CEA99F431C /* ProfileGalleryView.swift */,
 				2BDF5F4E7C073855246FDC5E /* EmptyStateScreenshots.swift */,
@@ -605,6 +614,9 @@
 				5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */,
 				5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */,
 				5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */,
+				A7D788859F930BB3B3645304 /* PeopleListScreenshots.swift in Sources */,
+				02753E48EE3CD25ECC4C4696 /* PeopleListView.swift in Sources */,
+				EB7F837FAB009E6C938C4391 /* PeopleWebView.swift in Sources */,
 				32A010A44AD8FC6855CE5A07 /* NightsCalendarView.swift in Sources */,
 				D75F66F6B528954E568ED1BF /* ProfileGalleryView.swift in Sources */,
 				C12A050CCA736A8DADE42991 /* EmptyStateScreenshots.swift in Sources */,

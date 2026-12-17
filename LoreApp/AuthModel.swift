@@ -12,6 +12,26 @@ func authFailureMessage(_ error: Error, fallback: String) -> String {
     return fallback
 }
 
+/// True when a request ended because it was cancelled, which is how a sign-out stops one in flight.
+/// On a signed-in screen that is not a failure to show: the screen it belonged to is gone (#298-16).
+/// Signed-out screens (log in, sign up, reset email, new password) don't use it: no sign-out is
+/// stopping their requests, so a cancelled one shows the screen's own "Couldn't …" sentence and
+/// is never taken for success (#298 B2, B3).
+func isStoppedBySignOut(_ error: Error) -> Bool {
+    error is CancellationError || (error as? URLError)?.code == .cancelled
+}
+
+/// How `AuthModel.deleteAccount` ended. `stopped` (a request before the final delete was cancelled,
+/// so nothing was deleted) is neither: nothing is shown, the screen doesn't close as if it worked,
+/// and the account is not reported deleted. A cancel during the final delete is not `stopped`: that
+/// delete may already have gone through, so it is `failed` with `DeleteAccountError.unconfirmed`'s
+/// sentence.
+enum DeleteAccountResult: Equatable {
+    case deleted
+    case failed(String)
+    case stopped
+}
+
 final class AuthModel: ObservableObject {
     @Published var isLoggedIn: Bool = false
     @Published var currentUsername: String = ""
@@ -40,18 +60,44 @@ final class AuthModel: ObservableObject {
             forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.signOutAfterRejectedSession() }
         }
+        // A refused session's sign-out that a kill cut short: finish clearing this phone.
+        if !isLoggedIn, UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey) {
+            Task { @MainActor [weak self] in self?.finishInterruptedSignOut() }
+        }
     }
 
     deinit {
         if let o = rejectedSessionObserver { NotificationCenter.default.removeObserver(o) }
     }
 
-    /// The refresh token was refused: sign out as log out does, so LoreApp shows sign-in.
+    /// The refresh token was refused. `SupabaseAPI` has already taken the session off the phone;
+    /// this finishes signing out as log out does (this account's data, the push-token delete), so
+    /// LoreApp shows sign-in.
+    /// The refresh's background hold is let go only once this is done, so iOS can't suspend the
+    /// app between the session leaving the phone and this account's data leaving it.
+    /// Only a signed-in `AuthModel` takes the refused session; if none does, `SupabaseAPI` drops it
+    /// and the hold after `refusalHoldLimit`.
     @MainActor
     func signOutAfterRejectedSession() {
         guard isLoggedIn else { return }
+        let refused = SupabaseAPI.shared.takeRefusedSession()
         // logOut is async since #176 (it waits for the push-token delete).
-        Task { await logOut() }
+        Task {
+            await logOut(refused: refused)
+            await SupabaseAPI.shared.releaseRefusalHold()
+        }
+    }
+
+    /// A refused session came off the phone (`SupabaseAPI.endRefusedSession`) but this account's
+    /// data didn't follow, because the app was killed before log out ran (#298 re-review, N1).
+    /// Clears it now. The push-token row was noted for that account's next sign-in.
+    @MainActor
+    func finishInterruptedSignOut() {
+        guard UserDefaults.standard.bool(forKey: SupabaseAPI.signOutUnfinishedKey),
+              !SupabaseAPI.shared.isLoggedIn else { return }
+        clearThisPhonesAccountData()
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        UserDefaults.standard.synchronize()
     }
 
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an
@@ -79,7 +125,11 @@ final class AuthModel: ObservableObject {
             // A night someone added them to before they joined (the link's claim token).
             Task { await self.claimPendingNight() }
             return nil
-        } catch { return authFailureMessage(error, fallback: "Couldn't create your account. Try again.") }
+        } catch {
+            // A cancelled sign-up is not a success either: no sign-out stops a signed-out screen's
+            // request, so it gets the sentence too (#298 B2).
+            return authFailureMessage(error, fallback: "Couldn't create your account. Try again.")
+        }
     }
 
     /// Claims the night an invite link brought (`PendingClaimStore`), once someone is signed in.
@@ -114,19 +164,26 @@ final class AuthModel: ObservableObject {
             LocationManager.shared.sessionDidStart()
             Task { await self.claimPendingNight() }
             return nil
-        } catch { return authFailureMessage(error, fallback: "Couldn't log in. Try again.") }
+        } catch {
+            // Cancelled: still a sentence, never nothing (#298 B2).
+            return authFailureMessage(error, fallback: "Couldn't log in. Try again.")
+        }
     }
 
     /// True while a password-reset link has opened the app and the new password isn't set yet.
     @Published var passwordRecoveryPending = false
     @Published var passwordRecoveryError: String?
 
-    /// Returns a sentence to show if the email couldn't be sent.
+    /// Returns a sentence to show if the email couldn't be sent. Nil only when the server took the
+    /// request: the screen reads nil as "we sent it a link", so a cancelled request gets the
+    /// sentence too (#298 B2).
     func sendPasswordResetEmail(email: String) async -> String? {
         do {
             try await SupabaseAPI.shared.sendPasswordResetEmail(email: email)
             return nil
-        } catch { return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.") }
+        } catch {
+            return authFailureMessage(error, fallback: "Couldn't send the reset email. Try again.")
+        }
     }
 
     /// Handles `lore://reset-password#access_token=…&refresh_token=…&type=recovery`.
@@ -172,7 +229,8 @@ final class AuthModel: ObservableObject {
         wasSignedIn && previousUserId?.lowercased() != newUserId?.lowercased()
     }
 
-    /// Sets the new password and signs in. Returns a sentence to show if it failed.
+    /// Sets the new password and signs in. Returns a sentence to show if it failed, including when
+    /// the request was cancelled: the sheet stays up, so nil there was a silent dead end (#298 B3).
     @MainActor
     func setNewPassword(_ password: String) async -> String? {
         let api = SupabaseAPI.shared
@@ -229,36 +287,57 @@ final class AuthModel: ObservableObject {
         signUpNotice = unfinishedSignUpNotice
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
-        // Log out may have refreshed the session to delete the push token: end the newest one.
+        // Log out also ends the session on the server, with its newest access token (renewed in
+        // memory if the push-token delete or the server log out needed it; finding 8). It
+        // returns nil only if it couldn't take the session: end this one here instead.
         let cleared = await logOut()
         if let claimToken { PendingClaimStore().save(claimToken) }
-        await SupabaseAPI.shared.revokeSession(cleared ?? token)
+        if cleared == nil { await SupabaseAPI.shared.revokeSession(token) }
     }
 
-    /// True while log out waits for the push-token delete, so a second tap doesn't start another.
+    /// True while log out clears this phone, so a second call doesn't start another.
     private var loggingOut = false
 
-    /// Waits (a few seconds at most) for this phone's push token to be deleted on the server,
-    /// then clears the session. The delete needs the session, and refreshes it if it has expired;
-    /// clearing first, as before, left the row behind whenever the access token had lapsed,
-    /// and the phone kept getting this account's pushes (BB-38).
-    /// Returns the access token that was cleared (nil when a log out was already running).
+    /// How long log out waits for the server log out (best effort). Tests shorten it.
+    static var serverLogOutTimeout: TimeInterval = 3
+
+    /// Clears the stored session and this account's data on the phone first, before anything goes
+    /// over the network, so a force-quit at any point leaves the phone signed out, and shows the
+    /// signed-out screen at once. Then, with the session held in memory: deletes this phone's
+    /// push token on the server (a few seconds at most; the session is refreshed if it has
+    /// expired, so the row isn't left behind and the phone doesn't keep getting this account's
+    /// pushes, BB-38), and ends the session on the server (best effort, a few seconds at most).
+    /// `refused` is the session a refused refresh already took off the phone
+    /// (`signOutAfterRejectedSession`): its access token is used once more, for the push-token
+    /// delete only, and never refreshed or sent to the server log out (Auth already ended it).
+    /// Returns the newest access token of the session it took (nil when a log out was already
+    /// running, or there was no session).
     @MainActor
     @discardableResult
-    func logOut() async -> String? {
+    func logOut(refused: SupabaseAPI.EndingSession? = nil) async -> String? {
         guard !loggingOut else { return nil }
         loggingOut = true
-        defer { loggingOut = false }
-        // Before the session goes: removing this device's push token needs it.
-        await PushManager.shared.sessionWillEnd()
-        let cleared = SupabaseAPI.shared.accessToken
-        SupabaseAPI.shared.clearSession()
+        // First, and written through: waiting for the push delete with the session still stored
+        // meant a force-quit in those seconds opened the app signed in again.
+        let taken = SupabaseAPI.shared.takeSessionForLogOut()
+        let ending = taken ?? refused
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
+        // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
+        UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
+        // Written through too (finding 11): a force-quit next must not bring this data back.
+        UserDefaults.standard.synchronize()
+        // Signed out on screen now, before the network steps below (finding 9): no signed-in
+        // screen stays usable, and writing, while they run. LoreApp shows sign-in on this.
         isLoggedIn = false
         currentUsername = ""
-        return cleared
+        loggingOut = false
+        await PushManager.shared.sessionWillEnd(ending: ending)
+        guard let taken else { return nil }
+        let revoke = Task { await SupabaseAPI.shared.endServerSession(taken) }
+        _ = await awaitTask(revoke, within: Self.serverLogOutTimeout)
+        return taken.accessToken
     }
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must
@@ -294,25 +373,33 @@ final class AuthModel: ObservableObject {
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
-    /// Returns a sentence to show if the server step failed. In that case nothing on this phone
-    /// has changed and the person is still logged in.
+    /// `failed` carries a sentence to show: nothing on this phone has changed and the person is
+    /// still logged in. `stopped` means a request before the final delete was cancelled (a log
+    /// out), so nothing was deleted: it shows nothing and never counts as deleted. A cancel during
+    /// the final delete can't tell whether it went through, so it is `failed` with the "can't tell
+    /// yet" sentence (`DeleteAccountError.unconfirmed`), never `stopped` or `deleted`.
     @MainActor
-    func deleteAccount() async -> String? {
+    func deleteAccount() async -> DeleteAccountResult {
         // A photo that lands in Storage after the account is gone would be left behind.
         guard StopPhotoUploads.shared.busyNights.isEmpty else {
-            return "Some photos are still uploading. Give them a moment, then try again."
+            return .failed("Some photos are still uploading. Give them a moment, then try again.")
         }
         do {
             try await SupabaseAPI.shared.deleteAccount()
         } catch {
-            return authFailureMessage(error, fallback: "Couldn't delete your account. Try again.")
+            if isStoppedBySignOut(error) || (error as? DeleteAccountError) == .stopped { return .stopped }
+            return .failed(authFailureMessage(error, fallback: "Couldn't delete your account. Try again."))
         }
 
         // The account no longer exists. Nothing below can fail, so the phone is never left
         // half cleared.
         // Nights this account logged that never reached the server: there is no account to
         // send them to now. (Log out keeps them for when the account signs in again.)
-        if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
+        // The same for friends' stops added to its nights (overlapping nights).
+        if let uid = SupabaseAPI.shared.userId {
+            UnsentNightStore.shared.removeAll(ownerId: uid)
+            OverlapAddOutbox.shared.store?.removeAll(ownerId: uid)
+        }
         // Push first: it reads the stored device token and session before they go.
         await PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()
@@ -331,7 +418,7 @@ final class AuthModel: ObservableObject {
         // nights, profile and lists that RootView owned.
         isLoggedIn = false
         currentUsername = ""
-        return nil
+        return .deleted
     }
 }
 

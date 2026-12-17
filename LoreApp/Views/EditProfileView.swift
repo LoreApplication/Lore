@@ -11,6 +11,7 @@ struct EditProfileView: View {
     @State private var uploading = false
     @State private var saving = false
     @State private var error: String?
+    @State private var began = false
     /// This sheet's own photo upload, stopped if the sheet closes first.
     @State private var ownUpload: Task<Void, Never>? = nil
 
@@ -125,7 +126,10 @@ struct EditProfileView: View {
                             saving = true
                             error = await profile.save()
                             saving = false
-                            if error == nil { isPresented = false }
+                            if error == nil {
+                                profile.endEditing()
+                                isPresented = false
+                            }
                         }
                     }
                     .padding(.top, Theme.spaceXS)
@@ -137,13 +141,24 @@ struct EditProfileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
-                        // Not while Save is going (it may be waiting for a photo upload).
-                        .disabled(!status.canCancel)
+                    Button("Cancel") {
+                        profile.cancelEditing()
+                        isPresented = false
+                    }
+                    .foregroundColor(Theme.textSecondary)
+                    // Not while Save is going (it may be waiting for a photo upload).
+                    .disabled(!status.canCancel)
                 }
             }
             // Nor a swipe down.
             .interactiveDismissDisabled(!status.canCancel)
+            // Once per sheet (not again when the photo picker closes), so Cancel and a swipe
+            // down (the presenter's onDismiss) go back to what it opened with.
+            .onAppear {
+                guard !began else { return }
+                began = true
+                profile.beginEditing()
+            }
             // A photo from the photo viewer still saving: VoiceOver hears it when the sheet opens
             // with one, or when one starts.
             .task(id: profile.isChangingAvatar) {

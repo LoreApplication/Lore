@@ -20,6 +20,10 @@
 --   606 zb     display "Zed Block". Tagged on n8, then me blocks zb.
 --   607 bm     tagged on n8, then bm blocks me.
 --   608 gone   tagged on n8, then the account is deleted.
+--   609 pz     private, me doesn't follow. Owns a posted night (pz1, 4 days ago) tagging me and kim.
+--   610 kim    only on pz1 with me: never counted (me can't read pz1), nor is pz.
+--   611 pf     private, me follows. Owns a posted night (pf1, 7 days ago) tagging me and lu.
+--   612 lu     only on pf1 with me: counted (me can read pf1), as is pf.
 --   me's nights (days ago) and typed "with" text:
 --     n1 (5)  "Dante, Maya and Theo"   dante tagged; invite "Maya" (live)
 --     n2 (2)  "Maya & theo"            private ("Only me")
@@ -29,8 +33,8 @@
 --     n6 (11) ""                       invite "Kai" (expired)
 --     n7 (12) "Rae"                    invite "Rae", claimed by rae
 --     n8 (13) "Zed Block"              zb, bm, gone tagged
---   Expected lore: dante (2), then rae (12 days ago), nia (9 days ago)... ordered by nights desc,
---   last night desc: dante, nia, rae.
+--   Expected lore, by nights desc then last night desc: dante (2), pf and lu (7 days ago, by id),
+--   nia (9), rae (12).
 --   Expected not_on_lore: Maya 2 (n1, n2; spelled "Maya" as on n2), theo 2 ("theo", n2), then the
 --   1-night names by last night: the crew (8), Anderson (9), Jo (10).
 
@@ -39,7 +43,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(43);
+select plan(47);
 
 -- Helpers ----------------------------------------------------------------------------------
 create function pg_temp.u(n integer) returns uuid language sql immutable as $$
@@ -108,7 +112,7 @@ create function pg_temp.lore_ids(p_call text) returns integer[] language sql sta
   select coalesce(array_agg(n.n order by m.ord), '{}')
   from got g
   cross join jsonb_array_elements(g.j -> 'lore') with ordinality as m(value, ord)
-  join generate_series(600, 610) n(n) on pg_temp.u(n.n) = (m.value ->> 'user_id')::uuid
+  join generate_series(600, 620) n(n) on pg_temp.u(n.n) = (m.value ->> 'user_id')::uuid
   where g.call = p_call;
 $$;
 
@@ -135,7 +139,7 @@ $$;
 -- People ----------------------------------------------------------------------------------
 insert into auth.users (id, email)
 select pg_temp.u(n), 'own-' || n || '@test.local'
-from unnest(array[601,602,603,604,605,606,607,608]) n;
+from unnest(array[601,602,603,604,605,606,607,608,609,610,611,612]) n;
 
 insert into public.invites (id, inviter_id, invitee_id, code_used)
 select gen_random_uuid(), null, u.id, 'OWN-TEST'
@@ -148,6 +152,10 @@ update public.users set display_name = 'Dante' where id = pg_temp.u(602);
 update public.users set display_name = '  ', username = 'nia_b' where id = pg_temp.u(603);
 update public.users set display_name = 'Rachel' where id = pg_temp.u(604);
 update public.users set display_name = 'Zed Block' where id = pg_temp.u(606);
+
+-- me follows pf while pf is public; then pz and pf go private (as postgres).
+insert into public.follows (follower_id, following_id) values (pg_temp.u(601), pg_temp.u(611));
+update public.users set is_private = true where id in (pg_temp.u(609), pg_temp.u(611));
 
 create temp table tokens (name text primary key, token text) on commit drop;
 
@@ -164,6 +172,8 @@ begin
   perform pg_temp.night('d1', 602, 6,  '{601}');
   perform pg_temp.night('d1copy', 602, 5, '{601}', '', 'public', 'n1');
   perform pg_temp.night('hid', 605, 3, '{601}', '', 'private');
+  perform pg_temp.night('pz1', 609, 4, '{601,610}');
+  perform pg_temp.night('pf1', 611, 7, '{601,612}');
 end $$;
 
 insert into public.pending_night_tags (night_id, inviter_id, display_name) values
@@ -235,13 +245,23 @@ select ok(not lore_private.is_person_name('2 more') and not lore_private.is_pers
 
 -- 2. Lore accounts --------------------------------------------------------------------------------
 select is((select out from claimed), 'claimed', '2: setup: rae claimed the "Rae" invite');
-select is(pg_temp.lore_ids('me'), array[602, 603, 604], '2: dante (2), then nia and rae (1 each, newest first)');
+select is(pg_temp.lore_ids('me'), array[602, 611, 612, 603, 604],
+          '2: dante (2), then pf and lu, nia, rae (1 each, newest first)');
 select is((pg_temp.lore('me', 602) ->> 'nights_together')::int, 2,
           '2: dante: n1, his own night with me; his Rank it too copy of n1 is the same night out');
 select is(pg_temp.lore('me', 602) ->> 'last_night_at', to_char(current_date - 5, 'YYYY-MM-DD'), '2: last_night_at');
 select is((pg_temp.lore('me', 603) ->> 'nights_together')::int, 1, '2: one night is enough on your own view');
 select ok(pg_temp.lore('me', 604) is not null, '2: a claimed invite is an account under lore');
 select ok(pg_temp.lore('me', 605) is null, '2: someone else''s private night tagging me doesn''t count');
+select ok(pg_temp.lore('me', 609) is null,
+          '2: a private account I don''t follow, whose night tags me, is left out');
+select ok(pg_temp.lore('me', 610) is null,
+          '2: someone only on a private account''s night I can''t read is left out');
+select ok((select position(pg_temp.u(609)::text in raw) = 0 and position(pg_temp.u(610)::text in raw) = 0
+           from got where call = 'me'),
+          '2: neither id appears anywhere in the JSON');
+select ok(pg_temp.lore('me', 611) is not null and pg_temp.lore('me', 612) is not null,
+          '2: a private account I follow: its night counts, and so do the others on it');
 select ok(pg_temp.lore('me', 606) is null, '2: someone I blocked is left out');
 select ok(pg_temp.lore('me', 607) is null, '2: someone who blocked me is left out');
 select ok(pg_temp.lore('me', 608) is null, '2: a deleted account is left out');

@@ -156,7 +156,9 @@ final class ReportFlowTests: XCTestCase {
 
         let xl = BlockCopy.questionText(handle: "@alexandra.montgomery", accessibility: true)
         XCTAssertEqual(xl.title, "Block?")
-        XCTAssertEqual(xl.message, "Block @alexandra.montgomery? \(BlockCopy.questionMessage)")
+        XCTAssertEqual(xl.message, "Blocking @alexandra.montgomery means you won't see each other's nights, "
+                       + "comments, likes or tags, and neither of you can follow or tag the other. They aren't told.")
+        XCTAssertFalse(xl.message.contains("montgomery?"), "no lone \"?\" wrapped after a long handle")
 
         XCTAssertEqual(BlockCopy.button(handle: "@maya", accessibility: false), "Block @maya")
         XCTAssertEqual(BlockCopy.button(handle: "@maya", accessibility: true), "Block")

@@ -72,3 +72,67 @@ final class TestSession {
         SupabaseAPI.shared.useSecretStore(FakeKeychain())
     }
 }
+
+/// For tests written when each part of the session was its own UserDefaults key (`sb.access`,
+/// `sb.refresh`, `sb.uid`), which set those parts one at a time: #298's tests put the refresh
+/// token and account in `setUp`, and the access token in each test. Use it inside a `TestSession`.
+///
+/// The vault holds the session whenever there is an access token and an account id, which is
+/// also what `isLoggedIn` needed before. An account id alone is kept as `sb.uid`, as it was then.
+/// A part set while the others are missing is remembered until they come. Reads go to what the
+/// app has stored, so they see a refresh it stored, or a log out that cleared it: what a relaunch
+/// would read.
+@MainActor
+final class RawSession {
+    private struct Parts: Equatable {
+        var access: String? = nil
+        var refresh: String? = nil
+        var uid: String? = nil
+    }
+
+    /// Every part set so far, stored or not.
+    private var parts = Parts()
+    /// What the last change left stored, to tell when the app has changed the session since.
+    private var written: Parts?
+
+    private var vault: SessionVault { SupabaseAPI.shared.vault }
+
+    private var stored: Parts {
+        guard let tokens = vault.tokens else { return Parts(uid: vault.userId) }
+        return Parts(access: tokens.access, refresh: tokens.refresh.isEmpty ? nil : tokens.refresh,
+                     uid: tokens.userId)
+    }
+
+    /// The stored access token. Setting it to nil signs out, as removing `sb.access` did.
+    var access: String? {
+        get { stored.access }
+        set { change { $0.access = newValue } }
+    }
+
+    /// The stored refresh token.
+    var refresh: String? {
+        get { stored.refresh }
+        set { change { $0.refresh = newValue } }
+    }
+
+    /// The signed-in account's id (`sb.uid`).
+    var uid: String? {
+        get { stored.uid }
+        set { change { $0.uid = newValue } }
+    }
+
+    private func change(_ edit: (inout Parts) -> Void) {
+        // Parts set earlier still count, unless the app changed the session since (a refresh
+        // stored a new one, or a log out cleared it): then it starts from what the app left.
+        var next = stored == written ? parts : stored
+        edit(&next)
+        parts = next
+        if let access = next.access, let uid = next.uid {
+            vault.save(SessionVault.Tokens(access: access, refresh: next.refresh ?? "", userId: uid))
+        } else {
+            vault.clear()
+            if let uid = next.uid { UserDefaults.standard.set(uid, forKey: SessionVault.userIdKey) }
+        }
+        written = stored
+    }
+}

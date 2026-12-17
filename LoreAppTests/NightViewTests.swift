@@ -47,15 +47,72 @@ final class NightViewTests: XCTestCase {
         """
     }
 
-    private func serve(_ nights: String) {
+    private let stranger = "0de00000-0000-4000-8000-0000000000c9"
+    private let nia = "0de00000-0000-4000-8000-0000000000b3"
+
+    /// `public_night` for someone not tagged and not following. Sam's account is private, Leo has
+    /// no display name, and Nia's row doesn't say whether she is private.
+    private let publicJSON = """
+        {"id":"0de00000-0000-4000-8000-000000000001","user_id":"0de00000-0000-4000-8000-0000000000a1",
+         "title":"maya_b's Friday night","date":"2026-12-11",
+         "stops":[
+           {"name":"Corner Bar","category":"Drinks","sort_order":1,"time_minutes":1290,"place_kind":"venue"},
+           {"name":"Sam's apartment","category":"Other","sort_order":0,"time_minutes":1140,"place_kind":"private"}],
+         "people":[
+           {"id":"0de00000-0000-4000-8000-0000000000a1","username":"maya_b","display_name":"Maya Fields","is_private":false},
+           {"id":"0de00000-0000-4000-8000-0000000000b1","username":"sam.k","display_name":"Sam Kowalski","is_private":true},
+           {"id":"0de00000-0000-4000-8000-0000000000b2","username":"leo_99","display_name":null,"is_private":false},
+           {"id":"0de00000-0000-4000-8000-0000000000b3","username":"nia.b","display_name":"Nia"}]}
+        """
+
+    private static let noSuchFunction = #"{"code":"PGRST202","message":"Could not find the function"}"#
+
+    /// `nights` answers with `nights`; `public_night` with `publicNight`, or as a server without
+    /// the function when it's nil; `friend_profile` says whether each account is private (Sam's
+    /// is), or isn't there at all when `privacyKnown` is false.
+    private func serve(_ nights: String, publicNight: String? = nil, privacyKnown: Bool = true) {
         let profiles = profilesJSON
+        let privateIds: Set<String> = [sam]
+        let missing = Self.noSuchFunction
         StubNetwork.start { request in
             switch request.url?.path {
             case "/rest/v1/nights": return (200, nights)
             case "/rest/v1/public_profiles": return (200, profiles)
+            case "/rest/v1/rpc/public_night": return publicNight.map { (200, $0) } ?? (404, missing)
+            case "/rest/v1/rpc/friend_profile":
+                guard privacyKnown, let id = Self.body(of: request)?["p_user_id"] as? String else {
+                    return (404, missing)
+                }
+                return (200, #"[{"id":"\#(id)","username":"x","is_private":\#(privateIds.contains(id))}]"#)
             default: return (404, "")
             }
         }
+    }
+
+    nonisolated private static func body(of rq: URLRequest) -> [String: Any]? {
+        var data = rq.httpBody
+        if data == nil, let stream = rq.httpBodyStream {
+            stream.open()
+            var buffer = Data()
+            var chunk = [UInt8](repeating: 0, count: 1024)
+            while stream.hasBytesAvailable {
+                let n = stream.read(&chunk, maxLength: chunk.count)
+                if n <= 0 { break }
+                buffer.append(chunk, count: n)
+            }
+            stream.close()
+            data = buffer
+        }
+        return data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+
+    /// Signed in as someone who isn't tagged and doesn't follow the owner: `nights` returns no
+    /// rows, so the app asks `public_night`.
+    private func publicNight(_ json: String? = nil) async throws -> LinkedNight {
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
+        serve("[]", publicNight: json ?? publicJSON)
+        let night = try await SupabaseAPI.shared.fetchLinkedNight(id: nightId)
+        return try XCTUnwrap(night)
     }
 
     private func loadedNight(visibility: String = "public") async throws -> LinkedNight {
@@ -106,12 +163,14 @@ final class NightViewTests: XCTestCase {
         XCTAssertFalse(night.isPrivate)
     }
 
-    func testPeopleAreFirstNamesOnly() async throws {
+    /// The whole night lists everyone, its owner as one of them: first names, and the username
+    /// for someone with no display name (Leo), never left out.
+    func testEveryoneIsListedByFirstNameOrUsername() async throws {
         let night = try await loadedNight()
-        // Leo has no display name, so he isn't listed: never "leo_99".
-        XCTAssertEqual(night.names(viewerId: nil), ["Maya", "Sam"])
-        XCTAssertEqual(night.names(viewerId: owner.uppercased()), ["You", "Sam"])
-        XCTAssertEqual(night.names(viewerId: leo), ["Maya", "Sam", "You"])
+        func list(_ viewer: String?) -> String? { NightLink.list(night.names(viewerId: viewer)) }
+        XCTAssertEqual(list(nil), "Maya, Sam and leo_99")
+        XCTAssertEqual(list(owner.uppercased()), "You, Sam and leo_99")
+        XCTAssertEqual(list(leo), "Maya, Sam and You")
     }
 
     /// The server answers a private, blocked, unfollowed or missing night the same way: no rows.
@@ -133,8 +192,10 @@ final class NightViewTests: XCTestCase {
     func testABlockedPersonIsNotListedOrShared() async throws {
         UserDefaults.standard.set([sam], forKey: "sb.blocked")
         let night = try await loadedNight()
-        XCTAssertEqual(night.names(viewerId: nil), ["Maya"])
-        XCTAssertFalse(night.shareURL(viewerId: owner, blockedIds: [])!.absoluteString.contains("with="))
+        XCTAssertEqual(night.names(viewerId: nil), NightLink.People(names: ["Maya", "leo_99"], others: 0))
+        let link = try XCTUnwrap(night.shareURL(viewerId: owner, blockedIds: [])).absoluteString
+        XCTAssertTrue(link.contains("with=Maya&with=leo_99&stop="), link)
+        XCTAssertFalse(link.contains("others="), "A blocked person isn't counted either")
     }
 
     func testNoAnswerCanBeRetried() async {
@@ -160,8 +221,34 @@ final class NightViewTests: XCTestCase {
         let url = try await loadedNight().shareURL(viewerId: owner, blockedIds: [])
         XCTAssertEqual(url?.absoluteString,
                        "https://loreapplication.github.io/Lore/invite.html?night=\(nightId)"
-                       + "#title=Dumplings%2C%20then%20dancing&when=2026-12-11&with=Sam"
+                       + "#title=Dumplings%2C%20then%20dancing&when=2026-12-11&with=Maya&with=leo_99&others=1"
                        + "&stop=A%20private%20place~19:00&stop=Corner%20Bar~21:30~40.7291,-73.9877")
+    }
+
+    /// Sam's account is private: the link counts him and never carries his name.
+    func testTheLinkNeverNamesAPrivateAccount() async throws {
+        let night = try await loadedNight()
+        let link = try XCTUnwrap(night.shareURL(viewerId: owner, blockedIds: [])).absoluteString
+        for word in ["Sam", "sam.k", "Kowalski"] {
+            XCTAssertFalse(link.contains(word), word)
+        }
+    }
+
+    /// If the server can't say who is private, nobody is named in the link.
+    func testWhenPrivacyCantBeCheckedNobodyIsNamedInTheLink() async throws {
+        serve(nightsJSON(), privacyKnown: false)
+        let found = try await SupabaseAPI.shared.fetchLinkedNight(id: nightId)
+        let night = try XCTUnwrap(found)
+        let link = try XCTUnwrap(night.shareURL(viewerId: owner, blockedIds: [])).absoluteString
+        XCTAssertFalse(link.contains("with="), link)
+        XCTAssertTrue(link.contains("others=3"), link)
+    }
+
+    /// Only the owner shares, so only the owner's phone asks who is private.
+    func testOnlyTheOwnerLooksUpWhoIsPrivate() async throws {
+        session.signIn(sam, access: "access", refresh: "refresh", username: nil)
+        _ = try await loadedNight()
+        XCTAssertFalse(StubNetwork.requests.contains { $0.path == "/rest/v1/rpc/friend_profile" })
     }
 
     func testOnlyTheOwnerCanShare() async throws {
@@ -234,6 +321,141 @@ final class NightViewTests: XCTestCase {
         XCTAssertNotEqual(model.state, .deleted)
     }
 
+    // MARK: The public version (option B, Ben, Dec 15)
+
+    /// Signed in, not tagged, not following: the same as the public page. Title (without the
+    /// owner's username), date, stops in order with times, a private place by that name only.
+    func testSomeoneNotTaggedOrFollowingGetsThePublicVersion() async throws {
+        let night = try await publicNight()
+        XCTAssertEqual(night.access, .publicOnly)
+        XCTAssertEqual(night.title, "Friday night")
+        XCTAssertEqual(night.date, "2026-12-11")
+        XCTAssertEqual(night.stops.map(\.name), ["A private place", "Corner Bar"])
+        XCTAssertEqual(night.stops.map(\.timeMinutes), [1140, 1290])
+        XCTAssertEqual(night.stops.map(\.category), [.other, .drinks])
+    }
+
+    /// No ratings, takes or photos: nothing on a stop but its name, time and icon.
+    func testThePublicVersionHasNoHighlightAreaOrPlace() async throws {
+        for stop in try await publicNight().stops {
+            XCTAssertFalse(stop.highlight)
+            XCTAssertNil(stop.area)
+            XCTAssertNil(stop.latitude)
+            XCTAssertNil(stop.longitude)
+        }
+    }
+
+    /// Public accounts by first name (or username), private ones counted. Nia's row doesn't say,
+    /// so she counts as private. Maya is one of the people, not marked as the owner.
+    func testThePublicVersionCountsPrivatePeople() async throws {
+        let night = try await publicNight()
+        let people = night.publicPeople(blockedIds: [])
+        XCTAssertEqual(people, NightLink.People(names: ["Maya", "leo_99"], others: 2))
+        XCTAssertEqual(NightLink.withLine(people), "With Maya, leo_99 and 2 others")
+    }
+
+    func testThePublicVersionLeavesOutPeopleYouBlocked() async throws {
+        UserDefaults.standard.set([leo], forKey: "sb.blocked")
+        let night = try await publicNight()
+        XCTAssertEqual(night.publicPeople(blockedIds: []), NightLink.People(names: ["Maya"], others: 2))
+    }
+
+    func testThePublicVersionHasNoShareLinkEvenForItsOwner() async throws {
+        let night = try await publicNight()
+        XCTAssertNil(night.shareURL(viewerId: owner, blockedIds: []))
+        XCTAssertNil(night.shareURL(viewerId: stranger, blockedIds: []))
+    }
+
+    /// Private, blocked, deleted: `public_night` returns null, and that is "not available".
+    /// So is a server that doesn't have `public_night` yet.
+    func testPrivateBlockedOrDeletedNightsAreStillNotAvailable() async {
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
+        let answers: [String?] = ["null", "", "[]", nil]
+        for answer in answers {
+            serve("[]", publicNight: answer)
+            let model = NightViewModel(nightId: nightId)
+            await model.load()
+            XCTAssertEqual(model.state, .notAvailable, answer ?? "no public_night")
+        }
+    }
+
+    func testAPublicNightBySomeoneYouBlockedIsNotAvailable() async {
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
+        UserDefaults.standard.set([owner], forKey: "sb.blocked")
+        serve("[]", publicNight: publicJSON)
+        let model = NightViewModel(nightId: nightId)
+        await model.load()
+        XCTAssertEqual(model.state, .notAvailable)
+    }
+
+    func testANightWithAnotherIdIsNotShown() async {
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
+        serve("[]", publicNight: publicJSON.replacingOccurrences(of: "000000000001\",\"user_id",
+                                                                 with: "000000000009\",\"user_id"))
+        let model = NightViewModel(nightId: nightId)
+        await model.load()
+        XCTAssertEqual(model.state, .notAvailable)
+    }
+
+    /// Following from the public version opens the whole night.
+    func testFollowingFromThePublicVersionOpensTheWholeNight() async throws {
+        let before = try await publicNight()
+        session.signIn(owner, access: "access", refresh: "refresh", username: nil)
+        let after = try await loadedNight()
+        var followed: [String] = []
+        let model = NightViewModel(nightId: nightId, state: .loaded(before), fetch: { _ in after },
+                                   follow: { followed.append($0); return .following })
+        await model.followOwner()
+        XCTAssertEqual(followed, [owner])
+        XCTAssertEqual(model.followState, .following)
+        XCTAssertEqual(model.state, .loaded(after))
+    }
+
+    /// A private account takes a request: the public version stays, saying Requested.
+    func testAFollowRequestKeepsThePublicVersion() async throws {
+        let night = try await publicNight()
+        let model = NightViewModel(nightId: nightId, state: .loaded(night), fetch: { _ in XCTFail(); return nil },
+                                   follow: { _ in .requested })
+        await model.followOwner()
+        XCTAssertEqual(model.followState, .requested)
+        XCTAssertEqual(model.state, .loaded(night))
+        XCTAssertEqual(NightView.followTitle(night.owner, state: model.followState), "Requested")
+    }
+
+    func testAFollowThatFailsSaysSoAndCanBeTriedAgain() async throws {
+        let night = try await publicNight()
+        let model = NightViewModel(nightId: nightId, state: .loaded(night),
+                                   follow: { _ in throw URLError(.notConnectedToInternet) })
+        await model.followOwner()
+        XCTAssertEqual(model.followError, "No connection. Try again.")
+        XCTAssertEqual(model.followState, .none)
+        XCTAssertFalse(model.followBusy)
+    }
+
+    /// The whole night has no Follow button: only the public version follows.
+    func testOnlyThePublicVersionFollows() async throws {
+        let night = try await loadedNight()
+        var called = false
+        let model = NightViewModel(nightId: nightId, state: .loaded(night), follow: { _ in called = true; return .following })
+        await model.followOwner()
+        XCTAssertFalse(called)
+    }
+
+    /// The button names a public account, and never a private one.
+    func testTheFollowButton() {
+        let maya = NightLink.Person(id: owner, displayName: "Maya Fields", username: "maya_b", isPrivate: false)
+        let hidden = NightLink.Person(id: owner, displayName: "Maya Fields", username: "maya_b", isPrivate: true)
+        let noName = NightLink.Person(id: owner, displayName: nil, username: "maya_b", isPrivate: false)
+        XCTAssertEqual(NightView.followTitle(maya, state: .none), "Follow Maya")
+        XCTAssertEqual(NightView.followTitle(hidden, state: .none), "Follow")
+        XCTAssertEqual(NightView.followTitle(noName, state: .none), "Follow maya_b")
+        XCTAssertEqual(NightView.followTitle(maya, state: .following), "Following")
+    }
+
+    func testTheShareNoteSaysPrivateAccountsAreCounted() {
+        XCTAssertTrue(NightView.shareNote.contains("private accounts are counted, not named"))
+    }
+
     // MARK: Layout
 
     /// At the largest text a starred one-word name broke mid-word ("West-" / "light") because the
@@ -255,7 +477,8 @@ final class NightViewTests: XCTestCase {
     /// At the largest text the screen scrolls down and never sideways.
     func testLargestTextFitsThePhonesWidth() async throws {
         let night = try await loadedNight()
-        for state in [NightViewModel.State.loaded(night), .notAvailable, .deleted, .failed] {
+        let shared = try await publicNight()
+        for state in [NightViewModel.State.loaded(night), .loaded(shared), .notAvailable, .deleted, .failed] {
             let model = NightViewModel(nightId: nightId, state: state)
             let view = NightView(model: model, viewerId: owner)
             let main = try XCTUnwrap(XLLayoutProbe.scrollViews(view, size: .accessibility5).first)

@@ -288,9 +288,12 @@ grant all on got_feed, got_plain, got_sugg, got_who, got_misc to authenticated;
 
 -- 1. ranked_feed ------------------------------------------------------------------
 select pg_temp.login('v');
--- What today's feed query returns for v (same filter, RLS on): the reference set.
+-- What today's feed query returns for v (same filter, RLS on): the reference set. Since
+-- #270 the feed asks for the people v follows plus v (FeedView.feedAuthors), and
+-- 20261216165822_ranked_feed_own_nights.sql ranks v's own nights in ranked_feed too.
 insert into got_plain select n.id from public.nights n
-  where n.user_id in (select f.following_id from public.follows f where f.follower_id = pg_temp.uid('v'))
+  where (n.user_id in (select f.following_id from public.follows f where f.follower_id = pg_temp.uid('v'))
+         or n.user_id = pg_temp.uid('v'))
     and n.created_at > now() - interval '30 days';
 insert into got_feed select 'first', row_number() over (), f.id, f.user_id, f.title, f.feed_score, f.stops, f.night_photos, f.night_tags
   from public.ranked_feed(0, 50) f;
@@ -409,7 +412,7 @@ select ok(pg_temp.refused('authenticated', 'v', $$select lore_private.refresh_en
 
 -- ranked_feed
 select set_eq($$select id from got_feed where step = 'first'$$, $$select id from got_plain$$,
-              '1: ranked_feed returns exactly the nights today''s feed query returns (same RLS, same follows)');
+              '1: ranked_feed returns exactly the nights today''s feed query returns (same RLS, the follows plus v)');
 select ok((select count(*) from got_plain) >= 4, '1: the reference feed is not empty');
 select ok(not exists (select 1 from got_feed where id in (pg_temp.nid('f2_priv'), pg_temp.nid('b_last'),
                                                              pg_temp.nid('p_n1'), pg_temp.nid('c_hal'), pg_temp.nid('c_f1'))),

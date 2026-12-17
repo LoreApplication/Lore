@@ -10,9 +10,11 @@ final class SessionRefreshHardeningTests: XCTestCase {
     private let otherUid = "99999999-9999-4999-8999-999999999999"
 
     override func setUp() async throws {
-        // Also clears push.deviceToken.
+        // Also clears push.deviceToken, and what a refused refresh writes (#298), so neither leaks
+        // into other tests.
         testSession = .signedIn(uid, access: SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)),
-                                refresh: "refresh-1", also: ["push.deviceToken"])
+                                refresh: "refresh-1",
+                                also: ["push.deviceToken", "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey])
     }
 
     override func tearDown() async throws {
@@ -161,8 +163,12 @@ final class SessionRefreshHardeningTests: XCTestCase {
         heard.assertForOverFulfill = true
         await SupabaseAPI.shared.refreshSessionIfExpiring()
         await fulfillment(of: [heard], timeout: 2)
-        XCTAssertEqual(storedRefresh, "refresh-1",
-                       "the API leaves signing out to AuthModel")
+        // Changed in #298 (Ben's decision): this used to assert the API left the session stored for
+        // AuthModel to clear, which let requests go out with a refused (revoked) session until
+        // AuthModel got to it. The API now takes it off the phone before it announces the refusal.
+        XCTAssertNil(storedRefresh, "taken off the phone at once")
+        XCTAssertTrue(testSession.keychain.isEmpty, "and out of the Keychain")
+        XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
     }
 
     func testServerTroubleOrRateLimitNeverSignsAnyoneOut() async {

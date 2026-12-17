@@ -69,6 +69,11 @@ final class StubNetwork: URLProtocol {
             return Self.handler
         }
         let reply = handler?(request) ?? (500, "")
+        // Status -2 stands for a request that timed out with no reply.
+        if reply.0 == -2 {
+            client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+            return
+        }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.0,
                                        httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -211,8 +216,11 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
     private let uid = "11111111-1111-4111-8111-111111111111"
 
     override func setUp() async throws {
+        // A refused refresh also writes the unfinished-sign-out marker; it mustn't leak into other
+        // tests.
         testSession = .signedIn(uid, access: SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)),
-                                refresh: "refresh-1")
+                                refresh: "refresh-1",
+                                also: ["push.pendingDelete", SupabaseAPI.signOutUnfinishedKey])
     }
 
     override func tearDown() async throws {
@@ -245,10 +253,19 @@ final class SilentRefreshBeforeRequestTests: XCTestCase {
         }
         do { _ = try await SupabaseAPI.shared.fetchMyNights(); XCTFail("should throw") }
         catch { /* sign-in is the caller's job; no crash, no loop */ }
-        XCTAssertEqual(testSession.refreshToken, "refresh-1", "stored session untouched")
+        // Changed in #298 (Ben's decision): this asserted "stored session untouched", but the
+        // refused session is revoked on the server, so leaving it stored let other requests keep
+        // using it. A refused refresh token now takes the session off the phone at once.
+        XCTAssertNil(testSession.refreshToken, "the refused session is gone")
+        XCTAssertTrue(testSession.keychain.isEmpty, "and out of the Keychain")
+        XCTAssertNil(SupabaseAPI.shared.accessToken)
         XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/auth/v1/token") }.count, 1,
                        "one refresh try, no loop")
-        XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 1,
-                       "the request is not retried when the refresh failed")
+        // Changed in #298 too: this was 1 (the request went out once, with the refused token).
+        // The refusal takes the session off the phone before the waiting request goes out, and
+        // early renewal doesn't send a request whose session is gone, so the revoked access token
+        // never leaves the phone (ea8a83d). Still never retried.
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }.count, 0,
+                       "not sent with the revoked session, and not retried")
     }
 }

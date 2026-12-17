@@ -1,0 +1,102 @@
+    1.0s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=smoke-iphone15-light-default
+   19.8s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   21.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   27.1s tap + Log a night
+   50.8s tap field e.g. WV Holiday Bar Crawl
+   53.7s type "West Village crawl"
+   62.7s tap field Search a place
+   65.8s type "Dante"
+   71.5s tap add stop Dante
+   78.2s tap field Search a place
+   80.7s type "Bar Pisellino"
+   83.7s tap add stop Bar Pisellino
+   86.0s probe noah-night: 138 elements, snapshot 0.7 s
+   86.8s screenshot 01-noah-night
+   92.2s tap Rank this night
+   95.5s tap gut take rank.bucket.loved
+  100.9s tap gut take rank.bucket.loved
+  108.6s tap compare rank.compare.new
+  118.8s tap compare rank.compare.new
+  126.0s tap compare rank.compare.new
+  126.3s ranking done after 5 answers
+  127.6s reveal: #1, of your nights, Great night
+  130.0s tap Done
+  135.5s tap field Search people
+  138.0s type "Sam"
+  140.5s tap Sam Okafor from Your contacts
+  144.7s probe noah-who-was-there: 48 elements, snapshot 0.6 s
+  145.0s screenshot 02-noah-who-was-there
+  147.0s tap Save
+  148.3s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  148.6s screenshot 03-noah-send-the-night
+  150.5s tap Send the night to Sam
+  153.7s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=ac306d22b796196f8ba8cfb3fb6dc515#from=Noah&title=West%20Village%20crawl&when=2026-12-17
+  153.7s invite link: code NOAHFAKE9, token ac306d…
+  159.5s share sheet: Copy
+  164.8s probe noah-after-sending: 63 elements, snapshot 0.1 s
+  165.1s screenshot 04-noah-after-sending
+  174.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  182.1s open lore://invite/NOAHFAKE9?t=ac306d22b79619…
+  186.4s probe sam-sign-up-from-link: 31 elements, snapshot 0.1 s
+  186.6s screenshot 05-sam-sign-up-from-link
+  190.5s tap field you@email.com
+  193.1s type "sam.okafor@fake.lore"
+  197.4s tap field yourname
+  199.2s type "samokafor"
+  204.1s revealed "Password" SecureTextField after 1 swipes
+  204.8s tap field Password
+  206.5s type "lorefake1"
+  211.5s tap Sign up
+  213.0s tap I'm 18 or older
+  222.9s FINDING: no "You were added to …" after sign-up (the first-run screens may have covered it)
+  224.6s tap tab feed
+  227.0s probe sam-feed-tagged: 102 elements, snapshot 0.1 s
+  227.2s screenshot 06-sam-feed-tagged
+  229.7s tap add the night (+ Add to my night)
+  470.6s FAIL: Ranking didn't finish within 240 s
+  470.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @340,80
+  48 id= "New night out" @18,135
+  48 id= "When" @18,216
+  9 id= "When" @236,205
+  43 id=calendar "Calendar" @250,216
+  48 id= "Dec 17, 2026" @236,205
+  48 id= "Name the night (optional)" @18,258
+  49 id=night.name "e.g. WV Holiday Bar Crawl" @30,292
+  1 id= "Horizontal scroll bar, 1 page" @30,300
+  48 id= "Stops" @18,342
+  49 id=log.stopSearch "Search a place" @30,376
+  9 id= "Add someone's place, like a house party" @18,418
+  43 id=party.popper "party.popper" @19,433
+  48 id= "Someone's place" @18,418
+  48 id= "Search each place the night took you." @18,470
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  9 id= "Rank this night →" @18,771
+  472.3s screenshot failure
+  472.4s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @340,80
+  48 id= "New night out" @18,135
+  48 id= "When" @18,216
+  9 id= "When" @236,205
+  43 id=calendar "Calendar" @250,216
+  48 id= "Dec 17, 2026" @236,205
+  48 id= "Name the night (optional)" @18,258
+  49 id=night.name "e.g. WV Holiday Bar Crawl" @30,292
+  1 id= "Horizontal scroll bar, 1 page" @30,300
+  48 id= "Stops" @18,342
+  49 id=log.stopSearch "Search a place" @30,376
+  9 id= "Add someone's place, like a house party" @18,418
+  43 id=party.popper "party.popper" @19,433
+  48 id= "Someone's place" @18,418
+  48 id= "Search each place the night took you." @18,470
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  9 id= "Rank this night →" @18,771
+  472.4s FAILED
+  472.4s app_errors reported by the app: 17
+  472.4s hangs: 2026-12-17T21:51:09.854Z main thread blocked 18.1 s
+2026-12-17T21:52:29.590Z main thread blocked 6.7 s
+

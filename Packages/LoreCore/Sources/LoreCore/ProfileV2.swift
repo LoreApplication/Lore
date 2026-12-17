@@ -22,6 +22,12 @@ public enum ProfileV2Tab: String, CaseIterable, Identifiable, Equatable, Sendabl
     }
 }
 
+public extension ProfileV2Tab {
+    /// The tab your own Profile opens on: Nights until People has someone in it, then People.
+    /// An empty People tab is a dead end; your nights are what you have.
+    static func ownProfileOpening(hasPeople: Bool) -> ProfileV2Tab { hasPeople ? .people : .nights }
+}
+
 // MARK: - `circle(p_user)`
 
 /// One person in a circle, as `circle` sends them.

@@ -383,7 +383,7 @@ final class AutoDraftTests: XCTestCase {
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5] {
             for draft in [AutoDraftShots.draft(), AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false)] {
                 let card = VStack(alignment: .leading, spacing: 0) {
-                    NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {}, onLogMyself: {},
+                    NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {},
                                    fallback: { EmptyView() })
                 }
                 .environment(\.dynamicTypeSize, size)
@@ -435,6 +435,32 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
         XCTAssertEqual(AutoDraftShots.flow.stops.map(\.photosInLibrary), [0, 2], "the log screenshot shows it too")
     }
 
+    /// "Rank it →" opens the drafted night straight on ranking, so the rank is part of the post;
+    /// "Edit details" (was "Log it myself") opens New night out filled in (was "Review and post").
+    func testRankItGoesStraightToRankingAndEditDetailsToTheFilledForm() async throws {
+        XCTAssertEqual(NightDraftCard<EmptyView>.rankAction, "Rank it\u{00A0}→")
+        XCTAssertEqual(NightDraftCard<EmptyView>.editAction, "Edit details")
+        let made = await AutoDraftShots.draft().makeFlow()
+        let flow = try XCTUnwrap(made)
+
+        let ranking = NightDraftCard<EmptyView>.opened(flow, onRanking: true)
+        XCTAssertEqual(ranking.phase, "rank")
+        XCTAssertEqual(ranking.stops.map(\.name), ["Le Bain", "Pacha"])
+        XCTAssertEqual(ranking.date, flow.date)
+        XCTAssertFalse(ranking.title.isEmpty, "the night has its drafted name to rank under")
+        XCTAssertNil(ranking.taggedFromNightId, "a new night of yours, not \"Rank it too\"")
+        XCTAssertFalse(ranking.isImport)
+        // The rank step ranks it as a new night: a gut take on the first stop first.
+        let session = RankSession(flow: ranking, db: emptyDatabase())
+        XCTAssertEqual(session.ranker?.stops.count, 2)
+        XCTAssertEqual(session.ranker?.step, .gut(stop: 0))
+
+        let details = NightDraftCard<EmptyView>.opened(flow, onRanking: false)
+        XCTAssertEqual(details.phase, "log")
+        XCTAssertEqual(details.stops.map(\.name), ["Le Bain", "Pacha"])
+        XCTAssertTrue(LogDraftSession.keepsDraft(details), "the filled form keeps a draft like any new night")
+    }
+
     /// "Were you here?": neither answer is pre-selected (a filled Yes read as answered).
     func testWereYouHereStartsWithNeitherAnswerChosen() throws {
         let draft = AutoDraftShots.draft()
@@ -459,7 +485,7 @@ final class AutoDraftAuditDec13Tests: XCTestCase {
         XCTAssertEqual(IconCircleMetrics.glyph(circle: 36), 16)
     }
 
-    /// At XL "Not a night out" and "Log it myself" stack with room between them.
+    /// At XL "Not a night out" and "Edit details" stack with room between them.
     func testStackedSecondaryActionsHaveRoom() {
         XCTAssertGreaterThanOrEqual(NightDraftCard<EmptyView>.stackedActionSpacing, 8)
     }

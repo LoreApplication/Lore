@@ -69,7 +69,14 @@ struct ListsHomeView: View {
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     sectionTitle("Your top 10s").padding(.horizontal, Theme.pageEdge)
-                    shelvesRow(shelves)
+                    // A shelf shows once it has a ranked place; the empty ones fold into one line.
+                    shelvesRow(ListsShelves.shown(shelves))
+                    if let folded = ListsShelves.foldedLine(shelves) {
+                        Text(folded)
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, Theme.pageEdge)
+                    }
                     if ListsShelves.allEmpty(shelves) {
                         PrimaryButton(title: "Log last night →", action: onLogLastNight)
                             .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
@@ -429,9 +436,10 @@ struct ListsShelfListView: View {
 /// - `lists`: shelves for bars, restaurants and clubs, the map strip and Want to try · 18.
 /// - `lists-dark`: the same in dark mode.
 /// - `lists-all`: Top bars' full list, open over it.
-/// - `lists-empty`: a new account: warm empty shelves, no map, no count on Want to try.
+/// - `lists-empty`: a new account: one warm empty shelf, no map, no count on Want to try.
+/// - `lists-bars-only`: only bars ranked so far: one shelf, then "No restaurants or clubs yet".
 enum ListsShots {
-    static let screens = ["lists", "lists-dark", "lists-all", "lists-empty"]
+    static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only"]
 
     /// Ten ranked stops (so stop scores show) on three nights.
     static var database: AppDatabase {
@@ -485,7 +493,14 @@ struct ListsShotScreen: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
-        .onAppear { model.db = isEmpty ? emptyDatabase() : ListsShots.database }
+        .onAppear {
+            var db = isEmpty ? emptyDatabase() : ListsShots.database
+            if name == "lists-bars-only" {
+                db.catRanks[.dinner] = []
+                db.catRanks[.club] = []
+            }
+            model.db = db
+        }
     }
 }
 #endif

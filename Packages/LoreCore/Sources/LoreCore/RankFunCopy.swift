@@ -34,7 +34,7 @@ public enum RankFunCopy {
 
     public static func gutQuestion(_ name: String) -> String { "How was \(displayName(name))?" }
 
-    public static let gutHint = "Quick gut take. Then a couple of face-offs."
+    public static let gutHint = "Quick gut take, then a few face-offs."
 
     public static let showdownKicker = "Tonight's showdown"
 

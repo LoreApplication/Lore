@@ -132,6 +132,23 @@ public enum ListsShelves {
     /// True when no shelf has anything yet.
     public static func allEmpty(_ shelves: [ListShelf]) -> Bool { shelves.allSatisfy(\.isEmpty) }
 
+    /// The shelf cards that show: a shelf shows once it has 1 ranked place. With nothing ranked
+    /// yet, just the first one, as the invitation (with "Log last night →" under it).
+    public static func shown(_ shelves: [ListShelf]) -> [ListShelf] {
+        let filled = shelves.filter { !$0.isEmpty }
+        return filled.isEmpty ? Array(shelves.prefix(1)) : filled
+    }
+
+    /// The empty shelves folded into one line under the cards: "No clubs yet", "No restaurants or
+    /// clubs yet". Nil when every shelf has something, or when none does (the one card says it).
+    public static func foldedLine(_ shelves: [ListShelf]) -> String? {
+        guard !allEmpty(shelves) else { return nil }
+        let empty = shelves.filter(\.isEmpty).map(\.kind.plural)
+        guard let last = empty.last else { return nil }
+        let names = empty.count == 1 ? last : empty.dropLast().joined(separator: ", ") + " or " + last
+        return "No \(names) yet"
+    }
+
     /// The same place, whatever the case, accents or spacing ("Bar  pisellino" = "Bar Pisellino").
     public static func nameKey(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)

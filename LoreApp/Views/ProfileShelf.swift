@@ -168,7 +168,7 @@ final class FriendTopNightModel: ObservableObject {
 
     init(preview: ShelfTopNight?? = nil) {
         isPreview = preview != nil
-        top = preview ?? nil
+        top = preview.flatMap { $0 }
     }
 
     func load(userId: String) async {
@@ -284,7 +284,8 @@ struct ProfileShelfView: View {
                         ShelfTile(night: top, isTop: true, width: 124, menu: menu, onOpen: onOpen)
                     }
                     if !lately.isEmpty {
-                        Rectangle().fill(Theme.border).frame(width: 1)
+                        // As tall as the row (the HStack is fixed to its ideal height).
+                        Rectangle().fill(Theme.border).frame(width: 1).frame(maxHeight: .infinity)
                             .padding(.top, 28).padding(.bottom, 30)
                             .accessibilityHidden(true)
                     }
@@ -300,6 +301,7 @@ struct ProfileShelfView: View {
                     }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Theme.pageEdge)
         }
     }

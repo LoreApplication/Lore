@@ -298,8 +298,10 @@ final class NightImportTests: XCTestCase {
 
     // MARK: Changing and merging stops
 
-    private func matched(_ id: String, _ p: ImportPlace, _ date: Date, photos: Int = 0, title: String? = nil) -> MatchedStop {
-        MatchedStop(id: id, place: p, alternatives: [], arrivedAt: date, photoCount: photos, eventTitle: title)
+    private func matched(_ id: String, _ p: ImportPlace, _ date: Date, photos: Int = 0, title: String? = nil,
+                         ids: [String] = []) -> MatchedStop {
+        MatchedStop(id: id, place: p, alternatives: [], arrivedAt: date, photoCount: photos, eventTitle: title,
+                    photoIds: ids)
     }
 
     func testChangingAPlaceCanBeChangedBack() {
@@ -346,6 +348,78 @@ final class NightImportTests: XCTestCase {
         XCTAssertEqual(matched("1", p, at(12, 5, 23, 59)).timeMinutes(), 23 * 60 + 45)
         // 7:00 AM would sort to the start of the night.
         XCTAssertEqual(matched("1", p, at(12, 6, 6, 58)).timeMinutes(), 6 * 60 + 45)
+    }
+
+    // MARK: Photos on the card
+
+    func testPhotoIdsFollowTheirStopInTheOrderTaken() {
+        // Out of order in, back at Dante after a photo walking past Westlight.
+        let stops = photoStops([photo("c", at(12, 5, 22), dante), photo("b", at(12, 5, 21), westlight),
+                                photo("a", at(12, 5, 20), dante), photo("d", at(12, 5, 22, 5), nearDante)])
+        XCTAssertEqual(stops.map(\.photoIds), [["a", "c", "d"]])
+        XCTAssertEqual(stops.map(\.photoCount), [3])
+    }
+
+    func testPhotoIdsSurviveAnEventAtTheSameSpotAndMatching() throws {
+        let night = try XCTUnwrap(suggest(photos(3, from: at(12, 5, 20), dante, prefix: "d"),
+                                          [event("Dinner", at(12, 5, 19, 30), location: "Dante", spot: nearDante)]).first)
+        XCTAssertEqual(night.stops.map(\.photoIds), [["d0", "d1", "d2"]])
+        let m = try XCTUnwrap(matchStop(night.stops[0], candidates: [place("Dante", .drinks, dante)]))
+        XCTAssertEqual(m.photoIds, ["d0", "d1", "d2"])
+        XCTAssertEqual(m.photoCount, 3)
+        // An event on its own has no photos.
+        XCTAssertEqual(eventStop("Dante").photoIds, [])
+    }
+
+    func testMergedStopsKeepBothSetsOfPhotos() {
+        let p = place("Dante", .drinks, dante)
+        let merged = mergingSamePlace([matched("late", p, at(12, 5, 21), photos: 2, ids: ["c", "d"]),
+                                       matched("early", p, at(12, 5, 20), photos: 2, ids: ["a", "b"])])
+        XCTAssertEqual(merged.map(\.photoIds), [["a", "b", "c", "d"]])
+    }
+
+    func testChoosingASearchedPlaceKeepsTheGuessToGoBackTo() {
+        let a = place("Bar Pisellino", .drinks, dante), b = place("Via Carota", .dinner, dante)
+        let searched = place("Employees Only", .drinks, nearDante)
+        var s = matched("1", a, at(12, 5, 21))
+        s.alternatives = [b]
+        s.choose(b)
+        XCTAssertEqual(s.place, b, "an alternative swaps, as change(to:) does")
+        XCTAssertEqual(s.alternatives, [a])
+        s.choose(searched)
+        XCTAssertEqual(s.place, searched)
+        XCTAssertEqual(s.alternatives, [b, a], "the place it replaced comes first")
+        s.choose(searched)
+        XCTAssertEqual(s.alternatives, [b, a], "choosing the same place again changes nothing")
+        s.choose(a)
+        XCTAssertEqual(s.place, a)
+        XCTAssertEqual(s.alternatives, [b, searched])
+    }
+
+    func testMapPinsAreNumberedLikeTheList() {
+        let lost = ImportPlace(name: "Nowhere", category: .drinks, latitude: 0, longitude: 0)
+        let stops = [matched("1", place("Dante", .drinks, dante), at(12, 5, 19), photos: 2, ids: ["a", "b"]),
+                     matched("2", lost, at(12, 5, 20)),
+                     matched("3", place("Westlight", .drinks, westlight), at(12, 5, 22))]
+        let pins = importMapPins(stops)
+        XCTAssertEqual(pins.map(\.stopId), ["1", "3"], "a stop with no location isn't on the map")
+        XCTAssertEqual(pins.map(\.number), [1, 3], "but keeps its number from the list")
+        XCTAssertEqual(pins.map(\.photoId), ["a", nil], "no photo: the pin shows the category")
+    }
+
+    func testNoPhotosAndNoLocationsMeansNoMap() {
+        let lost = ImportPlace(name: "Nowhere", category: .drinks, latitude: 0, longitude: 0)
+        XCTAssertEqual(importMapPins([matched("1", lost, at(12, 5, 20))]), [])
+        XCTAssertEqual(importMapPins([]), [])
+    }
+
+    func testThePagerStartsAtTheTappedStop() {
+        let p = place("Dante", .drinks, dante)
+        let stops = [matched("1", p, at(12, 5, 19), ids: ["a", "b"]), matched("2", p, at(12, 5, 20)),
+                     matched("3", p, at(12, 5, 22), ids: ["e", "f"])]
+        XCTAssertEqual(importPagerPhotoIds(stops, startingAt: "3"), ["e", "f", "a", "b"])
+        XCTAssertEqual(importPagerPhotoIds(stops, startingAt: "1"), ["a", "b", "e", "f"])
+        XCTAssertEqual(importPagerPhotoIds(stops, startingAt: "gone"), ["a", "b", "e", "f"])
     }
 
     func testDistance() {

@@ -12,11 +12,11 @@ A new Lore account starts empty, and scores don't show until 10 nights are ranke
    - **Settings → Your nights → Add past nights**, at any time.
 2. **Pick sources.** Calendar and Photos are separate rows with their own Allow button. Either one is enough. The iOS prompt appears only when its button is tapped.
 3. **Scan.** On the phone. Nothing is looked up or sent yet. Suggestions start with the past 3 months and go further back only if few turn up (see "How far back").
-4. **Review, one night at a time, newest first.** The card shows the date, the stops with times, and why it's suggested ("6 photos", or the calendar event's name). On the card you can:
+4. **Review, one night at a time, newest first.** "Was this a night out?" (Noah's design A, the photo map). Under the title, the date and why it's suggested ("Saturday, Dec 5, 2026 · Mara's birthday · 9 photos"). Then a map of the night: a pin per stop, numbered like the list, joined by a dashed line in time order. A pin is one of the stop's photos (from the phone, never uploaded before Keep), or the place's category when it has none. Tapping a photo opens all the night's photos, that stop's first. No photos and no locations: no map. The map is hidden from VoiceOver; the list says the same, and a stop with photos has a "See photos" action. Under the map: "9 photos will be added · Choose". Then a card per stop: its number, name, "9:15 PM · 3 photos", and **Not here?**. On the card you can:
    - name the night. The name of its calendar event is filled in, and the card says followers will see it. A night from photos alone gets the same default name as a logged night;
-   - change a stop to another place nearby, or remove it;
-   - give one stop its own take, for the one bad bar on a great night. Otherwise it says "Same take as the night";
-   - **Keep and rank →**, **Edit first** (opens New night out, filled in), or **Skip**.
+   - open a stop with **Not here?**: "Was it one of these?" with the places nearby as buttons, **Search** (the logging screen's place search), the stop's take ("Same take as the night" unless you give it its own, for the one bad bar on a great night), and an X that removes the stop;
+   - choose the photos: every photo starts checked; **Choose** (or tapping a pin) opens them full screen, each with a check to take it out;
+   - **Keep and rank →**, **Edit first** (opens New night out, filled in), or **Not a night out** (it isn't suggested again).
 5. **Rank.** One gut take for the night, then up to two comparisons, then the reveal (see "Ranking a past night"). Closing partway saves nothing and the card is still there.
 6. **Next card**, until there are none. If older nights are left, the last screen offers "Look further back". Skipped nights don't come back unless you tap "Show skipped nights again". After the last card it also says "You can re-rank any night from Nights."
 
@@ -43,7 +43,7 @@ The number 2 is `maxComparisonsPerImportedNight` in `RankingConfig`, next to the
 | | Calendar (EventKit) | Photos (PhotoKit) |
 |---|---|---|
 | Reads back | 24 months | 24 months |
-| Reads | Event name, start, end, location | When and where each photo was taken. Never the picture itself. |
+| Reads | Event name, start, end, location | When and where each photo was taken. The card shows the night's photos on the phone; the checked ones are read at full size and uploaded only after Keep, like photos added in New night out (up to 6 a stop). |
 | Keeps | Events starting 5 PM to 4 AM with a place in the location field | Photos taken 5 PM to 7 AM, anywhere |
 | Leaves out | All-day, cancelled and declined events; birthday and subscribed calendars; video calls; street addresses (often someone's home); flights, hotel check-ins, medical and similar appointments | Screenshots, photos with no location or a vague one, and spots that look like home |
 
@@ -121,7 +121,7 @@ Until that file is applied, every past night sends its own push wherever push we
 **Phase 1 (this PR).** Both sources, anywhere in the world, the review cards, one take per night with up to two comparisons, the three entry points, the spread feed, the push migration, tests.
 
 **Phase 2**
-- Photo thumbnails on the card, and an offer to attach those photos to their stops.
+- ~~Photo thumbnails on the card, and an offer to attach those photos to their stops.~~ Done: the photo map card, with every photo checked to add.
 - A Get started row on Profile that opens imports.
 
 **Phase 3**

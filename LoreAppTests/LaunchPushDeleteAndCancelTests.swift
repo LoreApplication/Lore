@@ -33,17 +33,17 @@ private final class ServerRow: @unchecked Sendable {
 ///   `deleted`: it may have gone through, so it shows the "can't tell yet" sentence.
 @MainActor
 final class LaunchPushDeleteAndCancelTests: XCTestCase {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "push.deviceToken",
-                        "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey]
-    private var saved: [String: Any] = [:]
+    /// An in-memory Keychain (#173), signed out to start; `raw` sets the session one part at a time.
+    private var testSession: TestSession!
+    private var raw: RawSession!
     private var savedReleaseGrace: TimeInterval = 0
     private var savedSettle: TimeInterval = 0
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let token = String(repeating: "ab", count: 32)
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        for k in keys { UserDefaults.standard.removeObject(forKey: k) }
+        testSession = .begin(also: ["push.deviceToken", "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey])
+        raw = RawSession()
         savedReleaseGrace = PushManager.launchReleaseGrace
         savedSettle = PushManager.lateReleaseSettle
         // Short, so a release in doubt here never outlives the test.
@@ -59,10 +59,8 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         PushManager.launchReleaseGrace = savedReleaseGrace
         PushManager.lateReleaseSettle = savedSettle
         SupabaseAPI.shared.discardPasswordRecovery()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        raw = nil
+        testSession.end()
     }
 
     private func waitUntil(_ condition: () -> Bool,
@@ -107,8 +105,8 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
     /// With someone signed in, the sign-in path decides (same account deletes, another drops the
     /// record). Deleting by token here could remove a row that account has just taken over.
     func testLaunchDoesNothingWhileSomeoneIsSignedIn() async {
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        raw.access = "access"
+        raw.uid = uid
         PendingPushTokenDelete(token: token, userId: uid).save()
         SlowStubNetwork.start { _ in .init(status: 204) }
 
@@ -139,9 +137,9 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         }
         let launch = Task { await PushManager.shared.finishPendingTokenDeleteAtLaunch() }
         await waitUntil { SlowStubNetwork.events.contains("start \(Self.release)") }
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        raw.access = "old-access"
+        raw.refresh = "refresh-1"
+        raw.uid = uid
         let signedInAt = Date()
         PushManager.shared.sessionDidStart()
         return (launch, signedInAt)
@@ -195,9 +193,9 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
 
     /// The same account signs in now (its session is stored and sign-in tells PushManager).
     private func signInNow() {
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        raw.access = "old-access"
+        raw.refresh = "refresh-1"
+        raw.uid = uid
         PushManager.shared.sessionDidStart()
     }
 
@@ -373,15 +371,21 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
     /// sentence and the button back to "Save and log in": a silent dead end. Now it says so.
     func testACancelledNewPasswordSaveShowsASentence() async {
         let resetUid = "44444444-4444-4444-8444-444444444444"
+        let exchanged = #"{"access_token":"recovery-access","refresh_token":"recovery-refresh","user":{"id":"\#(resetUid)"}}"#
         SlowStubNetwork.start { rq in
-            guard (rq.url?.path ?? "") == "/auth/v1/user" else { return .init(status: 500) }
-            // Reading the link's user answers at once; setting the password is held back.
-            return rq.httpMethod == "PUT"
-                ? .init(status: 200, body: #"{"id":"\#(resetUid)"}"#, delay: 10)
-                : .init(status: 200, body: #"{"id":"\#(resetUid)"}"#)
+            switch rq.url?.path ?? "" {
+            // The link's code is swapped for the reset session at once (#173: PKCE, no tokens in
+            // the link)...
+            case "/auth/v1/token": return .init(status: 200, body: exchanged)
+            // ...and setting the password is held back.
+            case "/auth/v1/user": return .init(status: 200, body: #"{"id":"\#(resetUid)"}"#, delay: 10)
+            default: return .init(status: 500)
+            }
         }
+        // A reset was asked for on this phone, so its link's code can be used here.
+        _ = SupabaseAPI.shared.resetVerifiers.begin()
         let model = AuthModel()
-        await model.handlePasswordResetLink(URL(string: "lore://reset-password#access_token=recovery-access&expires_in=3600&refresh_token=recovery-refresh&type=recovery")!)
+        await model.handlePasswordResetLink(URL(string: PasswordResetLink.webLink + "?code=reset-code")!)
         XCTAssertTrue(model.passwordRecoveryPending)
         XCTAssertNil(model.passwordRecoveryError)
 
@@ -408,9 +412,9 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
     /// fallback error). It is now `.stopped`: nothing to show, and never `.deleted`.
     func testACancelledAccountDeleteIsStoppedNotDeletedAndShowsNoError() async {
         let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
-        UserDefaults.standard.set(fresh, forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        raw.access = fresh
+        raw.refresh = "refresh-1"
+        raw.uid = uid
         UserDefaults.standard.set("tester", forKey: "sb.username")
         let renewed = #"{"access_token":"\#(fresh)","refresh_token":"refresh-2","user":{"id":"\#(uid)"}}"#
         SlowStubNetwork.start { rq in
@@ -428,7 +432,7 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         XCTAssertNotEqual(result, .deleted)
         if case .failed = result { XCTFail("a cancelled delete is not a failure to show") }
         XCTAssertTrue(model.isLoggedIn, "nothing on the phone changed")
-        XCTAssertNotNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertNotNil(raw.refresh)
     }
 
     /// N1: a cancel during the final `delete_my_account` call can't tell whether the delete went
@@ -436,9 +440,9 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
     /// "can't tell yet" sentence, and nothing on the phone changes.
     func testACancelDuringTheFinalDeleteIsUnconfirmedNotStopped() async {
         let fresh = SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600))
-        UserDefaults.standard.set(fresh, forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        raw.access = fresh
+        raw.refresh = "refresh-1"
+        raw.uid = uid
         UserDefaults.standard.set("tester", forKey: "sb.username")
         let renewed = #"{"access_token":"\#(fresh)","refresh_token":"refresh-2","user":{"id":"\#(uid)"}}"#
         final class Count: @unchecked Sendable { var deleteCalls = 0 }
@@ -469,7 +473,7 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         XCTAssertNotEqual(result, .stopped)
         XCTAssertNotEqual(result, .deleted)
         XCTAssertTrue(model.isLoggedIn, "nothing on the phone changed")
-        XCTAssertNotNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertNotNil(raw.refresh)
     }
 
     func testStoppedDeleteHasItsOwnSentenceNotTheOfflineOne() {

@@ -176,6 +176,7 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
@@ -445,6 +446,17 @@ struct FeedView: View {
             await loadSocial()
             await loadEngagement()
         }
+    }
+
+    /// Signs the loaded cards' photo links again before they run out. The pages, the scroll
+    /// position and the likes stay as they are. Nothing to do before the first page is in.
+    @MainActor
+    private func resignPhotos() async {
+        let urls = posts.allPhotoURLs
+        guard !urls.isEmpty else { return }
+        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        guard !Task.isCancelled else { return }
+        posts.replacePhotoURLs(fresh)
     }
 
     /// Like and comment counts arrive after the cards, in their own request, so a
@@ -992,7 +1004,11 @@ struct FeedPostCard: View {
                          avatarURL: post.avatarURL)
     }
 
-    private var shareData: ShareCardData {
+    private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
+
+    /// The card for a feed night: each stop's photos in stop order, then the night's others, with
+    /// the night's cover first so the card opens with it as Main.
+    static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
         for (i, stop) in post.stops.enumerated() {
@@ -1002,13 +1018,15 @@ struct FeedPostCard: View {
             }
         }
         urls += post.photoURLs.filter { photoStops[$0] == nil }
+        let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
         return ShareCardData(
             title: post.title, person: post.person, score: showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
-            photoURLs: urls, photoStops: photoStops,
+            photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
             bandLabel: bandForScore(post.score).label,
-            nightDate: post.nightDate ?? ""
+            nightDate: post.nightDate ?? "",
+            coverURL: cover
         )
     }
 }

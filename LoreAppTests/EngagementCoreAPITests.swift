@@ -68,8 +68,7 @@ final class EngagementCoreStub: URLProtocol {
 @MainActor
 final class EngagementCoreAPITests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "51515151-5151-4151-8151-515151515151"
     private let sam = "52525252-5252-4252-8252-525252525252"
     private let ben = "53535353-5353-4353-8353-535353535353"
@@ -78,11 +77,7 @@ final class EngagementCoreAPITests: XCTestCase {
     private var server = EngagementCoreStub.Server()
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
         UserDefaults.standard.set([blocked], forKey: "sb.blocked")
         server = EngagementCoreStub.Server()
         EngagementCoreStub.start(server)
@@ -90,10 +85,7 @@ final class EngagementCoreAPITests: XCTestCase {
 
     override func tearDown() async throws {
         EngagementCoreStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func night(_ id: String, by author: String, title: String, score: Double, tagged: [String] = []) -> String {
@@ -224,8 +216,7 @@ final class EngagementCoreAPITests: XCTestCase {
     // MARK: Signed out
 
     func testSignedOutMakesNoRequests() async throws {
-        UserDefaults.standard.removeObject(forKey: "sb.access")
-        UserDefaults.standard.removeObject(forKey: "sb.uid")
+        SupabaseAPI.shared.vault.clear()
         let page = try await api.fetchRankedFeed(offset: 0)
         XCTAssertFalse(page.isRanked)
         XCTAssertTrue(page.nights.isEmpty)

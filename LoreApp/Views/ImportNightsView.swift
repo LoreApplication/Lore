@@ -666,6 +666,12 @@ struct ImportCardView: View {
                            label: "Search for another place") {
                     searching = SearchingStop(stop: stop)
                 }
+                // A friend's home or a house party: kept with its photos, never with a map spot.
+                ImportPill(title: PrivatePlace.actionTitle, icon: PrivatePlace.icon, accent: true,
+                           label: "Someone's place, like a house party") {
+                    pick(ImportPlace(name: PrivatePlace.defaultName, category: .other, subtype: PrivatePlace.subtype,
+                                     latitude: stop.place.latitude, longitude: stop.place.longitude), for: stop)
+                }
             }
             takeMenu(stop)
         }

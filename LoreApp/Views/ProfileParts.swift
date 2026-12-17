@@ -856,6 +856,8 @@ final class MyNightsSnapshot: ObservableObject {
     @Published var userId: String? = nil
     /// Your initial, for the Together card's avatars.
     @Published var initial: String? = nil
+    /// Profile v2: your profile photo, for "You" in someone else's circle. Nil until Profile loads.
+    @Published var avatarURL: String? = nil
 
     var me: String? { userId ?? SupabaseAPI.shared.userId }
 }

@@ -15,6 +15,9 @@ struct ActivityView: View {
     /// Screenshots: draw what's there without loading.
     var loads = true
     var now: () -> Date = { Date() }
+    /// Profile v2: Activity is opened from Feed's bell rather than being a tab, so its title
+    /// row gets a back button to Feed. Nil (the Activity tab) draws the title alone, as before.
+    var onBack: (() -> Void)? = nil
     /// Screenshots: these follow requests at the top instead of loading them.
     var previewRequests: [FollowRequest]? = nil
     /// Screenshots: open the people search on these made-up results.
@@ -33,9 +36,22 @@ struct ActivityView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center) {
+                HStack(alignment: .center, spacing: Theme.spaceXS) {
+                    if let onBack {
+                        Button(action: onBack) {
+                            Image(systemName: "chevron.left")
+                                .font(Theme.title.weight(.regular))
+                                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                                .foregroundColor(Theme.text)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back to Feed")
+                    }
                     Text("Activity")
                         .font(Theme.display).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button(action: { showSearch = true }) {
@@ -46,7 +62,8 @@ struct ActivityView: View {
                     }
                     .accessibilityLabel("Search people")
                 }
-                .padding(.leading, 24).padding(.trailing, 14).padding(.top, 16).padding(.bottom, 4)
+                .padding(.leading, onBack == nil ? 24 : 14).padding(.trailing, 14)
+                .padding(.top, onBack == nil ? 16 : 8).padding(.bottom, 4)
                 // Requests are answered here, so the inbox doesn't list them a second time.
                 ActivityRequestsSection(loads: loads, preview: previewRequests, onSeeAll: { showRequests = true })
                 if let failure {

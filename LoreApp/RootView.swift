@@ -2,13 +2,14 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-enum AppTab: String {
-    case feed, profile
-    /// Explore v1 (behind `LaunchFlags.exploreTab`): the map, and the Activity inbox. Both are
-    /// drawn full-bleed, without the header.
-    case explore, activity
+/// The main tabs. The enum, and which tabs the bar shows for which launch flags, live in
+/// LoreCore (MainNav.swift).
+typealias AppTab = MainTab
 
-    var isFullBleed: Bool { self == .explore || self == .activity }
+extension AppTab {
+    /// Explore v1 (behind `LaunchFlags.exploreTab`): the map, and the Activity inbox. Profile v2
+    /// (behind `LaunchFlags.profileV2`): Lists. All drawn full-bleed, without the header.
+    var isFullBleed: Bool { self == .explore || self == .activity || self == .lists }
 }
 
 /// Where Profile scrolls to: its top, or a night's card (the #1 hero for the #1 night).
@@ -25,14 +26,19 @@ struct TabNavigation: Equatable {
     var profileTab: ProfileTab = .nights
     /// Set when this change should scroll Profile; nil leaves it where it is.
     var scrollTarget: ProfileScrollTarget? = nil
+    /// Profile v2: Activity, opened from Feed's bell, is on top of Feed. Always false without it.
+    var activityOpen = false
 
     /// BB-42: a tab button selects its tab, including the one you're already on (standard
     /// iOS). Tapping Profile while on Profile scrolls it back to the top. Profile keeps the tab
-    /// it was on (Nights, Spots, Map, Stats) when you come back to it.
-    static func afterTabTap(_ tapped: AppTab, from current: TabNavigation) -> TabNavigation {
+    /// it was on (Nights, Spots, Map, Stats) when you come back to it. Profile v2: tapping Feed
+    /// on Feed closes Activity (`MainNav.activityOpenAfterTap`).
+    static func afterTabTap(_ tapped: AppTab, from current: TabNavigation,
+                            nav: MainNav = MainNav()) -> TabNavigation {
         var next = current
-        next.tab = tapped
-        next.scrollTarget = tapped == .profile && current.tab == .profile ? .top : nil
+        next.tab = nav.resolve(tapped)
+        next.scrollTarget = next.tab == .profile && current.tab == .profile ? .top : nil
+        next.activityOpen = nav.activityOpenAfterTap(next.tab, from: current.tab, activityOpen: current.activityOpen)
         return next
     }
 
@@ -68,6 +74,10 @@ final class AppModel: ObservableObject {
         didSet { scoreCache = ScoreCache() }
     }
     @Published var justAdded: String? = nil
+    /// The night the add flow logged, for where the flow lands when it closes. `justAdded` (the
+    /// card's highlight) fades 2.6 s after the save, which is while the reveal and "Who was
+    /// there?" are still on screen, so it can't say which night that was.
+    private(set) var loggedNightToShow: String? = nil
     /// Short message for the sync banner. Nil hides the banner.
     @Published var syncMessage: String? = nil {
         // A new message, or none: `report` turns this back on when the banner is about a night
@@ -886,6 +896,7 @@ final class AppModel: ObservableObject {
         linkAfterSave(nightId: addedId)
         localEditCount += 1
         justAdded = addedId
+        loggedNightToShow = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
@@ -910,6 +921,15 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
         }
+    }
+
+    /// The night to show when the add flow closes after logging one, once: the night just logged,
+    /// if it is still on the phone. Read when the flow closes, however long the reveal and "Who
+    /// was there?" took (OfflineMidLogTests: Profile v2 landed on People, the night nowhere).
+    func takeLoggedNightToShow() -> String? {
+        defer { loggedNightToShow = nil }
+        guard let id = loggedNightToShow, db.evenings[id] != nil else { return nil }
+        return id
     }
 
     /// The banner's Try again: sends every night whose first save failed, oldest first, the same
@@ -1564,6 +1584,7 @@ final class AppModel: ObservableObject {
         if let owner = SupabaseAPI.shared.userId { outbox?.remove(id, ownerId: owner) }
         if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
+        if loggedNightToShow == id { loggedNightToShow = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
     }
@@ -1612,6 +1633,10 @@ struct RootView: View {
     /// Keeps new nights on disk until the server has them, so one logged offline isn't lost.
     @StateObject private var model = AppModel(outbox: .shared, retriesOnItsOwn: true, overlapAdds: .shared)
     @State private var tab: AppTab = .feed
+    /// Profile v2: Activity is open on top of Feed (from Feed's bell). Never set without it.
+    @State private var activityOpen = false
+    /// Which tabs the bar shows, and the Activity bell (LoreCore's MainNav, from the launch flags).
+    private let mainNav = MainNav()
     /// Bumped when a notification is tapped, so the feed reloads.
     @State private var feedReload = 0
     @State private var showAddFlow = false
@@ -1694,7 +1719,16 @@ struct RootView: View {
                 if tab.isFullBleed {
                     fullBleedTab
                 } else {
-                    headerTab
+                    // Profile v2: Activity from Feed's bell goes over the header and Feed, which
+                    // stay built underneath (hidden), so Back finds Feed where it was.
+                    VStack(spacing: 0) { headerTab }
+                        .allowsHitTesting(!activityOverFeed)
+                        .accessibilityHidden(activityOverFeed)
+                        .overlay {
+                            if activityOverFeed {
+                                ActivityView(model: model, activity: activity, onBack: { activityOpen = false })
+                            }
+                        }
                 }
                 // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
                 // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
@@ -1715,7 +1749,9 @@ struct RootView: View {
 
     /// Feed and Profile: under the header.
     @ViewBuilder private var headerTab: some View {
-        HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests)
+        HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests,
+                   activityBell: mainNav.hasActivityBell, activityDot: activity.hasUnread,
+                   onActivity: { activityOpen = true })
         if let message = model.syncMessage {
             SyncBanner(message: message,
                        onRetry: model.bannerRetriesNights ? { model.retryUnsavedNights() } : nil) {
@@ -1775,7 +1811,7 @@ struct RootView: View {
                 auth.prefillNightDate = nil
                 if didLogNight {
                     didLogNight = false
-                    apply(.afterLoggingNight(model.justAdded, from: navigation))
+                    apply(.afterLoggingNight(model.takeLoggedNightToShow(), from: navigation))
                 }
                 // Onboarding goes on to connect calendar and photos, logged or skipped. Past
                 // nights' own close asks for Always location, as onboarding does.
@@ -1915,7 +1951,7 @@ struct RootView: View {
             }
             .task {
                 // The bell's dot: checked on launch, and again on coming back to Lore (below).
-                if LaunchFlags.exploreTab { await activity.refreshForDot() }
+                if mainNav.hasActivity { await activity.refreshForDot() }
             }
             .onAppear {
                 PerfSignpost.endLaunch()
@@ -1975,6 +2011,12 @@ struct RootView: View {
                 logWith.request = nil
                 openAddFlow(loggingWith: friend)
             }
+            // Profile v2: "You" tapped in someone else's circle switches to your own Profile.
+            .onReceive(OwnProfileRouter.shared.$request) { request in
+                guard request != nil else { return }
+                if tab != .profile { tapTab(.profile) }
+                DispatchQueue.main.async { OwnProfileRouter.shared.request = nil }
+            }
             // A friend's profile shows their nights the way the feed does: numbers once your own
             // scores unlock. Set here, after the sheets, so every way into a profile agrees,
             // including Profile → Follow requests and Edit night opened from the debrief.
@@ -2001,7 +2043,7 @@ struct RootView: View {
             model.retryLoadIfNeeded()
             Task { await model.refreshJoinedOffers() }
             model.retryUnsavedNightsQuietly()
-            if LaunchFlags.exploreTab { Task { await activity.refreshForDot() } }
+            if mainNav.hasActivity { Task { await activity.refreshForDot() } }
             LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
             presentMorningDebriefIfNeeded()
             newYearsEvePromptSeen()
@@ -2020,6 +2062,7 @@ struct RootView: View {
         // A friend's night lives in the feed. Go there and rebuild it so the new night is loaded.
         case .feedNight:
             tab = .feed
+            activityOpen = false
             feedReload += 1
         // The "Out last night?" reminder: the morning debrief when the phone can draft that
         // night (`autoDraftNight`), otherwise start logging that night.
@@ -2070,6 +2113,8 @@ struct RootView: View {
         switch tab {
         case .explore: ExploreView(model: model, explore: explore, onLogNight: { showAddFlow = true })
         case .activity: ActivityView(model: model, activity: activity)
+        // Profile v2's Lists tab (ListsHomeView.swift): a stand-in until its final layout.
+        case .lists: ListsHomeView(model: model, onLogLastNight: logLastNight)
         case .feed, .profile: EmptyView()
         }
     }
@@ -2078,25 +2123,33 @@ struct RootView: View {
     /// Not an `.onChange(of: tab)`, because closing the add flow sets the tab, Profile's tab and
     /// the scroll together.
     private func tapTab(_ tapped: AppTab) {
-        apply(TabNavigation.afterTabTap(tapped, from: navigation))
+        apply(TabNavigation.afterTabTap(tapped, from: navigation, nav: mainNav))
     }
 
     private var navigation: TabNavigation {
-        TabNavigation(tab: tab, profileTab: profileTab)
+        TabNavigation(tab: tab, profileTab: profileTab, activityOpen: activityOpen)
+    }
+
+    /// Profile v2: Activity (from Feed's bell) is on screen, over Feed.
+    private var activityOverFeed: Bool {
+        mainNav.hasActivityBell && activityOpen && tab == .feed
     }
 
     private func apply(_ nav: TabNavigation) {
+        // A tab this bar doesn't have (Activity with Profile v2) lands on one it does.
+        let next = mainNav.resolve(nav.tab)
         // Coming back to a tab that stayed built refreshes its data where it is (it used to be
         // rebuilt, scrolled to the top, on every switch).
-        if nav.tab != tab {
-            switch nav.tab {
+        if next != tab {
+            switch next {
             case .feed: feedVisits += 1
             case .profile: profileVisits += 1
             // Full-bleed, outside TabScrollPages: they load on their own.
-            case .explore, .activity: break
+            case .explore, .activity, .lists: break
             }
         }
-        tab = nav.tab
+        tab = next
+        activityOpen = nav.activityOpen
         profileTab = nav.profileTab
         if let target = nav.scrollTarget {
             profileScroll = ProfileScrollRequest(id: (profileScroll?.id ?? 0) + 1, target: target)
@@ -2160,7 +2213,7 @@ struct RootView: View {
                     || compareSource != nil || debriefEditId != nil || openNight != nil
                     || whatsNew != nil || whatsNewOnScreen != nil
                     || Self.windowIsPresenting(),
-                atTabRoot: true)
+                atTabRoot: !activityOverFeed)
         else { return }
         alwaysAskContinued = false
         showAlwaysAsk = true
@@ -2451,6 +2504,10 @@ struct HeaderView: View {
     var onProfileSheet: (ProfileHeaderSheet) -> Void = { _ in }
     /// Follow requests waiting: a dot on the gear while there are any.
     var followRequests: Int = 0
+    /// Profile v2: the Activity bell at the top right of Feed, with Activity's unread dot.
+    var activityBell = false
+    var activityDot = false
+    var onActivity: () -> Void = {}
     var body: some View {
         // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
         HStack(alignment: .center, spacing: Theme.spaceSM) {
@@ -2459,6 +2516,11 @@ struct HeaderView: View {
             LoreWordmark(isHeader: true)
                 .padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if tab == .feed && activityBell {
+                // 44 pt tap area; the glyph stops growing at XL so it isn't clipped.
+                HeaderCircleButton(symbol: "bell", label: MainNav.activityBellLabel(hasUnread: activityDot),
+                                   dot: activityDot, action: onActivity)
+            }
             if tab == .profile {
                 HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
                                    dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
@@ -2534,11 +2596,15 @@ struct TabBarView: View {
     var activityDot = false
     /// Explore v1: Feed · Explore · + · Activity · Profile. Off: Feed · + · Profile.
     var fiveSlots = LaunchFlags.exploreTab
+    /// Profile v2: Feed · Explore · + · Lists · Profile; Activity is Feed's bell.
+    var profileV2 = LaunchFlags.profileV2
+    /// The slots for these flags (LoreCore's MainNav).
+    var nav: MainNav { MainNav(exploreTab: fiveSlots, profileV2: profileV2) }
 
     var body: some View {
         HStack(spacing: 2) {
             tabButton(.feed, "newspaper", "Feed")
-            if fiveSlots {
+            if nav.shows(.explore) {
                 // The compass stays outlined when selected (mockups/people-search, tab name).
                 tabButton(.explore, "safari", "Explore", fills: false)
             }
@@ -2557,8 +2623,12 @@ struct TabBarView: View {
             .clipShape(Circle())
             .offset(y: -22)
             .zIndex(1)
-            if fiveSlots {
+            if nav.shows(.activity) {
                 tabButton(.activity, "bell", "Activity", dot: activityDot)
+            }
+            if nav.shows(.lists) {
+                // A numbered list (Feed.dc.html); SF Symbols has no filled version of it.
+                tabButton(.lists, "list.number", "Lists", fills: false)
             }
             tabButton(.profile, "person", "Profile")
         }
@@ -2576,7 +2646,7 @@ struct TabBarView: View {
         }
         // Five slots don't fit at accessibility sizes: the bar stops growing at XL, as iOS's own
         // tab bar does, and a long press shows the large content viewer instead.
-        .dynamicTypeSize(...(fiveSlots ? DynamicTypeSize.xLarge : DynamicTypeSize.accessibility5))
+        .dynamicTypeSize(...(nav.bar.count >= 5 ? DynamicTypeSize.xLarge : DynamicTypeSize.accessibility5))
     }
 
     private func tabButton(_ t: AppTab, _ icon: String, _ label: String, fills: Bool = true,

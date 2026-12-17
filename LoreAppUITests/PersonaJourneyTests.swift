@@ -343,7 +343,9 @@ final class OfflineMidLogTests: SimTestCase {
 
         wait(text(containing: "didn't save to the server"), "the didn't-save banner", timeout: 40)
         XCTAssertTrue(text(containing: "No connection").exists, "The banner says why")
-        XCTAssertTrue(text(containing: "Offline night").exists, "The night is kept on the phone")
+        // Where the add flow lands (Profile; with Profile v2 its Nights tab, which comes up as the
+        // add flow's sheet finishes closing), next to the banner.
+        XCTAssertTrue(exists(text(containing: "Offline night"), within: 5), "The night is kept on the phone")
         shot("offline-banner")
 
         setOffline(false)

@@ -472,6 +472,9 @@ struct ScreenshotHarness: View {
                     NightPageShot(name: screen)
                 } else if ProfileShots.tryScreens.contains(screen) {
                     TryShotScreen(name: screen, auth: auth)
+                } else if ListsShots.screens.contains(screen) {
+                    // The Lists tab (`ListsShots.screens`, ListsHomeView.swift).
+                    ListsShotScreen(name: screen)
                 } else {
                     EmptyView()
                 }

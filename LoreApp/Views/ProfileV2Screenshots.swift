@@ -20,7 +20,7 @@ import LoreCore
 // Nav v2 (#296), as the launch build draws it (`NavV2Shots.screens`):
 // - `nav-feed`: Feed with the Activity bell (its dot on) and Feed · Explore · + · Lists · Profile.
 // - `nav-activity`: the bell tapped: Activity over Feed, with Back to Feed, on made-up rows.
-// - `nav-lists`: the Lists tab on Riley's spots.
+// - `nav-lists`: the Lists tab (layout A with its small map), as `lists` (`ListsShots`) draws it.
 
 enum ProfileV2Shots {
     static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend"]
@@ -220,10 +220,8 @@ struct NavV2ShotScreen: View {
                     TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
                 }
             case "nav-lists":
-                VStack(spacing: 0) {
-                    ListsHomeView(model: model)
-                    TabBarView(tab: .lists, onTab: { _ in }, onAdd: {})
-                }
+                // The Lists tab's own screenshot (layout A, `ListsShots`, ListsHomeView.swift).
+                ListsShotScreen(name: "lists")
             default:
                 FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true)
             }

@@ -31,3 +31,6 @@ GoogleService-Info.plist
 *.mobileprovision
 .env
 .lore-test-login.txt
+
+# Simulator test results (scripts/sim-tests.sh, LoreAppUITests)
+SimResults/

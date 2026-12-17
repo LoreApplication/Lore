@@ -71,6 +71,58 @@ final class EngagementAppTests: XCTestCase {
         }
     }
 
+    /// Bug bash (Dec 16): only a missing function fell back, so a ranked_feed timeout, a 500 or
+    /// one row that didn't decode left "Couldn't load your feed" on every pull, though the
+    /// newest-first query would have worked.
+    func testServerErrorsAndBadRowsFallBackToNewestFirst() async throws {
+        struct Row: Decodable { let id: Int }
+        let badRow = try XCTUnwrap({ () -> Error? in
+            do { _ = try JSONDecoder().decode(Row.self, from: Data(#"{"id":"x"}"#.utf8)); return nil }
+            catch { return error }
+        }())
+        let failures: [Error] = [
+            SupabaseAPI.Err.http(status: 500, code: nil, message: "server error"),
+            SupabaseAPI.Err.http(status: 503, code: nil, message: "unavailable"),
+            SupabaseAPI.Err.http(status: 500, code: "57014", message: "canceling statement due to statement timeout"),
+            badRow,
+        ]
+        for failure in failures {
+            let fake = FakeEngagementService()
+            fake.ranked = .failure(failure)
+            let page = try await EngagementFeedLoader.page(
+                source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+                newest: { _, _ in self.nights(3) }, isBlocked: { _ in false })
+            XCTAssertEqual(page.nights.count, 3, "\(failure)")
+            XCTAssertEqual(page.nextSource, .newest, "\(failure)")
+
+            var cursor = EngagementFeedLoader.Cursor()
+            let shown = try await EngagementFeedLoader.next(
+                &cursor, followedIds: ["a"], service: fake,
+                newest: { _, _ in self.nights(3) }, isBlocked: { _ in false })
+            XCTAssertEqual(shown.count, 3, "\(failure)")
+            XCTAssertEqual(cursor.source, .newest, "\(failure)")
+        }
+    }
+
+    /// Auth and client errors still reach the feed's error line: the newest-first query would
+    /// be refused the same way.
+    func testAuthAndClientErrorsStillShowTheError() async {
+        for failure in [SupabaseAPI.Err.http(status: 401, code: nil, message: "JWT expired"),
+                        SupabaseAPI.Err.http(status: 400, code: "22P02", message: "bad input")] {
+            let fake = FakeEngagementService()
+            fake.ranked = .failure(failure)
+            var newestCalled = false
+            do {
+                _ = try await EngagementFeedLoader.page(
+                    source: .ranked, offset: 0, followedIds: ["a"], service: fake,
+                    newest: { _, _ in newestCalled = true; return [] }, isBlocked: { _ in false })
+                XCTFail("expected the error for \(failure)")
+            } catch {
+                XCTAssertFalse(newestCalled, "\(failure)")
+            }
+        }
+    }
+
     func testFullRankedPageKeepsPagingRanked() async throws {
         let fake = FakeEngagementService()
         fake.ranked = .success(nights(SupabaseAPI.feedPageSize).map { RankedFeedNight(night: $0, score: 0.5) })

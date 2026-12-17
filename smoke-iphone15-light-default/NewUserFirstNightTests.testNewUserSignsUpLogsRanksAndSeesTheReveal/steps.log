@@ -1,0 +1,48 @@
+    1.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   50.4s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   52.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   56.2s tap Sign up instead
+   64.9s tap field you@email.com
+   70.8s type "casey@fake.lore"
+   80.3s tap field From a friend
+   84.8s type "LOREFAKE"
+   89.5s tap field yourname
+   91.4s type "casey"
+   95.8s revealed "Password" SecureTextField after 1 swipes
+   96.6s tap field Password
+   98.2s type "lorefake1"
+   98.6s probe sign-up-filled: 86 elements, snapshot 0.3 s
+  101.2s screenshot 01-sign-up-filled
+  103.3s tap Sign up
+  105.1s tap I'm 18 or older
+  108.2s probe onboarding: 39 elements, snapshot 0.3 s
+  108.4s screenshot 02-onboarding
+  110.9s tap Log last night →
+  133.2s tap field e.g. WV Holiday Bar Crawl
+  135.9s type "First night out"
+  141.6s tap field Search a place
+  144.8s type "Taco Spot"
+  148.0s tap add stop Taco Spot
+  154.4s tap field Search a place
+  157.2s type "Corner Bar"
+  161.4s tap add stop Corner Bar
+  163.7s probe first-night-filled: 142 elements, snapshot 0.2 s
+  164.1s screenshot 03-first-night-filled
+  170.5s tap Rank this night
+  177.5s tap gut take rank.bucket.loved
+  181.6s tap gut take rank.bucket.loved
+  183.5s ranking done after 2 answers
+  184.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  185.1s probe reveal: 47 elements, snapshot 0.1 s
+  185.4s screenshot 04-reveal
+  187.9s tap Done
+  193.3s tap field Search people
+  195.3s type "maya"
+  197.1s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  197.4s screenshot 05-who-was-there-search
+  200.5s tap Skip
+  204.5s probe nights-after-first-night: 30 elements, snapshot 1.1 s
+  205.4s screenshot 06-nights-after-first-night
+  205.4s app_errors reported by the app: 10
+  205.4s hangs: 2026-12-17T22:23:36.072Z main thread blocked 15.6 s
+

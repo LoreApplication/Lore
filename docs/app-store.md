@@ -130,7 +130,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. After While Using is allowed, a short sheet ("Let Lore notice your nights out") explains Always, and **Continue** shows iOS's prompt. "Not now" waits 7 days, then asks once more at most. Never shown when location is already Always or denied. Logic and tests: `AlwaysLocationAsk` in `LocationManager.swift`, `AlwaysLocationAskTests`.
 - [ ] Support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fix it on gh-pages.
 - [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
-- [ ] Age rating questionnaire: answers below, expected 13+.
+- [ ] Age rating questionnaire: answers below. Lore is now 18+ at sign up (Ben, Dec 13); decide whether the App Store rating should be 18+ to match.
 - [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.
 
 ## Age rating answers (App Store Connect → App Information → Age Rating)
@@ -138,7 +138,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 
 **In-App Controls**
 - Parental Controls: **No**
-- Age Assurance: **No**. The Terms say users must be 13+, but the app doesn't verify age.
+- Age Assurance: **Yes**. Sign up requires 18+ and checks it with Apple's Declared Age Range (an "I'm 18 or older" tap when the person declines or the API can't answer).
 
 **Capabilities**
 - Unrestricted Web Access: **No**. No in-app browser to arbitrary sites.
@@ -156,7 +156,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 
 **Medical or Wellness, Sexuality or Nudity, Violence, Chance-Based Activities (gambling, simulated gambling, contests, loot boxes):** all **None** or **No**.
 
-**Expected result: 13+**, which matches the Terms' minimum age of 13. If App Store Connect shows something higher, check the Alcohol and Dating answers first.
+**Expected result: 13+** from the content answers. The Terms' minimum age is now 18, so consider choosing 18+ as the rating. If App Store Connect shows something higher, check the Alcohol and Dating answers first.
 
 ## Screenshots
 Requirements (App Store Connect Help, "Screenshot specifications"): at least 1 and up to 10 per size, PNG or JPEG with **no transparency**, portrait.

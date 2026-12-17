@@ -491,6 +491,10 @@ protocol NightDraftSources: AnyObject {
     /// The calendar events in `window` that have a place, or none without calendar access.
     /// Read on the phone only; never asks for access (Add past nights does that).
     func events(in window: DateInterval) -> [ImportEvent]
+    /// `events(in:)` without blocking the caller. A protocol requirement (not just an extension
+    /// method) so calls through `NightDraftSources` reach the device's background read: as an
+    /// extension-only method it dispatched statically to the default and read on the main thread.
+    func loadEvents(in window: DateInterval) async -> [ImportEvent]
 }
 
 extension NightDraftSources {

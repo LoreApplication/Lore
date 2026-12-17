@@ -244,6 +244,15 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     }
 
     override convenience init() {
+        #if DEBUG
+        // Simulator tests: made-up places, no MapKit and no network (FakeServerSeed.swift).
+        if FakeServer.isActive {
+            let fake = FakePlaceCompleter()
+            self.init(completer: fake)
+            fake.owner = self
+            return
+        }
+        #endif
         let mapKit = MKLocalSearchCompleter()
         mapKit.resultTypes = .pointOfInterest
         self.init(completer: mapKit)
@@ -309,6 +318,9 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
 
 /// One-off lookup for a name the person typed by hand (no suggestion picked).
 func classifyVenue(_ name: String) async -> PlaceResult {
+    #if DEBUG
+    if FakeServer.isActive { return FakePlaces.classify(name) }
+    #endif
     let request = MKLocalSearch.Request()
     request.naturalLanguageQuery = name
     request.resultTypes = .pointOfInterest

@@ -28,6 +28,8 @@ struct LoreApp: App {
         #if DEBUG
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
+        // "-dark" screens are taken in Dark mode, every other screen as the phone is.
+        if let screen = ScreenshotHarness.screen { ScreenshotHarness.setAppearance(for: screen) }
         RankShotScreen.prepareAppearance()
         ScreenshotHarness.prepareNightAppearance()
         ShotXLFollowup.prepareAppearance()
@@ -222,6 +224,17 @@ struct LoreApp: App {
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
+///   with drawn placeholder photos on the map's pins. `import-card-open`: the same with "Not
+///   here?" open on the second stop. A `-dark` ending takes either in Dark mode.
+/// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
+///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
+/// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?".
+/// - `import-card-end`: the card scrolled to its end: the last stop, the name and the buttons
+///   (which scroll with the card at accessibility sizes). `import-card-open-end`: the same with
+///   Employees Only open: Search, its take and the X.
+/// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
+///   `import-sources-end`: the same scrolled to its end.
 /// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
 ///   Suggested for you), `place-callout` (the map's callout on a long place name),
 ///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
@@ -516,6 +529,17 @@ struct ScreenshotHarness: View {
                  "feed-own-first-run", "feed-own-first-run-night":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            case let name where name.hasPrefix("import-card"):
+                ShotImportCard(screen: name)
+            case "import-sources", "import-sources-end":
+                ImportSourcesView(calendar: .allowed, photos: .notAsked, onCalendar: {}, onPhotos: {},
+                                  onFind: {}, onClose: {})
+                    // `-end`: scrolled down to the Photos row at accessibility sizes.
+                    .defaultScrollAnchor(screen.hasSuffix("-end") ? .bottom : .top)
+                    // As ImportNightsView frames it.
+                    .padding(AddFlowView.edgePadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(Theme.background.ignoresSafeArea())
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
@@ -770,6 +794,16 @@ struct ScreenshotHarness: View {
         return flow
     }()
 
+    /// Dark mode for a `-dark` screen; otherwise back to following the phone, so one dark run
+    /// doesn't carry over to the next screen.
+    static func setAppearance(for screen: String) {
+        if screen.hasSuffix("-dark") {
+            UserDefaults.standard.set(AppearancePreference.dark.rawValue, forKey: AppearancePreference.storageKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: AppearancePreference.storageKey)
+        }
+    }
+
     fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
@@ -784,6 +818,70 @@ struct ScreenshotHarness: View {
                                        y: (size.height - glyph.size.height) / 2))
             }
         }
+    }
+}
+
+/// `import-card`: a made-up night in the West Village. Dante, Bar Pisellino (with three other
+/// places it could have been) and Employees Only, with drawn photos.
+private struct ShotImportCard: View {
+    let screen: String
+    @State private var title = ""
+
+    /// `-photos-off`: Dante's first photo unchecked, so the card counts one fewer.
+    private var shownCard: ImportCard {
+        var card = Self.card
+        if screen.contains("-photos-off") { card.togglePhoto("d1") }
+        return card
+    }
+
+    private struct Photos: ImportPhotoImages {
+        func thumbnail(_ id: String) async -> UIImage? { picture(id) }
+        func image(_ id: String) async -> UIImage? { picture(id) }
+        private func picture(_ id: String) -> UIImage {
+            switch id.first {
+            case "d": return ScreenshotHarness.placeholderPhoto(.systemOrange, "wineglass")
+            case "p": return ScreenshotHarness.placeholderPhoto(.systemTeal, "fork.knife")
+            default: return ScreenshotHarness.placeholderPhoto(.systemPurple, "music.note")
+            }
+        }
+    }
+
+    private static let newYork = TimeZone(identifier: "America/New_York")!
+    private static func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        storedDayCalendar(timeZone: newYork)
+            .date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    private static func place(_ name: String, _ category: LoreCore.Category, _ lat: Double, _ lon: Double) -> ImportPlace {
+        ImportPlace(name: name, category: category, area: "New York, NY", latitude: lat, longitude: lon)
+    }
+
+    static let card = ImportCard(date: "2026-12-05", stops: [
+        MatchedStop(id: "1", place: place("Dante", .drinks, 40.7288, -74.0018), alternatives: [],
+                    arrivedAt: at(5, 21, 15), photoCount: 3, eventTitle: "WV Holiday Bar Crawl",
+                    timeZone: newYork, photoIds: ["d1", "d2", "d3"]),
+        MatchedStop(id: "2", place: place("Bar Pisellino", .drinks, 40.7331, -74.0040),
+                    alternatives: [place("Via Carota", .dinner, 40.7332, -74.0043),
+                                   place("Buvette", .dinner, 40.7327, -74.0049),
+                                   place("Little Branch", .drinks, 40.7302, -74.0047)],
+                    arrivedAt: at(5, 22, 45), photoCount: 4, eventTitle: nil,
+                    timeZone: newYork, photoIds: ["p1", "p2", "p3", "p4"]),
+        MatchedStop(id: "3", place: place("Employees Only", .drinks, 40.7335, -74.0062), alternatives: [],
+                    arrivedAt: at(6, 0, 15), photoCount: 2, eventTitle: nil,
+                    timeZone: newYork, photoIds: ["e1", "e2"]),
+    ])
+
+    var body: some View {
+        ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
+                       onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
+                       onEdit: {}, onSkip: {}, onClose: {}, photos: Photos(),
+                       expandedStop: screen.contains("-open-end") ? "3" : (screen.contains("-open") ? "2" : nil),
+                       photosOpenAt: screen.contains("-photos") ? "1" : nil,
+                       searchingStop: screen.contains("-search") ? "2" : nil)
+            // `-end`: scrolled to the bottom, where the buttons are at accessibility sizes.
+            .defaultScrollAnchor(screen.contains("-end") ? .bottom : .top)
+            .padding(AddFlowView.edgePadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Theme.background.ignoresSafeArea())
     }
 }
 

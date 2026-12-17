@@ -1,0 +1,43 @@
+  132.7s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  142.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  150.0s tap + Log a night
+  156.6s tap field e.g. WV Holiday Bar Crawl
+  158.7s type "Offline night"
+  164.6s tap field Search a place
+  166.4s type "Wine Bar"
+  169.9s tap add stop Wine Bar
+  171.1s network: OFFLINE
+  174.5s tap field Search a place
+  176.5s type "Slice Shop"
+  178.8s tap add stop Slice Shop
+  180.4s probe logging-offline: 142 elements, snapshot 0.2 s
+  180.7s screenshot 01-logging-offline
+  184.9s tap Rank this night
+  189.8s tap gut take rank.bucket.loved
+  192.9s tap gut take rank.bucket.loved
+  198.2s tap compare rank.compare.new
+  201.1s tap compare rank.compare.new
+  204.1s tap compare rank.compare.new
+  211.1s tap compare rank.compare.new
+  211.6s ranking done after 6 answers
+  213.0s reveal: #1, of your nights, Great night
+  216.0s tap Done
+  219.9s tap Skip
+  224.7s probe offline-banner: 235 elements, snapshot 0.5 s
+  225.0s screenshot 02-offline-banner
+  225.0s network: online
+  227.1s tap dismiss the banner
+  230.2s tap tab feed
+  233.4s tap Like, back online
+  237.3s probe back-online: 128 elements, snapshot 0.2 s
+  237.6s screenshot 03-back-online
+  239.3s tap tab profile
+  245.3s tap Profile's Nights tab
+  249.1s tap Offline night on the Nights calendar
+  254.4s tap •••
+  259.0s tap Edit details on Offline night
+  275.7s offline night reached the server after reconnecting
+  275.9s probe offline-night-after-reconnect: 117 elements, snapshot 0.3 s
+  276.2s screenshot 04-offline-night-after-reconnect
+  279.6s tap Cancel
+  279.7s app_errors reported by the app: 12

@@ -165,6 +165,8 @@ final class AuthModel: ObservableObject {
             LocationManager.shared.sessionDidStart()
             // A night someone added them to before they joined (the link's claim token).
             Task { await self.claimPendingNight() }
+            // The invite that came through the App Store install has done its job.
+            DeferredInvite().clear()
             return nil
         } catch {
             // A cancelled sign-up is not a success either: no sign-out stops a signed-out screen's
@@ -223,6 +225,7 @@ final class AuthModel: ObservableObject {
             // it's allowed. Logging out or deleting the account stops it.
             LocationManager.shared.sessionDidStart()
             Task { await self.claimPendingNight() }
+            DeferredInvite().clear()
             return nil
         } catch {
             // A sign-in that fails after its session was stored also takes the last id with it.

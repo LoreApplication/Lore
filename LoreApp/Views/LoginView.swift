@@ -185,8 +185,9 @@ struct LoginView: View {
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
             .onChange(of: auth.pendingInviteNight) { _, _ in applyPendingInvite() }
-            // An invite link pasted into the Invite code box ("Copy invite" on the invite page):
-            // the box gets its code, and the night it holds is claimed after sign-up.
+            // An invite link pasted into the Invite code box ("Copy invite" on the invite page, or a
+            // friend's text): the box gets its code, and the night it holds is claimed after sign-up.
+            // `PastedInviteHandler.take` reads both #319's Universal Link form and #308's links.
             .onChange(of: inviteCode) { _, typed in
                 guard let code = PastedInviteHandler.take(typed) else { return }
                 inviteCode = code

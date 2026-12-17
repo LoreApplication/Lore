@@ -4,7 +4,8 @@
       {
         "appIDs": ["84B3JYWRP9.com.noahbutler.LoreApp"],
         "components": [
-          { "/": "/Lore/reset-password.html", "comment": "Password reset links open the app" }
+          { "/": "/Lore/reset-password.html", "comment": "Password reset links open the app" },
+          { "/": "/Lore/invite*", "comment": "Invite and night links open the app (invite.html?code=&t=, ?night=)" }
         ]
       }
     ]

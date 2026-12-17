@@ -87,12 +87,11 @@ struct LoreApp: App {
         .onChange(of: appearanceRaw, initial: true) { _, raw in
             AppearancePreference(stored: raw).applyToWindows()
         }
-        .onOpenURL { url in
-            if PasswordResetLink.isResetLink(url) {
-                Task { await auth.handlePasswordResetLink(url) }
-            } else {
-                handleLink(url)
-            }
+        .onOpenURL { url in openIncoming(url) }
+        // Universal Links (the invite page and the reset page; IncomingLinks). SwiftUI can hand
+        // one to onOpenURL instead, so both go to `openIncoming`, which drops a repeat.
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL { openIncoming(url) }
         }
         // The phone was unlocked, or the app came forward. Both matter only when the Keychain
         // couldn't be read or written earlier.
@@ -118,6 +117,15 @@ struct LoreApp: App {
             }
         }
         .task {
+            // An invite that came through the App Store install (the invite page's "Copy invite
+            // and get Lore"): fills in sign-up as the link itself would. A link that opened the
+            // app already brought its own code, and wins.
+            if let invite = await IncomingLinks.deferredInvite(signedIn: auth.isLoggedIn),
+               auth.pendingInviteCode.isEmpty, !auth.isLoggedIn {
+                handleLink(invite.webURL)
+            }
+        }
+        .task {
             // A session left by a sign-up that stopped partway has no profile: sign out
             // and send the person back to the sign-up form to finish it.
             await auth.signOutIfSignUpUnfinished()
@@ -135,6 +143,17 @@ struct LoreApp: App {
             // A new install opens on Sign up; a phone that has had an account, on Log in.
             LoginView(auth: auth, startsOn: LoginView.firstMode(hasHadAccount: AccountOnThisPhone().hasHadAccount))
                 .onAppear { PerfSignpost.endLaunch() }
+        }
+    }
+
+    /// Every link that opens the app: lore:// links, and Universal Links to the invite page and the
+    /// reset page.
+    private func openIncoming(_ url: URL) {
+        guard IncomingLinks.isNew(url) else { return }
+        if PasswordResetLink.isResetLink(url) {
+            Task { await auth.handlePasswordResetLink(url) }
+        } else if !IncomingLinks.isUnhandledWebLink(url) {
+            handleLink(url)
         }
     }
 

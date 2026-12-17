@@ -299,7 +299,16 @@ enum PastedInviteHandler {
     /// its claim token is kept for after sign-up (`PendingClaimStore`), and the code it carries is
     /// returned for the box ("" when the link has none). Nil for anything that isn't an invite
     /// link, a typed code included: then the box keeps what was typed.
+    ///
+    /// Lore's invite page address with a code (`InviteLink.parse(pasted:)`, the Universal Link
+    /// form, #319) is read first: it also takes `/Lore/invite` and a link wrapped in a sentence's
+    /// punctuation. Anything else `Invite.pasted` reads (#308: `lore://invite/…`, a link with only
+    /// a claim token) comes next.
     static func take(_ typed: String, store: PendingClaimStore = PendingClaimStore()) -> String? {
+        if let link = InviteLink.parse(pasted: typed), let code = link.code {
+            if let token = link.claimToken { store.save(token) }
+            return code
+        }
         guard let pasted = Invite.pasted(typed) else { return nil }
         if let token = pasted.claimToken { store.save(token) }
         return pasted.code ?? ""

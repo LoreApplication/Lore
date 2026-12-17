@@ -111,4 +111,20 @@ final class InviteLoopTests: XCTestCase {
         XCTAssertEqual(PastedInviteHandler.take(link, store: store), "")
         XCTAssertEqual(store.current(), token)
     }
+
+    // #308 and #319 meet here: both read a pasted invite into sign-up's box.
+
+    func testAUniversalLinkFormPastedInASentenceKeepsTheNight() {
+        // #319's form: /Lore/invite (no .html), inside a friend's text, followed by a period.
+        let text = "Join me on Lore (https://loreapplication.github.io/Lore/invite?code=ab12cd&t=\(token))."
+        XCTAssertEqual(PastedInviteHandler.take(text, store: store), "AB12CD")
+        XCTAssertEqual(store.current(), token, "the token survives the sentence's punctuation")
+    }
+
+    func testTheAppSchemeLinkStillFillsTheCode() {
+        // #308's form, which the Universal Link parser doesn't read.
+        let link = "lore://invite/AB12CD?t=\(token)"
+        XCTAssertEqual(PastedInviteHandler.take(link, store: store), "AB12CD")
+        XCTAssertEqual(store.current(), token)
+    }
 }

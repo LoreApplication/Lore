@@ -14,10 +14,11 @@ struct ShareCardEditor: View {
     /// Your own night only: choosing a Main photo also makes it the night's cover.
     var cover: NightCoverControl? = nil
 
-    init(nightId: String?, data: ShareCardData, isPresented: Binding<Bool>) {
+    init(nightId: String?, data: ShareCardData, isPresented: Binding<Bool>, cover: NightCoverControl? = nil) {
         self.nightId = nightId
         _data = State(initialValue: data)
         _isPresented = isPresented
+        self.cover = cover
     }
 
     /// Shown instead of "Saved to your night." for a private night: nothing is uploaded.

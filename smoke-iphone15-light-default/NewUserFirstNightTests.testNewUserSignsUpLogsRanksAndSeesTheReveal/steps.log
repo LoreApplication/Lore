@@ -1,0 +1,48 @@
+    1.3s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   12.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   13.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   21.1s tap Sign up instead
+   27.2s tap field you@email.com
+   31.0s type "casey@fake.lore"
+   34.5s tap field From a friend
+   36.9s type "LOREFAKE"
+   40.0s tap field yourname
+   41.4s type "casey"
+   45.3s revealed "Password" SecureTextField after 1 swipes
+   46.1s tap field Password
+   47.7s type "lorefake1"
+   47.9s probe sign-up-filled: 86 elements, snapshot 0.1 s
+   48.4s screenshot 01-sign-up-filled
+   50.1s tap Sign up
+   51.8s tap I'm 18 or older
+   56.6s probe onboarding: 39 elements, snapshot 0.2 s
+   56.9s screenshot 02-onboarding
+   59.1s tap Log last night →
+   63.8s tap field e.g. WV Holiday Bar Crawl
+   65.6s type "First night out"
+   69.6s tap field Search a place
+   71.3s type "Taco Spot"
+   73.6s tap add stop Taco Spot
+   78.8s tap field Search a place
+   81.2s type "Corner Bar"
+   84.3s tap add stop Corner Bar
+   85.8s probe first-night-filled: 142 elements, snapshot 0.2 s
+   86.2s screenshot 03-first-night-filled
+   89.8s tap Rank this night
+   92.6s tap gut take rank.bucket.loved
+   95.4s tap gut take rank.bucket.loved
+   98.2s ranking done after 2 answers
+   99.5s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+   99.8s probe reveal: 47 elements, snapshot 0.1 s
+  100.0s screenshot 04-reveal
+  101.8s tap Done
+  106.2s tap field Search people
+  108.1s type "maya"
+  109.4s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  109.7s screenshot 05-who-was-there-search
+  112.0s tap Skip
+  116.9s probe nights-after-first-night: 30 elements, snapshot 1.2 s
+  117.5s screenshot 06-nights-after-first-night
+  117.6s app_errors reported by the app: 9
+  117.6s hangs: 2026-12-17T16:01:00.267Z main thread blocked 5.5 s
+

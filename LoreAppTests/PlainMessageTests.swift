@@ -73,6 +73,7 @@ final class PlainMessageTests: XCTestCase {
             "Couldn't block that account. Try again.",
             "Reporting isn't switched on yet.",
             SupabaseAPI.cardNotSavedMessage,
+            SupabaseAPI.cardNightNotOnServer,
         ]
         for sentence in sentences {
             XCTAssertEqual(plainMessage(Err.api(sentence), fallback: fallback), sentence)

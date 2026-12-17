@@ -161,7 +161,8 @@ struct ProfileView: View {
             onFollowRequests(count)
         }
         .task(id: followChanges) { if fixture == nil { await loadFollowingCount() } }
-        .task(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
+        // Signed photo links: loads them, and reloads before they expire (`signedPhotoReload`).
+        .signedPhotoReload(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
         .task(id: serverNightIds) {
             guard fixture == nil, !serverNightIds.isEmpty else { return }
@@ -636,10 +637,12 @@ struct ProfileView: View {
     @MainActor
     private func loadPhotos() async {
         let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true)
-        // A newer load replaced this one; its half-finished index would blank the strips.
-        guard !Task.isCancelled else { return }
+        // A newer load replaced this one; its half-finished index would blank the strips. A failed
+        // reload (offline) keeps the photos already showing.
+        guard !Task.isCancelled, index.photosLoaded else { return }
         photoRefs = index.refsByNight
-        starredStops = index.starredStopIds
+        // A failed stops fetch leaves no starred stops; keep the last good ones for the covers.
+        if index.stopsLoaded { starredStops = index.starredStopIds }
         // The chosen covers, in their own request. Before the cover migration this finds no
         // column, and every night keeps the default cover.
         await covers.load(nightIds: Array(index.refsByNight.keys))

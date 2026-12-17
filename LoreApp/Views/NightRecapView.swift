@@ -213,7 +213,8 @@ struct NightRecapView: View {
             } message: {
                 Text(deleteError ?? "")
             }
-            .task(id: uploads.landed) { await loadPhotos() }
+            // Signed photo links: reloads before they expire, and when an upload lands.
+            .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
                 guard fixture == nil else { return }
@@ -587,29 +588,36 @@ struct NightRecapView: View {
     private func loadPhotos() async {
         guard fixture == nil, onServer, let ev = model.db.evenings[eveningId] else { return }
         let api = SupabaseAPI.shared
+        // `photoIndex` signs every photo, so each ref's url is already a signed link (or the
+        // public URL for one that couldn't be signed). `fetchNightPhotos` signs too. Per stop,
+        // so the share card (#216) can spread its photos across the stops.
         let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
-        var signed: [String: String] = [:]
+        var loaded = index.photosLoaded
         if refs.isEmpty, let urls = try? await api.fetchNightPhotos(nightId: eveningId) {
             refs = urls.map { NightPhotoRef(id: nil, url: $0) }
-        } else if !refs.isEmpty {
-            signed = await api.resolveNightPhotoURLs(refs.map(\.url))
-            refs = refs.map { NightPhotoRef(id: $0.id, url: signed[$0.url] ?? $0.url, stopId: $0.stopId) }
+            loaded = true
         }
+        // Cancelled partway, the rows can arrive but not their signed links, leaving public URLs.
         guard !Task.isCancelled else { return }
-        photoRefs = refs
-        starredStopIds = index.starredStopIds[eveningId] ?? []
-        venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
-                                  uniquingKeysWith: { first, _ in first })
+        // A failed reload (offline) keeps the photos, and the stops they're tied to, already showing.
+        if loaded { photoRefs = refs }
+        if index.stopsLoaded {
+            starredStopIds = index.starredStopIds[eveningId] ?? []
+            venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
+                                      uniquingKeysWith: { first, _ in first })
+        }
         await NightCoverStore.shared.load(nightIds: [eveningId])
+        // The share card's photos come straight from the index (already signed), and only when
+        // its photo rows loaded, so a failed reload keeps the card's photos already set.
+        guard index.photosLoaded else { return }
         let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: orderedStops.map(\.id),
                                                    chosen: NightCoverStore.shared.chosen(for: ev.id))
-        sharePhotoURLs = card.urls.map { signed[$0] ?? $0 }
-        shareCoverURL = card.cover.map { signed[$0] ?? $0 }
-        shareCover = index.shareCoverControl(nightId: ev.id) { signed[$0] ?? $0 }
-        cardPhotoStops = Dictionary(card.stops.map { (signed[$0.key] ?? $0.key, $0.value) },
-                                    uniquingKeysWith: { first, _ in first })
+        sharePhotoURLs = card.urls
+        shareCoverURL = card.cover
+        shareCover = index.shareCoverControl(nightId: ev.id)
+        cardPhotoStops = card.stops
     }
 
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.
@@ -667,9 +675,13 @@ private struct NightPagePhoto: View {
 
     var body: some View {
         AsyncImage(url: URL(string: url)) { phase in
-            if let image = phase.image {
+            switch phase {
+            case .success(let image):
                 image.resizable().scaledToFill()
-            } else {
+            case .failure:
+                // A link that ran out: the night page signs its photos again.
+                Theme.surface.onAppear { SignedPhotoFailure.report(url) }
+            default:
                 Theme.surface
             }
         }

@@ -920,6 +920,41 @@ struct SBWantToTry: Codable, Identifiable {
     var isDone: Bool { doneAt != nil }
 }
 
+/// One of the signed-in user's own lists (Lists v2, `lists` table).
+struct SBUserList: Codable, Identifiable, Equatable {
+    let id: String
+    let userId: String
+    let name: String
+    let createdAt: String
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case userId = "user_id"
+        case createdAt = "created_at"
+    }
+}
+
+/// One place (or whole night) on a list (Lists v2, `list_items` table).
+struct SBListItem: Codable, Identifiable, Equatable {
+    let id: String
+    let listId: String
+    let userId: String
+    let placeName: String
+    let placeId: String?
+    let lat: Double?
+    let lng: Double?
+    let sourceNightId: String?
+    let createdAt: String
+    enum CodingKeys: String, CodingKey {
+        case id, lat, lng
+        case listId = "list_id"
+        case userId = "user_id"
+        case placeName = "place_name"
+        case placeId = "place_id"
+        case sourceNightId = "source_night_id"
+        case createdAt = "created_at"
+    }
+}
+
 /// An error reply's text. PostgREST and Storage use `message` (Storage also `error`). Supabase
 /// Auth answers in one of two shapes: without an `X-Supabase-Api-Version` header (how the app
 /// calls it) it sends `{"code":422,"error_code":"weak_password","msg":"..."}`; older and OAuth
@@ -3940,6 +3975,69 @@ final class SupabaseAPI {
             "select": "*"
         ])
         return try decode([SBWantToTry].self, data)
+    }
+
+    // MARK: Lists v2 (behind LaunchFlags.listsV2; needs 20261217150000_lists.sql)
+
+    /// The signed-in user's lists, oldest first.
+    func fetchUserLists() async throws -> [SBUserList] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/lists", params: [
+            "user_id": "eq.\(uid)", "select": "*", "order": "created_at.asc"
+        ])
+        return try decode([SBUserList].self, data)
+    }
+
+    /// Every item on the signed-in user's lists, newest first.
+    func fetchUserListItems() async throws -> [SBListItem] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/list_items", params: [
+            "user_id": "eq.\(uid)", "select": "*", "order": "created_at.desc"
+        ])
+        return try decode([SBListItem].self, data)
+    }
+
+    /// Makes a list. `user_id` always comes from this session. The name should already have
+    /// passed `UserLists.checkNewName`.
+    func createUserList(name: String) async throws -> SBUserList {
+        guard let uid = userId else { throw Err.api("Sign in to make a list.") }
+        let data = try await call("/rest/v1/lists", method: "POST",
+                                  body: ["user_id": uid, "name": name], prefer: "return=representation")
+        guard let row = try decode([SBUserList].self, data).first else {
+            throw Err.api("The server didn't send the new list back.")
+        }
+        return row
+    }
+
+    func deleteUserList(id: String) async throws {
+        guard let uid = userId else { throw Err.api("Sign in to edit your lists.") }
+        _ = try await call("/rest/v1/lists", method: "DELETE",
+                           params: ["id": "eq.\(id)", "user_id": "eq.\(uid)"])
+    }
+
+    /// Puts a place (or a whole night, when `sourceNightId` is set) on a list.
+    func addToUserList(listId: String, placeName: String, placeId: String? = nil, lat: Double? = nil,
+                       lng: Double? = nil, sourceNightId: String? = nil) async throws -> SBListItem {
+        guard let uid = userId else { throw Err.api("Sign in to save places.") }
+        let name = UserLists.cleanName(placeName)
+        guard !name.isEmpty else { throw Err.api("Add a place name first.") }
+        var body: [String: Any] = ["list_id": listId, "user_id": uid, "place_name": name]
+        if let p = placeId { body["place_id"] = p }
+        if let la = lat { body["lat"] = la }
+        if let ln = lng { body["lng"] = ln }
+        if let n = UserLists.nightId(sourceNightId) { body["source_night_id"] = n }
+        let data = try await call("/rest/v1/list_items", method: "POST", body: body,
+                                  prefer: "return=representation")
+        guard let row = try decode([SBListItem].self, data).first else {
+            throw Err.api("The server didn't send the saved place back.")
+        }
+        return row
+    }
+
+    func removeFromUserList(itemId: String) async throws {
+        guard let uid = userId else { throw Err.api("Sign in to edit your lists.") }
+        _ = try await call("/rest/v1/list_items", method: "DELETE",
+                           params: ["id": "eq.\(itemId)", "user_id": "eq.\(uid)"])
     }
 
     // MARK: Profile

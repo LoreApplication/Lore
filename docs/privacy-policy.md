@@ -13,6 +13,7 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 - Account: username, display name, optional bio, taste tags and avatar, and the email and password used to sign in. If you add a phone number at signup (it's optional), we keep it so friends who have your number can find you.
 - Invite: the invite code you joined with, and a record of who invited you and who you invited (Lore is invite-only).
 - Content you create: nights, places/stops, times, ratings and rankings, notes, photos you add, share cards you save, and places you save to Want to try (with their location).
+- Lists you make: each list's name and the places and nights you save to it (with the place's location). They're kept with your account, only you can see them, and they're deleted when you delete them or your account.
 - The names you type in "Who with?" on a night. These can be names of people who don't use Lore.
 - Social actions: who you follow, follow requests, tags, likes, comments, and the accounts you block.
 - Reports: if you report a night or an account, the reason, any note you add, and a copy of the night's title as it was when you reported it.

@@ -790,7 +790,9 @@ struct ImportPhotoMap: View {
     var body: some View {
         let pins = importMapPins(stops)
         let coordinates = pins.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        ZStack(alignment: .bottomLeading) {
+        // The caption sits top left: the bottom corners hold Apple's Maps logo and Legal link,
+        // which MapKit's terms say must stay visible.
+        ZStack(alignment: .topLeading) {
             Map(initialPosition: .region(Self.region(pins)), interactionModes: []) {
                 if coordinates.count > 1 {
                     MapPolyline(coordinates: coordinates)

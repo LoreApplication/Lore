@@ -188,7 +188,8 @@ struct NightsView: View {
                                meta: nightRowMeta(person: ev.person, date: ev.date),
                                score: simpleRowScore(scores[ev.id], scoresVisible: showScores,
                                                      bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
-                               fresh: model.justAdded == ev.id)
+                               fresh: model.justAdded == ev.id,
+                               widestRank: model.db.eveningRank.count)
                     .onTapGesture { recapId = ev.id }
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the night's recap")

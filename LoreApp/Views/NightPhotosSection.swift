@@ -217,9 +217,8 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
                 let started = Date()
                 startedAt = started
                 dueAt = started.addingTimeInterval(interval)
-                let failuresBefore = SupabaseAPI.shared.signFailureCount
-                await load()
-                let signFailed = SupabaseAPI.shared.signFailureCount != failuresBefore
+                // Only this load's own sign calls: another screen's failing meanwhile isn't ours.
+                let signFailed = await SupabaseAPI.shared.signingFailed(during: load)
                 let wait = SignedLinkRefresh.nextReload(every: interval, signFailed: signFailed, retry: retry)
                 dueAt = started.addingTimeInterval(wait)
                 // `sleep(for:)` keeps counting while the phone is asleep, as the links' hour does;

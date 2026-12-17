@@ -64,6 +64,10 @@ final class CopyLintTests: XCTestCase {
         Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",
                   literal: "Only you see its name",
                   reason: "Privacy reassurance about a private place, not a comparison with others."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/PeopleList.swift", phrase: "only you",
+                  literal: "Only you see this",
+                  reason: "Privacy reassurance on the People tab's \"Not on Lore yet\" names (typed or "
+                      + "invited, never shown to anyone else), not a comparison with others."),
         // "Only you see their number" (WhoWasTherePeople.swift) had an entry tagged pendingPR 205.
         // That line left the app on Dec 13 (91d528ff, one search on Who was there), so with #205
         // merged the entry matched nothing and would fail testAllowlistEntriesAreUsedAndExplained.

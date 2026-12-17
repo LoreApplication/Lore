@@ -48,10 +48,20 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
 <p class="hint" id="night-more" hidden></p>
 <p id="night-no-route" hidden>This link doesn't include the night's stops. Ask your friend for the route.</p>
 </section>
+<section id="invited" hidden>
+<p class="overline">You were there</p>
+<h1 id="invited-title"></h1>
+<p class="facts" id="invited-from" hidden></p>
+<p class="facts" id="invited-when" hidden></p>
+<ol class="route" id="invited-stops" role="list" hidden></ol>
+<p class="hint" id="invited-more" hidden></p>
+<p>Your spot on this night is saved for you. Join Lore to add your photos and your take.</p>
+</section>
 <h1 id="invite-title">You're invited to Lore</h1>
 <p>Lore is where your nights out become a story: log a night stop by stop, rank it against the rest, and see your friends' nights too.</p>
 <div class="code" id="code-box" hidden><div class="label">Your invite code</div><div class="value" id="code"></div><button class="btn btn-light" id="copy" type="button">Copy code</button></div>
 <p id="no-code" hidden>This invite link is missing its code.</p>
+<p id="join-invited" hidden>Get Lore, then come back to this page and tap <strong>Open in Lore</strong>: your code fills in, and the night is yours once you sign up. Or tap <strong>Copy invite</strong> and paste it into Lore's invite code box.</p>
 <p id="join-with-code">Lore is invite-only. Download Lore, tap <strong>Sign up</strong>, and enter this code.</p>
 <p id="join-without-code" hidden>Lore is invite-only. Ask your friend for their invite code, then download Lore and tap <strong>Sign up</strong>.</p>
 <div class="actions">
@@ -69,6 +79,7 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
   // Everything after the # stays in the browser: it is never sent to a server. It is whatever the
   // link says, so it only reaches the page as plain text, and anything malformed is dropped.
   var MAX_TEXT = 60, MAX_STOPS = 12, MAX_PEOPLE = 8;
+  var INVITE_PAGE = "https://loreapplication.github.io/Lore/invite.html";
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
                 "September", "October", "November", "December"];
@@ -244,11 +255,54 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
     document.getElementById("night").hidden = false;
   }
 
+  // An invite link for someone added to a night (the app's `Invite.link(code:claimToken:preview:)`):
+  // invite.html?code=<code>&t=<token>#from=<first name>&title=<title>&when=<YYYY-MM-DD>&stop=<name>
+  // Stops are names only. Only the sender is named. Like a night link, everything after the #
+  // stays in the browser, reaches the page only as plain text, and anything malformed is dropped.
+  function readInvited(hash) {
+    var pairs = hash.replace(/^#/, "").split("&");
+    function all(key) {
+      return pairs.filter(function (pair) { return pair.indexOf(key + "=") === 0; })
+                  .map(function (pair) { return pair.slice(key.length + 1); });
+    }
+    return {
+      from: firstName(all("from")[0]),
+      title: clean(decode(all("title")[0])),
+      when: readDate(decode(all("when")[0])),
+      stops: all("stop").map(function (raw) { return clean(decode(raw.split("~")[0])); }).filter(Boolean)
+    };
+  }
+
+  function showInvited(invited) {
+    var who = invited.from || "A friend";
+    var list = document.getElementById("invited-stops"), stops = invited.stops.slice(0, MAX_STOPS);
+    document.getElementById("invited-title").textContent = invited.title || who + " added you to a night";
+    showText("invited-from", invited.title ? who + " added you to this night" : "");
+    showText("invited-when", invited.when);
+    stops.forEach(function (name) {
+      var item = document.createElement("li");
+      item.textContent = name;
+      list.appendChild(item);
+    });
+    list.hidden = !stops.length;
+    showText("invited-more", invited.stops.length > MAX_STOPS ? "+" + (invited.stops.length - MAX_STOPS) + " more" : "");
+    if (invited.title) document.title = invited.title + " · Lore";
+    document.getElementById("invite-title").hidden = true;
+    document.getElementById("join-with-code").hidden = true;
+    document.getElementById("open-with-code").hidden = true;
+    document.getElementById("join-invited").hidden = false;
+    document.getElementById("invited").hidden = false;
+  }
+
   var query = new URLSearchParams(window.location.search);
   var raw = query.get("code") || "";
   // Only letters, digits and dashes, at most 40 characters. Anything else is dropped.
   var code = /^[A-Za-z0-9-]{1,40}$/.test(raw) ? raw.toUpperCase() : "";
   var night = readNight(query, window.location.hash);
+  // A claim token (`t`): someone added this person to a night before they joined. It goes on to
+  // the app, which claims the night for them after sign-up.
+  var rawToken = query.get("t") || "";
+  var token = /^[0-9a-f]{32}$/i.test(rawToken) ? rawToken.toLowerCase() : "";
   // A broken night id next to a good code is still a good invite.
   if (night && !night.id && code) night = null;
   if (night) showNight(night);
@@ -264,21 +318,34 @@ footer{max-width:720px;margin:0 auto;padding:0 24px 48px;color:#6F675F;font-size
   }
   document.getElementById("code").textContent = code;
   document.getElementById("code-box").hidden = false;
+  // An invite that holds a spot on a night: show the night the link carries.
+  var invited = !night && token ? readInvited(window.location.hash) : null;
+  if (invited) showInvited(invited);
   // The app reads ?code= from any link, so a night link with a code still fills it in.
   var deepLink = night ? "lore://night/" + night.id + "?code=" + encodeURIComponent(code)
-                       : "lore://invite/" + encodeURIComponent(code);
+                       : "lore://invite/" + encodeURIComponent(code) + (invited ? "?t=" + token : "");
   open.href = deepLink;
   open.hidden = false;
   var copy = document.getElementById("copy");
+  // With a spot on a night, the whole invite is copied (code and token, no night details), so the
+  // night survives installing the app: Lore's invite code box reads a pasted invite link.
+  var copyText = invited ? INVITE_PAGE + "?code=" + encodeURIComponent(code) + "&t=" + token : code;
+  var copyLabel = invited ? "Copy invite" : "Copy code";
+  if (invited) {
+    copy.textContent = copyLabel;
+    copy.setAttribute("data-copy", copyText);
+  }
   copy.addEventListener("click", function () {
-    var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy code"; }, 1600); };
+    var done = function () { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = copyLabel; }, 1600); };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(code).then(done, function () {});
+      navigator.clipboard.writeText(copyText).then(done, function () {});
     }
   });
   // On iPhone, try the app straight away. If Lore isn't installed, nothing happens and the page stays.
-  // Not for a night: that page is there to be read without the app.
-  if (!night && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
+  // Not for a night: that page is there to be read without the app. Not for a spot on a night
+  // either: it was sent because they aren't on Lore, and Safari answers a lore:// link it can't
+  // open with an error over the page. They tap Open in Lore once they have the app.
+  if (!night && !invited && /iPhone|iPad|iPod/.test(navigator.userAgent)) {
     setTimeout(function () { window.location.href = deepLink; }, 300);
   }
 })();

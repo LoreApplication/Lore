@@ -179,9 +179,9 @@ struct NightsView: View {
     }
 
     @State private var shareNightId: String? = nil
-    @State private var shareRequest = LatestRequest<String>()
     /// Saves the share card's Main as this night's cover.
     @State private var shareCover: NightCoverControl? = nil
+    @State private var shareRequest = LatestRequest<String>()
 
     /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy like the
     /// card list: a plain VStack here built all 60 rows of a long history at once (#230).
@@ -268,8 +268,8 @@ struct NightsView: View {
                 nightDate: ev.date,
                 coverURL: card.cover
             )
-            // Nothing is awaited from here on. Only the last Share tap opens the editor, and the
-            // night id, its cover control and its card land together, so a stale tap can't pair
+            // Nothing is awaited from here on. Only the latest Share tap goes on (`LatestRequest`),
+            // and its night id, cover control and card land together, so a stale tap can't pair
             // one night's id with another's cover or photos.
             guard shareRequest.isCurrent(ticket) else { return }
             shareRequest.finish(ticket)

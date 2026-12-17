@@ -26,6 +26,8 @@ struct ListsHomeView: View {
     var openOnAppear: ListShelfKind? = nil
 
     @StateObject private var saved = WantToTryModel()
+    /// Lists v2 (`LaunchFlags.listsV2`): the person's own lists.
+    @StateObject private var userLists = UserListsModel()
     /// The shelf scrolled into view; the map strip follows it.
     @State private var shelfInView: ListShelfKind? = nil
     @State private var sheet: ListsSheet? = nil
@@ -34,10 +36,14 @@ struct ListsHomeView: View {
     private enum ListsSheet: Identifiable {
         case shelf(ListShelfKind)
         case wantToTry
+        case newList
+        case userList(String)
         var id: String {
             switch self {
             case .shelf(let kind): return "shelf-\(kind.rawValue)"
             case .wantToTry: return "want-to-try"
+            case .newList: return "new-list"
+            case .userList(let listId): return "list-\(listId)"
             }
         }
     }
@@ -83,6 +89,16 @@ struct ListsHomeView: View {
                     }
                 }
 
+                if LaunchFlags.listsV2 {
+                    VStack(alignment: .leading, spacing: 2) {
+                        sectionTitle("Your lists")
+                        UserListsRows(model: userLists,
+                                      onOpen: { sheet = .userList($0.id) },
+                                      onNew: { sheet = .newList })
+                    }
+                    .padding(.horizontal, Theme.pageEdge)
+                }
+
                 VStack(alignment: .leading, spacing: 2) {
                     sectionTitle("Saved")
                     wantToTryRow
@@ -94,6 +110,7 @@ struct ListsHomeView: View {
         .background(Theme.background)
         .task {
             if wantToTryCountOverride == nil { await saved.refresh() }
+            if LaunchFlags.listsV2 { await userLists.refresh() }
         }
         .onAppear {
             if let openOnAppear { sheet = .shelf(openOnAppear) }
@@ -101,6 +118,7 @@ struct ListsHomeView: View {
         .sheet(item: $sheet, onDismiss: {
             // Want to try may have changed in its sheet (or from a row's save button).
             if wantToTryCountOverride == nil { Task { await saved.refresh() } }
+            if LaunchFlags.listsV2 { Task { await userLists.refresh() } }
         }) { shown in
             switch shown {
             case .shelf(let kind):
@@ -108,6 +126,12 @@ struct ListsHomeView: View {
                     get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
             case .wantToTry:
                 WantToTryView(isPresented: Binding(
+                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
+            case .newList:
+                NewListSheet(model: userLists, isPresented: Binding(
+                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
+            case .userList(let listId):
+                UserListDetailView(model: userLists, listId: listId, isPresented: Binding(
                     get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
             }
         }
@@ -388,6 +412,8 @@ struct ListsShelfListView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
     @State private var detailSpot: Venue? = nil
+    /// Lists v2: the spot being saved to a list.
+    @State private var saveSpot: Venue? = nil
 
     var body: some View {
         let shelf = ListsShelves.shelf(kind, db: model.db, scores: model.venueScores)
@@ -407,6 +433,13 @@ struct ListsShelfListView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture { detailSpot = v }
                                 .accessibilityAddTraits(.isButton)
+                                .contextMenu {
+                                    if LaunchFlags.listsV2 {
+                                        Button { saveSpot = v } label: {
+                                            Label("Save to a list", systemImage: "text.badge.plus")
+                                        }
+                                    }
+                                }
                         }
                     }
                 }
@@ -423,6 +456,325 @@ struct ListsShelfListView: View {
             .sheet(item: $detailSpot) { v in
                 SpotDetailView(spot: v, model: model, isPresented: Binding(
                     get: { detailSpot != nil }, set: { if !$0 { detailSpot = nil } }))
+            }
+            .sheet(item: $saveSpot) { v in
+                SaveToListSheet(placeName: v.name, lat: v.latitude, lng: v.longitude,
+                                isPresented: Binding(
+                                    get: { saveSpot != nil }, set: { if !$0 { saveSpot = nil } }))
+            }
+        }
+    }
+}
+
+// MARK: - Your lists (Lists v2, behind `LaunchFlags.listsV2`)
+
+/// The person's own lists and what is on them. Private to them; the server enforces it.
+@MainActor
+final class UserListsModel: ObservableObject {
+    @Published var lists: [SBUserList] = []
+    @Published var items: [SBListItem] = []
+    @Published var loaded = false
+    @Published var loadError: String? = nil
+
+    func refresh() async {
+        do {
+            async let l = SupabaseAPI.shared.fetchUserLists()
+            async let i = SupabaseAPI.shared.fetchUserListItems()
+            let (newLists, newItems) = try await (l, i)
+            lists = newLists
+            items = newItems
+            loadError = nil
+        } catch {
+            loadError = plainMessage(error, fallback: "Try again.")
+        }
+        loaded = true
+    }
+
+    var entries: [ListEntry] {
+        items.map { ListEntry(listId: $0.listId, placeName: $0.placeName, sourceNightId: $0.sourceNightId) }
+    }
+
+    func items(in list: SBUserList) -> [SBListItem] { items.filter { $0.listId == list.id } }
+
+    /// Makes a list. Returns the new list, or a short line to show.
+    func create(_ raw: String) async -> (list: SBUserList?, message: String?) {
+        switch UserLists.checkNewName(raw, existingNames: lists.map(\.name)) {
+        case .ok(let name):
+            do {
+                let row = try await SupabaseAPI.shared.createUserList(name: name)
+                lists.append(row)
+                return (row, nil)
+            } catch { return (nil, plainMessage(error, fallback: "Try again.")) }
+        case let problem:
+            return (nil, problem.message)
+        }
+    }
+
+    /// Returns nil on success, or a short line to show.
+    func delete(_ list: SBUserList) async -> String? {
+        do {
+            try await SupabaseAPI.shared.deleteUserList(id: list.id)
+            lists.removeAll { $0.id == list.id }
+            items.removeAll { $0.listId == list.id }
+            return nil
+        } catch { return plainMessage(error, fallback: "Try again.") }
+    }
+
+    /// Puts a place on a list. Returns the line to show ("Saved to Next bar crawl").
+    func save(placeName: String, placeId: String? = nil, lat: Double? = nil, lng: Double? = nil,
+              sourceNightId: String? = nil, to list: SBUserList) async -> String {
+        if UserLists.isOnList(list.id, placeName: placeName, sourceNightId: sourceNightId, entries: entries) {
+            return UserLists.alreadyOnLine(listName: list.name)
+        }
+        guard UserLists.canAddItem(toListWith: items(in: list).count) else {
+            return "A list can hold up to \(UserLists.maxItemsPerList) places."
+        }
+        do {
+            let row = try await SupabaseAPI.shared.addToUserList(
+                listId: list.id, placeName: placeName, placeId: placeId, lat: lat, lng: lng,
+                sourceNightId: sourceNightId)
+            items.insert(row, at: 0)
+            return UserLists.savedLine(listName: list.name)
+        } catch { return plainMessage(error, fallback: "Try again.") }
+    }
+
+    /// Returns nil on success, or a short line to show.
+    func remove(_ item: SBListItem) async -> String? {
+        do {
+            try await SupabaseAPI.shared.removeFromUserList(itemId: item.id)
+            items.removeAll { $0.id == item.id }
+            return nil
+        } catch { return plainMessage(error, fallback: "Try again.") }
+    }
+}
+
+/// The "Your lists" rows on the Lists tab: one row per list, then "New list". Same row look as
+/// "Want to try" (icon tile, title, subtitle, chevron); nothing new in the design.
+struct UserListsRows: View {
+    @ObservedObject var model: UserListsModel
+    var onOpen: (SBUserList) -> Void
+    var onNew: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(model.lists) { list in
+                row(icon: "list.bullet", title: list.name,
+                    subtitle: UserLists.countLine(model.items(in: list).count)) { onOpen(list) }
+            }
+            row(icon: "plus", title: "New list",
+                subtitle: model.lists.isEmpty ? UserLists.emptyLine : "Add another", action: onNew)
+        }
+    }
+
+    private func row(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Theme.spaceMD) {
+                Image(systemName: icon)
+                    .font(Theme.body).foregroundColor(Theme.accent)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.accentWash).clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(subtitle).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 6)
+            .frame(minHeight: Theme.minTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title), \(subtitle)")
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Name a new list. Refusals are one calm line under the field.
+struct NewListSheet: View {
+    @ObservedObject var model: UserListsModel
+    @Binding var isPresented: Bool
+    @State private var name = ""
+    @State private var message: String? = nil
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                TextField("Next bar crawl", text: $name)
+                    .font(Theme.body)
+                    .textFieldStyle(.roundedBorder)
+                    .submitLabel(.done)
+                    .onSubmit { create() }
+                if let message {
+                    Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+            }
+            .padding(Theme.spaceLG)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("New list")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Create") { create() }
+                        .foregroundColor(Theme.accent)
+                        .disabled(saving || UserLists.cleanName(name).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func create() {
+        guard !saving else { return }
+        saving = true
+        Task {
+            let result = await model.create(name)
+            saving = false
+            if result.list != nil { isPresented = false } else { message = result.message }
+        }
+    }
+}
+
+/// One list: its places, with swipe-to-remove, and Delete list.
+struct UserListDetailView: View {
+    @ObservedObject var model: UserListsModel
+    let listId: String
+    @Binding var isPresented: Bool
+    @State private var message: String? = nil
+    @State private var confirmDelete = false
+
+    private var list: SBUserList? { model.lists.first { $0.id == listId } }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let list {
+                    let rows = model.items(in: list)
+                    List {
+                        if rows.isEmpty {
+                            Text("Save places here from your top 10s.")
+                                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                                .listRowBackground(Color.clear)
+                        }
+                        ForEach(rows) { item in
+                            Text(item.placeName).font(Theme.body).foregroundColor(Theme.text)
+                                .swipeActions {
+                                    Button(role: .destructive) {
+                                        Task { message = await model.remove(item) }
+                                    } label: { Text("Remove") }
+                                }
+                        }
+                        if let message {
+                            Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .listRowBackground(Color.clear)
+                        }
+                        Button("Delete list", role: .destructive) { confirmDelete = true }
+                            .listRowBackground(Color.clear)
+                    }
+                    .scrollContentBackground(.hidden)
+                    .navigationTitle(list.name)
+                    .confirmationDialog("Delete \(list.name)?", isPresented: $confirmDelete,
+                                        titleVisibility: .visible) {
+                        Button("Delete list", role: .destructive) {
+                            Task {
+                                if let error = await model.delete(list) { message = error } else { isPresented = false }
+                            }
+                        }
+                    } message: { Text("The places on it stay wherever else you saved them.") }
+                } else {
+                    Text("This list is gone.").font(Theme.body).foregroundColor(Theme.textSecondary)
+                }
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+    }
+}
+
+/// "Save to a list" for one place: tap a list to put the place on it, or make a new one. Reusable
+/// from any screen that shows a place (the Lists tab uses it now; feed, Explore and profile rows
+/// can open it the same way).
+struct SaveToListSheet: View {
+    let placeName: String
+    var placeId: String? = nil
+    var lat: Double? = nil
+    var lng: Double? = nil
+    var sourceNightId: String? = nil
+    @Binding var isPresented: Bool
+    @StateObject private var model = UserListsModel()
+    @State private var newName = ""
+    @State private var message: String? = nil
+
+    var body: some View {
+        NavigationStack {
+            List {
+                let onIds = UserLists.listIds(containing: placeName, sourceNightId: sourceNightId,
+                                              entries: model.entries)
+                ForEach(model.lists) { list in
+                    Button {
+                        Task { message = await model.save(placeName: placeName, placeId: placeId, lat: lat,
+                                                          lng: lng, sourceNightId: sourceNightId, to: list) }
+                    } label: {
+                        HStack {
+                            Text(list.name).font(Theme.body).foregroundColor(Theme.text)
+                            Spacer()
+                            if onIds.contains(list.id) {
+                                Image(systemName: "checkmark").foregroundColor(Theme.accent)
+                                    .accessibilityLabel("On this list")
+                            }
+                        }
+                        .frame(minHeight: Theme.minTarget)
+                    }
+                }
+                HStack {
+                    TextField("New list", text: $newName).font(Theme.body)
+                        .submitLabel(.done).onSubmit { makeList() }
+                    Button("Create") { makeList() }
+                        .foregroundColor(Theme.accent)
+                        .disabled(UserLists.cleanName(newName).isEmpty)
+                }
+                if let message {
+                    Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle("Save to a list")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+            .task { await model.refresh() }
+        }
+    }
+
+    private func makeList() {
+        Task {
+            let result = await model.create(newName)
+            if let list = result.list {
+                newName = ""
+                message = await model.save(placeName: placeName, placeId: placeId, lat: lat, lng: lng,
+                                           sourceNightId: sourceNightId, to: list)
+            } else {
+                message = result.message
             }
         }
     }

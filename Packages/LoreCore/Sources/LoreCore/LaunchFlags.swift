@@ -18,6 +18,12 @@ public enum LaunchFlags {
     /// `nights_together` on the server (#299); without them the People tab is empty, never broken.
     public static let profileV2 = true
 
+    /// Lists v2: lists the person makes ("Next bar crawl") and saves places to, on the Lists tab.
+    /// Off in every build. Needs the `lists` and `list_items` tables
+    /// (supabase/migrations/20261217150000_lists.sql), which are not applied yet, and only shows
+    /// when `profileV2` is on too.
+    public static let listsV2 = false
+
     /// Overlapping nights (#205): "New group from here" on Who was there?, one "Add the 2 stops I was at"
     /// on a friend's night (in place of Rank it too), the shared night's verdict line and route with
     /// faces, the "both at" moment, morning "You too?" lines, one-tap Leave and the Settings > Privacy

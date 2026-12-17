@@ -59,9 +59,10 @@ final class OverlapUnsentNightTests: XCTestCase {
         UserDefaults.standard.set("refresh", forKey: "sb.refresh")
         UserDefaults.standard.set(account, forKey: "sb.uid")
         UserDefaults.standard.set("riley", forKey: "sb.username")
-        // "Link my nights with friends automatically" at its default (on).
+        // "Link my nights with friends automatically" on for this account, as this phone knows it
+        // (with nothing known, the save path would ask the server first: #292 N2).
         UserDefaults.standard.removeObject(forKey: autoLinkNightsStorageKey)
-        UserDefaults.standard.removeObject(forKey: autoLinkNightsKey(for: account))
+        UserDefaults.standard.set(true, forKey: autoLinkNightsKey(for: account))
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("OverlapUnsentNightTests-\(UUID().uuidString)", isDirectory: true)

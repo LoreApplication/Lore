@@ -986,10 +986,6 @@ struct RevealStepView: View {
             .fixedSize()
     }
 
-    private func climbCard(_ climb: RevealClimb) -> some View {
-        RevealClimbCard(position: result.position, title: result.title, climb: climb)
-    }
-
     private var shareData: ShareCardData { Self.shareData(for: result) }
 
     /// The card for the night just logged. Its photos are the ones picked while logging, still

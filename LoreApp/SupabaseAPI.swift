@@ -6003,14 +6003,20 @@ extension SupabaseAPI {
 // MARK: - City rank
 
 extension SupabaseAPI {
-    /// "Top x% in NYC" by nights logged (`my_city_rank()`, a migration for Ben to apply). Nil
-    /// when the server sends no bucket (under its minimum-users floor, or below the top half),
-    /// when signed out, and until the function exists.
-    func fetchMyCityRank() async -> CityRankBucket? {
-        guard isLoggedIn,
-              let data = try? await call("/rest/v1/rpc/my_city_rank", method: "POST",
-                                         body: [String: String]()) else { return nil }
-        return cityRankBucket(fromRPCBody: data)
+    /// "Top x% in NYC" by nights logged (`my_city_rank()`). `.answered(nil)` when the server
+    /// sends no bucket (under its minimum-users floor, or below the top half) or when signed out.
+    /// `.failed` when there was no answer (offline, a timeout, an error reply, the function
+    /// missing, or a body that isn't the RPC's JSON, like a captive portal's page), so Profile
+    /// keeps the rank it last showed (`cityRankAfterLoad`).
+    func fetchMyCityRank() async -> CityRankFetch {
+        guard isLoggedIn else { return .answered(nil) }
+        do {
+            let data = try await call("/rest/v1/rpc/my_city_rank", method: "POST",
+                                      body: [String: String]())
+            return cityRankFetch(fromRPCBody: data)
+        } catch {
+            return .failed
+        }
     }
 }
 

@@ -56,6 +56,8 @@ struct ShareCardEditor: View {
     @State private var retryingCover = false
 
     private static let tileSize: CGFloat = 76
+    /// The photo tiles' width, for `TileCaption`.
+    static var tileWidth: CGFloat { tileSize }
     /// Starts the `images` key of a library photo, so it can't collide with a night photo's URL.
     private static let libraryKeyPrefix = "library:"
 
@@ -507,6 +509,27 @@ struct ShareCardEditor: View {
         .opacity(picks.isFull || importing ? 0.5 : 1)
     }
 
+    /// The largest text size a photo tile's stop caption grows to. The tile stays 76 pt wide,
+    /// so past this a stop name would be a few letters a line.
+    static let tileCaptionTypeSizeLimit: DynamicTypeSize = .accessibility1
+
+    /// A photo tile's stop name, under the photo (`TileCaption`).
+    static func tileCaption(_ caption: String) -> some View {
+        TileCaption(text: caption)
+    }
+
+    /// The tile caption's point size at `typeSize`: 10.5 pt at the standard size as before,
+    /// growing on caption2's curve up to `tileCaptionTypeSizeLimit`, and a little smaller when
+    /// the longest word wouldn't fit the tile ("Employees" at the cap), so no word breaks
+    /// mid-word. It was a fixed 10.5 pt that never grew.
+    static func tileCaptionPointSize(_ caption: String, at typeSize: DynamicTypeSize) -> CGFloat {
+        let scaled = Theme.scaledSize(10.5, relativeTo: .caption2, at: min(typeSize, tileCaptionTypeSizeLimit))
+        let word = TileCaptionSize.longestWord(caption) as NSString
+        let width = word.size(withAttributes: [.font: UIFont.systemFont(ofSize: scaled, weight: .medium)]).width
+        return CGFloat(TileCaptionSize.pointSize(scaled: Double(scaled), longestWordWidth: Double(width),
+                                                 tileWidth: Double(tileSize), floor: 10.5))
+    }
+
     /// One photo that can go on the card. A tap puts it on or takes it off; the badge is its frame.
     /// `caption` is the stop for a night photo, nil for a library photo.
     private func photoTile(_ key: String, caption: String?) -> some View {
@@ -552,11 +575,7 @@ struct ShareCardEditor: View {
                 .opacity(position == nil && (picks.isFull || image == nil) ? 0.45 : 1)
 
                 if let caption {
-                    Text(caption)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundColor(Theme.textSecondary)
-                        .lineLimit(1)
-                        .frame(width: Self.tileSize, alignment: .leading)
+                    Self.tileCaption(caption)
                 }
             }
         }
@@ -980,5 +999,22 @@ struct CardPicks: Equatable {
         }
         for id in loose { picks.add(id) }
         return picks
+    }
+}
+
+/// The stop name under a share-editor photo tile: up to two lines in the tile's width, sized by
+/// `ShareCardEditor.tileCaptionPointSize`.
+struct TileCaption: View {
+    let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: ShareCardEditor.tileCaptionPointSize(text, at: typeSize), weight: .medium))
+            .foregroundColor(Theme.textSecondary)
+            .lineLimit(2)
+            .allowsTightening(true)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: ShareCardEditor.tileWidth, alignment: .leading)
     }
 }

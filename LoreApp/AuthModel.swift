@@ -382,6 +382,8 @@ final class AuthModel: ObservableObject {
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()
+        // The "Top x% in NYC" kept for an offline Profile.
+        CityRankMemory.removeAll()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.

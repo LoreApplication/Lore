@@ -175,6 +175,7 @@ struct NightsView: View {
     @State private var shareNightId: String? = nil
     /// Saves the share card's Main as this night's cover.
     @State private var shareCover: NightCoverControl? = nil
+    @State private var shareRequest = LatestRequest<String>()
 
     /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy like the
     /// card list: a plain VStack here built all 60 rows of a long history at once (#230).
@@ -225,6 +226,9 @@ struct NightsView: View {
     }
 
     private func prepareShare(_ ev: Evening) {
+        // Share on another night before this one's photos come back: only the last tap opens
+        // the editor, and its night id always goes with its own data (`LatestRequest`).
+        let ticket = shareRequest.begin(ev.id)
         preparingShare = true
         // The card's stops, in order. A photo's stop is its index in this list.
         let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
@@ -257,9 +261,11 @@ struct NightsView: View {
                 nightDate: ev.date,
                 coverURL: card.cover
             )
-            // Nothing is awaited from here on. The night id, its cover control and its card land
-            // together, so a stale tap can't pair one night's id with another's cover or photos.
-            // (#278's `guard shareRequest.isCurrent(ticket)` and `finish(ticket)` go right here.)
+            // Nothing is awaited from here on. Only the latest Share tap goes on (`LatestRequest`),
+            // and its night id, cover control and card land together, so a stale tap can't pair
+            // one night's id with another's cover or photos.
+            guard shareRequest.isCurrent(ticket) else { return }
+            shareRequest.finish(ticket)
             shareNightId = ev.id
             shareCover = cover
             shareData = cardData

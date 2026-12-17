@@ -124,7 +124,7 @@ Do all of this **in the same PR that bumps the Version** for the big release.
    `WhatsNewCatalogTests` checks that the id is unique and well formed, the version parses and is newer than the entry before it, there are 3 to 5 highlights, and the copy fits. Each failure says what to fix.
 
 6. **Preview it.** The `whats-new` screenshot screen always shows the **newest entry in the catalog** (or a made-up sample while the catalog is empty):
-   - **On CI (no Mac simulator needed):** the PR's Screenshots run shoots `whats-new` and `whats-new-dark` at standard and XL text. Download them with `gh run download <run-id> -n screenshots -D shots` (see [ci.md](ci.md)), then look at `shots/large/` and `shots/accessibility-extra-large/`. Or run just those two screens: `gh workflow run screenshots.yml --ref <branch> -f screens="whats-new whats-new-dark"`.
+   - **On CI (no Mac simulator needed):** the PR's Screenshots run shoots `whats-new`, `whats-new-dark` and `whats-new-end` (scrolled to the bottom, where Continue sits at XL text) at standard and XL text. Download them with `gh run download <run-id> -n screenshots -D shots` (see [ci.md](ci.md)), then look at `shots/large/` and `shots/accessibility-extra-large/`. Or run just those two screens: `gh workflow run screenshots.yml --ref <branch> -f screens="whats-new whats-new-dark whats-new-end"`.
    - **In Xcode:** open `LoreApp/Views/WhatsNewView.swift` and use the canvas's "What's New" preview. You can also run a Debug build with the launch argument `-LoreShotScreen whats-new` (Product, Scheme, Edit Scheme, Run, Arguments).
 
 7. **Open the PR** with the Version bump and the entry together. Check both screenshots: XL text should scroll, and Continue should sit after the highlights.

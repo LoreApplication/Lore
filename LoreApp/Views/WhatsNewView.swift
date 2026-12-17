@@ -106,11 +106,15 @@ struct WhatsNewFeatureRow: View {
 }
 
 #if DEBUG
-/// PR screenshots (`-LoreShotScreen whats-new`, `whats-new-dark`): the sheet as it opens over the
-/// feed's header and tab bar, showing `WhatsNewCatalog.preview`: the newest registered release, or
-/// the made-up sample while there is none. No account, no network, nothing saved.
+/// PR screenshots (`-LoreShotScreen whats-new`, `whats-new-dark`, `whats-new-end`): the sheet as it
+/// opens over the feed's header and tab bar, showing `WhatsNewCatalog.preview`: the newest
+/// registered release, or the made-up sample while there is none. `-end` starts scrolled to the
+/// bottom, where Continue follows the highlights at XL text. No account, no network, nothing saved.
 struct WhatsNewShot: View {
-    static let screens = ["whats-new", "whats-new-dark"]
+    static let screens = ["whats-new", "whats-new-dark", "whats-new-end"]
+
+    /// Scrolled to the bottom (`whats-new-end`).
+    var atEnd = false
 
     /// Dark for `whats-new-dark`, light for `whats-new`. In the registration domain, so nothing
     /// is saved on the phone.
@@ -131,6 +135,7 @@ struct WhatsNewShot: View {
         .background(Theme.background.ignoresSafeArea())
         .sheet(item: $shown) { release in
             WhatsNewView(release: release) { shown = nil }
+                .defaultScrollAnchor(atEnd ? .bottom : .top)
         }
         .onAppear { shown = WhatsNewCatalog.preview }
     }

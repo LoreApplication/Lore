@@ -18,15 +18,15 @@ extension SimTestCase {
         wait(text(containing: Seed.headline), "the feed's top night (\(Seed.headline))", timeout: timeout)
     }
 
-    /// "+" to an empty New night out. The morning after, "+" opens last night's draft instead when
-    /// the phone has something to draft it from (visits, photos, calendar; the simulator has none
-    /// today): then "Log it myself", as someone who wants to type their night does.
+    /// "+" to New night out. The morning after, "+" opens last night's draft instead when the
+    /// phone has something to draft it from (visits, photos, calendar; the simulator has none
+    /// today): then "Edit details", to the form, as someone who wants to type their night does.
     func openNewNight() {
         tap(button("tab.add"), "+ Log a night")
         let form = text(containing: "New night out")
-        let myself = button("Log it myself")
-        if !exists(form, within: 8), exists(myself, within: 2) {
-            tap(myself, "Log it myself (on last night's draft)")
+        let edit = button("Edit details")
+        if !exists(form, within: 8), exists(edit, within: 2) {
+            tap(edit, "Edit details (on last night's draft)")
         }
         wait(form, "New night out")
     }

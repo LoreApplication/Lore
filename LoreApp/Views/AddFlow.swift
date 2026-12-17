@@ -24,6 +24,9 @@ struct AddFlowView: View {
     @StateObject private var draft: LogDraftSession
     /// Opened from the Jan 1 prompt: the logging screen says "Log your New Year's Eve".
     private let newYearsEve: Bool
+    /// A drafted night opened straight on ranking ("Rank it →"): ranking's X goes back to the
+    /// night's details, filled in, rather than closing.
+    private let opensDraftOnRanking: Bool
 
     /// The space around every step of the flow.
     static let edgePadding: CGFloat = 18
@@ -38,6 +41,10 @@ struct AddFlowView: View {
         _isPresented = isPresented
         _didLogNight = didLogNight
         var start = prefill ?? FlowState()
+        opensDraftOnRanking = start.phase == "rank" && start.taggedFromNightId == nil && !start.isImport
+        if opensDraftOnRanking, start.title.isEmpty {
+            start.title = autoTitle(date: start.date, username: auth.currentUsername)
+        }
         // A new night opens on the night you mean: last night the morning after, until it's
         // logged (`defaultLogNightDate`). A prompt's or a draft's date still wins (`draft.begin`).
         if prefill == nil {
@@ -60,7 +67,7 @@ struct AddFlowView: View {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
                     // need their own way out.
                     RankStepView(flow: $flow, session: session, model: model,
-                                 onClose: opensOnRanking ? closeFlow : nil)
+                                 onClose: opensOnRanking ? closeFlow : (opensDraftOnRanking ? backToDetails : nil))
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
                     RankWaitView(gate: model.rankGate,
@@ -153,8 +160,12 @@ struct AddFlowView: View {
         rankSession = model.newNightRankSession(flow)
     }
 
-    /// From the rank step's wait, back to the night's details, kept as they were.
-    private func backToDetails() { flow.phase = "log" }
+    /// Back to the night's details, kept as they were: from the rank step's wait, or from a
+    /// drafted night's ranking. Ranking starts over when "Rank this night" is tapped again.
+    private func backToDetails() {
+        rankSession = nil
+        flow.phase = "log"
+    }
 
     private var opensOnRanking: Bool { flow.taggedFromNightId != nil || flow.isImport }
 

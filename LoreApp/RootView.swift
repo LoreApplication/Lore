@@ -1844,7 +1844,7 @@ struct RootView: View {
                 markMorningDebriefShown()
                 debriefDraft = nil
                 // Onboarding's last night came up as a draft: closed, on to calendar and photos;
-                // "Review and post", the add flow's close does that instead.
+                // "Rank it" or "Edit details", the add flow's close does that instead.
                 switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight, addFlowOpening: showAddFlow) {
                 case .pastNights:
                     pastNightsAfterFirstNight = false
@@ -1858,7 +1858,8 @@ struct RootView: View {
                     isPresented: $showDebrief,
                     onEditNight: { id in debriefEditId = id },
                     onStartNight: {
-                        // "Log it myself" on a draft: that night, empty. Otherwise last night.
+                        // The plain prompt's "Log last night": that night when there's a draft
+                        // (its "Edit details" opens it filled in instead). Otherwise last night.
                         if let night = debriefDraft?.nightDate {
                             auth.prefillNightDate = night
                             showAddFlow = true
@@ -1868,7 +1869,8 @@ struct RootView: View {
                     },
                     draft: debriefDraft,
                     onOpenDraft: { flow in
-                        // "Review and post": New night out, filled in from the draft.
+                        // "Rank it →" (straight to ranking) or "Edit details" (New night out,
+                        // filled in from the draft).
                         addPrefill = flow
                         showAddFlow = true
                     }

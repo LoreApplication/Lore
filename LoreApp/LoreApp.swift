@@ -27,6 +27,7 @@ struct LoreApp: App {
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
         RankShotScreen.prepareAppearance()
+        ScreenshotHarness.prepareNightAppearance()
         ShotXLFollowup.prepareAppearance()
         #else
         ErrorReporter.start()
@@ -150,8 +151,11 @@ struct LoreApp: App {
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `night`: the night a link opens, as its owner sees it (with Share link).
 /// - `night-friend`: the same night, as someone tagged on it sees it.
+/// - `night-public`: the same night, as someone signed in who isn't tagged and doesn't follow
+///   its owner sees it: the public version, with a Follow button.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
+///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
 /// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
 ///   and From Contacts.
 /// - `who-search`: "je" typed: On Lore (Jess, Jérémy, DJ Marco by handle), Your contacts (Jenna,
@@ -190,6 +194,10 @@ struct LoreApp: App {
 /// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
 /// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
 ///   the Theo from your other 2 nights?" (Link · Someone else).
+/// - `activity-requests`: Activity with two follow requests answered right there (Accept /
+///   Decline), the search-people button by the title, and the inbox under them.
+/// - `activity-requests-many`: five requests waiting: the newest three, then "See all 5".
+/// - `activity-search`: the people search opened from Activity's magnifying glass.
 /// - `feed-own`: the real tabs on the feed, following two people: your own night (WV Holiday Bar
 ///   Crawl) between theirs. `feed-own-night`: the same, scrolled to your night.
 /// - `feed-own-first-run`: the same account following nobody: the first-run screen, with your own
@@ -446,16 +454,8 @@ struct ScreenshotHarness: View {
                     .padding(18)
             case let name where name.hasPrefix("overlap-"):
                 OverlapShotScreen(name: name)
-            case "night":
-                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .loaded(Self.demoLinkedNight)),
-                          viewerId: Self.demoLinkedNight.ownerId)
-            case "night-friend":
-                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .loaded(Self.demoLinkedNight)),
-                          viewerId: Self.demoSam.id)
-            case "night-gone":
-                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .notAvailable), viewerId: nil)
-            case "night-held":
-                LoginView(auth: auth).onAppear { auth.pendingNightId = Self.demoLinkedNight.id }
+            case let name where Self.nightScreen(name) != nil:
+                nightShot(Self.nightScreen(name) ?? "")
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
             case "feed-cards":
@@ -492,6 +492,8 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
+            case "activity-requests", "activity-requests-many", "activity-search":
+                ActivityShotScreen(screen: screen)
             case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
                  "feed-own-first-run", "feed-own-first-run-night":
                 // Signed out only: signed in, it would load that account's nights.
@@ -642,6 +644,50 @@ struct ScreenshotHarness: View {
         return nights
     }
 
+    // MARK: Night link screens
+
+    /// `night`, `night-friend`, `night-public`, `night-gone` and `night-held`, each also with
+    /// `-dark` (dark appearance, whatever the simulator is set to).
+    static let nightScreens: Set<String> = ["night", "night-friend", "night-public", "night-gone", "night-held"]
+
+    /// The night screen a harness name asks for, without `-dark`. Nil for other screens.
+    static func nightScreen(_ name: String) -> String? {
+        let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
+        return nightScreens.contains(base) ? base : nil
+    }
+
+    /// Dark for `night…-dark`, light for the other night screens. In the registration domain,
+    /// so nothing is saved on the phone.
+    static func prepareNightAppearance() {
+        guard let name = screen, nightScreen(name) != nil else { return }
+        let appearance: AppearancePreference = name.hasSuffix("-dark") ? .dark : .light
+        UserDefaults.standard.register(defaults: [AppearancePreference.storageKey: appearance.rawValue])
+    }
+
+    @ViewBuilder private func nightShot(_ name: String) -> some View {
+        let night = Self.demoLinkedNight
+        switch name {
+        case "night":
+            NightView(model: NightViewModel(nightId: night.id, state: .loaded(night)), viewerId: night.ownerId)
+        case "night-friend":
+            NightView(model: NightViewModel(nightId: night.id, state: .loaded(night)), viewerId: Self.demoSam.id)
+        case "night-public":
+            // Signed in, not tagged, not following: Sam's account is private, so he is counted.
+            NightView(model: NightViewModel(nightId: night.id, state: .loaded(Self.demoPublicNight)),
+                      viewerId: "0de00000-0000-4000-8000-0000000000c9")
+        case "night-gone":
+            NightView(model: NightViewModel(nightId: night.id, state: .notAvailable), viewerId: nil)
+        default:
+            LoginView(auth: auth).onAppear { auth.pendingNightId = night.id }
+        }
+    }
+
+    /// The people on the demo night: Maya (it's her night), Sam (a private account), Leo, and dee_k
+    /// (no display name, so shown by username).
+    private static let demoNightOwner = "0de00000-0000-4000-8000-0000000000a1"
+    private static let demoNightLeo = "0de00000-0000-4000-8000-0000000000a3"
+    private static let demoNightDee = "0de00000-0000-4000-8000-0000000000a4"
+
     /// The night the `night` screens show: made-up people and places.
     private static let demoLinkedNight: LinkedNight = {
         func stop(_ i: Int, _ name: String, _ category: Category, _ area: String, _ minutes: Int,
@@ -649,11 +695,11 @@ struct ScreenshotHarness: View {
             SBStopRow(id: nil, name: name, category: category.rawValue, subtype: nil, area: area,
                       highlight: highlight, sortOrder: i, timeMinutes: minutes, latitude: nil, longitude: nil)
         }
-        func profile(_ id: String, _ name: String) -> SBProfile {
-            SBProfile(id: id, username: "demo", phone: nil, displayName: name, bio: nil, avatarUrl: nil,
+        func profile(_ id: String, _ username: String, _ name: String?) -> SBProfile {
+            SBProfile(id: id, username: username, phone: nil, displayName: name, bio: nil, avatarUrl: nil,
                       tasteTags: nil, inviteCode: nil)
         }
-        let owner = "0de00000-0000-4000-8000-0000000000a1", leo = "0de00000-0000-4000-8000-0000000000a3"
+        let owner = demoNightOwner, leo = demoNightLeo, dee = demoNightDee
         let night = SBNight(id: "0de00000-0000-4000-8000-000000000001", userId: owner,
                             title: "Dumplings, then dancing", person: "", date: "2026-12-11", score: nil,
                             createdAt: "", stops: [
@@ -661,9 +707,31 @@ struct ScreenshotHarness: View {
                                 stop(1, "Corner Bar", .drinks, "East Village", 21 * 60 + 30),
                                 stop(2, "Disco Basement", .club, "Bushwick", 30, highlight: true),
                             ], users: nil, nightPhotos: nil, nightTags: nil, visibility: "public")
-        return LinkedNight(night: night, taggedIds: [demoSam.id, leo],
-                           profiles: [owner: profile(owner, "Maya Fields"), demoSam.id: profile(demoSam.id, "Sam"),
-                                      leo: profile(leo, "Leo")])
+        return LinkedNight(night: night, taggedIds: [demoSam.id, leo, dee],
+                           profiles: [owner: profile(owner, "maya_b", "Maya Fields"),
+                                      demoSam.id: profile(demoSam.id, "sam.k", "Sam"),
+                                      leo: profile(leo, "leo.r", "Leo"), dee: profile(dee, "dee_k", nil)],
+                           publicIds: [owner, leo, dee])
+    }()
+
+    /// The same night as `public_night` would send it to someone not tagged and not following.
+    private static let demoPublicNight: LinkedNight = {
+        func stop(_ i: Int, _ name: String, _ category: Category, _ minutes: Int) -> SBPublicNight.Stop {
+            SBPublicNight.Stop(name: name, category: category.rawValue, sortOrder: i, timeMinutes: minutes,
+                               placeKind: "venue")
+        }
+        let night = SBPublicNight(
+            id: "0de00000-0000-4000-8000-000000000001", userId: demoNightOwner,
+            title: "Dumplings, then dancing", date: "2026-12-11",
+            stops: [stop(0, "Dumpling House", .dinner, 19 * 60), stop(1, "Corner Bar", .drinks, 21 * 60 + 30),
+                    stop(2, "Disco Basement", .club, 30)],
+            people: [
+                .init(id: demoNightOwner, username: "maya_b", displayName: "Maya Fields", isPrivate: false),
+                .init(id: demoSam.id, username: "sam.k", displayName: "Sam", isPrivate: true),
+                .init(id: demoNightLeo, username: "leo.r", displayName: "Leo", isPrivate: false),
+                .init(id: demoNightDee, username: "dee_k", displayName: nil, isPrivate: false),
+            ])
+        return LinkedNight(publicNight: night, blockedIds: [])
     }()
 
     /// A made-up night: no real people, and drawn placeholder photos.
@@ -696,6 +764,81 @@ struct ScreenshotHarness: View {
                                        y: (size.height - glyph.size.height) / 2))
             }
         }
+    }
+}
+
+/// `activity-*`: Activity with made-up follow requests and inbox rows, never loaded.
+private struct ActivityShotScreen: View {
+    let screen: String
+    @StateObject private var model = AppModel()
+    @StateObject private var activity = ActivityModel(events: ActivityShotScreen.events)
+
+    private static func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes * 60) }
+    private static func iso(_ minutes: Double) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.string(from: ago(minutes))
+    }
+    private static func request(_ n: Int, _ username: String, _ name: String, minutes: Double) -> FollowRequest {
+        FollowRequest(profile: SBProfile(id: String(format: "0de00000-0000-4000-8000-0000000000d%d", n),
+                                         username: username, phone: nil, displayName: name, bio: nil,
+                                         avatarUrl: nil, tasteTags: nil, inviteCode: nil),
+                      createdAt: iso(minutes))
+    }
+
+    /// Newest first, as the server sends them. A long name, so the row has to wrap.
+    private static let requests: [FollowRequest] = [
+        request(1, "alexmw", "Alexandra Montgomery-Whitfield", minutes: 12),
+        request(2, "jordanlee", "Jordan Lee", minutes: 130),
+        request(3, "mayaf", "Maya Fields", minutes: 60 * 26),
+        request(4, "devo", "Dev Okoro", minutes: 60 * 72),
+        request(5, "niabrooks", "Nia Brooks", minutes: 60 * 120),
+    ]
+
+    private static let night = "0de00000-0000-4000-8000-0000000000e1"
+    private static let nightTitle = "WV Holiday Bar Crawl"
+    private static let me = "0de00000-0000-4000-8000-0000000000e0"
+
+    /// The inbox: likes and a comment on your night, a new follower, a tag. The follow request
+    /// row is there too, as the server sends it; Activity answers it at the top instead.
+    private static var events: [ActivityEvent] {
+        [
+            ActivityEvent(id: "shot-a1", kind: .like, createdAt: ago(40), actorId: "0de00000-0000-4000-8000-0000000000b1",
+                          actorUsername: "sam.k", actorDisplayName: "Sam Okafor", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "1"),
+            ActivityEvent(id: "shot-a2", kind: .like, createdAt: ago(95), actorId: "0de00000-0000-4000-8000-0000000000b3",
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "1"),
+            ActivityEvent(id: "shot-a3", kind: .comment, createdAt: ago(150), actorId: "0de00000-0000-4000-8000-0000000000b3",
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "The last stop was the right call"),
+            ActivityEvent(id: "shot-a4", kind: .followRequest, createdAt: ago(12), actorId: "0de00000-0000-4000-8000-0000000000d1",
+                          actorUsername: "alexmw", actorDisplayName: "Alexandra Montgomery-Whitfield"),
+            ActivityEvent(id: "shot-a5", kind: .follower, createdAt: ago(60 * 28), actorId: "0de00000-0000-4000-8000-0000000000b5",
+                          actorUsername: "jeffdj", actorDisplayName: "DJ Marco"),
+            ActivityEvent(id: "shot-a6", kind: .tag, createdAt: ago(60 * 24 * 9), actorId: "0de00000-0000-4000-8000-0000000000c2",
+                          actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
+                          nightId: "0de00000-0000-4000-8000-0000000000e2",
+                          nightOwnerId: "0de00000-0000-4000-8000-0000000000c2", nightTitle: "Karaoke for Kemi"),
+        ]
+    }
+
+    private static let search = PeopleSearchFixture(
+        recent: [],
+        suggestions: [
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000b4", username: "jbot", displayName: "Jérémy Okafor",
+                         reason: "Out with Sam and Jess 2×"),
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee", displayName: "Jordan Lee",
+                         reason: "3 mutual friends"),
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000c1", username: "samokafor", displayName: "Sam Okafor",
+                         reason: "On WV Holiday Bar Crawl"),
+        ],
+        following: ["0de00000-0000-4000-8000-0000000000c1"])
+
+    var body: some View {
+        ActivityView(model: model, activity: activity, loads: false,
+                     previewRequests: screen == "activity-requests-many" ? Self.requests : Array(Self.requests.prefix(2)),
+                     searchFixture: screen == "activity-search" ? Self.search : nil)
     }
 }
 
@@ -1085,7 +1228,11 @@ private struct ShotXLFollowup: View {
                                                 dateLabel: "Dec 12, 2026",
                                                 venues: [("Dante", .drinks, nil), ("Bar Pisellino", .drinks, nil),
                                                          ("Employees Only", .drinks, nil)],
-                                                photoURLs: Self.photoURLs),
+                                                photoURLs: Self.photoURLs,
+                                                // Stop captions on the first three tiles, so the
+                                                // caption's size shows at standard and XL text.
+                                                photoStops: Dictionary(uniqueKeysWithValues:
+                                                    Self.photoURLs.prefix(3).enumerated().map { ($1, $0) })),
                             isPresented: .constant(true))
         }
     }

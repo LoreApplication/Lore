@@ -321,6 +321,11 @@ final class AuthModel: ObservableObject {
         // meant a force-quit in those seconds opened the app signed in again.
         let taken = SupabaseAPI.shared.takeSessionForLogOut()
         let ending = taken ?? refused
+        // New nights not on the server yet stay in the night outbox for this account (they go
+        // when it signs in again), and so do their stop photos, copied out of the upload queue
+        // that is emptied below. The session is already off the phone, so the account comes
+        // from the session log out took (or the one a refused refresh took).
+        if let uid = ending?.userId { keepStopPhotos(in: NightOutbox.shared, ownerId: uid) }
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
@@ -368,6 +373,8 @@ final class AuthModel: ObservableObject {
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()
+        // The "Top x% in NYC" kept for an offline Profile.
+        CityRankMemory.removeAll()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -395,7 +402,7 @@ final class AuthModel: ObservableObject {
         // send them to now. (Log out keeps them for when the account signs in again.)
         // The same for friends' stops added to its nights (overlapping nights).
         if let uid = SupabaseAPI.shared.userId {
-            UnsentNightStore.shared.removeAll(ownerId: uid)
+            NightOutbox.shared.removeAll(ownerId: uid)
             OverlapAddOutbox.shared.store?.removeAll(ownerId: uid)
         }
         // Push first: it reads the stored device token and session before they go.

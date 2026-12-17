@@ -31,8 +31,10 @@
 --   each; [] when empty. last_night_at is "yyyy-MM-dd" (null if no night has a parseable date).
 --
 --   "Your nights": every night you own, posted or private ("Only me": they are yours, and only
---   you see this list), plus posted nights you are tagged on (not across a block). A night and
---   its "Rank it too" copies are one night out (keyed coalesce(tagged_from_night_id, id)).
+--   you see this list), plus nights you are tagged on that you can read
+--   (lore_private.caller_can_read_night, the same test as RLS: posted, no block with the owner,
+--   and not a private account's night you don't follow), not by a tag across a block. A night
+--   and its "Rank it too" copies are one night out (keyed coalesce(tagged_from_night_id, id)).
 --
 --   lore: everyone else on those nights (the owner, or a night_tags row: whole night or a stop),
 --     with no 2-night or 12-month threshold. Not across a block: a tag between two people with a
@@ -84,8 +86,9 @@ begin
     end if;
   end loop;
   if to_regprocedure('lore_private.block_between(uuid, uuid)') is null
-     or to_regprocedure('lore_private.safe_date(text)') is null then
-    raise exception 'lore_private.block_between / safe_date are missing. Apply the earlier migrations first. Nothing was changed.';
+     or to_regprocedure('lore_private.safe_date(text)') is null
+     or to_regprocedure('lore_private.caller_can_read_night(uuid)') is null then
+    raise exception 'lore_private.block_between / safe_date / caller_can_read_night are missing. Apply the earlier migrations first. Nothing was changed.';
   end if;
 end $$;
 
@@ -165,9 +168,11 @@ begin
     from public.night_tags t
     join public.nights n on n.id = t.night_id
     where t.tagged_user_id = v_uid
-      and n.visibility = 'public'
       and n.user_id <> v_uid
       and not lore_private.block_between(t.tagged_user_id, t.tagged_by)
+      -- The same test as RLS: posted, no block with its owner, and not a private account's
+      -- night the caller doesn't follow.
+      and lore_private.caller_can_read_night(n.id)
   ),
   others as (
     select n.user_id as other_id, m.k, m.d

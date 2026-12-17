@@ -211,28 +211,31 @@ final class PowerUserTests: SimTestCase {
         shot("feed-scrolled")
 
         goToTab("profile")
-        // Profile should open at its top (name, Edit profile). Both tabs share one scroll view, so
-        // after scrolling the feed it opened part way down. Recorded as a finding, not a failure.
-        if !button("Edit profile").isHittable {
-            log("FINDING: after scrolling the feed, Profile opens scrolled down (Edit profile not on screen)")
+        // Profile should open at its top (photo, name, "60 nights · …"). Both tabs share one scroll
+        // view, so after scrolling the feed it opened part way down. Recorded as a finding, not a
+        // failure.
+        let photo = button("Profile photo")
+        if !exists(photo, within: 10) || !photo.isHittable {
+            log("FINDING: after scrolling the feed, Profile opens scrolled down (profile photo not on screen)")
         }
-        let nightsTile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Nights logged")).firstMatch
-        wait(nightsTile, "the Nights logged tile")
-        XCTAssertTrue(nightsTile.label.contains("60"), "Profile should count 60 nights, says \"\(nightsTile.label)\"")
+        // "60 nights · 9 people" (ProfileHeaderLine), or just "60 nights".
+        let count = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[0-9,]+ nights( · .*)?$")).firstMatch
+        wait(count, "the nights count under the name")
+        XCTAssertTrue(count.label.contains("60 nights"), "Profile should count 60 nights, says \"\(count.label)\"")
         shot("profile")
-        tap(nightsTile, "Nights logged")
-        wait(text(containing: Seed.topNight), "the #1 night in the list")
+        // Your nights sits under the #1 card and Your people. It used to build every card at once
+        // (a VStack, not lazy): with 60 nights, ~900 accessibility elements. Recorded so the cost
+        // shows in every run.
+        scrollTo(profileNightRow(Seed.topNight), "the #1 night in Your nights")
         shot("nights-list")
-        // Profile → Nights builds every card at once (a VStack, not lazy): with 60 nights its
-        // accessibility tree is ~900 elements. Recorded so the cost shows in every run.
         let started = Date()
         let size = probe("nights-list size")
         let took = Date().timeIntervalSince(started)
         if took > 5 {
-            log(String(format: "FINDING: Nights with 60 nights: %d accessibility elements, %.1f s to read them", size, took))
+            log(String(format: "FINDING: Profile with 60 nights: %d accessibility elements, %.1f s to read them", size, took))
         }
 
-        tap(button("Edit night"), "Edit night on the #1 night")
+        editNightFromProfile(Seed.topNight)
         let title = field("night.name")
         type("Best night, edited", into: title, clearing: true)
         dismissKeyboard()
@@ -352,10 +355,7 @@ final class OfflineMidLogTests: SimTestCase {
         // Back online, does the night logged offline reach the server? The banner said "Try
         // again", but nothing retries it. Recorded as a finding in steps.log, not a failure.
         goToTab("profile")
-        let nightsTile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Nights logged")).firstMatch
-        tap(nightsTile, "Nights logged")
-        wait(text(containing: "Offline night"), "the offline night in the list")
-        tap(button("Edit night"), "Edit night on the offline night")
+        editNightFromProfile("Offline night")
         // Edit night loads the night's stops from the server; stops it can't find say so.
         let notOnServer = text(containing: "isn't on the server")
         if exists(notOnServer, within: 15) {

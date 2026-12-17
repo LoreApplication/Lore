@@ -402,6 +402,32 @@ class SimTestCase: XCTestCase {
         tap(button("tab.\(tab)"), "tab \(tab)")
     }
 
+    /// Scrolls up until `element` is on screen. For lazy lists, where a row far down isn't in the
+    /// accessibility tree until it scrolls near the screen, so `wait` alone can't find it.
+    func scrollTo(_ element: XCUIElement, _ what: String, swipes: Int = 16,
+                  file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<swipes {
+            if element.exists && element.isHittable { return }
+            app.swipeUp(velocity: .slow)
+        }
+        wait(element, what, timeout: 5, file: file, line: line)
+    }
+
+    /// A night's row in Profile's "Your nights" list ("Number 1, Offline night, …").
+    func profileNightRow(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Number ", title)).firstMatch
+    }
+
+    /// From Profile: opens Edit night on the night titled `title`. Profile lists the nights under
+    /// the #1 night's card; Edit night is on a row's long press (NightsView `simpleRows`).
+    func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = profileNightRow(title)
+        scrollTo(row, "\(title) in Your nights", file: file, line: line)
+        row.press(forDuration: 1.2)
+        log("long press \(title)")
+        tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)
+    }
+
     /// Adds a typed stop on New night out.
     func addStop(_ name: String) {
         let search = field("log.stopSearch")

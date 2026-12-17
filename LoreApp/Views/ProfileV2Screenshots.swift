@@ -8,6 +8,8 @@ import LoreCore
 //
 // - `profile-v2-people`: your profile on People: the circle web, "+2 private", the list.
 // - `profile-v2-nights`: the Nights tab: December's calendar, then every night newest first.
+// - `profile-v2-nights-untagged`: the same with the newest night untagged: its "Who was there? ·
+//   Add people" row (E1, `UntaggedNightShots`).
 // - `profile-v2-gallery`: the Gallery tab.
 // - `profile-v2-friend`: Sam's profile opened from your circle: "Riley › Sam", "You and Sam ·
 //   3 weekends in a row", and Sam's circle with you in it.
@@ -123,7 +125,7 @@ struct ProfileV2ShotScreen: View {
 
     private var ownTab: ProfileV2Tab {
         switch name {
-        case "profile-v2-nights": return .nights
+        case "profile-v2-nights", UntaggedNightShots.nightsScreen: return .nights
         case "profile-v2-gallery": return .gallery
         default: return .people
         }
@@ -154,7 +156,9 @@ struct ProfileV2ShotScreen: View {
             }
         }
         .onAppear {
-            let db = ProfileShots.rileyDatabase
+            var db = ProfileShots.rileyDatabase
+            // E1: the newest night with nobody on it, for its "Who was there?" row.
+            if name == UntaggedNightShots.nightsScreen { db = UntaggedNightShots.untagging(db) }
             model.db = db
             MyNightsSnapshot.shared.db = db
             MyNightsSnapshot.shared.userId = ProfileShots.rileyId

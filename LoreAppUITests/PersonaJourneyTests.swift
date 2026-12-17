@@ -96,14 +96,23 @@ extension SimTestCase {
     }
 
     /// After Save on "Who was there?": people not on Lore get an invite step; skip it, as
-    /// someone sending the link later would. Returns once the add flow has closed.
+    /// someone sending the link later would, then close the share card ("Not now"). Returns once
+    /// the add flow has closed.
     func finishWhoWasThere(landingOn title: String) {
         let deadline = Date().addingTimeInterval(40)
         Thread.sleep(forTimeInterval: 1.5)
+        // The screen's own title, not an untagged night's "Who was there? Add people" row (E1).
+        let whoScreen = app.staticTexts.matching(NSPredicate(format: "label == %@", "Who was there?")).firstMatch
         while Date() < deadline {
-            if text(containing: title).exists && !text(containing: "Who was there?").exists { return }
+            let notNow = button("share.notNow")
+            if notNow.exists {
+                tap(notNow, "Not now on the share card")
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
+            if text(containing: title).exists && !whoScreen.exists { return }
             let skip = button("Skip")
-            if skip.exists && !text(containing: "Who was there?").exists {
+            if skip.exists && !whoScreen.exists {
                 tap(skip, "Skip the invite step")
             } else {
                 Thread.sleep(forTimeInterval: 1)
@@ -190,6 +199,10 @@ final class NewUserFirstNightTests: SimTestCase {
         XCTAssertTrue(exists(inviter, within: 10), "The inviter is found on Lore")
         shot("who-was-there-search")
         tap(button("Skip"))
+        // A1: the night's share card is the last screen.
+        wait(button("share.notNow"), "the share card")
+        shot("share-the-night")
+        tap(button("share.notNow"), "Not now")
 
         wait(text(containing: "First night out"), "the new night on Profile → Nights")
         shot("nights-after-first-night")
@@ -339,7 +352,7 @@ final class OfflineMidLogTests: SimTestCase {
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
-        tap(button("Skip"))
+        skipWhoWasThere()
 
         wait(text(containing: "didn't save to the server"), "the didn't-save banner", timeout: 40)
         XCTAssertTrue(text(containing: "No connection").exists, "The banner says why")
@@ -400,7 +413,7 @@ final class PermissionsDeniedTests: SimTestCase {
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
-        tap(button("Skip"))
+        skipWhoWasThere()
         wait(text(containing: "Denied night"), "the night on Profile → Nights")
         XCTAssertFalse(text(containing: "didn't save").exists)
         shot("logged-with-permissions-denied")
@@ -447,6 +460,10 @@ final class LargestTextAccessibilityTests: SimTestCase {
         report += unlabeledButtons().map { "reveal: \($0)" }
         tap(button("reveal.done"), "Done")
         tap(button("Skip"))
+        wait(button("share.notNow"), "the share card")
+        shot("share-card-largest")
+        report += unlabeledButtons().map { "share card: \($0)" }
+        closeShareCard()
 
         let file = Self.resultsRoot.appendingPathComponent(Self.cell)
             .appendingPathComponent("unlabeled-buttons.txt")

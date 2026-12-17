@@ -1,8 +1,9 @@
 import SwiftUI
 import LoreCore
 
-/// Logging a night: one screen (name + stops), ranking, the reveal, then "Who was there?".
-/// Per Noah's Dec 9 call, who you were with is optional and asked after the reveal.
+/// Logging a night: one screen (name + stops), ranking, the reveal, "Who was there?", then the
+/// night's share card (A1, Dec 17). Per Noah's Dec 9 call, who you were with is optional and asked
+/// after the reveal.
 struct AddFlowView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
@@ -67,7 +68,7 @@ struct AddFlowView: View {
                     // A friend's night you ranked already says who you were with.
                     RevealStepView(result: result, onDone: {
                         if flow.taggedFromNightId == nil { flow.phase = "who" } else { finish() }
-                    })
+                    }, offersShareLink: ShareEnding.revealOffersShareLink(asksWhoWasThere: flow.taggedFromNightId == nil))
                 }
             case "who":
                 WhoWasThereView(person: $flow.person, tagged: $tagged,
@@ -77,7 +78,7 @@ struct AddFlowView: View {
                                     }
                                     // People who aren't on Lore: one tap sends each of them the night.
                                     if invitees.isEmpty {
-                                        finish()
+                                        go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight))
                                     } else {
                                         // Someone with only a name: the friend to ask for their
                                         // number, from your own nights only.
@@ -91,7 +92,7 @@ struct AddFlowView: View {
                                         flow.phase = "invite"
                                     }
                                 },
-                                onSkip: finish,
+                                onSkip: { go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight)) },
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker,
                                 past: whoPastPeople(evenings: Array(model.db.evenings.values),
@@ -109,7 +110,15 @@ struct AddFlowView: View {
                                 onUndoLink: { model.undoLinkNameOnly($0) })
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
-                                tokenMaker: tokenMaker, onDone: finish, askFriends: askFriends)
+                                tokenMaker: tokenMaker, onDone: { go(ShareEnding.afterInvite(hasNight: hasNight)) },
+                                askFriends: askFriends)
+            case "share":
+                // A1: the card, saying who was there now that "Who was there?" is done.
+                if let result = flow.result {
+                    ShareEndView(data: shareEndData(result),
+                                 savedLine: ShareEnding.savedLine(position: result.position, total: result.total),
+                                 onClose: finish)
+                }
             default:
                 EmptyView()
             }
@@ -158,6 +167,30 @@ struct AddFlowView: View {
     private func finish() {
         didLogNight = true
         isPresented = false
+    }
+
+    /// The flow has a logged night, so the share card has something to show.
+    private var hasNight: Bool { flow.result != nil }
+
+    /// The next step after "Who was there?" or the invite step (`ShareEnding`).
+    private func go(_ step: ShareEnding.Step) {
+        switch step {
+        case .invite: flow.phase = "invite"
+        case .shareCard: flow.phase = "share"
+        case .close: finish()
+        }
+    }
+
+    /// The last screen's card: the reveal's, with who was there as the night has it now.
+    private func shareEndData(_ result: RevealResult) -> ShareCardData {
+        Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person)
+    }
+
+    /// The card names who was there as the night has it after "Who was there?"; the reveal's
+    /// person when the night is gone or has none saved.
+    static func shareEndData(_ result: RevealResult, savedPerson: String?) -> ShareCardData {
+        let person = savedPerson.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
+        return RevealStepView.shareData(for: result, person: person.isEmpty ? result.person : person)
     }
 }
 

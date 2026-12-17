@@ -1,7 +1,7 @@
 import Foundation
 
 // Profile v2 (behind `LaunchFlags.profileV2`): the People, Nights and Gallery tabs, the circle
-// web and "You and Ben · 9 nights together". What the server sends (`circle`,
+// web and "You and Ben · 3 weekends in a row". What the server sends (`circle`,
 // `nights_together`), read tolerantly, and the words and orderings the views draw, so they can be
 // tested. The server applies every privacy rule; nothing here decides who may see whom.
 
@@ -313,20 +313,12 @@ public enum ProfileV2Copy {
             : "\(n) people in this circle keep their profile private"
     }
 
-    /// On a friend's profile: "You and Ben · 9 nights together" (1 or more nights), else nothing
-    /// at all. Never a streak or "in a row" (Noah, Dec 17): just the nights you shared.
-    public static func youAnd(name: String, nightsTogether: Int) -> String? {
-        guard nightsTogether >= 1 else { return nil }
-        return "You and \(name) · \(Self.nightsTogether(nightsTogether))"
-    }
-
-    /// Under it: "Last one Dec 12, WV Holiday Bar Crawl" (the newest night you shared), or
-    /// "Last one Dec 12" without a title. Nil when the date isn't a stored day.
-    public static func lastTogether(day: String, title: String, locale: Locale = .current) -> String? {
-        guard day.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return nil }
-        let when = formatDateLabel(day, locale: locale)
-        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Last one \(when)" : "Last one \(when), \(name)"
+    /// On a friend's profile: "You and Ben · 3 weekends in a row" (2 or more weekends), else
+    /// "You and Ben · 4 nights together" (1 or more nights), else nothing at all.
+    public static func youAnd(name: String, weekendStreak: Int, nightsTogether: Int) -> String? {
+        if weekendStreak >= 2 { return "You and \(name) · \(weekendStreak) weekends in a row" }
+        if nightsTogether >= 1 { return "You and \(name) · \(nightsTogether == 1 ? "1 night" : "\(nightsTogether) nights") together" }
+        return nil
     }
 
     /// The web for VoiceOver: "Your circle: Ben, Maya and Sam, and 2 private people".

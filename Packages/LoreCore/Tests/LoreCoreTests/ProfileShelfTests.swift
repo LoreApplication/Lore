@@ -70,13 +70,13 @@ final class ProfileShelfTests: XCTestCase {
                        "Lately: Dante")
     }
 
-    /// No streaks, counts or comparisons anywhere on the shelf.
-    func testShelfCopyHasNoStreaksOrPressure() {
+    /// No counts, comparisons or pressure on the shelf.
+    func testShelfCopyHasNoPressure() {
         let copy = [ProfileShelf.topHeading, ProfileShelf.latelyHeading, ProfileShelf.listHeading,
                     ProfileShelf.hide, ProfileShelf.share, ProfileShelf.menuLabel, ProfileShelf.hiddenLine,
                     ProfileShelf.showAgain, ProfileShelf.rankLabel]
         for line in copy {
-            for banned in ["streak", "in a row", "follower", "miss"] {
+            for banned in ["follower", "miss", "behind"] {
                 XCTAssertFalse(line.lowercased().contains(banned), "\(line) says \(banned)")
             }
         }

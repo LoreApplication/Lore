@@ -10,7 +10,7 @@ import LoreCore
 // - `profile-v2-nights`: the Nights tab: December's calendar, then every night newest first.
 // - `profile-v2-gallery`: the Gallery tab.
 // - `profile-v2-friend`: Sam's profile opened from your circle: "Riley › Sam", "You and Sam ·
-//   9 nights together", his #1 and Lately, and Sam's circle with you in it.
+//   3 weekends in a row", and Sam's circle with you in it.
 //
 // With the flag on (the launch build), the older `profile-…` names (`ProfileShots.screens`) draw
 // the same people on v2 too: your profile on People (on Nights for `profile-own-scrolled`) with
@@ -75,8 +75,7 @@ enum ProfileV2Shots {
 
     static var friendFixture: ProfileV2Fixture {
         ProfileV2Fixture(circle: samCircle, myId: ProfileShots.rileyId,
-                         togetherLine: ProfileV2Copy.youAnd(name: "Sam", nightsTogether: 9),
-                         togetherDetail: ProfileV2Copy.lastTogether(day: "2026-12-06", title: "WV Holiday Bar Crawl"),
+                         togetherLine: ProfileV2Copy.youAnd(name: "Sam", weekendStreak: 3, nightsTogether: 9),
                          togetherNightIds: ["0de00000-0000-4000-8000-00000000d003"],
                          friendTopNight: ProfileShelfShots.samTopNight,
                          initialTab: .people)

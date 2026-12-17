@@ -11,7 +11,7 @@ import LoreCore
 // - `shelf-own-hidden`: the same after "Hide from my profile": Lately only, and your own quiet
 //   line "Your #1 night is hidden · Show it".
 // - `shelf-own-card`: one night logged: the #1 alone as the small dated card (4A).
-// - `shelf-friend`: Sam's profile: "You and Sam · 9 nights together", his #1 (Ade's 30th on the
+// - `shelf-friend`: Sam's profile: "You and Sam", his #1 (Ade's 30th on the
 //   roof) and Lately, with "With you" on the nights you were at (4E + 5A). No menu.
 // - `shelf-own-dark`, `shelf-friend-dark`: the same in Dark mode.
 

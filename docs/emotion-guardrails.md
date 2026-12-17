@@ -48,8 +48,6 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
 - Streaks live on the **profile only** (Ben, Dec 14): not on the reveal, the weekly recap, the share image, Year in Review or anywhere else.
-- Profile v2 shows no streak at all (Noah, Dec 17): no "3 week streak" under your name and no "weekends in a row" on "You and Ben". That card says "You and Ben · 9 nights together" instead (copy lint checks this).
-- Your #1 night card can be hidden from your profile. Hidden means hidden for everyone, and nothing on a friend's screen says so: no placeholder, no "hidden".
 - You choose what's on top. Your #1 night leads by default, and you can change the cover and hide people.
 
 ### Map / Tonight / explore

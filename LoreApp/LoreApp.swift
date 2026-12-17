@@ -87,6 +87,9 @@ struct LoreApp: App {
                     // An invite link's night that couldn't be claimed before (offline, or the
                     // server didn't have the function yet).
                     await auth.claimPendingNight()
+                } else {
+                    // A log out cut short can have left this phone's push-token row on the server.
+                    await PushManager.shared.finishPendingTokenDeleteAtLaunch()
                 }
             }
             .task {

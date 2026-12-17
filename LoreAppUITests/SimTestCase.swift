@@ -511,4 +511,18 @@ class SimTestCase: XCTestCase {
         log("reveal: \(rank.label)")
         return rank.label
     }
+
+    /// The add flow's last screen (A1): the night's share card. "Not now" closes the flow, to
+    /// Profile → Nights on the night.
+    func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
+        let notNow = wait(button("share.notNow"), "the share card, the add flow's last screen",
+                          timeout: 20, file: file, line: line)
+        tap(notNow, "Not now on the share card", file: file, line: line)
+    }
+
+    /// "Who was there?" skipped, then the share card closed: the add flow is done.
+    func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("Skip"), "Skip on Who was there?", file: file, line: line)
+        closeShareCard(file: file, line: line)
+    }
 }

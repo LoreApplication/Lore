@@ -615,6 +615,8 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where ShareEndShotScreen.screens.contains(name):
+                ShareEndShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):

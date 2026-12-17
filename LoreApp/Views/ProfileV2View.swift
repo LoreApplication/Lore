@@ -446,6 +446,7 @@ struct ProfileV2OwnPage: View {
     @State private var pair: CirclePair?
     /// A night just logged, to scroll to once the Nights tab has it.
     @State private var scrollToNight: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
@@ -522,7 +523,12 @@ struct ProfileV2OwnPage: View {
             // Let the Nights tab and the night reach the list first.
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
-            withAnimation { proxy.scrollTo(ProfileScrollID.night(id), anchor: .center) }
+            // Reduce Motion: straight to the night, no scroll animation.
+            if reduceMotion {
+                proxy.scrollTo(ProfileScrollID.night(id), anchor: .center)
+            } else {
+                withAnimation { proxy.scrollTo(ProfileScrollID.night(id), anchor: .center) }
+            }
             scrollToNight = nil
         }
         }

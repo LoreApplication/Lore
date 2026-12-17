@@ -218,6 +218,8 @@ struct LoreApp: App {
 ///   is none (docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
+/// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
+///   @…?" question, and a failed block (`ReportShots.screens`, ReportBlock.swift).
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -519,6 +521,8 @@ struct ScreenshotHarness: View {
                 RevealShareShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
+            case let name where ReportShots.screens.contains(name):
+                ReportShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

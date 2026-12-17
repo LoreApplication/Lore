@@ -8,7 +8,8 @@ import LoreCore
 //     out from the server.
 //   * "Not on Lore yet": everyone on the night who isn't on Lore, each with a one-tap Text that
 //     opens Messages with their invite written (`pendingInviteAction`, their own claim token).
-//   * The line "Anyone you tag by number gets the night when they join."
+//   * The line "Anyone you tag by number gets the night when they join.", hidden until sign-up
+//     verifies phone numbers (`whoShowsByNumberLine`).
 // The order and copy are pure (WhoFasterTagging.swift in LoreCore).
 
 // MARK: - Matching your contacts
@@ -143,7 +144,7 @@ struct WhoNotOnLoreSection: View {
 
     var body: some View {
         if !people.isEmpty {
-            WhoResultGroup(title: whoNotOnLoreTitle, note: whoByNumberLine) {
+            WhoResultGroup(title: whoNotOnLoreTitle, note: whoNotOnLoreNote()) {
                 ForEach(people, id: \.key) { person in
                     VStack(alignment: .leading, spacing: 0) {
                         WhoNotOnLoreRow(person: person, busy: busy == person.key) { text(person) }

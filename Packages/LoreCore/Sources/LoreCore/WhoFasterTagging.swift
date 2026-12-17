@@ -21,6 +21,17 @@ public let whoNotOnLoreTitle = "Not on Lore yet"
 /// The line under "Not on Lore yet".
 public let whoByNumberLine = "Anyone you tag by number gets the night when they join."
 
+/// Whether that line shows. Off until sign-up verifies phone numbers: today no account has a
+/// verified number, so a night can't be claimed by number yet (only through the texted link),
+/// and the line would promise something that can't happen. Turn it on with phone verification;
+/// claim_pending_night_tags_by_phone already runs after every sign-in.
+public let whoShowsByNumberLine = false
+
+/// The note under "Not on Lore yet", or nil while it is hidden.
+public func whoNotOnLoreNote(showsByNumberLine: Bool = whoShowsByNumberLine) -> String? {
+    showsByNumberLine ? whoByNumberLine : nil
+}
+
 /// The contacts on Lore to show at the top, best first: people you've been out with most, then
 /// people you follow, then by name. One row per account; you never appear (`match_contacts`
 /// leaves you out, and `excluding` drops your id too). Who is already tagged doesn't change the

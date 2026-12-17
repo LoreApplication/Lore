@@ -64,6 +64,13 @@ final class WhoFasterTaggingTests: XCTestCase {
         XCTAssertEqual(whoTextButtonLabel(name: "Sam"), "Text Sam an invite")
     }
 
+    func testByNumberLineIsHiddenUntilPhonesAreVerified() {
+        // No account has a verified number yet, so nothing is claimed by number: the line stays off.
+        XCTAssertFalse(whoShowsByNumberLine)
+        XCTAssertNil(whoNotOnLoreNote())
+        XCTAssertEqual(whoNotOnLoreNote(showsByNumberLine: true), whoByNumberLine)
+    }
+
     // MARK: Claimed by number
 
     func testClaimedByNumberNotice() {

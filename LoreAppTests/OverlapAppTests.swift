@@ -2,8 +2,9 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, off): with the flag off
-/// every screen keeps its old view; "New group from here" becomes one `set_stop_people` write per
+/// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, on since Dec 16): the
+/// defaults follow the flag, so the new views show; with the flag passed off every screen keeps
+/// its old view; "New group from here" becomes one `set_stop_people` write per
 /// stop; a friend's night has ONE add action, optimistic with Undo and quiet retries; a linked
 /// night shows its moment once; morning suggestions add with Undo and "Not me" never comes back.
 /// Everything runs on `FakeOverlapService` (no network).
@@ -18,26 +19,39 @@ final class OverlapAppTests: XCTestCase {
         return OverlapSeen(defaults: defaults)
     }
 
-    // MARK: Flag off: the old views
+    // MARK: The flag is on (Ben, Dec 16): the defaults use the new views
 
-    func testTheFlagIsOff() {
-        XCTAssertFalse(LaunchFlags.overlappingNights)
+    func testTheFlagIsOn() {
+        XCTAssertTrue(LaunchFlags.overlappingNights)
     }
 
-    func testFlagOffKeepsRankItTooOnTheFeedCard() {
-        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false), .rankItToo)
-        XCTAssertEqual(OverlapUI.title(.rankItToo), "You were there. Rank it too →")
+    func testTheDefaultsFollowTheFlag() {
+        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false), .addToMyNight)
         XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true), .compare)
+        XCTAssertTrue(OverlapUI.offersNewGroup(stopCount: 4))
+        XCTAssertTrue(OverlapUI.showsSharedSection(OverlapDemo.diverging.display(for: me)))
+        XCTAssertTrue(OverlapUI.showsMorningSuggestions())
+        XCTAssertTrue(OverlapUI.showsAutoLinkSetting())
+        XCTAssertEqual(OverlapUI.claimedNightMessage(), "It's in your feed. Add it to your night when you're ready.")
+        XCTAssertTrue(AppModel().overlapLinkingOn)
+    }
+
+    // MARK: Flag off: the old views
+
+    func testFlagOffKeepsRankItTooOnTheFeedCard() {
+        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: false, flag: false), .rankItToo)
+        XCTAssertEqual(OverlapUI.title(.rankItToo), "You were there. Rank it too →")
+        XCTAssertEqual(OverlapUI.taggedNightLink(ranked: true, flag: false), .compare)
         XCTAssertEqual(OverlapUI.title(.compare), "Compare your ranks →")
     }
 
     func testFlagOffShowsNoNewGroupSharedSectionOrSuggestions() {
-        XCTAssertFalse(OverlapUI.offersNewGroup(stopCount: 4))
+        XCTAssertFalse(OverlapUI.offersNewGroup(stopCount: 4, flag: false))
         let display = OverlapDemo.diverging.display(for: me)
         XCTAssertTrue(display.hasLinkedFriends)
-        XCTAssertFalse(OverlapUI.showsSharedSection(display), "the night page stays as it is")
-        XCTAssertFalse(OverlapUI.showsMorningSuggestions())
-        XCTAssertEqual(OverlapUI.claimedNightMessage(), "It's in your feed. Rank it too when you're ready.")
+        XCTAssertFalse(OverlapUI.showsSharedSection(display, flag: false), "the night page stays as it is")
+        XCTAssertFalse(OverlapUI.showsMorningSuggestions(flag: false))
+        XCTAssertEqual(OverlapUI.claimedNightMessage(flag: false), "It's in your feed. Rank it too when you're ready.")
     }
 
     func testFlagOnUsesTheNewViews() {
@@ -54,7 +68,7 @@ final class OverlapAppTests: XCTestCase {
     func testFlagOffTheNightPageNeverAsksTheServer() async {
         let service = FakeOverlapService(nights: [OverlapDemo.diverging])
         let model = SharedNightModel(service: service)
-        await model.load(nightId: OverlapDemo.diverging.nightId, meId: me)
+        await model.load(nightId: OverlapDemo.diverging.nightId, meId: me, flag: false)
         XCTAssertNil(model.display)
         XCTAssertEqual(service.fetches, 0)
     }
@@ -62,17 +76,24 @@ final class OverlapAppTests: XCTestCase {
     func testFlagOffTheMorningNeverAsksTheServer() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         let model = MorningSuggestionsModel(service: service, seen: freshSeen())
-        await model.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: [], meId: me, autoLink: true)
+        await model.load(myNightId: OverlapDemo.samsNight.nightId, myStopNames: [], meId: me, autoLink: true, flag: false)
         XCTAssertEqual(service.fetches, 0)
         XCTAssertTrue(model.suggestions.isEmpty)
     }
 
     func testFlagOffANewNightIsNeverLinked() {
         let model = AppModel()
+        model.overlapLinkingOn = false
         model.linkAfterSave(nightId: "n1")
         XCTAssertFalse(model.willLink("n1"), "flag off: no link_my_night")
         model.linkAfterSave(nightId: "n2", flag: true)
         XCTAssertTrue(model.willLink("n2"))
+    }
+
+    func testFlagOnANewNightIsLinkedByDefault() {
+        let model = AppModel()
+        model.linkAfterSave(nightId: "n1")
+        XCTAssertTrue(model.willLink("n1"), "flag on: link_my_night once it saves")
     }
 
     // MARK: "New group from here" → one write per stop
@@ -455,7 +476,7 @@ final class OverlapAppTests: XCTestCase {
     }
 
     func testFlagOffHidesTheSettingAndLeave() {
-        XCTAssertFalse(OverlapUI.showsAutoLinkSetting())
+        XCTAssertFalse(OverlapUI.showsAutoLinkSetting(flag: false))
         XCTAssertTrue(OverlapUI.showsAutoLinkSetting(flag: true))
     }
 

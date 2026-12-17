@@ -233,6 +233,9 @@ struct LoreApp: App {
 ///   Crawl) between theirs. `feed-own-night`: the same, scrolled to your night.
 /// - `feed-own-first-run`: the same account following nobody: the first-run screen, with your own
 ///   night under it. `feed-own-first-run-night`: scrolled to your night.
+/// - `feed-quiet`: following two people who haven't posted, no nights of your own: "Lore's better
+///   with your people." over Invite. `feed-quiet-own`: the same with your one night under it.
+/// - `empty-…`: the other new-user empty states (`EmptyStateShots.screens`, EmptyStateScreenshots.swift).
 /// - `login-failed`: Log in with an email and a password typed and "That email and password
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
@@ -306,7 +309,8 @@ struct ScreenshotHarness: View {
     /// The feed with the made-up account's own night in it (#270), at the top and scrolled to that
     /// night: following two people, and following nobody (the first-run screen, then your night).
     static let ownFeedScreens: Set<String> = ["feed-own", "feed-own-night",
-                                              "feed-own-first-run", "feed-own-first-run-night"]
+                                              "feed-own-first-run", "feed-own-first-run-night",
+                                              "feed-quiet", "feed-quiet-own"]
 
     /// The feed's made-up data on the real-tabs screens: who the account follows, its own id, every
     /// night, and the night to scroll to. FeedView keeps the nights `FeedView.feedAuthors` picks, as
@@ -327,6 +331,12 @@ struct ScreenshotHarness: View {
         case "feed-own-first-run", "feed-own-first-run-night":
             return DemoFeed(followed: [], me: demoMeId, nights: demoFeedWithMine,
                             scrollTo: screen == "feed-own-first-run-night" ? demoMyNight.id : nil)
+        // Empty states (EmptyStateScreenshots.swift): following two people who haven't posted,
+        // with no nights of your own, or with your one night.
+        case "feed-quiet":
+            return DemoFeed(followed: friends, me: demoMeId, nights: [])
+        case "feed-quiet-own":
+            return DemoFeed(followed: friends, me: demoMeId, nights: [demoMyNight])
         default:
             return DemoFeed(followed: friends, me: demoMeId, nights: demoFeed)
         }
@@ -561,7 +571,7 @@ struct ScreenshotHarness: View {
             case "activity-requests", "activity-requests-many", "activity-search":
                 ActivityShotScreen(screen: screen)
             case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
-                 "feed-own-first-run", "feed-own-first-run-night":
+                 "feed-own-first-run", "feed-own-first-run-night", "feed-quiet", "feed-quiet-own":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
             case let name where name.hasPrefix("import-card"):
@@ -614,7 +624,10 @@ struct ScreenshotHarness: View {
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
             default:
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
-                if screen.hasPrefix("profile-v2-") {
+                if EmptyStateShots.screens.contains(screen) {
+                    // New-user empty states (EmptyStateScreenshots.swift).
+                    EmptyStateShotScreen(name: screen, auth: auth)
+                } else if screen.hasPrefix("profile-v2-") {
                     // Profile v2, drawn as if `LaunchFlags.profileV2` were on (ProfileV2Screenshots.swift).
                     ProfileV2ShotScreen(name: screen, auth: auth)
                 } else if screen.hasPrefix("profile-") {

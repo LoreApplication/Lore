@@ -436,6 +436,8 @@ struct ProfileV2OwnPage: View {
     @Binding var scrollRequest: ProfileScrollRequest?
     var fixture: ProfileV2Fixture? = nil
     var visit: Int = 0
+    /// "Log a night" on the empty Nights and Gallery tabs (Profile's log-last-night action).
+    var onLogNight: () -> Void = {}
 
     @State private var tab: ProfileV2Tab
     @StateObject private var circle: CircleModel
@@ -447,8 +449,10 @@ struct ProfileV2OwnPage: View {
 
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
-         scrollRequest: Binding<ProfileScrollRequest?>, fixture: ProfileV2Fixture? = nil, visit: Int = 0) {
+         scrollRequest: Binding<ProfileScrollRequest?>, fixture: ProfileV2Fixture? = nil, visit: Int = 0,
+         onLogNight: @escaping () -> Void = {}) {
         self.model = model
+        self.onLogNight = onLogNight
         self.header = header
         self.me = me
         self.photosByNight = photosByNight
@@ -485,21 +489,28 @@ struct ProfileV2OwnPage: View {
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
                 case .nights:
                     let nights = timeline
+                    if nights.isEmpty {
+                        EmptyStateBlock(copy: EmptyStates.profileNights, onLogNight: onLogNight)
+                            .padding(.top, Theme.spaceMD)
+                    } else {
                     NightsCalendarView(nights: nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
                                        onOpen: { recap = ProfileV2NightID(value: $0) })
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
                     NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls,
                                social: social, showsWeekRecap: fixture == nil, timeline: true)
                         .padding(.top, Theme.spaceMD)
+                    }
                 case .gallery:
                     let photos = profileGallery(timeline.map {
                         GalleryNight(nightId: $0.id, date: $0.date, title: $0.title, photoURLs: photosByNight[$0.id] ?? [])
                     })
                     ProfileGalleryView(photos: photos, isOwn: true,
-                                       onOpen: { recap = ProfileV2NightID(value: $0.nightId) })
+                                       onOpen: { recap = ProfileV2NightID(value: $0.nightId) },
+                                       onLogNight: onLogNight)
                         .padding(.top, Theme.spaceMD)
                 }
-                if tab != .nights {
+                // NightsView leaves room for the tab bar itself; the empty Nights tab doesn't.
+                if tab != .nights || timeline.isEmpty {
                     Color.clear.frame(height: 90)
                 }
             }

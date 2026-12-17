@@ -238,12 +238,16 @@ final class AuthModel: ObservableObject {
         let previousUserId = api.userId
         // For the failure path below, where the stored session is already gone.
         let previousToken = api.accessToken
+        // Set once the reset link turned out to be for a different account. That account's data
+        // is already cleared by then, so nothing unsent is left to protect.
+        var switchedAccount = false
         do {
             try await api.setNewPassword(password) { resetUserId in
                 // A link for another account: end the signed-in one first, as log out does,
                 // while its session is still stored. The same account keeps everything.
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
+                switchedAccount = true
                 await PushManager.shared.sessionWillEnd()
                 self.clearThisPhonesAccountData()
             }
@@ -264,7 +268,12 @@ final class AuthModel: ObservableObject {
             // half signed in. Push gets the old token, since the stored one is gone.
             if !api.isLoggedIn {
                 await PushManager.shared.sessionWillEnd(bearer: previousToken)
-                clearThisPhonesAccountData()
+                // The password change worked; only the username lookup after it failed. When the
+                // link was for the account that was signed in, its half-logged night is still its
+                // own: the draft is stored with its account id and only reopens for that account,
+                // so keep it. The upload queue is not tied to an account (it sends with whatever
+                // session is stored next), so it and everything else still goes.
+                clearThisPhonesAccountData(keepingDraft: wasSignedIn && !switchedAccount)
                 isLoggedIn = false
                 currentUsername = ""
             }
@@ -349,12 +358,12 @@ final class AuthModel: ObservableObject {
     /// not get. Log out and delete account both run it, after the session is cleared, so the two
     /// can't drift apart again.
     @MainActor
-    private func clearThisPhonesAccountData() {
+    private func clearThisPhonesAccountData(keepingDraft: Bool = false) {
         // Photos still waiting to upload, and their files on disk. An upload pass that is still
         // running checks the queue before each request, so it sends nothing more.
         StopPhotoUploads.shared.removeAll()
         // A half-logged night on New night out, and its photos.
-        LogDraftStore.shared.clear()
+        if !keepingDraft { LogDraftStore.shared.clear() }
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
         // account's place).
         LocationManager.shared.stopMonitoring()

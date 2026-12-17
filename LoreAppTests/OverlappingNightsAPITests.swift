@@ -75,8 +75,7 @@ final class OverlapStub: URLProtocol {
 @MainActor
 final class OverlappingNightsAPITests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "51515151-5151-4151-8151-515151515151"
     private let night = "52525252-5252-4252-8252-525252525252"
     private let stop = "53535353-5353-4353-8353-535353535353"
@@ -87,11 +86,7 @@ final class OverlappingNightsAPITests: XCTestCase {
     private let missing = #"{"code":"PGRST202","details":null,"hint":null,"message":"Could not find the function"}"#
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
         UserDefaults.standard.removeObject(forKey: "sb.blocked")
         server = OverlapStub.Server()
         OverlapStub.start(server)
@@ -99,10 +94,7 @@ final class OverlappingNightsAPITests: XCTestCase {
 
     override func tearDown() async throws {
         OverlapStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     // MARK: fetchSharedNight

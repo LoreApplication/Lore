@@ -18,6 +18,15 @@ struct NightRecapView: View {
     /// DEBUG screenshots only: made-up photos, people, ranks and comments. Nothing loads.
     let fixture: NightPageFixture?
 
+    /// The share card's photos: each stop's in timeline order, then the night's others.
+    @State private var sharePhotoURLs: [String] = []
+    /// The stop each of `sharePhotoURLs` was taken at, as an index into `orderedStops`.
+    /// (Not named `sharePhotoStops`: that would hide LoreCore's function of that name.)
+    @State private var cardPhotoStops: [String: Int] = [:]
+    /// The night's cover among `sharePhotoURLs`: the card's Main to start with.
+    @State private var shareCoverURL: String? = nil
+    /// Saves the share card's Main as this night's cover.
+    @State private var shareCover: NightCoverControl? = nil
     /// Leave your friend's night and Delete night, from the •••.
     @State private var confirmLeave = false
     @State private var confirmDelete = false
@@ -204,7 +213,8 @@ struct NightRecapView: View {
             } message: {
                 Text(deleteError ?? "")
             }
-            .task(id: uploads.landed) { await loadPhotos() }
+            // Signed photo links: reloads before they expire, and when an upload lands.
+            .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
             // Again when the copies cache changes: on a new device it fills in after your nights load.
             .task(id: rankedCopies.version) {
                 guard fixture == nil else { return }
@@ -224,7 +234,8 @@ struct NightRecapView: View {
             .task(id: compareSourceId ?? "") { await loadSides() }
             .task { await loadComments() }
             .sheet(isPresented: $showShareCard) {
-                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard)
+                ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
+                                cover: shareCover)
             }
             .sheet(isPresented: $showCompare) {
                 if let source = compareSourceId {
@@ -553,37 +564,60 @@ struct NightRecapView: View {
             score: Self.shareScore(eveningId, model: model),
             dateLabel: formatShareCardDate(ev?.date ?? ""),
             venues: orderedStops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
-            photoURLs: photoURLs,
-            // Each photo's stop, so the card spreads its first picks across the stops (BB-40).
-            photoStops: sharePhotoStops(refs: photoRefs, venueForStop: venueForStop,
-                                        stopOrder: orderedStops.map(\.id)),
+            // The share card's own pick (#216: each stop's photos, cover first) once loaded; the
+            // page's photos, cover first, until then (and on screenshot fixtures).
+            photoURLs: sharePhotoURLs.isEmpty ? photoURLs : sharePhotoURLs,
+            // Each photo's stop, so the card spreads its first picks across the stops (BB-40):
+            // the pick's own stops once loaded, else worked out from the page's photos.
+            photoStops: sharePhotoURLs.isEmpty
+                ? sharePhotoStops(refs: photoRefs, venueForStop: venueForStop,
+                                  stopOrder: orderedStops.map(\.id))
+                : cardPhotoStops,
             bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
-            nightDate: ev?.date ?? ""
+            nightDate: ev?.date ?? "",
+            coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL
         )
     }
 
     // MARK: Loading
 
-    /// The night's photos with their ids and stops, ready to show, then its chosen cover.
+    /// The night's photos with their ids and stops, ready to show, then its chosen cover. Also
+    /// the share card's photos (#216), spread across the stops like the Nights tab's card, with
+    /// the cover first so the card opens with it as Main.
     @MainActor
     private func loadPhotos() async {
         guard fixture == nil, onServer, let ev = model.db.evenings[eveningId] else { return }
         let api = SupabaseAPI.shared
-        let index = await api.photoIndex(for: [ev], db: model.db, perStop: false, covers: true)
+        // `photoIndex` signs every photo, so each ref's url is already a signed link (or the
+        // public URL for one that couldn't be signed). `fetchNightPhotos` signs too. Per stop,
+        // so the share card (#216) can spread its photos across the stops.
+        let index = await api.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         guard !Task.isCancelled else { return }
         var refs = index.refsByNight[eveningId] ?? []
+        var loaded = index.photosLoaded
         if refs.isEmpty, let urls = try? await api.fetchNightPhotos(nightId: eveningId) {
             refs = urls.map { NightPhotoRef(id: nil, url: $0) }
-        } else if !refs.isEmpty {
-            let resolved = await api.resolveNightPhotoURLs(refs.map(\.url))
-            refs = refs.map { NightPhotoRef(id: $0.id, url: resolved[$0.url] ?? $0.url, stopId: $0.stopId) }
+            loaded = true
         }
+        // Cancelled partway, the rows can arrive but not their signed links, leaving public URLs.
         guard !Task.isCancelled else { return }
-        photoRefs = refs
-        starredStopIds = index.starredStopIds[eveningId] ?? []
-        venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
-                                  uniquingKeysWith: { first, _ in first })
+        // A failed reload (offline) keeps the photos, and the stops they're tied to, already showing.
+        if loaded { photoRefs = refs }
+        if index.stopsLoaded {
+            starredStopIds = index.starredStopIds[eveningId] ?? []
+            venueForStop = Dictionary(index.serverStopIds.map { ($0.value.lowercased(), $0.key) },
+                                      uniquingKeysWith: { first, _ in first })
+        }
         await NightCoverStore.shared.load(nightIds: [eveningId])
+        // The share card's photos come straight from the index (already signed), and only when
+        // its photo rows loaded, so a failed reload keeps the card's photos already set.
+        guard index.photosLoaded else { return }
+        let card = index.shareCardPhotosCoverFirst(nightId: ev.id, stopIds: orderedStops.map(\.id),
+                                                   chosen: NightCoverStore.shared.chosen(for: ev.id))
+        sharePhotoURLs = card.urls
+        shareCoverURL = card.cover
+        shareCover = index.shareCoverControl(nightId: ev.id)
+        cardPhotoStops = card.stops
     }
 
     /// How everyone who was there ranked it, for the verdict line. Nothing on any failure.
@@ -641,9 +675,13 @@ private struct NightPagePhoto: View {
 
     var body: some View {
         AsyncImage(url: URL(string: url)) { phase in
-            if let image = phase.image {
+            switch phase {
+            case .success(let image):
                 image.resizable().scaledToFill()
-            } else {
+            case .failure:
+                // A link that ran out: the night page signs its photos again.
+                Theme.surface.onAppear { SignedPhotoFailure.report(url) }
+            default:
                 Theme.surface
             }
         }

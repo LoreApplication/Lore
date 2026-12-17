@@ -11,22 +11,18 @@ import LoreCore
 @MainActor
 final class NightsListLazyTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        for k in keys { UserDefaults.standard.removeObject(forKey: k) }
+        // Signed out: no stored session, an empty Keychain.
+        session = .begin()
         // Photo and tag loads answer empty; nothing leaves the phone.
         StubNetwork.start { _ in (200, "[]") }
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private static func title(_ i: Int) -> String { String(format: "Outing %02d", i) }

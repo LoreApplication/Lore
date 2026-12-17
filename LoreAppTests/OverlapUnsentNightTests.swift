@@ -43,10 +43,7 @@ final class OverlapUnsentNightTests: XCTestCase {
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
     }
 
-    private var keys: [String] {
-        ["sb.access", "sb.refresh", "sb.uid", "sb.username", autoLinkNightsStorageKey, autoLinkNightsKey(for: account)]
-    }
-    private var savedDefaults: [String: Any] = [:]
+    private var session: TestSession!
     private let account = "77777777-7777-4777-8777-7777777777a5"
     private let night = "33333333-3333-4333-8333-3333333333a5"
     private let stop1 = "44444444-4444-4444-8444-4444444444a5"
@@ -55,14 +52,12 @@ final class OverlapUnsentNightTests: XCTestCase {
     private var store: NightOutbox!
 
     override func setUp() async throws {
-        for k in keys { savedDefaults[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(account, forKey: "sb.uid")
-        UserDefaults.standard.set("riley", forKey: "sb.username")
+        // Also clears the old shared "Link my nights with friends automatically" key and this
+        // account's own one; `end` puts both back.
+        session = .signedIn(account, access: "access", refresh: "refresh", username: "riley",
+                            also: [autoLinkNightsStorageKey, autoLinkNightsKey(for: account)])
         // "Link my nights with friends automatically" on for this account, as this phone knows it
         // (with nothing known, the save path would ask the server first: #292 N2).
-        UserDefaults.standard.removeObject(forKey: autoLinkNightsStorageKey)
         UserDefaults.standard.set(true, forKey: autoLinkNightsKey(for: account))
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
@@ -74,10 +69,7 @@ final class OverlapUnsentNightTests: XCTestCase {
         StubNetwork.stop()
         _ = NightTagQueue.shared.take(nightId: night)
         try? FileManager.default.removeItem(at: folder)
-        for k in keys {
-            if let v = savedDefaults[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {

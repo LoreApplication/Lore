@@ -1225,28 +1225,48 @@ final class SupabaseAPI {
     }
     private let anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1dm1rbnR6cmlpd25ycWJqZHRnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjY4NDksImV4cCI6MjA5ODI0Mjg0OX0.cQlz33AjVf8l7aCg7lvb01L2c6QjxFGbi_SJQxzkCyA"
 
-    private let kAccess = "sb.access", kRefresh = "sb.refresh"
-    private let kUID = "sb.uid", kUsername = "sb.username"
+    private let kUsername = "sb.username"
 
-    var accessToken: String? { UserDefaults.standard.string(forKey: kAccess) }
-    var userId: String? { UserDefaults.standard.string(forKey: kUID) }
+    /// The tokens (in the Keychain) and the signed-in account's id.
+    private(set) var vault = SessionVault(store: KeychainStore())
+    /// The password reset asked for on this phone, if its link hasn't been opened yet.
+    private(set) var resetVerifiers = ResetVerifierStore(store: KeychainStore())
+
+    /// Tests swap the Keychain for an in-memory fake. The app never calls this.
+    func useSecretStore(_ store: SecretStore) {
+        vault = SessionVault(store: store)
+        resetVerifiers = ResetVerifierStore(store: store)
+    }
+
+    var accessToken: String? { vault.tokens?.access }
+    var userId: String? { vault.userId }
     var storedUsername: String? { UserDefaults.standard.string(forKey: kUsername) }
-    var isLoggedIn: Bool { accessToken != nil && userId != nil }
+    var isLoggedIn: Bool { accessToken != nil }
 
     private func save(_ auth: SBAuthResponse, username: String) {
         let ud = UserDefaults.standard
-        ud.set(auth.accessToken, forKey: kAccess)
-        ud.set(auth.refreshToken, forKey: kRefresh)
-        ud.set(auth.user.id, forKey: kUID)
+        // Another account's invite code and block list, when it wasn't logged out first (a reset
+        // link for another account, or a phone restored from a backup without its tokens).
+        if let last = userId, last.caseInsensitiveCompare(auth.user.id) != .orderedSame {
+            ud.removeObject(forKey: kInviteCode)
+            ud.removeObject(forKey: SupabaseAPI.kBlocked)
+        }
         ud.set(username, forKey: kUsername)
+        vault.save(Self.tokens(auth))
         // A session is stored again: a refused one held for log out no longer applies.
         refusedSessionLock.withLock { refusedSession = nil }
     }
 
+    private static func tokens(_ auth: SBAuthResponse) -> SessionVault.Tokens {
+        SessionVault.Tokens(access: auth.accessToken, refresh: auth.refreshToken, userId: auth.user.id)
+    }
+
     func clearSession() {
         // "Link my nights with friends automatically", as this phone kept it for this account.
+        // Before `vault.clear()`: `userId` reads the vault.
         AutoLinkNightsModel.forget(userId: userId)
-        [kAccess, kRefresh, kUID, kUsername, kInviteCode, SupabaseAPI.kBlocked]
+        vault.clear()
+        [kUsername, kInviteCode, SupabaseAPI.kBlocked]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
         clearSignedURLCache()
     }
@@ -1297,12 +1317,16 @@ final class SupabaseAPI {
     /// and writes that through at once, so the app killed at any point after this opens signed
     /// out. Returns what was stored, for the push-token delete. Nil when nobody was signed in.
     func takeSessionForLogOut() -> EndingSession? {
-        let access = accessToken
-        let refresh = UserDefaults.standard.string(forKey: kRefresh)
+        // One read of the vault, so the access and refresh tokens are from the same session.
+        let stored = vault.tokens
+        let access = stored?.access
+        // Empty when an older build stored no refresh token: then there is none to renew with.
+        let refresh = stored?.refresh.isEmpty == false ? stored?.refresh : nil
         let uid = userId
         let inFlight = refreshLock.withLock { refreshTask }
         clearSession()
-        // Not left for UserDefaults to write later: a force-quit right after must find no session.
+        // Not left for UserDefaults to write later: a force-quit right after must find no session
+        // (the Keychain copy is deleted at once by `vault.clear()`).
         UserDefaults.standard.synchronize()
         return access.map { EndingSession(accessToken: $0, refreshToken: refresh, userId: uid,
                                           inFlightRefresh: inFlight) }
@@ -1636,6 +1660,10 @@ final class SupabaseAPI {
             let new = Task { [weak self] () -> RefreshOutcome in
                 guard let self else { return .unavailable }
                 let release = await SupabaseAPI.holdAppAwake("Lore session refresh")
+                // `.renewed` only when this refresh's own result was stored (or the same
+                // account's newer session is), not "is there a different token now": that could
+                // be another account's, signed in while the refresh was out, and `send` would
+                // repeat this account's request as them.
                 let outcome = await self.refreshSession()
                 // The server refused the refresh token, and it was still this phone's session
                 // (now taken off it): the person has to sign in again. Posted once, however many
@@ -1931,17 +1959,46 @@ final class SupabaseAPI {
 
     // MARK: Password reset
 
-    /// Where the reset email's link sends people: back into the app. Must be listed under
-    /// Supabase → Authentication → URL Configuration → Redirect URLs (see docs/password-reset.md).
-    static let passwordResetRedirect = "lore://reset-password"
+    /// Where the reset email's link sends people: a Universal Link, which iOS opens in the app.
+    /// Must be listed under Supabase → Authentication → URL Configuration → Redirect URLs, and
+    /// needs the site file and page described in docs/password-reset.md.
+    static let passwordResetRedirect = PasswordResetLink.webLink
 
     /// Emails a password-reset link. Supabase answers the same way whether or not the address
     /// has an account, so this never reveals who is signed up.
+    ///
+    /// PKCE: only the verifier's hash goes to the server, so the link only works in this app on
+    /// this phone. The verifier is kept before the request is sent: if the reply gets lost, the
+    /// email may still arrive, and its link has to work.
     func sendPasswordResetEmail(email: String) async throws {
         let email = Self.cleanEmail(email)
-        _ = try await call("/auth/v1/recover", method: "POST",
-                           params: ["redirect_to": Self.passwordResetRedirect],
-                           body: ["email": email], authd: false)
+        let previous = resetVerifiers.pending
+        let request = resetVerifiers.begin()
+        do {
+            _ = try await call("/auth/v1/recover", method: "POST",
+                               params: ["redirect_to": Self.passwordResetRedirect],
+                               body: ["email": email,
+                                      "code_challenge": PKCE.challenge(for: request.verifier),
+                                      "code_challenge_method": "s256"],
+                               authd: false)
+        } catch {
+            // Refused ("wait a minute") or never sent: no new email, so the last one's link is
+            // still the one.
+            if Self.sentNoResetEmail(error) { resetVerifiers.undo(request, restoring: previous) }
+            throw error
+        }
+    }
+
+    /// True when a failed reset request certainly sent no email: the server said no, or the phone
+    /// never reached it. A timeout, a dropped connection or server trouble can come after the
+    /// email went out, so those are false.
+    private static func sentNoResetEmail(_ error: Error) -> Bool {
+        if case .http(let status, _, _)? = error as? Err { return (400..<500).contains(status) }
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .callIsActive,
+             .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost: return true
+        default: return false
+        }
     }
 
     /// The session a reset link carried, held in memory only until the new password is set.
@@ -1955,14 +2012,36 @@ final class SupabaseAPI {
         set { recoveryLock.withLock { recoverySession = newValue } }
     }
 
-    /// The reset link opened the app with a short-lived session in its fragment. Checks it and
-    /// holds it so `setNewPassword` can use it. The stored session is not touched: nothing in the
-    /// app treats the reset session as signed in until the new password is set.
-    func beginPasswordRecovery(accessToken: String, refreshToken: String) async throws {
-        recovery = nil
-        let data = try await call("/auth/v1/user", bearer: accessToken)
-        let user = try decode(SBUser.self, data)
-        recovery = RecoverySession(access: accessToken, refresh: refreshToken, uid: user.id)
+    /// Why a reset link's code couldn't be turned into a session.
+    enum PasswordRecoveryError: Error {
+        /// No reset is waiting on this phone: asked for elsewhere, too long ago, or already used.
+        case notRequestedHere
+        /// The server said no to the code.
+        case refused
+        /// No answer about the code (offline, server trouble). Sending the same code again can work.
+        case offline, serverTrouble
+    }
+
+    /// The reset link opened the app with a one-time code. Swaps it, with the verifier this phone
+    /// kept, for a short-lived session and holds that so `setNewPassword` can use it. The stored
+    /// session is not touched: nothing in the app treats the reset session as signed in until the
+    /// new password is set. Throws `PasswordRecoveryError`, leaving any reset already under way.
+    func beginPasswordRecovery(code: String) async throws {
+        guard let request = resetVerifiers.take() else { throw PasswordRecoveryError.notRequestedHere }
+        let data: Data
+        do {
+            data = try await call("/auth/v1/token?grant_type=pkce", method: "POST",
+                                  body: ["auth_code": code, "code_verifier": request.verifier], authd: false)
+        } catch {
+            if case .http(let status, _, _)? = error as? Err, status < 500, status != 429 {
+                throw PasswordRecoveryError.refused
+            }
+            // The code was never judged, so it may still be good.
+            resetVerifiers.putBack(request)
+            throw error is URLError ? PasswordRecoveryError.offline : .serverTrouble
+        }
+        guard let auth = try? decode(SBAuthResponse.self, data) else { throw PasswordRecoveryError.refused }
+        recovery = RecoverySession(access: auth.accessToken, refresh: auth.refreshToken, uid: auth.user.id)
     }
 
     /// Drops the reset session (Cancel, or a link that didn't work). The stored session, if any,
@@ -2058,7 +2137,7 @@ final class SupabaseAPI {
         // or the session went away meanwhile, nothing is deleted (#298 review, finding 7).
         let refresh = await refreshSessionShared()
         guard SessionRefreshRecovery.mayGoAhead(refreshRefused: refresh == .rejected, startedUser: startedUser,
-                                                storedRefresh: UserDefaults.standard.string(forKey: kRefresh),
+                                                storedRefresh: vault.tokens?.refresh,
                                                 storedUser: userId) else {
             throw DeleteAccountError.sessionExpired
         }
@@ -2283,7 +2362,9 @@ final class SupabaseAPI {
     /// `refreshSessionShared`) whenever the server rejects an expired token; account deletion also
     /// calls it up front. If the swap fails for a passing reason, the stored token is left alone
     /// and the caller sees the original expired-session error. A reply that arrives after the
-    /// person logged out or switched accounts is dropped, never saved.
+    /// person logged out or switched accounts is dropped, never saved. Tokens that can't be read
+    /// right now (the Keychain before the first unlock) count as `.unavailable`: nobody is signed
+    /// out for that.
     ///
     /// What a failure does is `SessionRefreshRecovery`'s call: a lost reply is retried (twice at
     /// most, `lostReplyRetryPause` apart) while still inside the server's reuse window; a newer
@@ -2296,8 +2377,7 @@ final class SupabaseAPI {
         let firstTry = ProcessInfo.processInfo.systemUptime
         func sinceFirstTry() -> TimeInterval { ProcessInfo.processInfo.systemUptime - firstTry }
         while true {
-            guard let token = UserDefaults.standard.string(forKey: kRefresh), !token.isEmpty,
-                  let uid = userId, let username = storedUsername else {
+            guard let token = vault.tokens?.refresh, !token.isEmpty, let uid = userId else {
                 // Gone during a retry's pause (log out): the same answer as a session gone mid-try.
                 return retries > 0 ? .superseded : .unavailable
             }
@@ -2313,7 +2393,7 @@ final class SupabaseAPI {
             } catch {
                 let step = SessionRefreshRecovery.step(
                     after: Self.refreshFailure(error), sentRefresh: token, sentUser: uid,
-                    storedRefresh: UserDefaults.standard.string(forKey: kRefresh), storedUser: userId,
+                    storedRefresh: vault.tokens?.refresh, storedUser: userId,
                     retries: retries, sinceFirstTry: sinceFirstTry())
                 switch step {
                 case .useStoredSession: return .renewed
@@ -2334,13 +2414,10 @@ final class SupabaseAPI {
             // spend the token a second time (`renewEndingSession`).
             refreshLock.withLock { lastRefreshReply = (token, auth) }
             guard auth.user.id.caseInsensitiveCompare(uid) == .orderedSame else { return .unavailable }
-            // Right before saving: still the same session? Otherwise this late reply would bring a
-            // logged-out or switched-away session back.
-            guard Self.isSameSession(startedRefresh: token, startedUser: uid,
-                                     currentRefresh: UserDefaults.standard.string(forKey: kRefresh),
-                                     currentUser: userId) else { return .superseded }
-            save(auth, username: username)
-            return .renewed
+            // Stored only while the same session is still signed in (checked and written under the
+            // vault's lock): the person may have logged out, or someone else logged in, while the
+            // request was out, and this late reply must not bring that session back.
+            return vault.replace(refreshToken: token, with: Self.tokens(auth)) ? .renewed : .superseded
         }
     }
 
@@ -2364,8 +2441,8 @@ final class SupabaseAPI {
     /// (`AuthModel.finishInterruptedSignOut`). The push-token row is noted for that account's next
     /// sign-in too (`PendingPushTokenDelete`).
     private func endRefusedSession(refresh: String) -> Bool {
-        guard UserDefaults.standard.string(forKey: kRefresh) == refresh else { return false }
-        let access = accessToken
+        guard let stored = vault.tokens, stored.refresh == refresh else { return false }
+        let access: String? = stored.access
         let uid = userId
         clearSession()
         UserDefaults.standard.set(true, forKey: Self.signOutUnfinishedKey)

@@ -166,19 +166,14 @@ final class NightCoverPhotoTests: XCTestCase {
 @MainActor
 final class NightCoverAPITests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "c0c0c0c0-0000-4000-8000-000000000001"
     private let nightId = "c0c0c0c0-0000-4000-8000-0000000000a1"
     private let photoId = "c0c0c0c0-0000-4000-8000-0000000000d3"
     private let api = SupabaseAPI.shared
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
         api.coverColumnMissing = false
         CoverStub.start()
     }
@@ -186,10 +181,7 @@ final class NightCoverAPITests: XCTestCase {
     override func tearDown() async throws {
         CoverStub.stop()
         api.coverColumnMissing = false
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
 

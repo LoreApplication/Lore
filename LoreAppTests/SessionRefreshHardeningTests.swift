@@ -5,28 +5,24 @@ import XCTest
 /// or switched session, and only a refused refresh token (not being offline) signs anyone out.
 @MainActor
 final class SessionRefreshHardeningTests: XCTestCase {
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey]
-    private var saved: [String: Any] = [:]
+    private var testSession: TestSession!
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let otherUid = "99999999-9999-4999-8999-999999999999"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)), forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "push.deviceToken")
+        // Also clears push.deviceToken, and what a refused refresh writes (#298), so neither leaks
+        // into other tests.
+        testSession = .signedIn(uid, access: SessionRenewalTests.jwt(exp: Date().addingTimeInterval(-60)),
+                                refresh: "refresh-1",
+                                also: ["push.deviceToken", "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey])
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        testSession.end()
     }
+
+    private var storedRefresh: String? { testSession.refreshToken }
 
     private func sessionJSON(access: String, refresh: String = "refresh-2") -> String {
         #"{"access_token":"\#(access)","refresh_token":"\#(refresh)","user":{"id":"\#(uid)"}}"#
@@ -63,7 +59,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
         let nights = StubNetwork.requests.filter { $0.path == "/rest/v1/nights" }
         XCTAssertEqual(nights.count, 5)
         XCTAssertTrue(nights.allSatisfy { $0.auth == "Bearer \(fresh)" }, "every request used the new token")
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-2")
+        XCTAssertEqual(storedRefresh, "refresh-2")
     }
 
     // MARK: A late reply must not bring a session back
@@ -83,7 +79,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
         SupabaseAPI.shared.clearSession()          // the person logs out while it is in flight
         await refresh.value
         XCTAssertNil(SupabaseAPI.shared.accessToken)
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertNil(storedRefresh)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn, "the next launch must not open signed in")
     }
 
@@ -100,13 +96,10 @@ final class SessionRefreshHardeningTests: XCTestCase {
         let refresh = Task { await SupabaseAPI.shared.refreshSessionIfExpiring() }
         await waitForRefreshToStart()
         // Another account signs in on this phone while the first one's refresh is in flight.
-        UserDefaults.standard.set("other-access", forKey: "sb.access")
-        UserDefaults.standard.set("other-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(otherUid, forKey: "sb.uid")
-        UserDefaults.standard.set("other", forKey: "sb.username")
+        testSession.signIn(otherUid, access: "other-access", refresh: "other-refresh", username: "other")
         await refresh.value
         XCTAssertEqual(SupabaseAPI.shared.accessToken, "other-access")
-        XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "other-refresh")
+        XCTAssertEqual(storedRefresh, "other-refresh")
         XCTAssertEqual(SupabaseAPI.shared.userId, otherUid)
     }
 
@@ -173,7 +166,8 @@ final class SessionRefreshHardeningTests: XCTestCase {
         // Changed in #298 (Ben's decision): this used to assert the API left the session stored for
         // AuthModel to clear, which let requests go out with a refused (revoked) session until
         // AuthModel got to it. The API now takes it off the phone before it announces the refusal.
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"), "taken off the phone at once")
+        XCTAssertNil(storedRefresh, "taken off the phone at once")
+        XCTAssertTrue(testSession.keychain.isEmpty, "and out of the Keychain")
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
     }
 
@@ -198,7 +192,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
             await SupabaseAPI.shared.refreshSessionIfExpiring()
             await fulfillment(of: [quiet], timeout: 0.3)
             XCTAssertTrue(SupabaseAPI.shared.isLoggedIn, "\(status) \(body)")
-            XCTAssertEqual(UserDefaults.standard.string(forKey: "sb.refresh"), "refresh-1", "\(status) \(body)")
+            XCTAssertEqual(storedRefresh, "refresh-1", "\(status) \(body)")
             StubNetwork.stop()
         }
     }
@@ -215,7 +209,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
         await SupabaseAPI.shared.refreshSessionIfExpiring()
         for _ in 0..<100 where auth.isLoggedIn { try? await Task.sleep(nanoseconds: 20_000_000) }
         XCTAssertFalse(auth.isLoggedIn, "sign-in is shown")
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertNil(storedRefresh)
     }
 
     // MARK: Reading the error code
@@ -240,7 +234,8 @@ final class SessionRefreshHardeningTests: XCTestCase {
     func testGatewayErrorOnADatabaseCallHasNoCode() async {
         XCTAssertNil(SupabaseAPI.errorCode(path: "/rest/v1/rpc/delete_my_account",
                                            body: Data(#"{"error":"Bad Gateway"}"#.utf8)))
-        UserDefaults.standard.set(SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600)), forKey: "sb.access")
+        testSession.signIn(uid, access: SessionRenewalTests.jwt(exp: Date().addingTimeInterval(3600)),
+                           refresh: "refresh-1")
         StubNetwork.start { _ in (502, #"{"error":"Bad Gateway"}"#) }
         do {
             _ = try await SupabaseAPI.shared.fetchMyNights()
@@ -277,7 +272,7 @@ final class SessionRefreshHardeningTests: XCTestCase {
         for _ in 0..<100 where auth.isLoggedIn { try? await Task.sleep(nanoseconds: 20_000_000) }
         XCTAssertFalse(auth.isLoggedIn, "sign-in is shown")
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertNil(storedRefresh)
     }
 
     func testAuthModelStaysSignedInWhenOffline() async {

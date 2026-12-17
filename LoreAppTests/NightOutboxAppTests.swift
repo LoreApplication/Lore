@@ -90,8 +90,7 @@ final class NightOutboxAppTests: XCTestCase {
 
     private static let duplicate = #"{"code":"23505","message":"duplicate key value violates unique constraint"}"#
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var savedDefaults: [String: Any] = [:]
+    private var session: TestSession!
     private let accountA = "77777777-7777-4777-8777-7777777777c1"
     private let accountB = "88888888-8888-4888-8888-8888888888c1"
     private let old = "11111111-1111-4111-8111-1111111111c1"
@@ -104,11 +103,7 @@ final class NightOutboxAppTests: XCTestCase {
     private var store: NightOutbox!
 
     override func setUp() async throws {
-        for k in keys { savedDefaults[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        signIn(accountA)
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(accountA, access: "access", refresh: "refresh")
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("NightOutboxAppTests-\(UUID().uuidString)", isDirectory: true)
@@ -121,13 +116,10 @@ final class NightOutboxAppTests: XCTestCase {
         _ = NightTagQueue.shared.takeLeft(nightId: night)
         StopPhotoUploads.shared.discard(nightId: night)
         try? FileManager.default.removeItem(at: folder)
-        for k in keys {
-            if let v = savedDefaults[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
-    private func signIn(_ uid: String) { UserDefaults.standard.set(uid, forKey: "sb.uid") }
+    private func signIn(_ uid: String) { session.signIn(uid, access: "access", refresh: "refresh") }
 
     private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
         let deadline = Date().addingTimeInterval(5)

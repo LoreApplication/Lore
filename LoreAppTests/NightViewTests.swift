@@ -8,27 +8,20 @@ import LoreCore
 @MainActor
 final class NightViewTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let nightId = "0de00000-0000-4000-8000-000000000001"
     private let owner = "0de00000-0000-4000-8000-0000000000a1"
     private let sam = "0de00000-0000-4000-8000-0000000000b1"
     private let leo = "0de00000-0000-4000-8000-0000000000b2"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(owner, forKey: "sb.uid")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
+        // Clears sb.blocked too.
+        session = .signedIn(owner, access: "access", refresh: "refresh", username: nil)
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     // MARK: Fixtures
@@ -116,7 +109,7 @@ final class NightViewTests: XCTestCase {
     /// Signed in as someone who isn't tagged and doesn't follow the owner: `nights` returns no
     /// rows, so the app asks `public_night`.
     private func publicNight(_ json: String? = nil) async throws -> LinkedNight {
-        UserDefaults.standard.set(stranger, forKey: "sb.uid")
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
         serve("[]", publicNight: json ?? publicJSON)
         let night = try await SupabaseAPI.shared.fetchLinkedNight(id: nightId)
         return try XCTUnwrap(night)
@@ -253,7 +246,7 @@ final class NightViewTests: XCTestCase {
 
     /// Only the owner shares, so only the owner's phone asks who is private.
     func testOnlyTheOwnerLooksUpWhoIsPrivate() async throws {
-        UserDefaults.standard.set(sam, forKey: "sb.uid")
+        session.signIn(sam, access: "access", refresh: "refresh", username: nil)
         _ = try await loadedNight()
         XCTAssertFalse(StubNetwork.requests.contains { $0.path == "/rest/v1/rpc/friend_profile" })
     }
@@ -376,7 +369,7 @@ final class NightViewTests: XCTestCase {
     /// Private, blocked, deleted: `public_night` returns null, and that is "not available".
     /// So is a server that doesn't have `public_night` yet.
     func testPrivateBlockedOrDeletedNightsAreStillNotAvailable() async {
-        UserDefaults.standard.set(stranger, forKey: "sb.uid")
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
         let answers: [String?] = ["null", "", "[]", nil]
         for answer in answers {
             serve("[]", publicNight: answer)
@@ -387,7 +380,7 @@ final class NightViewTests: XCTestCase {
     }
 
     func testAPublicNightBySomeoneYouBlockedIsNotAvailable() async {
-        UserDefaults.standard.set(stranger, forKey: "sb.uid")
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
         UserDefaults.standard.set([owner], forKey: "sb.blocked")
         serve("[]", publicNight: publicJSON)
         let model = NightViewModel(nightId: nightId)
@@ -396,7 +389,7 @@ final class NightViewTests: XCTestCase {
     }
 
     func testANightWithAnotherIdIsNotShown() async {
-        UserDefaults.standard.set(stranger, forKey: "sb.uid")
+        session.signIn(stranger, access: "access", refresh: "refresh", username: nil)
         serve("[]", publicNight: publicJSON.replacingOccurrences(of: "000000000001\",\"user_id",
                                                                  with: "000000000009\",\"user_id"))
         let model = NightViewModel(nightId: nightId)
@@ -407,7 +400,7 @@ final class NightViewTests: XCTestCase {
     /// Following from the public version opens the whole night.
     func testFollowingFromThePublicVersionOpensTheWholeNight() async throws {
         let before = try await publicNight()
-        UserDefaults.standard.set(owner, forKey: "sb.uid")
+        session.signIn(owner, access: "access", refresh: "refresh", username: nil)
         let after = try await loadedNight()
         var followed: [String] = []
         let model = NightViewModel(nightId: nightId, state: .loaded(before), fetch: { _ in after },

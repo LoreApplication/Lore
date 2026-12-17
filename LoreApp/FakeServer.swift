@@ -59,12 +59,13 @@ enum FakeServer {
     /// `"Sam Okafor:+12125550177;Jake:+12125550178"` as contacts, sorted by name as
     /// `ContactSync.fetchContacts` sorts them. Entries without a name and a number are dropped.
     static func parseContacts(_ raw: String) -> [DeviceContact] {
-        raw.split(separator: ";").enumerated().compactMap { i, entry in
-            let parts = entry.split(separator: ":", maxSplits: 1).map {
+        raw.split(separator: ";").enumerated().compactMap { (item) -> DeviceContact? in
+            let parts: [String] = item.element.split(separator: ":", maxSplits: 1).map {
                 $0.trimmingCharacters(in: .whitespaces)
             }
             guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
-            return DeviceContact(id: "fake-contact-\(i)", name: parts[0], phone: parts[1], allPhones: [parts[1]])
+            return DeviceContact(id: "fake-contact-\(item.offset)", name: parts[0], phone: parts[1],
+                                 allPhones: [parts[1]])
         }
         .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -1276,29 +1277,30 @@ final class FakeStore {
     /// public and the caller may read it.
     private func claimPendingNightTag(_ raw: String?, me: String?) -> FakeReply {
         guard let me else { return .error(401, "42501", "Sign in to claim this night.") }
-        let invalid: [[String: Any]] = [["status": "invalid", "night_id": NSNull(), "night_title": NSNull()]]
+        func claimRow(_ status: String, night: String? = nil, title: Any? = nil) -> FakeReply {
+            let row: [String: Any] = ["status": status, "night_id": night.map { $0 as Any } ?? NSNull(),
+                                      "night_title": title ?? NSNull()]
+            return .json(200, [row])
+        }
         let token = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard Self.isLowerHex(token, length: 32),
               let i = (tables["pending_night_tags"] ?? []).firstIndex(where: { str($0["token"]) == token }),
-              let row = tables["pending_night_tags"]?[i] else { return .json(200, invalid) }
+              let row = tables["pending_night_tags"]?[i] else { return claimRow("invalid") }
         let inviterId = str(row["inviter_id"])
         let nightId = str(row["night_id"])
-        if blocked(by: inviterId, of: me) || blocked(by: me, of: inviterId) { return .json(200, invalid) }
+        if blocked(by: inviterId, of: me) || blocked(by: me, of: inviterId) { return claimRow("invalid") }
         func claimed() -> FakeReply {
-            let n = night(nightId)
-            let show = n.map { str($0["visibility"]) == "public" && nightReadable($0, me: me) } ?? false
-            let title: Any = show ? (n?["title"] ?? NSNull()) : NSNull()
-            return .json(200, [["status": "claimed", "night_id": nightId.map { $0 as Any } ?? NSNull(),
-                                 "night_title": title]])
+            guard let n = night(nightId), str(n["visibility"]) == "public", nightReadable(n, me: me) else {
+                return claimRow("claimed", night: nightId)
+            }
+            return claimRow("claimed", night: nightId, title: str(n["title"]))
         }
         if str(row["claimed_at"]) != nil {
-            return sameId(str(row["claimed_by"]), me) ? claimed() : .json(200, invalid)
+            return sameId(str(row["claimed_by"]), me) ? claimed() : claimRow("invalid")
         }
-        if sameId(inviterId, me) {
-            return .json(200, [["status": "own", "night_id": NSNull(), "night_title": NSNull()]])
-        }
-        if let expires = str(row["expires_at"]).flatMap(SupabaseAPI.parseTimestamp), expires <= Date() {
-            return .json(200, [["status": "expired", "night_id": NSNull(), "night_title": NSNull()]])
+        if sameId(inviterId, me) { return claimRow("own") }
+        if let expires = str(row["expires_at"]).flatMap(Self.parseTimestamp), expires <= Date() {
+            return claimRow("expired")
         }
         // on conflict on constraint night_tags_one_per_person do nothing
         let tagged = (tables["night_tags"] ?? []).contains {
@@ -1387,6 +1389,15 @@ final class FakeStore {
     }
 
     static func now() -> String { isoTimestamp(Date()) }
+
+    /// A timestamp as `isoTimestamp` writes it (with or without fractional seconds).
+    static func parseTimestamp(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
+    }
 
     static func isoTimestamp(_ date: Date) -> String {
         let f = ISO8601DateFormatter()

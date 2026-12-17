@@ -567,11 +567,19 @@ final class AppModel: ObservableObject {
     /// the moment, once per night (never twice, even after a relaunch).
     @MainActor
     /// With Settings > Privacy > "Link my nights with friends automatically" off, nothing links on
-    /// its own (the server checks too) and the morning asks first instead.
+    /// its own (the server checks too) and the morning asks first instead. `autoLink` nil (the app):
+    /// the signed-in account's value, waiting for its refresh from the server if that's still out
+    /// or nothing is known yet, and off until it's known (`AutoLinkNightsModel.valueForLinking`).
     func linkAndCelebrate(nightId: String, meId: String? = SupabaseAPI.shared.userId,
                           seen: OverlapSeen = OverlapSeen(),
-                          autoLink: Bool = AutoLinkNightsModel.cachedValue()) async {
-        guard autoLink else { return }
+                          autoLink: Bool? = nil) async {
+        let on: Bool
+        if let autoLink {
+            on = autoLink
+        } else {
+            on = await AutoLinkNightsModel.valueForLinking(flag: overlapLinkingOn)
+        }
+        guard on else { return }
         let linked = await overlapService.linkMyNight(nightId: nightId)
         guard linked > 0, let meId,
               let night = try? await overlapService.fetchSharedNight(nightId: nightId),
@@ -1438,6 +1446,9 @@ struct RootView: View {
                 Task { await SupabaseAPI.shared.removeDeletedNightFiles() }
                 // Friends' nights you left, for Rejoin.
                 Task { await LeftNightsStore.shared.refresh() }
+                // "Link my nights with friends automatically" for this account, from the server
+                // (overlapping nights flag only), before the save path needs it.
+                Task { await AutoLinkNightsModel.refreshSignedInAccount() }
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()

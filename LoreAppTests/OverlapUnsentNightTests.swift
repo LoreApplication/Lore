@@ -42,7 +42,9 @@ final class OverlapUnsentNightTests: XCTestCase {
         func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
     }
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", autoLinkNightsStorageKey]
+    private var keys: [String] {
+        ["sb.access", "sb.refresh", "sb.uid", "sb.username", autoLinkNightsStorageKey, autoLinkNightsKey(for: account)]
+    }
     private var savedDefaults: [String: Any] = [:]
     private let account = "77777777-7777-4777-8777-7777777777a5"
     private let night = "33333333-3333-4333-8333-3333333333a5"
@@ -57,8 +59,10 @@ final class OverlapUnsentNightTests: XCTestCase {
         UserDefaults.standard.set("refresh", forKey: "sb.refresh")
         UserDefaults.standard.set(account, forKey: "sb.uid")
         UserDefaults.standard.set("riley", forKey: "sb.username")
-        // "Link my nights with friends automatically" at its default (on).
+        // "Link my nights with friends automatically" on for this account, as this phone knows it
+        // (with nothing known, the save path would ask the server first: #292 N2).
         UserDefaults.standard.removeObject(forKey: autoLinkNightsStorageKey)
+        UserDefaults.standard.set(true, forKey: autoLinkNightsKey(for: account))
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("OverlapUnsentNightTests-\(UUID().uuidString)", isDirectory: true)

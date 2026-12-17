@@ -56,12 +56,19 @@ final class PushManager: NSObject, ObservableObject {
     private var generation = 0
     /// True from the start of log out until the next sign-in: no new uploads in between.
     private var sessionEnding = false
+    /// The launch release (`finishPendingTokenDeleteAtLaunch`) while it is out. It deletes the row
+    /// by token alone, so if it landed after a sign-in stored this phone's token it would delete
+    /// the row that sign-in just registered (#298 B1). Sign-in waits for it, and cancels it after
+    /// `launchReleaseGrace`, before going on; no upload starts while it is out.
+    private var launchRelease: Task<Void, Never>?
 
     /// How long log out waits for an upload already in flight before cancelling it, and then
     /// for the delete. Log out never waits longer than the two together, plus half a second
     /// for a cancelled upload to stop. Tests shorten them.
     static var uploadGrace: TimeInterval = 1.5
     static var deleteTimeout: TimeInterval = 3
+    /// How long sign-in waits for a launch release still out before cancelling it. Tests change it.
+    static var launchReleaseGrace: TimeInterval = 2
 
     private override init() {
         super.init()
@@ -97,21 +104,78 @@ final class PushManager: NSObject, ObservableObject {
 
     // MARK: Session
 
-    /// After log in or sign up: store this device's token under the new user.
+    /// After log in or sign up: let a launch release still out finish (or cancel it), finish a
+    /// push-token delete a log out left behind, then store this device's token under the new user.
     func sessionDidStart() {
         sessionEnding = false
-        Task { await refresh() }
+        let release = launchRelease
+        Task {
+            if let release {
+                // Cancelled if it takes longer than the grace, then up to half a second for it to
+                // stop, so its reply can't land after the upload below (#298 B1).
+                let finished = await awaitTask(release, within: Self.launchReleaseGrace)
+                if !finished { _ = await awaitTask(release, within: 0.5) }
+                if launchRelease == release { launchRelease = nil }
+            }
+            await finishPendingTokenDelete()
+            await refresh()
+        }
     }
 
-    /// At log out, before the session is cleared: the delete below needs the user's session,
-    /// and refreshes it if it has expired. `bearer` stands in for it when the session is already
-    /// gone (a sign-in after a password reset that failed). Callers await this, then clear the
-    /// session. It never takes longer than `uploadGrace + deleteTimeout`, plus half a second.
+    /// A log out cut short (force-quit, offline, too slow) can leave its push-token row on the
+    /// server. With the same account signed in again, delete it now. Another account can't
+    /// (row level security keeps the old row out of reach), so the record is dropped: that row
+    /// moves to the new account if this phone registers the same token (`register_device_token`),
+    /// and the push function removes a token Apple reports unregistered (log out unregistered
+    /// this phone from APNs before anything else).
+    func finishPendingTokenDelete() async {
+        // Nobody signed in (a log out started before this ran): nothing to decide yet. The record
+        // waits for the next sign-in.
+        guard let pending = PendingPushTokenDelete.load(), let signedIn = SupabaseAPI.shared.userId else { return }
+        guard pending.belongs(to: signedIn) else {
+            PendingPushTokenDelete.clear()
+            return
+        }
+        if await SupabaseAPI.shared.deleteDeviceToken(pending.token) { PendingPushTokenDelete.clear() }
+    }
+
+    /// At launch with nobody signed in: finish a push-token delete a log out left behind (#298-10),
+    /// by the token alone, since there is no session to delete with. With someone signed in this does
+    /// nothing: the account check in `finishPendingTokenDelete` decides at sign-in, and deleting
+    /// by token then could remove a row the new account has just taken over.
+    /// A sign-in while this is out waits for it and cancels it if it is slow (`sessionDidStart`).
+    func finishPendingTokenDeleteAtLaunch() async {
+        guard SupabaseAPI.shared.userId == nil, launchRelease == nil,
+              let pending = PendingPushTokenDelete.load() else { return }
+        let release = Task {
+            // Cancelled by a sign-in before it started: send nothing, and keep the record.
+            guard !Task.isCancelled else { return }
+            if await SupabaseAPI.shared.releaseDeviceToken(pending.token), !Task.isCancelled,
+               SupabaseAPI.shared.userId == nil {
+                PendingPushTokenDelete.clear()
+            }
+        }
+        launchRelease = release
+        await release.value
+        if launchRelease == release { launchRelease = nil }
+    }
+
+    /// When a session ends. The delete below needs the user's session, and refreshes it if it has
+    /// expired. Log out passes `ending`, the session it already took off the phone (so a
+    /// force-quit while this waits can't leave anyone signed in). `bearer` stands in for it when
+    /// the session is already gone (a sign-in after a password reset that failed). Otherwise the
+    /// stored session is used, and the caller clears it after. It never takes longer than
+    /// `uploadGrace + deleteTimeout`, plus half a second.
     ///
     /// An upload still in flight is waited for first (and cancelled if it's slow), so the
     /// delete is the last word: the upload can't land after it and leave the row (BB-38).
-    func sessionWillEnd(bearer: String? = nil) async {
+    func sessionWillEnd(ending: SupabaseAPI.EndingSession? = nil, bearer: String? = nil) async {
         sessionEnding = true
+        // Log out: noted before any wait, so a force-quit before the delete lands leaves a record
+        // for the next sign-in (`finishPendingTokenDelete`). No credential is kept.
+        if let ending, let uid = ending.userId, let token = UserDefaults.standard.string(forKey: kToken) {
+            PendingPushTokenDelete(token: token, userId: uid).save()
+        }
         generation += 1
         uploadedKey = nil
         retryAfter = .distantPast
@@ -129,9 +193,17 @@ final class PushManager: NSObject, ObservableObject {
         }
 
         guard let token = UserDefaults.standard.string(forKey: kToken),
-              bearer != nil || SupabaseAPI.shared.isLoggedIn else { return }
+              ending != nil || bearer != nil || SupabaseAPI.shared.isLoggedIn else { return }
         UserDefaults.standard.removeObject(forKey: kToken)
-        let delete = Task { await SupabaseAPI.shared.deleteDeviceToken(token, bearer: bearer) }
+        let delete = Task {
+            if let ending {
+                if await SupabaseAPI.shared.deleteDeviceToken(token, endingSession: ending) {
+                    PendingPushTokenDelete.clear()
+                }
+            } else {
+                await SupabaseAPI.shared.deleteDeviceToken(token, bearer: bearer)
+            }
+        }
         _ = await awaitTask(delete, within: Self.deleteTimeout)
     }
 
@@ -152,7 +224,9 @@ final class PushManager: NSObject, ObservableObject {
     }
 
     private func upload(_ token: String) {
-        guard !sessionEnding, uploadTask == nil,
+        // Not while a launch release is out: it could land after this and delete the row. The
+        // sign-in that ends the wait for it asks for the token again (`sessionDidStart`).
+        guard !sessionEnding, uploadTask == nil, launchRelease == nil,
               SupabaseAPI.shared.isLoggedIn, let uid = SupabaseAPI.shared.userId else { return }
         let key = "\(uid)|\(token)"
         guard key != uploadedKey, Date() >= retryAfter else { return }
@@ -528,5 +602,33 @@ enum LastNightReminderScheduler {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
         UserDefaults.standard.removeObject(forKey: debriefNightKey)
+    }
+}
+
+/// A push-token delete log out started and may not have finished. Holds no credential: the APNs
+/// device token (already kept in `push.deviceToken`) and the account it was registered to.
+struct PendingPushTokenDelete: Equatable {
+    let token: String
+    let userId: String
+
+    static let key = "push.pendingDelete"
+
+    static func load(_ defaults: UserDefaults = .standard) -> PendingPushTokenDelete? {
+        guard let d = defaults.dictionary(forKey: key), let token = d["token"] as? String,
+              let user = d["user"] as? String, !token.isEmpty, !user.isEmpty else { return nil }
+        return PendingPushTokenDelete(token: token, userId: user)
+    }
+
+    /// Written through, like log out's session clear: it is for the case the app is killed next.
+    func save(_ defaults: UserDefaults = .standard) {
+        defaults.set(["token": token, "user": userId], forKey: Self.key)
+        defaults.synchronize()
+    }
+
+    static func clear(_ defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key) }
+
+    /// Only the account the row belongs to can delete it.
+    func belongs(to signedInUser: String?) -> Bool {
+        signedInUser?.caseInsensitiveCompare(userId) == .orderedSame
     }
 }

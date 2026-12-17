@@ -77,6 +77,9 @@ struct LoreApp: App {
                     // An invite link's night that couldn't be claimed before (offline, or the
                     // server didn't have the function yet).
                     await auth.claimPendingNight()
+                } else {
+                    // A log out cut short can have left this phone's push-token row on the server.
+                    await PushManager.shared.finishPendingTokenDeleteAtLaunch()
                 }
             }
             .task {
@@ -845,10 +848,12 @@ private struct OverlapSettingsShot: View {
     init(failed: Bool) {
         self.failed = failed
         let defaults = UserDefaults(suiteName: "overlap-shots-settings") ?? .standard
+        let shotUser = OverlapDemo.me
         defaults.removeObject(forKey: autoLinkNightsStorageKey)
+        defaults.removeObject(forKey: autoLinkNightsKey(for: shotUser))
         _autoLink = StateObject(wrappedValue: AutoLinkNightsModel(
-            defaults: defaults, fetch: { true },
-            write: { _ in throw OverlapServiceError.failed("offline") }))
+            defaults: defaults, userId: { shotUser }, fetch: { _ in true },
+            write: { _, _ in throw OverlapServiceError.failed("offline") }))
     }
 
     var body: some View {
@@ -999,7 +1004,11 @@ private struct ShotXLFollowup: View {
                                                 dateLabel: "Dec 12, 2026",
                                                 venues: [("Dante", .drinks, nil), ("Bar Pisellino", .drinks, nil),
                                                          ("Employees Only", .drinks, nil)],
-                                                photoURLs: Self.photoURLs),
+                                                photoURLs: Self.photoURLs,
+                                                // Stop captions on the first three tiles, so the
+                                                // caption's size shows at standard and XL text.
+                                                photoStops: Dictionary(uniqueKeysWithValues:
+                                                    Self.photoURLs.prefix(3).enumerated().map { ($1, $0) })),
                             isPresented: .constant(true))
         }
     }

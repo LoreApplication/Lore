@@ -1,6 +1,49 @@
 import SwiftUI
 import LoreCore
 
+/// The night's place in the list, with "Re-rank night" beside it. At accessibility text sizes the
+/// button gets its own full-width row: beside the text it wrapped to three lines inside a capsule,
+/// which clipped the words into a circle.
+struct NightRankingCard: View {
+    let rankLine: String
+    let bandLine: String
+    let onRerank: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let large = typeSize.isAccessibilitySize
+        let layout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(spacing: 10))
+        layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rankLine)
+                    .font(Theme.title)
+                    .foregroundColor(Theme.text)
+                ChoiceCardView.MetaLine(line: bandLine)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
+            if !large { Spacer(minLength: 8) }
+            Button(action: onRerank) {
+                HStack(spacing: 5) {
+                    Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
+                    Text("Re-rank night").font(Theme.caption).fontWeight(.semibold)
+                }
+                .foregroundColor(Theme.onAccent)
+                .padding(.horizontal, 13).padding(.vertical, 8)
+                .frame(maxWidth: large ? .infinity : nil, minHeight: large ? 44 : nil)
+                .background(Theme.accent)
+                .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusLG)) : AnyShape(Capsule()))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Theme.surface).cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
+    }
+}
+
 /// Where Edit night opens. The night page's ••• opens it on the part it named: "Add a stop" on
 /// the add-a-stop search (focused), "Add photos" on the stops (each stop takes its photos).
 enum EditNightFocus: Equatable {
@@ -25,7 +68,6 @@ struct EditNightView: View {
     @Binding var isPresented: Bool
     var focus: EditNightFocus = .details
     @FocusState private var searchFocused: Bool
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var title: String = ""
     @State private var person: String = ""
@@ -102,34 +144,9 @@ struct EditNightView: View {
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Ranking")
-                            // At accessibility sizes the button goes under the rank, so neither is cut off.
-                            let large = typeSize.isAccessibilitySize
-                            let row = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
-                                : AnyLayout(HStackLayout(spacing: 10))
-                            row {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(nightRankLine)
-                                        .font(Theme.title)
-                                        .foregroundColor(Theme.text)
-                                    ChoiceCardView.MetaLine(line: nightBandLine)
-                                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                }
-                                if !large { Spacer(minLength: 8) }
-                                Button(action: { rerank = .night(eveningId) }) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "arrow.up.arrow.down").font(Theme.caption).fontWeight(.semibold)
-                                        Text("Re-rank night").font(Theme.caption).fontWeight(.semibold)
-                                    }
-                                    .foregroundColor(Theme.onAccent)
-                                    .padding(.horizontal, 13).padding(.vertical, 8)
-                                    .background(Theme.accent)
-                                    .clipShape(large ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMD)) : AnyShape(Capsule()))
-                                }
+                            NightRankingCard(rankLine: nightRankLine, bandLine: nightBandLine) {
+                                rerank = .night(eveningId)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                         }
                     }
 

@@ -18,6 +18,14 @@ final class TextBreaksTests: XCTestCase {
                        "maya.\(z)fernandez@\(z)example.\(z)com")
     }
 
+    func testNamePartsAreWordsSplitAfterHyphens() {
+        XCTAssertEqual(TextBreaks.nameParts("Alexandra Montgomery-Whitfield"),
+                       ["Alexandra", "Montgomery-", "Whitfield"])
+        XCTAssertEqual(TextBreaks.nameParts("  Maya  "), ["Maya"])
+        XCTAssertEqual(TextBreaks.nameParts("Sam -"), ["Sam", "-"])
+        XCTAssertEqual(TextBreaks.nameParts(" "), [])
+    }
+
     func testLeadingAndTrailingSeparatorsDontBreak() {
         // "@" alone on a line would read as a stray symbol.
         XCTAssertEqual(TextBreaks.wrappable("@sam"), "@sam")

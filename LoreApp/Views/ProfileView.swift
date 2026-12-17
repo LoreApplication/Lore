@@ -1255,11 +1255,16 @@ struct RankedStatRow: View {
 }
 
 /// One labelled bar: a leading glyph, a name, a track filled in proportion, and the count.
+///
+/// One line at normal text sizes, with the names in a column so the bars line up. At
+/// accessibility sizes that column broke the names ("Din-" / "ner"), so the name and count go on
+/// their own line with the bar full width under them.
 struct StatBarRow<Lead: View>: View {
     let label: String
     let count: Int
     let maxCount: Int
     let fill: Color
+    /// The name column's width at normal text sizes.
     var labelWidth: CGFloat = 64
     @ViewBuilder var lead: () -> Lead
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -1273,7 +1278,7 @@ struct StatBarRow<Lead: View>: View {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
                     HStack(spacing: 10) {
                         lead()
-                        name
+                        name.fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         total
                     }

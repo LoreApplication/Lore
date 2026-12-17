@@ -184,6 +184,10 @@ struct LoreApp: App {
 ///   appearance (`feed-card-end-dark`).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
+/// - `find-friends`: Find friends with made-up people suggested, so it never asks for contacts.
+/// - `profile-bars`: the score and category bars (Profile's stats and Year in review) on made-up
+///   counts.
+/// - `edit-night`: Edit night on a made-up night, with the Ranking card.
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -212,6 +216,8 @@ struct ScreenshotHarness: View {
     }
     /// The feed's made-up nights on those screens; nil everywhere else (tests and normal runs).
     static var feedPosts: [FeedPost]? { screen.map(showsRealTabs) == true ? demoFeed : nil }
+    /// The made-up people on `find-friends`; nil everywhere else (tests and normal runs).
+    static var suggestedPeople: [SBProfile]? { screen == "find-friends" ? demoPeople : nil }
 
     let screen: String
     @ObservedObject var auth: AuthModel
@@ -233,6 +239,11 @@ struct ScreenshotHarness: View {
         self.screen = screen
         self.auth = auth
         if Self.showsRealTabs(screen), !auth.isLoggedIn { Self.usedBefore }
+        if screen == "edit-night" {
+            let nights = AppModel()
+            nights.db = Self.demoNights
+            _model = StateObject(wrappedValue: nights)
+        }
         if screen == "who-contacts" {
             let picked = applyingContactPicks(Self.demoContactPicks.map(\.outcome), person: "",
                                               tagged: [Self.demoSam])
@@ -446,6 +457,37 @@ struct ScreenshotHarness: View {
             case "log-empty-close", "log-discard-close":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            // Signed out only, so none of these can load or change a real account.
+            case "find-friends":
+                if !auth.isLoggedIn {
+                    NavigationStack {
+                        FindFriendsView()
+                            .navigationTitle("Find Friends")
+                            .navigationBarTitleDisplayMode(.inline)
+                    }
+                }
+            case "profile-bars":
+                // Drawn on their own: Profile's Stats tab is hidden while `ProfileFlags.showsTabs`
+                // is off, and Year in review shows only the score bars.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("HOW YOUR NIGHTS LAND")
+                            .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+                            .padding(.top, 24).padding(.bottom, 12)
+                        ScoreBandBars(counts: Self.demoBandCounts)
+                        Text("WHERE YOU GO")
+                            .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
+                            .padding(.top, 24).padding(.bottom, 12)
+                        CategoryBars(counts: Self.demoCategoryCounts)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Theme.spaceLG)
+                }
+                .background(Theme.background.ignoresSafeArea())
+            case "edit-night":
+                if !auth.isLoggedIn {
+                    EditNightView(eveningId: "demo-1", model: model, isPresented: .constant(true))
+                }
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
@@ -556,6 +598,54 @@ struct ScreenshotHarness: View {
                  rankContext: "a great night", comments: 0,
                  ownerId: "0de00000-0000-4000-8000-0000000000a2",
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
+    ]
+
+    /// Made-up people, most with long names.
+    private static let demoPeople: [SBProfile] = [
+        demoPerson("0de00000-0000-4000-8000-0000000000b1", "alexandra_montgomery", "Alexandra Montgomery-Whitfield"),
+        demoPerson("0de00000-0000-4000-8000-0000000000b2", "christopher.vandermeer", "Christopher Vandermeer"),
+        demoPerson("0de00000-0000-4000-8000-0000000000b3", "maya", "Maya"),
+        demoPerson("0de00000-0000-4000-8000-0000000000b4", "sam_o", "Samantha Okonkwo"),
+    ]
+
+    private static func demoPerson(_ id: String, _ username: String, _ name: String) -> SBProfile {
+        SBProfile(id: id, username: username, phone: nil, displayName: name, bio: nil,
+                  avatarUrl: nil, tasteTags: nil, inviteCode: nil)
+    }
+
+    /// A dozen made-up ranked nights covering every score band and category. The ids aren't
+    /// server ids, so nothing is fetched for them.
+    private static let demoNights: AppDatabase = {
+        var db = emptyDatabase()
+        let places: [(name: String, category: Category)] = [
+            ("Taco Spot", .dinner), ("Wine Bar", .drinks), ("City Museum", .activity),
+            ("Corner Cafe", .coffee), ("Disco Basement", .club), ("Night Market", .other),
+        ]
+        for n in 1...12 {
+            let id = "demo-\(n)"
+            let bucket: Bucket = n <= 7 ? .loved : (n <= 10 ? .fine : .meh)
+            var stops: [String] = []
+            // Later nights visit fewer kinds of place, so every bar has its own length.
+            for (i, place) in places.enumerated() where n <= 12 - 2 * i {
+                let sid = "\(id)-\(i)"
+                db.items[sid] = Venue(id: sid, name: place.name, category: place.category, eveningId: id,
+                                      bucket: bucket, timeMinutes: 18 * 60 + i * 60)
+                db.catRanks[place.category, default: []].append(sid)
+                stops.append(sid)
+            }
+            db.evenings[id] = Evening(id: id, title: n == 1 ? "Ramen, then a rooftop" : "Night \(n)",
+                                      person: n == 1 ? "Leo" : "", date: "2026-11-\(n + 10)", stopIds: stops)
+            db.eveningRank.append(id)
+            db.eveningBucket[id] = bucket
+        }
+        return db
+    }()
+
+    /// `profile-bars`: a dozen made-up nights by score band, and their stops by kind of place.
+    /// Every bar has its own length.
+    private static let demoBandCounts: [Bucket: Int] = [.loved: 7, .fine: 3, .meh: 2]
+    private static let demoCategoryCounts: [Category: Int] = [
+        .dinner: 12, .drinks: 10, .activity: 8, .coffee: 6, .club: 4, .other: 2,
     ]
 
     /// The night the `night` screens show: made-up people and places.

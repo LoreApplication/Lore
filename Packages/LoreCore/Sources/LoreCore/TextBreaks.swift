@@ -63,6 +63,25 @@ public enum TextBreaks {
         return out
     }
 
+    /// The pieces of a person's name a line can't end inside: its words, with a hyphenated word
+    /// split after each hyphen ("Montgomery-", "Whitfield"). A column at least as wide as the
+    /// widest one never breaks the name mid-word.
+    public static func nameParts(_ name: String) -> [String] {
+        var parts: [String] = []
+        for word in name.split(whereSeparator: \.isWhitespace) {
+            var part = ""
+            for c in word {
+                part.append(c)
+                if c == "-" {
+                    parts.append(part)
+                    part = ""
+                }
+            }
+            if !part.isEmpty { parts.append(part) }
+        }
+        return parts
+    }
+
     /// The text without the break marks `wrappable` added.
     public static func plain(_ text: String) -> String {
         text.filter { $0 != zeroWidthSpace }

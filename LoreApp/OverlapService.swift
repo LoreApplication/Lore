@@ -241,20 +241,132 @@ struct LiveOverlapService: OverlapService {
 
 // MARK: - Linking automatically: the setting (Ben's pick, Dec 13)
 
+/// Where this phone kept the setting for everyone on it, before it was kept per account. Nothing
+/// reads it any more: `dropPhoneWideValue` removes it once (at the start of each signed-in
+/// session, and when a session is cleared), and each account gets its value from the server
+/// (`users.auto_link_nights`, per user) instead.
+let autoLinkNightsStorageKey = "overlap.autoLinkNights"
+
+/// Where this phone keeps one account's setting (outside the main-actor class, so the save path
+/// can read it).
+func autoLinkNightsKey(for userId: String) -> String {
+    autoLinkNightsStorageKey + "." + userId.lowercased()
+}
+
+/// Counts session clears (`AutoLinkNightsModel.forget`), so a late answer can tell whether the
+/// account it was for signed out while it was on its way. Behind a lock: `clearSession` can run
+/// off the main actor.
+private final class AutoLinkSessionClears: @unchecked Sendable {
+    static let shared = AutoLinkSessionClears()
+    private let lock = NSLock()
+    private var count = 0
+    var current: Int { lock.withLock { count } }
+    func bump() { lock.withLock { count += 1 } }
+}
+
 /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
 /// default on). On: a saved night links to friends' nights at the same place and time with no
 /// prompt (`link_my_night`), and Leave undoes it. Off: nothing links on its own and the morning
-/// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, so the
-/// save path can check it without a network call.
-/// Where this phone keeps the setting (outside the main-actor class, so the save path can read it).
-let autoLinkNightsStorageKey = "overlap.autoLinkNights"
-
+/// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, per
+/// signed-in account, so signing in as someone else on the same phone doesn't carry one person's
+/// choice over to the other. It's refreshed from the server when an account starts
+/// (`refreshSignedInAccount`), the save path and the morning wait for that (`valueForLinking`),
+/// and it's removed when the session is cleared (`forget`).
 @MainActor
 final class AutoLinkNightsModel: ObservableObject {
 
-    /// The value on this phone; on until the person turns it off.
-    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: autoLinkNightsStorageKey) as? Bool ?? true
+    /// The signed-in account's value on this phone, for the switch: on until that person turns
+    /// it off (or the server says so), and on when no one is signed in. Only reads.
+    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard,
+                                        userId: String? = SupabaseAPI.shared.userId) -> Bool {
+        knownValue(defaults, userId: userId) ?? true
+    }
+
+    /// The account's value if this phone has it (from the server or the switch), nil if it
+    /// doesn't yet. Only reads.
+    nonisolated static func knownValue(_ defaults: UserDefaults, userId: String?) -> Bool? {
+        guard let userId, !userId.isEmpty else { return nil }
+        return defaults.object(forKey: autoLinkNightsKey(for: userId)) as? Bool
+    }
+
+    /// The old phone-wide value: there's no telling whose it was, so no account takes it over
+    /// (#292 review 3). Removed if it's still there; once it's gone this writes nothing.
+    nonisolated static func dropPhoneWideValue(_ defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: autoLinkNightsStorageKey) != nil else { return }
+        defaults.removeObject(forKey: autoLinkNightsStorageKey)
+    }
+
+    /// Log out, delete account, a refused session: this account's value (and the old phone-wide
+    /// one) leave the phone with the session, and an answer still on its way for it isn't kept.
+    /// Signing in again gets it from the server.
+    nonisolated static func forget(userId: String?, defaults: UserDefaults = .standard) {
+        AutoLinkSessionClears.shared.bump()
+        dropPhoneWideValue(defaults)
+        guard let userId, !userId.isEmpty else { return }
+        defaults.removeObject(forKey: autoLinkNightsKey(for: userId))
+    }
+
+    /// Keeps one account's value on this phone, written only when it changed (#292 N5: reads and
+    /// unchanged answers never write).
+    nonisolated private static func keep(_ value: Bool, for userId: String, in defaults: UserDefaults) {
+        let key = autoLinkNightsKey(for: userId)
+        guard defaults.object(forKey: key) as? Bool != value else { return }
+        defaults.set(value, forKey: key)
+    }
+
+    /// Refreshes on their way, per account: the save path waits for the one already out instead
+    /// of sending another.
+    private static var refreshes: [String: Task<Void, Never>] = [:]
+
+    /// When an account starts on this phone (launch signed in, or a sign-in: RootView is built
+    /// again for each account), its value comes from the server, so the save path doesn't use
+    /// the default before Settings has been opened. Behind the flag; nothing kept on a failure.
+    static func refreshSignedInAccount(defaults: UserDefaults = .standard,
+                                       userId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+                                       fetch: @escaping (String) async throws -> Bool? = {
+                                           try await SupabaseAPI.shared.fetchAutoLinkNights(for: $0)
+                                       },
+                                       flag: Bool = LaunchFlags.overlappingNights) async {
+        dropPhoneWideValue(defaults)
+        guard OverlapUI.showsAutoLinkSetting(flag: flag), let id = userId(), !id.isEmpty else { return }
+        await refresh(id, defaults: defaults, userId: userId, fetch: fetch)
+    }
+
+    /// One refresh per account at a time: a second caller waits for the one already out.
+    private static func refresh(_ id: String, defaults: UserDefaults, userId: @escaping () -> String?,
+                                fetch: @escaping (String) async throws -> Bool?) async {
+        let key = autoLinkNightsKey(for: id)
+        if let running = refreshes[key] {
+            await running.value
+            return
+        }
+        let model = AutoLinkNightsModel(defaults: defaults, userId: userId, fetch: fetch,
+                                        write: { _, _ in throw OverlapServiceError.missingFunction })
+        let task = Task { await model.load() }
+        refreshes[key] = task
+        await task.value
+        if refreshes[key] == task { refreshes[key] = nil }
+    }
+
+    /// What the save path (`linkAndCelebrate`) and the morning suggestions go by (#292 N2). A
+    /// refresh already out for this account is waited for; with nothing known for it yet, one is
+    /// sent and waited for. Off until the value is known: if the server can't tell (offline, no
+    /// column yet), no one is signed in, or the account changed meanwhile, nothing links on its
+    /// own (the morning asks first instead, and the server checks the setting too).
+    static func valueForLinking(defaults: UserDefaults = .standard,
+                                userId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+                                fetch: @escaping (String) async throws -> Bool? = {
+                                    try await SupabaseAPI.shared.fetchAutoLinkNights(for: $0)
+                                },
+                                flag: Bool = LaunchFlags.overlappingNights) async -> Bool {
+        guard let id = userId(), !id.isEmpty else { return false }
+        if let running = refreshes[autoLinkNightsKey(for: id)] {
+            await running.value
+        } else if knownValue(defaults, userId: id) == nil, OverlapUI.showsAutoLinkSetting(flag: flag) {
+            await refresh(id, defaults: defaults, userId: userId, fetch: fetch)
+        }
+        guard userId()?.lowercased() == id.lowercased() else { return false }
+        return knownValue(defaults, userId: id) ?? false
     }
 
     @Published private(set) var isOn: Bool
@@ -263,51 +375,115 @@ final class AutoLinkNightsModel: ObservableObject {
     @Published private(set) var saving = false
     @Published private(set) var failure: String?
     private let defaults: UserDefaults
-    private let fetch: () async throws -> Bool?
-    private let write: (Bool) async throws -> Bool
+    /// Who is signed in now: read each time, so a model kept across an account switch follows it.
+    private let userId: () -> String?
+    /// The server's value for the account given (its own row, asked for by id).
+    private let fetch: (String) async throws -> Bool?
+    /// Saves the value for the account given, and returns the value the server ended on.
+    private let write: (String, Bool) async throws -> Bool
 
     init(defaults: UserDefaults = .standard,
-         fetch: @escaping () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAutoLinkNights() },
-         write: @escaping (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAutoLinkNights($0) }) {
+         userId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+         fetch: @escaping (String) async throws -> Bool? = { try await SupabaseAPI.shared.fetchAutoLinkNights(for: $0) },
+         write: @escaping (String, Bool) async throws -> Bool = {
+             try await SupabaseAPI.shared.setAutoLinkNights($1, for: $0)
+         }) {
         self.defaults = defaults
+        self.userId = userId
         self.fetch = fetch
         self.write = write
-        isOn = Self.cachedValue(defaults)
+        isOn = Self.cachedValue(defaults, userId: userId())
+    }
+
+    /// Whether `id` is still the account signed in (ids compared without letter case).
+    private func isCurrent(_ id: String?) -> Bool {
+        userId()?.lowercased() == id?.lowercased()
     }
 
     func load() async {
+        // The account the request is for, taken before it goes out, and sent with it.
+        let requested = userId()
+        let clears = AutoLinkSessionClears.shared.current
+        // Its value on this phone, before the server answers (or if it can't).
+        isOn = Self.cachedValue(defaults, userId: requested)
+        // Signed out: nothing to ask for.
+        guard let id = requested, !id.isEmpty else { return }
         do {
-            guard let value = try await fetch() else {
+            let value = try await fetch(id)
+            // Someone else signed in meanwhile: the answer is still the first account's own
+            // value, so it's kept for that account (unless its session was cleared), and the
+            // switch shows the account signed in now.
+            guard isCurrent(id) else {
+                if let value { keepForEarlierAccount(value, id: id, clears: clears) }
+                return followSignedInAccount()
+            }
+            guard let value else {
                 available = false
                 return
             }
             available = true
-            store(value)
+            store(value, for: id)
         } catch {
-            // Keep the value this phone last knew.
+            // Not loaded: the switch shows the account signed in now, with its value on this
+            // phone or the default (#292 N1: not the account that was signed in before).
+            followSignedInAccount()
         }
     }
 
     /// Optimistic: the switch moves at once; a failed save puts it back with a quiet line.
     func set(_ on: Bool) async {
         guard available, !saving, on != isOn else { return }
+        // The account the save is for, taken before it goes out, and sent with it.
+        let requested = userId()
+        let clears = AutoLinkSessionClears.shared.current
         let before = isOn
-        store(on)
+        store(on, for: requested)
+        // Signed out: nothing to send, and nothing kept.
+        guard let id = requested, !id.isEmpty else { return }
         saving = true
         failure = nil
         defer { saving = false }
         do {
-            let saved = try await write(on)
-            store(saved)
+            let saved = try await write(id, on)
+            // Someone else signed in meanwhile: the answer is the first account's, kept for it
+            // (unless its session was cleared), and the switch shows the new account's value.
+            guard isCurrent(id) else {
+                keepForEarlierAccount(saved, id: id, clears: clears)
+                return followSignedInAccount()
+            }
+            store(saved, for: id)
         } catch {
-            store(before)
+            // Not saved: this account's value goes back; the switch and the line only if it's
+            // still the account signed in.
+            guard isCurrent(id) else {
+                keepForEarlierAccount(before, id: id, clears: clears)
+                return followSignedInAccount()
+            }
+            store(before, for: id)
             failure = "Couldn't save that. Try again."
         }
     }
 
-    private func store(_ value: Bool) {
-        isOn = value
-        defaults.set(value, forKey: autoLinkNightsStorageKey)
+    /// After an account switch mid-request, or a failed load: the switch shows the account
+    /// signed in now.
+    private func followSignedInAccount() {
+        isOn = Self.cachedValue(defaults, userId: userId())
+    }
+
+    /// An answer for the account that was signed in when the request went out (#292 N3): kept
+    /// under its own key, unless its session was cleared since (its value left the phone then,
+    /// and its next sign-in gets it from the server).
+    private func keepForEarlierAccount(_ value: Bool, id: String, clears: Int) {
+        guard AutoLinkSessionClears.shared.current == clears else { return }
+        Self.keep(value, for: id, in: defaults)
+    }
+
+    /// Keeps `value` for `id` (nothing kept when signed out), and shows it if `id` is still the
+    /// account signed in.
+    private func store(_ value: Bool, for id: String?) {
+        if isCurrent(id) { isOn = value }
+        guard let id, !id.isEmpty else { return }
+        Self.keep(value, for: id, in: defaults)
     }
 }
 
@@ -788,13 +964,21 @@ final class MorningSuggestionsModel: ObservableObject {
     static func notMeKey(_ s: OverlapSuggestion) -> String { "not-me:" + s.stopId.lowercased() }
 
     /// `autoLink` is the Settings switch: on, only stops you didn't log are asked about (the rest
-    /// linked on their own); off, places you logged too are asked about as well (ask first).
+    /// linked on their own); off, places you logged too are asked about as well (ask first). Nil
+    /// (the app): the signed-in account's value once it's known, off until then
+    /// (`AutoLinkNightsModel.valueForLinking`).
     func load(myNightId: String, myStopNames: [String], meId: String?,
-              autoLink: Bool = AutoLinkNightsModel.cachedValue(),
+              autoLink: Bool? = nil,
               flag: Bool = LaunchFlags.overlappingNights) async {
         guard OverlapUI.showsMorningSuggestions(flag: flag), let meId,
               let night = try? await service.fetchSharedNight(nightId: myNightId) else { return }
-        suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames), autoLink: autoLink)
+        let on: Bool
+        if let autoLink {
+            on = autoLink
+        } else {
+            on = await AutoLinkNightsModel.valueForLinking(flag: flag)
+        }
+        suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames), autoLink: on)
             .filter { !seen.contains(Self.notMeKey($0)) }
     }
 

@@ -209,6 +209,15 @@ struct LogNightView: View {
     static let newYearsEveNote = "Same as any night. Stayed in counts too."
     static let newYearsEveName = "New Year's Eve"
 
+    /// Under the stops once there are some (it said "Star the stop…", but there is no star).
+    static let stopsHint = "Add them in the order you went."
+
+    /// The name the night gets if the field is left empty ("Noah's Saturday night"), shown as
+    /// the field's placeholder.
+    private var namePlaceholder: String {
+        isNYE ? Self.newYearsEveName : autoTitle(date: flow.date, username: auth.currentUsername)
+    }
+
     private var subtitle: String? {
         if draft.restored { return LogDraftSession.restoredNote }
         return isNYE ? Self.newYearsEveNote : nil
@@ -227,14 +236,6 @@ struct LogNightView: View {
                 dateRow
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    FieldLabel(label: "Name the night (optional)")
-                    AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. WV Holiday Bar Crawl",
-                                 text: $flow.title, wraps: true)
-                        // Simulator tests find the field by this, not its example (LoreAppUITests).
-                        .accessibilityIdentifier("night.name")
-                }
-
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
                     FieldLabel(label: "Stops")
                     StopSearchField(stops: $flow.stops)
                     if flow.stops.isEmpty {
@@ -246,11 +247,20 @@ struct LogNightView: View {
                                 .accessibilityHint("Adds it as the night's stop")
                         }
                     } else {
-                        Text("Star the stop that made the night. Times reorder the list.")
+                        Text(Self.stopsHint)
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        TimelineSection(stops: $flow.stops)
+                        TimelineSection(stops: $flow.stops, quiet: true)
                     }
+                }
+
+                // Optional, so under the stops. Left empty, the night is saved as the name shown.
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    FieldLabel(label: "Name (optional)")
+                    AppTextField(placeholder: namePlaceholder, text: $flow.title, wraps: true,
+                                 label: "Name the night")
+                        // Simulator tests find the field by this, not its example (LoreAppUITests).
+                        .accessibilityIdentifier("night.name")
                 }
 
                 // Nothing entered yet: a quiet way to say you stayed in instead.

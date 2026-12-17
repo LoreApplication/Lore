@@ -1,7 +1,7 @@
 import Foundation
 import LoreCore
 
-// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, off). The server work goes
+// Overlapping nights, app side (behind `LaunchFlags.overlappingNights`, on). The server work goes
 // through `OverlapService`, so screens, tests and screenshots can run on fakes with no network.
 // The pure rules (who was at each stop, what a viewer sees, the story, the rank rule) are in LoreCore's
 // OverlappingNights.swift.
@@ -241,20 +241,132 @@ struct LiveOverlapService: OverlapService {
 
 // MARK: - Linking automatically: the setting (Ben's pick, Dec 13)
 
+/// Where this phone kept the setting for everyone on it, before it was kept per account. Nothing
+/// reads it any more: `dropPhoneWideValue` removes it once (at the start of each signed-in
+/// session, and when a session is cleared), and each account gets its value from the server
+/// (`users.auto_link_nights`, per user) instead.
+let autoLinkNightsStorageKey = "overlap.autoLinkNights"
+
+/// Where this phone keeps one account's setting (outside the main-actor class, so the save path
+/// can read it).
+func autoLinkNightsKey(for userId: String) -> String {
+    autoLinkNightsStorageKey + "." + userId.lowercased()
+}
+
+/// Counts session clears (`AutoLinkNightsModel.forget`), so a late answer can tell whether the
+/// account it was for signed out while it was on its way. Behind a lock: `clearSession` can run
+/// off the main actor.
+private final class AutoLinkSessionClears: @unchecked Sendable {
+    static let shared = AutoLinkSessionClears()
+    private let lock = NSLock()
+    private var count = 0
+    var current: Int { lock.withLock { count } }
+    func bump() { lock.withLock { count += 1 } }
+}
+
 /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
 /// default on). On: a saved night links to friends' nights at the same place and time with no
 /// prompt (`link_my_night`), and Leave undoes it. Off: nothing links on its own and the morning
-/// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, so the
-/// save path can check it without a network call.
-/// Where this phone keeps the setting (outside the main-actor class, so the save path can read it).
-let autoLinkNightsStorageKey = "overlap.autoLinkNights"
-
+/// asks first ("Sam logged Pacha. You too?"). The last value is kept on this phone too, per
+/// signed-in account, so signing in as someone else on the same phone doesn't carry one person's
+/// choice over to the other. It's refreshed from the server when an account starts
+/// (`refreshSignedInAccount`), the save path and the morning wait for that (`valueForLinking`),
+/// and it's removed when the session is cleared (`forget`).
 @MainActor
 final class AutoLinkNightsModel: ObservableObject {
 
-    /// The value on this phone; on until the person turns it off.
-    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: autoLinkNightsStorageKey) as? Bool ?? true
+    /// The signed-in account's value on this phone, for the switch: on until that person turns
+    /// it off (or the server says so), and on when no one is signed in. Only reads.
+    nonisolated static func cachedValue(_ defaults: UserDefaults = .standard,
+                                        userId: String? = SupabaseAPI.shared.userId) -> Bool {
+        knownValue(defaults, userId: userId) ?? true
+    }
+
+    /// The account's value if this phone has it (from the server or the switch), nil if it
+    /// doesn't yet. Only reads.
+    nonisolated static func knownValue(_ defaults: UserDefaults, userId: String?) -> Bool? {
+        guard let userId, !userId.isEmpty else { return nil }
+        return defaults.object(forKey: autoLinkNightsKey(for: userId)) as? Bool
+    }
+
+    /// The old phone-wide value: there's no telling whose it was, so no account takes it over
+    /// (#292 review 3). Removed if it's still there; once it's gone this writes nothing.
+    nonisolated static func dropPhoneWideValue(_ defaults: UserDefaults = .standard) {
+        guard defaults.object(forKey: autoLinkNightsStorageKey) != nil else { return }
+        defaults.removeObject(forKey: autoLinkNightsStorageKey)
+    }
+
+    /// Log out, delete account, a refused session: this account's value (and the old phone-wide
+    /// one) leave the phone with the session, and an answer still on its way for it isn't kept.
+    /// Signing in again gets it from the server.
+    nonisolated static func forget(userId: String?, defaults: UserDefaults = .standard) {
+        AutoLinkSessionClears.shared.bump()
+        dropPhoneWideValue(defaults)
+        guard let userId, !userId.isEmpty else { return }
+        defaults.removeObject(forKey: autoLinkNightsKey(for: userId))
+    }
+
+    /// Keeps one account's value on this phone, written only when it changed (#292 N5: reads and
+    /// unchanged answers never write).
+    nonisolated private static func keep(_ value: Bool, for userId: String, in defaults: UserDefaults) {
+        let key = autoLinkNightsKey(for: userId)
+        guard defaults.object(forKey: key) as? Bool != value else { return }
+        defaults.set(value, forKey: key)
+    }
+
+    /// Refreshes on their way, per account: the save path waits for the one already out instead
+    /// of sending another.
+    private static var refreshes: [String: Task<Void, Never>] = [:]
+
+    /// When an account starts on this phone (launch signed in, or a sign-in: RootView is built
+    /// again for each account), its value comes from the server, so the save path doesn't use
+    /// the default before Settings has been opened. Behind the flag; nothing kept on a failure.
+    static func refreshSignedInAccount(defaults: UserDefaults = .standard,
+                                       userId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+                                       fetch: @escaping (String) async throws -> Bool? = {
+                                           try await SupabaseAPI.shared.fetchAutoLinkNights(for: $0)
+                                       },
+                                       flag: Bool = LaunchFlags.overlappingNights) async {
+        dropPhoneWideValue(defaults)
+        guard OverlapUI.showsAutoLinkSetting(flag: flag), let id = userId(), !id.isEmpty else { return }
+        await refresh(id, defaults: defaults, userId: userId, fetch: fetch)
+    }
+
+    /// One refresh per account at a time: a second caller waits for the one already out.
+    private static func refresh(_ id: String, defaults: UserDefaults, userId: @escaping () -> String?,
+                                fetch: @escaping (String) async throws -> Bool?) async {
+        let key = autoLinkNightsKey(for: id)
+        if let running = refreshes[key] {
+            await running.value
+            return
+        }
+        let model = AutoLinkNightsModel(defaults: defaults, userId: userId, fetch: fetch,
+                                        write: { _, _ in throw OverlapServiceError.missingFunction })
+        let task = Task { await model.load() }
+        refreshes[key] = task
+        await task.value
+        if refreshes[key] == task { refreshes[key] = nil }
+    }
+
+    /// What the save path (`linkAndCelebrate`) and the morning suggestions go by (#292 N2). A
+    /// refresh already out for this account is waited for; with nothing known for it yet, one is
+    /// sent and waited for. Off until the value is known: if the server can't tell (offline, no
+    /// column yet), no one is signed in, or the account changed meanwhile, nothing links on its
+    /// own (the morning asks first instead, and the server checks the setting too).
+    static func valueForLinking(defaults: UserDefaults = .standard,
+                                userId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+                                fetch: @escaping (String) async throws -> Bool? = {
+                                    try await SupabaseAPI.shared.fetchAutoLinkNights(for: $0)
+                                },
+                                flag: Bool = LaunchFlags.overlappingNights) async -> Bool {
+        guard let id = userId(), !id.isEmpty else { return false }
+        if let running = refreshes[autoLinkNightsKey(for: id)] {
+            await running.value
+        } else if knownValue(defaults, userId: id) == nil, OverlapUI.showsAutoLinkSetting(flag: flag) {
+            await refresh(id, defaults: defaults, userId: userId, fetch: fetch)
+        }
+        guard userId()?.lowercased() == id.lowercased() else { return false }
+        return knownValue(defaults, userId: id) ?? false
     }
 
     @Published private(set) var isOn: Bool
@@ -263,52 +375,292 @@ final class AutoLinkNightsModel: ObservableObject {
     @Published private(set) var saving = false
     @Published private(set) var failure: String?
     private let defaults: UserDefaults
-    private let fetch: () async throws -> Bool?
-    private let write: (Bool) async throws -> Bool
+    /// Who is signed in now: read each time, so a model kept across an account switch follows it.
+    private let userId: () -> String?
+    /// The server's value for the account given (its own row, asked for by id).
+    private let fetch: (String) async throws -> Bool?
+    /// Saves the value for the account given, and returns the value the server ended on.
+    private let write: (String, Bool) async throws -> Bool
 
     init(defaults: UserDefaults = .standard,
-         fetch: @escaping () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAutoLinkNights() },
-         write: @escaping (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAutoLinkNights($0) }) {
+         userId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+         fetch: @escaping (String) async throws -> Bool? = { try await SupabaseAPI.shared.fetchAutoLinkNights(for: $0) },
+         write: @escaping (String, Bool) async throws -> Bool = {
+             try await SupabaseAPI.shared.setAutoLinkNights($1, for: $0)
+         }) {
         self.defaults = defaults
+        self.userId = userId
         self.fetch = fetch
         self.write = write
-        isOn = Self.cachedValue(defaults)
+        isOn = Self.cachedValue(defaults, userId: userId())
+    }
+
+    /// Whether `id` is still the account signed in (ids compared without letter case).
+    private func isCurrent(_ id: String?) -> Bool {
+        userId()?.lowercased() == id?.lowercased()
     }
 
     func load() async {
+        // The account the request is for, taken before it goes out, and sent with it.
+        let requested = userId()
+        let clears = AutoLinkSessionClears.shared.current
+        // Its value on this phone, before the server answers (or if it can't).
+        isOn = Self.cachedValue(defaults, userId: requested)
+        // Signed out: nothing to ask for.
+        guard let id = requested, !id.isEmpty else { return }
         do {
-            guard let value = try await fetch() else {
+            let value = try await fetch(id)
+            // Someone else signed in meanwhile: the answer is still the first account's own
+            // value, so it's kept for that account (unless its session was cleared), and the
+            // switch shows the account signed in now.
+            guard isCurrent(id) else {
+                if let value { keepForEarlierAccount(value, id: id, clears: clears) }
+                return followSignedInAccount()
+            }
+            guard let value else {
                 available = false
                 return
             }
             available = true
-            store(value)
+            store(value, for: id)
         } catch {
-            // Keep the value this phone last knew.
+            // Not loaded: the switch shows the account signed in now, with its value on this
+            // phone or the default (#292 N1: not the account that was signed in before).
+            followSignedInAccount()
         }
     }
 
     /// Optimistic: the switch moves at once; a failed save puts it back with a quiet line.
     func set(_ on: Bool) async {
         guard available, !saving, on != isOn else { return }
+        // The account the save is for, taken before it goes out, and sent with it.
+        let requested = userId()
+        let clears = AutoLinkSessionClears.shared.current
         let before = isOn
-        store(on)
+        store(on, for: requested)
+        // Signed out: nothing to send, and nothing kept.
+        guard let id = requested, !id.isEmpty else { return }
         saving = true
         failure = nil
         defer { saving = false }
         do {
-            let saved = try await write(on)
-            store(saved)
+            let saved = try await write(id, on)
+            // Someone else signed in meanwhile: the answer is the first account's, kept for it
+            // (unless its session was cleared), and the switch shows the new account's value.
+            guard isCurrent(id) else {
+                keepForEarlierAccount(saved, id: id, clears: clears)
+                return followSignedInAccount()
+            }
+            store(saved, for: id)
         } catch {
-            store(before)
+            // Not saved: this account's value goes back; the switch and the line only if it's
+            // still the account signed in.
+            guard isCurrent(id) else {
+                keepForEarlierAccount(before, id: id, clears: clears)
+                return followSignedInAccount()
+            }
+            store(before, for: id)
             failure = "Couldn't save that. Try again."
         }
     }
 
-    private func store(_ value: Bool) {
-        isOn = value
-        defaults.set(value, forKey: autoLinkNightsStorageKey)
+    /// After an account switch mid-request, or a failed load: the switch shows the account
+    /// signed in now.
+    private func followSignedInAccount() {
+        isOn = Self.cachedValue(defaults, userId: userId())
     }
+
+    /// An answer for the account that was signed in when the request went out (#292 N3): kept
+    /// under its own key, unless its session was cleared since (its value left the phone then,
+    /// and its next sign-in gets it from the server).
+    private func keepForEarlierAccount(_ value: Bool, id: String, clears: Int) {
+        guard AutoLinkSessionClears.shared.current == clears else { return }
+        Self.keep(value, for: id, in: defaults)
+    }
+
+    /// Keeps `value` for `id` (nothing kept when signed out), and shows it if `id` is still the
+    /// account signed in.
+    private func store(_ value: Bool, for id: String?) {
+        if isCurrent(id) { isOn = value }
+        guard let id, !id.isEmpty else { return }
+        Self.keep(value, for: id, in: defaults)
+    }
+}
+
+// MARK: - Adds kept until the server has them
+
+/// Every "+ Add to my night" and morning "You too? [Add]" goes through here, so none is lost
+/// (#278 bug bash, flag on). An add is kept on this phone (`PendingStopAddStore`) from the tap,
+/// and taken off on Undo or once the server has it. One whose every quiet retry failed goes on
+/// the app's banner with Try again (`AppModel`), so the failure shows even after its sheet has
+/// closed. Kept adds go again on reconnect, on coming to the foreground, after the next launch's
+/// library load, and on the banner's Try again.
+///
+/// Not main-actor bound: its state is behind a lock, like `UnsentNightStore`, so screens and
+/// `AppModel` can call it from anywhere.
+final class OverlapAddOutbox: @unchecked Sendable {
+    static let shared = OverlapAddOutbox(store: PendingStopAddStore(
+        folder: (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+                 ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("OverlapAdds", isDirectory: true)))
+
+    /// Nil keeps nothing on disk (tests that don't need it).
+    let store: PendingStopAddStore?
+    /// Every add goes to the server one at a time: two sent at once could each make a new night
+    /// for the date, splitting the first add off onto a second night (see `OneAtATime`).
+    private let oneAtATime = OneAtATime()
+    private let lock = NSLock()
+    /// Adds a screen is handling now (in their Undo window or on their way): retries leave them be.
+    private var busy: Set<String> = []
+    /// Adds whose every try failed and that haven't landed since: their lines are on the banner.
+    private var failedIds: Set<String> = []
+    private var failureHandler: (([String]) -> Void)?
+    private var landedHandler: ((Bool) -> Void)?
+
+    init(store: PendingStopAddStore?) {
+        self.store = store
+    }
+
+    /// `AppModel` connects the banner: `onFailure` gets the lines to show with Try again,
+    /// `onLanded(fromRetry)` runs after any add lands (true when a retry sent it, so your nights
+    /// reload; a screen's own add reloads them itself).
+    func connect(onFailure: @escaping ([String]) -> Void, onLanded: @escaping (Bool) -> Void) {
+        lock.withLock {
+            failureHandler = onFailure
+            landedHandler = onLanded
+        }
+    }
+
+    /// True while an add that failed hasn't landed yet: the banner keeps Try again.
+    var hasFailures: Bool { lock.withLock { !failedIds.isEmpty } }
+
+    /// A screen's tap: kept on disk now, before the Undo window, so closing the sheet or the app
+    /// can't lose it. Retries leave it alone until `send` or `drop`.
+    func hold(_ add: PendingStopAdd) {
+        lock.withLock { _ = busy.insert(add.id) }
+        guard let store, !add.ownerId.isEmpty else { return }
+        do {
+            try store.keep(add)
+        } catch {
+            ErrorReporter.shared.report(error, source: "OverlapAddOutbox.hold")
+        }
+    }
+
+    /// Undo, or a server that can't take adds yet: off the disk, and nothing goes out.
+    func drop(_ add: PendingStopAdd) {
+        lock.withLock {
+            busy.remove(add.id)
+            failedIds.remove(add.id)
+        }
+        removeFromDisk(add)
+    }
+
+    /// One try at the server, after any add already on its way (each try waits its turn, not the
+    /// quiet retries' pauses).
+    private func write(_ add: PendingStopAdd, service: OverlapService) async throws -> AddedToNight {
+        try await oneAtATime.run {
+            try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+        }
+    }
+
+    private func removeFromDisk(_ add: PendingStopAdd) {
+        guard let store, !add.ownerId.isEmpty else { return }
+        do {
+            try store.remove(stopId: add.stopId, ownerId: add.ownerId)
+        } catch {
+            ErrorReporter.shared.report(error, source: "OverlapAddOutbox.remove")
+        }
+    }
+
+    /// Sends one add, with quiet retries. Landed: off the disk and off the banner. A server
+    /// without the function: dropped (it can never land), and `missingFunction` is rethrown so
+    /// the screen falls back. Any other failure: it stays on disk for the next retry, its line
+    /// goes on the banner when `announce`, and the error is rethrown for the screen's own line.
+    @discardableResult
+    func send(_ add: PendingStopAdd, service: OverlapService, retryDelays: [UInt64],
+              announce: Bool = true) async throws -> AddedToNight {
+        lock.withLock { _ = busy.insert(add.id) }
+        do {
+            let result = try await overlapRetrying(delays: retryDelays) {
+                try await write(add, service: service)
+            }
+            removeFromDisk(add)
+            let handler = lock.withLock { () -> ((Bool) -> Void)? in
+                busy.remove(add.id)
+                failedIds.remove(add.id)
+                return landedHandler
+            }
+            handler?(false)
+            return result
+        } catch OverlapServiceError.missingFunction {
+            drop(add)
+            throw OverlapServiceError.missingFunction
+        } catch {
+            let handler = lock.withLock { () -> (([String]) -> Void)? in
+                busy.remove(add.id)
+                guard announce else { return nil }
+                failedIds.insert(add.id)
+                return failureHandler
+            }
+            handler?([stopAddFailureLine(placeName: add.placeName, reason: overlapFailureReason(error))])
+            throw error
+        }
+    }
+
+    /// Reconnect, foreground, the next launch and Try again: sends every add kept for `ownerId`
+    /// that no screen is handling, oldest first, while that account is still signed in. Returns
+    /// how many landed.
+    @discardableResult
+    func retryKept(ownerId: String?, service: OverlapService, announce: Bool,
+                   retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000],
+                   isSignedIn: (String) -> Bool = { isStillSignedIn(as: $0) }) async -> Int {
+        guard let store, let ownerId, !ownerId.isEmpty else { return 0 }
+        let due = lock.withLock { () -> [PendingStopAdd] in
+            let picked = stopAddsToRetry(store.adds(for: ownerId), ownerId: ownerId, busy: busy)
+            for add in picked { busy.insert(add.id) }
+            return picked
+        }
+        var landed = 0
+        for add in due {
+            guard isSignedIn(add.ownerId) else {
+                lock.withLock { _ = busy.remove(add.id) }
+                continue
+            }
+            do {
+                _ = try await overlapRetrying(delays: retryDelays) {
+                    try await write(add, service: service)
+                }
+                removeFromDisk(add)
+                lock.withLock {
+                    busy.remove(add.id)
+                    failedIds.remove(add.id)
+                }
+                landed += 1
+            } catch OverlapServiceError.missingFunction {
+                drop(add)
+            } catch {
+                let handler = lock.withLock { () -> (([String]) -> Void)? in
+                    busy.remove(add.id)
+                    guard announce else { return nil }
+                    failedIds.insert(add.id)
+                    return failureHandler
+                }
+                handler?([stopAddFailureLine(placeName: add.placeName, reason: overlapFailureReason(error))])
+            }
+        }
+        if landed > 0 {
+            let handler = lock.withLock { landedHandler }
+            handler?(true)
+        }
+        return landed
+    }
+}
+
+/// The reason after an add's banner line: the service's plain sentence ("No connection. Try
+/// again."), or "Try again." for anything raw.
+func overlapFailureReason(_ error: Error) -> String {
+    if case .failed(let message)? = error as? OverlapServiceError { return plainReason(message) }
+    return plainMessage(error, fallback: "Try again.")
 }
 
 // MARK: - "+ Add to my night" on a friend's night
@@ -346,24 +698,31 @@ final class AddToMyNightModel: ObservableObject {
     let ownerName: String
     private let service: OverlapService
     private let meId: () -> String?
+    /// Keeps each add on this phone from the tap until the server has it, and puts a failure on
+    /// the app's banner, so closing the sheet never loses one or hides its failure.
+    let outbox: OverlapAddOutbox
     /// How long "Undo" stays before the write goes out.
     var undoWindow: UInt64 = 4_000_000_000
     /// Quiet retries after a failed write.
     var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
     /// Stops the server has added, so a retry never sends one twice.
     private var committed: Set<String> = []
+    /// The adds of the last tap, kept until they land or are undone.
+    private var held: [PendingStopAdd] = []
     /// Bumped by every add and undo: a write waiting out the undo window goes out only if it's
-    /// still the latest.
+    /// still the latest. (One button adds every stop at once, so there is one window.)
     private var generation = 0
     /// Your nights should reload (the stops are on yours now).
     var onCommitted: () -> Void = {}
 
     init(sourceNightId: String, ownerName: String, service: OverlapService = OverlapServices.live,
-         meId: @escaping () -> String? = { SupabaseAPI.shared.userId }, preloaded: SharedNightDisplay? = nil) {
+         meId: @escaping () -> String? = { SupabaseAPI.shared.userId }, preloaded: SharedNightDisplay? = nil,
+         outbox: OverlapAddOutbox = .shared) {
         self.sourceNightId = sourceNightId
         self.ownerName = ownerName
         self.service = service
         self.meId = meId
+        self.outbox = outbox
         display = preloaded
         if let preloaded { settle(preloaded) }
     }
@@ -409,7 +768,9 @@ final class AddToMyNightModel: ObservableObject {
         }
     }
 
-    /// The one action. Shows as added at once, then writes after the undo window.
+    /// The one action. Shows as added at once, then writes after the undo window. Each stop is
+    /// kept on this phone from the tap (`outbox`), so a sheet closed, or an app quit, before the
+    /// write lands loses nothing.
     func addAll() async {
         guard phase != .added, !toAdd.isEmpty, let display else { return }
         phase = .added
@@ -417,6 +778,12 @@ final class AddToMyNightModel: ObservableObject {
         message = addedToNightMessage(date: display.date)
         moment = display.moment
         canUndo = true
+        let owner = meId() ?? ""
+        held = toAdd.filter { !committed.contains($0.id) }.map {
+            PendingStopAdd(ownerId: owner, sourceNightId: sourceNightId, stopId: $0.addStopId ?? $0.id,
+                           placeName: $0.name, date: display.date)
+        }
+        for add in held { outbox.hold(add) }
         generation += 1
         let mine = generation
         if undoWindow > 0 { try? await Task.sleep(nanoseconds: undoWindow) }
@@ -425,7 +792,7 @@ final class AddToMyNightModel: ObservableObject {
         await commit()
     }
 
-    /// "Undo": nothing was written yet.
+    /// "Undo": nothing was written yet, and nothing is kept.
     func undo() {
         guard canUndo else { return }
         generation += 1
@@ -433,28 +800,42 @@ final class AddToMyNightModel: ObservableObject {
         phase = .ready
         message = nil
         moment = nil
+        for add in held { outbox.drop(add) }
+        held = []
     }
 
+    /// Every stop is tried, even after one fails, so one bad stop doesn't hold the others back. A
+    /// stop that fails stays kept, and its line goes on the app's banner with Try again (it shows
+    /// there once this sheet is closed); here the card offers Try again.
     private func commit() async {
+        var failed = false
         for stop in toAdd where !committed.contains(stop.id) {
+            let stopId = stop.addStopId ?? stop.id
+            let add = held.first { $0.id == stopId.lowercased() }
+                ?? PendingStopAdd(ownerId: meId() ?? "", sourceNightId: sourceNightId, stopId: stopId,
+                                  placeName: stop.name, date: display?.date ?? "")
             do {
-                _ = try await overlapRetrying(delays: retryDelays) {
-                    try await self.service.addStopToMyNight(sourceNightId: self.sourceNightId,
-                                                            stopId: stop.addStopId ?? stop.id)
-                }
+                try await outbox.send(add, service: service, retryDelays: retryDelays)
                 committed.insert(stop.id)
             } catch OverlapServiceError.missingFunction {
+                // The server can't take adds yet: none of them can land, so none is kept.
+                for add in held { outbox.drop(add) }
+                held = []
                 phase = .ready
                 message = nil
                 moment = nil
                 fallbackToRankItToo = true
                 return
             } catch {
-                phase = .failed
-                message = nil
-                self.error = "Couldn't add them yet."
-                return
+                failed = true
             }
+        }
+        held = []
+        guard !failed else {
+            phase = .failed
+            message = nil
+            self.error = "Couldn't add them yet."
+            return
         }
         onCommitted()
     }
@@ -557,66 +938,94 @@ final class MorningSuggestionsModel: ObservableObject {
     @Published private(set) var note: String?
     private let service: OverlapService
     private let seen: OverlapSeen
+    private let meId: () -> String?
+    /// Keeps each add on this phone from the tap until the server has it, and puts a failure on
+    /// the app's banner, so closing the debrief never loses one or hides its failure.
+    let outbox: OverlapAddOutbox
     var undoWindow: UInt64 = 4_000_000_000
     var retryDelays: [UInt64] = [1_000_000_000, 3_000_000_000]
-    private var generation = 0
+    /// Each Add waits out its own Undo window. A second Add (or "Not me") meanwhile never calls
+    /// off the first one's write; only that add's own Undo does (#278 bug bash: one shared
+    /// counter dropped the first of two quick Adds).
+    private var windows = UndoWindowLedger<String>()
+    /// Adds waiting out their window, by suggestion id, for Undo.
+    private var held: [String: PendingStopAdd] = [:]
 
     init(service: OverlapService = OverlapServices.live, preloaded: [OverlapSuggestion] = [],
-         seen: OverlapSeen = OverlapSeen()) {
+         seen: OverlapSeen = OverlapSeen(), meId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+         outbox: OverlapAddOutbox = .shared) {
         self.service = service
         self.seen = seen
+        self.meId = meId
+        self.outbox = outbox
         suggestions = preloaded
     }
 
     static func notMeKey(_ s: OverlapSuggestion) -> String { "not-me:" + s.stopId.lowercased() }
 
     /// `autoLink` is the Settings switch: on, only stops you didn't log are asked about (the rest
-    /// linked on their own); off, places you logged too are asked about as well (ask first).
+    /// linked on their own); off, places you logged too are asked about as well (ask first). Nil
+    /// (the app): the signed-in account's value once it's known, off until then
+    /// (`AutoLinkNightsModel.valueForLinking`).
     func load(myNightId: String, myStopNames: [String], meId: String?,
-              autoLink: Bool = AutoLinkNightsModel.cachedValue(),
+              autoLink: Bool? = nil,
               flag: Bool = LaunchFlags.overlappingNights) async {
         guard OverlapUI.showsMorningSuggestions(flag: flag), let meId,
               let night = try? await service.fetchSharedNight(nightId: myNightId) else { return }
-        suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames), autoLink: autoLink)
+        let on: Bool
+        if let autoLink {
+            on = autoLink
+        } else {
+            on = await AutoLinkNightsModel.valueForLinking(flag: flag)
+        }
+        suggestions = overlapSuggestions(night, meId: meId, myStopNames: Set(myStopNames), autoLink: on)
             .filter { !seen.contains(Self.notMeKey($0)) }
     }
 
-    /// [Add]: gone from the list at once, written after the undo window, retried quietly.
+    /// [Add]: gone from the list at once, kept on this phone, written after its own undo window,
+    /// retried quietly. A failure also goes on the app's banner with Try again (the debrief may
+    /// be closed by then), and the add stays kept for the next retry.
     func accept(_ s: OverlapSuggestion) async {
         guard suggestions.contains(s) else { return }
         suggestions.removeAll { $0.id == s.id }
         note = nil
         done = Done(kind: .added, suggestion: s, message: addedToNightMessage(date: s.date))
-        generation += 1
-        let mine = generation
+        let add = PendingStopAdd(ownerId: meId() ?? "", sourceNightId: s.sourceNightId, stopId: s.stopId,
+                                 placeName: s.placeName, date: s.date)
+        held[s.id] = add
+        outbox.hold(add)
+        let ticket = windows.start(s.id)
         if undoWindow > 0 { try? await Task.sleep(nanoseconds: undoWindow) }
-        guard mine == generation else { return }
+        guard windows.isDue(s.id, ticket: ticket) else { return }
+        held[s.id] = nil
         if done?.suggestion == s { done?.canUndo = false }
         do {
-            _ = try await overlapRetrying(delays: retryDelays) {
-                try await self.service.addStopToMyNight(sourceNightId: s.sourceNightId, stopId: s.stopId)
-            }
+            try await outbox.send(add, service: service, retryDelays: retryDelays)
         } catch {
             // No dead end: the line comes back with its Add button.
             if done?.suggestion == s { done = nil }
-            suggestions.append(s)
+            if !suggestions.contains(s) { suggestions.append(s) }
             note = "Couldn't add \(s.placeName) yet."
         }
     }
 
-    /// "Not me": hidden for good (never asked twice), with Undo.
+    /// "Not me": hidden for good (never asked twice), with Undo. An add still in its window
+    /// keeps going.
     func dismiss(_ s: OverlapSuggestion) {
         suggestions.removeAll { $0.id == s.id }
         seen.insert(Self.notMeKey(s))
-        generation += 1
         done = Done(kind: .hidden, suggestion: s, message: "Hidden")
     }
 
-    /// Undo the last add (before it went out) or "Not me".
+    /// Undo the last add (before it went out) or "Not me". Only that one: an earlier add still in
+    /// its window goes out as planned.
     func undo() {
         guard let d = done, d.canUndo else { return }
-        generation += 1
         done = nil
+        if d.kind == .added {
+            windows.cancel(d.suggestion.id)
+            if let add = held.removeValue(forKey: d.suggestion.id) { outbox.drop(add) }
+        }
         if d.kind == .hidden { seen.remove(Self.notMeKey(d.suggestion)) }
         if !suggestions.contains(d.suggestion) { suggestions.insert(d.suggestion, at: 0) }
     }
@@ -639,6 +1048,11 @@ final class FakeOverlapService: OverlapService {
     var linkCount = 1
     /// Adds that fail before one goes through (quiet retries).
     var failAddsFirst = 0
+    /// How long an add takes to answer, like a round trip (tests of adds sent close together).
+    var addLatency: UInt64 = 0
+    private var addsInFlight = 0
+    /// The most adds this server had on its way at the same time.
+    private(set) var mostAddsAtOnce = 0
     /// Nights Leave went out for.
     private(set) var left: [String] = []
     var failLeaves = false
@@ -648,6 +1062,10 @@ final class FakeOverlapService: OverlapService {
     }
 
     func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight {
+        addsInFlight += 1
+        mostAddsAtOnce = max(mostAddsAtOnce, addsInFlight)
+        defer { addsInFlight -= 1 }
+        if addLatency > 0 { try? await Task.sleep(nanoseconds: addLatency) }
         if missingFunctions { throw OverlapServiceError.missingFunction }
         if failAdds { throw OverlapServiceError.failed("offline") }
         if failAddsFirst > 0 {

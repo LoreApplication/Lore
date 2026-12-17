@@ -169,10 +169,9 @@ final class DeleteNightModelTests: XCTestCase {
 @MainActor
 final class LeaveDeleteNightAPITests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
+    private var session: TestSession!
     private let uid = "d4d4d4d4-4444-4444-8444-444444444444"
     private var leftKey: String { "lore.deletedNightFiles.\(uid)" }
-    private var saved: [String: Any] = [:]
     private var savedCopies: [String: String] = [:]
 
     /// The fake server's Storage, and what was asked of it.
@@ -208,14 +207,10 @@ final class LeaveDeleteNightAPITests: XCTestCase {
     }
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
         savedCopies = RankedCopies.all
         RankedCopies.all = [:]
         LeftNightsStore.shared.removeAll()
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
     }
 
     override func tearDown() async throws {
@@ -223,10 +218,7 @@ final class LeaveDeleteNightAPITests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: leftKey)
         RankedCopies.all = savedCopies
         LeftNightsStore.shared.removeAll()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     func testFilesAreRemovedAndTheNightComesOffTheList() async throws {

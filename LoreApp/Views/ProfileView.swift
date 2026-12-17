@@ -56,8 +56,10 @@ struct ProfileView: View {
     @State private var peopleTags: NightTagFetch = .idle
     /// The #1 night's recap, opened from the hero.
     @State private var heroRecapId: String? = nil
-    /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or not loaded.
-    @State private var cityRank: CityRankBucket? = nil
+    /// "Top x% in NYC" (`my_city_rank()`). Nil hides the row: no bucket, or never loaded. A
+    /// failed load keeps the last one, and the last answer is kept on this phone for this
+    /// account (`CityRankMemory`), so a cold launch offline still shows it.
+    @State private var cityRank: CityRankBucket? = CityRankMemory(userId: SupabaseAPI.shared.userId).last
     /// How many people the user follows. Nil until loaded (or if it couldn't load), which
     /// keeps the friend leaderboard entry hidden.
     @State private var followingCount: Int? = nil
@@ -159,7 +161,8 @@ struct ProfileView: View {
             onFollowRequests(count)
         }
         .task(id: followChanges) { if fixture == nil { await loadFollowingCount() } }
-        .task(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
+        // Signed photo links: loads them, and reloads before they expire (`signedPhotoReload`).
+        .signedPhotoReload(id: photoReloadKey) { if fixture == nil { await loadPhotos() } }
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
         .task(id: serverNightIds) {
             guard fixture == nil, !serverNightIds.isEmpty else { return }
@@ -179,7 +182,12 @@ struct ProfileView: View {
             // PR screenshots only (the `rank-profile-…` screens); nil on every other run.
             if let shot = ProfileShotData.current { cityRank = shot.cityRank; return }
             #endif
-            cityRank = await SupabaseAPI.shared.fetchMyCityRank()
+            // Offline, the last known rank stays up instead of the row going away.
+            let fetch = await SupabaseAPI.shared.fetchMyCityRank()
+            cityRank = cityRankAfterLoad(fetch, current: cityRank)
+            if case .answered(let bucket) = fetch, SupabaseAPI.shared.isLoggedIn {
+                CityRankMemory(userId: SupabaseAPI.shared.userId).remember(bucket)
+            }
         }
         .sheet(isPresented: $showBadges) {
             BadgesGridSheet(badges: earnedBadges, isPresented: $showBadges)
@@ -192,7 +200,8 @@ struct ProfileView: View {
         .sheet(isPresented: $showPlaces) {
             PlacesMapView(model: model, isPresented: $showPlaces)
         }
-        .sheet(isPresented: $showEdit) {
+        // A swipe down is a Cancel: unsaved edits leave the profile (a no-op after Save).
+        .sheet(isPresented: $showEdit, onDismiss: { profile.cancelEditing() }) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .modifier(OwnAvatarPresentations(profile: profile, showViewer: $showAvatarViewer,
@@ -628,10 +637,12 @@ struct ProfileView: View {
     @MainActor
     private func loadPhotos() async {
         let index = await SupabaseAPI.shared.photoIndex(for: ranked, db: model.db, perStop: false, covers: true)
-        // A newer load replaced this one; its half-finished index would blank the strips.
-        guard !Task.isCancelled else { return }
+        // A newer load replaced this one; its half-finished index would blank the strips. A failed
+        // reload (offline) keeps the photos already showing.
+        guard !Task.isCancelled, index.photosLoaded else { return }
         photoRefs = index.refsByNight
-        starredStops = index.starredStopIds
+        // A failed stops fetch leaves no starred stops; keep the last good ones for the covers.
+        if index.stopsLoaded { starredStops = index.starredStopIds }
         // The chosen covers, in their own request. Before the cover migration this finds no
         // column, and every night keeps the default cover.
         await covers.load(nightIds: Array(index.refsByNight.keys))

@@ -13,6 +13,7 @@ For Noah, once the paid Apple Developer membership is active. About 20 minutes t
 
 ## Every build
 1. Bump the build number: target → General → **Build** (`CURRENT_PROJECT_VERSION`). Increase it by 1 for every upload (1, 2, 3…). Change **Version** (`MARKETING_VERSION`, 1.0) only for a new App Store release.
+   - **A big update?** Add its What's New popup in the same PR as the Version bump: see [whats-new.md](whats-new.md). Patches and small updates need nothing.
 2. Top bar destination: **Any iOS Device (arm64)**.
 3. **Product → Archive.** Wait for the Organizer window.
 4. **Distribute App → App Store Connect → Distribute.** Keep the defaults: upload symbols on, automatic signing.
@@ -35,5 +36,6 @@ Work through `docs/app-store.md` → Review-readiness checklist. The open items 
 | Privacy manifest | `LoreApp/PrivacyInfo.xcprivacy` (no tracking, UserDefaults CA92.1) |
 | Permission strings | Contacts, Location (when in use + always), Photos (read + add) |
 | Background modes | none (visit detection doesn't need one) |
-| URL scheme | `lore://` (invites, password reset) |
+| URL scheme | `lore://` (invites, password reset fallback) |
+| Associated Domains | `applinks:loreapplication.github.io` (password reset). Needs the one-time setup in `docs/password-reset.md` before a build ships |
 | Dev-only code | `LOREDEV` invite bypass and debug logging compile only in Debug |

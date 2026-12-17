@@ -1,0 +1,12 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["84B3JYWRP9.com.noahbutler.LoreApp"],
+        "components": [
+          { "/": "/Lore/reset-password.html", "comment": "Password reset links open the app" }
+        ]
+      }
+    ]
+  }
+}

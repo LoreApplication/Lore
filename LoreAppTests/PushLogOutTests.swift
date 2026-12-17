@@ -9,7 +9,12 @@ final class SlowStubNetwork: URLProtocol {
         var body: String = ""
         var delay: TimeInterval = 0
     }
-    struct Seen { let method: String; let path: String; let query: String; let auth: String? }
+    struct Seen {
+        let method: String; let path: String; let query: String; let auth: String?
+        var apikey: String? = nil
+        /// The JSON body as sent, or "" when there was none.
+        var body: String = ""
+    }
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var handler: ((URLRequest) -> Reply)?
@@ -30,6 +35,24 @@ final class SlowStubNetwork: URLProtocol {
     static var events: [String] { lock.withLock { log } }
     static var requests: [Seen] { lock.withLock { seen } }
 
+    /// URLProtocol usually gets the body as a stream, not `httpBody`.
+    private static func bodyText(_ rq: URLRequest) -> String {
+        var data = rq.httpBody
+        if data == nil, let stream = rq.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = Data()
+            var chunk = [UInt8](repeating: 0, count: 1024)
+            while stream.hasBytesAvailable {
+                let n = stream.read(&chunk, maxLength: chunk.count)
+                if n <= 0 { break }
+                buffer.append(chunk, count: n)
+            }
+            data = buffer
+        }
+        return data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+
     /// Guarded by `lock`.
     private var done = false
 
@@ -45,7 +68,9 @@ final class SlowStubNetwork: URLProtocol {
             Self.log.append("start \(name)")
             Self.seen.append(Seen(method: rq.httpMethod ?? "GET", path: rq.url?.path ?? "",
                                   query: rq.url?.query ?? "",
-                                  auth: rq.value(forHTTPHeaderField: "Authorization")))
+                                  auth: rq.value(forHTTPHeaderField: "Authorization"),
+                                  apikey: rq.value(forHTTPHeaderField: "apikey"),
+                                  body: Self.bodyText(rq)))
             return Self.handler?(rq) ?? Reply(status: 500)
         }
         let deliver = { [weak self] in
@@ -87,9 +112,7 @@ final class SlowStubNetwork: URLProtocol {
 @MainActor
 final class PushLogOutTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                        "push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private var savedGrace: TimeInterval = 0
     private var savedDeleteTimeout: TimeInterval = 0
     private let uid = "11111111-1111-4111-8111-111111111111"
@@ -102,11 +125,9 @@ final class PushLogOutTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid, access: "old-access", refresh: "refresh-1",
+                            also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit",
+                                   "push.pendingDelete"])
         UserDefaults.standard.set("device-token", forKey: "push.deviceToken")
         savedGrace = PushManager.uploadGrace
         savedDeleteTimeout = PushManager.deleteTimeout
@@ -118,10 +139,7 @@ final class PushLogOutTests: XCTestCase {
         SlowStubNetwork.stop()
         PushManager.uploadGrace = savedGrace
         PushManager.deleteTimeout = savedDeleteTimeout
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     private func waitUntil(_ condition: () -> Bool,
@@ -140,7 +158,9 @@ final class PushLogOutTests: XCTestCase {
     // MARK: Expired session
 
     /// The access token had lapsed: the delete got a 401 and the row stayed. Now it refreshes
-    /// the session and deletes again, and log out waits for that before clearing the session.
+    /// the held session and deletes again. Log out waits for that, but the session is already off
+    /// the phone during both deletes (a force-quit there must open signed out), and the refreshed
+    /// one is never stored.
     func testLogOutRefreshesAnExpiredSessionToDeleteThePushToken() async {
         let fresh = freshSession
         let expired = Self.expired
@@ -149,7 +169,7 @@ final class PushLogOutTests: XCTestCase {
             let path = rq.url?.path ?? ""
             if path == "/auth/v1/token" { return .init(status: 200, body: fresh) }
             if path == "/rest/v1/device_tokens" {
-                storedDuringDeletes.add(UserDefaults.standard.string(forKey: "sb.access"))
+                storedDuringDeletes.add(SupabaseAPI.shared.accessToken)
                 return rq.value(forHTTPHeaderField: "Authorization") == "Bearer new-access"
                     ? .init(status: 204) : .init(status: 401, body: expired)
             }
@@ -163,11 +183,14 @@ final class PushLogOutTests: XCTestCase {
         XCTAssertEqual(deletes().map(\.auth), ["Bearer old-access", "Bearer new-access"])
         XCTAssertEqual(deletes().first?.query, "token=eq.device-token")
         XCTAssertEqual(SlowStubNetwork.requests.filter { $0.path == "/auth/v1/token" }.count, 1)
-        XCTAssertEqual(storedDuringDeletes.values, ["old-access", "new-access"],
-                       "The session is cleared only after the delete.")
+        // The session was already off the phone when the deletes went out (a force-quit then
+        // must not open signed in): they used the session log out held in memory.
+        XCTAssertEqual(storedDuringDeletes.values, [nil, nil],
+                       "The session is cleared before the delete, not after.")
         // Then the session, refreshed one included, is gone.
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
+        XCTAssertNil(SupabaseAPI.shared.accessToken)
+        XCTAssertNil(session.refreshToken)
+        XCTAssertTrue(session.keychain.isEmpty)
         XCTAssertNil(UserDefaults.standard.string(forKey: "push.deviceToken"))
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(auth.isLoggedIn)
@@ -194,13 +217,20 @@ final class PushLogOutTests: XCTestCase {
 
     /// Log out gave up on the delete while its token refresh was still out. The refresh coming
     /// back afterwards must not store a session again: the next launch would be signed in.
+    /// (Since log out holds the session in memory, giving up cancels that refresh, so it ends
+    /// with "cancel" rather than "finish". Either way nothing may be stored.)
+    ///
+    /// #298-22: no timing budget to miss. On a slow runner the refresh may not have started when
+    /// log out gave up (the delete task is cancelled first, so it never starts after); when it
+    /// did start, the test waits for it to end. The assertions hold either way.
     func testRefreshThatReturnsAfterLogOutDoesNotRestoreTheSession() async {
-        PushManager.deleteTimeout = 0.2
+        PushManager.deleteTimeout = 1
         let fresh = freshSession
         let expired = Self.expired
         SlowStubNetwork.start { rq in
             let path = rq.url?.path ?? ""
-            if path == "/auth/v1/token" { return .init(status: 200, body: fresh, delay: 0.8) }
+            // Far longer than log out waits: log out always gives up while it is out.
+            if path == "/auth/v1/token" { return .init(status: 200, body: fresh, delay: 30) }
             if path == "/rest/v1/device_tokens" { return .init(status: 401, body: expired) }
             return .init(status: 500)
         }
@@ -208,12 +238,15 @@ final class PushLogOutTests: XCTestCase {
 
         await auth.logOut()
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
-        await waitUntil { self.index("finish POST /auth/v1/token") != nil }
-        try? await Task.sleep(nanoseconds: 200_000_000)
+        if index("start POST /auth/v1/token") != nil {
+            await waitUntil { self.index("finish POST /auth/v1/token") != nil
+                || self.index("cancel POST /auth/v1/token") != nil }
+        }
 
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.access"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.refresh"))
-        XCTAssertNil(UserDefaults.standard.string(forKey: "sb.uid"))
+        XCTAssertNil(SupabaseAPI.shared.accessToken)
+        XCTAssertNil(session.refreshToken)
+        XCTAssertTrue(session.keychain.isEmpty, "the late refresh wrote nothing back")
+        XCTAssertNil(SupabaseAPI.shared.userId)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertEqual(deletes().count, 1, "No retry after the session was cleared.")
     }
@@ -287,8 +320,7 @@ final class PushLogOutTests: XCTestCase {
             (rq.url?.path ?? "") == "/rest/v1/device_tokens" ? .init(status: 204) : .init(status: 200)
         }
         await AuthModel().logOut()
-        UserDefaults.standard.set("old-access", forKey: "sb.access")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        session.signIn(uid, access: "old-access")
 
         PushManager.shared.sessionDidStart()
         PushManager.shared.didRegister(deviceToken: Data([0x01]))

@@ -29,6 +29,9 @@ struct ShareCardData {
     /// The night's stored date ("yyyy-MM-dd"), for the weekday line and the main photo's date
     /// stamp. Empty when unknown: the card then shows `dateLabel` and no stamp.
     var nightDate: String = ""
+    /// The night's cover (`NightCover`), one of `photoURLs`: the card opens with it as Main.
+    /// Nil keeps the usual starting picks.
+    var coverURL: String? = nil
 
     /// The stops as the route and the receipt see them.
     var stops: [ShareCardStop] { venues.map { ShareCardStop(name: $0.name, timeMinutes: $0.timeMinutes) } }

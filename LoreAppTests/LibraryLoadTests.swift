@@ -73,17 +73,9 @@ final class LibraryLoadTests: XCTestCase {
 
     /// Signs in as `uid` (stored session only, no network) and returns what puts the phone back.
     private func signIn(as uid: String) -> () -> Void {
-        let keys = ["sb.access", "sb.uid", "lore.rankedCopies"]
-        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
-        UserDefaults.standard.set("access-a", forKey: "sb.access")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        let session = TestSession.signedIn(uid, also: ["lore.rankedCopies"])
         RankedCopies.removeAll()
-        return {
-            for (k, v) in zip(keys, saved) {
-                if let v { UserDefaults.standard.set(v, forKey: k) }
-                else { UserDefaults.standard.removeObject(forKey: k) }
-            }
-        }
+        return { session.end() }
     }
 
     /// Account A's library: one night, its ranking of a night a friend tagged it in.

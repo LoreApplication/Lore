@@ -146,4 +146,20 @@ final class ReportFlowTests: XCTestCase {
         XCTAssertTrue(BlockCopy.questionMessage.hasPrefix(BlockCopy.consequence))
         XCTAssertTrue(BlockCopy.questionMessage.hasSuffix("They aren't told."))
     }
+
+    /// At XL the handle moves out of the big title and the button (where it broke mid-word,
+    /// "@alexandra.-montgomery?") into smaller type.
+    func testAccessibilitySizesKeepTheHandleOutOfBigType() {
+        let standard = BlockCopy.questionText(handle: "@alexandra.montgomery", accessibility: false)
+        XCTAssertEqual(standard.title, "Block @alexandra.montgomery?")
+        XCTAssertEqual(standard.message, BlockCopy.questionMessage)
+
+        let xl = BlockCopy.questionText(handle: "@alexandra.montgomery", accessibility: true)
+        XCTAssertEqual(xl.title, "Block?")
+        XCTAssertEqual(xl.message, "Block @alexandra.montgomery? \(BlockCopy.questionMessage)")
+
+        XCTAssertEqual(BlockCopy.button(handle: "@maya", accessibility: false), "Block @maya")
+        XCTAssertEqual(BlockCopy.button(handle: "@maya", accessibility: true), "Block")
+        XCTAssertFalse(BlockCopy.offer.contains("@"))
+    }
 }

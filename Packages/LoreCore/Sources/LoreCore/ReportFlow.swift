@@ -167,4 +167,22 @@ public enum BlockCopy {
 
     /// The question's destructive button.
     public static let confirmAction = "Block"
+
+    /// The question's title and message. At accessibility text sizes a long handle in the big
+    /// title breaks mid-word ("@alexandra.-" / "montgomery?"), so there the title is just
+    /// "Block?" and the message, in smaller type, carries the name (as `unfollowDialogText` does).
+    public static func questionText(handle: String, accessibility: Bool) -> (title: String, message: String) {
+        let full = question(handle: handle)
+        guard accessibility else { return (full, questionMessage) }
+        return ("Block?", "\(full) \(questionMessage)")
+    }
+
+    /// The Report sheet's block button. At accessibility sizes the handle would break mid-word
+    /// in the button, so it's just "Block": the page above it names the account.
+    public static func button(handle: String, accessibility: Bool) -> String {
+        accessibility ? "Block" : "Block \(handle)"
+    }
+
+    /// The line above the Report sheet's block button. No handle, so it never breaks mid-word.
+    public static let offer = "Want to stop seeing them?"
 }

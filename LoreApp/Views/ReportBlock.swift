@@ -298,6 +298,12 @@ struct ReportSheet: View {
     @ObservedObject private var blocks = BlockList.shared
     @StateObject private var model: ReportSheetModel
     @FocusState private var noteFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    // Where the page scrolls when the state changes, so the answer is on screen at XL too.
+    private static let sendID = "report.send"
+    private static let sentID = "report.sent"
+    private static let blockID = "report.block"
 
     /// `model` is for screenshots and tests; the app leaves it out.
     init(target: ReportTarget, isPresented: Binding<Bool>, onBlocked: (() -> Void)? = nil,
@@ -312,11 +318,18 @@ struct ReportSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    if flow.isSent { sentPage } else { form }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                        if flow.isSent { sentPage } else { form }
+                    }
+                    .padding(18)
                 }
-                .padding(18)
+                // A tick later, so a page that just swapped in (Report sent) has laid out.
+                .onChange(of: flow.submit) { _, _ in DispatchQueue.main.async { scroll(proxy, for: .submit) } }
+                .onChange(of: flow.block) { _, _ in DispatchQueue.main.async { scroll(proxy, for: .block) } }
+                // Screenshots open on a later state; in the app the sheet opens on the form.
+                .onAppear { DispatchQueue.main.async { scroll(proxy, for: .any, animated: false) } }
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background.ignoresSafeArea())
@@ -326,7 +339,7 @@ struct ReportSheet: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if !flow.isSent {
                         Button("Cancel") { isPresented = false }
-                            .foregroundColor(Theme.textSecondary)
+                            .foregroundColor(flow.canClose ? Theme.textSecondary : Theme.border)
                             .disabled(!flow.canClose)
                     }
                 }
@@ -334,7 +347,7 @@ struct ReportSheet: View {
         }
         // Not while the report or a block is on its way: closing then would leave you guessing.
         .interactiveDismissDisabled(!flow.canClose)
-        .question(BlockCopy.question(handle: target.handle), message: BlockCopy.questionMessage,
+        .question(blockQuestion.title, message: blockQuestion.message,
                   action: BlockCopy.confirmAction, isPresented: $model.asksToBlock,
                   onConfirm: confirmBlock, onCancel: { model.cancelBlock() })
         .onChange(of: flow.isSent) { _, sent in
@@ -371,6 +384,8 @@ struct ReportSheet: View {
             }
         }
         .disabled(!flow.canEdit)
+        // Locked while it sends: dimmed, so it reads as locked.
+        .opacity(flow.canEdit ? 1 : 0.5)
 
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel(label: "Anything to add? (optional)")
@@ -384,22 +399,25 @@ struct ReportSheet: View {
                 .background(Theme.surface).cornerRadius(Theme.radiusMD)
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
                 .disabled(!flow.canEdit)
+                .opacity(flow.canEdit ? 1 : 0.5)
             Text("Only the Lore team sees reports. \(sentenceHandle) isn't told.")
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
 
-        if let failure = flow.sendFailure {
-            problem("Your report wasn't sent.", failure)
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            if let failure = flow.sendFailure {
+                problem("Your report wasn't sent.", failure)
+            }
+            PrimaryButton(title: flow.sendTitle,
+                          disabled: !flow.canSend(reasonPicked: model.reason != nil),
+                          busy: flow.isSending) {
+                noteFocused = false
+                Task { await model.send() }
+            }
+            .padding(.top, Theme.spaceXS)
         }
-
-        PrimaryButton(title: flow.sendTitle,
-                      disabled: !flow.canSend(reasonPicked: model.reason != nil),
-                      busy: flow.isSending) {
-            noteFocused = false
-            Task { await model.send() }
-        }
-        .padding(.top, Theme.spaceXS)
+        .id(Self.sendID)
     }
 
     // MARK: Sent
@@ -427,6 +445,7 @@ struct ReportSheet: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, Theme.spaceMD)
         .accessibilityElement(children: .combine)
+        .id(Self.sentID)
 
         if blocks.contains(target.userId) && !flow.isBlocking {
             Text("\(sentenceHandle) is blocked.")
@@ -445,7 +464,7 @@ struct ReportSheet: View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             Rectangle().fill(Theme.border).frame(height: 1)
                 .padding(.bottom, Theme.spaceXS)
-            Text("Want to stop seeing \(target.handle)?")
+            Text(BlockCopy.offer)
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text(blockConsequence)
@@ -454,7 +473,7 @@ struct ReportSheet: View {
             Button(action: { model.askToBlock() }) {
                 HStack(spacing: Theme.spaceSM) {
                     if flow.isBlocking { ProgressView().tint(Theme.textSecondary) }
-                    Text(flow.isBlocking ? "Blocking…" : "Block \(target.handle)")
+                    Text(flow.isBlocking ? "Blocking…" : BlockCopy.button(handle: target.handle, accessibility: big))
                 }
                 .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(flow.isBlocking ? Theme.textSecondary : Theme.destructive)
@@ -468,14 +487,47 @@ struct ReportSheet: View {
             }
             .buttonStyle(.plain)
             .disabled(flow.isBlocking)
+            // VoiceOver always hears who, even when the XL button just says "Block".
+            .accessibilityLabel(flow.isBlocking ? "Blocking \(target.handle)" : "Block \(target.handle)")
             .padding(.top, Theme.spaceXS)
             if let failure = flow.blockFailure {
-                problem("\(sentenceHandle) isn't blocked.", failure)
+                problem("They aren't blocked.", failure)
             }
         }
+        .id(Self.blockID)
     }
 
     // MARK: Parts
+
+    /// Accessibility text sizes, where a long handle in big type breaks mid-word.
+    private var big: Bool { typeSize.isAccessibilitySize }
+
+    private var blockQuestion: (title: String, message: String) {
+        BlockCopy.questionText(handle: target.handle, accessibility: big)
+    }
+
+    private enum ScrollCause { case submit, block, any }
+
+    /// Brings the answer on screen: the send button (Sending…, or the failure box above it), the
+    /// top of the sent page, or the block button (Blocking…, or its failure box).
+    private func scroll(_ proxy: ScrollViewProxy, for cause: ScrollCause, animated: Bool = true) {
+        let target: (id: String, anchor: UnitPoint)?
+        if !flow.isSent {
+            target = cause != .block && flow.submit != .editing ? (Self.sendID, .bottom) : nil
+        } else if cause != .submit && (flow.isBlocking || flow.blockFailure != nil) {
+            target = (Self.blockID, .bottom)
+        } else if cause != .block {
+            target = (Self.sentID, .top)
+        } else {
+            target = nil
+        }
+        guard let target else { return }
+        if animated {
+            withAnimation { proxy.scrollTo(target.id, anchor: target.anchor) }
+        } else {
+            proxy.scrollTo(target.id, anchor: target.anchor)
+        }
+    }
 
     /// A failed request, in a box that can't be missed: what didn't happen, then why.
     private func problem(_ title: String, _ detail: String) -> some View {

@@ -45,11 +45,23 @@ final class InvitedNightTests: XCTestCase {
         // A private night's link carries `from` alone, and a plain invite nothing.
         XCTAssertNil(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/AB12CD?t=\(token)#from=Noah"))))
         XCTAssertNil(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/AB12CD?t=\(token)"))))
-        XCTAssertNil(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/AB12CD#title="))))
+        XCTAssertNil(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/AB12CD?t=\(token)#title="))))
+    }
+
+    func testNoSpotNoPreview() throws {
+        // Without a claim token the night isn't theirs to get, and a night link's own `#` is
+        // never taken for an invite.
+        XCTAssertNil(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/AB12CD#\(fragment)"))))
+        XCTAssertNil(InvitedNight.pasted("https://loreapplication.github.io/Lore/invite.html?code=AB12CD#\(fragment)"))
+    }
+
+    func testTheUniversalLinkCarriesTheNightToo() throws {
+        let url = try XCTUnwrap(URL(string: "https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=\(token)#\(fragment)"))
+        XCTAssertEqual(InvitedNight.from(url: url)?.title, "WV Holiday Bar Crawl")
     }
 
     func testWithoutANameItStillReads() throws {
-        let night = try XCTUnwrap(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/X#title=Friday"))))
+        let night = try XCTUnwrap(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/X?t=\(token)#title=Friday"))))
         XCTAssertNil(night.from)
         XCTAssertEqual(night.lead, "You were added to")
         XCTAssertNil(night.routeLine)
@@ -57,14 +69,14 @@ final class InvitedNightTests: XCTestCase {
 
     func testStopsAreCappedAndTheRouteShortened() throws {
         let stops = (1...9).map { "stop=Bar\($0)" }.joined(separator: "&")
-        let night = try XCTUnwrap(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/X#title=Long&\(stops)"))))
+        let night = try XCTUnwrap(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/X?t=\(token)#title=Long&\(stops)"))))
         XCTAssertEqual(night.stops.count, InviteNightPreview.maxStopsInLink)
         XCTAssertEqual(night.routeLine, "Bar1 → Bar2 → Bar3 + 3 more")
     }
 
     func testLongValuesAreCapped() throws {
         let long = String(repeating: "a", count: 500)
-        let night = try XCTUnwrap(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/X#title=\(long)"))))
+        let night = try XCTUnwrap(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/X?t=\(token)#title=\(long)"))))
         XCTAssertEqual(night.title?.count, InviteNightPreview.maxText)
     }
 

@@ -188,11 +188,14 @@ struct LoginView: View {
             // An invite link pasted into the Invite code box ("Copy invite" on the invite page):
             // the box gets its code, and the night it holds is claimed after sign-up.
             .onChange(of: inviteCode) { _, typed in
-                let night = InvitedNight.pasted(typed)
                 guard let code = PastedInviteHandler.take(typed) else { return }
-                if let night { auth.pendingInviteNight = night }
                 inviteCode = code
                 if !code.isEmpty { auth.pendingInviteCode = code }
+            }
+            // The night a pasted invite carries after its `#` ("Noah added you to …"), and whether
+            // a spot is held. Runs again once the box holds just the code, after the token is kept.
+            .onChange(of: inviteCode) { _, typed in
+                if let night = InvitedNight.pasted(typed) { auth.pendingInviteNight = night }
                 holdsNight = PendingClaimStore().current() != nil
             }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }

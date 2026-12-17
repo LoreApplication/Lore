@@ -25,9 +25,11 @@ public struct InvitedNight: Equatable {
     }
 
     /// The night in an invite link's `#`, or nil when it carries no title (a private night, a
-    /// plain invite, or no `#` at all): then sign-up shows no preview.
+    /// plain invite, or no `#` at all) or holds no spot (no claim token): then sign-up shows no
+    /// preview. Reads `lore://invite/…`, the invite page's address and its Universal Link alike.
     public static func from(url: URL) -> InvitedNight? {
-        guard let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment,
+        guard Invite.claimToken(from: url) != nil,
+              let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment,
               !fragment.isEmpty else { return nil }
         var from: String?, title: String?, stops: [String] = []
         for pair in fragment.split(separator: "&") {

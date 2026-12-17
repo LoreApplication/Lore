@@ -44,7 +44,8 @@ engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all eng
 signed-photos-nights signed-photos-sharecard overlap-settings overlap-settings-failed feed-own
 feed-own-night feed-own-first-run feed-own-first-run-night edit-night-one import-card
 import-card-dark import-card-open import-card-open-dark import-card-end import-card-open-end
-import-card-photos import-card-photos-off import-card-search import-sources import-sources-end"
+import-card-photos import-card-photos-off import-card-search import-sources import-sources-end
+activity-requests activity-requests-many activity-search"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

@@ -41,6 +41,7 @@ follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark 
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
+report-form report-sending report-failed report-sent report-block-confirm report-block-failed
 activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"

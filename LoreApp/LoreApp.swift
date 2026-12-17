@@ -253,6 +253,8 @@ struct LoreApp: App {
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 /// - `streak-recap`, `streak-share`, `streak-year`, `streak-profile`: no streak on the recap, its
 ///   shared image or Year in review; the profile keeps its Week streak (`StreakShotScreen`).
+/// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
+///   @…?" question, and a failed block (`ReportShots.screens`, ReportBlock.swift).
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -583,6 +585,8 @@ struct ScreenshotHarness: View {
                 EditNightShotScreen()
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where ReportShots.screens.contains(name):
+                ReportShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

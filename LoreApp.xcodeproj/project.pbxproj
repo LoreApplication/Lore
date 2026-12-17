@@ -45,6 +45,8 @@
 		4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5945000000000000000002 /* NewYearsEveViews.swift */; };
 		7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */; };
 		5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */; };
+		5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */; };
+		5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B02 /* ProfileShelf.swift */; };
 		32A010A44AD8FC6855CE5A07 /* NightsCalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0A41628AD1CD9CE28F23F15 /* NightsCalendarView.swift */; };
 		D75F66F6B528954E568ED1BF /* ProfileGalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90B8F696A55DF4CEA99F431C /* ProfileGalleryView.swift */; };
 		EFEC602C5579E4B6C8035509 /* CircleWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FF2846EFE30733584E6DC22 /* CircleWebView.swift */; };
@@ -72,6 +74,7 @@
 		CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000002 /* ShareCardEditor.swift */; };
 		CDAA00010000000000000001 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000001 /* ShareCard.swift */; };
 		CB2500010000000000000001 /* ProfileStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000001 /* ProfileStats.swift */; };
+		5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B01 /* ProfileShelfStore.swift */; };
 		CB3700010000000000000001 /* Leaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3700020000000000000001 /* Leaderboard.swift */; };
 		CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3700020000000000000002 /* FriendLeaderboardView.swift */; };
 		CB2500010000000000000002 /* YearInReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000002 /* YearInReviewView.swift */; };
@@ -166,6 +169,8 @@
 		4E5945000000000000000002 /* NewYearsEveViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsEveViews.swift; sourceTree = "<group>"; };
 		35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeeklyRecapView.swift; sourceTree = "<group>"; };
 		16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2Screenshots.swift; sourceTree = "<group>"; };
+		5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfScreenshots.swift; sourceTree = "<group>"; };
+		5E1F00000000000000000B02 /* ProfileShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelf.swift; sourceTree = "<group>"; };
 		D0A41628AD1CD9CE28F23F15 /* NightsCalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightsCalendarView.swift; sourceTree = "<group>"; };
 		90B8F696A55DF4CEA99F431C /* ProfileGalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileGalleryView.swift; sourceTree = "<group>"; };
 		7FF2846EFE30733584E6DC22 /* CircleWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircleWebView.swift; sourceTree = "<group>"; };
@@ -193,6 +198,7 @@
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		CB2500020000000000000001 /* ProfileStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStats.swift; sourceTree = "<group>"; };
+		5E1F00000000000000000B01 /* ProfileShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfStore.swift; sourceTree = "<group>"; };
 		CB3700020000000000000001 /* Leaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Leaderboard.swift; sourceTree = "<group>"; };
 		CB3700020000000000000002 /* FriendLeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendLeaderboardView.swift; sourceTree = "<group>"; };
 		CB2500020000000000000002 /* YearInReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearInReviewView.swift; sourceTree = "<group>"; };
@@ -304,6 +310,8 @@
 				4E5945000000000000000002 /* NewYearsEveViews.swift */,
 				35FD468A40BD89211F27FC56 /* WeeklyRecapView.swift */,
 				16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */,
+				5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */,
+				5E1F00000000000000000B02 /* ProfileShelf.swift */,
 				D0A41628AD1CD9CE28F23F15 /* NightsCalendarView.swift */,
 				90B8F696A55DF4CEA99F431C /* ProfileGalleryView.swift */,
 				7FF2846EFE30733584E6DC22 /* CircleWebView.swift */,
@@ -392,6 +400,7 @@
 				86C58B142B5B46AA9D954454 /* Models.swift */,
 				474FED5ED9B041258ABEB0CA /* ProfileModel.swift */,
 				CB2500020000000000000001 /* ProfileStats.swift */,
+				5E1F00000000000000000B01 /* ProfileShelfStore.swift */,
 				CB3700020000000000000001 /* Leaderboard.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
 				F825AE03B3DD48848DF67515 /* RootView.swift */,
@@ -573,6 +582,8 @@
 				4E5945000000000000000001 /* NewYearsEveViews.swift in Sources */,
 				7C0C4FE473C5EFC834CE2E64 /* WeeklyRecapView.swift in Sources */,
 				5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */,
+				5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */,
+				5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */,
 				32A010A44AD8FC6855CE5A07 /* NightsCalendarView.swift in Sources */,
 				D75F66F6B528954E568ED1BF /* ProfileGalleryView.swift in Sources */,
 				EFEC602C5579E4B6C8035509 /* CircleWebView.swift in Sources */,
@@ -621,6 +632,7 @@
 				CDB10C010000000000000001 /* BlockList.swift in Sources */,
 				CDB10C010000000000000002 /* ReportBlock.swift in Sources */,
 				CB2500010000000000000001 /* ProfileStats.swift in Sources */,
+				5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */,
 				CB2500010000000000000002 /* YearInReviewView.swift in Sources */,
 				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 				B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */,

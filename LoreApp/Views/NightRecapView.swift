@@ -67,10 +67,13 @@ struct NightRecapView: View {
     /// PR screenshots only: the shared night is already loaded (on a fake service) and the page is
     /// drawn with the flag on, whatever it is set to. Nil everywhere else.
     private let sharedPreview: Bool
+    /// "Share this night" from the profile's #1 card: the share card opens once the page is up.
+    private let opensShareCard: Bool
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
-         sharedPreview: SharedNightModel? = nil) {
+         sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
         self.eveningId = eveningId
+        self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
         self._isPresented = isPresented
         self.fixture = fixture
@@ -233,6 +236,13 @@ struct NightRecapView: View {
             }
             .task(id: compareSourceId ?? "") { await loadSides() }
             .task { await loadComments() }
+            .task {
+                guard opensShareCard else { return }
+                // Let the page finish appearing (and its photos start loading) first.
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                guard !Task.isCancelled else { return }
+                showShareCard = true
+            }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
                                 cover: shareCover)

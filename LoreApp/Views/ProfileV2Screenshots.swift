@@ -76,6 +76,8 @@ enum ProfileV2Shots {
     static var friendFixture: ProfileV2Fixture {
         ProfileV2Fixture(circle: samCircle, myId: ProfileShots.rileyId,
                          togetherLine: ProfileV2Copy.youAnd(name: "Sam", weekendStreak: 3, nightsTogether: 9),
+                         togetherNightIds: ["0de00000-0000-4000-8000-00000000d003"],
+                         friendTopNight: ProfileShelfShots.samTopNight,
                          initialTab: .people)
     }
 

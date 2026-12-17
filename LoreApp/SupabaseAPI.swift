@@ -6420,3 +6420,44 @@ extension SupabaseAPI {
             .sorted { (place[$0.id.lowercased()] ?? .max) < (place[$1.id.lowercased()] ?? .max) }
     }
 }
+
+// MARK: - Profile v2 shelf (your #1 night and Lately)
+
+extension SupabaseAPI {
+    /// Whether your #1 night shows on your profile (`users.show_top_night`). Nil while the column
+    /// isn't on the server (supabase/migrations/20261217160000_profile_shelf.sql not applied).
+    func fetchTopNightShown() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "show_top_night"])
+            struct Row: Decodable { let show_top_night: Bool? }
+            return try decode([Row].self, data).first?.show_top_night ?? true
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Shows or hides your #1 night (`PATCH users?id=eq.<me>`; row level security lets it touch
+    /// only your own row). False when the server doesn't have the column yet: the phone keeps
+    /// the choice, and nobody else sees a #1 card until the migration is applied.
+    func setTopNightShown(_ shown: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        do {
+            _ = try await call("/rest/v1/users", method: "PATCH", params: ["id": "eq.\(uid)"],
+                               body: ["show_top_night": shown], prefer: "return=minimal")
+            return true
+        } catch let error as Err where error.isMissingColumn {
+            return false
+        }
+    }
+
+    /// Someone's #1 night for their profile, from `profile_shelf(p_user)`: nil when they hide it,
+    /// you can't see it, the server has no such function yet, or the answer can't be read. A
+    /// friend's card only ever shows what the server vouched for.
+    func fetchProfileTopNight(userId id: String) async -> ShelfTopNight? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id), !isBlocked(id),
+              let data = try? await call("/rest/v1/rpc/profile_shelf", method: "POST", body: ["p_user": id])
+        else { return nil }
+        return shelfTopNight(fromRPCBody: data)
+    }
+}

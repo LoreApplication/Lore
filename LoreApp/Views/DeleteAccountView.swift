@@ -139,11 +139,19 @@ struct DeleteAccountView: View {
         error = nil
         deleting = true
         Task {
-            let problem = await auth.deleteAccount()
+            let result = await auth.deleteAccount()
             // On success the app is already back on the login screen and this sheet went with it.
             deleting = false
-            error = problem
-            if problem == nil { isPresented = false }
+            switch result {
+            case .deleted:
+                error = nil
+                isPresented = false
+            case .failed(let problem):
+                error = problem
+            case .stopped:
+                // Cancelled by a log out: nothing to show, and never closes as if it worked.
+                error = nil
+            }
         }
     }
 }

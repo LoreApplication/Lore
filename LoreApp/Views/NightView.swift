@@ -1,8 +1,9 @@
 import SwiftUI
 import LoreCore
 
-// The night a link opens: lore://night/<id> (docs/night-link.md). Row level security decides
-// whether the signed-in person gets it; when they don't, the screen never says why.
+// The night a link opens: lore://night/<id> (docs/night-link.md). The owner, their followers and
+// the people tagged see the whole night. Anyone else signed in sees the public version (what the
+// public page shows). A private, blocked or deleted night is "not available", never saying why.
 
 /// A night loaded by id, with what the screen shows and what its link is built from.
 struct LinkedNight: Equatable {
@@ -17,8 +18,17 @@ struct LinkedNight: Equatable {
         let isPrivatePlace: Bool
     }
 
+    enum Access: Equatable {
+        /// The owner, their followers, and the people tagged: the whole night.
+        case full
+        /// Anyone else signed in: what the public page shows. No ratings, takes or photos, and
+        /// people with private accounts are counted, not named.
+        case publicOnly
+    }
+
     let id: String
     let ownerId: String
+    let access: Access
     let title: String
     let date: String
     /// "Only me", or a server that didn't say. Either way there is no link to share.
@@ -29,13 +39,18 @@ struct LinkedNight: Equatable {
     /// The people tagged on the night, without its owner, each once.
     let tagged: [NightLink.Person]
 
-    init(night: SBNight, taggedIds: [String], profiles: [String: SBProfile]) {
+    /// The whole night, from `nights`. `publicIds` (any case) are the accounts known to be public;
+    /// everyone else counts as private in the link, so leaving it empty never names anyone there.
+    init(night: SBNight, taggedIds: [String], profiles: [String: SBProfile], publicIds: Set<String> = []) {
+        let publicIds = Set(publicIds.map { $0.lowercased() })
         func person(_ id: String) -> NightLink.Person {
             let profile = profiles[id.lowercased()]
-            return NightLink.Person(id: id, displayName: profile?.displayName, username: profile?.username)
+            return NightLink.Person(id: id, displayName: profile?.displayName, username: profile?.username,
+                                    isPrivate: !publicIds.contains(id.lowercased()))
         }
         id = night.id
         ownerId = night.userId
+        access = .full
         title = night.title
         date = night.date
         isPrivate = night.visibility != "public"
@@ -49,25 +64,69 @@ struct LinkedNight: Equatable {
         tagged = taggedIds.filter { seen.insert($0.lowercased()).inserted }.map(person)
     }
 
+    /// The public version, from `public_night`: the title as the link carries it, and stops with
+    /// only a name and a time ("A private place" for a private place). Anyone in `blockedIds`
+    /// is left out.
+    init(publicNight night: SBPublicNight, blockedIds: Set<String>) {
+        let blocked = Set(blockedIds.map { $0.lowercased() })
+        func person(_ p: SBPublicNight.Person) -> NightLink.Person {
+            NightLink.Person(id: p.id, displayName: p.displayName, username: p.username, isPrivate: p.isPrivate)
+        }
+        let ownerRow = night.people.first { $0.id.lowercased() == night.userId.lowercased() }
+        id = night.id
+        ownerId = night.userId
+        access = .publicOnly
+        title = NightLink.publicTitle(night.title, ownerUsername: ownerRow?.username)
+        date = night.date
+        isPrivate = false
+        stops = night.stops.sorted { ($0.sortOrder ?? 0) < ($1.sortOrder ?? 0) }.compactMap {
+            (row: SBPublicNight.Stop) -> Stop? in
+            let isPrivatePlace = row.placeKind == "private"
+            let name = NightLink.publicStopName(row.name, isPrivatePlace: isPrivatePlace)
+            guard !name.isEmpty else { return nil }
+            return Stop(name: name, category: row.category.flatMap(Category.init(rawValue:)) ?? .other,
+                        area: nil, highlight: false, timeMinutes: row.timeMinutes, latitude: nil,
+                        longitude: nil, isPrivatePlace: isPrivatePlace)
+        }
+        owner = ownerRow.map(person)
+            ?? NightLink.Person(id: night.userId, displayName: nil, username: nil, isPrivate: true)
+        var seen: Set<String> = [night.userId.lowercased()]
+        tagged = night.people
+            .filter { !blocked.contains($0.id.lowercased()) && seen.insert($0.id.lowercased()).inserted }
+            .map(person)
+    }
+
     func isOwner(_ userId: String?) -> Bool { userId?.lowercased() == ownerId.lowercased() }
 
-    /// Who was there, for the screen: the owner, then the people tagged, first names only. "You"
-    /// for the person looking. Someone with no first name to show is left out, never shown by
-    /// their username.
-    func names(viewerId: String?) -> [String] {
-        ([owner] + tagged).compactMap { person in
-            person.id.lowercased() == viewerId?.lowercased()
-                ? "You" : NightLink.firstName(person.displayName, username: person.username)
+    /// Who was there, for the whole night: everyone, the owner as one of them, by first name or
+    /// else username. "You" for the person looking.
+    func names(viewerId: String?) -> NightLink.People {
+        var names: [String] = []
+        var others = 0
+        for person in [owner] + tagged {
+            if person.id.lowercased() == viewerId?.lowercased() {
+                names.append("You")
+            } else if let name = NightLink.shownName(person) {
+                names.append(name)
+            } else {
+                others += 1
+            }
         }
+        return NightLink.People(names: names, others: others)
+    }
+
+    /// Who was there, for the public version: public accounts named, private ones counted.
+    func publicPeople(blockedIds: Set<String>) -> NightLink.People {
+        NightLink.publicPeople([owner] + tagged, blockedIds: blockedIds)
     }
 
     /// The link to send, or nil when there isn't one: only the owner shares a night, and never a
     /// private one.
     func shareURL(viewerId: String?, blockedIds: Set<String>) -> URL? {
-        guard isOwner(viewerId) else { return nil }
+        guard access == .full, isOwner(viewerId) else { return nil }
         return NightLink.url(for: NightLink.Night(
             id: id, title: title, date: date, isPrivate: isPrivate, ownerUsername: owner.username,
-            people: tagged,
+            people: [owner] + tagged,
             stops: stops.map {
                 NightLink.Stop(name: $0.name, timeMinutes: $0.timeMinutes, latitude: $0.latitude,
                                longitude: $0.longitude, isPrivatePlace: $0.isPrivatePlace)
@@ -93,17 +152,44 @@ final class NightViewModel: ObservableObject {
     @Published private(set) var state: State
     @Published private(set) var sharing = false
     @Published private(set) var shareError: String?
+    /// The public version's Follow button, for the night's owner.
+    @Published private(set) var followState: FollowState = .none
+    @Published private(set) var followBusy = false
+    @Published private(set) var followError: String?
 
     let nightId: String
     private let fetch: (String) async throws -> LinkedNight?
+    private let follow: (String) async throws -> FollowState
 
     init(nightId: String, state: State = .loading,
          fetch: @escaping (String) async throws -> LinkedNight? = {
              try await SupabaseAPI.shared.fetchLinkedNight(id: $0)
+         },
+         follow: @escaping (String) async throws -> FollowState = {
+             try await SupabaseAPI.shared.follow($0)
          }) {
         self.nightId = nightId
         self.state = state
         self.fetch = fetch
+        self.follow = follow
+    }
+
+    /// Follow from the public version. Once it's a follow (not a request), the night loads again:
+    /// a follower sees the whole night. If that reload doesn't answer, the public version stays.
+    func followOwner() async {
+        guard case .loaded(let night) = state, night.access == .publicOnly, !followBusy,
+              followState == .none else { return }
+        followBusy = true
+        followError = nil
+        defer { followBusy = false }
+        do {
+            followState = try await follow(night.ownerId)
+        } catch {
+            followError = followFailureMessage(error)
+            return
+        }
+        guard followState == .following, let fresh = try? await fetch(nightId) else { return }
+        state = .loaded(fresh)
     }
 
     func load() async {
@@ -161,6 +247,9 @@ struct NightView: View {
     static let deletedMessage = "You deleted this night."
     /// The Try again button under it says what to do.
     static let failedMessage = "Couldn't load this night."
+    /// Above Share link: what the link shows.
+    static let shareNote = "Anyone with the link can see the title, date, stops, times and map, "
+        + "and who was there. People with private accounts are counted, not named."
 
     init(nightId: String) {
         self.init(model: NightViewModel(nightId: nightId), viewerId: SupabaseAPI.shared.userId)
@@ -225,16 +314,26 @@ struct NightView: View {
         .padding(.top, Theme.spaceXL)
     }
 
-    private func loaded(_ night: LinkedNight) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXL) {
-            header(night)
-            stops(night.stops)
-            people(night.names(viewerId: viewerId))
-            share(night)
+    @ViewBuilder private func loaded(_ night: LinkedNight) -> some View {
+        switch night.access {
+        case .full:
+            VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                header(night, with: nil)
+                stops(night.stops)
+                people(NightLink.list(night.names(viewerId: viewerId)))
+                share(night)
+            }
+        case .publicOnly:
+            // What the public page shows, nothing more: no ratings, takes or photos.
+            VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                header(night, with: NightLink.withLine(night.publicPeople(blockedIds: SupabaseAPI.shared.blockedIds)))
+                stops(night.stops)
+                followOwner(night)
+            }
         }
     }
 
-    private func header(_ night: LinkedNight) -> some View {
+    private func header(_ night: LinkedNight, with: String?) -> some View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
                 Text(formatShareCardDate(night.date))
@@ -243,6 +342,12 @@ struct NightView: View {
                     .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
+                if let with {
+                    Text(with)
+                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Theme.spaceXS)
+                }
             }
             Spacer(minLength: 0)
             // Report or block. Nothing on your own night. No name passed: this screen shows first
@@ -266,14 +371,43 @@ struct NightView: View {
         }
     }
 
-    @ViewBuilder private func people(_ names: [String]) -> some View {
-        if !names.isEmpty {
+    @ViewBuilder private func people(_ list: String?) -> some View {
+        if let list {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 FieldLabel(label: "Who was there")
-                Text(names.joined(separator: ", "))
+                Text(list)
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    /// The public version's Follow button. Named only when the account is public. It doesn't
+    /// call them the owner.
+    @ViewBuilder private func followOwner(_ night: LinkedNight) -> some View {
+        if !night.isOwner(viewerId) {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                if let error = model.followError {
+                    Text(error)
+                        .font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                PrimaryButton(title: Self.followTitle(night.owner, state: model.followState),
+                              disabled: model.followBusy || model.followState != .none) {
+                    Task { await model.followOwner() }
+                }
+            }
+        }
+    }
+
+    /// "Follow Maya", "Requested" or "Following". Just "Follow" for a private account.
+    static func followTitle(_ owner: NightLink.Person, state: FollowState) -> String {
+        switch state {
+        case .requested: return "Requested"
+        case .following: return "Following"
+        case .none:
+            guard !owner.isPrivate, let name = NightLink.shownName(owner) else { return "Follow" }
+            return "Follow \(name)"
         }
     }
 
@@ -285,7 +419,7 @@ struct NightView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if night.shareURL(viewerId: viewerId, blockedIds: []) != nil {
-                Text("Anyone with the link can see the title, date, stops, times, map and first names.")
+                Text(Self.shareNote)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 PrimaryButton(title: model.sharing ? "Making the link…" : "Share link", disabled: model.sharing) {

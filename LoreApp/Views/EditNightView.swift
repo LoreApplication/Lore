@@ -81,6 +81,8 @@ struct EditNightView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "What was the night?")
                         AppTextField(placeholder: "e.g. WV Holiday Bar Crawl", text: $title)
+                            // Simulator tests find the field by this, not its example (LoreAppUITests).
+                            .accessibilityIdentifier("night.name")
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Who with? (optional)")

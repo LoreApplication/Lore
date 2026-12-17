@@ -1,0 +1,499 @@
+import XCTest
+import UIKit
+
+/// Shared by every simulator journey and the chaos test: launches the app on the fake server
+/// (`-LoreFakeServer <scenario>`), finds things the way a person would (by what they say), deals
+/// with iOS permission alerts, scrolls to what's off screen, and keeps a step log and screenshots.
+///
+/// Settings come from the environment, which CI sets with `TEST_RUNNER_<NAME>`:
+/// - `LORE_APPEARANCE`: `light` (default) or `dark`.
+/// - `LORE_TEXT_SIZE`: `default`, `ax-xl` (Accessibility XL) or `ax-xxxl` (the largest).
+/// - `LORE_CELL`: a name for this device/appearance/size, used in the output folder.
+/// - `LORE_SIM_OUT`: where results go (default: `SimResults/` at the repo root).
+///
+/// Each test writes `<out>/<cell>/<Test>/`: `steps.log`, `shots/NN-name.jpg` at key steps, and on
+/// failure `failure.jpg` plus an empty `FAILED` file. The app adds `app-errors.jsonl` (what it
+/// reported to `app_errors`) and `hangs.log` (main thread blocked > 5 s) there too.
+class SimTestCase: XCTestCase {
+    var app = XCUIApplication()
+    let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    /// How a person answers iOS permission alerts in this test.
+    var allowsPermissions = true
+    private(set) var outDir = URL(fileURLWithPath: NSTemporaryDirectory())
+    private(set) var controlDir = URL(fileURLWithPath: NSTemporaryDirectory())
+    private var shotCount = 0
+    private var stepStart = Date()
+    private var lastAlertCheck = Date.distantPast
+
+    static var env: [String: String] { ProcessInfo.processInfo.environment }
+    static var appearance: String { env["LORE_APPEARANCE"].flatMap { $0.isEmpty ? nil : $0 } ?? "light" }
+    static var textSize: String { env["LORE_TEXT_SIZE"].flatMap { $0.isEmpty ? nil : $0 } ?? "default" }
+    static var cell: String {
+        env["LORE_CELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "local-\(appearance)-\(textSize)"
+    }
+
+    static var resultsRoot: URL {
+        if let p = env["LORE_SIM_OUT"], !p.isEmpty { return URL(fileURLWithPath: p, isDirectory: true) }
+        var url = URL(fileURLWithPath: #filePath)
+        url.deleteLastPathComponent()
+        url.deleteLastPathComponent()
+        return url.appendingPathComponent("SimResults", isDirectory: true)
+    }
+
+    static func contentSizeCategory(_ size: String) -> String? {
+        switch size {
+        case "ax-xl": return "UICTContentSizeCategoryAccessibilityXL"
+        case "ax-xxxl": return "UICTContentSizeCategoryAccessibilityXXXL"
+        case "xxxl": return "UICTContentSizeCategoryXXXL"
+        default: return nil
+        }
+    }
+
+    /// The text size of the current launch (a journey can launch larger than the cell).
+    private(set) var launchedTextSize = SimTestCase.textSize
+    var isLargeText: Bool { launchedTextSize.hasPrefix("ax") }
+
+    // MARK: Lifecycle
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        let testName = name.replacingOccurrences(of: "-[", with: "")
+            .replacingOccurrences(of: "]", with: "")
+            .replacingOccurrences(of: " ", with: ".")
+        outDir = Self.resultsRoot.appendingPathComponent(Self.cell, isDirectory: true)
+            .appendingPathComponent(testName, isDirectory: true)
+        try? FileManager.default.removeItem(at: outDir)
+        try FileManager.default.createDirectory(at: outDir.appendingPathComponent("shots"),
+                                                withIntermediateDirectories: true)
+        controlDir = outDir.appendingPathComponent("control", isDirectory: true)
+        try FileManager.default.createDirectory(at: controlDir, withIntermediateDirectories: true)
+        log("start \(testName) cell=\(Self.cell)")
+    }
+
+    override func tearDownWithError() throws {
+        let failed = (testRun?.failureCount ?? 0) > 0 || (testRun?.unexpectedExceptionCount ?? 0) > 0
+        if failed {
+            saveScreenshot(named: "failure", into: outDir)
+            describeScreen("at failure")
+            FileManager.default.createFile(atPath: outDir.appendingPathComponent("FAILED").path, contents: Data())
+            log("FAILED")
+        }
+        let errors = outDir.appendingPathComponent("app-errors.jsonl")
+        if let text = try? String(contentsOf: errors, encoding: .utf8) {
+            log("app_errors reported by the app: \(text.split(separator: "\n").count)")
+        }
+        let hangs = outDir.appendingPathComponent("hangs.log")
+        if let text = try? String(contentsOf: hangs, encoding: .utf8), !text.isEmpty {
+            log("hangs: \(text)")
+        }
+        try? FileManager.default.removeItem(at: controlDir)
+        app.terminate()
+    }
+
+    /// Starts the app on the fake server with a scenario's data.
+    func launch(_ scenario: String, textSize: String? = nil, extraArguments: [String] = []) {
+        app = XCUIApplication()
+        launchedTextSize = textSize ?? Self.textSize
+        var args = ["-LoreFakeServer", scenario, "-settings.appearance", Self.appearance]
+        if let category = Self.contentSizeCategory(textSize ?? Self.textSize) {
+            args += ["-UIPreferredContentSizeCategoryName", category]
+        }
+        app.launchArguments = args + extraArguments
+        app.launchEnvironment["LORE_FAKE_CONTROL_DIR"] = controlDir.path
+        app.launchEnvironment["LORE_SIM_OUT"] = outDir.path
+        app.launch()
+        log("launch scenario=\(scenario) args=\(app.launchArguments.joined(separator: " "))")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "The app didn't come up")
+        handleSystemAlerts(force: true)
+    }
+
+    // MARK: Fake server control
+
+    /// The phone loses its connection (every request fails), or gets it back.
+    func setOffline(_ offline: Bool) {
+        let flag = controlDir.appendingPathComponent("offline")
+        if offline {
+            FileManager.default.createFile(atPath: flag.path, contents: Data("1".utf8))
+        } else {
+            try? FileManager.default.removeItem(at: flag)
+        }
+        log(offline ? "network: OFFLINE" : "network: online")
+    }
+
+    // MARK: Step log and screenshots
+
+    func log(_ line: String) {
+        let elapsed = String(format: "%7.1f", Date().timeIntervalSince(stepStart))
+        let text = "\(elapsed)s \(line)\n"
+        let url = outDir.appendingPathComponent("steps.log")
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(text.utf8))
+            try? handle.close()
+        } else {
+            try? Data(text.utf8).write(to: url)
+        }
+    }
+
+    /// A screenshot at a key step: attached to the test and saved as `shots/NN-name.jpg`.
+    func shot(_ name: String) {
+        probe(name)
+        shotCount += 1
+        saveScreenshot(named: String(format: "%02d-%@", shotCount, name),
+                       into: outDir.appendingPathComponent("shots"))
+    }
+
+    func saveScreenshot(named name: String, into dir: URL) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let data = Self.smallJPEG(screenshot.image) {
+            try? data.write(to: dir.appendingPathComponent("\(name).jpg"))
+        }
+        log("screenshot \(name)")
+    }
+
+    /// At most 780 px wide, so a run's screenshots stay small enough to keep in git.
+    static func smallJPEG(_ image: UIImage) -> Data? {
+        let widthPx = image.size.width * image.scale
+        let factor = min(1, 780 / max(widthPx, 1))
+        let size = CGSize(width: (widthPx * factor).rounded(), height: (image.size.height * image.scale * factor).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        return small.jpegData(compressionQuality: 0.6)
+    }
+
+    /// Fails the test with a screenshot and the step log already on disk.
+    func fail(_ message: String, file: StaticString = #filePath, line: UInt = #line) -> Never {
+        log("FAIL: \(message)")
+        // Also into the xcodebuild output, so the CI job log says what happened without the
+        // results branch: the last steps and what was on screen.
+        let steps = (try? String(contentsOf: outDir.appendingPathComponent("steps.log"), encoding: .utf8)) ?? ""
+        print("---- \(name) failed: \(message)\n---- last steps:\n"
+              + steps.split(separator: "\n").suffix(60).joined(separator: "\n"))
+        describeScreen("at failure (printed)", limit: 60)
+        if let screen = (try? String(contentsOf: outDir.appendingPathComponent("steps.log"), encoding: .utf8))?
+            .components(separatedBy: "screen (at failure (printed)):").last {
+            print("---- screen:" + screen.prefix(6000))
+        }
+        XCTFail(message, file: file, line: line)
+        // continueAfterFailure is false, so XCTFail stops the test; this is never reached.
+        fatalError(message)
+    }
+
+    // MARK: System alerts
+
+    /// Answers an iOS permission alert if one is up: allow or deny, as `allowsPermissions` says.
+    @discardableResult
+    func handleSystemAlerts(force: Bool = false) -> Bool {
+        // Every query costs an accessibility snapshot; springboard needn't be asked every loop.
+        guard force || Date().timeIntervalSince(lastAlertCheck) > 3 else { return false }
+        lastAlertCheck = Date()
+        // Most prompts are springboard alerts; since iOS 18 the contacts prompt is its own process.
+        var alert = springboard.alerts.firstMatch
+        if !alert.exists {
+            let contactsPrompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
+            alert = contactsPrompt.alerts.firstMatch
+        }
+        guard alert.exists else { return false }
+        let labels = alert.buttons.allElementsBoundByIndex.map(\.label)
+        let allow = ["Allow While Using App", "Allow", "OK", "Continue", "Allow Full Access", "Share All Contacts"]
+        let deny = ["Don\u{2019}t Allow", "Don't Allow", "Not Now", "Cancel"]
+        let wanted = allowsPermissions ? allow + deny : deny + allow
+        let title = alert.label
+        for candidate in wanted where labels.contains(candidate) {
+            alert.buttons[candidate].tap()
+            log("system alert \"\(title)\": tapped \(candidate)")
+            return true
+        }
+        if let any = alert.buttons.allElementsBoundByIndex.last {
+            log("system alert \"\(title)\": tapped \(any.label)")
+            any.tap()
+            return true
+        }
+        return false
+    }
+
+    // MARK: Finding things
+
+    /// An element of any type whose identifier or label is `text`. Prefer `button` (cheaper).
+    func element(_ text: String) -> XCUIElement {
+        app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
+    }
+
+    func button(_ text: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
+    }
+
+    func buttonStarting(_ prefix: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    /// Any element whose label contains `text` (case-insensitive).
+    func text(containing text: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    }
+
+    /// A text field, secure field or text view by its accessibility label, identifier or placeholder.
+    func field(_ name: String, timeout: TimeInterval = 30) -> XCUIElement {
+        let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView, .searchField]
+        let predicate = NSPredicate(format: "elementType IN %@ AND (identifier == %@ OR label == %@)",
+                                    types.map { NSNumber(value: $0.rawValue) }, name, name)
+        let hit = app.descendants(matching: .any).matching(predicate).firstMatch
+        return wait(hit, "field \"\(name)\"", timeout: timeout)
+    }
+
+    /// Waits for `element`, answering permission alerts meanwhile.
+    @discardableResult
+    func wait(_ element: XCUIElement, _ what: String? = nil, timeout: TimeInterval = 20,
+              file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.waitForExistence(timeout: min(4, max(0.5, deadline.timeIntervalSinceNow))) {
+                noteSlow(started, "found \(what ?? element.description)")
+                return element
+            }
+            handleSystemAlerts()
+        }
+        if handleSystemAlerts(force: true), element.waitForExistence(timeout: 5) { return element }
+        fail("Timed out after \(Int(timeout)) s waiting for \(what ?? element.description)", file: file, line: line)
+    }
+
+    /// Logs anything that took over 5 s: on a fast machine each step is well under a second, so
+    /// these lines show where the app (or the simulator) was slow.
+    func noteSlow(_ started: Date, _ what: String) {
+        let took = Date().timeIntervalSince(started)
+        if took > 5 { log(String(format: "slow: %.1f s %@", took, what)) }
+    }
+
+    /// One accessibility snapshot: how long the app took to answer and how many elements it has.
+    @discardableResult
+    func probe(_ what: String) -> Int {
+        let started = Date()
+        guard let root = try? app.snapshot() else {
+            log("probe \(what): no snapshot")
+            return 0
+        }
+        var count = 0
+        func walk(_ node: XCUIElementSnapshot) {
+            count += 1
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        log(String(format: "probe %@: %d elements, snapshot %.1f s", what, count, Date().timeIntervalSince(started)))
+        return count
+    }
+
+    /// Logs what is on screen (type, identifier, label) from one snapshot, for failure reports.
+    func describeScreen(_ why: String, limit: Int = 80) {
+        guard app.state == .runningForeground, let root = try? app.snapshot() else {
+            log("screen (\(why)): app not answering, state \(app.state.rawValue)")
+            return
+        }
+        var lines: [String] = []
+        func walk(_ node: XCUIElementSnapshot) {
+            if lines.count >= limit { return }
+            if node.elementType == .keyboard { return }
+            if !node.label.isEmpty || !node.identifier.isEmpty {
+                lines.append("  \(node.elementType.rawValue) id=\(node.identifier) \"\(node.label)\" @\(Int(node.frame.minX)),\(Int(node.frame.minY))")
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        log("screen (\(why)):\n" + lines.joined(separator: "\n"))
+    }
+
+    /// Identifiers and labels of the buttons on screen now, from one snapshot.
+    func buttonNames() -> Set<String> {
+        guard let root = try? app.snapshot() else { return [] }
+        var names = Set<String>()
+        func walk(_ node: XCUIElementSnapshot) {
+            if node.elementType == .button {
+                if !node.identifier.isEmpty { names.insert(node.identifier) }
+                if !node.label.isEmpty { names.insert(node.label) }
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        return names
+    }
+
+    func exists(_ element: XCUIElement, within timeout: TimeInterval) -> Bool {
+        element.waitForExistence(timeout: timeout)
+    }
+
+    /// Makes `element` tappable if it isn't: scrolls the content up a little (never down: a
+    /// downward swipe on a sheet closes it), then puts the keyboard away. XCTest's own tap also
+    /// scrolls an element inside a scroll view into view, so a tap after this usually lands.
+    func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        wait(element, file: file, line: line)
+        if element.isHittable { return }
+        let started = Date()
+        defer { noteSlow(started, "scrolling to \(element.description)") }
+        // At accessibility sizes one feed card can be four screens tall.
+        let swipes = isLargeText ? 14 : 5
+        for i in 0..<swipes {
+            app.swipeUp(velocity: isLargeText ? .default : .slow)
+            if element.isHittable {
+                log("revealed \(element.description) after \(i + 1) swipes")
+                return
+            }
+        }
+        if app.keyboards.firstMatch.exists { dismissKeyboard() }
+    }
+
+    func tap(_ element: XCUIElement, _ what: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        reveal(element, file: file, line: line)
+        // Read the name before tapping: the tap may take the element away.
+        let name = what ?? (element.label.isEmpty ? element.identifier : element.label)
+        element.tap()
+        log("tap \(name)")
+    }
+
+    /// For controls that animate in (the ranking cards): waits a moment for the transition to end
+    /// instead of scrolling, then taps the middle of the control.
+    func tapWhenSettled(_ element: XCUIElement, _ what: String) {
+        wait(element)
+        for _ in 0..<6 where !element.isHittable { Thread.sleep(forTimeInterval: 0.5) }
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            log("(coordinate tap: not hittable after 3 s)")
+        }
+        log("tap \(what)")
+    }
+
+    func tap(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(button(text), text, file: file, line: line)
+    }
+
+    /// Types into a field the way a person does: tap it, then type.
+    func type(_ text: String, into field: XCUIElement, clearing: Bool = false) {
+        tap(field, "field \(field.label)")
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
+        if clearing, let current = field.value as? String, !current.isEmpty,
+           current != field.placeholderValue {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count + 2))
+        }
+        field.typeText(text)
+        log("type \"\(text)\"")
+    }
+
+    func dismissKeyboard() {
+        guard app.keyboards.firstMatch.exists else { return }
+        for key in ["Done", "done", "Return", "return"] where app.keyboards.buttons[key].exists {
+            app.keyboards.buttons[key].tap()
+            return
+        }
+        app.swipeDown(velocity: .fast)
+    }
+
+    // MARK: App steps every journey uses
+
+    func goToTab(_ tab: String) {
+        tap(button("tab.\(tab)"), "tab \(tab)")
+    }
+
+    /// Scrolls up until `element` is on screen. For lazy lists, where a row far down isn't in the
+    /// accessibility tree until it scrolls near the screen, so `wait` alone can't find it.
+    func scrollTo(_ element: XCUIElement, _ what: String, swipes: Int = 16,
+                  file: StaticString = #filePath, line: UInt = #line) {
+        for _ in 0..<swipes {
+            if element.exists && element.isHittable { return }
+            app.swipeUp(velocity: .slow)
+        }
+        wait(element, what, timeout: 5, file: file, line: line)
+    }
+
+    /// A night's row in Profile's "Your nights" list ("Number 2, Rooftop and ramen, …"). The #1
+    /// night has no row: it is the card above the list (`profileHeroCard`).
+    func profileNightRow(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Number ", title)).firstMatch
+    }
+
+    /// Profile's "Your #1 night" card, if it is the night titled `title` ("#1 night of 9. Offline night. …").
+    func profileHeroCard(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "#1 night of", title)).firstMatch
+    }
+
+    /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the
+    /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
+    /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
+    func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let hero = profileHeroCard(title)
+        if exists(hero, within: 5) {
+            // Back up to the card (a swipe down here scrolls Profile; no sheet is open).
+            for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
+            tap(hero, "the #1 night's card (\(title))", file: file, line: line)
+            tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
+            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            return
+        }
+        let row = profileNightRow(title)
+        scrollTo(row, "\(title) in Your nights", file: file, line: line)
+        row.press(forDuration: 1.2)
+        log("long press \(title)")
+        tap(button("Edit night"), "Edit night on \(title)", file: file, line: line)
+    }
+
+    /// Adds a typed stop on New night out.
+    func addStop(_ name: String) {
+        let search = field("log.stopSearch")
+        type(name, into: search)
+        tap(button("log.addStop"), "add stop \(name)")
+        wait(button("Remove \(name)"), "stop \(name) on the timeline")
+    }
+
+    /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
+    /// then picks between two nights, until `isDone` says so (given the buttons on screen).
+    /// One snapshot per answer. Works on both ranking UIs: a logged night's (RankFun.swift: gut
+    /// takes, the showdown, face-offs; its climb screens move on by themselves) and the
+    /// bucket-then-compare one (RevealStep.swift: suggested past nights, re-rank). Both carry the
+    /// same `rank.bucket.*` / `rank.compare.*` identifiers.
+    func rankUntil(_ isDone: (Set<String>) -> Bool, timeout: TimeInterval = 240, preferNew: Bool = true) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var answers = 0
+        while Date() < deadline {
+            let names = buttonNames()
+            if isDone(names) {
+                log("ranking done after \(answers) answers")
+                return
+            }
+            if names.contains("rank.bucket.loved") {
+                let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
+                tapWhenSettled(button(pick), "gut take \(pick)")
+                answers += 1
+            } else if names.contains("rank.compare.new") && names.contains("rank.compare.other") {
+                let pick = (preferNew || answers % 3 == 0) ? "rank.compare.new" : "rank.compare.other"
+                tapWhenSettled(button(pick), "compare \(pick)")
+                answers += 1
+            } else {
+                handleSystemAlerts()
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+        fail("Ranking didn't finish within \(Int(timeout)) s")
+    }
+
+    /// The whole add flow after the details: rank, the reveal, and "Who was there?".
+    func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
+        // A non-breaking space before the arrow, as on the button (AddFlow.swift).
+        let rankButton = button("Rank this night\u{00A0}→")
+        reveal(rankButton, file: file, line: line)
+        let deadline = Date().addingTimeInterval(20)
+        while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        tap(rankButton, "Rank this night", file: file, line: line)
+        rankUntil({ $0.contains("reveal.done") })
+        let rank = wait(element("reveal.rank"), "the reveal's rank")
+        log("reveal: \(rank.label)")
+        return rank.label
+    }
+}

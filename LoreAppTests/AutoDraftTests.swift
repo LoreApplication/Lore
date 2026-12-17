@@ -102,6 +102,89 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(unmatched.phase, .nothing, "no place matched: nothing is sure enough to offer")
     }
 
+    /// Location and photos off, but the calendar had Employees Only at 11: a "Were you here?"
+    /// draft named by the calendar, titled by the event.
+    func testTheCalendarAloneDraftsAnAskedStop() async throws {
+        let eo = (lat: 40.7339, lon: -74.0055)
+        let none = sources(visits: [], photoAccess: .denied,
+                           places: [DraftPlaceCandidate(name: "Employees Only", category: .drinks,
+                                                        latitude: eo.lat, longitude: eo.lon)])
+        none.eventList = [ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: at(12, 23), endsAt: at(13, 1),
+                                      location: "Employees Only, 510 Hudson St", latitude: eo.lat, longitude: eo.lon)]
+        XCTAssertTrue(AutoDraftModel.hasMaterial(nightDate: night, sources: none, calendar: calendar, now: at(13, 10)))
+        let draft = model(none)
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertEqual(draft.stops.map(\.name), ["Employees Only"])
+        XCTAssertEqual(draft.stops.map(\.isSure), [false], "a plan, not proof: Were you here?")
+        XCTAssertEqual(draft.sourceLine, "Sat, Dec 12 · from your calendar")
+        draft.answer(draft.stops[0].id, wasThere: true)
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.title, "WV Holiday Bar Crawl")
+        XCTAssertEqual(flow.stops.map(\.name), ["Employees Only"])
+    }
+
+    /// #288 audit: the night took the first event's title even when the person answered No to
+    /// that event's "Were you here?". A plan they didn't go to doesn't name the night.
+    func testAnEventAnsweredNoDoesNotTitleTheNight() async throws {
+        let eo = (lat: 40.7339, lon: -74.0055)
+        let event = ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: at(12, 20), endsAt: at(12, 21, 30),
+                                location: "Employees Only, 510 Hudson St", latitude: eo.lat, longitude: eo.lon)
+
+        let no = sources()
+        no.eventList = [event]
+        let skipped = model(no)
+        await skipped.build()
+        XCTAssertEqual(skipped.stops.first?.name, "Employees Only", "the plan is asked about first")
+        XCTAssertEqual(skipped.stops.first?.isSure, false)
+        let skippedFirst = try XCTUnwrap(skipped.stops.first)
+        skipped.answer(skippedFirst.id, wasThere: false)
+        let made = await skipped.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.title, "Le Bain, then Pacha", "named by the stops, not the skipped plan")
+
+        let yes = sources()
+        yes.eventList = [event]
+        let went = model(yes)
+        await went.build()
+        let wentFirst = try XCTUnwrap(went.stops.first)
+        went.answer(wentFirst.id, wasThere: true)
+        let madeYes = await went.makeFlow()
+        let flowYes = try XCTUnwrap(madeYes)
+        XCTAssertEqual(flowYes.title, "WV Holiday Bar Crawl")
+    }
+
+    /// "Log last night" must not wait on EventKit on the main thread: the check that decides
+    /// whether to offer a draft, and the draft itself, read the calendar the background way, and
+    /// get the same answer as the blocking read.
+    func testLogLastNightReadsTheCalendarOffTheMainThread() async {
+        let eo = (lat: 40.7339, lon: -74.0055)
+        let none = sources(visits: [], photoAccess: .denied,
+                           places: [DraftPlaceCandidate(name: "Employees Only", category: .drinks,
+                                                        latitude: eo.lat, longitude: eo.lon)])
+        none.eventList = [ImportEvent(id: "e1", title: "WV Holiday Bar Crawl", startsAt: at(12, 23), endsAt: at(13, 1),
+                                      location: "Employees Only, 510 Hudson St", latitude: eo.lat, longitude: eo.lon)]
+        let offered = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: none, calendar: calendar,
+                                                            now: at(13, 10))
+        XCTAssertTrue(offered, "a calendar-only night still gets its draft")
+        XCTAssertEqual(none.backgroundEventReads, 1)
+        XCTAssertEqual(none.blockingEventReads, 0, "the tap must not read the calendar on the main thread")
+        let draft = model(none)
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertEqual(none.backgroundEventReads, 2)
+        XCTAssertEqual(none.blockingEventReads, 0, "building the draft doesn't block on the calendar either")
+    }
+
+    func testTheOffMainCheckAgreesWhenThereIsNothingToDraft() async {
+        let none = sources(visits: [], photoAccess: .denied)
+        let offered = await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: none, calendar: calendar,
+                                                            now: at(13, 10))
+        XCTAssertFalse(offered)
+        XCTAssertEqual(none.blockingEventReads, 0)
+    }
+
     func testWithoutLocationOrPhotosThereIsNoDraft() async {
         let none = sources(visits: [], photoAccess: .denied)
         XCTAssertFalse(AutoDraftModel.hasMaterial(nightDate: night, sources: none, calendar: calendar,

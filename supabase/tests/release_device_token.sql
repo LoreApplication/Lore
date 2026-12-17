@@ -11,14 +11,21 @@
 -- One transaction: it inserts three throwaway users and their token rows, and the final ROLLBACK
 -- undoes all of it.
 --
--- Checks 1-5 are the original ones. T-DB1 to T-DB5 were added for Ben's second review of #298.
+-- Checks 1-5 are the original ones. T-DB1 to T-DB6 were added for Ben's second review of #298.
+-- They cover all five gaps review298b listed, under different numbers:
+--   review T-DB1 (PUBLIC can't execute; SECURITY DEFINER; search_path) -> T-DB2, T-DB3 here
+--   review T-DB2 (an unknown well-formed token is a quiet no-op)       -> T-DB5 here
+--   review T-DB3 (an upper-case token deletes nothing)                 -> T-DB1 here
+--   review T-DB4 (anon can't select or delete device_tokens directly)  -> T-DB6 here
+--   review T-DB5 (an authenticated user can release another's token)   -> T-DB5 here
+-- T-DB4 here (it returns void) is extra.
 
 begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(12);
+select plan(18);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-00000000d0a1', 'rdt-a@test.local'),
@@ -134,6 +141,46 @@ $$;
 select is((select array_agg(token order by token) from public.device_tokens
            where token in (repeat('cd', 32), repeat('ef', 32))), array[repeat('ef', 32)],
           'T-DB5: an authenticated caller deletes exactly that token''s row, and its own stays');
+
+-- T-DB6 (review298b's T-DB4): the function is anon's only way in. anon has no privilege on the
+-- table itself, so it can't read anyone's tokens or delete rows directly, and row level security
+-- stays on behind that.
+select ok(not has_table_privilege('anon', 'public.device_tokens', 'select'),
+          'T-DB6: anon can''t select from device_tokens');
+select ok(not has_table_privilege('anon', 'public.device_tokens', 'delete'),
+          'T-DB6: anon can''t delete from device_tokens directly');
+select ok(not has_table_privilege('anon', 'public.device_tokens', 'insert')
+          and not has_table_privilege('anon', 'public.device_tokens', 'update')
+          and not has_table_privilege('anon', 'public.device_tokens', 'truncate'),
+          'T-DB6: anon can''t insert, update or truncate device_tokens');
+select ok((select c.relrowsecurity from pg_class c where c.oid = 'public.device_tokens'::regclass),
+          'T-DB6: row level security is on for device_tokens');
+
+-- The same, tried for real as anon. Each try is caught, and what happened is noted in a
+-- transaction-local setting that the checks below read as postgres.
+do $$
+begin
+  set local role anon;
+  begin
+    perform 1 from public.device_tokens limit 1;
+    perform set_config('rdt_test.anon_select', 'allowed', true);
+  exception when insufficient_privilege then
+    perform set_config('rdt_test.anon_select', 'refused', true);
+  end;
+  begin
+    delete from public.device_tokens where token = repeat('ef', 32);
+    perform set_config('rdt_test.anon_delete', 'allowed', true);
+  exception when insufficient_privilege then
+    perform set_config('rdt_test.anon_delete', 'refused', true);
+  end;
+  reset role;
+end
+$$;
+
+select is(current_setting('rdt_test.anon_select', true), 'refused',
+          'T-DB6: a select on device_tokens as anon is refused');
+select is(current_setting('rdt_test.anon_delete', true), 'refused',
+          'T-DB6: a direct delete on device_tokens as anon is refused');
 
 select * from finish();
 

@@ -1,6 +1,21 @@
 import XCTest
 @testable import LoreApp
 
+/// This phone's push-token row as a stub server holds it, so a test can run a release the phone
+/// gave up on after a register, as a real server can (#298 B1). Changed under its own lock: the
+/// stub's handler and a timer touch it off the main actor.
+private final class ServerRow: @unchecked Sendable {
+    private let lock = NSLock()
+    private var present = false
+    private var registers = 0
+
+    var isPresent: Bool { lock.withLock { present } }
+    /// Stores the row. Returns how many registers the server has run, this one included.
+    func register() -> Int { lock.withLock { present = true; registers += 1; return registers } }
+    /// A release lands: the row is gone.
+    func release() { lock.withLock { present = false } }
+}
+
 /// #298 review, Ben's final calls:
 /// - #298-10: a push-token delete a log out couldn't finish is finished at the next app launch with
 ///   nobody signed in, by the token alone (`release_device_token`), not only at the next sign-in.
@@ -9,6 +24,8 @@ import XCTest
 /// Ben's second review of #298:
 /// - B1: a launch release still out when someone signs in is waited for, and cancelled if slow,
 ///   before sign-in goes on, so it can't land after sign-in registers this phone's token.
+/// - B1, server side: a cancel on the phone can't recall a release the server already has. A
+///   register sent while a release is in doubt is sent again once that release can no longer land.
 /// - B2, B3: signed-out screens (log in, sign up, reset email, new password) never take a cancelled
 ///   request for success or show nothing: they show their own "Couldn't …" sentence.
 /// - O2: the launch release goes out with the anon key as its bearer and the token as `p_token`.
@@ -20,6 +37,7 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
                         "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey]
     private var saved: [String: Any] = [:]
     private var savedReleaseGrace: TimeInterval = 0
+    private var savedSettle: TimeInterval = 0
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let token = String(repeating: "ab", count: 32)
 
@@ -27,12 +45,19 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
         for k in keys { UserDefaults.standard.removeObject(forKey: k) }
         savedReleaseGrace = PushManager.launchReleaseGrace
+        savedSettle = PushManager.lateReleaseSettle
+        // Short, so a release in doubt here never outlives the test.
+        PushManager.lateReleaseSettle = 1
+        PushManager.shared.resetForTesting()
         SupabaseAPI.shared.discardPasswordRecovery()
     }
 
     override func tearDown() async throws {
+        // Before the stub goes: a second register left waiting must never reach a real network.
+        PushManager.shared.resetForTesting()
         SlowStubNetwork.stop()
         PushManager.launchReleaseGrace = savedReleaseGrace
+        PushManager.lateReleaseSettle = savedSettle
         SupabaseAPI.shared.discardPasswordRecovery()
         for k in keys {
             if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
@@ -156,6 +181,133 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
         XCTAssertNotNil(landed)
         XCTAssertLessThan(landed ?? .max, wentOn ?? .min, "the release landed before sign-in went on")
         XCTAssertFalse(events.contains("cancel \(Self.release)"))
+    }
+
+    // MARK: B1, the server side: a release the phone stopped waiting for can still run
+
+    private static let register = "POST /rest/v1/rpc/register_device_token"
+    /// What iOS hands over for this phone: the same token as the pending record (`token`).
+    private var deviceTokenData: Data { Data(repeating: 0xab, count: 32) }
+
+    private func registers() -> [SlowStubNetwork.Seen] {
+        SlowStubNetwork.requests.filter { $0.path == "/rest/v1/rpc/register_device_token" }
+    }
+
+    /// The same account signs in now (its session is stored and sign-in tells PushManager).
+    private func signInNow() {
+        UserDefaults.standard.set("old-access", forKey: "sb.access")
+        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
+        UserDefaults.standard.set(uid, forKey: "sb.uid")
+        PushManager.shared.sessionDidStart()
+    }
+
+    /// Signs in after a launch release that `releaseReply` answers, and lets the first register go
+    /// through. Every other request gets a 200.
+    private func signInAfterALaunchRelease(answered releaseReply: SlowStubNetwork.Reply) async {
+        PendingPushTokenDelete(token: token, userId: uid).save()
+        SlowStubNetwork.start { rq in
+            (rq.url?.path ?? "") == "/rest/v1/rpc/release_device_token" ? releaseReply : .init(status: 200)
+        }
+        await PushManager.shared.finishPendingTokenDeleteAtLaunch()
+        // The release is over on the phone, so sign-in has nothing to wait for and the upload can
+        // go at once. (Sign-in's own delete of a record still there runs beside it.)
+        signInNow()
+        PushManager.shared.didRegister(deviceToken: deviceTokenData)
+        await waitUntil { SlowStubNetwork.events.contains("finish \(Self.register)") }
+    }
+
+    /// Regression (B1, server side): sign-in cancelled the slow launch release, but cancelling on the
+    /// phone can't recall a request the server already has. Here the server runs it just after
+    /// sign-in's register and deletes the row that register stored. Before the fix nothing put the
+    /// row back: no pushes until the next launch. Now the register is sent again once the release
+    /// can no longer land, and the row is there.
+    func testARegisterRacedByACancelledReleaseIsSentAgainAndTheRowIsBack() async {
+        PushManager.launchReleaseGrace = 0.2
+        PushManager.lateReleaseSettle = 1.5
+        let row = ServerRow()
+        PendingPushTokenDelete(token: token, userId: uid).save()
+        SlowStubNetwork.start { rq in
+            switch rq.url?.path ?? "" {
+            case "/rest/v1/rpc/release_device_token":
+                // The phone never hears back.
+                return .init(status: 204, delay: 10)
+            case "/rest/v1/rpc/register_device_token":
+                if row.register() == 1 {
+                    // The release the phone gave up on runs on the server right after it.
+                    DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { row.release() }
+                }
+                return .init(status: 200)
+            default:
+                return .init(status: 204)
+            }
+        }
+        let launch = Task { await PushManager.shared.finishPendingTokenDeleteAtLaunch() }
+        await waitUntil { SlowStubNetwork.events.contains("start \(Self.release)") }
+        signInNow()
+        await launch.value
+        await waitUntil { SlowStubNetwork.events.contains("start \(Self.signInDelete)") }
+        let gaveUpAt = Date()
+        // Sign-in gave up on it; its reply never reaches the phone.
+        await waitUntil { SlowStubNetwork.events.contains("cancel \(Self.release)") }
+
+        // iOS hands over the token; the first register goes out and lands.
+        PushManager.shared.didRegister(deviceToken: deviceTokenData)
+        await waitUntil { SlowStubNetwork.events.contains("finish \(Self.register)") }
+        await waitUntil { !row.isPresent }
+        XCTAssertEqual(registers().count, 1, "not sent again at once: the release may still land")
+
+        await waitUntil { registers().count == 2 }
+        XCTAssertGreaterThanOrEqual(Date().timeIntervalSince(gaveUpAt), 0.75,
+                                    "the second register waited until the release could no longer land")
+        await waitUntil { row.isPresent }
+        XCTAssertEqual(registers().map(\.auth), ["Bearer old-access", "Bearer old-access"])
+        XCTAssertEqual(registers().last?.body.contains(token), true)
+
+        // And only once more: the second started after the deadline, so it stands.
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(registers().count, 2)
+        XCTAssertTrue(row.isPresent, "the phone's row is on the server")
+    }
+
+    /// A release that ended with no reply that settles it (here a gateway's 504) before anyone
+    /// signed in may still land after that sign-in's register too.
+    func testAReleaseLeftInDoubtBeforeSignInStillGetsASecondRegister() async {
+        PushManager.lateReleaseSettle = 1.5
+        await signInAfterALaunchRelease(answered: .init(status: 504, body: #"{"message":"upstream timeout"}"#))
+
+        XCTAssertEqual(registers().count, 1)
+        await waitUntil { registers().count == 2 }
+    }
+
+    /// The server answered the release: it is over, so one register is enough.
+    func testAReleaseTheServerAnsweredNeedsNoSecondRegister() async {
+        PushManager.lateReleaseSettle = 0.3
+        await signInAfterALaunchRelease(answered: .init(status: 204))
+
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertEqual(registers().count, 1)
+    }
+
+    /// The function isn't on the server yet (PGRST202): nothing ran, nothing can land.
+    func testAReleaseTheServerRefusedNeedsNoSecondRegister() async {
+        PushManager.lateReleaseSettle = 0.3
+        await signInAfterALaunchRelease(answered: .init(status: 404, body: #"{"code":"PGRST202","message":"not found"}"#))
+
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        XCTAssertEqual(registers().count, 1)
+    }
+
+    /// A second register waiting for a release in doubt is for the session it followed. Log out
+    /// cancels it, so it never re-adds a row log out just deleted (BB-38).
+    func testLogOutCancelsASecondRegisterThatIsWaiting() async {
+        PushManager.lateReleaseSettle = 1.5
+        await signInAfterALaunchRelease(answered: .init(status: 504))
+        XCTAssertEqual(registers().count, 1)
+
+        await PushManager.shared.sessionWillEnd()
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+
+        XCTAssertEqual(registers().count, 1, "the session it was for has ended")
     }
 
     // MARK: B2, B3: signed-out screens never take a cancelled request for success

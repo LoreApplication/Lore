@@ -3308,13 +3308,35 @@ final class SupabaseAPI {
 
     /// Deletes a push-token row by the token alone, with no session: for a log out that was cut short
     /// and left the row behind, found at the next launch with nobody signed in (#298-10). The server
-    /// function (`release_device_token`) only deletes, and only for someone who holds the token. True
-    /// when the server took it. Before the migration is applied the call fails and the record stays.
+    /// function (`release_device_token`) only deletes, and only for someone who holds the token.
+    /// `.released` when the server took it. Before the migration is applied the server answers
+    /// PGRST202 (`.refused`) and the record stays.
+    ///
+    /// `.unknown` when no reply settles it (no answer, timed out, cancelled while out, a 5xx): the
+    /// server may still run it later, and it deletes by token alone, so the caller must make sure
+    /// a register sent meanwhile is sent again once it can no longer land (#298 B1). It waits
+    /// `tokenReleaseTimeout` at most, not URLSession's 60 s, so that window stays short.
     @discardableResult
-    func releaseDeviceToken(_ token: String) async -> Bool {
-        (try? await call("/rest/v1/rpc/release_device_token", method: "POST",
-                         body: ["p_token": token], authd: false)) != nil
+    func releaseDeviceToken(_ token: String) async -> TokenReleaseOutcome {
+        guard !Task.isCancelled else { return .notSent }
+        do {
+            _ = try await call("/rest/v1/rpc/release_device_token", method: "POST",
+                               body: ["p_token": token], authd: false, timeout: Self.tokenReleaseTimeout)
+            return .released
+        } catch Err.http(let status, _, _) {
+            return TokenReleaseOutcome(replyStatus: status)
+        } catch Err.missingTable(_) {
+            // Only thrown for an error reply naming a missing table: the server ran nothing.
+            return .refused
+        } catch {
+            // No reply: offline, timed out, or cancelled while it was out.
+            return .unknown
+        }
     }
+
+    /// How long the launch release waits for its reply. Short, because until it is settled a
+    /// sign-in's register has to be sent again later (#298 B1).
+    static let tokenReleaseTimeout: TimeInterval = 10
 
     /// Log out's delete, sent with the session log out already took off this phone. If its access
     /// token has lapsed, the held refresh token is swapped once and the delete retried with the new

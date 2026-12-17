@@ -59,8 +59,18 @@ final class PushManager: NSObject, ObservableObject {
     /// The launch release (`finishPendingTokenDeleteAtLaunch`) while it is out. It deletes the row
     /// by token alone, so if it landed after a sign-in stored this phone's token it would delete
     /// the row that sign-in just registered (#298 B1). Sign-in waits for it, and cancels it after
-    /// `launchReleaseGrace`, before going on; no upload starts while it is out.
+    /// `launchReleaseGrace`, before going on; no upload starts while it is out. Cancelling it can't
+    /// recall a request already sent, so that case is covered by `lateReleaseDeadline`.
     private var launchRelease: Task<Void, Never>?
+    /// Until when (system uptime) a launch release the phone stopped waiting for may still run on
+    /// the server. Cancelling a request doesn't recall it once it has left the phone, so the wait in
+    /// `sessionDidStart` alone can't stop a late delete (#298 B1, server side). A register that
+    /// starts before this is sent again once it has passed (`LateTokenRelease`). Nil when no
+    /// release is in doubt.
+    private var lateReleaseDeadline: TimeInterval?
+    /// The second register `registerAgainAfterLateRelease` has waiting, if any.
+    private var secondRegister: Task<Void, Never>?
+    private var secondRegisterGeneration = 0
 
     /// How long log out waits for an upload already in flight before cancelling it, and then
     /// for the delete. Log out never waits longer than the two together, plus half a second
@@ -69,6 +79,10 @@ final class PushManager: NSObject, ObservableObject {
     static var deleteTimeout: TimeInterval = 3
     /// How long sign-in waits for a launch release still out before cancelling it. Tests change it.
     static var launchReleaseGrace: TimeInterval = 2
+    /// How long after the phone stops waiting for a launch release it may still land. Tests shorten it.
+    static var lateReleaseSettle: TimeInterval = LateTokenRelease.settle
+
+    private static func uptime() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     private override init() {
         super.init()
@@ -112,9 +126,14 @@ final class PushManager: NSObject, ObservableObject {
         Task {
             if let release {
                 // Cancelled if it takes longer than the grace, then up to half a second for it to
-                // stop, so its reply can't land after the upload below (#298 B1).
+                // stop (#298 B1). A cancelled release that was already out may still run on the
+                // server: it sets `lateReleaseDeadline` when it ends, and one that hasn't even
+                // ended by now is put in doubt here, so the register below is sent again later.
                 let finished = await awaitTask(release, within: Self.launchReleaseGrace)
-                if !finished { _ = await awaitTask(release, within: 0.5) }
+                if !finished {
+                    let stopped = await awaitTask(release, within: 0.5)
+                    if !stopped { noteReleaseInDoubt() }
+                }
                 if launchRelease == release { launchRelease = nil }
             }
             await finishPendingTokenDelete()
@@ -144,20 +163,64 @@ final class PushManager: NSObject, ObservableObject {
     /// nothing: the account check in `finishPendingTokenDelete` decides at sign-in, and deleting
     /// by token then could remove a row the new account has just taken over.
     /// A sign-in while this is out waits for it and cancels it if it is slow (`sessionDidStart`).
+    /// One that ends with no reply that settles it may still run on the server, so it puts a
+    /// register sent before it can no longer land in line to be sent again (`lateReleaseDeadline`).
     func finishPendingTokenDeleteAtLaunch() async {
         guard SupabaseAPI.shared.userId == nil, launchRelease == nil,
               let pending = PendingPushTokenDelete.load() else { return }
         let release = Task {
             // Cancelled by a sign-in before it started: send nothing, and keep the record.
             guard !Task.isCancelled else { return }
-            if await SupabaseAPI.shared.releaseDeviceToken(pending.token), !Task.isCancelled,
-               SupabaseAPI.shared.userId == nil {
+            let outcome = await SupabaseAPI.shared.releaseDeviceToken(pending.token)
+            if outcome.mayLandLater { noteReleaseInDoubt() }
+            if outcome == .released, !Task.isCancelled, SupabaseAPI.shared.userId == nil {
                 PendingPushTokenDelete.clear()
             }
         }
         launchRelease = release
         await release.value
         if launchRelease == release { launchRelease = nil }
+    }
+
+    /// A launch release may still run on the server until `lateReleaseSettle` from now.
+    private func noteReleaseInDoubt() {
+        lateReleaseDeadline = LateTokenRelease.deadline(stoppedWaitingAt: Self.uptime(),
+                                                        settle: Self.lateReleaseSettle,
+                                                        current: lateReleaseDeadline)
+    }
+
+    /// A register went through while a launch release may still land and delete its row (#298 B1,
+    /// server side). Once the release can no longer land, the token is registered again: an upsert,
+    /// so harmless if the row is still there, and it puts the row back if the release deleted it.
+    /// That second register starts after the deadline, so it never asks for a third. Log out
+    /// cancels it (`sessionWillEnd`).
+    private func registerAgainAfterLateRelease(at deadline: TimeInterval) {
+        guard secondRegister == nil else { return }
+        secondRegisterGeneration += 1
+        let mine = secondRegisterGeneration
+        secondRegister = Task {
+            defer { if secondRegisterGeneration == mine { secondRegister = nil } }
+            let wait = deadline - Self.uptime()
+            if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
+            guard !Task.isCancelled, !sessionEnding else { return }
+            // An upload still out started before now; let it finish so this one isn't skipped.
+            if let inFlight = uploadTask { await inFlight.value }
+            guard !Task.isCancelled, !sessionEnding,
+                  let token = UserDefaults.standard.string(forKey: kToken) else { return }
+            uploadedKey = nil
+            upload(token)
+        }
+    }
+
+    /// Tests only: forget a launch release in doubt and any second register waiting for it, and
+    /// which token this launch already stored, so one test's uploads can't change another's.
+    func resetForTesting() {
+        lateReleaseDeadline = nil
+        secondRegister?.cancel()
+        secondRegister = nil
+        secondRegisterGeneration += 1
+        uploadedKey = nil
+        retryAfter = .distantPast
     }
 
     /// When a session ends. The delete below needs the user's session, and refreshes it if it has
@@ -179,6 +242,11 @@ final class PushManager: NSObject, ObservableObject {
         generation += 1
         uploadedKey = nil
         retryAfter = .distantPast
+        // A second register waiting on a late launch release is for the session that is ending.
+        // The next sign-in's register gets its own if the release is still in doubt then.
+        secondRegister?.cancel()
+        secondRegister = nil
+        secondRegisterGeneration += 1
         // Stops delivery to this device even if the delete never reaches the
         // server. Logging in again registers again.
         UIApplication.shared.unregisterForRemoteNotifications()
@@ -232,6 +300,9 @@ final class PushManager: NSObject, ObservableObject {
         guard key != uploadedKey, Date() >= retryAfter else { return }
         generation += 1
         let started = generation
+        // Taken before the request can reach the server, so a late launch release that might run
+        // after it is always caught by the check below.
+        let startedAt = Self.uptime()
         uploadTask = Task {
             defer { if generation == started { uploadTask = nil } }
             // Log out may have begun before this task ran.
@@ -239,7 +310,15 @@ final class PushManager: NSObject, ObservableObject {
             do {
                 try await SupabaseAPI.shared.registerDeviceToken(token, environment: Self.apnsEnvironment)
                 // Only if the same person is still logged in, with no log out since.
-                if generation == started, SupabaseAPI.shared.userId == uid { uploadedKey = key }
+                if generation == started, SupabaseAPI.shared.userId == uid {
+                    uploadedKey = key
+                    // A launch release still in doubt could delete this row after it (#298 B1).
+                    if LateTokenRelease.needsSecondRegister(registerStartedAt: startedAt,
+                                                            deadline: lateReleaseDeadline),
+                       let deadline = lateReleaseDeadline {
+                        registerAgainAfterLateRelease(at: deadline)
+                    }
+                }
             } catch {
                 if generation == started { retryAfter = Date().addingTimeInterval(10 * 60) }
             }

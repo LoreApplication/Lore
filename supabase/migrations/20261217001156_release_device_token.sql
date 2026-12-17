@@ -1,7 +1,10 @@
 -- release_device_token: lets a phone remove its own push-token row when nobody is signed in.
 --
--- NOT APPLIED. Draft for Ben's side to review, run the DB tests on and apply (#298-10). Nothing in
--- the app or CI applies it. Safe to re-run.
+-- APPLIED LIVE on Dec 16 2026, recorded in supabase_migrations.schema_migrations as version
+-- 20261217001156 (a UTC timestamp, which is why it reads Dec 17). This file is named for that
+-- version, so the repo and live history match. Don't edit the SQL below: a change needs a new
+-- migration. CI's db-tests job applies it to a throwaway database for the pgTAP tests in
+-- supabase/tests/release_device_token.sql. Safe to re-run (#298-10).
 --
 -- Why: log out deletes this phone's device_tokens row with the session it is ending. If the app is
 -- killed (or offline) before that lands, the row stays and the old account keeps getting pushes on

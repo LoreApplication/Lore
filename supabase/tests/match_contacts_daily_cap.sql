@@ -92,7 +92,8 @@ select is((select count(*) from lore_private.match_contacts_usage m
            where m.user_id = '00000000-0000-4000-a000-0000000c0a01' and m.day < current_date),
   0::bigint, 'a: the old day''s row is deleted');
 
--- 6. Signed out: nothing, and nothing counted.
+-- 6. No signed-in user (no sub in the claims): nothing.
+set local request.jwt.claims = '{}';
 select is((select count(*) from public.match_contacts(array['+15550170002'])),
   0::bigint, 'no signed-in user: nothing returned');
 

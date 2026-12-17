@@ -208,6 +208,7 @@ struct LoreApp: App {
 /// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
 ///   `ProfileV2Shots.screens` (People with the circle web, Nights, Gallery, a friend's profile).
 ///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
+/// - `shelf-…`: Profile v2's shelf, your #1 and Lately (`ProfileShelfShots.screens`).
 /// - `nav-…`: nav v2 as the launch build draws it (`NavV2Shots.screens`, ProfileV2Screenshots.swift):
 ///   Feed with the Activity bell, Activity opened from it (over Feed), and the Lists tab.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
@@ -622,6 +623,9 @@ struct ScreenshotHarness: View {
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where ProfileShelfShots.screens.contains(name):
+                // Profile v2's shelf: your #1 and Lately (ProfileShelfScreenshots.swift).
+                ProfileShelfShotScreen(name: name, auth: auth)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

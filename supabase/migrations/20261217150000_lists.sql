@@ -107,6 +107,10 @@ create policy list_items_update_own on public.list_items for update to authentic
 create policy list_items_delete_own on public.list_items for delete to authenticated
   using (auth.uid() = user_id);
 
--- A new table is not granted to authenticated by default. Not granted to anon.
+-- A new table is not granted to authenticated by default. Supabase's default privileges can hand
+-- every new table to anon, so take that back: RLS would already show anon nothing, this makes it
+-- a permission error.
+revoke all on public.lists from anon;
+revoke all on public.list_items from anon;
 grant select, insert, update, delete on public.lists to authenticated;
 grant select, insert, update, delete on public.list_items to authenticated;

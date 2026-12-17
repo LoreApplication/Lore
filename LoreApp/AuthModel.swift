@@ -252,6 +252,10 @@ final class AuthModel: ObservableObject {
         // Before the session goes: removing this device's push token needs it.
         await PushManager.shared.sessionWillEnd()
         let cleared = SupabaseAPI.shared.accessToken
+        // New nights not on the server yet stay in the night outbox for this account (they go
+        // when it signs in again), and so do their stop photos, copied out of the upload queue
+        // that is emptied below.
+        if let uid = SupabaseAPI.shared.userId { keepStopPhotos(in: NightOutbox.shared, ownerId: uid) }
         SupabaseAPI.shared.clearSession()
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
@@ -312,7 +316,7 @@ final class AuthModel: ObservableObject {
         // send them to now. (Log out keeps them for when the account signs in again.)
         // The same for friends' stops added to its nights (overlapping nights).
         if let uid = SupabaseAPI.shared.userId {
-            UnsentNightStore.shared.removeAll(ownerId: uid)
+            NightOutbox.shared.removeAll(ownerId: uid)
             OverlapAddOutbox.shared.store?.removeAll(ownerId: uid)
         }
         // Push first: it reads the stored device token and session before they go.

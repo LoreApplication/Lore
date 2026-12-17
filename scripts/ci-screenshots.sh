@@ -32,7 +32,8 @@ follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark 
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-trends
-engage-trends-off engage-last-night profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend"
+engage-trends-off engage-last-night nav-feed nav-activity nav-lists profile-v2-people profile-v2-nights
+profile-v2-gallery profile-v2-friend"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

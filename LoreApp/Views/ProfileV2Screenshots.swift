@@ -11,6 +11,16 @@ import LoreCore
 // - `profile-v2-gallery`: the Gallery tab.
 // - `profile-v2-friend`: Sam's profile opened from your circle: "Riley › Sam", "You and Sam ·
 //   3 weekends in a row", and Sam's circle with you in it.
+//
+// With the flag on (the launch build), the older `profile-…` names (`ProfileShots.screens`) draw
+// the same people on v2 too: your profile on People (on Nights for `profile-own-scrolled`) with
+// Riley's circle, Sam's profile with his, and the private, empty and new-account states with an
+// empty circle (`legacyOwnFixture` / `legacyFriendFixture`). Nothing loads on any of them.
+//
+// Nav v2 (#296), as the launch build draws it (`NavV2Shots.screens`):
+// - `nav-feed`: Feed with the Activity bell (its dot on) and Feed · Explore · + · Lists · Profile.
+// - `nav-activity`: the bell tapped: Activity over Feed, with Back to Feed, on made-up rows.
+// - `nav-lists`: the Lists tab on Riley's spots.
 
 enum ProfileV2Shots {
     static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend"]
@@ -68,6 +78,37 @@ enum ProfileV2Shots {
                          togetherLine: ProfileV2Copy.youAnd(name: "Sam", weekendStreak: 3, nightsTogether: 9),
                          initialTab: .people)
     }
+
+    // MARK: The older profile screens, with the flag on
+
+    /// The tab an older `profile-own-…` screen opens on: Nights for the one scrolled down the
+    /// nights, People (the top of v2's profile) for the rest.
+    static func legacyOwnTab(_ name: String) -> ProfileV2Tab {
+        name == "profile-own-scrolled" ? .nights : .people
+    }
+
+    /// Your profile's v2 data on an older `profile-…` screen: Riley's circle, or an empty one for
+    /// Dana's new account (`profile-empty-own`), so its empty line shows.
+    static func legacyOwnFixture(_ name: String) -> ProfileV2Fixture {
+        if name == "profile-empty-own" {
+            return ProfileV2Fixture(circle: .empty, myId: danaId, initialTab: .people)
+        }
+        return ProfileV2Fixture(circle: rileyCircle, myId: ProfileShots.rileyId, initialTab: legacyOwnTab(name))
+    }
+
+    /// A friend's v2 data on an older `profile-…friend…` screen: Sam's circle and "You and Sam",
+    /// or nothing for Jordan (private) and Lee (no nights yet).
+    static func legacyFriendFixture(_ name: String) -> ProfileV2Fixture {
+        switch name {
+        case "profile-friend-private", "profile-empty-friend":
+            return ProfileV2Fixture(circle: .empty, myId: ProfileShots.rileyId, initialTab: .people)
+        default:
+            return friendFixture
+        }
+    }
+
+    /// Dana Kim's made-up id (`profile-empty-own`).
+    static let danaId = "0de00000-0000-4000-8000-0000000000c5"
 }
 
 /// One Profile v2 screenshot screen. `ScreenshotHarness` opens it for any `profile-v2-` name.
@@ -121,6 +162,77 @@ struct ProfileV2ShotScreen: View {
             if name == "profile-v2-friend" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFriend = true }
             }
+        }
+    }
+}
+
+// MARK: - Nav v2
+
+enum NavV2Shots {
+    static let screens = ["nav-feed", "nav-activity", "nav-lists"]
+
+    private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000000f%d", n) }
+
+    /// Activity's made-up rows on Riley's nights: today, this week and earlier.
+    static func activityEvents(now: Date = Date()) -> [ActivityEvent] {
+        func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3600) }
+        let crawl = "0de00000-0000-4000-8000-00000000e001"
+        return [
+            ActivityEvent(id: "like:1", kind: .like, createdAt: ago(1), actorId: ProfileShots.samId,
+                          actorUsername: "samokafor", actorDisplayName: "Sam Okafor", nightId: crawl,
+                          nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl"),
+            ActivityEvent(id: "like:2", kind: .like, createdAt: ago(1.5), actorId: id(1),
+                          actorUsername: "jessmoreau", actorDisplayName: "Jess Moreau", nightId: crawl,
+                          nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl"),
+            ActivityEvent(id: "comment:1", kind: .comment, createdAt: ago(2), actorId: id(2),
+                          actorUsername: "niabrooks", actorDisplayName: "Nia Brooks", nightId: crawl,
+                          nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl",
+                          detail: "Bar Pisellino was the right call"),
+            ActivityEvent(id: "tag:1", kind: .tag, createdAt: ago(50), actorId: id(4),
+                          actorUsername: "kemi.a", actorDisplayName: "Kemi Adeyemi",
+                          nightId: id(7), nightOwnerId: id(4), nightTitle: "Dante, then Employees Only"),
+            ActivityEvent(id: "follow:1", kind: .follower, createdAt: ago(76), actorId: id(3),
+                          actorUsername: "theolam", actorDisplayName: "Theo Lam"),
+            ActivityEvent(id: "request:1", kind: .followRequest, createdAt: ago(100), actorId: ProfileShots.jordanId,
+                          actorUsername: "jordan_r", actorDisplayName: "Jordan Reyes-Castillo"),
+            ActivityEvent(id: "photos:1", kind: .photos, createdAt: ago(240), actorId: ProfileShots.samId,
+                          actorUsername: "samokafor", actorDisplayName: "Sam Okafor", nightId: crawl,
+                          nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl", detail: "3"),
+        ]
+    }
+}
+
+/// One nav v2 screenshot screen (`NavV2Shots.screens`), drawn as RootView draws it with the flag
+/// on. `ScreenshotHarness` opens it for any `nav-` name.
+struct NavV2ShotScreen: View {
+    let name: String
+    @StateObject private var model = AppModel()
+    @StateObject private var activity = ActivityModel(events: NavV2Shots.activityEvents())
+
+    var body: some View {
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            switch name {
+            case "nav-activity":
+                VStack(spacing: 0) {
+                    // As RootView draws it over Feed: Back to Feed, and Feed still selected.
+                    ActivityView(model: model, activity: activity, loads: false, onBack: {})
+                    TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
+                }
+            case "nav-lists":
+                VStack(spacing: 0) {
+                    ListsHomeView(model: model)
+                    TabBarView(tab: .lists, onTab: { _ in }, onAdd: {})
+                }
+            default:
+                FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true)
+            }
+        }
+        .onAppear {
+            let db = ProfileShots.rileyDatabase
+            model.db = db
+            MyNightsSnapshot.shared.db = db
+            MyNightsSnapshot.shared.userId = ProfileShots.rileyId
         }
     }
 }

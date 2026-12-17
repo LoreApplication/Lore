@@ -1,7 +1,7 @@
 import SwiftUI
 import LoreCore
 
-// Profile v2 (behind `LaunchFlags.profileV2`, off for the launch build; Noah's mockups, Dec 16):
+// Profile v2 (behind `LaunchFlags.profileV2`, on for the launch build; Noah's mockups, Dec 16):
 // yours and other people's profiles as a header, then People · Nights · Gallery.
 //
 // - People: the circle web (`CircleWebView`). Tap a face to open that person's profile on its

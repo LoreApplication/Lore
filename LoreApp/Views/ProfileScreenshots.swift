@@ -358,10 +358,13 @@ struct CoverPagerShot: View {
 /// out. Nothing loads; likes and comments aren't sent anywhere.
 struct FeedCardsShot: View {
     @State var posts: [FeedPost]
+    /// Profile v2 (nav v2): the Activity bell's unread dot (`nav-feed`).
+    var bellDot = false
 
     var body: some View {
         VStack(spacing: 0) {
-            HeaderView(tab: .feed)
+            // The bell shows when the launch flags give Feed one, as RootView draws it.
+            HeaderView(tab: .feed, activityBell: MainNav().hasActivityBell, activityDot: bellDot)
             ScrollView {
                 LazyVStack(spacing: Theme.spaceXXL) {
                     ForEach($posts) { $post in
@@ -558,7 +561,7 @@ struct ProfileShotScreen: View {
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
         .sheet(isPresented: $showFriend) {
             NavigationStack {
-                FriendProfileView(ref: friendRef, fixture: friendFixture)
+                FriendProfileView(ref: friendRef, fixture: friendFixture, v2Fixture: friendV2Fixture)
                     .environment(\.nightScoresVisible, model.nightScoresVisible)
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
@@ -606,8 +609,14 @@ struct ProfileShotScreen: View {
 
     /// `profile-own-top` has two follow requests waiting, so the gear shows its dot.
     /// `profile-avatar-viewer` has a profile photo to open.
+    /// With `LaunchFlags.profileV2` on, these screens draw v2 with the same people and nights
+    /// (`ProfileV2Shots.legacyOwnFixture`), so nothing loads.
     private var fixture: ProfileFixture {
-        if isDana { return ProfileShots.danaFixture }
+        if isDana {
+            var dana = ProfileShots.danaFixture
+            if LaunchFlags.profileV2 { dana.v2 = ProfileV2Shots.legacyOwnFixture(name) }
+            return dana
+        }
         var riley = ProfileShots.rileyFixture
         if name == "profile-own-top" { riley.followRequests = 2 }
         if name == "profile-own-cover", let tacos = ProfileShots.photos["tacos"] {
@@ -615,7 +624,13 @@ struct ProfileShotScreen: View {
             riley.coverPhotoIds["n1"] = tacos
         }
         if name == "profile-avatar-viewer" { riley.avatarURL = ProfileShots.avatars["riley"] }
+        if LaunchFlags.profileV2 { riley.v2 = ProfileV2Shots.legacyOwnFixture(name) }
         return riley
+    }
+
+    /// A friend's v2 data with `LaunchFlags.profileV2` on; nil (the page before v2) with it off.
+    private var friendV2Fixture: ProfileV2Fixture? {
+        LaunchFlags.profileV2 ? ProfileV2Shots.legacyFriendFixture(name) : nil
     }
 
     private var friendRef: FriendRef {

@@ -15,6 +15,9 @@ struct ActivityView: View {
     /// Screenshots: draw what's there without loading.
     var loads = true
     var now: () -> Date = { Date() }
+    /// Profile v2: Activity is opened from Feed's bell rather than being a tab, so its title
+    /// row gets a back button to Feed. Nil (the Activity tab) draws the title alone, as before.
+    var onBack: (() -> Void)? = nil
 
     @State private var recapId: String?
     @State private var comments: FeedPost?
@@ -28,10 +31,30 @@ struct ActivityView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                Text("Activity")
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 4)
-                    .accessibilityAddTraits(.isHeader)
+                if let onBack {
+                    HStack(spacing: Theme.spaceXS) {
+                        Button(action: onBack) {
+                            Image(systemName: "chevron.left")
+                                .font(Theme.title.weight(.regular))
+                                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                                .foregroundColor(Theme.text)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Back to Feed")
+                        Text("Activity")
+                            .font(Theme.display).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    .padding(.leading, 14).padding(.trailing, 24).padding(.top, 8).padding(.bottom, 4)
+                } else {
+                    Text("Activity")
+                        .font(Theme.display).foregroundColor(Theme.text)
+                        .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, 24).padding(.top, 4)

@@ -5,8 +5,9 @@ import XCTest
 /// weekend streak, the month calendar, reading `circle` / `nights_together`, and the copy.
 final class ProfileV2Tests: XCTestCase {
 
-    func testFlagIsOffForTheLaunchBuild() {
-        XCTAssertFalse(LaunchFlags.profileV2)
+    /// Profile v2 ships in the launch build (Noah, Dec 16).
+    func testFlagIsOnForTheLaunchBuild() {
+        XCTAssertTrue(LaunchFlags.profileV2)
     }
 
     // MARK: - Circle layout

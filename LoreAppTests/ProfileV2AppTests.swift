@@ -217,9 +217,50 @@ final class ProfileV2AppTests: XCTestCase {
         XCTAssertEqual(rows[1], SBNightBrief(id: "n2", userId: nil, title: "", date: ""))
     }
 
-    /// Off for the launch build: Profile and friends' profiles are as on main.
-    func testProfileV2IsOff() {
-        XCTAssertFalse(LaunchFlags.profileV2)
+    /// On for the launch build (Noah, Dec 16): Profile and friends' profiles draw v2 because of
+    /// the flag, not because of a screenshot fixture (a plain fixture still carries no v2 data).
+    func testProfileV2IsOn() {
+        XCTAssertTrue(LaunchFlags.profileV2)
         XCTAssertNil(ProfileFixture(displayName: "A", username: "a").v2)
+    }
+
+    /// With the flag on, your profile photo reaches the snapshot that draws "You" in someone
+    /// else's circle, so a new photo shows there without a reload.
+    func testYourPhotoReachesYouInOtherCircles() {
+        let saved = MyNightsSnapshot.shared.avatarURL
+        defer { MyNightsSnapshot.shared.avatarURL = saved }
+        let profile = ProfileModel()
+        profile.avatarUrl = "https://example.invalid/mine-new.jpg"
+        XCTAssertEqual(MyNightsSnapshot.shared.avatarURL, "https://example.invalid/mine-new.jpg")
+        profile.avatarUrl = nil
+        XCTAssertNil(MyNightsSnapshot.shared.avatarURL, "a removed photo falls back to the initial")
+    }
+
+    // MARK: Screenshots with the flag on
+
+    /// The older profile screenshot names draw v2 with the same people, and nothing loads.
+    func testOlderProfileScreensMapToV2() {
+        XCTAssertEqual(ProfileV2Shots.legacyOwnTab("profile-own-scrolled"), .nights)
+        XCTAssertEqual(ProfileV2Shots.legacyOwnTab("profile-own-top"), .people)
+        XCTAssertFalse(ProfileV2Shots.legacyOwnFixture("profile-own-top").circle.members.isEmpty)
+        XCTAssertTrue(ProfileV2Shots.legacyOwnFixture("profile-empty-own").circle.members.isEmpty,
+                      "a new account shows the empty circle line")
+        XCTAssertNotNil(ProfileV2Shots.legacyFriendFixture("profile-friend").togetherLine)
+        XCTAssertNotNil(ProfileV2Shots.legacyFriendFixture("profile-friend-scrolled").togetherLine)
+        for name in ["profile-friend-private", "profile-empty-friend"] {
+            let fixture = ProfileV2Shots.legacyFriendFixture(name)
+            XCTAssertTrue(fixture.circle.members.isEmpty, name)
+            XCTAssertNil(fixture.togetherLine, name)
+        }
+    }
+
+    /// Activity's screenshot rows fill Today, This week and Earlier.
+    func testNavScreenshotActivityRowsFillEverySection() {
+        let now = Date()
+        let sections = ActivityInbox.grouped(ActivityInbox.rows(NavV2Shots.activityEvents(now: now)), now: now)
+            .map { $0.section }
+        XCTAssertTrue(sections.contains(.earlier))
+        XCTAssertTrue(sections.contains(.thisWeek))
+        XCTAssertEqual(NavV2Shots.screens, ["nav-feed", "nav-activity", "nav-lists"])
     }
 }

@@ -237,6 +237,54 @@ enum NightClaimRunner {
     }
 }
 
+// MARK: - The night in the invite (InviteNightPreview.swift in LoreCore)
+
+extension InviteNightPreview.Stop {
+    /// A stop as logged or edited: its name, subtype (someone's place) and map spot.
+    init(_ draft: StopDraft) {
+        self.init(name: draft.name, subtype: draft.subtype, latitude: draft.latitude, longitude: draft.longitude)
+    }
+}
+
+extension InviteNightPreview {
+    /// The night's preview as the phone has it. Privacy is left unknown (so nothing shows) until
+    /// `InvitePreviewLoader.resolved` reads it from the server.
+    init(title: String, date: String, drafts: [StopDraft]) {
+        self.init(title: title, date: date, isPrivate: nil, stops: drafts.map(InviteNightPreview.Stop.init))
+    }
+}
+
+enum InvitePreviewLoader {
+    /// The preview with the night's privacy read fresh from the server, just before the text goes
+    /// out: a night made private a minute ago shows nothing. When it can't be read (offline, or
+    /// the night isn't on the server), it stays unknown, which shows nothing either.
+    @MainActor
+    static func resolved(_ preview: InviteNightPreview?, nightId: String?,
+                         visibility: OwnNightVisibility = .shared) async -> InviteNightPreview? {
+        guard let preview else { return nil }
+        var isPrivate: Bool?
+        if let nightId, SupabaseAPI.isServerNightId(nightId) {
+            await visibility.load([nightId])
+            isPrivate = visibility.isPrivate(nightId)
+        }
+        return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops)
+    }
+}
+
+// MARK: - An invite link pasted into sign-up
+
+enum PastedInviteHandler {
+    /// An invite link pasted into sign-up's Invite code box (the invite page's "Copy invite"):
+    /// its claim token is kept for after sign-up (`PendingClaimStore`), and the code it carries is
+    /// returned for the box ("" when the link has none). Nil for anything that isn't an invite
+    /// link, a typed code included: then the box keeps what was typed.
+    static func take(_ typed: String, store: PendingClaimStore = PendingClaimStore()) -> String? {
+        guard let pasted = Invite.pasted(typed) else { return nil }
+        if let token = pasted.claimToken { store.save(token) }
+        return pasted.code ?? ""
+    }
+}
+
 // MARK: - Name-only people: linking Theo once (NameOnlyPeople.swift in LoreCore)
 
 /// What "Link" changed, for Undo: each night's change, the waiting-invite tokens it made (for

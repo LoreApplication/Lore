@@ -428,6 +428,21 @@ class SimTestCase: XCTestCase {
     /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
     /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
     func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        // Profile v2 (People · Nights · Gallery): no #1 card and no rows. Nights opens on a month
+        // calendar whose day button is "<date>: <title>"; it opens the night's page.
+        let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+        if exists(gallery, within: 3) {
+            // Back up to the tabs (a swipe down here scrolls Profile; no sheet is open), then down
+            // to the calendar under them as the tap needs.
+            for _ in 0..<8 where !gallery.isHittable { app.swipeDown(velocity: .fast) }
+            tap(button("Nights"), "Profile's Nights tab", file: file, line: line)
+            let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       ": ", title)).firstMatch
+            tap(day, "\(title) on the Nights calendar", file: file, line: line)
+            tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
+            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            return
+        }
         let hero = profileHeroCard(title)
         if exists(hero, within: 5) {
             // Back up to the card (a swipe down here scrolls Profile; no sheet is open).

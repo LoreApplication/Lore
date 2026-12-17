@@ -255,4 +255,25 @@ final class UnsavedNightRetryTests: XCTestCase {
         XCTAssertTrue(StubNetwork.requests.contains { $0.path == "/rest/v1/night_tags" })
         XCTAssertTrue(NightTagQueue.shared.take(nightId: night).isEmpty)
     }
+
+    /// Regression (#304's smoke run, OfflineMidLogTests): closing the add flow went to Profile's
+    /// top, and with Profile v2 that is the People tab, where the night logged offline was
+    /// nowhere next to the "didn't save" banner. The night was read from `justAdded`, whose
+    /// highlight is over 2.6 s after the save, while the reveal and "Who was there?" are still up.
+    func testClosingTheAddFlowShowsTheNightJustLoggedAfterItsHighlightFades() async {
+        let m = await modelWithUnsavedNight(FakeServer())
+        m.justAdded = nil
+        let shown = m.takeLoggedNightToShow()
+        XCTAssertEqual(shown, night, "The night logged offline, kept on the phone")
+        XCTAssertEqual(TabNavigation.afterLoggingNight(shown, from: TabNavigation(tab: .feed)).scrollTarget,
+                       .night(night), "Profile opens on that night (v2: the Nights tab)")
+        XCTAssertNil(m.takeLoggedNightToShow(), "Only for the flow that logged it")
+    }
+
+    /// A night logged and then gone from the phone isn't looked for.
+    func testANightNoLongerOnThePhoneIsNotShownAfterLogging() async {
+        let m = await modelWithUnsavedNight(FakeServer())
+        m.db.evenings[night] = nil
+        XCTAssertNil(m.takeLoggedNightToShow())
+    }
 }

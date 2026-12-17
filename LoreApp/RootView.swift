@@ -74,6 +74,10 @@ final class AppModel: ObservableObject {
         didSet { scoreCache = ScoreCache() }
     }
     @Published var justAdded: String? = nil
+    /// The night the add flow logged, for where the flow lands when it closes. `justAdded` (the
+    /// card's highlight) fades 2.6 s after the save, which is while the reveal and "Who was
+    /// there?" are still on screen, so it can't say which night that was.
+    private(set) var loggedNightToShow: String? = nil
     /// Short message for the sync banner. Nil hides the banner.
     @Published var syncMessage: String? = nil {
         // A new message, or none: `report` turns this back on when the banner is about a night
@@ -755,6 +759,7 @@ final class AppModel: ObservableObject {
         linkAfterSave(nightId: addedId)
         localEditCount += 1
         justAdded = addedId
+        loggedNightToShow = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
@@ -777,6 +782,15 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
         }
+    }
+
+    /// The night to show when the add flow closes after logging one, once: the night just logged,
+    /// if it is still on the phone. Read when the flow closes, however long the reveal and "Who
+    /// was there?" took (OfflineMidLogTests: Profile v2 landed on People, the night nowhere).
+    func takeLoggedNightToShow() -> String? {
+        defer { loggedNightToShow = nil }
+        guard let id = loggedNightToShow, db.evenings[id] != nil else { return nil }
+        return id
     }
 
     /// The banner's Try again: sends every night whose first save failed, oldest first, the same
@@ -1187,6 +1201,7 @@ final class AppModel: ObservableObject {
         if let owner = SupabaseAPI.shared.userId { unsentStore?.remove(id, ownerId: owner) }
         if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
+        if loggedNightToShow == id { loggedNightToShow = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
     }
@@ -1409,7 +1424,7 @@ struct RootView: View {
                 auth.prefillNightDate = nil
                 if didLogNight {
                     didLogNight = false
-                    apply(.afterLoggingNight(model.justAdded, from: navigation))
+                    apply(.afterLoggingNight(model.takeLoggedNightToShow(), from: navigation))
                 }
                 // Onboarding goes on to connect calendar and photos, logged or skipped. Past
                 // nights' own close asks for Always location, as onboarding does.

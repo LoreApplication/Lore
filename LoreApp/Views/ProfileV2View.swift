@@ -442,6 +442,8 @@ struct ProfileV2OwnPage: View {
     @State private var recap: ProfileV2NightID?
     @State private var shownProfile: FriendRef?
     @State private var pair: CirclePair?
+    /// A night just logged, to scroll to once the Nights tab has it.
+    @State private var scrollToNight: String?
 
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
@@ -467,6 +469,7 @@ struct ProfileV2OwnPage: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -501,15 +504,30 @@ struct ProfileV2OwnPage: View {
                 }
             }
         }
+        // As Profile v1 does: the card of the night just logged, under the calendar, comes
+        // into view (`NightsView` gives each card `ProfileScrollID.night`).
+        .task(id: scrollToNight) {
+            guard let id = scrollToNight else { return }
+            // Let the Nights tab and the night reach the list first.
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation { proxy.scrollTo(ProfileScrollID.night(id), anchor: .center) }
+            scrollToNight = nil
+        }
+        }
         .task(id: visit) { await circle.load() }
         // "You" tapped in someone else's circle: back here, on People.
         .onReceive(OwnProfileRouter.shared.$request) { request in
             if request != nil { tab = .people }
         }
-        // A night just logged: show it on the Nights tab. Any scroll request is done with here.
+        // A night just logged: show it on the Nights tab, scrolled to its card. Any scroll
+        // request is done with here.
         .onChange(of: scrollRequest, initial: true) { _, request in
             guard let request else { return }
-            if case .night = request.target { tab = .nights }
+            if case .night(let id) = request.target {
+                tab = .nights
+                scrollToNight = id
+            }
             scrollRequest = nil
         }
         .sheet(item: $shownProfile) { ref in

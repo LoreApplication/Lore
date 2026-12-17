@@ -12,7 +12,10 @@ let TASTE_TAG_OPTIONS = [
 final class ProfileModel: ObservableObject {
     @Published var displayName = ""
     @Published var bio = ""
-    @Published var avatarUrl: String? = nil
+    @Published var avatarUrl: String? = nil {
+        // Profile v2: "You" in someone else's circle shows your current photo.
+        didSet { if LaunchFlags.profileV2 { MyNightsSnapshot.shared.avatarURL = avatarUrl } }
+    }
     @Published var tasteTags: [String] = []
     /// True once the server has answered. Until then the fields are blanks, not the profile.
     @Published private(set) var loaded = false

@@ -44,6 +44,8 @@ share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity lists lists-all lists-empty
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
+friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
+friend-extras-top friend-extras-top-dark friend-extras-none
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search

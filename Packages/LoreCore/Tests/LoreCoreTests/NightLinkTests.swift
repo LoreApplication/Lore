@@ -7,8 +7,9 @@ final class NightLinkTests: XCTestCase {
     private let id = "0de00000-0000-4000-8000-000000000001"
     private let base = "https://loreapplication.github.io/Lore/invite.html?night=0de00000-0000-4000-8000-000000000001"
 
-    private func person(_ name: String?, username: String = "someone1", id: String = UUID().uuidString) -> NightLink.Person {
-        NightLink.Person(id: id, displayName: name, username: username)
+    private func person(_ name: String?, username: String? = "someone1", id: String = UUID().uuidString,
+                        isPrivate: Bool = false) -> NightLink.Person {
+        NightLink.Person(id: id, displayName: name, username: username, isPrivate: isPrivate)
     }
 
     private func night(id: String? = nil, title: String = "", date: String = "", isPrivate: Bool = false,
@@ -85,16 +86,20 @@ final class NightLinkTests: XCTestCase {
                       stops: (0..<20).map { .init(name: "Stop \($0) " + long) })
         XCTAssertEqual(values("title", n).first?.count, 60)
         XCTAssertEqual(values("with", n).count, 8)
+        XCTAssertEqual(values("others", n), ["13"], "The 13 names past the 8 are counted, not dropped")
         XCTAssertEqual(values("stop", n).count, 12)
         XCTAssertTrue(values("stop", n).allSatisfy { ($0.removingPercentEncoding ?? "").count <= 60 })
         XCTAssertEqual(NightLink.firstName(long, username: nil)?.count, 60)
     }
 
-    /// A blocked person, or one with no usable name, doesn't use up one of the 8 places.
+    /// A blocked person doesn't use up one of the 8 places, and a private one isn't named.
     func testTheCapCountsOnlyNamesThatShow() {
-        let hidden = (0..<8).map { person("Sam", id: "blocked-\($0)") } + [person("dj_night99")]
-        let n = night(people: hidden + [person("Maya")])
-        XCTAssertEqual(values("with", n, blocked: Set((0..<8).map { "blocked-\($0)" })), ["Maya"])
+        let blocked = (0..<8).map { person("Sam", id: "blocked-\($0)") }
+        let privates = (0..<8).map { person("Nia", id: "private-\($0)", isPrivate: true) }
+        let n = night(people: blocked + privates + [person("dj_night99", username: "dj_night99"), person("Maya")])
+        let ids = Set((0..<8).map { "blocked-\($0)" })
+        XCTAssertEqual(values("with", n, blocked: ids), ["dj_night99", "Maya"])
+        XCTAssertEqual(values("others", n, blocked: ids), ["8"], "Blocked people aren't counted")
     }
 
     func testCapNeverCutsAnEmojiInHalf() throws {
@@ -141,8 +146,99 @@ final class NightLinkTests: XCTestCase {
                      "https://example.com"] {
             XCTAssertNil(NightLink.firstName(name, username: nil), name)
         }
-        XCTAssertNil(NightLink.firstName(nil, username: "maya"), "Never falls back to the username")
+        XCTAssertNil(NightLink.firstName(nil, username: "maya"), "firstName itself never falls back")
         XCTAssertNil(NightLink.firstName("nightowl", username: "nightowl"), "A display name that is the username")
+    }
+
+    // MARK: Who was there (Ben's answers on #245, Dec 15)
+
+    /// Q4: someone with no display name is shown by their username, not left out.
+    func testNoDisplayNameIsShownByUsername() {
+        XCTAssertEqual(NightLink.shownName(person(nil, username: "leo_r")), "leo_r")
+        XCTAssertEqual(NightLink.shownName(person("  ", username: "leo_r")), "leo_r")
+        XCTAssertEqual(NightLink.shownName(person("Leo Rossi", username: "leo_r")), "Leo")
+        XCTAssertEqual(values("with", night(people: [person(nil, username: "leo_r")])), ["leo_r"])
+    }
+
+    /// A display name that isn't safe to show (an email, a phone number) gives way to the
+    /// username: the email or number never goes in the link.
+    func testAnUnsafeDisplayNameGivesWayToTheUsername() {
+        XCTAssertEqual(NightLink.shownName(person("maya@example.com", username: "maya_b")), "maya_b")
+        XCTAssertEqual(NightLink.shownName(person("+1 555 0101", username: "maya_b")), "maya_b")
+        let link = link(night(people: [person("maya@example.com", username: "maya_b")])) ?? ""
+        XCTAssertFalse(link.contains("example"))
+    }
+
+    func testSomeoneWithNoNameAtAllIsCounted() {
+        let n = night(people: [person("Maya"), person(nil, username: nil)])
+        XCTAssertEqual(values("with", n), ["Maya"])
+        XCTAssertEqual(values("others", n), ["1"])
+    }
+
+    /// Q2: a tagged person whose account is private is counted, never named.
+    func testPrivateAccountsAreCountedNotNamed() throws {
+        let n = night(people: [person("Ben Ortiz", username: "ben_o"),
+                               person("Sam Kowalski", username: "sam.k", isPrivate: true),
+                               person("Noah"), person(nil, username: "dee_k", isPrivate: true)])
+        XCTAssertEqual(values("with", n), ["Ben", "Noah"])
+        XCTAssertEqual(values("others", n), ["2"])
+        let url = try XCTUnwrap(link(n))
+        for word in ["Sam", "Kowalski", "sam.k", "dee_k"] {
+            XCTAssertFalse(url.contains(word), word)
+        }
+    }
+
+    func testOnlyPrivatePeopleGiveACountAndNoNames() {
+        let n = night(people: [person("Sam", isPrivate: true), person("Nia", isPrivate: true)])
+        XCTAssertEqual(values("with", n), [])
+        XCTAssertEqual(values("others", n), ["2"])
+    }
+
+    func testNobodyThereLeavesOutWithAndOthers() {
+        XCTAssertEqual(link(night(title: "Solo")), base + "#title=Solo")
+    }
+
+    /// Q3: the owner is listed as one of the people, under the same rules, and not marked out.
+    func testTheOwnerIsJustOneOfThePeople() {
+        let owner = person("Maya Fields", username: "maya_b")
+        let n = night(title: "maya_b's Friday night", ownerUsername: "maya_b", people: [owner, person("Sam")])
+        XCTAssertEqual(values("with", n), ["Maya", "Sam"])
+        XCTAssertEqual(values("title", n), ["Friday%20night"])
+        let privateOwner = night(people: [person("Maya", isPrivate: true), person("Sam")])
+        XCTAssertEqual(values("with", privateOwner), ["Sam"])
+        XCTAssertEqual(values("others", privateOwner), ["1"])
+    }
+
+    func testBlockedPeopleAreNeitherNamedNorCounted() {
+        let n = night(people: [person("Maya", id: "a"), person("Sam", id: "b", isPrivate: true)])
+        XCTAssertEqual(values("with", n, blocked: ["A", "b"]), [])
+        XCTAssertEqual(values("others", n, blocked: ["A", "b"]), [])
+    }
+
+    func testWithLine() {
+        func line(_ names: [String], _ others: Int) -> String? {
+            NightLink.withLine(NightLink.People(names: names, others: others))
+        }
+        XCTAssertEqual(line(["Ben", "Noah"], 1), "With Ben, Noah and 1 other")
+        XCTAssertEqual(line(["Ben"], 2), "With Ben and 2 others")
+        XCTAssertEqual(line(["Ben", "Noah"], 0), "With Ben and Noah")
+        XCTAssertEqual(line(["Ben", "Noah", "Maya"], 0), "With Ben, Noah and Maya")
+        XCTAssertEqual(line(["Ben"], 0), "With Ben")
+        XCTAssertEqual(line([], 1), "With 1 person")
+        XCTAssertEqual(line([], 3), "With 3 people")
+        XCTAssertNil(line([], 0))
+    }
+
+    func testPublicPeopleKeepsTheOrderAndListsEachPersonOnce() {
+        let people = NightLink.publicPeople([person("Maya", id: "m"), person("Sam", id: "s", isPrivate: true),
+                                             person("Leo", id: "l"), person("Maya", id: "M")], blockedIds: [])
+        XCTAssertEqual(people, NightLink.People(names: ["Maya", "Leo"], others: 1))
+    }
+
+    func testPublicTitleAndStopNameMatchTheLink() {
+        XCTAssertEqual(NightLink.publicTitle(" maya_b's  Friday\nnight ", ownerUsername: "maya_b"), "Friday night")
+        XCTAssertEqual(NightLink.publicStopName("Sam's apartment", isPrivatePlace: true), "A private place")
+        XCTAssertEqual(NightLink.publicStopName(" Corner\u{200B} Bar ", isPrivatePlace: false), "Corner Bar")
     }
 
     /// Lore's own titles start with the username ("maya_b's Friday night").

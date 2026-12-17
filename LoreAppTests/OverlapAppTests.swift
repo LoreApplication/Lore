@@ -659,22 +659,22 @@ final class OverlapAppTests: XCTestCase {
         XCTAssertTrue(AutoLinkNightsModel.cachedValue(defaults, userId: nil))
     }
 
-    /// The real UserDefaults and SupabaseAPI's signed-in user, put back afterwards.
+    /// The real UserDefaults and SupabaseAPI's signed-in user (a `TestSession`: an in-memory
+    /// Keychain), put back afterwards. `session` is the test's session while `body` runs, so a
+    /// test can sign another account in with `session?.signIn(...)`.
+    private var session: TestSession?
+
     private func withSignedInUser(_ id: String?, extraKeys: [String] = [],
                                   _ body: () async throws -> Void) async rethrows {
-        let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.invite", "sb.blocked",
-                    autoLinkNightsStorageKey, autoLinkNightsKey(for: me),
+        let keys = [autoLinkNightsStorageKey, autoLinkNightsKey(for: me),
                     autoLinkNightsKey(for: OverlapDemo.sam)] + extraKeys
-        let standard = UserDefaults.standard
-        var saved: [String: Any] = [:]
-        for k in keys { saved[k] = standard.object(forKey: k) }
+        let session = TestSession.begin(also: keys)
+        self.session = session
         defer {
-            for k in keys {
-                if let v = saved[k] { standard.set(v, forKey: k) } else { standard.removeObject(forKey: k) }
-            }
+            session.end()
+            self.session = nil
         }
-        for k in keys { standard.removeObject(forKey: k) }
-        if let id { standard.set(id, forKey: "sb.uid") }
+        if let id { session.signIn(id) }
         try await body()
     }
 
@@ -689,7 +689,7 @@ final class OverlapAppTests: XCTestCase {
             XCTAssertEqual(UserDefaults.standard.object(forKey: autoLinkNightsKey(for: me)) as? Bool, false,
                            "kept under the signed-in account")
             XCTAssertFalse(AutoLinkNightsModel.cachedValue())
-            UserDefaults.standard.set(OverlapDemo.sam, forKey: "sb.uid")
+            session?.signIn(OverlapDemo.sam)
             XCTAssertTrue(AutoLinkNightsModel.cachedValue(), "Sam signed in: Sam's value")
             await model.load()
             XCTAssertFalse(model.isOn, "the server's answer for Sam")

@@ -84,19 +84,14 @@ final class TrendsStub: URLProtocol {
 @MainActor
 final class AnonymousTrendsTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "61616161-6161-4161-8161-616161616161"
     private let api = SupabaseAPI.shared
     private var server = TrendsStub.Server()
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
-        UserDefaults.standard.removeObject(forKey: "sb.blocked")
+        // Also clears sb.blocked (TestSession.keys); `end` puts it back.
+        session = .signedIn(uid, access: "test-access", refresh: "test-refresh", username: "tester")
         if let k = TrendsPreference.key(userId: uid) { UserDefaults.standard.removeObject(forKey: k) }
         server = TrendsStub.Server()
         TrendsStub.start(server)
@@ -106,10 +101,7 @@ final class AnonymousTrendsTests: XCTestCase {
         TrendsStub.stop()
         // The phone's copy the model writes for the test user (`TrendsPreference`).
         if let k = TrendsPreference.key(userId: uid) { UserDefaults.standard.removeObject(forKey: k) }
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     // MARK: fetchShareInTrends
@@ -154,7 +146,8 @@ final class AnonymousTrendsTests: XCTestCase {
     }
 
     func testFetchSignedOutMakesNoRequest() async throws {
-        UserDefaults.standard.removeObject(forKey: "sb.uid")
+        // Signed out: the session leaves the vault (the account id with it).
+        api.vault.clear()
         let on = try await api.fetchShareInTrends()
         XCTAssertNil(on)
         XCTAssertTrue(server.requests.isEmpty)
@@ -204,7 +197,8 @@ final class AnonymousTrendsTests: XCTestCase {
     }
 
     func testSetSignedOutMakesNoRequest() async {
-        UserDefaults.standard.removeObject(forKey: "sb.uid")
+        // Signed out: the session leaves the vault (the account id with it).
+        api.vault.clear()
         do {
             _ = try await api.setShareInTrends(false)
             XCTFail("signed out must throw")

@@ -9,8 +9,7 @@ import LoreCore
 @MainActor
 final class SignedStorageTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     /// The app's project URL: requests are built against it, then answered by `StubNetwork`.
     private let base = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
     private let uid = "11111111-1111-4111-8111-111111111111"
@@ -19,21 +18,14 @@ final class SignedStorageTests: XCTestCase {
     private let stopB = "44444444-4444-4444-8444-444444444444"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access-1", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid, access: "access-1", refresh: "refresh-1", username: "tester")
         SupabaseAPI.shared.clearSignedURLCache()
     }
 
     override func tearDown() async throws {
         // The test login goes first, so nothing queued under it (error reports) can be sent
         // once the stub is gone.
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
         StubNetwork.stop()
         StopPhotoUploads.shared.discard(nightId: nightId)
         SupabaseAPI.shared.clearSignedURLCache()

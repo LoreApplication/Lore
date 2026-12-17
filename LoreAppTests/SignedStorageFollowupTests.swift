@@ -13,8 +13,7 @@ import LoreCore
 @MainActor
 final class SignedStorageFollowupTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let base = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let otherUid = "99999999-9999-4999-8999-999999999999"
@@ -22,19 +21,12 @@ final class SignedStorageFollowupTests: XCTestCase {
     private let stopA = "33333333-3333-4333-8333-333333333333"
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("access-1", forKey: "sb.access")
-        UserDefaults.standard.set("refresh-1", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid, access: "access-1", refresh: "refresh-1", username: "tester")
         SupabaseAPI.shared.clearSignedURLCache()
     }
 
     override func tearDown() async throws {
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
         StubNetwork.stop()
         StopPhotoUploads.shared.discard(nightId: nightId)
         SupabaseAPI.shared.clearSignedURLCache()

@@ -310,7 +310,11 @@ final class AuthModel: ObservableObject {
         // half cleared.
         // Nights this account logged that never reached the server: there is no account to
         // send them to now. (Log out keeps them for when the account signs in again.)
-        if let uid = SupabaseAPI.shared.userId { UnsentNightStore.shared.removeAll(ownerId: uid) }
+        // The same for friends' stops added to its nights (overlapping nights).
+        if let uid = SupabaseAPI.shared.userId {
+            UnsentNightStore.shared.removeAll(ownerId: uid)
+            OverlapAddOutbox.shared.store?.removeAll(ownerId: uid)
+        }
         // Push first: it reads the stored device token and session before they go.
         await PushManager.shared.sessionWillEnd()
         SupabaseAPI.shared.clearSession()

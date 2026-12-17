@@ -161,6 +161,11 @@ struct LoreApp: App {
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
+/// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
+///   `ProfileV2Shots.screens` (People with the circle web, Nights, Gallery, a friend's profile).
+///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
+/// - `nav-…`: nav v2 as the launch build draws it (`NavV2Shots.screens`, ProfileV2Screenshots.swift):
+///   Feed with the Activity bell, Activity opened from it (over Feed), and the Lists tab.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
 ///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
 /// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
@@ -368,6 +373,7 @@ struct ScreenshotHarness: View {
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
+            case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,
@@ -456,13 +462,19 @@ struct ScreenshotHarness: View {
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
             default:
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
-                if screen.hasPrefix("profile-") {
+                if screen.hasPrefix("profile-v2-") {
+                    // Profile v2, drawn as if `LaunchFlags.profileV2` were on (ProfileV2Screenshots.swift).
+                    ProfileV2ShotScreen(name: screen, auth: auth)
+                } else if screen.hasPrefix("profile-") {
                     ProfileShotScreen(name: screen, auth: auth)
                 } else if screen.hasPrefix("night-page") {
                     // The round 3 night page (`NightPageShots.screens`, NightRecapView.swift).
                     NightPageShot(name: screen)
                 } else if ProfileShots.tryScreens.contains(screen) {
                     TryShotScreen(name: screen, auth: auth)
+                } else if ListsShots.screens.contains(screen) {
+                    // The Lists tab (`ListsShots.screens`, ListsHomeView.swift).
+                    ListsShotScreen(name: screen)
                 } else {
                     EmptyView()
                 }

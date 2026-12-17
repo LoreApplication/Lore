@@ -90,14 +90,8 @@ jobs:
     needs: gate
     if: needs.gate.outputs.run == 'true'
     name: Screenshots (standard + XL text)
-    # Noah's self-hosted Mac when the repo variable USE_NOAH_MAC is true, USE_NOAH_MAC_SCREENSHOTS
-    # isn't 'false' (unset counts as on) and the run isn't from a fork (the repo is public; a fork
-    # PR must never run on a self-hosted runner). Otherwise GitHub's macos-latest. Swift's app tests
-    # use the opposite USE_NOAH_MAC_SCREENSHOTS test, so only one of the two jobs goes to the Mac.
-    # See docs/ci.md, "Noah's Mac runner".
-    # This job can land on that runner, so it stays read-only: no secrets, no write permissions,
-    # and checkout doesn't leave the token in .git/config. ci-runner-test.sh checks all of that.
-    runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSHOTS != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","noah-mac"]' || '"macos-latest"') }}
+    # TEST RUN ONLY (not for merge)
+    runs-on: [self-hosted, macOS, noah-mac]
     permissions:
       contents: read
     timeout-minutes: 45

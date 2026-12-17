@@ -73,19 +73,14 @@ final class TogetherStatsStub: URLProtocol {
 @MainActor
 final class TogetherStatsAPITests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username", "sb.blocked"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "41414141-4141-4141-8141-414141414141"
     private let friend = "42424242-4242-4242-8242-424242424242"
     private let api = SupabaseAPI.shared
     private var server = TogetherStatsStub.Server()
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
         UserDefaults.standard.removeObject(forKey: "sb.blocked")
         server = TogetherStatsStub.Server()
         TogetherStatsStub.start(server)
@@ -93,10 +88,7 @@ final class TogetherStatsAPITests: XCTestCase {
 
     override func tearDown() async throws {
         TogetherStatsStub.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     func testCallsTheRPCWithOtherUser() async throws {
@@ -133,8 +125,7 @@ final class TogetherStatsAPITests: XCTestCase {
     }
 
     func testSignedOutMakesNoRequest() async {
-        UserDefaults.standard.removeObject(forKey: "sb.access")
-        UserDefaults.standard.removeObject(forKey: "sb.uid")
+        SupabaseAPI.shared.vault.clear()
         do {
             _ = try await api.fetchTogetherStats(otherUser: friend)
             XCTFail("expected a signed-out error")

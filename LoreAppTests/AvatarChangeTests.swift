@@ -9,8 +9,7 @@ import UIKit
 @MainActor
 final class AvatarChangeTests: XCTestCase {
 
-    private let keys = ["sb.access", "sb.refresh", "sb.uid", "sb.username"]
-    private var saved: [String: Any] = [:]
+    private var session: TestSession!
     private let uid = "55555555-5555-4555-8555-555555555555"
     private let oldPhoto = "https://example.com/storage/v1/object/public/avatars/old.jpg"
 
@@ -25,19 +24,12 @@ final class AvatarChangeTests: XCTestCase {
     }
 
     override func setUp() async throws {
-        for k in keys { saved[k] = UserDefaults.standard.object(forKey: k) }
-        UserDefaults.standard.set("test-access", forKey: "sb.access")
-        UserDefaults.standard.set("test-refresh", forKey: "sb.refresh")
-        UserDefaults.standard.set(uid, forKey: "sb.uid")
-        UserDefaults.standard.set("tester", forKey: "sb.username")
+        session = .signedIn(uid)
     }
 
     override func tearDown() async throws {
         StubNetwork.stop()
-        for k in keys {
-            if let v = saved[k] { UserDefaults.standard.set(v, forKey: k) }
-            else { UserDefaults.standard.removeObject(forKey: k) }
-        }
+        session.end()
     }
 
     /// Storage answers `storage`, the users table `users`; anything else (error reports) 204.

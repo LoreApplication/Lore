@@ -1,0 +1,147 @@
+# Simulator tests: real-user journeys and chaos
+
+`LoreAppUITests` drives the app on an iPhone simulator the way people use it: signing up, logging
+and ranking nights, browsing the feed, tagging friends, losing signal, saying no to permissions.
+It runs against an **in-memory fake Supabase** inside the app, so it needs no account, no network
+and no database, and it can never touch live Supabase.
+
+## Fake-server mode
+
+A Debug build launched with `-LoreFakeServer <scenario>` swaps the network for a fake
+(`LoreApp/FakeServer.swift`, scenarios in `LoreApp/FakeServerSeed.swift`; both compile only in
+Debug):
+
+- `SupabaseAPI` points at `https://fake-supabase.lore.invalid`. A `URLProtocol` answers every
+  `URLSession.shared` request in the app: PostgREST tables (filters, `or=`, order, limit/offset,
+  embedded selects like `stops(*)` and `users!night_tags_tagged_user_id_fkey(...)`, `Prefer`
+  upserts), the RPCs the app calls, Auth (sign-up, log in, refresh) and Storage (uploads, public
+  and signed photo URLs, drawn placeholder images). Requests to any other host, the live project
+  included, fail on the phone with "can't connect" and are never sent.
+- Row level security is modelled on the real policies: `users` returns only your own row, other
+  people come from `public_profiles`, private accounts' nights only reach followers, blocks hide
+  both ways, writes are checked per owner.
+- Unknown columns and tables fail the way PostgREST does (`42703`, `PGRST204`, `PGRST205`), so an
+  app typo shows up in these tests too.
+- Writes (log a night, rank, tag, like, comment, follow, accept a request, go private) change the
+  in-memory tables for the rest of that launch. Every launch starts from a clean phone: the
+  app's defaults and Application Support are wiped, then the scenario's session is put back.
+- Place search uses a made-up gazetteer (`FakePlaces`), not MapKit.
+- With `LORE_SIM_OUT` set, the app writes `app-errors.jsonl` (every row it sent to `app_errors`)
+  and `hangs.log` (main thread blocked for more than 5 s) there.
+- `FakeServerTests` (in LoreAppTests, so in every build-and-test run) fails if fake mode could
+  reach the live base URL, and checks the fake answers the real `SupabaseAPI` correctly.
+
+### Scenarios
+
+| Scenario | Signed in as | What's there |
+|---|---|---|
+| `new` | nobody | Sign up with invite code `LOREFAKE` (Maya's); redeeming it follows Maya |
+| `empty` | `newbie` | 0 nights, follows 3 |
+| `regular` | `alex` | 8 nights, follows 6 (incl. private `kai`), 3 followers, 1 incoming request, tagged on Maya's latest night |
+| `power` | `jules` | 60 nights, follows 10, a feed several pages long, 2 incoming requests |
+| `private` | `robin` | a private account, 8 nights, 2 incoming requests (Omar, Zoe), 1 sent (Theo) |
+
+Everyone: 12 made-up people (Maya Chen, Leo Park, ... `kai` and `theo` are private), each with
+nights, stops, photos and likes. Maya's "Dumplings, then dancing" (last night, 2 photos, 4 likes,
+2 comments) tops every feed. The signed-in account's #1 night is "Best night of the year".
+Passwords are `lorefake1`, emails `<username>@fake.lore`. Data is the same on every run.
+
+To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arguments, tick
+`-LoreFakeServer regular` (or change the scenario), and run on a simulator.
+
+## The journeys (`LoreAppUITests/PersonaJourneyTests.swift`)
+
+1. **New user's first night**: sign up with an invite, the intro, log a 2-stop night, rank it, the
+   reveal says #1, "Who was there?" offers the inviter, the night is on Profile → Nights.
+2. **Power user** (60 nights): feed, like, scroll several pages, Profile counts 60, edit the #1
+   night's name, re-rank it, the list shows the new name.
+3. **Four-stop night**: 4 stops, photos on two of them (system photo picker), rank, tag Maya plus
+   "Grandma Rose" (not on Lore), the night shows both and nothing failed to save.
+4. **Private account**: starts private, accepts one of two requests, goes public (the rest are
+   accepted), goes private again.
+5. **Offline mid-log**: the connection drops while logging; ranking still works, the banner says
+   the night didn't save and why, the night stays on the phone; back online, the feed and likes work.
+6. **Permissions denied**: location and contacts denied; the feed loads, Find Friends says contact
+   access is off, and a night with a photo still logs (Lore uses the out-of-process photo picker,
+   which needs no library permission, so there is no photos prompt to deny).
+7. **Largest text + VoiceOver labels**: Accessibility XXXL; the tabs, like, comments, close, date,
+   search and rank controls have labels and can be reached; every on-screen button on feed,
+   profile, logging and the reveal has a VoiceOver label (any without one fails the test and is
+   listed in `unlabeled-buttons.txt`).
+
+Each journey saves screenshots at its key steps and a `steps.log`.
+
+## Chaos (`LoreAppUITests/ChaosTests.swift`)
+
+A seeded random walk: taps anything tappable (from one accessibility snapshot per step), scrolls,
+types, goes back, dismisses sheets, answers permission alerts. It skips Log out, Delete and links
+that leave the app, and closes iOS's share sheet rather than tapping into other apps' share
+extensions. It fails on a **crash** (app not running), a **hang** (the UI takes over 5 s to answer,
+or the app's watchdog saw its main thread blocked over 5 s, and the UI still takes over 5 s when
+asked again 3 s later) or a **blank screen** (no accessibility elements and a flat-colour screenshot,
+twice, 2 s apart). A stall that recovers on the second ask (system menus and sheets presenting on a
+busy CI simulator) is a **STALL**: written to `stalls.log`, published, not failed. The watchdog
+starts 5 s after launch, so a slow cold launch isn't counted. The same seed and scenario walk the same way, so a
+failure reproduces: `LORE_CHAOS_SEED`, `LORE_CHAOS_MINUTES`, `LORE_CHAOS_SCENARIO`
+(default by seed: regular, power, private, empty).
+
+## Running locally
+
+```sh
+scripts/sim-tests.sh smoke              # an iPhone 15 simulator (or the closest you have), builds, runs the 2 smoke journeys
+WORKERS=2 scripts/sim-tests.sh test "$UDID"   # split over 2 simulator clones (needs a machine with cores to spare)
+```
+
+Or step by step:
+
+```sh
+UDID=$(scripts/sim-tests.sh device "iPhone 15")      # or "iPhone SE (3rd generation)", "iPhone 15 Pro Max"
+scripts/sim-tests.sh build "$UDID"
+LORE_APPEARANCE=dark LORE_TEXT_SIZE=ax-xl scripts/sim-tests.sh test "$UDID"          # all journeys + chaos
+scripts/sim-tests.sh test "$UDID" -only-testing:LoreAppUITests/OfflineMidLogTests     # one journey
+LORE_CHAOS_SEED=202 LORE_CHAOS_MINUTES=10 WORKERS=1 \
+  scripts/sim-tests.sh test "$UDID" -only-testing:LoreAppUITests/ChaosTests
+```
+
+Results land in `SimResults/<cell>/<Test>/` (gitignored): `steps.log`, `shots/*.jpg`, and on
+failure `failure.jpg` and `FAILED`. In Xcode: pick the `LoreSimTests` scheme and press Cmd+U.
+
+`device` turns off keyboard tips and autocorrect on that simulator and adds three photos
+(`scripts/sim-fixtures/`) for the photo picker.
+
+### Against a local Supabase later (Ben's Mac)
+
+The journeys only need the app to be signed in with known data, so they can also run against a
+local stack (`supabase start` with the migrations and a seed) instead of the fake:
+
+1. Make the base URL and anon key configurable in Debug (`SupabaseAPI.liveBase` is the one place
+   the URL lives; the fake already overrides it the same way).
+2. Seed the local database with the same people and nights as `FakeSeed` (or point the tests'
+   expected names at your seed).
+3. Launch without `-LoreFakeServer` and with the local URL. Nothing else in the tests changes.
+
+Never point them at the live project.
+
+## CI (`.github/workflows/sim-tests.yml`)
+
+| When | What | Runner minutes |
+|---|---|---|
+| Every PR into main | Smoke: journeys 1 (new user) and 5 (offline), iPhone 15, light, default text | ~15 |
+| PR labelled `sim-full` | Also the nightly matrix | as nightly |
+| Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 7 journeys, one simulator per cell (cells run in parallel on separate runners); plus 3 chaos seeds (101, 202, 303) x 10 min. At most 3 cells + 1 chaos job at a time, so PR CI keeps a macOS slot | ~360, ~2.5 h wall clock (cap 655) |
+
+A device the installed iOS runtime can't run falls back to the nearest current one (SE → 16e,
+15 → 16, 15 Pro Max → 16 Pro Max); the job log says which.
+
+Results are committed to `sim-results/<run_id>-<attempt>` (artifact downloads are blocked in some
+review sandboxes):
+
+```sh
+git fetch origin refs/heads/sim-results/<run>-1:refs/remotes/origin/sim-results/<run>-1
+git show origin/sim-results/<run>-1:SUMMARY.md
+```
+
+It holds `SUMMARY.md` (pass/fail per cell), each cell's `summary.txt`, every test's `steps.log`
+and `app-errors.jsonl`, everything for failing tests (`failure.jpg`, screenshots, hangs), and the
+key-step screenshots of the reference cells (smoke, iPhone 15 light default, chaos). A failing
+nightly run opens (or comments on) the issue "Nightly simulator tests failing".

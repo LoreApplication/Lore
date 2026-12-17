@@ -1,9 +1,14 @@
 import SwiftUI
 import LoreCore
+#if canImport(DeclaredAgeRange)
+import DeclaredAgeRange
+#endif
 
 struct LoginView: View {
     @ObservedObject var auth: AuthModel
     @State private var mode: Mode = .signIn
+    /// Sign up's 18+ check (Apple's age range sheet, then a dialog of Lore's only if needed).
+    @StateObject private var ageGate = AgeGateModel()
     @State private var email = ""
     @State private var username = ""
     @State private var phone = ""
@@ -11,7 +16,8 @@ struct LoginView: View {
     @State private var inviteCode = ""
     @State private var error: String?
     @State private var loading = false
-    @State private var showReset = false
+    /// The "Reset password" sheet. Not private so tests can start with it open.
+    @State var showReset = false
 
     enum Mode { case signIn, signUp }
 
@@ -150,6 +156,12 @@ struct LoginView: View {
             .sheet(isPresented: $showReset) {
                 ForgotPasswordView(auth: auth, email: email, isPresented: $showReset)
             }
+            // The reset link usually opens Lore with this sheet still up ("Open the email on this
+            // phone"). iOS shows one sheet at a time, so the new-password sheet (LoreApp) never
+            // came up until this one went.
+            .onChange(of: auth.passwordRecoveryPending) { _, pending in
+                if pending { showReset = false }
+            }
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
             // An invite link pasted into the Invite code box ("Copy invite" on the invite page):
@@ -166,6 +178,13 @@ struct LoginView: View {
             }
             #endif
         }
+        .overlay {
+            if let dialog = ageGate.dialog {
+                AgeGateDialogView(dialog: dialog, onChoose: ageGate.choose)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: ageGate.dialog)
     }
 
     /// "Don't have an account? Sign up" / "Already have an account? Log in".
@@ -201,6 +220,13 @@ struct LoginView: View {
         guard error == nil else { return }
         loading = true
         Task {
+            // 18+ (LoreCore `AgeGate`): Apple's one-tap age range sheet, folded into the Sign up
+            // tap. `AccountForm.signUpProblem` above has already passed, so every form error comes
+            // before the sheet, and every sign up goes through the gate.
+            if mode == .signUp {
+                let gate = await ageGate.run()
+                guard gate.passed else { error = gate.message; loading = false; return }
+            }
             if mode == .signIn {
                 error = await auth.signIn(email: email, password: password)
             } else {
@@ -223,6 +249,45 @@ extension LoginView {
         _email = State(initialValue: failedLogInEmail)
         _password = State(initialValue: password)
         _error = State(initialValue: error)
+    }
+
+    /// ScreenshotHarness only (`forgot-password`): the log in form with an email typed and
+    /// "Forgot password?" tapped, so "Reset password" opens over it with that email.
+    init(auth: AuthModel, resetEmail: String) {
+        self.auth = auth
+        _email = State(initialValue: resetEmail)
+        _showReset = State(initialValue: true)
+    }
+
+    /// ScreenshotHarness only: the sign up form filled in with made-up values, with the 18+
+    /// check's card on screen (`dialog`) or its under-18 line under the form (`error`). Apple's
+    /// own sheet is system UI and can't be drawn here.
+    init(auth: AuthModel, ageGateDialog dialog: AgeGateDialog?, error: String? = nil) {
+        self.auth = auth
+        _mode = State(initialValue: .signUp)
+        _email = State(initialValue: "maya@example.com")
+        _username = State(initialValue: "maya.nights")
+        _inviteCode = State(initialValue: "K7QM4P")
+        _password = State(initialValue: "a-long-password")
+        _error = State(initialValue: error)
+        let gate = AgeGateModel()
+        gate.showForScreenshot(dialog)
+        _ageGate = StateObject(wrappedValue: gate)
+    }
+}
+
+extension AgeGateModel {
+    /// ScreenshotHarness only: puts a card on screen with nothing waiting for the answer.
+    func showForScreenshot(_ next: AgeGateDialog?) { dialog = next }
+}
+
+extension ForgotPasswordView {
+    /// ScreenshotHarness only (`forgot-password-sent`): "Reset password" after the link was sent.
+    init(auth: AuthModel, sentTo email: String, isPresented: Binding<Bool>) {
+        self.auth = auth
+        _email = State(initialValue: email)
+        _isPresented = isPresented
+        _sent = State(initialValue: true)
     }
 }
 #endif
@@ -277,8 +342,8 @@ enum AccountForm {
     private static func blank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
-/// Login → Forgot password? Emails a reset link. Tapping it on this phone opens the app at
-/// `lore://reset-password`, which shows `SetNewPasswordView`.
+/// Login → Forgot password? Emails a reset link. Tapping it on this phone opens the app
+/// (`PasswordResetLink`), which shows `SetNewPasswordView`.
 struct ForgotPasswordView: View {
     @ObservedObject var auth: AuthModel
     @State var email: String
@@ -373,6 +438,11 @@ struct SetNewPasswordView: View {
                         Text(linkError)
                             .font(Theme.body).foregroundColor(Theme.accent)
                             .fixedSize(horizontal: false, vertical: true)
+                        if auth.resetCodeToRetry != nil {
+                            PrimaryButton(title: loading ? "Checking…" : "Try again",
+                                          disabled: loading) { retryLink() }
+                                .padding(.top, 24)
+                        }
                     } else {
                         passwordField("New password", text: $password)
                         passwordField("Confirm new password", text: $confirm)
@@ -406,6 +476,15 @@ struct SetNewPasswordView: View {
         }.padding(.bottom, 14)
     }
 
+    /// The link's code got no answer (offline, server trouble): sends it again.
+    private func retryLink() {
+        loading = true
+        Task {
+            await auth.retryPasswordResetLink()
+            loading = false
+        }
+    }
+
     private func save() {
         guard password.count >= 6 else { error = "Use at least 6 characters."; return }
         guard password == confirm else { error = "The two passwords don't match."; return }
@@ -414,5 +493,173 @@ struct SetNewPasswordView: View {
             error = await auth.setNewPassword(password)
             loading = false
         }
+    }
+}
+
+// MARK: - 18+ at sign up
+
+/// Sign up's 18+ check: runs LoreCore's `AgeGate` with Apple's Declared Age Range sheet and
+/// Lore's dialog (`AgeGateDialogView`). Only the band "18+" is kept, on this phone
+/// (`AgeBandStore`). It's never shown, never sent to the server and never used for suggestions.
+@MainActor
+final class AgeGateModel: ObservableObject {
+    /// The dialog on screen, if any.
+    @Published private(set) var dialog: AgeGateDialog?
+    private var pending: CheckedContinuation<AgeGateChoice, Never>?
+    var store = AgeBandStore()
+    /// Apple's sheet. Tests and screenshots can replace it.
+    var ask: () async -> AgeGateAnswer = { await AgeGateModel.askSystem() }
+
+    init() {
+        #if DEBUG
+        // Simulator journeys (`-LoreFakeServer`): Apple's sheet is system UI a UI test can't
+        // answer reliably, so the gate goes straight to Lore's own "I'm 18 or older" card.
+        if FakeServer.isActive { ask = { .unavailable } }
+        #endif
+    }
+
+    func run() async -> AgeGateOutcome {
+        await AgeGate.run(kept: store.band,
+                          ask: { await self.ask() },
+                          show: { await self.show($0) },
+                          keep: { self.store.keep($0) })
+    }
+
+    /// A tap in the dialog.
+    func choose(_ choice: AgeGateChoice) {
+        dialog = nil
+        let waiting = pending
+        pending = nil
+        waiting?.resume(returning: choice)
+    }
+
+    private func show(_ next: AgeGateDialog) async -> AgeGateChoice {
+        // Never leave an earlier dialog waiting.
+        pending?.resume(returning: .cancel)
+        pending = nil
+        return await withCheckedContinuation { continuation in
+            pending = continuation
+            dialog = next
+        }
+    }
+
+    /// Asks the system for the age range with one gate, 18. Anything but a clear answer (iOS
+    /// before 26, no Apple Account, the capability missing, any error) is `.unavailable`, and
+    /// the gate falls back to "I'm 18 or older".
+    static func askSystem() async -> AgeGateAnswer {
+        #if canImport(DeclaredAgeRange)
+        if #available(iOS 26.0, *) {
+            guard let presenter = topViewController() else { return .unavailable }
+            do {
+                let response = try await AgeRangeService.shared.requestAgeRange(ageGates: AgeGate.minimumAge,
+                                                                                in: presenter)
+                switch response {
+                case let .sharing(range):
+                    return .shared(lowerBound: range.lowerBound, upperBound: range.upperBound)
+                case .declinedSharing:
+                    return .declined
+                @unknown default:
+                    return .unavailable
+                }
+            } catch {
+                return .unavailable
+            }
+        }
+        #endif
+        return .unavailable
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        let window = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
+        var top = window?.rootViewController
+        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
+        return top
+    }
+}
+
+/// Lore's side of the 18+ check, after Apple's sheet: a solid card over the dimmed sign-up form,
+/// like "Discard this night?" (iOS 26's own alert is see-through glass). Tapping the dimmed area
+/// cancels. No new screen, and no birthday field.
+/// - `askAgain` (after a first "Don't Share"): why Lore asks, "Share age range" (the sheet once
+///   more) and "I'm 18 or older".
+/// - `confirm` (the system can't answer, or a second decline): "I'm 18 or older" or Cancel.
+struct AgeGateDialogView: View {
+    let dialog: AgeGateDialog
+    let onChoose: (AgeGateChoice) -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { onChoose(.cancel) }
+                .accessibilityHidden(true)
+            // At the largest sizes the card is taller than the screen, so it scrolls.
+            ViewThatFits(in: .vertical) {
+                card
+                ScrollView { card }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .padding(Theme.spaceLG)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { onChoose(.cancel) }
+    }
+
+    private var title: String { dialog == .askAgain ? AgeGate.askAgainTitle : AgeGate.confirmTitle }
+    private var message: String { dialog == .askAgain ? AgeGate.askAgainMessage : AgeGate.confirmMessage }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            Text(title)
+                .font(Theme.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: Theme.spaceSM) {
+                switch dialog {
+                case .askAgain:
+                    PrimaryButton(title: AgeGate.shareAction) { onChoose(.shareAgeRange) }
+                    outlined(AgeGate.confirmAction) { onChoose(.confirmAdult) }
+                    Button { onChoose(.cancel) } label: {
+                        Text(AgeGate.cancelAction)
+                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                case .confirm:
+                    PrimaryButton(title: AgeGate.confirmAction) { onChoose(.confirmAdult) }
+                    outlined(AgeGate.cancelAction) { onChoose(.cancel) }
+                }
+            }
+        }
+        .padding(Theme.spaceXL)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border))
+    }
+
+    /// The second button: the same height as `PrimaryButton`, outlined.
+    private func outlined(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(Theme.body).fontWeight(.semibold)
+                .foregroundColor(Theme.text)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 15)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Theme.background)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.fieldBorder))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

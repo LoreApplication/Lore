@@ -7,6 +7,9 @@ struct LoreApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var auth = AuthModel()
     @StateObject private var location = LocationManager.shared
+    /// The remote "please update" switch (app_config.min_ios_version).
+    @StateObject private var updateGate = UpdateGate()
+    @Environment(\.scenePhase) private var scenePhase
     /// Settings → Display → Appearance.
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
@@ -14,12 +17,23 @@ struct LoreApp: App {
     init() {
         // Ends when RootView (or, signed out, LoginView) first appears.
         PerfSignpost.beginLaunch()
+        #if DEBUG
+        // Simulator tests: `-LoreFakeServer <scenario>` swaps Supabase for an in-memory fake
+        // before anything reads the session. Does nothing without that launch argument.
+        FakeServer.activateFromLaunchArguments()
+        // Screenshot hook for the signed night photo screens: made-up nights, no network.
+        if PhotoShots.isOn { PhotoShots.prepare(); return }
+        #endif
         // Crash and error reporting: MetricKit diagnostics and app errors, sent to Supabase.
         #if DEBUG
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
+        // "-dark" screens are taken in Dark mode, every other screen as the phone is.
+        if let screen = ScreenshotHarness.screen { ScreenshotHarness.setAppearance(for: screen) }
         RankShotScreen.prepareAppearance()
+        ScreenshotHarness.prepareNightAppearance()
         ShotXLFollowup.prepareAppearance()
+        WhatsNewShot.prepareAppearance()
         #else
         ErrorReporter.start()
         #endif
@@ -32,58 +46,89 @@ struct LoreApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                #if DEBUG
-                if let screen = ScreenshotHarness.screen {
-                    ScreenshotHarness(screen: screen, auth: auth)
-                } else {
-                    signedInOrOut
-                }
-                #else
+            #if DEBUG
+            if PhotoShots.isOn {
+                PhotoShotsScreen()
+                    .tint(Theme.accent)
+                    .foregroundColor(Theme.text)
+            } else {
+                app
+            }
+            #else
+            app
+            #endif
+        }
+    }
+
+    private var app: some View {
+        Group {
+            #if DEBUG
+            if let screen = ScreenshotHarness.screen {
+                ScreenshotHarness(screen: screen, auth: auth)
+            } else {
                 signedInOrOut
-                #endif
             }
-            .tint(Theme.accent)
-            .foregroundColor(Theme.text)
-            // Light, Dark, or nil to follow the phone. Login, sheets and pushed screens all
-            // sit under this.
-            .preferredColorScheme(AppearancePreference(stored: appearanceRaw).colorScheme)
-            .onChange(of: appearanceRaw, initial: true) { _, raw in
-                AppearancePreference(stored: raw).applyToWindows()
+            #else
+            signedInOrOut
+            #endif
+        }
+        .overlay {
+            if updateGate.mustUpdate { UpdateRequiredView() }
+        }
+        .task { await updateGate.check() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await updateGate.check() } }
+        }
+        .tint(Theme.accent)
+        .foregroundColor(Theme.text)
+        // Light, Dark, or nil to follow the phone. Login, sheets and pushed screens all
+        // sit under this.
+        .preferredColorScheme(AppearancePreference(stored: appearanceRaw).colorScheme)
+        .onChange(of: appearanceRaw, initial: true) { _, raw in
+            AppearancePreference(stored: raw).applyToWindows()
+        }
+        .onOpenURL { url in
+            if PasswordResetLink.isResetLink(url) {
+                Task { await auth.handlePasswordResetLink(url) }
+            } else {
+                handleLink(url)
             }
-            .onOpenURL { url in
-                if PasswordResetLink.isResetLink(url) {
-                    Task { await auth.handlePasswordResetLink(url) }
-                } else {
-                    handleLink(url)
-                }
+        }
+        // The phone was unlocked, or the app came forward. Both matter only when the Keychain
+        // couldn't be read or written earlier.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)
+            .merge(with: NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification))) { _ in
+            SupabaseAPI.shared.vault.retryFailedWrite()
+            auth.recheckStoredSession()
+        }
+        .sheet(isPresented: $auth.passwordRecoveryPending) {
+            SetNewPasswordView(auth: auth)
+        }
+        .alert(auth.claimedNightNotice ?? "", isPresented: Binding(
+            get: { auth.claimedNightNotice != nil },
+            set: { if !$0 { auth.claimedNightNotice = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(OverlapUI.claimedNightMessage())
+        }
+        .task {
+            // Signed in at launch. Sign-in, sign-up and a new password call the same thing
+            // themselves (AuthModel), so someone who signs in later is asked too.
+            if auth.isLoggedIn {
+                location.sessionDidStart()
+                // An invite link's night that couldn't be claimed before (offline, or the
+                // server didn't have the function yet).
+                await auth.claimPendingNight()
+            } else {
+                // A log out cut short can have left this phone's push-token row on the server.
+                await PushManager.shared.finishPendingTokenDeleteAtLaunch()
             }
-            .sheet(isPresented: $auth.passwordRecoveryPending) {
-                SetNewPasswordView(auth: auth)
-            }
-            .alert(auth.claimedNightNotice ?? "", isPresented: Binding(
-                get: { auth.claimedNightNotice != nil },
-                set: { if !$0 { auth.claimedNightNotice = nil } }
-            )) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(OverlapUI.claimedNightMessage())
-            }
-            .task {
-                // Signed in at launch. Sign-in, sign-up and a new password call the same thing
-                // themselves (AuthModel), so someone who signs in later is asked too.
-                if auth.isLoggedIn {
-                    location.sessionDidStart()
-                    // An invite link's night that couldn't be claimed before (offline, or the
-                    // server didn't have the function yet).
-                    await auth.claimPendingNight()
-                }
-            }
-            .task {
-                // A session left by a sign-up that stopped partway has no profile: sign out
-                // and send the person back to the sign-up form to finish it.
-                await auth.signOutIfSignUpUnfinished()
-            }
+        }
+        .task {
+            // A session left by a sign-up that stopped partway has no profile: sign out
+            // and send the person back to the sign-up form to finish it.
+            await auth.signOutIfSignUpUnfinished()
         }
     }
 
@@ -132,8 +177,11 @@ struct LoreApp: App {
 /// - `tap-targets-plain`: the same buttons without the outlines, as the app draws them.
 /// - `night`: the night a link opens, as its owner sees it (with Share link).
 /// - `night-friend`: the same night, as someone tagged on it sees it.
+/// - `night-public`: the same night, as someone signed in who isn't tagged and doesn't follow
+///   its owner sees it: the public version, with a Follow button.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
+///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
 /// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
 ///   and From Contacts.
 /// - `who-search`: "je" typed: On Lore (Jess, Jérémy, DJ Marco by handle), Your contacts (Jenna,
@@ -149,8 +197,8 @@ struct LoreApp: App {
 ///   debrief, the in-context photo ask, the plain fallback, and New night out filled in from the
 ///   draft (`AutoDraftShots.screens`).
 /// - `engage-…`: the engagement screens (`EngagementShots.screens`, EngagementScreenshots.swift).
-/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, drawn as if on), on
-///   fakes: see `OverlapShots.screens`.
+/// - `overlap-…`: overlapping nights (behind `LaunchFlags.overlappingNights`, on; each shot also
+///   passes it on itself), on fakes: see `OverlapShots.screens`.
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
@@ -172,18 +220,57 @@ struct LoreApp: App {
 /// - `name-only-ask-sheet`: the same, with the ask's share sheet open.
 /// - `name-only-joined`: the feed's card after Theo Lam joined from Karaoke for Kemi: "Is this
 ///   the Theo from your other 2 nights?" (Link · Someone else).
+/// - `activity-requests`: Activity with two follow requests answered right there (Accept /
+///   Decline), the search-people button by the title, and the inbox under them.
+/// - `activity-requests-many`: five requests waiting: the newest three, then "See all 5".
+/// - `activity-search`: the people search opened from Activity's magnifying glass.
+/// - `feed-own`: the real tabs on the feed, following two people: your own night (WV Holiday Bar
+///   Crawl) between theirs. `feed-own-night`: the same, scrolled to your night.
+/// - `feed-own-first-run`: the same account following nobody: the first-run screen, with your own
+///   night under it. `feed-own-first-run-night`: scrolled to your night.
 /// - `login-failed`: Log in with an email and a password typed and "That email and password
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
 ///   sign-up form keeps the email, and its password field is empty.
+/// - Password reset (`PasswordResetShot`), on the real log in screen and the real sheets:
+///   `forgot-password` ("Reset password" open with an email typed), `forgot-password-sent` (the
+///   same after the link went out), `new-password` (a link that worked: the two password fields),
+///   `new-password-link-retry` (a link checked with no connection: the reason and Try again) and
+///   `new-password-link-expired` (a used link: the reason, no Try again).
+/// - `settings`: Settings, signed out (no email, nothing loaded). Privacy has Blocked people and
+///   Data and privacy.
+/// - `settings-privacy`: the same, scrolled down to the Privacy section so its Data and privacy row
+///   shows at every text size (at the accessibility sizes it's below the first screen).
+/// - `settings-data-privacy`: the same, with Data and privacy pushed: Privacy Policy, then the
+///   Anonymous trends row last.
+/// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
+///   switch on (the default) or off. A fixed setting, never the server.
+/// - `explore`, `explore-half`: Explore on This weekend with made-up v2 layers (heat, two hot
+///   places, one crowd route, two trend lines) and no one's nights: the peek, then the half sheet.
+/// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
+///   with drawn placeholder photos on the map's pins. `import-card-open`: the same with "Not
+///   here?" open on the second stop. A `-dark` ending takes either in Dark mode.
+/// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
+///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
+/// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?".
+/// - `import-card-end`: the card scrolled to its end: the last stop, the name and the buttons
+///   (which scroll with the card at accessibility sizes). `import-card-open-end`: the same with
+///   Employees Only open: Search, its take and the X.
+/// - `import-sources`: Add past nights' first screen, with the Photos row's new line.
+///   `import-sources-end`: the same scrolled to its end.
 /// - XL follow-up (#177), on made-up data: `feed-card` (a feed card with no rank line, then
 ///   Suggested for you), `place-callout` (the map's callout on a long place name),
 ///   `follow-requests` (request rows with long names and handles), `unfollow-confirm` (the
 ///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
+/// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
+///   `WhatsNewCatalog.preview`: the newest registered release, or the made-up sample while there
+///   is none (docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
+/// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
+///   @…?" question, and a failed block (`ReportShots.screens`, ReportBlock.swift).
 ///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
@@ -206,16 +293,46 @@ struct ScreenshotHarness: View {
     /// `LoginView` treats it as a tap on "Don't have an account? Sign up" (or "… Log in").
     static let switchFormNotification = Notification.Name("LoreShotSwitchForm")
 
-    /// The screens that show what New night out closes to: the real tabs.
+    /// The screens that show the real tabs: what New night out closes to, and the feed with your
+    /// own night in it.
     private static func showsRealTabs(_ screen: String) -> Bool {
-        screen == "log-empty-close" || screen == "log-discard-close"
+        screen == "log-empty-close" || screen == "log-discard-close" || ownFeedScreens.contains(screen)
     }
-    /// The feed's made-up nights on those screens; nil everywhere else (tests and normal runs).
-    static var feedPosts: [FeedPost]? { screen.map(showsRealTabs) == true ? demoFeed : nil }
+    /// The feed with the made-up account's own night in it (#270), at the top and scrolled to that
+    /// night: following two people, and following nobody (the first-run screen, then your night).
+    static let ownFeedScreens: Set<String> = ["feed-own", "feed-own-night",
+                                              "feed-own-first-run", "feed-own-first-run-night"]
+
+    /// The feed's made-up data on the real-tabs screens: who the account follows, its own id, every
+    /// night, and the night to scroll to. FeedView keeps the nights `FeedView.feedAuthors` picks, as
+    /// it does on the server. Nil everywhere else (tests and normal runs).
+    struct DemoFeed {
+        let followed: [String]
+        let me: String
+        let nights: [FeedPost]
+        var scrollTo: String? = nil
+    }
+    static var feed: DemoFeed? {
+        guard let screen, showsRealTabs(screen) else { return nil }
+        let friends = demoFeed.compactMap(\.ownerId)
+        switch screen {
+        case "feed-own", "feed-own-night":
+            return DemoFeed(followed: friends, me: demoMeId, nights: demoFeedWithMine,
+                            scrollTo: screen == "feed-own-night" ? demoMyNight.id : nil)
+        case "feed-own-first-run", "feed-own-first-run-night":
+            return DemoFeed(followed: [], me: demoMeId, nights: demoFeedWithMine,
+                            scrollTo: screen == "feed-own-first-run-night" ? demoMyNight.id : nil)
+        default:
+            return DemoFeed(followed: friends, me: demoMeId, nights: demoFeed)
+        }
+    }
 
     let screen: String
     @ObservedObject var auth: AuthModel
     @StateObject private var model = AppModel()
+    @StateObject private var profile = ProfileModel()
+    @StateObject private var accountPrivacy = AccountPrivacyModel()
+    @StateObject private var explore = ExploreModel(window: .weekend, modules: ScreenshotHarness.demoExploreModules)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
@@ -397,16 +514,8 @@ struct ScreenshotHarness: View {
                     .padding(18)
             case let name where name.hasPrefix("overlap-"):
                 OverlapShotScreen(name: name)
-            case "night":
-                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .loaded(Self.demoLinkedNight)),
-                          viewerId: Self.demoLinkedNight.ownerId)
-            case "night-friend":
-                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .loaded(Self.demoLinkedNight)),
-                          viewerId: Self.demoSam.id)
-            case "night-gone":
-                NightView(model: NightViewModel(nightId: Self.demoLinkedNight.id, state: .notAvailable), viewerId: nil)
-            case "night-held":
-                LoginView(auth: auth).onAppear { auth.pendingNightId = Self.demoLinkedNight.id }
+            case let name where Self.nightScreen(name) != nil:
+                nightShot(Self.nightScreen(name) ?? "")
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
             case "feed-cards":
@@ -443,14 +552,57 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
-            case "log-empty-close", "log-discard-close":
+            case "activity-requests", "activity-requests-many", "activity-search":
+                ActivityShotScreen(screen: screen)
+            case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
+                 "feed-own-first-run", "feed-own-first-run-night":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
+            case let name where name.hasPrefix("import-card"):
+                ShotImportCard(screen: name)
+            case "import-sources", "import-sources-end":
+                ImportSourcesView(calendar: .allowed, photos: .notAsked, onCalendar: {}, onPhotos: {},
+                                  onFind: {}, onClose: {})
+                    // `-end`: scrolled down to the Photos row at accessibility sizes.
+                    .defaultScrollAnchor(screen.hasSuffix("-end") ? .bottom : .top)
+                    // As ImportNightsView frames it.
+                    .padding(AddFlowView.edgePadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(Theme.background.ignoresSafeArea())
             case "login-failed", "signup-after-failed-login":
                 LoginView(auth: auth, failedLogInEmail: "maya@example.com", password: "mistyped-pw",
                           error: "That email and password don't match.")
+            case let name where PasswordResetShot(rawValue: name) != nil:
+                PasswordResetShotScreen(shot: PasswordResetShot(rawValue: name) ?? .forgot, auth: auth)
+            case "settings", "settings-privacy", "settings-data-privacy":
+                SettingsView(model: model, auth: auth, profile: profile, privacy: accountPrivacy,
+                             isPresented: .constant(true),
+                             opensDataPrivacy: screen == "settings-data-privacy",
+                             scrollsToPrivacy: screen == "settings-privacy")
+            case "settings-trends", "settings-trends-off":
+                let on = screen == "settings-trends"
+                NavigationStack {
+                    DataPrivacyView(opensTrends: true, makeTrendsModel: { Self.fixedTrends(on: on) })
+                }
+            case "explore", "explore-half":
+                ExploreView(model: model, explore: explore, loads: false,
+                            detent: screen == "explore-half" ? .half : .peek, firstRunNote: false)
+            // 18+ at sign up (#246): the filled form, Lore's two cards after Apple's sheet, and
+            // the under-18 line. Apple's sheet itself is system UI and can't be shown here.
+            case "age-gate-signup":
+                LoginView(auth: auth, ageGateDialog: nil)
+            case "age-gate-ask-again":
+                LoginView(auth: auth, ageGateDialog: .askAgain)
+            case "age-gate-confirm":
+                LoginView(auth: auth, ageGateDialog: .confirm)
+            case "age-gate-under-18":
+                LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where WhatsNewShot.screens.contains(name):
+                WhatsNewShot(atEnd: name.hasSuffix("-end"))
+            case let name where ReportShots.screens.contains(name):
+                ReportShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
@@ -558,6 +710,100 @@ struct ScreenshotHarness: View {
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
     ]
 
+    /// Anonymous trends with a fixed setting: read and saved on the phone only.
+    private static func fixedTrends(on: Bool) -> AnonymousTrendsModel {
+        let trends = AnonymousTrendsModel()
+        trends.fetch = { on }
+        trends.save = { $0 }
+        return trends
+    }
+
+    /// Explore's v2 layers around the map's New York centre: made-up places, no people.
+    private static var demoExploreModules: ExploreServerModules {
+        let c = ExploreRegion.newYork.center
+        func at(_ dLat: Double, _ dLng: Double) -> ExploreCoordinate {
+            ExploreCoordinate(latitude: c.latitude + dLat, longitude: c.longitude + dLng)
+        }
+        let bar = at(0.004, -0.006), dumplings = at(-0.006, 0.002)
+        return ExploreServerModules(
+            hotPlaces: [.init(name: "Corner Bar", coordinate: bar, area: "East Village"),
+                        .init(name: "Dumpling House", coordinate: dumplings, area: "Lower East Side")],
+            heat: [.init(coordinate: bar, strength: 3), .init(coordinate: dumplings, strength: 2),
+                   .init(coordinate: at(0.011, 0.004), strength: 1), .init(coordinate: at(-0.002, -0.012), strength: 1)],
+            crowdRoutes: [.init(stops: [ExploreStop(name: "Dumpling House", coordinate: dumplings),
+                                        ExploreStop(name: "Corner Bar", coordinate: bar)],
+                                bucket: "10+", title: "Dinner, then a bar")],
+            trends: ["Clubs are up this week", "Coffee is new this month"])
+    }
+
+    /// The made-up account (`feed-own*`): its id, and its own night from last night.
+    private static let demoMeId = "0de00000-0000-4000-8000-0000000000a9"
+    private static let demoMyNight = FeedPost(
+        id: "0de00000-0000-4000-8000-000000000009", who: "jamie", initials: "J",
+        when: "10h", dateLabel: "Dec 11", title: "WV Holiday Bar Crawl", person: "Sam",
+        score: 8.4,
+        stops: [
+            FeedStop(name: "Mountaineer Tap", category: .drinks, subtype: nil, highlight: false,
+                     repeatCount: 1, timeMinutes: 20 * 60),
+            FeedStop(name: "Tinsel Tavern", category: .drinks, subtype: nil, highlight: true,
+                     repeatCount: 1, timeMinutes: 21 * 60 + 30),
+            FeedStop(name: "Late Night Slice", category: .dinner, subtype: nil, highlight: false,
+                     repeatCount: 1, timeMinutes: 23 * 60 + 30),
+        ],
+        rankContext: "a great night", comments: 1,
+        ownerId: demoMeId,
+        nightId: "0de00000-0000-4000-8000-000000000009", likes: 4)
+    /// The friends' nights with yours between them, newest first, the way the server orders them.
+    private static var demoFeedWithMine: [FeedPost] {
+        var nights = demoFeed
+        nights.insert(demoMyNight, at: 1)
+        return nights
+    }
+
+    // MARK: Night link screens
+
+    /// `night`, `night-friend`, `night-public`, `night-gone` and `night-held`, each also with
+    /// `-dark` (dark appearance, whatever the simulator is set to).
+    static let nightScreens: Set<String> = ["night", "night-friend", "night-public", "night-gone", "night-held"]
+
+    /// The night screen a harness name asks for, without `-dark`. Nil for other screens.
+    static func nightScreen(_ name: String) -> String? {
+        let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
+        return nightScreens.contains(base) ? base : nil
+    }
+
+    /// Dark for `night…-dark`, light for the other night screens. In the registration domain,
+    /// so nothing is saved on the phone.
+    static func prepareNightAppearance() {
+        guard let name = screen, nightScreen(name) != nil else { return }
+        let appearance: AppearancePreference = name.hasSuffix("-dark") ? .dark : .light
+        UserDefaults.standard.register(defaults: [AppearancePreference.storageKey: appearance.rawValue])
+    }
+
+    @ViewBuilder private func nightShot(_ name: String) -> some View {
+        let night = Self.demoLinkedNight
+        switch name {
+        case "night":
+            NightView(model: NightViewModel(nightId: night.id, state: .loaded(night)), viewerId: night.ownerId)
+        case "night-friend":
+            NightView(model: NightViewModel(nightId: night.id, state: .loaded(night)), viewerId: Self.demoSam.id)
+        case "night-public":
+            // Signed in, not tagged, not following: Sam's account is private, so he is counted.
+            NightView(model: NightViewModel(nightId: night.id, state: .loaded(Self.demoPublicNight)),
+                      viewerId: "0de00000-0000-4000-8000-0000000000c9")
+        case "night-gone":
+            NightView(model: NightViewModel(nightId: night.id, state: .notAvailable), viewerId: nil)
+        default:
+            LoginView(auth: auth).onAppear { auth.pendingNightId = night.id }
+        }
+    }
+
+    /// The people on the demo night: Maya (it's her night), Sam (a private account), Leo, and dee_k
+    /// (no display name, so shown by username).
+    private static let demoNightOwner = "0de00000-0000-4000-8000-0000000000a1"
+    private static let demoNightLeo = "0de00000-0000-4000-8000-0000000000a3"
+    private static let demoNightDee = "0de00000-0000-4000-8000-0000000000a4"
+
     /// The night the `night` screens show: made-up people and places.
     private static let demoLinkedNight: LinkedNight = {
         func stop(_ i: Int, _ name: String, _ category: Category, _ area: String, _ minutes: Int,
@@ -565,11 +811,11 @@ struct ScreenshotHarness: View {
             SBStopRow(id: nil, name: name, category: category.rawValue, subtype: nil, area: area,
                       highlight: highlight, sortOrder: i, timeMinutes: minutes, latitude: nil, longitude: nil)
         }
-        func profile(_ id: String, _ name: String) -> SBProfile {
-            SBProfile(id: id, username: "demo", phone: nil, displayName: name, bio: nil, avatarUrl: nil,
+        func profile(_ id: String, _ username: String, _ name: String?) -> SBProfile {
+            SBProfile(id: id, username: username, phone: nil, displayName: name, bio: nil, avatarUrl: nil,
                       tasteTags: nil, inviteCode: nil)
         }
-        let owner = "0de00000-0000-4000-8000-0000000000a1", leo = "0de00000-0000-4000-8000-0000000000a3"
+        let owner = demoNightOwner, leo = demoNightLeo, dee = demoNightDee
         let night = SBNight(id: "0de00000-0000-4000-8000-000000000001", userId: owner,
                             title: "Dumplings, then dancing", person: "", date: "2026-12-11", score: nil,
                             createdAt: "", stops: [
@@ -577,9 +823,31 @@ struct ScreenshotHarness: View {
                                 stop(1, "Corner Bar", .drinks, "East Village", 21 * 60 + 30),
                                 stop(2, "Disco Basement", .club, "Bushwick", 30, highlight: true),
                             ], users: nil, nightPhotos: nil, nightTags: nil, visibility: "public")
-        return LinkedNight(night: night, taggedIds: [demoSam.id, leo],
-                           profiles: [owner: profile(owner, "Maya Fields"), demoSam.id: profile(demoSam.id, "Sam"),
-                                      leo: profile(leo, "Leo")])
+        return LinkedNight(night: night, taggedIds: [demoSam.id, leo, dee],
+                           profiles: [owner: profile(owner, "maya_b", "Maya Fields"),
+                                      demoSam.id: profile(demoSam.id, "sam.k", "Sam"),
+                                      leo: profile(leo, "leo.r", "Leo"), dee: profile(dee, "dee_k", nil)],
+                           publicIds: [owner, leo, dee])
+    }()
+
+    /// The same night as `public_night` would send it to someone not tagged and not following.
+    private static let demoPublicNight: LinkedNight = {
+        func stop(_ i: Int, _ name: String, _ category: Category, _ minutes: Int) -> SBPublicNight.Stop {
+            SBPublicNight.Stop(name: name, category: category.rawValue, sortOrder: i, timeMinutes: minutes,
+                               placeKind: "venue")
+        }
+        let night = SBPublicNight(
+            id: "0de00000-0000-4000-8000-000000000001", userId: demoNightOwner,
+            title: "Dumplings, then dancing", date: "2026-12-11",
+            stops: [stop(0, "Dumpling House", .dinner, 19 * 60), stop(1, "Corner Bar", .drinks, 21 * 60 + 30),
+                    stop(2, "Disco Basement", .club, 30)],
+            people: [
+                .init(id: demoNightOwner, username: "maya_b", displayName: "Maya Fields", isPrivate: false),
+                .init(id: demoSam.id, username: "sam.k", displayName: "Sam", isPrivate: true),
+                .init(id: demoNightLeo, username: "leo.r", displayName: "Leo", isPrivate: false),
+                .init(id: demoNightDee, username: "dee_k", displayName: nil, isPrivate: false),
+            ])
+        return LinkedNight(publicNight: night, blockedIds: [])
     }()
 
     /// A made-up night: no real people, and drawn placeholder photos.
@@ -598,6 +866,16 @@ struct ScreenshotHarness: View {
         return flow
     }()
 
+    /// Dark mode for a `-dark` screen; otherwise back to following the phone, so one dark run
+    /// doesn't carry over to the next screen.
+    static func setAppearance(for screen: String) {
+        if screen.hasSuffix("-dark") {
+            UserDefaults.standard.set(AppearancePreference.dark.rawValue, forKey: AppearancePreference.storageKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: AppearancePreference.storageKey)
+        }
+    }
+
     fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
@@ -612,6 +890,145 @@ struct ScreenshotHarness: View {
                                        y: (size.height - glyph.size.height) / 2))
             }
         }
+    }
+}
+
+/// `import-card`: a made-up night in the West Village. Dante, Bar Pisellino (with three other
+/// places it could have been) and Employees Only, with drawn photos.
+private struct ShotImportCard: View {
+    let screen: String
+    @State private var title = ""
+
+    /// `-photos-off`: Dante's first photo unchecked, so the card counts one fewer.
+    private var shownCard: ImportCard {
+        var card = Self.card
+        if screen.contains("-photos-off") { card.togglePhoto("d1") }
+        return card
+    }
+
+    private struct Photos: ImportPhotoImages {
+        func thumbnail(_ id: String) async -> UIImage? { picture(id) }
+        func image(_ id: String) async -> UIImage? { picture(id) }
+        private func picture(_ id: String) -> UIImage {
+            switch id.first {
+            case "d": return ScreenshotHarness.placeholderPhoto(.systemOrange, "wineglass")
+            case "p": return ScreenshotHarness.placeholderPhoto(.systemTeal, "fork.knife")
+            default: return ScreenshotHarness.placeholderPhoto(.systemPurple, "music.note")
+            }
+        }
+    }
+
+    private static let newYork = TimeZone(identifier: "America/New_York")!
+    private static func at(_ day: Int, _ hour: Int, _ minute: Int) -> Date {
+        storedDayCalendar(timeZone: newYork)
+            .date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    private static func place(_ name: String, _ category: LoreCore.Category, _ lat: Double, _ lon: Double) -> ImportPlace {
+        ImportPlace(name: name, category: category, area: "New York, NY", latitude: lat, longitude: lon)
+    }
+
+    static let card = ImportCard(date: "2026-12-05", stops: [
+        MatchedStop(id: "1", place: place("Dante", .drinks, 40.7288, -74.0018), alternatives: [],
+                    arrivedAt: at(5, 21, 15), photoCount: 3, eventTitle: "WV Holiday Bar Crawl",
+                    timeZone: newYork, photoIds: ["d1", "d2", "d3"]),
+        MatchedStop(id: "2", place: place("Bar Pisellino", .drinks, 40.7331, -74.0040),
+                    alternatives: [place("Via Carota", .dinner, 40.7332, -74.0043),
+                                   place("Buvette", .dinner, 40.7327, -74.0049),
+                                   place("Little Branch", .drinks, 40.7302, -74.0047)],
+                    arrivedAt: at(5, 22, 45), photoCount: 4, eventTitle: nil,
+                    timeZone: newYork, photoIds: ["p1", "p2", "p3", "p4"]),
+        MatchedStop(id: "3", place: place("Employees Only", .drinks, 40.7335, -74.0062), alternatives: [],
+                    arrivedAt: at(6, 0, 15), photoCount: 2, eventTitle: nil,
+                    timeZone: newYork, photoIds: ["e1", "e2"]),
+    ])
+
+    var body: some View {
+        ImportCardView(card: shownCard, defaultTitle: "WV Holiday Bar Crawl", title: $title,
+                       onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
+                       onEdit: {}, onSkip: {}, onClose: {}, photos: Photos(),
+                       expandedStop: screen.contains("-open-end") ? "3" : (screen.contains("-open") ? "2" : nil),
+                       photosOpenAt: screen.contains("-photos") ? "1" : nil,
+                       searchingStop: screen.contains("-search") ? "2" : nil)
+            // `-end`: scrolled to the bottom, where the buttons are at accessibility sizes.
+            .defaultScrollAnchor(screen.contains("-end") ? .bottom : .top)
+            .padding(AddFlowView.edgePadding)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// `activity-*`: Activity with made-up follow requests and inbox rows, never loaded.
+private struct ActivityShotScreen: View {
+    let screen: String
+    @StateObject private var model = AppModel()
+    @StateObject private var activity = ActivityModel(events: ActivityShotScreen.events)
+
+    private static func ago(_ minutes: Double) -> Date { Date().addingTimeInterval(-minutes * 60) }
+    private static func iso(_ minutes: Double) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.string(from: ago(minutes))
+    }
+    private static func request(_ n: Int, _ username: String, _ name: String, minutes: Double) -> FollowRequest {
+        FollowRequest(profile: SBProfile(id: String(format: "0de00000-0000-4000-8000-0000000000d%d", n),
+                                         username: username, phone: nil, displayName: name, bio: nil,
+                                         avatarUrl: nil, tasteTags: nil, inviteCode: nil),
+                      createdAt: iso(minutes))
+    }
+
+    /// Newest first, as the server sends them. A long name, so the row has to wrap.
+    private static let requests: [FollowRequest] = [
+        request(1, "alexmw", "Alexandra Montgomery-Whitfield", minutes: 12),
+        request(2, "jordanlee", "Jordan Lee", minutes: 130),
+        request(3, "mayaf", "Maya Fields", minutes: 60 * 26),
+        request(4, "devo", "Dev Okoro", minutes: 60 * 72),
+        request(5, "niabrooks", "Nia Brooks", minutes: 60 * 120),
+    ]
+
+    private static let night = "0de00000-0000-4000-8000-0000000000e1"
+    private static let nightTitle = "WV Holiday Bar Crawl"
+    private static let me = "0de00000-0000-4000-8000-0000000000e0"
+
+    /// The inbox: likes and a comment on your night, a new follower, a tag. The follow request
+    /// row is there too, as the server sends it; Activity answers it at the top instead.
+    private static var events: [ActivityEvent] {
+        [
+            ActivityEvent(id: "shot-a1", kind: .like, createdAt: ago(40), actorId: "0de00000-0000-4000-8000-0000000000b1",
+                          actorUsername: "sam.k", actorDisplayName: "Sam Okafor", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "1"),
+            ActivityEvent(id: "shot-a2", kind: .like, createdAt: ago(95), actorId: "0de00000-0000-4000-8000-0000000000b3",
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "1"),
+            ActivityEvent(id: "shot-a3", kind: .comment, createdAt: ago(150), actorId: "0de00000-0000-4000-8000-0000000000b3",
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: night, nightOwnerId: me,
+                          nightTitle: nightTitle, detail: "The last stop was the right call"),
+            ActivityEvent(id: "shot-a4", kind: .followRequest, createdAt: ago(12), actorId: "0de00000-0000-4000-8000-0000000000d1",
+                          actorUsername: "alexmw", actorDisplayName: "Alexandra Montgomery-Whitfield"),
+            ActivityEvent(id: "shot-a5", kind: .follower, createdAt: ago(60 * 28), actorId: "0de00000-0000-4000-8000-0000000000b5",
+                          actorUsername: "jeffdj", actorDisplayName: "DJ Marco"),
+            ActivityEvent(id: "shot-a6", kind: .tag, createdAt: ago(60 * 24 * 9), actorId: "0de00000-0000-4000-8000-0000000000c2",
+                          actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
+                          nightId: "0de00000-0000-4000-8000-0000000000e2",
+                          nightOwnerId: "0de00000-0000-4000-8000-0000000000c2", nightTitle: "Karaoke for Kemi"),
+        ]
+    }
+
+    private static let search = PeopleSearchFixture(
+        recent: [],
+        suggestions: [
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000b4", username: "jbot", displayName: "Jérémy Okafor",
+                         reason: "Out with Sam and Jess 2×"),
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000b2", username: "jordanlee", displayName: "Jordan Lee",
+                         reason: "3 mutual friends"),
+            SearchPerson(id: "0de00000-0000-4000-8000-0000000000c1", username: "samokafor", displayName: "Sam Okafor",
+                         reason: "On WV Holiday Bar Crawl"),
+        ],
+        following: ["0de00000-0000-4000-8000-0000000000c1"])
+
+    var body: some View {
+        ActivityView(model: model, activity: activity, loads: false,
+                     previewRequests: screen == "activity-requests-many" ? Self.requests : Array(Self.requests.prefix(2)),
+                     searchFixture: screen == "activity-search" ? Self.search : nil)
     }
 }
 
@@ -845,10 +1262,12 @@ private struct OverlapSettingsShot: View {
     init(failed: Bool) {
         self.failed = failed
         let defaults = UserDefaults(suiteName: "overlap-shots-settings") ?? .standard
+        let shotUser = OverlapDemo.me
         defaults.removeObject(forKey: autoLinkNightsStorageKey)
+        defaults.removeObject(forKey: autoLinkNightsKey(for: shotUser))
         _autoLink = StateObject(wrappedValue: AutoLinkNightsModel(
-            defaults: defaults, fetch: { true },
-            write: { _ in throw OverlapServiceError.failed("offline") }))
+            defaults: defaults, userId: { shotUser }, fetch: { _ in true },
+            write: { _, _ in throw OverlapServiceError.failed("offline") }))
     }
 
     var body: some View {
@@ -999,7 +1418,11 @@ private struct ShotXLFollowup: View {
                                                 dateLabel: "Dec 12, 2026",
                                                 venues: [("Dante", .drinks, nil), ("Bar Pisellino", .drinks, nil),
                                                          ("Employees Only", .drinks, nil)],
-                                                photoURLs: Self.photoURLs),
+                                                photoURLs: Self.photoURLs,
+                                                // Stop captions on the first three tiles, so the
+                                                // caption's size shows at standard and XL text.
+                                                photoStops: Dictionary(uniqueKeysWithValues:
+                                                    Self.photoURLs.prefix(3).enumerated().map { ($1, $0) })),
                             isPresented: .constant(true))
         }
     }
@@ -1405,6 +1828,341 @@ struct RevealShareShotScreen: View {
         let count = Int(name.split(separator: "-").last ?? "") ?? all.count
         result.photos = Array(all.prefix(count))
         return result
+    }
+}
+
+/// The password reset screens for PR screenshots, by `-LoreShotScreen` name. Each one is the real
+/// log in screen with the real "Reset password" or new-password sheet over it. No network: the
+/// new-password states are set the way a reset link leaves them
+/// (`AuthModel.showPasswordRecoveryForScreenshot`), and nothing is tapped.
+enum PasswordResetShot: String, CaseIterable {
+    /// "Reset password" open, with an email typed on the log in form.
+    case forgot = "forgot-password"
+    /// "Reset password" after the link went out ("If … has a Lore account, we sent it a link.").
+    case forgotSent = "forgot-password-sent"
+    /// A link that worked: "Choose a new password" with its two fields.
+    case newPassword = "new-password"
+    /// A link checked with no connection: the reason, and Try again.
+    case linkRetry = "new-password-link-retry"
+    /// A link already used: the reason, and nothing to try again.
+    case linkExpired = "new-password-link-expired"
+
+    /// A made-up address on example.com.
+    static let email = "maya@example.com"
+
+    /// What the new-password sheet shows, or nil on the "Reset password" screens (no new-password
+    /// sheet). `problem` nil means the link worked.
+    var recovery: (problem: String?, retryCode: String?)? {
+        switch self {
+        case .forgot, .forgotSent: return nil
+        case .newPassword: return (nil, nil)
+        case .linkRetry: return (AuthModel.resetLinkOffline, "screenshot-code")
+        case .linkExpired: return (AuthModel.resetLinkExpired, nil)
+        }
+    }
+
+    /// Puts up the new-password sheet in this shot's state (LoreApp's sheet on
+    /// `passwordRecoveryPending`). Does nothing on the "Reset password" screens.
+    @MainActor
+    func apply(to auth: AuthModel) {
+        guard let recovery else { return }
+        auth.showPasswordRecoveryForScreenshot(linkProblem: recovery.problem, retryCode: recovery.retryCode)
+    }
+}
+
+/// One `PasswordResetShot`.
+struct PasswordResetShotScreen: View {
+    let shot: PasswordResetShot
+    @ObservedObject var auth: AuthModel
+
+    var body: some View {
+        switch shot {
+        case .forgot:
+            LoginView(auth: auth, resetEmail: PasswordResetShot.email)
+        case .forgotSent:
+            LoginView(auth: auth)
+                .sheet(isPresented: .constant(true)) {
+                    ForgotPasswordView(auth: auth, sentTo: PasswordResetShot.email, isPresented: .constant(true))
+                }
+        case .newPassword, .linkRetry, .linkExpired:
+            // After the log in screen is up, as when a link opens the app on it.
+            LoginView(auth: auth)
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { shot.apply(to: auth) }
+                }
+        }
+    }
+}
+#endif
+
+#if DEBUG
+// MARK: - Signed photo screenshots (DEBUG builds only)
+
+/// Screenshot hook for the screens that show night photos through signed links (security audit
+/// H1). Launch with `-LorePhotoShots nights` (Profile → Nights with photo strips) or
+/// `-LorePhotoShots sharecard` (the share card editor for the top night).
+///
+/// It shows the real screens over three made-up nights, and answers every request on the phone
+/// (`PhotoShotsURLProtocol`), so nothing reaches Supabase. The night-photos bucket is played as
+/// private: a public link gets "not found", and only a signed link returns a picture. Signed
+/// links point at a `.invalid` host, so even a request that slipped past the stand-in couldn't
+/// reach a real server. Photo rows mix new-style paths and old-style full public URLs.
+///
+/// Named apart from `DemoMode` on ben/app-store-assets so both can land without clashing.
+enum PhotoShots {
+    static var screen: String? {
+        if let screen = UserDefaults.standard.string(forKey: "LorePhotoShots") { return screen }
+        // CI's screenshot script launches every screen with `-LoreShotScreen <name>`, so these
+        // screens also answer to `signed-photos-nights` and `signed-photos-sharecard` there.
+        guard let shot = UserDefaults.standard.string(forKey: "LoreShotScreen"),
+              shot.hasPrefix(shotScreenPrefix) else { return nil }
+        return String(shot.dropFirst(shotScreenPrefix.count))
+    }
+    static let shotScreenPrefix = "signed-photos-"
+    static var isOn: Bool { screen != nil }
+
+    static func prepare() {
+        URLProtocol.registerClass(PhotoShotsURLProtocol.self)
+        // No disk cache, so a run never shows a picture left over from an earlier one.
+        URLCache.shared = URLCache(memoryCapacity: 20 * 1024 * 1024, diskCapacity: 0)
+    }
+
+    static let uid = "5e1f0000-0000-4000-8000-000000000001"
+    static let projectBase = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
+    static let photoHost = "photos.lore-shots.invalid"
+
+    struct Stop { let id: String; let server: String; let name: String; let category: Category; let area: String; let time: Int; let photos: Int }
+    struct Night { let id: String; let title: String; let person: String; let date: String; let bucket: Bucket; let stops: [Stop]; let loose: Int; let oldStyle: Int }
+
+    static let nights: [Night] = [
+        Night(id: "5e1f0000-0000-4000-8000-0000000000a1", title: "Dinner, then wine downtown", person: "Maya",
+              date: "2026-11-14", bucket: .loved, stops: [
+                Stop(id: "shot-a1-0", server: "5e1f0000-0000-4000-8000-0000000000b1", name: "Taco Spot",
+                     category: .dinner, area: "East Village", time: 19 * 60 + 30, photos: 2),
+                Stop(id: "shot-a1-1", server: "5e1f0000-0000-4000-8000-0000000000b2", name: "Wine Bar",
+                     category: .drinks, area: "West Village", time: 21 * 60 + 30, photos: 2),
+              ], loose: 0, oldStyle: 1),
+        Night(id: "5e1f0000-0000-4000-8000-0000000000a2", title: "Birthday that ran until 3am", person: "Sam",
+              date: "2026-10-23", bucket: .loved, stops: [
+                Stop(id: "shot-a2-0", server: "5e1f0000-0000-4000-8000-0000000000b3", name: "Dive Bar",
+                     category: .drinks, area: "Williamsburg", time: 22 * 60, photos: 1),
+                Stop(id: "shot-a2-1", server: "5e1f0000-0000-4000-8000-0000000000b4", name: "Dance Club",
+                     category: .club, area: "Bushwick", time: 60, photos: 1),
+              ], loose: 1, oldStyle: 0),
+        Night(id: "5e1f0000-0000-4000-8000-0000000000a3", title: "Rooftop before the rain", person: "Jess",
+              date: "2026-09-12", bucket: .fine, stops: [
+                Stop(id: "shot-a3-0", server: "5e1f0000-0000-4000-8000-0000000000b5", name: "Rooftop Bar",
+                     category: .drinks, area: "Midtown", time: 19 * 60, photos: 0),
+              ], loose: 0, oldStyle: 2),
+    ]
+
+    static func database() -> AppDatabase {
+        var db = AppDatabase()
+        for c in Category.allCases { db.catRanks[c] = [] }
+        for n in nights {
+            for s in n.stops {
+                db.items[s.id] = Venue(id: s.id, name: s.name, category: s.category, eveningId: n.id,
+                                       area: s.area, timeMinutes: s.time)
+            }
+            db.evenings[n.id] = Evening(id: n.id, title: n.title, person: n.person, date: n.date,
+                                        stopIds: n.stops.map(\.id))
+            db.eveningRank.append(n.id)
+            db.eveningBucket[n.id] = n.bucket
+        }
+        return db
+    }
+
+    /// `night_photos` rows for these nights, as the server would send them.
+    static func photoRows(nightIds: Set<String>, withStops: Bool) -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        for n in nights where nightIds.contains(n.id) {
+            func row(_ url: String, _ stop: String?) {
+                var r: [String: Any] = ["night_id": n.id, "url": url]
+                if withStops { r["stop_id"] = stop ?? NSNull() }
+                rows.append(r)
+            }
+            for s in n.stops {
+                for i in 0..<s.photos { row("\(uid)/\(n.id)/\(s.server)/photo-\(i).jpg", s.server) }
+            }
+            for i in 0..<n.loose { row("\(uid)/\(n.id)/loose-\(i).jpg", nil) }
+            // Rows written before this change hold the full public URL.
+            for i in 0..<n.oldStyle {
+                row("\(projectBase)/storage/v1/object/public/night-photos/\(uid)/\(n.id)/old-\(i).jpg", nil)
+            }
+        }
+        return rows
+    }
+
+    static func stopRows(nightIds: Set<String>) -> [[String: Any]] {
+        nights.filter { nightIds.contains($0.id) }.flatMap { n in
+            n.stops.enumerated().map { i, s in
+                ["id": s.server, "night_id": n.id, "name": s.name, "sort_order": i] as [String: Any]
+            }
+        }
+    }
+
+    /// A made-up "photo" for an object path: a soft two-color gradient with a few out-of-focus lights.
+    static func photo(for path: String) -> Data? {
+        let palettes: [(UIColor, UIColor)] = [
+            (UIColor(red: 0.93, green: 0.55, blue: 0.33, alpha: 1), UIColor(red: 0.45, green: 0.14, blue: 0.30, alpha: 1)),
+            (UIColor(red: 0.20, green: 0.35, blue: 0.62, alpha: 1), UIColor(red: 0.08, green: 0.09, blue: 0.22, alpha: 1)),
+            (UIColor(red: 0.96, green: 0.80, blue: 0.45, alpha: 1), UIColor(red: 0.62, green: 0.30, blue: 0.20, alpha: 1)),
+            (UIColor(red: 0.55, green: 0.25, blue: 0.62, alpha: 1), UIColor(red: 0.12, green: 0.05, blue: 0.20, alpha: 1)),
+            (UIColor(red: 0.35, green: 0.62, blue: 0.55, alpha: 1), UIColor(red: 0.10, green: 0.22, blue: 0.25, alpha: 1)),
+        ]
+        var seed = path.unicodeScalars.reduce(UInt64(1469598103934665603)) { ($0 ^ UInt64($1.value)) &* 1099511628211 }
+        func next() -> CGFloat {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return CGFloat((seed >> 33) % 10_000) / 10_000
+        }
+        let (top, bottom) = palettes[Int(seed % UInt64(palettes.count))]
+        let size = CGSize(width: 600, height: 800)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let cg = ctx.cgContext
+            let colors = [top.cgColor, bottom.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                cg.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width * 0.3, y: size.height), options: [])
+            }
+            for _ in 0..<9 {
+                let r = 30 + next() * 90
+                let rect = CGRect(x: next() * size.width - r / 2, y: next() * size.height * 0.7 - r / 2,
+                                  width: r, height: r)
+                UIColor(white: 1, alpha: 0.10 + next() * 0.22).setFill()
+                cg.fillEllipse(in: rect)
+            }
+        }
+        return image.jpegData(compressionQuality: 0.8)
+    }
+}
+
+/// The Nights list or the share card editor over `PhotoShots` data.
+struct PhotoShotsScreen: View {
+    @StateObject private var model: AppModel = {
+        let m = AppModel()
+        m.db = PhotoShots.database()
+        return m
+    }()
+    @State private var card: ShareCardData?
+    @State private var showCard = true
+    /// The Nights list's photo strips. Profile loads these for the real list; here the screen does.
+    @State private var photosByNight: [String: [String]] = [:]
+
+    var body: some View {
+        if PhotoShots.screen == "sharecard" {
+            Group {
+                if let card {
+                    ShareCardEditor(nightId: PhotoShots.nights[0].id, data: card, isPresented: $showCard)
+                } else {
+                    ProgressView()
+                }
+            }
+            .task {
+                // The same path as Share on a night in the Nights list.
+                guard let ev = model.db.evenings[PhotoShots.nights[0].id] else { return }
+                let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
+                card = NightsView.shareCardData(for: ev, db: model.db, score: nil, index: index)
+            }
+        } else {
+            NavigationStack {
+                ScrollView { NightsView(model: model, photosByNight: photosByNight, showsWeekRecap: false) }
+                    .navigationTitle("Nights")
+                    .background(Theme.background.ignoresSafeArea())
+                    // The same load as Profile's: every night's photos through signed links.
+                    .signedPhotoReload(id: 0) {
+                        let nights = model.db.eveningRank.compactMap { model.db.evenings[$0] }
+                        let index = await SupabaseAPI.shared.photoIndex(for: nights, db: model.db,
+                                                                        perStop: false, covers: true)
+                        guard !Task.isCancelled, index.photosLoaded else { return }
+                        photosByNight = index.byNight
+                    }
+            }
+        }
+    }
+}
+
+/// Answers every request for `PhotoShots`. Public night-photo links fail like a private bucket's.
+final class PhotoShotsURLProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return fail() }
+        let path = url.path
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func param(_ name: String) -> String { query.first { $0.name == name }?.value ?? "" }
+        /// The ids in a PostgREST `in.(a,b)` filter.
+        func ids(_ name: String) -> Set<String> {
+            let v = param(name)
+            guard v.hasPrefix("in.("), v.hasSuffix(")") else { return [] }
+            return Set(v.dropFirst(4).dropLast().split(separator: ",").map { $0.lowercased() })
+        }
+
+        if url.host == PhotoShots.photoHost,
+           let p = StorageObjectRef.path(path, bucket: "night-photos"),
+           let jpeg = PhotoShots.photo(for: p) {
+            return reply(200, jpeg, type: "image/jpeg")
+        }
+        switch (request.httpMethod ?? "GET", path) {
+        case ("GET", "/rest/v1/night_photos"):
+            return replyJSON(PhotoShots.photoRows(nightIds: ids("night_id"),
+                                                  withStops: param("select").contains("stop_id")))
+        case ("GET", "/rest/v1/stops"):
+            return replyJSON(PhotoShots.stopRows(nightIds: ids("night_id")))
+        case ("POST", "/storage/v1/object/sign/night-photos"):
+            let body = Self.body(request).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            let paths = body?["paths"] as? [String] ?? []
+            return replyJSON(paths.map { p in
+                ["path": p, "error": NSNull(),
+                 "signedURL": "https://\(PhotoShots.photoHost)/storage/v1/object/sign/night-photos/\(p)?token=shot"]
+                    as [String: Any]
+            })
+        case ("GET", "/rest/v1/night_tags"):
+            return replyJSON([[String: Any]]())
+        default:
+            if path.contains("/storage/v1/object/public/") {
+                // What a private bucket says to a public link.
+                return reply(400, Data(#"{"statusCode":"404","error":"not_found","message":"Object not found"}"#.utf8),
+                             type: "application/json")
+            }
+            fail()
+        }
+    }
+
+    override func stopLoading() {}
+
+    private static func body(_ request: URLRequest) -> Data? {
+        if let b = request.httpBody { return b }
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while stream.hasBytesAvailable {
+            let n = stream.read(&buffer, maxLength: buffer.count)
+            if n <= 0 { break }
+            data.append(buffer, count: n)
+        }
+        return data
+    }
+
+    private func replyJSON(_ value: Any) {
+        let data = (try? JSONSerialization.data(withJSONObject: value)) ?? Data("[]".utf8)
+        reply(200, data, type: "application/json")
+    }
+
+    private func reply(_ status: Int, _ data: Data, type: String) {
+        guard let url = request.url,
+              let resp = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                                         headerFields: ["Content-Type": type]) else { return fail() }
+        client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    private func fail() {
+        client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
     }
 }
 #endif

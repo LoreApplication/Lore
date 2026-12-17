@@ -216,6 +216,8 @@ struct LogNightView: View {
                     FieldLabel(label: "Name the night (optional)")
                     AppTextField(placeholder: isNYE ? "e.g. Rooftop countdown" : "e.g. WV Holiday Bar Crawl",
                                  text: $flow.title, wraps: true)
+                        // Simulator tests find the field by this, not its example (LoreAppUITests).
+                        .accessibilityIdentifier("night.name")
                 }
 
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -584,7 +586,7 @@ struct WhoWasThereView: View {
                     StepHeader(title: "Who was there?",
                                sub: "Optional. Anyone not on Lore yet gets the night when they join.")
 
-                    // Overlapping nights (flag off): two groups get a heading and a row each, split
+                    // Overlapping nights (flag on): two groups get a heading and a row each, split
                     // at a stop.
                     if let at = groups.splitAt, stops.indices.contains(at), overlapOn {
                         groupSection(.first, title: nightGroupTitle(stops.prefix(at).map(\.name)))
@@ -599,7 +601,7 @@ struct WhoWasThereView: View {
                         if !icons.isEmpty {
                             WhoIconRow(icons: icons, onRemove: { remove($0) })
                         }
-                        // Overlapping nights (flag off): the stops, with "New group from here" between them.
+                        // Overlapping nights (flag on): the stops, with "New group from here" between them.
                         if OverlapUI.offersNewGroup(stopCount: stops.count, flag: overlapOn) {
                             NewGroupStops(stops: stops) { index in startGroup(at: index) }
                         }
@@ -1129,6 +1131,7 @@ struct StopSearchField: View {
                         // with it the field's name: VoiceOver read just "text field". As AppTextField.
                         .accessibilityLabel(StopSearchField.label)
                         .focused($searchFocused)
+                        .accessibilityIdentifier("log.stopSearch")
                         // Secondary text, not iOS's placeholder grey (1.8:1 light, 2.7:1 dark).
                         .modifier(WrappingPlaceholder(text: StopSearchField.label, isShown: name.isEmpty,
                                                       color: Theme.textSecondary) {
@@ -1160,8 +1163,23 @@ struct StopSearchField: View {
                             .frame(width: 46, height: 46).background(Theme.accent).cornerRadius(Theme.radiusMD)
                     }
                     .accessibilityLabel("Add \(name) as a stop")
+                    .accessibilityIdentifier("log.addStop")
                 }
             }
+
+            // A friend's home or a house party: a stop with no map spot. A typed name becomes its
+            // name ("Sam's place"); otherwise "House party".
+            Button(action: addSomeonesPlace) {
+                Label(PrivatePlace.actionTitle, systemImage: PrivatePlace.icon)
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .minTapTarget(alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(name.trimmingCharacters(in: .whitespaces).isEmpty
+                                ? "Add someone's place, like a house party"
+                                : "Add \(name) as someone's place")
+            .accessibilityHint("Saved without an address or map spot")
 
             if !searcher.results.isEmpty {
                 VStack(spacing: 0) {
@@ -1209,6 +1227,14 @@ struct StopSearchField: View {
         } message: {
             Text(bookmarkError ?? "")
         }
+    }
+
+    /// "Someone's place": the typed name (or "House party"), no lookup, no map spot.
+    private func addSomeonesPlace() {
+        stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
+                               subtype: PrivatePlace.subtype, pending: false,
+                               timeMinutes: defaultStopTime(stops.count)))
+        name = ""; searcher.update(query: "")
     }
 
     private func addStop() {

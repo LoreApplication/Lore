@@ -13,12 +13,18 @@ struct SettingsView: View {
     /// Profile's own model, so the Private account switch agrees in both places.
     @ObservedObject var privacy: AccountPrivacyModel
     @Binding var isPresented: Bool
+    /// Screenshots: open with Data and privacy pushed.
+    var opensDataPrivacy = false
+    /// Screenshots: open scrolled down so the Privacy section, header first, is on screen.
+    var scrollsToPrivacy = false
+    static let privacyHeaderID = "settings-privacy-header"
+    static let dataPrivacyRowID = "settings-data-privacy-row"
     /// Everyone on your nights, hidden or not (`profilePeople` with nothing hidden), so
     /// Hidden from your people can name them.
     var everyone: [ProfilePerson] = []
 
     @ObservedObject private var push = PushManager.shared
-    /// Overlapping nights (flag off): "Link my nights with friends automatically".
+    /// Overlapping nights (flag on): "Link my nights with friends automatically".
     @StateObject private var autoLink = AutoLinkNightsModel()
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
@@ -32,6 +38,7 @@ struct SettingsView: View {
     @State private var showEdit = false
     @State private var showPastNights = false
     @State private var showBlocked = false
+    @State private var showDataPrivacy = false
     @State private var showHiddenPeople = false
     @State private var showRequests = false
     @State private var showDeleteAccount = false
@@ -47,19 +54,36 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                accountSection
-                nightsSection
-                displaySection
-                privacySections
-                notificationsSection
-                helpSection
-                logOutSection
-                deleteSection
+            ScrollViewReader { proxy in
+                List {
+                    accountSection
+                    nightsSection
+                    displaySection
+                    privacySections
+                    notificationsSection
+                    helpSection
+                    logOutSection
+                    deleteSection
+                }
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .background(Theme.background.ignoresSafeArea())
+                .task {
+                    // Screenshots: bring the Privacy section, down to its Data and privacy row,
+                    // into view. At the accessibility sizes it's well below the first screen.
+                    // Standard text: the Privacy header to the top (it sits left of the title,
+                    // clear of it). Accessibility sizes: that header is big enough to run into
+                    // the title, so put the Data and privacy row at the bottom instead; the
+                    // whole section fits above it with its header below the bar.
+                    guard scrollsToPrivacy else { return }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    if typeSize.isAccessibilitySize {
+                        proxy.scrollTo(Self.dataPrivacyRowID, anchor: .bottom)
+                    } else {
+                        proxy.scrollTo(Self.privacyHeaderID, anchor: .top)
+                    }
+                }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
-            .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -67,7 +91,9 @@ struct SettingsView: View {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                 }
             }
+            .navigationDestination(isPresented: $showDataPrivacy) { DataPrivacyView() }
         }
+        .onAppear { if opensDataPrivacy { showDataPrivacy = true } }
         .task { await loadEmail() }
         .task {
             // Profile loads this too. Only try again here if that load didn't get an answer.
@@ -77,7 +103,8 @@ struct SettingsView: View {
         .task {
             if OverlapUI.showsAutoLinkSetting() { await autoLink.load() }
         }
-        .sheet(isPresented: $showEdit) {
+        // A swipe down is a Cancel: unsaved edits leave the profile (a no-op after Save).
+        .sheet(isPresented: $showEdit, onDismiss: { profile.cancelEditing() }) {
             EditProfileView(profile: profile, auth: auth, isPresented: $showEdit)
         }
         .sheet(isPresented: $showPastNights) {
@@ -174,6 +201,7 @@ struct SettingsView: View {
             followRequestsRow
         } header: {
             header("Privacy")
+                .id(Self.privacyHeaderID)
         } footer: {
             // What the switch does, and why it couldn't change if it didn't.
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
@@ -192,15 +220,10 @@ struct SettingsView: View {
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
             navRow("Hidden from your people", icon: "eye.slash") { showHiddenPeople = true }
-            // Include my nights in anonymous trends (on unless turned off), with what it means.
-            // Off until it ships (`FeatureFlags.anonymousTrends`).
-            if FeatureFlags.current.anonymousTrends {
-                NavigationLink {
-                    AnonymousTrendsView()
-                } label: {
-                    rowLabel("Anonymous trends", icon: "chart.line.uptrend.xyaxis")
-                }
-            }
+            // Anonymous trends is inside Data and privacy, not here (Ben, Dec 15: buried, nothing
+            // points to it). #198's flag-gated row here was replaced by that one.
+            navRow("Data and privacy", icon: "lock.shield") { showDataPrivacy = true }
+                .id(Self.dataPrivacyRowID)
         } footer: {
             footer("Hiding someone only changes Your people on your profile. No one is told.")
         }
@@ -333,12 +356,7 @@ struct SettingsView: View {
         return layout(content)
     }
 
-    private var chevron: some View {
-        Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundColor(Theme.textSecondary)
-            .accessibilityHidden(true)
-    }
+    private var chevron: some View { SettingsChevron() }
 
     /// A label with a read-only value: on the trailing edge, or under the label at the
     /// accessibility sizes.
@@ -355,24 +373,12 @@ struct SettingsView: View {
 
     /// A row that opens another screen.
     private func navRow(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                rowLabel(title, icon: icon)
-                Spacer(minLength: Theme.spaceSM)
-                chevron
-            }
-        }
+        Button(action: action) { SettingsNavLabel(title: title, icon: icon) }
     }
 
     /// A row that opens a web page.
     private func linkRow(_ title: String, icon: String, url: URL) -> some View {
-        Link(destination: url) {
-            HStack {
-                rowLabel(title, icon: icon)
-                Spacer(minLength: Theme.spaceSM)
-                chevron
-            }
-        }
+        Link(destination: url) { SettingsNavLabel(title: title, icon: icon) }
     }
 
     private func header(_ text: String) -> some View {
@@ -427,7 +433,7 @@ struct SettingsView: View {
 
 /// Settings > Privacy > "Link my nights with friends automatically" (overlapping nights, Ben's pick
 /// Dec 13): default on; off, nothing links on its own and the morning asks first. Its own view so
-/// the PR screenshots can show it with the flag off.
+/// the PR screenshots can show it on fakes, whatever the flag is set to.
 struct AutoLinkNightsSection: View {
     @ObservedObject var model: AutoLinkNightsModel
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -499,6 +505,210 @@ struct SettingsRowLabel: View {
     private var titleText: some View {
         Text(title).foregroundColor(Theme.text)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The chevron at the end of a Settings row that opens something.
+struct SettingsChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundColor(Theme.textSecondary)
+            .accessibilityHidden(true)
+    }
+}
+
+/// What a Settings row that opens something shows: its icon and title, then the chevron. Every such
+/// row, on Settings and on the screens it opens, uses this, so they all look the same.
+struct SettingsNavLabel: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        HStack {
+            SettingsRowLabel(title: title, icon: icon)
+            Spacer(minLength: Theme.spaceSM)
+            SettingsChevron()
+        }
+    }
+}
+
+// MARK: - Settings → Privacy → Data and privacy
+
+/// Settings → Privacy → Data and privacy: the Privacy Policy, then Anonymous trends, last. Ben
+/// (Dec 15): trends stay on by default and anyone can turn them off, but the switch isn't on the
+/// main Settings screen and nothing points to it (no banner, no prompt). Ben (Dec 16): where it
+/// sits is right, but its rows look like every other Settings row, not muted.
+struct DataPrivacyView: View {
+    /// The rows, top to bottom. Anonymous trends stays last.
+    static let rows = ["Privacy Policy", AnonymousTrendsView.rowTitle]
+    /// Each row's icon, in the same order as `rows`. Every row has one, as on Settings.
+    static let rowIcons = ["hand.raised.square", AnonymousTrendsView.icon]
+
+    /// Row `index` as it shows: the same label as every other Settings row.
+    static func rowLabel(_ index: Int) -> SettingsNavLabel {
+        SettingsNavLabel(title: rows[index], icon: rowIcons[index])
+    }
+
+    /// Whether the Anonymous trends row shows: `FeatureFlags.anonymousTrends`, on in `shipped`.
+    static func showsTrends(_ flags: FeatureFlags = .current) -> Bool { flags.anonymousTrends }
+
+    /// Screenshots: open with Anonymous trends pushed.
+    var opensTrends = false
+    /// The model Anonymous trends opens with. Screenshots pass a fixed one.
+    var makeTrendsModel: @MainActor () -> AnonymousTrendsModel = { AnonymousTrendsModel() }
+
+    @State private var showTrends = false
+
+    var body: some View {
+        List {
+            Section {
+                Link(destination: SettingsInfo.privacyPolicyURL) { Self.rowLabel(0) }
+            } footer: {
+                Text("What Lore collects, how it's used, and your choices.")
+                    .font(.footnote).foregroundColor(Theme.textSecondary)
+            }
+            .listRowBackground(Theme.surface)
+
+            // On in `FeatureFlags.shipped` (launching Dec 17); the flag stays as a switch to pull it.
+            if Self.showsTrends() {
+                Section {
+                    Button(action: { showTrends = true }) { Self.rowLabel(1) }
+                }
+                .listRowBackground(Theme.surface)
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle("Data and privacy")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $showTrends) {
+            AnonymousTrendsView(model: makeTrendsModel())
+        }
+        .onAppear { if opensTrends { showTrends = true } }
+    }
+}
+
+// MARK: - Settings → Privacy → Data and privacy → Anonymous trends
+
+/// The one switch behind `users.share_in_trends`: whether your nights count toward Explore's
+/// anonymous trends (popular spots, heat, crowd routes, trend lines). On unless you turn it off.
+/// Off takes effect at once on the server: the Explore functions check it on every call.
+@MainActor
+final class AnonymousTrendsModel: ObservableObject {
+    @Published private(set) var isOn = true
+    /// False until the server has answered, and for as long as it has no such setting.
+    @Published private(set) var available = false
+    @Published private(set) var saving = false
+    /// Why the switch can't be used right now.
+    @Published private(set) var note: String?
+    /// A change that didn't go through. The switch is back where it was.
+    @Published private(set) var failure: String?
+
+    /// Where the setting is read and written. Tests and screenshots swap these.
+    var fetch: () async throws -> Bool? = { try await SupabaseAPI.shared.fetchShareInTrends() }
+    var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setShareInTrends($0) }
+
+    static let unavailable = "This setting isn't available yet."
+    static let loadFailed = "Couldn't load this setting. Check your connection and try again."
+    static let saveFailed = "Couldn't save. Check your connection and try again."
+
+    func load() async {
+        do {
+            if let value = try await fetch() {
+                isOn = value
+                available = true
+                note = nil
+                TrendsPreference.set(value)
+            } else {
+                available = false
+                note = Self.unavailable
+            }
+        } catch {
+            available = false
+            note = Self.loadFailed
+        }
+    }
+
+    /// Shows the new value straight away, and puts the old one back if the server didn't take it.
+    func set(_ on: Bool) async {
+        guard available, !saving, on != isOn else { return }
+        let before = isOn
+        isOn = on
+        saving = true
+        failure = nil
+        do {
+            isOn = try await save(on)
+            // The phone's copy, which the feed's trend hints read (#198, `TrendsPreference`).
+            TrendsPreference.set(isOn)
+        } catch {
+            isOn = before
+            failure = Self.saveFailed
+        }
+        saving = false
+    }
+}
+
+/// One switch and what it means. Ported from #198's screen, without its preview card, impact line
+/// and "Turn off?" sheet: Ben asked for a plain switch with no prompts.
+struct AnonymousTrendsView: View {
+    static let rowTitle = "Anonymous trends"
+    /// On its Data and privacy row and on its switch.
+    static let icon = "chart.line.uptrend.xyaxis"
+    static let toggleTitle = "Include my nights"
+    static let explanation = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. Turn this off and your nights won't count toward it."
+
+    @StateObject private var model: AnonymousTrendsModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(model: AnonymousTrendsModel) {
+        _model = StateObject(wrappedValue: model)
+    }
+
+    var body: some View {
+        List {
+            Section {
+                toggleRow
+            } footer: {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    Text(Self.explanation)
+                    if let note = model.note { Text(note) }
+                    if let failure = model.failure { Text(failure).foregroundColor(Theme.accent) }
+                }
+                .font(.footnote)
+                .foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .listRowBackground(Theme.surface)
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(Self.rowTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await model.load() }
+    }
+
+    /// As Private account: the switch goes under its title at the accessibility sizes.
+    @ViewBuilder private var toggleRow: some View {
+        let isOn = Binding(get: { model.isOn }, set: { on in Task { await model.set(on) } })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    SettingsRowLabel(title: Self.toggleTitle, icon: Self.icon)
+                        .accessibilityHidden(true)
+                    Toggle(Self.toggleTitle, isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    SettingsRowLabel(title: Self.toggleTitle, icon: Self.icon)
+                }
+            }
+        }
+        .tint(Theme.accent)
+        .disabled(!model.available || model.saving)
     }
 }
 

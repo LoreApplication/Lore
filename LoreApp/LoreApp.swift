@@ -258,7 +258,7 @@ struct LoreApp: App {
 ///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
-/// - `whats-new`, `whats-new-dark`: the What's New sheet after a big update (`WhatsNewShot`), on
+/// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
 ///   `WhatsNewCatalog.preview`: the newest registered release, or the made-up sample while there
 ///   is none (docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
@@ -601,7 +601,7 @@ struct ScreenshotHarness: View {
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
-                WhatsNewShot()
+                WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

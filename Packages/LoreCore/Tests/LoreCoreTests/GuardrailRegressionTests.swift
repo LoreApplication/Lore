@@ -1,10 +1,13 @@
 import Foundation
 import XCTest
+import LoreCore
 
-/// Regressions for the Dec 13 emotion audit (docs/emotion-audit-dec13.md, M3 and M4), as Ben
-/// decided on Dec 14: a streak shows on the reveal and the profile, never on the weekly recap,
-/// its share image or Year in Review. Reads the app's source from the repo, like
-/// `BadgeCatalogTests`, so it stays offline.
+/// Regressions for the streak guardrail (docs/emotion-guardrails.md, Streak). Ben, Dec 17 2026:
+/// "I want streaks on the weekly recap and yearly review". Streaks show on the profile, the
+/// reveal, the weekly recap (the card on Nights, the recap sheet and its share image) and Year in
+/// Review. This replaces the Dec 14 profile-only rule. The other streak rules stay: weeks not
+/// days, a silent reset, no streak pushes and no streak on the feed. Reads the app's source from
+/// the repo, like `BadgeCatalogTests`, so it stays offline.
 final class GuardrailRegressionTests: XCTestCase {
 
     private static let repoRoot: URL = {
@@ -13,21 +16,96 @@ final class GuardrailRegressionTests: XCTestCase {
         return url
     }()
 
-    /// The file's lines that aren't `//` comments.
-    private func codeLines(_ path: String) throws -> [String] {
+    private func text(_ path: String) throws -> String {
         let url = Self.repoRoot.appendingPathComponent(path)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
             throw XCTSkip("\(path) not reachable from this test run")
         }
-        return text.components(separatedBy: "\n").filter {
+        return text
+    }
+
+    /// The file's lines that aren't `//` comments.
+    private func codeLines(_ path: String) throws -> [String] {
+        try text(path).components(separatedBy: "\n").filter {
             !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//")
         }
     }
 
-    func testNoStreakCopyOnTheRecapOrYearInReview() throws {
-        for path in ["LoreApp/Views/WeeklyRecapView.swift", "LoreApp/Views/YearInReviewView.swift"] {
+    private func code(_ path: String) throws -> String {
+        try codeLines(path).joined(separator: "\n")
+    }
+
+    // MARK: Weekly recap
+
+    /// The recap card's footer draws the streak line, the sheet and the share image pass the
+    /// streak into the card, and the Nights card shows it too.
+    func testWeeklyRecapShowsTheStreak() throws {
+        let recap = try code("LoreApp/Views/WeeklyRecapView.swift")
+        XCTAssertTrue(recap.contains("RankFunCopy.streak(weeks:"), "the recap card's streak line is gone")
+        XCTAssertTrue(recap.contains("Self.streakLine(streak)"), "the recap card's footer doesn't draw the streak")
+        XCTAssertTrue(recap.contains("WeeklyRecapCard(recap: recap, streak: streak)"),
+                      "the sheet or the share image doesn't pass the streak to the card")
+        XCTAssertTrue(recap.contains("static func shareImage(recap: WeeklyRecap, streak: Int?"),
+                      "the share image doesn't take the streak")
+        XCTAssertTrue(recap.contains("WeeklyRecapCard.streakLine(streak)"), "the card on Nights doesn't show the streak")
+
+        let nights = try code("LoreApp/Views/NightsView.swift")
+        XCTAssertTrue(nights.contains("model.recapStreak(for: recap)"), "Nights doesn't compute the recap's streak")
+        XCTAssertTrue(nights.contains("WeeklyRecapBanner(recap: recap, streak: streak"),
+                      "the card on Nights doesn't get the streak")
+        XCTAssertTrue(nights.contains("WeeklyRecapView(recap: recap, streak: streak"),
+                      "the recap sheet doesn't get the streak")
+    }
+
+    /// The recap counts a Stayed in week the way the reveal does: it keeps the streak going.
+    func testRecapStreakCountsStayedInNightsLikeTheReveal() throws {
+        let recap = try code("LoreApp/Views/WeeklyRecapView.swift")
+        XCTAssertTrue(recap.contains("nightsInDates: [String] = NightsInStore.dates()"),
+                      "AppModel.recapStreak(for:) must default to the Stayed in nights on the phone")
+        XCTAssertTrue(recap.contains("recapWeekStreak(nightDates:") && recap.contains("nightsInDates: nightsInDates"),
+                      "AppModel.recapStreak(for:) must pass the Stayed in nights to recapWeekStreak")
+        let reveal = try code("LoreApp/RankSession.swift")
+        XCTAssertTrue(reveal.contains("nightsInDates: NightsInStore.dates()"), "the reveal's streak lost its Stayed in nights")
+    }
+
+    /// The streak line reads "N-week streak" from 2 weeks on and is absent below 2.
+    func testStreakLineWording() {
+        XCTAssertNil(RankFunCopy.streak(weeks: 0))
+        XCTAssertNil(RankFunCopy.streak(weeks: 1))
+        XCTAssertEqual(RankFunCopy.streak(weeks: 2), "2-week streak")
+        XCTAssertEqual(RankFunCopy.streak(weeks: 7), "7-week streak")
+    }
+
+    // MARK: Year in Review
+
+    func testYearInReviewShowsTheLongestWeeklyStreak() throws {
+        let year = try code("LoreApp/Views/YearInReviewView.swift")
+        XCTAssertTrue(year.contains("\"Longest weekly streak\""), "Year in Review lost its streak tile")
+        XCTAssertTrue(year.contains("StatCard(icon: \"flame\", label: Self.streakTileLabel"),
+                      "the streak tile should use the flame icon")
+        XCTAssertTrue(year.contains("st.longestStreak"), "the streak tile should show the year's longest streak")
+    }
+
+    // MARK: Rules that stay
+
+    /// No streak on the feed, and no streak pushes.
+    func testNoStreakOnTheFeedOrInPushes() throws {
+        for path in ["LoreApp/Views/FeedView.swift", "LoreApp/PushNotifications.swift"] {
             let hits = try codeLines(path).filter { $0.contains("\"") && $0.lowercased().contains("streak") }
             XCTAssertTrue(hits.isEmpty, "\(path) shows a streak:\n" + hits.joined(separator: "\n"))
         }
+    }
+
+    /// The guardrail doc says where streaks show now and keeps the other streak rules.
+    func testGuardrailDocSaysWhereStreaksShow() throws {
+        let doc = try text("docs/emotion-guardrails.md")
+        XCTAssertFalse(doc.contains("profile only"), "the Dec 14 profile-only rule was replaced on Dec 17 2026")
+        XCTAssertTrue(doc.contains("Dec 17 2026"), "the doc should date Ben's Dec 17 decision")
+        for surface in ["**profile**", "**reveal**", "**weekly recap**", "**Year in Review**", "share image"] {
+            XCTAssertTrue(doc.contains(surface), "the doc's Streak section should name \(surface)")
+        }
+        XCTAssertTrue(doc.contains("Weeks, not days"), "weeks, not days")
+        XCTAssertTrue(doc.contains("A miss resets silently"), "a miss resets silently")
+        XCTAssertTrue(doc.contains("No streak pushes, and no streak on the feed"), "no streak pushes or feed streaks")
     }
 }

@@ -431,8 +431,8 @@ public struct StayedInConfirmation: Equatable, Sendable {
     public let detail: String?
 }
 
-/// "Recharged. Nights in count too." No streak here: it shows only on the reveal, and a night in
-/// is never framed as saving one (docs/emotion-guardrails.md, Streak).
+/// "Recharged. Nights in count too." No streak here: a night in is never framed as saving one
+/// (docs/emotion-guardrails.md, Streak).
 public func stayedInConfirmation() -> StayedInConfirmation {
     StayedInConfirmation(title: "Recharged.", subtitle: "Nights in count too.", detail: nil)
 }

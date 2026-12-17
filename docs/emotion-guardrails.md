@@ -47,7 +47,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Like counts on profile night cards: Ben hasn't decided yet (Dec 14), so they stay as they are on main for now.
 - Badges celebrate what you did ("Night owl"). They don't compare you with a named friend ("more than Sam").
 - The **friend leaderboard** stays (Ben, Dec 14). It also shows a Beli-style "Top x% in NYC" rank. Keep both warm: lead with what you did, never say how far behind anyone is, and leave out people with nothing to show yet.
-- Streaks live on the **profile only** (Ben, Dec 14): not on the reveal, the weekly recap, the share image, Year in Review or anywhere else.
+- Streaks show on the profile, the reveal, the weekly recap (the card on Nights, the recap sheet and its share image) and Year in Review (Ben, Dec 17 2026, replacing the Dec 14 profile-only rule). Never on the feed. See Streak below.
 - You choose what's on top. Your #1 night leads by default, and you can change the cover and hide people.
 
 ### Map / Tonight / explore
@@ -79,9 +79,14 @@ Every Lore feature should make people feel the right thing and never the wrong o
 ### Streak
 - **Evoke:** gentle momentum. **Avoid:** shame.
 - Weeks, not days: nobody goes out every night (already true).
-- Shown on the **profile only** (Ben, Dec 14). Not on the reveal after you log a night, the weekly recap, the share image, Year in Review, the feed or anywhere else.
+- Where it shows (Ben, Dec 17 2026: "I want streaks on the weekly recap and yearly review"; this replaces the Dec 14 profile-only rule):
+  - the **profile** (Weeks in a row, Longest weekly streak);
+  - the **reveal** after you log a night;
+  - the **weekly recap**: the card on Nights, the recap sheet and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
+  - **Year in Review**: the Longest weekly streak tile.
+- A week kept by a night marked "Stayed in" keeps the streak going without adding to it, on the reveal and the weekly recap alike.
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
-- No streak pushes, and no streak on the feed or a share card.
+- No streak pushes, and no streak on the feed. The weekly recap's share image is the only share card with a streak.
 
 ### Data and permissions
 - **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.

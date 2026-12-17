@@ -97,13 +97,22 @@ struct YearReviewContent: View {
     let calendar: Calendar
     let showScores: Bool
 
+    /// The streak tile (flame icon): longest run of weeks with a night out this year.
+    static let streakTileLabel = "Longest weekly streak"
+
+    /// The tile's number, or "—" when no night has a full date.
+    static func streakTileValue(_ longest: Int?) -> String {
+        longest.map { "\($0)" } ?? "—"
+    }
+
     var body: some View {
         let st = review.stats
         let highlights = highlightItems
 
-        // `StatRow`, like Profile: tiles in a row share a height, and at accessibility sizes they
-        // stack. As plain HStacks at XL, "Most nights in a month" wrapped to three lines, so its
-        // row grew and "Avg night" floated mid-tile beside it.
+        // Two even rows of two, in `StatRow`s like Profile: tiles in a row share a height, and at
+        // accessibility sizes they stack one per line. The longest weekly streak is back in its
+        // old place (Ben, Dec 17 2026); the busiest month still shows as the peak column in
+        // "Nights by month" just below.
         VStack(spacing: 10) {
             StatRow {
                 StatCard(icon: "heart", label: "Nights logged", value: "\(st.nightCount)")
@@ -112,9 +121,8 @@ struct YearReviewContent: View {
             StatRow {
                 StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                          value: showScores ? scoreText(st.avg) : "—", accent: true)
-                // What you did, not a streak: streaks show only on Profile (docs/emotion-guardrails.md).
-                StatCard(icon: "calendar", label: "Most nights in a month",
-                         value: review.monthCounts.max().flatMap { $0 > 0 ? "\($0)" : nil } ?? "—")
+                StatCard(icon: "flame", label: Self.streakTileLabel,
+                         value: Self.streakTileValue(st.longestStreak))
             }
         }
 
@@ -261,7 +269,8 @@ struct HighlightRow: View {
 
 /// Nights per month as slim columns on one baseline. One series, so one color and no legend;
 /// each column carries its own count, with the peak set in ink.
-private struct MonthBars: View {
+/// Internal (not private) so tests can read its text-size cap.
+struct MonthBars: View {
     let counts: [Int]
     let calendar: Calendar
     private let plotHeight: CGFloat = 56
@@ -299,9 +308,16 @@ private struct MonthBars: View {
                 }
             }
         }
+        // Twelve one-line columns share the card's width (about 24pt each on a phone). At
+        // accessibility sizes the letters and counts didn't fit, so the chart pushed the whole
+        // page wider than the screen and cut off its left edge. VoiceOver reads `spokenSummary`.
+        .dynamicTypeSize(...Self.maxTextSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenSummary)
     }
+
+    /// The chart's largest text size (PR 263's AX5 screenshots).
+    static let maxTextSize = DynamicTypeSize.xxxLarge
 
     private var spokenSummary: String {
         let names = calendar.standaloneMonthSymbols
@@ -315,7 +331,8 @@ private struct MonthBars: View {
 
 /// A night in the year's list. Same anatomy as `NightCard`, built from a `StatNight`
 /// so it can show nights that only exist on the server.
-private struct YearNightCard: View {
+/// Internal (not private) so tests can read its rank column's alignment.
+struct YearNightCard: View {
     let night: StatNight
     /// Position within the year. Nil hides the rank column.
     let rank: Int?
@@ -327,7 +344,8 @@ private struct YearNightCard: View {
         // at full width, then the pill). Side by side, the title broke mid-word ("Jazz and
         // dumplin / gs"), the trophy touched it, and the stop chips were squeezed to a word per
         // line.
-        let layout = nightCardStacks(at: dynamicTypeSize)
+        let stacked = nightCardStacks(at: dynamicTypeSize)
+        let layout = stacked
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         layout {
@@ -344,7 +362,8 @@ private struct YearNightCard: View {
                             .fixedSize()
                     }
                 }
-                .frame(minWidth: 24, alignment: .leading)
+                // Centred in its column beside the title, as before; flush left when stacked.
+                .frame(minWidth: 24, alignment: Self.rankAlignment(stacked: stacked))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(night.title)
@@ -368,6 +387,12 @@ private struct YearNightCard: View {
         .background(Theme.surface)
         .cornerRadius(16)
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border, lineWidth: 1))
+    }
+
+    /// The rank's place in its 24pt column: centred beside the title at standard sizes (it went
+    /// flush left when the column became a minimum width), flush left when the card stacks.
+    static func rankAlignment(stacked: Bool) -> Alignment {
+        stacked ? .leading : .center
     }
 
     private var byline: Text {

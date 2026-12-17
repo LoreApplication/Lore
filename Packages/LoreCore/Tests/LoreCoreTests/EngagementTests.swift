@@ -384,8 +384,8 @@ final class EngagementTests: XCTestCase {
                        ["🎬 Movie/TV", "🍝 Cooked", "🥡 Takeout", "🎮 Games", "👯 Friends over", "😴 Early night"])
     }
 
-    /// No streak on the Stayed-in confirmation: it shows only on the reveal, and a night in is
-    /// never framed as saving one (docs/emotion-guardrails.md, Streak).
+    /// No streak on the Stayed-in confirmation: a night in is never framed as saving one
+    /// (docs/emotion-guardrails.md, Streak).
     func testConfirmationHasNoStreak() {
         let copy = stayedInConfirmation()
         XCTAssertEqual(copy.title, "Recharged.")

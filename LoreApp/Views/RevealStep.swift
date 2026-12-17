@@ -140,8 +140,12 @@ struct RankStepView: View {
 
     /// The new night's stops, each with the draft it was logged from (`draftsForStops`).
     static func matchedStops(_ session: RankSession, drafts: [StopDraft]) -> [DraftedStop] {
-        let work = session.work
-        guard let ev = work.evenings[session.eveningId] else { return [] }
+        matchedStops(work: session.work, eveningId: session.eveningId, drafts: drafts)
+    }
+
+    /// The stops of night `eveningId` in `work`, each with the draft it was logged from.
+    static func matchedStops(work: AppDatabase, eveningId: String, drafts: [StopDraft]) -> [DraftedStop] {
+        guard let ev = work.evenings[eveningId] else { return [] }
         // Same list commit sends to syncNight, so the offset is the stop's sort_order.
         let venues = ev.stopIds.compactMap { work.items[$0] }
         return draftsForStops(venues: venues, drafts: drafts, highlights: work.highlights)
@@ -150,6 +154,17 @@ struct RankStepView: View {
     /// Queues each stop's photos as JPEG for the new night, in `stopIds` order (= `sort_order`).
     @MainActor
     private func stageStopPhotos(_ matched: [DraftedStop]) {
+        let groups = Self.stopPhotoGroups(matched)
+        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+    }
+
+    /// Each stop's photos as JPEG, for the night `eveningId` in `work` (a logged or imported night).
+    static func stopPhotoGroups(flow: FlowState, work: AppDatabase, eveningId: String) -> [StopPhotoGroup] {
+        stopPhotoGroups(matchedStops(work: work, eveningId: eveningId, drafts: flow.stops))
+    }
+
+    /// Each matched stop's photos as JPEG; a stop with none is left out.
+    static func stopPhotoGroups(_ matched: [DraftedStop]) -> [StopPhotoGroup] {
         var groups: [StopPhotoGroup] = []
         for m in matched {
             let jpegs = m.draft.photos.compactMap { $0.uploadJPEG() }
@@ -158,7 +173,7 @@ struct RankStepView: View {
                                              sortOrder: m.order, jpegs: jpegs))
             }
         }
-        if !groups.isEmpty { StopPhotoUploads.shared.stage(groups, nightId: session.eveningId) }
+        return groups
     }
 }
 

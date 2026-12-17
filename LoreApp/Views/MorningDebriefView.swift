@@ -898,7 +898,7 @@ final class DeviceNightDraftSources: NightDraftSources {
 }
 
 /// Makes sure a continuation is resumed once, whatever calls back.
-private final class ResumeOnce: @unchecked Sendable {
+final class ResumeOnce: @unchecked Sendable {
     private let lock = NSLock()
     private var done = false
     func claim() -> Bool {

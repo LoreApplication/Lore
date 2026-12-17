@@ -501,6 +501,12 @@ final class NightImportModelTests: XCTestCase {
         c = try card(m)
         XCTAssertEqual(c.stops.map(\.place.name), ["Caffe Reggio"])
         XCTAssertEqual(c.title, "Village night")
+        XCTAssertEqual(c.stops[0].photoIds, ["5-20-0", "5-20-1", "5-20-2"], "a changed place keeps its photos")
+        // A place from Search, not among the alternatives, replaces it too.
+        let searched = ImportPlace(name: "Bar Pisellino", category: .drinks, latitude: 40.7330, longitude: -74.0047)
+        m.change(c.stops[0].id, to: searched)
+        XCTAssertEqual(try card(m).stops.map(\.place.name), ["Bar Pisellino"])
+        XCTAssertEqual(try card(m).stops[0].alternatives.first, reggio, "the guess it replaced can be picked again")
     }
 
     /// One bad bar on a great night: its take is its own, and goes into the flow with it.
@@ -591,9 +597,9 @@ final class NightImportModelTests: XCTestCase {
     private func importCard(title: String? = nil) -> ImportCard {
         var card = ImportCard(date: "2026-12-05", stops: [
             MatchedStop(id: "1", place: reggio, alternatives: [], arrivedAt: at(5, 20, 10), photoCount: 3,
-                        eventTitle: "Sarah's birthday"),
+                        eventTitle: "Sarah's birthday", photoIds: ["r1", "r2", "r3"]),
             MatchedStop(id: "2", place: westlight, alternatives: [dante], arrivedAt: at(6, 0, 40), photoCount: 2,
-                        eventTitle: nil),
+                        eventTitle: nil, photoIds: ["w1", "w2"]),
         ])
         if let title { card.title = title }
         return card
@@ -663,7 +669,12 @@ final class NightImportModelTests: XCTestCase {
         XLLayoutProbe.flowPage(
             ImportCardView(card: card, defaultTitle: "Maya's Saturday night", title: .constant(""),
                            onChangeStop: { _, _ in }, onRemoveStop: { _ in }, onTake: { _, _ in }, onKeep: {},
-                           onEdit: {}, onSkip: {}, onClose: {}))
+                           onEdit: {}, onSkip: {}, onClose: {}, photos: NoImages()))
+    }
+    /// Nothing reads this Mac's photos.
+    private struct NoImages: ImportPhotoImages {
+        func thumbnail(_ id: String) async -> UIImage? { nil }
+        func image(_ id: String) async -> UIImage? { nil }
     }
     private var sources: some View {
         XLLayoutProbe.flowPage(ImportSourcesView(calendar: .denied, photos: .notAsked, onCalendar: {}, onPhotos: {},
@@ -709,6 +720,11 @@ final class NightImportModelTests: XCTestCase {
                        "Lore has older nights to suggest too.")
         XCTAssertTrue(ImportSourcesView.subtitle.contains("the past 3 months"), ImportSourcesView.subtitle)
         XCTAssertTrue(ImportSourcesView.privacyNote.contains("Apple Maps"), "says what leaves the phone")
+        XCTAssertTrue(ImportSourcesView.photosDetail.contains("stay on your phone"), ImportSourcesView.photosDetail)
+        XCTAssertEqual([ImportCardView.keepAction, ImportCardView.editAction, ImportCardView.skipAction],
+                       ["Keep and rank →", "Edit first", "Not a night out"])
+        XCTAssertEqual(ImportCardView.notHereAction, "Not here?")
+        XCTAssertEqual(ImportCardView.mapCaption, "Tap a photo to see them all")
         XCTAssertEqual(ImportSourcesView.title, "Add past nights")
     }
 }

@@ -89,11 +89,14 @@ final class InviteLoopFakeServerTests: XCTestCase {
                                             username: "samokafor", phone: nil, inviteCode: "NOAHFAKE9")
         let sam = try XCTUnwrap(SupabaseAPI.shared.userId)
         let status = try await SupabaseAPI.shared.claimPendingNightTag(token: token)
-        XCTAssertEqual(status, .claimed(nightTitle: "West Village crawl"))
+        // The claim names Noah's night, so "Noah added you to a night" opens on it (#323).
+        guard case .claimed(let title, let claimedNight) = status else { return XCTFail("\(status)") }
+        XCTAssertEqual(title, "West Village crawl")
+        XCTAssertEqual(claimedNight?.lowercased(), nightId.lowercased(), "the inviter's night")
         XCTAssertEqual(nightClaimNotice(status), "You were added to West Village crawl")
         // Again: the same answer, and nothing more written.
         let again = try await SupabaseAPI.shared.claimPendingNightTag(token: token)
-        XCTAssertEqual(again, .claimed(nightTitle: "West Village crawl"))
+        XCTAssertEqual(again, status)
         let tags = store.rows("night_tags").filter { fakeText($0["night_id"]) == nightId }
         XCTAssertEqual(tags.count, 1)
         XCTAssertEqual(fakeText(tags.first?["tagged_user_id"]), sam)

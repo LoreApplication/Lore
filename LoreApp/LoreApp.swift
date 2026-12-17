@@ -31,6 +31,7 @@ struct LoreApp: App {
         RankShotScreen.prepareAppearance()
         ScreenshotHarness.prepareNightAppearance()
         ShotXLFollowup.prepareAppearance()
+        WhatsNewShot.prepareAppearance()
         #else
         ErrorReporter.start()
         #endif
@@ -247,6 +248,9 @@ struct LoreApp: App {
 ///   "Unfollow?" confirmation) and `share-editor` (the share editor with four photos picked).
 ///   Add `-end` to start scrolled to the bottom, `-mid` for the middle, and `-dark` for dark
 ///   appearance (`feed-card-end-dark`).
+/// - `whats-new`, `whats-new-dark`, `whats-new-end` (scrolled to Continue): the What's New sheet after a big update (`WhatsNewShot`), on
+///   `WhatsNewCatalog.preview`: the newest registered release, or the made-up sample while there
+///   is none (docs/whats-new.md).
 /// - `rank-…`: Profile with "Top x% in NYC", the friend leaderboard, the reveal, the weekly recap
 ///   and Year in review on one made-up account (`RankShotScreen`), scrolled a page at a time.
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
@@ -579,6 +583,8 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where WhatsNewShot.screens.contains(name):
+                WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:

@@ -10,7 +10,7 @@
 -- names are never shown to anyone but you.
 --
 -- NOT APPLIED. Ben applies migrations by hand in the Supabase SQL editor, as postgres, after his
--- OK. Apply 20261217140000_circle.sql first (the guard refuses otherwise). Until this is applied
+-- OK. It needs no other new migration (it doesn't use circle()'s helpers). Until it is applied
 -- the app's wrapper gets an error and keeps what it shows today.
 --
 -- One transaction: if the guard, a create or the self-test fails, nothing changes. Safe to re-run
@@ -83,9 +83,6 @@ begin
       raise exception 'public.%.% is missing; own_people expects every earlier file in supabase/migrations applied. Nothing was changed.', c[1], c[2];
     end if;
   end loop;
-  if to_regprocedure('lore_private.circle_shared(uuid)') is null then
-    raise exception 'lore_private.circle_shared is missing. Apply 20261217140000_circle.sql first. Nothing was changed.';
-  end if;
   if to_regprocedure('lore_private.block_between(uuid, uuid)') is null
      or to_regprocedure('lore_private.safe_date(text)') is null then
     raise exception 'lore_private.block_between / safe_date are missing. Apply the earlier migrations first. Nothing was changed.';

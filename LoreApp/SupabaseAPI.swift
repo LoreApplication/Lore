@@ -6294,40 +6294,11 @@ extension SupabaseAPI {
             return .failed
         }
     }
-
-    /// Someone else's "Top x% in NYC" (`friend_city_rank(p_user)`): the tier `my_city_rank()`
-    /// gives them. `.answered(nil)` when the server has none to show (they turned Anonymous trends
-    /// off, have under its minimum of NYC nights, are private and not followed, a block, or no
-    /// tier), or when signed out. `.failed` when there was no answer (offline, an error, the
-    /// function not on the server yet, or a body that isn't its JSON).
-    func fetchFriendCityRank(userId id: String) async -> CityRankFetch {
-        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return .answered(nil) }
-        do {
-            let data = try await call("/rest/v1/rpc/friend_city_rank", method: "POST", body: ["p_user": id])
-            return cityRankFetch(fromRPCBody: data)
-        } catch {
-            return .failed
-        }
-    }
 }
 
-// MARK: - Profile reads: mutuals line and your own People (no view reads these yet)
+// MARK: - Your own People (`own_people`; no view reads it yet)
 
 extension SupabaseAPI {
-    /// "You and Ben both go out with Jake": `profile_mutuals(p_user, p_limit)`. The server names
-    /// only people you can see and counts only nights you can open. Nil when it returns null (your
-    /// own profile, or one you can't see) or something that isn't the answer. Throws when the
-    /// call fails (offline, or the function isn't on the server yet).
-    func fetchProfileMutuals(userId id: String, limit: Int = 3) async throws -> ProfileMutuals? {
-        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
-        if let me = userId, me.caseInsensitiveCompare(id) == .orderedSame { return nil }
-        let body: [String: Any] = ["p_user": id, "p_limit": min(max(limit, 1), 10)]
-        let data = try await call("/rest/v1/rpc/profile_mutuals", method: "POST", body: body)
-        guard let answer = profileMutuals(fromRPCBody: data) else { return nil }
-        // A block made on this phone may not have reached the server's answer yet.
-        return answer.shown(me: userId, owner: id, excluded: { self.isBlocked($0) })
-    }
-
     /// Everyone from your own nights (`own_people(p_user)` for yourself): people on Lore with
     /// how many nights you share, and the names you typed or invited who aren't on Lore yet. Only
     /// ever yours: the server returns null for anyone else. Nil when signed out or when the reply

@@ -1,4 +1,4 @@
-"""Checks privacy.html says what the app does with the calendar.
+"""Checks privacy.html says what the app does with the calendar, Explore location and your lists.
 
 Run from the repo root:  python3 tests/test_privacy_page.py   (no installs needed)
 """
@@ -32,6 +32,38 @@ class PrivacyExploreLocationTests(unittest.TestCase):
 
     def test_exact_position_stays_on_the_phone(self):
         self.assertIn("exact position never leaves your phone for Explore", location_item())
+
+
+def lists_item():
+    m = re.search(r"<li>Lists you make:(.*?)</li>", PAGE, re.S)
+    assert m, "privacy.html has no 'Lists you make' item"
+    return m.group(1)
+
+
+def given_directly_section():
+    m = re.search(r"<strong>You give us directly</strong></p>\s*<ul>(.*?)</ul>", PAGE, re.S)
+    assert m, "privacy.html has no 'You give us directly' list"
+    return m.group(1)
+
+
+class PrivacyListsTests(unittest.TestCase):
+    # Lists v2 (#314): tables lists and list_items, owner-only RLS, cascade on account delete.
+    def test_lists_are_in_what_you_give_us_directly(self):
+        self.assertIn("<li>Lists you make:", given_directly_section())
+
+    def test_says_what_a_list_holds(self):
+        item = lists_item()
+        self.assertIn("each list's name", item)
+        self.assertIn("places and nights you save to it", item)
+        self.assertIn("with the place's location", item)
+
+    def test_lists_are_private_to_the_owner(self):
+        self.assertIn("only you can see them", lists_item())
+
+    def test_lists_are_kept_with_the_account_and_deleted_with_it(self):
+        item = lists_item()
+        self.assertIn("kept with your account", item)
+        self.assertIn("deleted when you delete them or your account", item)
 
 
 class PrivacyCalendarTests(unittest.TestCase):

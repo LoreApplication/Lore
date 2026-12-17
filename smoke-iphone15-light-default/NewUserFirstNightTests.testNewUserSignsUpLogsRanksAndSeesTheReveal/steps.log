@@ -1,0 +1,37 @@
+    1.3s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   22.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   24.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   33.8s tap Sign up instead
+   50.1s tap field you@email.com
+   53.1s type "casey@fake.lore"
+   57.3s tap field From a friend
+   60.6s type "LOREFAKE"
+   65.7s tap field yourname
+   67.2s type "casey"
+   71.4s revealed "Password" SecureTextField after 1 swipes
+   75.0s tap field Password
+   76.8s type "lorefake1"
+   77.2s probe sign-up-filled: 86 elements, snapshot 0.3 s
+   79.3s screenshot 01-sign-up-filled
+   81.4s tap Sign up
+  127.1s FAIL: Timed out after 40 s waiting for the first-run intro
+  127.2s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Are you 18 or older?" @40,221
+  48 id= "Lore is for people 18 and up." @40,261
+  9 id= "I'm 18 or older" @40,298
+  9 id= "Cancel" @40,356
+  1 id=inputView "" @0,566
+  9 id=dictation "Dictate" @325,805
+  136.4s screenshot failure
+  136.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Are you 18 or older?" @40,221
+  48 id= "Lore is for people 18 and up." @40,261
+  9 id= "I'm 18 or older" @40,298
+  9 id= "Cancel" @40,356
+  1 id=inputView "" @0,566
+  9 id=dictation "Dictate" @325,805
+  136.5s FAILED
+  136.5s hangs: 2026-12-17T08:16:03.500Z main thread blocked 12.3 s
+

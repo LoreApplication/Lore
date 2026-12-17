@@ -26,8 +26,19 @@ Debug):
   in-memory tables for the rest of that launch. Every launch starts from a clean phone: the
   app's defaults and Application Support are wiped, then the scenario's session is put back.
 - Place search uses a made-up gazetteer (`FakePlaces`), not MapKit.
-- With `LORE_SIM_OUT` set, the app writes `app-errors.jsonl` (every row it sent to `app_errors`)
-  and `hangs.log` (main thread blocked for more than 5 s) there.
+- With `LORE_SIM_OUT` set, the app writes `app-errors.jsonl` (every row it sent to `app_errors`),
+  `hangs.log` (main thread blocked for more than 5 s) and `outbox.jsonl` (each invite text it
+  handed to Messages or the share sheet: the simulator can't text, so this is how a test reads
+  the link) there.
+- Two phones, one server: with `LORE_FAKE_STATE_FILE` set (a journey sets `keepsServerState`),
+  the tables and accounts are written to that file after every write and read back at the next
+  launch. The phone itself is still wiped on every launch, so the next launch is a fresh install
+  that finds what the last one wrote.
+- `-LoreFakeContacts "Sam Okafor:+12125550177"` gives the phone a made-up address book with
+  Contacts access already on. Without it the real address book and permission are used.
+- Invite claims: `pending_night_tags` and `claim_pending_night_tag` follow
+  `20261213225931_pending_night_tags.sql` (RLS, column grants, defaults, the 50 cap, every
+  branch of the claim). `InviteLoopFakeServerTests` checks them.
 - `FakeServerTests` (in LoreAppTests, so in every build-and-test run) fails if fake mode could
   reach the live base URL, and checks the fake answers the real `SupabaseAPI` correctly.
 
@@ -40,6 +51,7 @@ Debug):
 | `regular` | `alex` | 8 nights, follows 6 (incl. private `kai`), 3 followers, 1 incoming request, tagged on Maya's latest night |
 | `power` | `jules` | 60 nights, follows 10, a feed several pages long, 2 incoming requests |
 | `private` | `robin` | a private account, 8 nights, 2 incoming requests (Omar, Zoe), 1 sent (Theo) |
+| `noah` | `noah` | 2 nights, follows Maya and Leo (who follow back), invite code `NOAHFAKE9`: the inviter in the invite journey |
 
 Everyone: 12 made-up people (Maya Chen, Leo Park, ... `kai` and `theo` are private), each with
 nights, stops, photos and likes. Maya's "Dumplings, then dancing" (last night, 2 photos, 4 likes,
@@ -68,6 +80,13 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    search and rank controls have labels and can be reached; every on-screen button on feed,
    profile, logging and the reveal has a VoiceOver label (any without one fails the test and is
    listed in `unlabeled-buttons.txt`).
+
+8. **A friend joins from an invite** (`InvitedFriendJourneyTests.swift`): Noah logs a night and
+   adds Sam from his contacts (not on Lore); the invite text has the link with Noah's code and
+   Sam's claim token. A fresh install opens `lore://invite/CODE?t=TOKEN`, Sign up has the code
+   filled in, Sam signs up (18+) and the night is claimed. Sam sees it in his feed as a night he
+   was at, adds it and finds it in his Nights. Noah opens Lore again: Sam is tagged on the night
+   and in Your people. Three launches and two rankings, several minutes: nightly only.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 
@@ -128,7 +147,8 @@ Never point them at the live project.
 |---|---|---|
 | Every PR into main | Smoke: journeys 1 (new user) and 5 (offline), iPhone 15, light, default text | ~15 |
 | PR labelled `sim-full` | Also the nightly matrix | as nightly |
-| Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 7 journeys, one simulator per cell (cells run in parallel on separate runners); plus 3 chaos seeds (101, 202, 303) x 10 min. At most 3 cells + 1 chaos job at a time, so PR CI keeps a macOS slot | ~360, ~2.5 h wall clock (cap 655) |
+| Actions → Sim tests → Run workflow, `tests` = class names (e.g. `InvitedFriendJourneyTests`) | Only those classes, on the smoke cell. For a long journey, or a PR whose base isn't main (the PR trigger only fires for main) | ~15 + the tests |
+| Nightly 08:17 UTC, and Actions → Sim tests → Run workflow | Build once, then 12 cells: iPhone SE (3rd gen) / iPhone 15 / iPhone 15 Pro Max x light / dark x default / Accessibility XL, all 8 journeys, one simulator per cell (cells run in parallel on separate runners); plus 3 chaos seeds (101, 202, 303) x 10 min. At most 3 cells + 1 chaos job at a time, so PR CI keeps a macOS slot | ~360, ~2.5 h wall clock (cap 655) |
 
 A device the installed iOS runtime can't run falls back to the nearest current one (SE → 16e,
 15 → 16, 15 Pro Max → 16 Pro Max); the job log says which.

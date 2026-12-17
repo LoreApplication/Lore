@@ -805,11 +805,15 @@ struct SBFollowRow: Codable {
 struct SBNightTagRow: Decodable {
     let nightId: String
     let stopId: String?
-    let tagged: SBFriend?
+    /// Who is tagged, always there. `tagged` (the `users` embed) is null for anyone but you:
+    /// `users` RLS returns only your own row, so the name comes from `public_profiles`.
+    var taggedUserId: String? = nil
+    var tagged: SBFriend?
     enum CodingKeys: String, CodingKey {
         case tagged
         case nightId = "night_id"
         case stopId = "stop_id"
+        case taggedUserId = "tagged_user_id"
     }
 }
 
@@ -3538,11 +3542,24 @@ final class SupabaseAPI {
         guard !ids.isEmpty else { return [:] }
         let data = try await call("/rest/v1/night_tags", params: [
             "night_id": "in.(\(ids.joined(separator: ",")))",
-            "select": "night_id,stop_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
+            "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
             "order": "created_at.asc"
         ])
+        var rows = try decode([SBNightTagRow].self, data)
+        // The `users` embed only names you (`users_select_own`), so everyone else tagged came
+        // back without a name and was dropped: a friend tagged from another phone, or someone
+        // who joined from your invite link, never showed on your night or in Your people.
+        let unnamed = Array(Set(rows.filter { $0.tagged == nil }.compactMap { $0.taggedUserId?.lowercased() }))
+        if !unnamed.isEmpty {
+            let profiles = await publicProfiles(ids: unnamed)
+            for i in rows.indices where rows[i].tagged == nil {
+                guard let p = rows[i].taggedUserId.flatMap({ profiles[$0.lowercased()] }) else { continue }
+                rows[i].tagged = SBFriend(id: p.id, username: p.username, displayName: p.displayName,
+                                          avatarUrl: p.avatarUrl)
+            }
+        }
         var out: [String: [NightTag]] = [:]
-        for row in try decode([SBNightTagRow].self, data) {
+        for row in rows {
             guard let friend = row.tagged, !isBlocked(friend.id) else { continue }
             out[row.nightId, default: []].append(NightTag(friend: friend, stopId: row.stopId))
         }

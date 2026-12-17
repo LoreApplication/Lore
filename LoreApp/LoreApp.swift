@@ -212,8 +212,9 @@ struct LoreApp: App {
 /// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
 ///   `ProfileV2Shots.screens` (People, Nights, Gallery, a friend's profile).
 ///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
-/// - `people-list…`: Profile v2's People list (`PeopleListShots.screens`): yours with a private
-///   account and "Not on Lore yet", a new account's empty state, and a friend's with "+3 private".
+/// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
+///   with 8 and with 40 people, the list, a new account's empty state, a friend's web with
+///   "+3 private", and the list an accessibility text size opens on.
 /// - `nav-…`: nav v2 as the launch build draws it (`NavV2Shots.screens`, ProfileV2Screenshots.swift):
 ///   Feed with the Activity bell, Activity opened from it (over Feed), and the Lists tab.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
@@ -612,7 +613,7 @@ struct ScreenshotHarness: View {
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
             case let name where PeopleListShots.screens.contains(name):
-                // Profile v2's People list (PeopleListScreenshots.swift).
+                // Profile v2's People tab (PeopleListScreenshots.swift).
                 PeopleListShotScreen(name: name, auth: auth)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)

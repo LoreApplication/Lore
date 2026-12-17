@@ -1,0 +1,270 @@
+import XCTest
+@testable import LoreCore
+
+/// Profile v2's People tab as a layered web (PeopleWeb.swift): which ring, how big, where each face
+/// lands, "+N" on a crowded outer ring, the private bubble, and the card's words.
+final class PeopleWebTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    private func lore(_ name: String, _ nights: Int, last: String? = nil, title: String? = nil) -> PeopleRow {
+        PeopleRow(id: "u-" + name.lowercased(), userId: "u-" + name.lowercased(), username: name.lowercased(),
+                  name: name, kind: .lore, nightsTogether: nights, lastNightAt: last, lastNightTitle: title)
+    }
+
+    private func locked(_ name: String, _ nights: Int) -> PeopleRow {
+        PeopleRow(id: "u-" + name.lowercased(), userId: "u-" + name.lowercased(), name: name,
+                  kind: .privateAccount, nightsTogether: nights)
+    }
+
+    private func named(_ name: String, _ nights: Int, invited: Bool = false) -> PeopleRow {
+        PeopleRow(id: "name:" + name.lowercased(), userId: nil, name: name, kind: .notOnLore,
+                  nightsTogether: nights, invited: invited)
+    }
+
+    /// "Web-8": Ben 12, Jake 7, Sam 4, Ava 3, Theo (private) 2, Nina 1, Maya and Leo not on Lore.
+    private var eight: [PeopleRow] {
+        [named("Leo", 1, invited: true), lore("Nina", 1), lore("Sam", 4), locked("Theo", 2),
+         lore("Ben", 12, title: "WV Holiday Bar Crawl"), named("Maya", 3), lore("Ava", 3), lore("Jake", 7)]
+    }
+
+    /// About 40 people, as "Web-40": 3 inner, 9 middle, 28 outer.
+    private var forty: [PeopleRow] {
+        var people = [lore("Ben", 12), lore("Jake", 7), lore("Sam", 5)]
+        people += [lore("Ava", 4), lore("Theo", 4), locked("Nina", 3), lore("Omar", 3), lore("Zoe", 2),
+                   lore("Eli", 2), lore("Ivy", 2), locked("Max", 2), lore("Rae", 2)]
+        for i in 0..<26 { people.append(lore("Pal\(i)", 1)) }
+        people += [named("Maya", 3), named("Leo", 1)]
+        return people
+    }
+
+    private func angle(_ p: CirclePoint, around c: CirclePoint) -> Double {
+        atan2(p.y - c.y, p.x - c.x) * 180 / .pi
+    }
+
+    // MARK: - Rings and sizes
+
+    func testRingsByNightsTogether() {
+        XCTAssertEqual(PeopleRing.forNights(1), .outer)
+        XCTAssertEqual(PeopleRing.forNights(0), .outer)
+        XCTAssertEqual(PeopleRing.forNights(2), .middle)
+        XCTAssertEqual(PeopleRing.forNights(4), .middle)
+        XCTAssertEqual(PeopleRing.forNights(5), .inner)
+        XCTAssertEqual(PeopleRing.forNights(40), .inner)
+        // Someone not on Lore is on the outer ring however many nights you logged with them.
+        XCTAssertEqual(named("Maya", 9).ring, .outer)
+        XCTAssertEqual(locked("Theo", 2).ring, .middle)
+        XCTAssertTrue(named("Maya", 9).isLocked)
+        XCTAssertTrue(locked("Theo", 2).isLocked)
+        XCTAssertFalse(lore("Ben", 2).isLocked)
+        XCTAssertEqual(lore("Ben Wilson", 2).firstName, "Ben")
+    }
+
+    func testFaceGrowsWithNightsTogether() {
+        XCTAssertEqual(PeopleWeb.diameter(nights: 1), 22.5)
+        XCTAssertEqual(PeopleWeb.diameter(nights: 3), 27.5)
+        XCTAssertEqual(PeopleWeb.diameter(nights: 7), 37.5)
+        XCTAssertEqual(PeopleWeb.diameter(nights: 12), 50)
+        XCTAssertEqual(PeopleWeb.diameter(nights: 80), 50)
+        XCTAssertEqual(PeopleWeb.diameter(nights: 0), 22.5)
+        var last = 0.0
+        for n in 1...30 {
+            let d = PeopleWeb.diameter(nights: n)
+            XCTAssertGreaterThanOrEqual(d, last, "\(n) nights is smaller than \(n - 1)")
+            last = d
+        }
+        XCTAssertEqual(PeopleWeb.diameter(nights: 1, kind: .notOnLore), 28)
+        XCTAssertEqual(PeopleWeb.diameter(nights: 9, kind: .notOnLore), 28)
+    }
+
+    func testWebOrderIsRingThenNights() {
+        XCTAssertEqual(PeopleWeb.ordered(eight).map(\.name), ["Ben", "Jake", "Sam", "Ava", "Theo", "Maya", "Nina", "Leo"])
+    }
+
+    // MARK: - Layout
+
+    func testEightPeopleSitOnTheirRingsWithNames() throws {
+        let layout = PeopleWeb.layout(people: eight, width: 353)
+        XCTAssertEqual(layout.side, 353)
+        XCTAssertEqual(layout.nodes.count, 8)
+        XCTAssertTrue(layout.bubbles.isEmpty)
+        XCTAssertTrue(layout.hiddenIds.isEmpty)
+        XCTAssertFalse(layout.isOuterCollapsed)
+        for node in layout.nodes {
+            XCTAssertEqual(node.center.distance(to: layout.center), PeopleWeb.ringRadii[node.ring.rawValue],
+                           accuracy: 0.001, node.id)
+            XCTAssertTrue(node.showsLabel, node.id)
+        }
+        let ben = try XCTUnwrap(layout.node("u-ben"))
+        XCTAssertEqual(ben.ring, .inner)
+        XCTAssertEqual(angle(ben.center, around: layout.center), -35, accuracy: 0.001)
+        XCTAssertEqual(ben.diameter, 50)
+        XCTAssertEqual(layout.node("u-theo")?.ring, .middle)
+        XCTAssertEqual(layout.node("name:maya")?.ring, .outer)
+        XCTAssertEqual(layout.node("name:maya")?.diameter, 28)
+        XCTAssertEqual(layout.node("u-nina")?.diameter, 22.5)
+    }
+
+    func testFortyPeopleCollapseTheOuterRingIntoPlusN() throws {
+        let layout = PeopleWeb.layout(people: forty, width: 353)
+        XCTAssertTrue(layout.isOuterCollapsed)
+        XCTAssertEqual(layout.outerCount, 28)
+        let outerFaces = layout.nodes.filter { $0.ring == .outer }
+        XCTAssertEqual(outerFaces.count, PeopleWeb.outerFacesWhenCollapsed)
+        XCTAssertTrue(outerFaces.allSatisfy { !$0.showsLabel }, "a crowded outer ring has no names")
+        XCTAssertTrue(layout.nodes.filter { $0.ring != .outer }.allSatisfy(\.showsLabel))
+        let more = try XCTUnwrap(layout.bubbles.first)
+        XCTAssertEqual(more.kind, .more)
+        XCTAssertEqual(more.count, 18)
+        XCTAssertEqual(layout.moreCount, 18)
+        XCTAssertEqual(angle(more.center, around: layout.center), -90, accuracy: 0.001)
+        // Nobody lost: drawn + in "+N" = everyone.
+        XCTAssertEqual(layout.nodes.count + layout.hiddenIds.count, 40)
+        XCTAssertEqual(Set(layout.nodes.map(\.id) + layout.hiddenIds).count, 40)
+        XCTAssertNotNil(layout.node("u-ben"))
+        XCTAssertNotNil(layout.node("name:maya"), "Maya (3 nights) comes first on the outer ring")
+    }
+
+    func testTwelveOnTheOuterRingStillFitWithNames() {
+        let people = (0..<12).map { lore("P\($0)", 1) }
+        let layout = PeopleWeb.layout(people: people, width: 353)
+        XCTAssertFalse(layout.isOuterCollapsed)
+        XCTAssertEqual(layout.nodes.count, 12)
+        XCTAssertTrue(layout.bubbles.isEmpty)
+        XCTAssertTrue(layout.nodes.allSatisfy(\.showsLabel))
+        let thirteen = PeopleWeb.layout(people: people + [lore("P12", 1)], width: 353)
+        XCTAssertTrue(thirteen.isOuterCollapsed)
+        XCTAssertEqual(thirteen.moreCount, 3)
+    }
+
+    func testACrowdedInnerRingSpillsIntoPlusN() {
+        let people = (0..<12).map { lore("Close\($0)", 20 - $0) }
+        let layout = PeopleWeb.layout(people: people, width: 353)
+        let inner = layout.nodes.filter { $0.ring == .inner }
+        XCTAssertLessThan(inner.count, 12)
+        XCTAssertEqual(layout.moreCount, 12 - inner.count)
+        XCTAssertEqual(inner.first?.id, "u-close0", "the closest stay on the web")
+        XCTAssertFalse(layout.isOuterCollapsed)
+    }
+
+    func testFriendsPrivatePeopleAreOneBubbleLastOnTheOuterRing() throws {
+        let people = [lore("Jake", 6), lore("Sam", 4), lore("Zoe", 1), lore("Eli", 1)]
+        let layout = PeopleWeb.layout(people: people, privateCount: 3, width: 353)
+        XCTAssertEqual(layout.bubbles.count, 1)
+        let bubble = try XCTUnwrap(layout.bubbles.first)
+        XCTAssertEqual(bubble.kind, .privateAccounts)
+        XCTAssertEqual(bubble.count, 3)
+        XCTAssertEqual(bubble.center.distance(to: layout.center), PeopleWeb.ringRadii[2], accuracy: 0.001)
+        XCTAssertEqual(layout.moreCount, 0)
+        let onlyPrivate = PeopleWeb.layout(people: [], privateCount: 2, width: 353)
+        XCTAssertTrue(onlyPrivate.nodes.isEmpty)
+        XCTAssertEqual(onlyPrivate.bubbles.map(\.kind), [.privateAccounts])
+    }
+
+    func testEmptyWebHasNothingOnIt() {
+        let layout = PeopleWeb.layout(people: [], width: 353)
+        XCTAssertTrue(layout.nodes.isEmpty)
+        XCTAssertTrue(layout.bubbles.isEmpty)
+    }
+
+    func testLayoutIsDeterministicAndScales() {
+        XCTAssertEqual(PeopleWeb.layout(people: forty, width: 353),
+                       PeopleWeb.layout(people: Array(forty.reversed()), width: 353))
+        let small = PeopleWeb.layout(people: eight, width: 327)
+        XCTAssertEqual(small.ringRadii[2], 150 * 327 / 353, accuracy: 0.001)
+        XCTAssertEqual(small.centerDiameter, 54 * 327 / 353, accuracy: 0.001)
+        XCTAssertEqual(small.node("u-ben")?.diameter ?? 0, 50 * 327 / 353, accuracy: 0.001)
+    }
+
+    /// No two faces or bubbles overlap, none overlaps the middle, and every face stays in the
+    /// square: every phone width, from nobody to 80 people.
+    func testNothingOverlapsAndEverythingFits() {
+        var seed: UInt64 = 42
+        func next(_ n: Int) -> Int {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Int((seed >> 33) % UInt64(n))
+        }
+        for width in [300.0, 327, 345, 353, 369, 392, 420] {
+            for count in [0, 1, 2, 3, 5, 8, 13, 20, 40, 80] {
+                var people: [PeopleRow] = []
+                for i in 0..<count {
+                    let nights = [1, 1, 1, 2, 3, 4, 5, 7, 12, 30][next(10)]
+                    switch next(6) {
+                    case 0: people.append(named("N\(i)", nights))
+                    case 1: people.append(locked("L\(i)", nights))
+                    default: people.append(lore("P\(i)", nights))
+                    }
+                }
+                let layout = PeopleWeb.layout(people: people, privateCount: next(3), width: width)
+                var circles = layout.nodes.map { ($0.id, $0.center, $0.diameter / 2) }
+                circles += layout.bubbles.map { ("bubble", $0.center, $0.diameter / 2) }
+                for (i, a) in circles.enumerated() {
+                    XCTAssertGreaterThanOrEqual(a.1.distance(to: layout.center), a.2 + layout.centerDiameter / 2,
+                                                "\(a.0) overlaps the middle at \(width) with \(count)")
+                    XCTAssertGreaterThanOrEqual(a.1.x - a.2, 0, "\(a.0) off the left at \(width)")
+                    XCTAssertLessThanOrEqual(a.1.x + a.2, layout.side, "\(a.0) off the right at \(width)")
+                    XCTAssertGreaterThanOrEqual(a.1.y - a.2, 0, "\(a.0) off the top at \(width)")
+                    XCTAssertLessThanOrEqual(a.1.y + a.2, layout.side, "\(a.0) off the bottom at \(width)")
+                    for b in circles[(i + 1)...] {
+                        XCTAssertGreaterThanOrEqual(a.1.distance(to: b.1), a.2 + b.2,
+                                                    "\(a.0) overlaps \(b.0) at \(width) with \(count)")
+                    }
+                }
+                XCTAssertEqual(layout.nodes.count + layout.hiddenIds.count, PeopleWeb.ordered(people).count)
+            }
+        }
+    }
+
+    func testLockBadgeSitsOnTheLowerRightEdge() throws {
+        let layout = PeopleWeb.layout(people: eight, width: 353)
+        let theo = try XCTUnwrap(layout.node("u-theo"))
+        let badge = PeopleWeb.badgeCenter(for: theo)
+        XCTAssertGreaterThan(badge.x, theo.center.x)
+        XCTAssertGreaterThan(badge.y, theo.center.y)
+        XCTAssertLessThan(badge.distance(to: theo.center), theo.diameter / 2 + PeopleWeb.badgeDiameter / 2)
+    }
+
+    // MARK: - Words
+
+    func testCardLines() {
+        XCTAssertEqual(PeopleWebCopy.cardLine(lore("Ben", 12, last: "2026-12-12", title: "WV Holiday Bar Crawl"),
+                                              isOwn: true, ownerFirstName: "Noah"),
+                       "12 nights together · last: WV Holiday Bar Crawl")
+        XCTAssertEqual(PeopleWebCopy.cardLine(lore("Ben", 12, last: "2026-12-12"), isOwn: true, ownerFirstName: "Noah"),
+                       "12 nights together · last: Dec 12")
+        XCTAssertEqual(PeopleWebCopy.cardLine(lore("Nina", 1), isOwn: true, ownerFirstName: "Noah"), "1 night together")
+        // A private account: those two words and nothing more.
+        XCTAssertEqual(PeopleWebCopy.cardLine(locked("Nina", 3), isOwn: true, ownerFirstName: "Noah"), "Private account")
+        XCTAssertEqual(PeopleWebCopy.cardLine(named("Maya", 3), isOwn: true, ownerFirstName: "Noah"),
+                       "Not on Lore yet · 3 nights")
+        XCTAssertEqual(PeopleWebCopy.cardLine(named("Leo", 1, invited: true), isOwn: true, ownerFirstName: "Noah"),
+                       "Not on Lore yet · invited")
+        XCTAssertEqual(PeopleWebCopy.cardLine(lore("Jake", 7), isOwn: false, ownerFirstName: "Ben"), "7 nights with Ben")
+        let you = PeopleRow(id: "u-noah", userId: "u-noah", name: "You", kind: .you, nightsTogether: 12)
+        XCTAssertEqual(PeopleWebCopy.cardLine(you, isOwn: false, ownerFirstName: "Ben"), "12 nights together")
+        XCTAssertEqual(PeopleWebCopy.privateCardLine(3), "3 people here keep their profile private")
+        XCTAssertEqual(PeopleWebCopy.privateCardLine(1), "1 person here keeps their profile private")
+    }
+
+    func testHeadingsBubblesAndKey() {
+        XCTAssertEqual(PeopleWebCopy.subheading(isOwn: true, showsList: false), "Closer means more nights together")
+        XCTAssertEqual(PeopleWebCopy.subheading(isOwn: true, showsList: false, collapsedOuterCount: 28),
+                       "28 people on the outer ring")
+        XCTAssertEqual(PeopleWebCopy.subheading(isOwn: true, showsList: true), "Closest first")
+        XCTAssertEqual(PeopleWebCopy.subheading(isOwn: false, showsList: false), "Who they\u{2019}re tagged with")
+        XCTAssertEqual(PeopleWebCopy.moreBubble(18), "+18")
+        XCTAssertEqual(PeopleWebCopy.moreLabel(18), "18 more people, opens the list")
+        XCTAssertEqual(PeopleWebCopy.moreLabel(1), "1 more person, opens the list")
+        XCTAssertEqual(PeopleWebCopy.legend(isOwn: true, hasLocks: true), ["5+ nights", "2–4", "1", "Private / not on Lore"])
+        XCTAssertEqual(PeopleWebCopy.legend(isOwn: false, hasLocks: true), ["5+ nights", "2–4", "1", "Private"])
+        XCTAssertEqual(PeopleWebCopy.legend(isOwn: false, hasLocks: false), ["5+ nights", "2–4", "1"])
+    }
+
+    func testShortDate() {
+        XCTAssertEqual(PeopleWebCopy.shortDate("2026-12-12"), "Dec 12")
+        XCTAssertEqual(PeopleWebCopy.shortDate("2026-01-03T22:00:00Z"), "Jan 3")
+        XCTAssertNil(PeopleWebCopy.shortDate("junk"))
+        XCTAssertNil(PeopleWebCopy.shortDate(nil))
+        XCTAssertNil(PeopleWebCopy.shortDate("2026-13-01"))
+    }
+}

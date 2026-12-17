@@ -1,6 +1,7 @@
 import Foundation
 
-// Profile v2's People tab as one simple ranked list (Noah, Dec 17: no web, nothing extra).
+// Profile v2's People tab, as a list: the web's List view, and what VoiceOver and large text use
+// (the web itself is PeopleWeb.swift).
 //
 // Your own profile (`own_people`):
 // - Friends on Lore, most nights together first: "Ben · 12 nights". A tap opens their profile.
@@ -39,8 +40,10 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
     public let avatarUrl: String?
     public let kind: PeopleRowKind
     public let nightsTogether: Int
-    /// "yyyy-MM-dd" of the latest shared night, for ties.
+    /// "yyyy-MM-dd" of the latest shared night, for ties and the card.
     public let lastNightAt: String?
+    /// The latest shared night's title, when known (the web's card: "last: WV Holiday Bar Crawl").
+    public let lastNightTitle: String?
     /// Someone else's list: also in your own circle.
     public let isMutual: Bool
     /// Not on Lore: an invite is out already.
@@ -49,8 +52,9 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
     public let inviteNightId: String?
 
     public init(id: String, userId: String?, username: String = "", name: String, avatarUrl: String? = nil,
-                kind: PeopleRowKind, nightsTogether: Int, lastNightAt: String? = nil, isMutual: Bool = false,
-                invited: Bool = false, inviteToken: String? = nil, inviteNightId: String? = nil) {
+                kind: PeopleRowKind, nightsTogether: Int, lastNightAt: String? = nil, lastNightTitle: String? = nil,
+                isMutual: Bool = false, invited: Bool = false, inviteToken: String? = nil,
+                inviteNightId: String? = nil) {
         self.id = id
         self.userId = userId
         self.username = username
@@ -59,6 +63,8 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
         self.kind = kind
         self.nightsTogether = max(0, nightsTogether)
         self.lastNightAt = lastNightAt
+        let title = lastNightTitle?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.lastNightTitle = (title?.isEmpty ?? true) ? nil : title
         self.isMutual = isMutual
         self.invited = invited
         self.inviteToken = inviteToken
@@ -73,13 +79,26 @@ public struct OwnPeopleSections: Equatable, Sendable {
     public let onLore: [PeopleRow]
     public let notOnLore: [PeopleRow]
 
+    public init(onLore: [PeopleRow], notOnLore: [PeopleRow]) {
+        self.onLore = onLore
+        self.notOnLore = notOnLore
+    }
+
     public var isEmpty: Bool { onLore.isEmpty && notOnLore.isEmpty }
+
+    /// Everyone, for the web: friends on Lore, then the names.
+    public var all: [PeopleRow] { onLore + notOnLore }
 }
 
 /// Someone else's People tab: Lore users, and how many more are private.
 public struct FriendPeopleList: Equatable, Sendable {
     public let rows: [PeopleRow]
     public let privateCount: Int
+
+    public init(rows: [PeopleRow], privateCount: Int) {
+        self.rows = rows
+        self.privateCount = max(0, privateCount)
+    }
 
     public var isEmpty: Bool { rows.isEmpty && privateCount == 0 }
 }
@@ -91,7 +110,7 @@ public enum PeopleList {
             PeopleRow(id: p.userId, userId: p.userId, username: p.username,
                       name: p.shownName.isEmpty ? "Someone" : p.shownName, avatarUrl: p.avatarUrl,
                       kind: p.isPrivate && !p.iFollow ? .privateAccount : .lore,
-                      nightsTogether: p.nightsTogether, lastNightAt: p.lastNightAt)
+                      nightsTogether: p.nightsTogether, lastNightAt: p.lastNightAt, lastNightTitle: p.lastNightTitle)
         }
         let names = own.notOnLore.map { p in
             PeopleRow(id: "name:" + whoKey(p.name), userId: nil, name: p.name, kind: .notOnLore,
@@ -182,9 +201,8 @@ public enum PeopleListCopy {
     /// "1 night together", "12 nights together".
     public static func nightsTogether(_ n: Int) -> String { "\(nights(n)) together" }
 
-    /// A tap on a private account.
+    /// A tap on a private account: this, and nothing more.
     public static let privateTitle = "Private account"
-    public static let privateMessage = "Their profile and nights are private."
 
     /// On someone else's profile, the private people as one row: "+3 private".
     public static func privateRow(_ n: Int) -> String { "+\(n) private" }

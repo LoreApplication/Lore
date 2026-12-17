@@ -4,8 +4,9 @@ import LoreCore
 // Profile v2 (behind `LaunchFlags.profileV2`, on for the launch build; Noah's mockups, Dec 16):
 // yours and other people's profiles as a header, then People · Nights · Gallery.
 //
-// - People: a ranked list (PeopleListView.swift). Tap a person to open their profile on its
-//   People tab, with a breadcrumb row on top ("Noah › Ben › Dante").
+// - People: the layered web with a Web / List toggle (PeopleWebView.swift, PeopleListView.swift).
+//   A tap on a face opens a card; its name opens that profile on its People tab, with a
+//   breadcrumb row on top ("Noah › Ben › Dante").
 // - Nights: a month calendar with a dot on each night out, then every night newest first. No #1
 //   hero on top.
 // - Gallery: every photo from their posted nights, newest first.
@@ -21,8 +22,11 @@ import LoreCore
 /// What the v2 pages would load, given up front (DEBUG screenshot screens). Nothing loads.
 struct ProfileV2Fixture {
     var circle: CirclePayload
-    /// Your own People list (`own_people`). Nil: your circle's Lore users.
+    /// Your own People (`own_people`). Nil: your circle's Lore users.
     var people: OwnPeople? = nil
+    /// The People tab opens on the web or the list, with this face's card open.
+    var peopleMode: PeopleViewMode? = nil
+    var peopleSelection: String? = nil
     /// The signed-in person on the screenshot (their face says "You").
     var myId: String? = nil
     var togetherLine: String? = nil
@@ -483,7 +487,8 @@ struct ProfileV2OwnPage: View {
                     .padding(.top, Theme.spaceLG)
                 switch tab {
                 case .people:
-                    OwnPeopleSection(model: people, nights: Array(model.db.evenings.values),
+                    OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
+                                     initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
                                      onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
                 case .nights:
@@ -635,7 +640,10 @@ struct FriendProfileV2Page: View {
     private var tabContent: some View {
         switch tab {
         case .people:
-            FriendPeopleSection(circle: circle.circle, loaded: circle.loaded, ownerFirstName: firstName, myId: myId,
+            FriendPeopleSection(circle: circle.circle, loaded: circle.loaded,
+                                owner: CircleOwner(id: model.userId, firstName: firstName, initial: model.initial,
+                                                   avatarURL: model.avatarURL),
+                                myId: myId, initialMode: fixture?.peopleMode,
                                 onOpenProfile: { ref in
                                     if let openProfile { openProfile(ref) } else { shownProfile = ref }
                                 },

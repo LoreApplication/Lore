@@ -32,6 +32,17 @@ final class PeopleListTests: XCTestCase {
         XCTAssertFalse(sections.isEmpty)
     }
 
+    func testTheWebGetsEveryoneAndTheLastNightTitle() {
+        let json = OwnPeople(userId: "u-noah", lore: [
+            OwnLorePerson(userId: "u-ben", username: "ben", nightsTogether: 12, lastNightTitle: " WV Holiday Bar Crawl "),
+            OwnLorePerson(userId: "u-sam", username: "sam", nightsTogether: 2, lastNightTitle: "  "),
+        ], notOnLore: [OwnNamedPerson(name: "Leo", nightsTogether: 1)])
+        let sections = PeopleList.sections(own: json)
+        XCTAssertEqual(sections.all.map(\.name), ["ben", "sam", "Leo"])
+        XCTAssertEqual(sections.onLore[0].lastNightTitle, "WV Holiday Bar Crawl")
+        XCTAssertNil(sections.onLore[1].lastNightTitle, "a blank title is no title")
+    }
+
     func testOneNightIsEnoughAndNoneIsNot() {
         let rows = PeopleList.sections(own: own).onLore
         XCTAssertTrue(rows.contains { $0.userId == "u-nina" }, "one night together is enough")

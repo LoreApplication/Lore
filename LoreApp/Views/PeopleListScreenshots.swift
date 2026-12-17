@@ -2,30 +2,40 @@
 import SwiftUI
 import LoreCore
 
-// Debug builds only: the People list's screens for PR screenshots (`-LoreShotScreen <name>`),
-// drawn as if `LaunchFlags.profileV2` were on. Made-up people, no network calls.
+// Debug builds only: the People tab's screens for PR screenshots (`-LoreShotScreen <name>`), drawn
+// as if `LaunchFlags.profileV2` were on. Made-up people, no network calls.
 //
-// - `people-list`: your profile on People: Ben, Sam, Jake and Noah (private, a lock) on Lore, then
-//   "Not on Lore yet" with Maya and Leo (invited) and Invite.
+// - `people-web-8`: your web with 8 people ("Web-8"): Ben, Jake, Sam, Ava, Theo (private, a lock),
+//   Nina, and Maya and Leo (not on Lore: dashed, Invite). Ben's card is open.
+// - `people-web-40`: about 40 people ("Web-40"): the outer ring collapsed into "+18", and a
+//   private account's card ("Private account", nothing more).
+// - `people-list`: the same 8 as the list ("Web-List").
 // - `people-list-empty`: a brand-new account: "Your people show up here" and "Log a night".
-// - `people-list-friend`: Sam's profile on People: You, Ben, Jake and Maya, and "+3 private".
+// - `people-web-friend`: Sam's web ("Web-Friend"): You, Lore users only, and "+3 private".
+// - `people-web-xl`: your 8 at an accessibility text size: it opens on the list ("Web-XL").
 
 enum PeopleListShots {
-    static let screens = ["people-list", "people-list-empty", "people-list-friend"]
+    static let screens = ["people-web-8", "people-web-40", "people-list", "people-list-empty",
+                          "people-web-friend", "people-web-xl"]
 
-    private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000000d%d", n) }
+    private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000d%04d", n) }
 
-    /// Riley's people.
-    static var own: OwnPeople {
+    private static func person(_ n: Int, _ name: String, _ nights: Int, last: String = "2026-11-21",
+                               title: String? = nil, isPrivate: Bool = false) -> OwnLorePerson {
+        OwnLorePerson(userId: id(n), username: name.lowercased(), displayName: name, nightsTogether: nights,
+                      lastNightAt: last, isPrivate: isPrivate, lastNightTitle: title)
+    }
+
+    /// "Web-8".
+    static var eight: OwnPeople {
         OwnPeople(userId: ProfileShots.rileyId, lore: [
-            OwnLorePerson(userId: id(1), username: "benw", displayName: "Ben Wilson", nightsTogether: 12,
-                          lastNightAt: "2026-12-12"),
+            person(1, "Ben", 12, last: "2026-12-12", title: "WV Holiday Bar Crawl"),
+            person(2, "Jake", 7, last: "2026-12-05", title: "Dante"),
             OwnLorePerson(userId: ProfileShots.samId, username: "samokafor", displayName: "Sam Okafor",
-                          nightsTogether: 9, lastNightAt: "2026-12-06"),
-            OwnLorePerson(userId: id(2), username: "jake", displayName: "Jake", nightsTogether: 7,
-                          lastNightAt: "2026-11-21"),
-            OwnLorePerson(userId: id(3), username: "noah", displayName: "Noah", nightsTogether: 2,
-                          lastNightAt: "2026-10-03", isPrivate: true),
+                          nightsTogether: 4, lastNightAt: "2026-12-06", lastNightTitle: "Bar Pisellino"),
+            person(3, "Ava", 3),
+            person(4, "Theo", 2, isPrivate: true),
+            person(5, "Nina", 1, title: "Employees Only"),
         ], notOnLore: [
             OwnNamedPerson(name: "Maya", nightsTogether: 3, lastNightAt: "2026-12-12"),
             OwnNamedPerson(name: "Leo", nightsTogether: 1, lastNightAt: "2026-12-12", canResend: true,
@@ -33,22 +43,40 @@ enum PeopleListShots {
         ])
     }
 
-    /// Sam's people, with you (Riley) in them and three private accounts.
+    /// "Web-40": 3 inner, 9 middle, 28 on the outer ring.
+    static var forty: OwnPeople {
+        var lore = [person(1, "Ben", 12, last: "2026-12-12", title: "WV Holiday Bar Crawl"), person(2, "Jake", 7),
+                    person(3, "Sam", 5), person(4, "Ava", 4), person(5, "Theo", 4),
+                    person(6, "Nina", 3, isPrivate: true), person(7, "Omar", 3), person(8, "Zoe", 2),
+                    person(9, "Eli", 2), person(10, "Ivy", 2), person(11, "Max", 2, isPrivate: true),
+                    person(12, "Rae", 2)]
+        let once = ["Kai", "Dev", "Gia", "Hal", "Uma", "Cal", "Fin", "Wes", "Ada", "Bo", "Cy", "Dot", "Ed",
+                    "Flo", "Gus", "Ida", "Jo", "Kit", "Lou", "Mo", "Ned", "Ora", "Pat", "Quin", "Ros", "Tam"]
+        for (i, name) in once.enumerated() {
+            lore.append(person(20 + i, name, 1, last: String(format: "2026-%02d-15", 1 + i % 12)))
+        }
+        return OwnPeople(userId: ProfileShots.rileyId, lore: lore, notOnLore: [
+            OwnNamedPerson(name: "Maya", nightsTogether: 3),
+            OwnNamedPerson(name: "Leo", nightsTogether: 1),
+        ])
+    }
+
+    /// Sam's people ("Web-Friend"), with you (Riley) in them and three private accounts.
     static var samCircle: CirclePayload {
-        CirclePayload(userId: ProfileShots.samId, members: [
+        func m(_ n: Int, _ name: String, _ nights: Int, mutual: Bool = false) -> CircleMember {
+            CircleMember(userId: id(n), username: name.lowercased(), displayName: name, nightsTogether: nights,
+                         weight: nights, lastNightAt: "2026-11-21", isMutual: mutual)
+        }
+        return CirclePayload(userId: ProfileShots.samId, members: [
             CircleMember(userId: ProfileShots.rileyId, username: "rileypark", displayName: "Riley Park",
-                         nightsTogether: 9, weight: 14, lastNightAt: "2026-12-06"),
-            CircleMember(userId: id(1), username: "benw", displayName: "Ben Wilson", nightsTogether: 6, weight: 9,
-                         lastNightAt: "2026-12-05", isMutual: true),
-            CircleMember(userId: id(2), username: "jake", displayName: "Jake", nightsTogether: 4, weight: 5,
-                         lastNightAt: "2026-11-14", isMutual: true),
-            CircleMember(userId: id(4), username: "maya", displayName: "Maya", nightsTogether: 2, weight: 2,
-                         lastNightAt: "2026-09-25"),
+                         nightsTogether: 12, weight: 20, lastNightAt: "2026-12-06"),
+            m(2, "Jake", 6, mutual: true), m(1, "Ben", 4, mutual: true), m(3, "Ava", 3), m(7, "Omar", 2),
+            m(8, "Zoe", 1), m(9, "Eli", 1),
         ], edges: [], privateCount: 3)
     }
 }
 
-/// One People list screenshot screen. `ScreenshotHarness` opens it for `PeopleListShots.screens`.
+/// One People screenshot screen. `ScreenshotHarness` opens it for `PeopleListShots.screens`.
 struct PeopleListShotScreen: View {
     let name: String
     @ObservedObject var auth: AuthModel
@@ -67,26 +95,42 @@ struct PeopleListShotScreen: View {
             return dana
         }
         var riley = ProfileShots.rileyFixture
-        riley.v2 = ProfileV2Fixture(circle: .empty, people: PeopleListShots.own, myId: ProfileShots.rileyId,
-                                    initialTab: .people)
+        var v2 = ProfileV2Fixture(circle: .empty, people: PeopleListShots.eight, myId: ProfileShots.rileyId,
+                                  initialTab: .people)
+        switch name {
+        case "people-web-8":
+            v2.peopleMode = .web
+            v2.peopleSelection = "0de00000-0000-4000-8000-0000000d0001"   // Ben
+        case "people-web-40":
+            v2.people = PeopleListShots.forty
+            v2.peopleMode = .web
+            v2.peopleSelection = "0de00000-0000-4000-8000-0000000d0006"   // Nina, private
+        case "people-list":
+            v2.peopleMode = .list
+        default:
+            break   // people-web-xl: whatever the text size picks (the list)
+        }
+        riley.v2 = v2
         return riley
     }
 
     var body: some View {
-        ZStack {
-            Theme.background.ignoresSafeArea()
-            VStack(spacing: 0) {
-                HeaderView(tab: .profile, followRequests: 0)
-                ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
-                            headerSheet: $headerSheet, fixture: fixture)
-                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+        sized(
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                VStack(spacing: 0) {
+                    HeaderView(tab: .profile, followRequests: 0)
+                    ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
+                                headerSheet: $headerSheet, fixture: fixture)
+                    TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+                }
             }
-        }
+        )
         .sheet(isPresented: $showFriend) {
             NavigationStack {
                 FriendProfileView(ref: FriendRef(id: ProfileShots.samId, username: "samokafor"),
                                   fixture: ProfileShots.samFixture,
-                                  v2Fixture: ProfileV2Fixture(circle: PeopleListShots.samCircle,
+                                  v2Fixture: ProfileV2Fixture(circle: PeopleListShots.samCircle, peopleMode: .web,
                                                               myId: ProfileShots.rileyId, initialTab: .people))
                     .environment(\.nightScoresVisible, model.nightScoresVisible)
                     .toolbar {
@@ -102,9 +146,18 @@ struct PeopleListShotScreen: View {
             MyNightsSnapshot.shared.db = db
             MyNightsSnapshot.shared.userId = ProfileShots.rileyId
             MyNightsSnapshot.shared.initial = "R"
-            if name == "people-list-friend" {
+            if name == "people-web-friend" {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFriend = true }
             }
+        }
+    }
+
+    /// `people-web-xl` at an accessibility text size, whatever the simulator's.
+    @ViewBuilder private func sized<Content: View>(_ content: Content) -> some View {
+        if name == "people-web-xl" {
+            content.dynamicTypeSize(.accessibility2)
+        } else {
+            content
         }
     }
 }

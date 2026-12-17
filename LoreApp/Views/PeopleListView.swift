@@ -1,15 +1,17 @@
 import SwiftUI
 import LoreCore
 
-// Profile v2's People tab as one simple ranked list (PeopleList.swift in LoreCore; Noah, Dec 17).
+// Profile v2's People tab: loading your own people, the list (the web's List view, and what
+// VoiceOver and large text open on), Invite, the empty state, and the two sections that put the
+// web (PeopleWebView.swift) on your profile and a friend's.
 //
-// - Your profile (`OwnPeopleSection`): friends on Lore, "Ben · 12 nights", a tap opens their
-//   profile; a private account you don't follow has a small lock and a tap only says "Private
-//   account". Then "Not on Lore yet" (only you see it): each name with its nights and Invite, which
-//   opens the night invite text ("Send the night to …", `BatchInviteView`). Nobody yet: "Your
-//   people show up here" and "Log a night".
-// - Someone else's profile (`FriendPeopleSection`): `circle` as it is, Lore users only, you as
-//   "You", and the private ones as one locked "+3 private" row.
+// - Your list: friends on Lore, "Ben · 12 nights", a tap opens their profile; a private account
+//   you don't follow has a lock and a tap says only "Private account". Then "Not on Lore yet"
+//   (only you see it): each name with its nights and Invite, which opens the night invite text
+//   ("Send the night to …", `BatchInviteView`). Nobody yet: "Your people show up here" and
+//   "Log a night".
+// - A friend's list: `circle` as it is, Lore users only, you as "You", and the private ones as
+//   one locked "+3 private" row.
 
 // MARK: - Loading your own people
 
@@ -21,7 +23,7 @@ final class OwnPeopleModel: ObservableObject {
     @Published private(set) var loaded = false
 
     let userId: String
-    private let isFixture: Bool
+    let isFixture: Bool
     private let fetchOwn: () async throws -> OwnPeople?
     private let fetchCircle: (String) async throws -> CirclePayload?
 
@@ -55,7 +57,7 @@ final class OwnPeopleModel: ObservableObject {
     }
 
     /// Your circle as `own_people` would put it: Lore users only.
-    static func fromCircle(_ circle: CirclePayload) -> OwnPeople {
+    nonisolated static func fromCircle(_ circle: CirclePayload) -> OwnPeople {
         OwnPeople(userId: circle.userId, lore: circle.members.map {
             OwnLorePerson(userId: $0.userId, username: $0.username, displayName: $0.displayName,
                           avatarUrl: $0.avatarUrl, nightsTogether: $0.nightsTogether, lastNightAt: $0.lastNightAt)
@@ -73,63 +75,87 @@ struct PeopleInvite: Identifiable {
 
 // MARK: - Your profile
 
+/// Your People tab: the web (or the list), "Not on Lore yet" with Invite, and the empty state.
 struct OwnPeopleSection: View {
     @ObservedObject var model: OwnPeopleModel
+    let me: CircleOwner
     /// Your nights, for the night an invite is about.
     let nights: [Evening]
+    var initialMode: PeopleViewMode? = nil
+    var initialSelection: String? = nil
     let onOpenProfile: (FriendRef) -> Void
     let onLogNight: () -> Void
 
     @State private var invite: PeopleInvite?
-    @State private var privateRow: PeopleRow?
+    @State private var pair: CirclePair?
+    @State private var showsPrivate = false
 
     var body: some View {
-        if !model.loaded {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
-        } else if model.sections.isEmpty {
-            PeopleEmptyState(onLogNight: onLogNight)
-        } else {
-            VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                if !model.sections.onLore.isEmpty {
-                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                        PeopleSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: ""),
-                                             note: PeopleListCopy.ownSubheading, showsLock: false)
-                        PeopleRows(rows: model.sections.onLore, onTap: tap)
-                    }
-                }
-                if !model.sections.notOnLore.isEmpty {
-                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                        PeopleSectionHeading(title: PeopleListCopy.notOnLoreHeading,
-                                             note: PeopleListCopy.notOnLoreNote, showsLock: true)
-                        PeopleRows(rows: model.sections.notOnLore, onTap: tap)
-                    }
+        Group {
+            if !model.loaded {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+            } else if model.sections.isEmpty {
+                PeopleEmptyState(onLogNight: onLogNight)
+            } else {
+                PeopleTabView(isOwn: true, owner: me, people: model.sections.all,
+                              initialMode: initialMode, initialSelection: initialSelection,
+                              loadLastNightTitle: titleLoader,
+                              onOpen: open, onSeeNights: seeNights, onInvite: { invite = inviteFor($0) }) {
+                    list
                 }
             }
-            .sheet(item: $invite) { invite in
-                PeopleInviteSheet(invite: invite)
+        }
+        .sheet(item: $invite) { invite in
+            PeopleInviteSheet(invite: invite)
+        }
+        .sheet(item: $pair) { pair in
+            CircleNightsSheet(pair: pair)
+        }
+        .alert(PeopleListCopy.privateTitle, isPresented: $showsPrivate) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    /// The card's "last: <night>" when the server didn't send it. Screenshots load nothing.
+    private var titleLoader: ((PeopleRow) async -> String?)? {
+        guard !model.isFixture else { return nil }
+        let myId = me.id
+        return { row in await Self.lastNightTitle(me: myId, other: row.userId) }
+    }
+
+    /// Friends on Lore, then "Not on Lore yet · Only you see this".
+    private var list: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXL) {
+            if !model.sections.onLore.isEmpty {
+                PeopleRows(rows: model.sections.onLore, onTap: tap)
             }
-            .alert(PeopleListCopy.privateTitle, isPresented: Binding(get: { privateRow != nil },
-                                                                     set: { if !$0 { privateRow = nil } })) {
-                Button("OK", role: .cancel) { privateRow = nil }
-            } message: {
-                Text(PeopleListCopy.privateMessage)
+            if !model.sections.notOnLore.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) {
+                    PeopleSectionHeading(title: PeopleListCopy.notOnLoreHeading,
+                                         note: PeopleListCopy.notOnLoreNote, showsLock: true)
+                    PeopleRows(rows: model.sections.notOnLore, onTap: tap)
+                }
             }
         }
     }
 
     private func tap(_ row: PeopleRow) {
         switch row.kind {
-        case .lore:
-            if let id = row.userId {
-                onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl))
-            }
-        case .privateAccount:
-            privateRow = row
-        case .notOnLore:
-            invite = inviteFor(row)
-        case .you:
-            break
+        case .lore: open(row)
+        case .privateAccount: showsPrivate = true
+        case .notOnLore: invite = inviteFor(row)
+        case .you: break
         }
+    }
+
+    private func open(_ row: PeopleRow) {
+        guard row.kind == .lore, let id = row.userId else { return }
+        onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl))
+    }
+
+    private func seeNights(_ row: PeopleRow) {
+        guard let id = row.userId else { return }
+        pair = CirclePair(a: me.id, b: id, title: "You and \(row.firstName)")
     }
 
     /// The night the server named for their invite, else your newest night that names them.
@@ -140,6 +166,14 @@ struct OwnPeopleSection: View {
         let found = PeopleList.latestNight(naming: row.name,
                                            in: nights.map { (id: $0.id, date: $0.date, title: $0.title, person: $0.person) })
         return PeopleInvite(row: row, nightId: found?.id ?? row.inviteNightId, nightTitle: found?.title ?? "")
+    }
+
+    /// The title of the newest night you shared with them, for the card.
+    static func lastNightTitle(me: String, other: String?) async -> String? {
+        guard let other, let ids = try? await SupabaseAPI.shared.fetchNightsTogether(me, other),
+              let first = ids.first,
+              let brief = try? await SupabaseAPI.shared.fetchNightBriefs(ids: [first]).first else { return nil }
+        return brief.title.isEmpty ? nil : brief.title
     }
 }
 
@@ -263,6 +297,9 @@ struct PeopleRowView: View {
                 .font(Theme.body.weight(.semibold)).foregroundColor(Theme.textSecondary)
                 .frame(width: side, height: side)
                 .overlay(Circle().strokeBorder(Theme.fieldBorder, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
+                .overlay(alignment: .bottomTrailing) {
+                    PeopleLockBadge(size: side * 0.42, outlined: true).offset(x: 3, y: 3)
+                }
                 .accessibilityHidden(true)
         } else {
             AvatarView(url: row.avatarUrl, initial: row.initial, size: side,
@@ -294,17 +331,18 @@ struct PeopleRowView: View {
     }
 }
 
-/// The small lock on a private account's face.
+/// The small lock: solid on a private account, outlined on someone not on Lore yet.
 struct PeopleLockBadge: View {
     let size: CGFloat
+    var outlined: Bool = false
 
     var body: some View {
-        Image(systemName: "lock.fill")
+        Image(systemName: outlined ? "lock" : "lock.fill")
             .font(.system(size: size * 0.5, weight: .bold))
-            .foregroundColor(Theme.background)
+            .foregroundColor(outlined ? Theme.textSecondary : Theme.background)
             .frame(width: size, height: size)
-            .background(Circle().fill(Theme.text))
-            .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+            .background(Circle().fill(outlined ? Theme.background : Theme.text))
+            .overlay(Circle().stroke(outlined ? Theme.textSecondary : Theme.background, lineWidth: outlined ? 1.2 : 2))
             .accessibilityHidden(true)
     }
 }
@@ -356,42 +394,57 @@ struct PeopleInviteSheet: View {
 
 // MARK: - Someone else's profile
 
-/// Their people from `circle`: Lore users only, you as "You", and one locked "+3 private" row.
-/// Nothing at all when there is nobody to show.
+/// Their People tab from `circle`: Lore users only, you as "You", and the private ones as one
+/// locked "+3 private". Nothing at all when there is nobody to show.
 struct FriendPeopleSection: View {
     let circle: CirclePayload
     let loaded: Bool
-    let ownerFirstName: String
+    let owner: CircleOwner
     let myId: String?
+    var initialMode: PeopleViewMode? = nil
     let onOpenProfile: (FriendRef) -> Void
     let onOpenOwnProfile: () -> Void
 
+    @State private var pair: CirclePair?
+
     var body: some View {
         let list = PeopleList.friend(circle: circle, myId: myId)
-        if !loaded {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
-        } else if !list.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                PeopleSectionHeading(title: PeopleListCopy.heading(isOwn: false, firstName: ownerFirstName),
-                                     note: nil, showsLock: false)
-                VStack(alignment: .leading, spacing: 0) {
-                    PeopleRows(rows: list.rows) { row in
-                        switch row.kind {
-                        case .you: onOpenOwnProfile()
-                        default:
-                            if let id = row.userId {
-                                onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name,
-                                                        avatarURL: row.avatarUrl))
-                            }
+        Group {
+            if !loaded {
+                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+            } else if !list.isEmpty {
+                PeopleTabView(isOwn: false, owner: owner, people: list.rows, privateCount: list.privateCount,
+                              initialMode: initialMode, onOpen: open, onSeeNights: seeNights, onInvite: { _ in }) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        PeopleRows(rows: list.rows, onTap: open)
+                        if list.privateCount > 0 {
+                            if !list.rows.isEmpty { Rectangle().fill(Theme.border).frame(height: 1) }
+                            privateRow(list.privateCount)
                         }
-                    }
-                    if list.privateCount > 0 {
-                        if !list.rows.isEmpty { Rectangle().fill(Theme.border).frame(height: 1) }
-                        privateRow(list.privateCount)
                     }
                 }
             }
         }
+        .sheet(item: $pair) { pair in
+            CircleNightsSheet(pair: pair)
+        }
+    }
+
+    private func open(_ row: PeopleRow) {
+        switch row.kind {
+        case .you: onOpenOwnProfile()
+        default:
+            if let id = row.userId {
+                onOpenProfile(FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl))
+            }
+        }
+    }
+
+    private func seeNights(_ row: PeopleRow) {
+        guard let id = row.userId else { return }
+        pair = row.kind == .you
+            ? CirclePair(a: id, b: owner.id, title: "You and \(owner.firstName)")
+            : CirclePair(a: owner.id, b: id, title: ProfileV2Copy.pairTitle(owner.firstName, row.firstName))
     }
 
     /// "+3 private": no faces, no names.

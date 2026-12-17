@@ -1262,6 +1262,9 @@ final class SupabaseAPI {
     }
 
     func clearSession() {
+        // "Link my nights with friends automatically", as this phone kept it for this account.
+        // Before `vault.clear()`: `userId` reads the vault.
+        AutoLinkNightsModel.forget(userId: userId)
         vault.clear()
         [kUsername, kInviteCode, SupabaseAPI.kBlocked]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
@@ -5568,22 +5571,26 @@ extension SupabaseAPI {
     }
 
     /// Settings > Privacy > "Link my nights with friends automatically" (`users.auto_link_nights`,
-    /// default on). Nil while the server has no such column yet.
-    func fetchAutoLinkNights() async throws -> Bool? {
-        guard let uid = userId else { return nil }
+    /// default on) for account `uid`. Nil while the server has no such column yet.
+    /// #292 N4: only sent while `uid` is the account signed in, and it asks for that account's
+    /// own row by id, so an answer is never another account's. No row back (not this session's
+    /// to read) is a failure, not the default.
+    func fetchAutoLinkNights(for uid: String) async throws -> Bool? {
+        guard !uid.isEmpty, isStillSignedIn(as: uid) else { throw Err.api("Signed in as someone else.") }
         do {
             let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "auto_link_nights"])
             struct Row: Decodable { let auto_link_nights: Bool? }
-            return try decode([Row].self, data).first?.auto_link_nights ?? true
+            guard let row = try decode([Row].self, data).first else { throw Err.api("Couldn't load that.") }
+            return row.auto_link_nights ?? true
         } catch let error as Err where error.isMissingColumn {
             return nil
         }
     }
 
-    /// Switches automatic linking for the signed-in account, and returns the value the server
-    /// ended on. Only your own row can change (RLS).
-    func setAutoLinkNights(_ on: Bool) async throws -> Bool {
-        guard let uid = userId else { throw Err.api("Not signed in.") }
+    /// Switches automatic linking for account `uid`, and returns the value the server ended on.
+    /// Only sent while `uid` is the account signed in (#292 N4); only your own row can change (RLS).
+    func setAutoLinkNights(_ on: Bool, for uid: String) async throws -> Bool {
+        guard !uid.isEmpty, isStillSignedIn(as: uid) else { throw Err.api("Signed in as someone else.") }
         let data = try await call("/rest/v1/users", method: "PATCH",
                                   params: ["id": "eq.\(uid)", "select": "auto_link_nights"],
                                   body: ["auto_link_nights": on], prefer: "return=representation")

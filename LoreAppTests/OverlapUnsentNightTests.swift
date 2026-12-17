@@ -52,9 +52,13 @@ final class OverlapUnsentNightTests: XCTestCase {
     private var store: NightOutbox!
 
     override func setUp() async throws {
-        // Also clears "Link my nights with friends automatically", so it's at its default (on).
+        // Also clears the old shared "Link my nights with friends automatically" key and this
+        // account's own one; `end` puts both back.
         session = .signedIn(account, access: "access", refresh: "refresh", username: "riley",
-                            also: [autoLinkNightsStorageKey])
+                            also: [autoLinkNightsStorageKey, autoLinkNightsKey(for: account)])
+        // "Link my nights with friends automatically" on for this account, as this phone knows it
+        // (with nothing known, the save path would ask the server first: #292 N2).
+        UserDefaults.standard.set(true, forKey: autoLinkNightsKey(for: account))
         StubNetwork.start { _ in (200, "[]") }
         folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("OverlapUnsentNightTests-\(UUID().uuidString)", isDirectory: true)

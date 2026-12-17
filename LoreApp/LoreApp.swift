@@ -1240,10 +1240,12 @@ private struct OverlapSettingsShot: View {
     init(failed: Bool) {
         self.failed = failed
         let defaults = UserDefaults(suiteName: "overlap-shots-settings") ?? .standard
+        let shotUser = OverlapDemo.me
         defaults.removeObject(forKey: autoLinkNightsStorageKey)
+        defaults.removeObject(forKey: autoLinkNightsKey(for: shotUser))
         _autoLink = StateObject(wrappedValue: AutoLinkNightsModel(
-            defaults: defaults, fetch: { true },
-            write: { _ in throw OverlapServiceError.failed("offline") }))
+            defaults: defaults, userId: { shotUser }, fetch: { _ in true },
+            write: { _, _ in throw OverlapServiceError.failed("offline") }))
     }
 
     var body: some View {

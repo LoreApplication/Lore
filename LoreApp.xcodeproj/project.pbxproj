@@ -52,6 +52,7 @@
 		E7A10F010000000000000098 /* UpdateRequiredView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000098 /* UpdateRequiredView.swift */; };
 		E7A10F010000000000000099 /* ActivityRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000099 /* ActivityRequests.swift */; };
 		C0A7AC7200000000000000A1 /* WhoWasThereContacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */; };
+		F7A5E0C1A9D2000000000002 /* WhoFasterTagging.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A5E0C1A9D2000000000001 /* WhoFasterTagging.swift */; };
 		C0A7AD0200000000000000A1 /* RankFun.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AD0100000000000000A1 /* RankFun.swift */; };
 		C0A7AC7400000000000000A1 /* WhoWasTherePeople.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */; };
 		C0A7AC7600000000000000A1 /* PendingNightTags.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7500000000000000A1 /* PendingNightTags.swift */; };
@@ -167,6 +168,7 @@
 		E7A10F020000000000000098 /* UpdateRequiredView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateRequiredView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000099 /* ActivityRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityRequests.swift; sourceTree = "<group>"; };
 		C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasThereContacts.swift; sourceTree = "<group>"; };
+		F7A5E0C1A9D2000000000001 /* WhoFasterTagging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoFasterTagging.swift; sourceTree = "<group>"; };
 		C0A7AD0100000000000000A1 /* RankFun.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankFun.swift; sourceTree = "<group>"; };
 		C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasTherePeople.swift; sourceTree = "<group>"; };
 		C0A7AC7500000000000000A1 /* PendingNightTags.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingNightTags.swift; sourceTree = "<group>"; };
@@ -299,6 +301,7 @@
 				E7A10F020000000000000098 /* UpdateRequiredView.swift */,
 				E7A10F020000000000000099 /* ActivityRequests.swift */,
 				C0A7AC7100000000000000A1 /* WhoWasThereContacts.swift */,
+				F7A5E0C1A9D2000000000001 /* WhoFasterTagging.swift */,
 				C0A7AD0100000000000000A1 /* RankFun.swift */,
 				C0A7AC7300000000000000A1 /* WhoWasTherePeople.swift */,
 				C0A7AC7B00000000000000B1 /* SharedRouteView.swift */,
@@ -562,6 +565,7 @@
 				E7A10F010000000000000098 /* UpdateRequiredView.swift in Sources */,
 				E7A10F010000000000000099 /* ActivityRequests.swift in Sources */,
 				C0A7AC7200000000000000A1 /* WhoWasThereContacts.swift in Sources */,
+				F7A5E0C1A9D2000000000002 /* WhoFasterTagging.swift in Sources */,
 				C0A7AD0200000000000000A1 /* RankFun.swift in Sources */,
 				C0A7AC7400000000000000A1 /* WhoWasTherePeople.swift in Sources */,
 				C0A7AC7600000000000000A1 /* PendingNightTags.swift in Sources */,

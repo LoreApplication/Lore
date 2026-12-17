@@ -67,6 +67,8 @@ JSON.stringify({
   sketch: elements["night-sketch"].children.map(function (e) {
     return { tag: e.tag, text: e.textContent, attributes: e.attributes };
   }),
+  invitedStops: elements["invited-stops"].children.map(function (e) { return e.textContent; }),
+  copy: elements["copy"].attributes,
   mapLink: elements["night-maps-link"].href,
   open: elements["open-app"].href, title: document.title, sentTo: window.location.href
 })
@@ -419,6 +421,111 @@ class RouteSketch(unittest.TestCase):
                           search="?night=n1")
         for id in ("night-when", "night-who", "night-map", "night-stops"):
             self.assertNotIn(id, page["shown"])
+
+
+TOKEN = "0123456789abcdef0123456789abcdef"
+
+
+def invited(fragment="", code="AB12CD", token=TOKEN, agent="Mac"):
+    """An invite link for someone added to a night, as the app's Invite.link(code:claimToken:preview:) builds it."""
+    return open_page("?code=" + code + "&t=" + token, fragment, agent)
+
+
+class InvitedToANight(unittest.TestCase):
+    """invite.html?code=…&t=…#from=…&title=…&when=…&stop=…: someone added to a night who isn't on Lore."""
+
+    FULL = ("#from=Noah&title=WV%20Holiday%20Bar%20Crawl&when=2026-12-12"
+            "&stop=Dante&stop=Bar%20Pisellino&stop=Employees%20Only")
+
+    def test_the_night_and_their_spot(self):
+        page = invited(self.FULL)
+        self.assertEqual(page["text"]["invited-title"], "WV Holiday Bar Crawl")
+        self.assertEqual(page["text"]["invited-from"], "Noah added you to this night")
+        self.assertEqual(page["text"]["invited-when"], "Saturday, December 12, 2026")
+        self.assertEqual(page["invitedStops"], ["Dante", "Bar Pisellino", "Employees Only"])
+        self.assertEqual(page["title"], "WV Holiday Bar Crawl · Lore")
+        for id in ("invited", "invited-from", "invited-when", "invited-stops", "code-box", "join-invited",
+                   "app-store", "open-app"):
+            self.assertIn(id, page["shown"])
+        for id in ("invite-title", "night", "join-with-code", "open-with-code", "join-without-code",
+                   "no-code", "invited-more"):
+            self.assertNotIn(id, page["shown"])
+
+    def test_open_in_lore_carries_the_claim_token(self):
+        self.assertEqual(invited(self.FULL)["open"], "lore://invite/AB12CD?t=" + TOKEN)
+        self.assertEqual(invited(token=TOKEN.upper())["open"], "lore://invite/AB12CD?t=" + TOKEN)
+
+    def test_copy_invite_copies_the_code_and_token_only(self):
+        page = invited(self.FULL)
+        self.assertEqual(page["text"]["copy"], "Copy invite")
+        self.assertEqual(page["copy"]["data-copy"],
+                         "https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=" + TOKEN)
+
+    def test_does_not_try_the_app_by_itself(self):
+        # They were sent this because they aren't on Lore: a lore:// link would show Safari's error.
+        self.assertEqual(invited(self.FULL, agent=IPHONE)["sentTo"], "")
+
+    def test_without_a_preview_it_still_holds_the_spot(self):
+        for fragment in ("", "#from=Noah"):
+            page = invited(fragment)
+            who = "Noah" if fragment else "A friend"
+            self.assertEqual(page["text"]["invited-title"], who + " added you to a night", fragment)
+            self.assertNotIn("invited-from", page["shown"])
+            self.assertNotIn("invited-stops", page["shown"])
+            self.assertNotIn("invited-when", page["shown"])
+            self.assertEqual(page["title"], "")
+            self.assertEqual(page["open"], "lore://invite/AB12CD?t=" + TOKEN)
+
+    def test_only_the_sender_is_named_and_only_by_first_name(self):
+        page = invited("#from=Noah%20Butler&with=Maya&title=Night")
+        self.assertEqual(page["text"]["invited-from"], "Noah added you to this night")
+        self.assertNotIn("Maya", json.dumps(page))
+        for bad in ("noah_b", "%40noah", "noah%40example.com", "%2B1%20555%200100"):
+            self.assertEqual(invited("#from=" + bad + "&title=Night")["text"]["invited-from"],
+                             "A friend added you to this night", bad)
+
+    def test_stops_are_names_only(self):
+        page = invited("#title=Night&stop=" + stop("Dante", "21:30", "40.7295,-74.0006"))
+        self.assertEqual(page["invitedStops"], ["Dante"])
+        self.assertNotIn("40.7", json.dumps(page["invitedStops"]))
+        self.assertEqual(page["sketch"], [])
+        self.assertNotIn("night-map", page["shown"])
+
+    def test_html_stays_text_and_text_is_tidied(self):
+        nasty = quote('<img src=x onerror="alert(1)">', safe="")
+        page = invited("#from=" + nasty + "&title=" + nasty + "&when=" + nasty + "&stop=" + nasty
+                       + "&stop=%20%20&stop=" + quote("é" * 61, safe=""))
+        self.assertEqual(page["text"]["invited-title"], '<img src=x onerror="alert(1)">')
+        self.assertEqual(page["invitedStops"], ['<img src=x onerror="alert(1)">', "é" * 59 + "…"])
+        self.assertEqual(page["text"]["invited-from"], "A friend added you to this night")
+        self.assertNotIn("invited-when", page["shown"])
+
+    def test_long_routes_are_cut(self):
+        page = invited("#title=Crawl&" + "&".join("stop=Stop%20" + str(i) for i in range(1, 16)))
+        self.assertEqual(len(page["invitedStops"]), 12)
+        self.assertEqual(page["text"]["invited-more"], "+3 more")
+
+    def test_a_bad_token_is_a_plain_invite(self):
+        for bad in ("", "abc", TOKEN + "0", TOKEN[:-1] + "g", "%3Cb%3E"):
+            page = invited(self.FULL, token=bad)
+            self.assertNotIn("invited", page["shown"], bad)
+            self.assertIn("invite-title", page["shown"], bad)
+            self.assertIn("join-with-code", page["shown"], bad)
+            self.assertEqual(page["open"], "lore://invite/AB12CD", bad)
+            self.assertEqual(page["text"]["copy"], "", bad)  # left as the page wrote it
+            self.assertEqual(page["invitedStops"], [], bad)
+
+    def test_a_token_without_a_code_shows_no_night(self):
+        page = open_page("?t=" + TOKEN, self.FULL)
+        self.assertNotIn("invited", page["shown"])
+        self.assertIn("no-code", page["shown"])
+        self.assertNotIn("open-app", page["shown"])
+
+    def test_a_night_link_ignores_a_token(self):
+        page = open_page("?night=" + NIGHT + "&code=abc&t=" + TOKEN, route("Dumplings", "Corner Bar"))
+        self.assertIn("night", page["shown"])
+        self.assertNotIn("invited", page["shown"])
+        self.assertEqual(page["open"], "lore://night/" + NIGHT + "?code=ABC")
 
 
 class StaticPage(unittest.TestCase):

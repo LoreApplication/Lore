@@ -227,36 +227,45 @@ struct NightsView: View {
         // the editor, and its night id always goes with its own data (`LatestRequest`).
         let ticket = shareRequest.begin(ev.id)
         preparingShare = true
-        // The card's stops, in order. A photo's stop is its index in this list.
-        let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
-            guard let v = model.db.items[sid] else { return nil }
-            return (sid, v)
-        }
-        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
-                                  timeMinutes: $0.venue.timeMinutes) }
         Task {
             // Asks for night_photos(url,stop_id) and falls back to night_photos(url) while stop_id
             // is missing; then every photo comes back as a night photo with no stop.
             let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true)
-            // Each stop's photos in stop order, then the night's other photos.
-            let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
             guard shareRequest.isCurrent(ticket) else { return }
             shareRequest.finish(ticket)
             shareNightId = ev.id
-            shareData = ShareCardData(
-                title: ev.title, person: ev.person,
+            shareData = Self.shareCardData(
+                for: ev, db: model.db,
                 // Hidden until night scores unlock; a nil score hides the number on the card.
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
-                dateLabel: formatShareCardDate(ev.date),
-                venues: venues, photoURLs: urls, photoStops: photoStops,
-                bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label },
-                nightDate: ev.date
-            )
+                index: index)
             preparingShare = false
             showShareCard = true
         }
     }
 
+    /// The share card for one of your nights: each stop's photos in stop order, then the night's
+    /// other photos, each once. A photo's stop is its index in `venues`. The URLs are the signed
+    /// ones from `index`, so `photoStops` is keyed exactly like `photoURLs`.
+    static func shareCardData(for ev: Evening, db: AppDatabase, score: Double?,
+                              index: NightPhotoIndex) -> ShareCardData {
+        // The card's stops, in order. A photo's stop is its index in this list.
+        let stops = ev.stopIds.compactMap { sid -> (id: String, venue: Venue)? in
+            guard let v = db.items[sid] else { return nil }
+            return (sid, v)
+        }
+        let venues = stops.map { (name: $0.venue.name, category: $0.venue.category,
+                                  timeMinutes: $0.venue.timeMinutes) }
+        // Each stop's photos in stop order, then the night's other photos.
+        let (urls, photoStops) = index.shareCardPhotos(nightId: ev.id, stopIds: stops.map(\.id))
+        return ShareCardData(
+            title: ev.title, person: ev.person, score: score,
+            dateLabel: formatShareCardDate(ev.date),
+            venues: venues, photoURLs: urls, photoStops: photoStops,
+            bandLabel: db.eveningBucket[ev.id].map { band(for: $0).label },
+            nightDate: ev.date
+        )
+    }
 }
 
 private struct IdentifiableString: Identifiable {

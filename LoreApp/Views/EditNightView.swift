@@ -275,7 +275,7 @@ struct EditNightView: View {
             guard SupabaseAPI.isUUID(eveningId) else { return }
             tagFetch = await NightTagFetch.load(nightIds: [eveningId])
         }
-        .task(id: uploads.landed) { await loadPhotos() }
+        .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
         // While new stops are being ranked, Edit Night can't be swiped away underneath.
         .interactiveDismissDisabled(newStops != nil)
         .sheet(item: $rerank, onDismiss: rankNextNewStop) { target in
@@ -329,7 +329,9 @@ struct EditNightView: View {
         guard nightIsOnServer, let ev = model.db.evenings[eveningId] else { return }
         let index = await SupabaseAPI.shared.photoIndex(for: [ev], db: model.db, perStop: true, covers: true)
         guard !Task.isCancelled else { return }
-        photoIndex = index
+        // A failed reload (offline, or only the stops fetch failed) keeps the photos and stop ids
+        // from the last good one.
+        if index.shouldReplace(photoIndex) { photoIndex = index }
         await NightCoverStore.shared.load(nightIds: [eveningId])
     }
 

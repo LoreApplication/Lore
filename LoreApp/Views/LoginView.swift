@@ -503,6 +503,14 @@ final class AgeGateModel: ObservableObject {
     /// Apple's sheet. Tests and screenshots can replace it.
     var ask: () async -> AgeGateAnswer = { await AgeGateModel.askSystem() }
 
+    init() {
+        #if DEBUG
+        // Simulator journeys (`-LoreFakeServer`): Apple's sheet is system UI a UI test can't
+        // answer reliably, so the gate goes straight to Lore's own "I'm 18 or older" card.
+        if FakeServer.isActive { ask = { .unavailable } }
+        #endif
+    }
+
     func run() async -> AgeGateOutcome {
         await AgeGate.run(kept: store.band,
                           ask: { await self.ask() },

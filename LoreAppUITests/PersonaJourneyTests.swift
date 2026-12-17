@@ -163,6 +163,8 @@ final class NewUserFirstNightTests: SimTestCase {
         type(Seed.password, into: field("Password"))
         shot("sign-up-filled")
         tap(button("Sign up"), "Sign up")
+        // 18+ at sign up (#246): on the fake server the gate shows Lore's own card.
+        tap(button("I'm 18 or older"), "I'm 18 or older")
 
         let logLastNight = button("Log last night →")
         wait(logLastNight, "the first-run intro", timeout: 40)

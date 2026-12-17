@@ -164,6 +164,7 @@ struct LoginView: View {
             }
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
+            .onChange(of: inviteCode) { _, typed in applyPastedInvite(typed) }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.switchFormNotification)) { _ in
@@ -204,6 +205,14 @@ struct LoginView: View {
         guard !code.isEmpty else { return }
         inviteCode = code
         show(.signUp)
+    }
+
+    /// A whole invite link pasted into the invite code box (the page's "Copy invite", or a friend's
+    /// text): keep just the code, and the claim token of a night they were added to.
+    private func applyPastedInvite(_ text: String) {
+        guard let link = InviteLink.parse(pasted: text), let code = link.code else { return }
+        inviteCode = code
+        if let token = link.claimToken { PendingClaimStore().save(token) }
     }
 
     private func submit() {

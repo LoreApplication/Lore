@@ -59,6 +59,7 @@
 		C0A7AC7A00000000000000B1 /* OverlapViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7900000000000000B1 /* OverlapViews.swift */; };
 		C0A7AC7800000000000000B1 /* OverlapService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7700000000000000B1 /* OverlapService.swift */; };
 		C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7700000000000000A1 /* UnsentNights.swift */; };
+		UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = UNVLNK0100000000000000A1 /* IncomingLinks.swift */; };
 		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
 		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
 		CB1070010000000000000001 /* NightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1070020000000000000001 /* NightView.swift */; };
@@ -174,6 +175,7 @@
 		C0A7AC7900000000000000B1 /* OverlapViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlapViews.swift; sourceTree = "<group>"; };
 		C0A7AC7700000000000000B1 /* OverlapService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlapService.swift; sourceTree = "<group>"; };
 		C0A7AC7700000000000000A1 /* UnsentNights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsentNights.swift; sourceTree = "<group>"; };
+		UNVLNK0100000000000000A1 /* IncomingLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingLinks.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
 		CB1070020000000000000001 /* NightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightView.swift; sourceTree = "<group>"; };
@@ -360,6 +362,7 @@
 				C0A7AC7500000000000000A1 /* PendingNightTags.swift */,
 				C0A7AC7700000000000000B1 /* OverlapService.swift */,
 				C0A7AC7700000000000000A1 /* UnsentNights.swift */,
+				UNVLNK0100000000000000A1 /* IncomingLinks.swift */,
 				CB2600022FF7600100395BE1 /* ErrorReporter.swift */,
 				SIMF00022FF7600100395BE1 /* FakeServer.swift */,
 				SIMF00042FF7600100395BE1 /* FakeServerSeed.swift */,
@@ -569,6 +572,7 @@
 				C0A7AC7A00000000000000B1 /* OverlapViews.swift in Sources */,
 				C0A7AC7800000000000000B1 /* OverlapService.swift in Sources */,
 				C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */,
+				UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */,
 				CDAA00010000000000000005 /* SearchView.swift in Sources */,
 				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
 				CB1070010000000000000001 /* NightView.swift in Sources */,

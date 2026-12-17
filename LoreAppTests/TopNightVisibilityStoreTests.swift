@@ -74,7 +74,9 @@ final class TopNightVisibilityStoreTests: XCTestCase {
         let problem = await s.set(false)
         XCTAssertEqual(problem, ProfileShelf.saveFailed)
         XCTAssertTrue(s.shown, "still shown: the hide didn't reach the server")
-        XCTAssertNil(defaults.object(forKey: TopNightVisibilityStore.cacheKey(noah)))
+        // `load` kept the server's answer (shown); the failed hide must not replace it.
+        XCTAssertEqual(defaults.object(forKey: TopNightVisibilityStore.cacheKey(noah)) as? Bool, true,
+                       "the phone still has the server's answer, not the hide that failed")
     }
 
     func testWithoutTheServerColumnTheHideStaysOnThisPhone() async {

@@ -1053,39 +1053,6 @@ struct FeedByline: View {
     }
 }
 
-/// Friends tagged on a night: small avatars and usernames. Takes its colour from the
-/// caller's foreground style.
-struct FeedTaggedRow: View {
-    let friends: [FeedTaggedFriend]
-    private static let shown = 3
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "person.2.fill").imageScale(.small)
-            ForEach(friends.prefix(Self.shown)) { friend in
-                // Each tagged friend opens their profile.
-                ProfileLink(ref: FriendRef(id: friend.id, username: friend.username,
-                                           avatarURL: friend.avatarURL)) {
-                    HStack(spacing: 3) {
-                        AvatarView(url: friend.avatarURL,
-                                   initial: String(friend.username.prefix(1)).uppercased(),
-                                   size: 16, bg: Color(.systemGray2))
-                        Text(friend.username).lineLimit(1)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(friend.username)
-                }
-            }
-            if friends.count > Self.shown {
-                Text("+\(friends.count - Self.shown)")
-            }
-        }
-        .font(.caption)
-        // The names stay reachable one by one, now that each is a button.
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Tagged: " + friends.map { $0.username }.joined(separator: ", "))
-    }
-}
-
 /// The night's route: "8 PM Los Tacos No. 1 → High Line walk → Westlight · Westlight was the
 /// highlight". It flows part by part (`RouteFlow`), so at large text it wraps between stops, never
 /// inside a stop name that fits a row, and never leaves an arrow or a dot hanging at a row's end:

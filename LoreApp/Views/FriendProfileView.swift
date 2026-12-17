@@ -475,11 +475,6 @@ final class FriendProfileModel: ObservableObject {
         await loadSocial(for: fresh)
     }
 
-    func loadMoreIfNeeded(after post: FeedPost) {
-        guard post.id == posts.last?.id, hasMore, !loadingMore, !nightsLoading else { return }
-        loadMore()
-    }
-
     func loadMore() {
         guard hasMore, !loadingMore else { return }
         loadingMore = true

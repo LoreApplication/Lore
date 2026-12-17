@@ -113,7 +113,7 @@ final class UserListsTests: XCTestCase {
         XCTAssertTrue(sql.contains(">= \(UserLists.maxItemsPerList)"))
     }
 
-    func testListsV2IsOffByDefault() {
-        XCTAssertFalse(LaunchFlags.listsV2)
+    func testListsV2IsOnAtLaunch() {
+        XCTAssertTrue(LaunchFlags.listsV2)
     }
 }

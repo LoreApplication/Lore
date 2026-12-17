@@ -3,8 +3,8 @@ import XCTest
 
 /// Explore v2: sharing a night to a group chat as "We should do this". Text only, offline.
 final class ExploreV2ShareTests: XCTestCase {
-    func testFlagIsOffAtLaunch() {
-        XCTAssertFalse(LaunchFlags.exploreV2)
+    func testFlagIsOnAtLaunch() {
+        XCTAssertTrue(LaunchFlags.exploreV2)
     }
 
     func testMessageNamesTheNightAndItsStops() {

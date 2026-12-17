@@ -7,8 +7,9 @@ import LoreCore
 @MainActor
 final class UserListsAppTests: XCTestCase {
 
-    func testListsV2IsOffByDefault() {
-        XCTAssertFalse(LaunchFlags.listsV2)
+    func testListsV2IsOnAtLaunch() {
+        XCTAssertTrue(LaunchFlags.listsV2)
+        XCTAssertTrue(LaunchFlags.profileV2, "Lists v2 only shows with Profile v2")
     }
 
     func testAListRowDecodes() throws {

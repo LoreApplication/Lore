@@ -19,10 +19,10 @@ public enum LaunchFlags {
     public static let profileV2 = true
 
     /// Lists v2: lists the person makes ("Next bar crawl") and saves places to, on the Lists tab.
-    /// Off in every build. Needs the `lists` and `list_items` tables
-    /// (supabase/migrations/20261217150000_lists.sql), which are not applied yet, and only shows
-    /// when `profileV2` is on too.
-    public static let listsV2 = false
+    /// Ships at launch (Noah, Dec 17), so this is on in every build, Debug and Release. Needs the
+    /// `lists` and `list_items` tables (supabase/migrations/20261217150000_lists.sql, live), and
+    /// only shows when `profileV2` is on too.
+    public static let listsV2 = true
 
     /// Overlapping nights (#205): "New group from here" on Who was there?, one "Add the 2 stops I was at"
     /// on a friend's night (in place of Rank it too), the shared night's verdict line and route with
@@ -36,8 +36,8 @@ public enum LaunchFlags {
     public static let overlappingNights = true
 
     /// Explore v2 (item 12): sharing a night to a group chat ends "We should do this 🙌" instead of
-    /// "This, tonight? 👀". Text only, through the iOS share sheet; no new server data. Off at launch.
-    /// "Posting tonight's plans" is not built: it would store plans on the server (a new data type),
-    /// so it needs Ben and Noah's call first.
-    public static let exploreV2 = false
+    /// "This, tonight? 👀". Text only, through the iOS share sheet; no new server data. Ships at
+    /// launch (Noah, Dec 17), on in every build. "Posting tonight's plans" is not built: it would
+    /// store plans on the server (a new data type), so it needs Ben and Noah's call first.
+    public static let exploreV2 = true
 }

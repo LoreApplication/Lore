@@ -15,8 +15,9 @@ final class WeeklyRecapCardXLTests: XCTestCase {
     /// The card's width in the sheet on an iPhone 15: 393pt less the sheet's 18pt each side.
     private let width: CGFloat = 393 - 36
 
+    /// With the streak line in the footer (Dec 17 2026), so it's measured too.
     private func cardHeight(offered height: CGFloat, size: DynamicTypeSize) -> CGFloat {
-        let card = WeeklyRecapCard(recap: recap).environment(\.dynamicTypeSize, size)
+        let card = WeeklyRecapCard(recap: recap, streak: 3).environment(\.dynamicTypeSize, size)
         return UIHostingController(rootView: card)
             .sizeThatFits(in: CGSize(width: width, height: height)).height
     }
@@ -35,8 +36,9 @@ final class WeeklyRecapCardXLTests: XCTestCase {
     /// (Rendered at 3x like a phone; at 1x each text line rounds up to whole points, a few
     /// points in all, so the image is compared at the same scale the hosting controller uses.)
     func testShareImageHoldsTheWholeCard() throws {
-        let image = try XCTUnwrap(WeeklyRecapView.shareImage(recap: recap, colorScheme: .light, scale: 3))
-        let card = UIHostingController(rootView: WeeklyRecapCard(recap: recap))
+        let image = try XCTUnwrap(WeeklyRecapView.shareImage(recap: recap, streak: 3,
+                                                              colorScheme: .light, scale: 3))
+        let card = UIHostingController(rootView: WeeklyRecapCard(recap: recap, streak: 3))
             .sizeThatFits(in: CGSize(width: WeeklyRecapView.shareCardWidth, height: .greatestFiniteMagnitude))
         let padding = 2 * Theme.spaceXL
         XCTAssertEqual(image.size.width, WeeklyRecapView.shareCardWidth + padding, accuracy: 1)

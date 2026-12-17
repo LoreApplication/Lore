@@ -3549,6 +3549,34 @@ final class SupabaseAPI {
         return out
     }
 
+    /// The nights you've been tagged on, newest tag first (at most 50), for "Noah added you to a
+    /// night" (`AddedNightPresenter`). Your own tags on your own nights come back too; the caller
+    /// skips them.
+    func fetchMyNightTags() async throws -> [AddedNightTag] {
+        guard isLoggedIn, let me = userId, SupabaseAPI.isUUID(me) else { return [] }
+        let data = try await call("/rest/v1/night_tags", params: [
+            "tagged_user_id": "eq.\(me)",
+            "select": "night_id,tagged_by",
+            "order": "created_at.desc",
+            "limit": "50"
+        ])
+        return try decode([AddedNightTag].self, data)
+    }
+
+    /// The photos the night's owner added (not friends' contributions), oldest first, signed.
+    func fetchOwnerNightPhotos(nightId: String, ownerId: String) async throws -> [String] {
+        guard SupabaseAPI.isUUID(nightId), SupabaseAPI.isUUID(ownerId) else { return [] }
+        let data = try await call("/rest/v1/night_photos", params: [
+            "night_id": "eq.\(nightId)", "user_id": "eq.\(ownerId)",
+            "select": "url", "order": "created_at.asc"
+        ])
+        struct UrlRow: Codable { let url: String }
+        let stored = try decode([UrlRow].self, data).map(\.url)
+        guard !stored.isEmpty else { return [] }
+        let resolved = await resolveNightPhotoURLs(stored)
+        return stored.compactMap { resolved[$0] }
+    }
+
     /// Sets only who a night was with ("Who was there?"), leaving title and date as they are.
     func updateNightPerson(id: String, person: String) async throws {
         _ = try await call("/rest/v1/nights", method: "PATCH",
@@ -6263,7 +6291,7 @@ extension SupabaseAPI {
         guard let t = Invite.normalizedClaimToken(token) else { return .refused }
         let data = try await call("/rest/v1/rpc/claim_pending_night_tag", method: "POST", body: ["token": t])
         guard let row = try decode([SBNightClaim].self, data).first else { return .refused }
-        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle)
+        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle, nightId: row.nightId)
     }
 
     /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.

@@ -1674,6 +1674,18 @@ final class SupabaseAPI {
     private let refreshLock = NSLock()
     private var refreshTask: Task<RefreshOutcome, Never>?
 
+    #if DEBUG
+    /// Tests only: waits for a refresh an earlier test left out and forgets it, so a test's first
+    /// refresh is its own and never joins (and reads the outcome of) another test's.
+    func settleRefreshForTesting() async {
+        let running = refreshLock.withLock { refreshTask }
+        _ = await running?.value
+        refreshLock.withLock {
+            if refreshTask == running { refreshTask = nil }
+        }
+    }
+    #endif
+
     /// Asks iOS to keep the app running while a refresh is out, and returns the call that lets
     /// it go. A refresh started just before the app went to the background otherwise lost its
     /// reply when iOS suspended the app; the next try came after Auth's reuse window and got

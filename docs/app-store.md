@@ -2,16 +2,22 @@
 
 > **Draft for review.** Engineering prep to speed up App Store Connect setup. Fill `[bracketed]` items. Pair with `docs/privacy-policy.md` and `docs/terms.md`.
 
-## Listing copy (final draft, limits checked Dec 9; description updated in the consultant audit)
-Counts are characters (keywords: bytes), checked with Python. The subtitle, promotional text and keywords are unchanged. They were recounted on Dec 9 and still fit: 24/30, 156/170 and 97/100 bytes. Limits are from App Store Connect Help (see "Sources" at the end).
+## Listing copy (final draft; promotional text and description updated Dec 16 for the new share card)
+Counts are characters (keywords: bytes), checked with Python. Limits are from App Store Connect Help (see "Sources" at the end).
+
+**Dec 16 (Ben's call, 11:54 AM ET): new promotional text for the share card redesign (#185).** The old text said "pick the better of two" and "share the best ones as a torn-paper collage". The collage card is gone since #185, and since #213 ranking starts with a gut take per stop before the face-offs. Recounted Dec 16: subtitle 24/30 (unchanged, still accurate), promotional text 166/170 (was 156), description 1682/4000 (was 1569). Keywords are unchanged at 97/100 bytes (see the note on "collage" below).
 
 | Field | Limit | Count | Value |
 |---|---|---|---|
 | App name | 30 | 4 | Lore |
 | Subtitle | 30 | 24 | Every night out, ranked. |
-| Promotional text | 170 | 156 | Every night out deserves a rank. Log where you went, pick the better of two, and watch your scores unlock. Then share the best ones as a torn-paper collage. |
+| Promotional text | 170 | 166 | Your nights out with friends, ranked. Log each stop, settle a few face-offs, and share the night as a card: your best photo, the route you took and the night's score. |
 | Keywords | 100 bytes | 97 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,collage,friends,map,dinner,review |
-| Description | 4000 | 1569 | below (updated Dec 9, consultant audit) |
+| Description | 4000 | 1682 | below (updated Dec 16 for #185 and #213) |
+
+Old promotional text (Dec 9, 156): "Every night out deserves a rank. Log where you went, pick the better of two, and watch your scores unlock. Then share the best ones as a torn-paper collage."
+
+**Keyword "collage" (not changed here, for Ben or Noah):** the card is no longer a collage, so this keyword now points at something the app doesn't do. Keywords need a new version to change, unlike promotional text.
 
 **Positioning:** nights out with friends (never date night or couples). The subtitle is Ben's pick from #88. Promotional text can be changed any time without a new build. Everything else needs a new version.
 
@@ -27,7 +33,15 @@ Counts are characters (keywords: bytes), checked with Python. The subtitle, prom
 - **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html
 - **Copyright:** © 2026 Noah Butler
 
-**Description** (1569/4000, was 1251). Every claim is checked against code on `main` (rechecked Dec 9 in the consultant audit, see [consultant-audit.md](consultant-audit.md)). Changes in that pass:
+**Description** (1682/4000; 1569 on Dec 9, 1251 before that).
+
+Dec 16 changes, checked against code on `main` (c682824d):
+- **RANK IT** is rewritten for #213's flow (`RankFunCopy`): a gut take per stop (Loved it, Good or Meh), a few "Which was better?" face-offs, then the night's own place. The heading is now "RANK IT IN A FEW TAPS", since a log is capped at 12 taps. Scores still unlock at 10 ranked (`RankingConfig.minRankedBeforeScores`).
+- **SHARE IT** describes #185's card instead of the torn-paper collage: the main photo you pick, a background made from its colors, "The route" and the "Night score" ticket. The ticket shows the verdict instead of the number while scores are locked. The card is story-sized (1080×1920), and Share opens the system share sheet.
+- **PRIVATE BY DESIGN:** Report and Block are now in the menu on a night, a friend's profile and a comment (`ModerationMenu` in `NightView`, `FriendProfileView`, `NightSocial`). The old line said "on their night or in Find Friends". Since Explore, finding people mostly happens in search, so the profile is the clearer place to name.
+- The other paragraphs are unchanged. The features they name are still on `main`: Want to try, Year in review, Search nights, private accounts, invite codes and Delete account. The paths they name are unchanged since the Dec 9 audit.
+
+Dec 9 changes (consultant audit, see [consultant-audit.md](consultant-audit.md)):
 - Private accounts and follow requests (#43, live) are now mentioned.
 - Two wrong paths are fixed. Report and block are in the ••• menu on a night and in Find Friends, not on a profile page. Delete account is in Settings, not on Profile itself.
 - The morning suggestion is described as what it is: a screen shown when you open the app, not a reminder notification.
@@ -35,27 +49,27 @@ Counts are characters (keywords: bytes), checked with Python. The subtitle, prom
 - Two accurate lines from the Consultant draft were folded in: "Was last night better than your birthday?" and "The best recommendations come from people you actually know."
 - Leaderboards are still left out. The earlier note said they were hidden in the app. Only the feed leaderboard is hidden; Profile → Friend leaderboard is live. Adding a line for it is Noah's call.
 
-**Recheck after the ranking rework:** the "RANK IT" paragraph describes today's flow (each stop, then the night, triaged and then compared two at a time). If the rework changes that, rewrite the paragraph and recount.
+**Ranking rework:** rechecked Dec 16 after #213, and the "RANK IT" paragraph was rewritten (above). A suggested past night (Add past nights) and the re-rank sheet still use the older Loved it / It was fine / Not great labels. The paragraph describes the flow for a night you log yourself.
 
   Lore turns your nights out into a story you can rank, relive and share.
 
   LOG A NIGHT, STOP BY STOP
   Dinner, drinks, a show, the late-night slice: add each place you went and Lore lays it out on a timeline. Search real places from Apple Maps as you type, tag the friends who were there, and add photos to each stop.
 
-  RANK IT, TWO AT A TIME
-  Was last night better than your birthday? No star ratings. Lore asks one question: which was better? Every stop and every night starts as Loved it, It was fine or Not great, then you pick between two and your list sorts itself. Once you've ranked 10, real scores unlock.
+  RANK IT IN A FEW TAPS
+  Was last night better than your birthday? No star ratings. Give each stop a quick gut take (Loved it, Good or Meh), settle a few face-offs (which was better?), and watch where it lands on your list. Then the night gets its own place among your nights. Once you've ranked 10, real scores unlock.
 
   RELIVE THE GOOD ONES
   Open any night as a full recap, see every night at a favorite spot, search your whole history, and look back with your year in review. If you allow location, Lore can notice where you spent the evening and ask about it the next morning when you open the app.
 
   SHARE IT
-  Turn a night into a torn-paper collage card and send it to the group chat. Follow friends to see their nights in your feed, and like or comment on them. The best recommendations come from people you actually know.
+  Turn a night into a share card for your story or the group chat: the photo you pick up front, a background in its colors, the route you took and the night's score. Follow friends to see their nights in your feed, and like or comment on them. The best recommendations come from people you actually know.
 
   YOUR LIST OF PLACES TO GO
   Save spots to Want to try, and Lore checks them off when you log a night there.
 
   PRIVATE BY DESIGN
-  Lore is invite-only: join with a friend's invite code. Know someone on Lore? You know what to do. Your nights are shown only to people who follow you, and with a private account, new followers need your OK first. Report or block anyone from the menu on their night or in Find Friends, and delete your account anytime in Settings.
+  Lore is invite-only: join with a friend's invite code. Know someone on Lore? You know what to do. Your nights are shown only to people who follow you, and with a private account, new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
 
 **Alternates from the Consultant draft** (accurate and within limits; for Noah's pick, not applied). Promotional text can be swapped any time without a build.
 
@@ -79,6 +93,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | Contact Info → **Email Address** | Sign-in email | Supabase Auth signup / login |
 | Contact Info → **Phone Number** | Your own phone number | Signup profile (`users.phone`), used so friends can find you |
 | Contacts → **Contacts** | Phone numbers from your address book, sent to the server only to look up which friends are on Lore; not stored | `ContactSync` → `match_contacts` |
+| Location → **Coarse Location** | The middle of the Explore map, rounded to about 1 km, sent to read-only queries (`popular_spots`, `heat_cells`, `hot_routes`, `trend_lines`) when Explore opens, moves or changes its time window. With Near me it is roughly where you are. Not saved to your account | `ExploreServerRequest.coordinate`, `SupabaseAPI.fetchExploreModules` (#287) |
 | Location → **Precise Location** | Coordinates of the places you log (stored on each stop) and of places saved to Want to try. Visit detection runs on the device and isn't uploaded on its own | MapKit venue search, `stops.latitude/longitude`, `want_to_do.lat/lng`; `LocationManager` (CLVisit) |
 | User Content → **Photos or Videos** | Photos you attach to nights, stops, avatars and share cards | Photo picker → Storage buckets |
 | User Content → **Other User Content** | Nights (including the free-text "Who with?" names), stops, ratings/rankings, notes, comments, likes, tags, saved places (Want to try), bio and taste tags, follows and follow requests, blocks and reports | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do`, `users.bio/taste_tags`, `follows`, `follow_requests`, `blocks`, `reports` |
@@ -88,7 +103,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | Diagnostics → **Other Diagnostic Data** | App and request error reports, saved with the signed-in user id | `app_errors` (#22) |
 | Diagnostics → **Performance Data** | MetricKit hangs, CPU and disk-write limit hits, slow launches and abnormal exit counts, saved with the signed-in user id | `app_errors` via `MetricKitReporter` (#104) |
 
-**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Coarse location (precise covers it), Usage data.
+**Not collected today:** Health, Financial, Purchases, Browsing/Search history, Sensitive info, Audio, Gameplay, Advertising data, Usage data.
 
 
 **Checked again Dec 9 against recently merged PRs. No new data types:**
@@ -117,7 +132,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. After While Using is allowed, a short sheet ("Let Lore notice your nights out") explains Always, and **Continue** shows iOS's prompt. "Not now" waits 7 days, then asks once more at most. Never shown when location is already Always or denied. Logic and tests: `AlwaysLocationAsk` in `LocationManager.swift`, `AlwaysLocationAskTests`.
 - [ ] Support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fix it on gh-pages.
 - [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
-- [ ] Age rating questionnaire: answers below, expected 13+.
+- [ ] Age rating questionnaire: answers below. Lore is now 18+ at sign up (Ben, Dec 13); decide whether the App Store rating should be 18+ to match.
 - [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.
 
 ## Age rating answers (App Store Connect → App Information → Age Rating)
@@ -125,7 +140,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 
 **In-App Controls**
 - Parental Controls: **No**
-- Age Assurance: **No**. The Terms say users must be 13+, but the app doesn't verify age.
+- Age Assurance: **Yes**. Sign up requires 18+ and checks it with Apple's Declared Age Range (an "I'm 18 or older" tap when the person declines or the API can't answer).
 
 **Capabilities**
 - Unrestricted Web Access: **No**. No in-app browser to arbitrary sites.
@@ -143,7 +158,7 @@ Apple replaced the old 4+/9+/12+/17+ system in 2025 with **4+, 9+, 13+, 16+ and 
 
 **Medical or Wellness, Sexuality or Nudity, Violence, Chance-Based Activities (gambling, simulated gambling, contests, loot boxes):** all **None** or **No**.
 
-**Expected result: 13+**, which matches the Terms' minimum age of 13. If App Store Connect shows something higher, check the Alcohol and Dating answers first.
+**Expected result: 13+** from the content answers. The Terms' minimum age is now 18, so consider choosing 18+ as the rating. If App Store Connect shows something higher, check the Alcohol and Dating answers first.
 
 ## Screenshots
 Requirements (App Store Connect Help, "Screenshot specifications"): at least 1 and up to 10 per size, PNG or JPEG with **no transparency**, portrait.
@@ -154,7 +169,7 @@ The 6 screens to capture, in this order, using the demo account with real-lookin
 1. **Nights list with scores unlocked.** Caption: "Every night out, ranked."
 2. **The "Which was better?" comparison.** Caption: "No stars. Just pick the better night."
 3. **Night recap with timeline and photos.** Caption: "Relive it, stop by stop."
-4. **Share card collage editor.** Caption: "Turn a great night into a keepsake."
+4. **Share card editor** (the Night mode card from #185, with its main photo; the collage editor is gone). Caption: "Turn a great night into a keepsake."
 5. **Feed with a friend's night, likes and comments.** Caption: "See where your friends went."
 6. **Year in review.** Caption: "Your year in nights out."
 

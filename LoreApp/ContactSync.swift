@@ -31,7 +31,11 @@ struct DeviceContact: Identifiable, Hashable {
 struct ContactSync {
 
     static func permissionStatus() -> ContactPermission {
-        access(CNContactStore.authorizationStatus(for: .contacts))
+        #if DEBUG
+        // Simulator tests (`-LoreFakeContacts`): a made-up address book, with access already on.
+        if FakeServer.contacts != nil { return .granted }
+        #endif
+        return access(CNContactStore.authorizationStatus(for: .contacts))
     }
 
     static func access(_ status: CNAuthorizationStatus) -> ContactPermission {
@@ -44,6 +48,9 @@ struct ContactSync {
     }
 
     static func requestAccess() async -> Bool {
+        #if DEBUG
+        if FakeServer.contacts != nil { return true }
+        #endif
         let store = CNContactStore()
         return (try? await store.requestAccess(for: .contacts)) ?? false
     }
@@ -52,6 +59,9 @@ struct ContactSync {
     /// We generate a few normalized variants per number to maximize match rate
     /// against however users stored their own phone at signup.
     static func fetchNormalizedPhones() async -> [String] {
+        #if DEBUG
+        if let fake = FakeServer.contacts { return normalizedPhones(of: fake) }
+        #endif
         let store = CNContactStore()
         let keys = [CNContactPhoneNumbersKey as CNKeyDescriptor]
         let request = CNContactFetchRequest(keysToFetch: keys)
@@ -80,7 +90,10 @@ struct ContactSync {
     /// Returns every contact that has a phone number, sorted by name, for the
     /// invite list. A mobile number is preferred as the one to text.
     static func fetchContacts() async -> [DeviceContact] {
-        await withCheckedContinuation { (cont: CheckedContinuation<[DeviceContact], Never>) in
+        #if DEBUG
+        if let fake = FakeServer.contacts { return fake }
+        #endif
+        return await withCheckedContinuation { (cont: CheckedContinuation<[DeviceContact], Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 let store = CNContactStore()
                 let keys: [CNKeyDescriptor] = [

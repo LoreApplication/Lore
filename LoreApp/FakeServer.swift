@@ -21,8 +21,17 @@ import LoreCore
 /// - `LORE_FAKE_CONTROL_DIR`: a folder the test runner shares with the app. While a file named
 ///   `offline` is in it, every request fails as if the phone had no connection.
 /// - `LORE_FAKE_LATENCY_MS`: delay before each answer (default 40 ms).
-/// - `LORE_SIM_OUT`: a folder for `app-errors.jsonl` (rows the app sent to `app_errors`) and
-///   `hangs.log` (main thread blocked for more than 5 s).
+/// - `LORE_SIM_OUT`: a folder for `app-errors.jsonl` (rows the app sent to `app_errors`),
+///   `hangs.log` (main thread blocked for more than 5 s) and `outbox.jsonl` (every invite text
+///   the app was about to hand to Messages or the share sheet, `recordOutgoingText`).
+/// - `LORE_FAKE_STATE_FILE`: the server's tables and accounts are kept in this file, so a later
+///   launch (another person's fresh install, or the same person reopening the app) finds what
+///   an earlier launch wrote. Read at launch when it exists, written after every write. Without
+///   it each launch starts from the scenario alone.
+///
+/// Launch argument, optional: `-LoreFakeContacts "Sam Okafor:+12125550177;…"`: the phone's
+/// address book, with Contacts access already on (`ContactSync`). Without it the real address
+/// book and permission are used.
 enum FakeServer {
     /// The launch argument (`-LoreFakeServer <scenario>`) and its UserDefaults key.
     static let argumentKey = "LoreFakeServer"
@@ -38,6 +47,42 @@ enum FakeServer {
     nonisolated(unsafe) private static var controlDir: String?
     nonisolated(unsafe) private static var outputDir: String?
     nonisolated(unsafe) private static var delay: TimeInterval = 0.04
+    nonisolated(unsafe) private static var stateFile: String?
+    nonisolated(unsafe) private static var fakeContacts: [DeviceContact]?
+
+    /// The launch argument for the fake address book.
+    static let contactsArgumentKey = "LoreFakeContacts"
+
+    /// The fake address book (`-LoreFakeContacts`), or nil to use the phone's own.
+    static var contacts: [DeviceContact]? { lock.withLock { fakeContacts } }
+
+    /// `"Sam Okafor:+12125550177;Jake:+12125550178"` as contacts, sorted by name as
+    /// `ContactSync.fetchContacts` sorts them. Entries without a name and a number are dropped.
+    static func parseContacts(_ raw: String) -> [DeviceContact] {
+        raw.split(separator: ";").enumerated().compactMap { i, entry in
+            let parts = entry.split(separator: ":", maxSplits: 1).map {
+                $0.trimmingCharacters(in: .whitespaces)
+            }
+            guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+            return DeviceContact(id: "fake-contact-\(i)", name: parts[0], phone: parts[1], allPhones: [parts[1]])
+        }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// The invite text the app is about to hand to Messages or the share sheet, appended to
+    /// `outbox.jsonl` in `LORE_SIM_OUT`: the simulator can't send texts, so this is how a test
+    /// reads the link a friend would get. Does nothing unless the fake is on.
+    static func recordOutgoingText(_ message: String, to phone: String?) {
+        guard isActive else { return }
+        let row: FakeRow = ["message": message, "to": phone.map { $0 as Any } ?? NSNull()]
+        appendOutput(FakeStore.jsonLine(row), to: "outbox.jsonl")
+    }
+
+    /// Writes the server's state to `LORE_FAKE_STATE_FILE`, when set.
+    static func saveState(_ store: FakeStore) {
+        guard let path = lock.withLock({ stateFile }) else { return }
+        store.saveState(to: URL(fileURLWithPath: path))
+    }
 
     /// The running fake, or nil when the app talks to the real server.
     static var store: FakeStore? { lock.withLock { current } }
@@ -85,6 +130,8 @@ enum FakeServer {
             forcedOffline = false
             controlDir = nil
             outputDir = nil
+            stateFile = nil
+            fakeContacts = nil
         }
     }
 
@@ -107,6 +154,16 @@ enum FakeServer {
             if let ms = env["LORE_FAKE_LATENCY_MS"].flatMap(Double.init), ms >= 0 { delay = ms / 1000 }
         }
         let store = install(scenario: scenario)
+        let keptState = env["LORE_FAKE_STATE_FILE"].flatMap { $0.isEmpty ? nil : $0 }
+        let contactList = defaults.string(forKey: contactsArgumentKey).map(parseContacts)
+        lock.withLock {
+            stateFile = keptState
+            fakeContacts = contactList
+        }
+        // What earlier launches wrote (another person's phone, or this one before it closed).
+        if let keptState, store.loadState(from: URL(fileURLWithPath: keptState)) {
+            print("[FakeServer] server state from \(keptState)")
+        }
         store.applySession(to: defaults)
         // No notification sheet and no "Always" location sheet: both would cover the screen a
         // journey is testing. Their own tests cover them.
@@ -348,6 +405,49 @@ final class FakeStore {
     // MARK: Requests
 
     func handle(method: String, url: URL, headers: [String: String], body: Data) -> FakeReply {
+        let reply = answer(method: method, url: url, headers: headers, body: body)
+        // Kept for the next launch (LORE_FAKE_STATE_FILE), after anything that may have written.
+        if method != "GET" && method != "HEAD" { FakeServer.saveState(self) }
+        return reply
+    }
+
+    // MARK: State kept between launches
+
+    /// Writes the tables and accounts as JSON (atomically, so a launch that is killed mid-write
+    /// leaves the last good file). Storage objects aren't kept: photos come back as placeholders.
+    func saveState(to url: URL) {
+        let state: [String: Any] = lock.withLock {
+            ["tables": tables,
+             "authUsers": authUsers.map { ["id": $0.id, "email": $0.email, "password": $0.password] }]
+        }
+        guard JSONSerialization.isValidJSONObject(state),
+              let data = try? JSONSerialization.data(withJSONObject: state) else {
+            print("[FakeServer] couldn't write the server state: not JSON")
+            return
+        }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// Replaces the tables and accounts with a file `saveState` wrote. False when there is no
+    /// such file (the first launch) or it can't be read; the scenario's data stays then.
+    @discardableResult
+    func loadState(from url: URL) -> Bool {
+        guard let data = try? Data(contentsOf: url),
+              let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let saved = json["tables"] as? [String: [FakeRow]],
+              let users = json["authUsers"] as? [[String: Any]] else { return false }
+        let accounts = users.compactMap { u -> FakeAuthUser? in
+            guard let id = str(u["id"]), let email = str(u["email"]), let password = str(u["password"]) else { return nil }
+            return FakeAuthUser(id: id, email: email, password: password)
+        }
+        lock.withLock {
+            tables = saved
+            authUsers = accounts
+        }
+        return true
+    }
+
+    private func answer(method: String, url: URL, headers: [String: String], body: Data) -> FakeReply {
         lock.withLock {
             log.append("\(method) \(url.path)")
             let me = caller(headers)
@@ -555,7 +655,18 @@ final class FakeStore {
         "reports": ["id", "reporter_id", "target_type", "target_night_id", "target_comment_id",
                     "target_user_id", "reason", "note", "created_at"],
         "device_tokens": ["token", "user_id", "environment", "created_at"],
+        // 20261213225931_pending_night_tags.sql
+        "pending_night_tags": ["id", "night_id", "inviter_id", "display_name", "phone_hash", "token",
+                               "created_at", "claimed_by", "claimed_at", "expires_at"],
     ]
+
+    /// Tables the app may insert only some columns of (column-level INSERT grants). Every other
+    /// column comes from its default: `pending_night_tags`' token, inviter, expiry and claim.
+    static let insertableColumns: [String: Set<String>] = [
+        "pending_night_tags": ["night_id", "display_name", "phone_hash"],
+    ]
+
+    static let pendingPerNightCap = 50
 
     /// `app_errors` takes any column: the reporter's row shape isn't the subject of these tests.
     private static let schemaless: Set<String> = ["app_errors"]
@@ -569,11 +680,12 @@ final class FakeStore {
         "night_likes": [["night_id", "user_id"]],
         "blocks": [["blocker_id", "blocked_id"]],
         "device_tokens": [["token"]],
+        "pending_night_tags": [["id"], ["token"]],
     ]
 
     /// Tables whose rows must name an existing night.
     private static let nightChildren: Set<String> = ["stops", "night_photos", "night_tags", "night_likes",
-                                                     "night_comments"]
+                                                     "night_comments", "pending_night_tags"]
 
     private func columns(_ table: String) -> [String]? { Self.schema[table] }
 
@@ -726,6 +838,10 @@ final class FakeStore {
                 for key in row.keys where !cols.contains(key) {
                     return .error(400, "PGRST204", "Could not find the '\(key)' column of '\(table)' in the schema cache")
                 }
+                // Column grants: some tables take only some columns from the app.
+                if let allowed = Self.insertableColumns[table], row.keys.contains(where: { !allowed.contains($0) }) {
+                    return .error(403, "42501", "permission denied for table \(table)")
+                }
                 if cols.contains("id"), row["id"] == nil || row["id"] is NSNull { row["id"] = Self.newId() }
                 if cols.contains("created_at"), row["created_at"] == nil { row["created_at"] = Self.now() }
                 for c in cols where row[c] == nil { row[c] = defaultValue(table, c, me: me) }
@@ -736,6 +852,7 @@ final class FakeStore {
                 FakeServer.appendOutput(Self.jsonLine(row), to: "app-errors.jsonl")
             }
             if let refusal = insertRefusal(table, row, me: me) { return refusal }
+            if let problem = checkViolation(table, row, pending: pending) { return problem }
             if Self.nightChildren.contains(table) {
                 let nightId = str(row["night_id"])
                 guard (tables["nights"] ?? []).contains(where: { sameId(str($0["id"]), nightId) }) else {
@@ -775,6 +892,8 @@ final class FakeStore {
             }
         }
         guard table != "public_profiles" else { return .error(405, "PGRST116", "Read only") }
+        // No UPDATE grant: only claim_pending_night_tag changes a row.
+        if table == "pending_night_tags" { return .error(403, "42501", "permission denied for table \(table)") }
         var all = tables[table] ?? []
         var changed: [FakeRow] = []
         for i in all.indices where canRead(table, all[i], me: me) && canWrite(table, all[i], me: me)
@@ -835,8 +954,12 @@ final class FakeStore {
         case ("nights", "visibility"): return "public"
         case ("users", "is_private"): return false
         case ("stops", "highlight"): return false
-        case ("reports", "reporter_id"), ("device_tokens", "user_id"):
+        case ("reports", "reporter_id"), ("device_tokens", "user_id"), ("pending_night_tags", "inviter_id"):
             return me ?? NSNull()
+        // encode(gen_random_bytes(16), 'hex'): 32 lowercase hex characters.
+        case ("pending_night_tags", "token"): return Self.newClaimToken()
+        case ("pending_night_tags", "expires_at"):
+            return Self.isoTimestamp(Date().addingTimeInterval(30 * 24 * 60 * 60))
         default: return NSNull()
         }
     }
@@ -906,6 +1029,8 @@ final class FakeStore {
         case "want_to_do", "device_tokens": return sameId(str(row["user_id"]), me)
         case "blocks": return sameId(str(row["blocker_id"]), me)
         case "reports": return sameId(str(row["reporter_id"]), me)
+        // Only the inviter reads their rows; the claimer never does (the RPC reads for them).
+        case "pending_night_tags": return sameId(str(row["inviter_id"]), me)
         default: return false
         }
     }
@@ -928,6 +1053,7 @@ final class FakeStore {
             return sameId(str(row["requester_id"]), me) || sameId(str(row["target_id"]), me)
         case "want_to_do", "device_tokens": return sameId(str(row["user_id"]), me)
         case "blocks": return sameId(str(row["blocker_id"]), me)
+        case "pending_night_tags": return sameId(str(row["inviter_id"]), me)
         default: return false
         }
     }
@@ -959,8 +1085,29 @@ final class FakeStore {
         case "want_to_do", "device_tokens": return sameId(str(row["user_id"]), me) ? nil : refused
         case "blocks": return sameId(str(row["blocker_id"]), me) ? nil : refused
         case "reports": return sameId(str(row["reporter_id"]), me) ? nil : refused
+        // inviter_id = auth.uid() and night_tags_caller_owns_night(night_id, null).
+        case "pending_night_tags":
+            return sameId(str(row["inviter_id"]), me) && sameId(owner(ofNight: str(row["night_id"])), me) ? nil : refused
         default: return nil
         }
+    }
+
+    /// Check constraints and triggers that refuse a row, as Postgres does. Nil when it's fine.
+    private func checkViolation(_ table: String, _ row: FakeRow, pending: [FakeRow]) -> FakeReply? {
+        guard table == "pending_night_tags" else { return nil }
+        let name = (str(row["display_name"]) ?? "").trimmingCharacters(in: .whitespaces)
+        if name.isEmpty || name.count > 80 {
+            return .error(400, "23514", "new row for relation \"pending_night_tags\" violates check constraint \"pending_night_tags_display_name_length\"")
+        }
+        if let hash = str(row["phone_hash"]), !Self.isLowerHex(hash, length: 64) {
+            return .error(400, "23514", "new row for relation \"pending_night_tags\" violates check constraint \"pending_night_tags_phone_hash_format\"")
+        }
+        // lore_private.pending_night_tags_cap: at most 50 per night.
+        let night = str(row["night_id"])
+        if pending.filter({ sameId(str($0["night_id"]), night) }).count >= Self.pendingPerNightCap {
+            return .error(400, "54000", "This night already has 50 people waiting to join.")
+        }
+        return nil
     }
 
     // MARK: RPCs
@@ -1103,14 +1250,68 @@ final class FakeStore {
             for table in Array(tables.keys) {
                 tables[table] = (tables[table] ?? []).filter { row in
                     !["id", "user_id", "follower_id", "following_id", "requester_id", "target_id",
-                      "blocker_id", "blocked_id", "tagged_user_id"].contains { sameId(str(row[$0]), me) }
+                      "blocker_id", "blocked_id", "tagged_user_id", "inviter_id"].contains { sameId(str(row[$0]), me) }
                 }
             }
+            // pending_night_tags.claimed_by: on delete set null (claimed_at stays).
+            var invites = tables["pending_night_tags"] ?? []
+            for i in invites.indices where sameId(str(invites[i]["claimed_by"]), me) {
+                invites[i]["claimed_by"] = NSNull()
+            }
+            tables["pending_night_tags"] = invites
             authUsers.removeAll { $0.id == me }
             return .json(200, true)
+        case "claim_pending_night_tag":
+            return claimPendingNightTag(str(args["token"]), me: me)
         default:
             return .error(404, "PGRST202", "Could not find the function public.\(name) in the schema cache")
         }
+    }
+
+    /// `claim_pending_night_tag(token)` (20261213225931_pending_night_tags.sql), step for step:
+    /// one row, `status` 'claimed' | 'expired' | 'own' | 'invalid'. A claim tags the caller on
+    /// the whole night as the inviter would have (tagged_by = the inviter) and marks the row
+    /// claimed. Claiming again returns 'claimed' and writes nothing. Someone else's claim, an
+    /// unknown token and a block either way all read 'invalid'. The title only when the night is
+    /// public and the caller may read it.
+    private func claimPendingNightTag(_ raw: String?, me: String?) -> FakeReply {
+        guard let me else { return .error(401, "42501", "Sign in to claim this night.") }
+        let invalid: [[String: Any]] = [["status": "invalid", "night_id": NSNull(), "night_title": NSNull()]]
+        let token = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard Self.isLowerHex(token, length: 32),
+              let i = (tables["pending_night_tags"] ?? []).firstIndex(where: { str($0["token"]) == token }),
+              let row = tables["pending_night_tags"]?[i] else { return .json(200, invalid) }
+        let inviterId = str(row["inviter_id"])
+        let nightId = str(row["night_id"])
+        if blocked(by: inviterId, of: me) || blocked(by: me, of: inviterId) { return .json(200, invalid) }
+        func claimed() -> FakeReply {
+            let n = night(nightId)
+            let show = n.map { str($0["visibility"]) == "public" && nightReadable($0, me: me) } ?? false
+            let title: Any = show ? (n?["title"] ?? NSNull()) : NSNull()
+            return .json(200, [["status": "claimed", "night_id": nightId.map { $0 as Any } ?? NSNull(),
+                                 "night_title": title]])
+        }
+        if str(row["claimed_at"]) != nil {
+            return sameId(str(row["claimed_by"]), me) ? claimed() : .json(200, invalid)
+        }
+        if sameId(inviterId, me) {
+            return .json(200, [["status": "own", "night_id": NSNull(), "night_title": NSNull()]])
+        }
+        if let expires = str(row["expires_at"]).flatMap(SupabaseAPI.parseTimestamp), expires <= Date() {
+            return .json(200, [["status": "expired", "night_id": NSNull(), "night_title": NSNull()]])
+        }
+        // on conflict on constraint night_tags_one_per_person do nothing
+        let tagged = (tables["night_tags"] ?? []).contains {
+            sameId(str($0["night_id"]), nightId) && sameId(str($0["tagged_user_id"]), me) && str($0["stop_id"]) == nil
+        }
+        if !tagged {
+            tables["night_tags", default: []].append(["id": Self.newId(), "night_id": nightId ?? "",
+                                                      "tagged_user_id": me, "tagged_by": inviterId ?? "",
+                                                      "stop_id": NSNull(), "created_at": Self.now()])
+        }
+        tables["pending_night_tags"]?[i]["claimed_by"] = me
+        tables["pending_night_tags"]?[i]["claimed_at"] = Self.now()
+        return claimed()
     }
 
     private func inviter(forCode code: String?) -> String? {
@@ -1175,6 +1376,15 @@ final class FakeStore {
     // MARK: Helpers
 
     static func newId() -> String { UUID().uuidString.lowercased() }
+
+    /// 128 random bits as 32 lowercase hex characters, as the migration's token default.
+    static func newClaimToken() -> String {
+        (0..<16).map { _ in String(format: "%02x", UInt8.random(in: 0...255)) }.joined()
+    }
+
+    static func isLowerHex(_ s: String, length: Int) -> Bool {
+        s.count == length && s.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+    }
 
     static func now() -> String { isoTimestamp(Date()) }
 

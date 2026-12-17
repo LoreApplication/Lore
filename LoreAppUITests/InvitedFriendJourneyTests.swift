@@ -1,0 +1,277 @@
+import XCTest
+
+// MARK: - 8. A friend who isn't on Lore joins from Noah's invite
+
+/// The invite loop end to end, on two phones that share one fake server (`keepsServerState`):
+///
+/// 1. Noah logs a night and adds Sam from his contacts. Sam isn't on Lore, so Save goes on to
+///    "Send the night to Sam". The simulator can't text, so the test reads the text Lore built
+///    (`outbox.jsonl`): it has the invite link with Noah's code and Sam's own claim token.
+/// 2. A fresh install (every launch wipes the phone) opens that link as `lore://invite/CODE?t=TOKEN`,
+///    which is what the invite page's "Open in Lore" opens. Sign up comes up with the code filled in.
+/// 3. Sam signs up and answers the 18+ check. The night is claimed: he's tagged on it, by Noah.
+/// 4. Sam sees the night in his feed as one he was at, adds it, and finds it in his Nights.
+/// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
+///
+/// It takes several minutes (three launches, two rankings), so it runs in the nightly matrix,
+/// not the PR smoke set. Run it alone with Actions → Sim tests → Run workflow, tests =
+/// InvitedFriendJourneyTests (docs/sim-testing.md).
+final class InvitedFriendJourneyTests: SimTestCase {
+    static let nightTitle = "West Village crawl"
+    /// On Noah's phone only: a friend who isn't on Lore yet (no account has this number).
+    static let contactName = "Sam Okafor"
+    static let contactPhone = "+12125550177"
+    static let samUsername = "samokafor"
+    static let samEmail = "sam.okafor@fake.lore"
+
+    private var noahsPhone: [String] { ["-LoreFakeContacts", "\(Self.contactName):\(Self.contactPhone)"] }
+
+    func testFriendJoinsFromTheInviteLinkAndGetsTheNight() throws {
+        keepsServerState = true
+
+        // 1. Noah's phone: log the night, add Sam from contacts, send him the night.
+        launch("noah", extraArguments: noahsPhone)
+        waitForFeed()
+        openNewNight()
+        type(Self.nightTitle, into: field("night.name"))
+        dismissKeyboard()
+        addStop("Dante")
+        addStop("Bar Pisellino")
+        shot("noah-night")
+        _ = rankAndReveal()
+        tap(button("reveal.done"), "Done")
+        wait(text(containing: "Who was there?"), "Who was there?")
+
+        type("Sam", into: field("Search people"))
+        let contactRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@",
+                                                          "\(Self.contactName), in your contacts")).firstMatch
+        tap(contactRow, "\(Self.contactName) from Your contacts")
+        // Matched by number (match_contacts): not on Lore, so on the night by name, with the number.
+        waitWhile(text(containing: "Checking who's on Lore"), "matching the contact", timeout: 20)
+        dismissKeyboard()
+        shot("noah-who-was-there")
+        tap(button("Save"))
+
+        let send = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Send the night to")).firstMatch
+        wait(send, "Send the night to Sam", timeout: 20)
+        shot("noah-send-the-night")
+        tap(send, "Send the night to Sam")
+        let message = waitForInviteText()
+        log("invite text: \(message.replacingOccurrences(of: "\n", with: " / "))")
+        XCTAssertTrue(message.contains(Self.nightTitle), "The text names the night: \(message)")
+        XCTAssertTrue(message.contains("Noah"), "The text says who it's from: \(message)")
+        XCTAssertTrue(message.contains("Your spot on the night is saved"), "The link holds Sam's spot: \(message)")
+        let invite = try XCTUnwrap(Self.inviteLink(in: message),
+                                   "No invite link with a code and a claim token in: \(message)")
+        log("invite link: code \(invite.code), token \(invite.token.prefix(6))…")
+        closeShareSheet()
+        waitForAddFlowToClose()
+        shot("noah-after-sending")
+        app.terminate()
+
+        // 2. Sam's phone, Lore just installed: the link opens it on Sign up with the code filled in.
+        launch("new")
+        let deepLink = try XCTUnwrap(URL(string: "lore://invite/\(invite.code)?t=\(invite.token)"))
+        app.open(deepLink)
+        log("open \(deepLink.absoluteString.prefix(40))…")
+        handleSystemAlerts(force: true)
+        wait(text(containing: "Filled in from your invite link"), "the code filled in from the link", timeout: 30)
+        let codeBox = app.textFields.matching(NSPredicate(format: "value == %@", invite.code)).firstMatch
+        XCTAssertTrue(codeBox.waitForExistence(timeout: 5), "The invite code box holds Noah's code (\(invite.code))")
+        shot("sam-sign-up-from-link")
+
+        // 3. Sign up, 18+, and the night is claimed.
+        type(Self.samEmail, into: field("you@email.com"))
+        type(Self.samUsername, into: field("yourname"))
+        type(Seed.password, into: field("Password"))
+        dismissKeyboard()
+        let signUp = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
+                                                      "Sign up", "Sign up and")).firstMatch
+        tap(signUp, "Sign up")
+        tap(button("I'm 18 or older"), "I'm 18 or older")
+        let claimLine = settleNewAccount()
+        if let claimLine {
+            log("claim shown: \(claimLine)")
+        } else {
+            log("FINDING: no \"You were added to …\" after sign-up (the first-run screens may have covered it)")
+        }
+
+        // 4. The night is in Sam's feed as one he was at; he adds it and it's in his Nights.
+        goToTab("feed")
+        wait(text(containing: Self.nightTitle), "Noah's night in Sam's feed", timeout: 40)
+        let wasThere = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
+                                                        "+ Add to my night", "You were there.")).firstMatch
+        wait(wasThere, "the night marked as one Sam was at (he's tagged on it)", timeout: 20)
+        shot("sam-feed-tagged")
+        tap(wasThere, "add the night (\(wasThere.label))")
+        rankUntil({ $0.contains("reveal.done") })
+        shot("sam-reveal")
+        tap(button("reveal.done"), "Done")
+        goToTab("profile")
+        let samsNight = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.nightTitle)).firstMatch
+        wait(samsNight, "the night in Sam's Nights", timeout: 30)
+        shot("sam-nights")
+        app.terminate()
+
+        // 5. Noah's phone again: Sam is tagged on the night and in Your people.
+        launch("noah", extraArguments: noahsPhone)
+        waitForFeed()
+        goToTab("profile")
+        let face = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "\(Self.samUsername),")).firstMatch
+        wait(face, "Sam (his account) in Your people", timeout: 30)
+        shot("noah-your-people")
+        openNightFromProfile(Self.nightTitle)
+        wait(text(containing: "@\(Self.samUsername)"), "Sam tagged on the night", timeout: 30)
+        shot("noah-night-with-sam")
+    }
+
+    // MARK: Steps
+
+    /// The text Lore handed to Messages or the share sheet (the fake writes each one to
+    /// `outbox.jsonl`), once it's there.
+    private func waitForInviteText(timeout: TimeInterval = 30) -> String {
+        let file = outDir.appendingPathComponent("outbox.jsonl")
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let lines = try? String(contentsOf: file, encoding: .utf8) {
+                for line in lines.split(separator: "\n").reversed() {
+                    if let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                       let message = json["message"] as? String {
+                        return message
+                    }
+                }
+            }
+            handleSystemAlerts()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        fail("No invite text within \(Int(timeout)) s (outbox.jsonl is empty)")
+    }
+
+    /// The code and claim token in an invite text's link (`invite.html?code=…&t=…`).
+    static func inviteLink(in text: String) -> (code: String, token: String)? {
+        for word in text.split(whereSeparator: { $0 == " " || $0 == "\n" }) where word.hasPrefix("https://") {
+            guard let items = URLComponents(string: String(word))?.queryItems,
+                  let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty,
+                  let token = items.first(where: { $0.name == "t" })?.value,
+                  token.count == 32, token.allSatisfy(\.isHexDigit) else { continue }
+            return (code, token)
+        }
+        return nil
+    }
+
+    /// iOS's share sheet (the simulator can't text): Copy, as someone pasting the link into
+    /// another app would, else close it.
+    private func closeShareSheet() {
+        let copy = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "Copy", "Copy")).firstMatch
+        if copy.waitForExistence(timeout: 10) {
+            copy.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            log("share sheet: Copy")
+            return
+        }
+        describeScreen("share sheet without Copy")
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@ OR identifier IN %@",
+                                                     ["Close", "close", "Cancel"], ["header.closeButton"])).firstMatch
+        if close.exists {
+            close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            log("share sheet: close")
+        } else {
+            app.swipeDown(velocity: .fast)
+            log("share sheet: swipe down")
+        }
+    }
+
+    /// After the last invite, the add flow closes by itself.
+    private func waitForAddFlowToClose(timeout: TimeInterval = 30) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if isUsable(button("tab.profile")) && !text(containing: "Send the night").exists { return }
+            handleSystemAlerts()
+            Thread.sleep(forTimeInterval: 1)
+        }
+        // Still on "Send the night to Sam" (the share sheet didn't report back): leave it.
+        if button("Skip").exists { tap(button("Skip"), "Skip the rest") }
+        wait(button("tab.profile"), "the add flow to close")
+    }
+
+    /// On screen and tappable (isHittable alone fails the test when the element isn't there).
+    private func isUsable(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
+
+    /// Waits until `element` is gone (a spinner).
+    private func waitWhile(_ element: XCUIElement, _ what: String, timeout: TimeInterval) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while element.exists && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        if element.exists { log("still \(what) after \(Int(timeout)) s") }
+    }
+
+    /// From sign-up to the tabs: answers what a new account meets on the way (the claimed
+    /// night's "You were added to …", the first-run intro and what follows it) until the tab
+    /// bar can be used. Returns the claimed night's line if it showed.
+    private func settleNewAccount(timeout: TimeInterval = 150) -> String? {
+        var claimLine: String?
+        var steps = 0
+        let deadline = Date().addingTimeInterval(timeout)
+        func noteClaim(_ alert: XCUIElement) -> Bool {
+            let label = alert.label
+            guard label.contains("You were added") || label.contains("added you") else { return false }
+            if claimLine == nil {
+                claimLine = label
+                shot("sam-night-claimed")
+            }
+            return true
+        }
+        while Date() < deadline && steps < 40 {
+            steps += 1
+            handleSystemAlerts()
+            let alert = app.alerts.firstMatch
+            if alert.exists {
+                _ = noteClaim(alert)
+                log("alert \"\(alert.label)\"")
+                let ok = alert.buttons["OK"]
+                (ok.exists ? ok : alert.buttons.firstMatch).tap()
+                continue
+            }
+            // #323's sheet in place of the alert: "Noah added you to a night", Add yours / Later.
+            let later = button("Later")
+            if later.exists && later.isHittable {
+                if claimLine == nil { claimLine = "Noah added you to a night (sheet)"; shot("sam-night-claimed") }
+                tap(later, "Later")
+                continue
+            }
+            let logLastNight = button("Log last night →")
+            if logLastNight.exists && logLastNight.isHittable && !isUsable(button("tab.feed")) {
+                shot("sam-first-run")
+                tap(logLastNight, "the intro's Log last night")
+                continue
+            }
+            let close = button("Close")
+            if close.exists && close.isHittable {
+                tap(close, "Close (\(text(containing: "New night out").exists ? "New night out" : "first-run step"))")
+                Thread.sleep(forTimeInterval: 1)
+                continue
+            }
+            if isUsable(button("tab.feed")) {
+                // The claim can land a moment after the tabs come up.
+                let late = app.alerts.firstMatch
+                if late.waitForExistence(timeout: 5) { continue }
+                return claimLine
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        describeScreen("settling the new account")
+        wait(button("tab.feed"), "the tabs after sign-up", timeout: 5)
+        return claimLine
+    }
+
+    /// From Profile, the night's own page: the #1 card, or its row in Your nights.
+    private func openNightFromProfile(_ title: String) {
+        let hero = profileHeroCard(title)
+        if exists(hero, within: 5) {
+            for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
+            tap(hero, "the #1 night's card (\(title))")
+            return
+        }
+        let row = profileNightRow(title)
+        scrollTo(row, "\(title) in Your nights")
+        tap(row, "\(title) in Your nights")
+    }
+}

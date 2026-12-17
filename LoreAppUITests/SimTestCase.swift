@@ -19,6 +19,9 @@ class SimTestCase: XCTestCase {
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     /// How a person answers iOS permission alerts in this test.
     var allowsPermissions = true
+    /// The fake server keeps its tables between this test's launches (`LORE_FAKE_STATE_FILE`),
+    /// so one launch can be the inviter's phone and the next a friend's fresh install.
+    var keepsServerState = false
     private(set) var outDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private(set) var controlDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var shotCount = 0
@@ -101,6 +104,9 @@ class SimTestCase: XCTestCase {
         app.launchArguments = args + extraArguments
         app.launchEnvironment["LORE_FAKE_CONTROL_DIR"] = controlDir.path
         app.launchEnvironment["LORE_SIM_OUT"] = outDir.path
+        if keepsServerState {
+            app.launchEnvironment["LORE_FAKE_STATE_FILE"] = controlDir.appendingPathComponent("server-state.json").path
+        }
         app.launch()
         log("launch scenario=\(scenario) args=\(app.launchArguments.joined(separator: " "))")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "The app didn't come up")

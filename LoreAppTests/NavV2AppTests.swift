@@ -2,19 +2,34 @@ import XCTest
 import LoreCore
 @testable import LoreApp
 
-/// Profile v2's navigation on the app side (behind `LaunchFlags.profileV2`): the tab bar's slots,
-/// the tab taps with Activity open over Feed, and that main's bar is unchanged with the flag off.
+/// Profile v2's navigation on the app side (behind `LaunchFlags.profileV2`, on for launch): the
+/// tab bar's slots, the tab taps with Activity open over Feed, and that the bar before it is
+/// unchanged with the flag off. Tests that aren't about the shipping default pass their flags.
 @MainActor
 final class NavV2AppTests: XCTestCase {
     private let v2 = MainNav(exploreTab: true, profileV2: true)
     private let main = MainNav(exploreTab: true, profileV2: false)
 
-    func testTabBarIsMainsWithTheFlagOff() {
+    /// The launch build's bar: Feed · Explore · + · Lists · Profile, no Activity tab.
+    func testTabBarIsTheV2BarByDefault() {
         let bar = TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
-        XCTAssertFalse(bar.profileV2)
+        XCTAssertTrue(bar.profileV2)
         XCTAssertEqual(bar.nav, MainNav())
+        XCTAssertEqual(bar.nav.tabs, [.feed, .explore, .lists, .profile])
+    }
+
+    func testTabBarIsMainsWithTheFlagOff() {
         XCTAssertEqual(TabBarView(tab: .feed, onTab: { _ in }, onAdd: {}, fiveSlots: true, profileV2: false).nav.tabs,
                        [.feed, .explore, .activity, .profile])
+    }
+
+    /// RootView's taps use the default nav: an Activity request lands on Feed, and tapping Feed
+    /// on Feed closes Activity.
+    func testDefaultTabTapsAreV2s() {
+        XCTAssertEqual(TabNavigation.afterTabTap(.activity, from: TabNavigation(tab: .profile)).tab, .feed)
+        let open = TabNavigation(tab: .feed, activityOpen: true)
+        XCTAssertFalse(TabNavigation.afterTabTap(.feed, from: open).activityOpen)
+        XCTAssertTrue(TabNavigation.afterTabTap(.lists, from: open).activityOpen)
     }
 
     func testTabBarWithProfileV2HasListsAndNoActivity() {

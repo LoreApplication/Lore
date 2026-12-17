@@ -42,6 +42,8 @@ whats-new whats-new-dark whats-new-end
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
+nav-feed nav-activity lists lists-all lists-empty
+profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search

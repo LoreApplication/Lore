@@ -37,6 +37,8 @@ final class AuthModel: ObservableObject {
     @Published var currentUsername: String = ""
     /// Set when the app is opened via an invite link, so the signup form can prefill.
     @Published var pendingInviteCode: String = ""
+    /// The night an invite link carries after its `#` ("Noah added you to …"), for sign-up.
+    @Published var pendingInviteNight: InvitedNight? = nil
     /// The night a link asked for, until RootView can open it: after signing in when the link
     /// arrived signed out, or once whatever is on screen closes.
     @Published var pendingNightId: String? = nil
@@ -45,8 +47,11 @@ final class AuthModel: ObservableObject {
     /// Set when a stored session turned out to have no profile (a sign-up that stopped
     /// partway). LoginView shows it on the sign-up form, once.
     @Published var signUpNotice: String? = nil
-    /// "You were added to Friday at Trick Dog": an invite link's night was just claimed.
+    /// "You were added to Friday at Trick Dog": an invite link's night was just claimed. Shown
+    /// only when "Noah added you to a night" can't load the night (`AddedNightPresenter`).
     @Published var claimedNightNotice: String? = nil
+    /// The night an invite link just claimed: "Noah added you to a night" opens on it.
+    @Published var claimedNightId: String? = nil
     /// True while `claimPendingNight` runs, so it runs once at a time.
     private var claimingNight = false
 
@@ -60,6 +65,9 @@ final class AuthModel: ObservableObject {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
         sessionUnreadAtLaunch = !isLoggedIn && !SupabaseAPI.shared.vault.isReadable
+        // Signed in from before this was kept: the next time this phone is signed out, it
+        // opens on Log in.
+        if isLoggedIn { AccountOnThisPhone().remember() }
         // A refresh the server refused (not an offline one) ends the session cleanly.
         rejectedSessionObserver = NotificationCenter.default.addObserver(
             forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
@@ -132,6 +140,7 @@ final class AuthModel: ObservableObject {
     /// invite code too.
     func holdLink(_ url: URL) {
         if let code = Invite.code(from: url) { pendingInviteCode = code }
+        if let night = InvitedNight.from(url: url) { pendingInviteNight = night }
         if let night = NightLink.nightId(from: url) { pendingNightId = night }
     }
 
@@ -148,6 +157,7 @@ final class AuthModel: ObservableObject {
             // A sign-up that found an already complete account signs in to it, under its own name.
             currentUsername = SupabaseAPI.shared.storedUsername ?? username
             isLoggedIn = true
+            AccountOnThisPhone().remember()
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             // Asks for location if the phone hasn't been asked, and starts visit detection when
@@ -179,7 +189,10 @@ final class AuthModel: ObservableObject {
         } else {
             result = await NightClaimRunner.run(store: store)
         }
-        if case .claimed(let notice) = result { claimedNightNotice = notice }
+        if case .claimed(let notice, let nightId) = result {
+            claimedNightNotice = notice
+            claimedNightId = nightId
+        }
     }
 
     @MainActor
@@ -191,6 +204,7 @@ final class AuthModel: ObservableObject {
             clearDataLeftBy(lastUserId)
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
+            AccountOnThisPhone().remember()
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             // Asks for location if the phone hasn't been asked, and starts visit detection when
@@ -359,6 +373,7 @@ final class AuthModel: ObservableObject {
             if !wasSignedIn { clearDataLeftBy(previousUserId) }
             currentUsername = api.storedUsername ?? ""
             isLoggedIn = true
+            AccountOnThisPhone().remember()
             if Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                     newUserId: api.userId) {
                 accountSwitches += 1
@@ -534,6 +549,7 @@ final class AuthModel: ObservableObject {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
         pendingInviteCode = ""
+        pendingInviteNight = nil
         pendingNightId = nil
         prefillNightDate = nil
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory

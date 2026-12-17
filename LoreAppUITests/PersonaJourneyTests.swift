@@ -165,7 +165,8 @@ final class NewUserFirstNightTests: SimTestCase {
     /// rank it, see it land at #1, and find it on Profile → Nights.
     func testNewUserSignsUpLogsRanksAndSeesTheReveal() {
         launch("new")
-        tap(buttonStarting("Don't have an account"), "Sign up instead")
+        // A new install opens on Sign up (growth canvas C2), with Log in a tap away.
+        wait(button("Already on Lore? Log in"), "Sign up as the first screen")
         type("casey@fake.lore", into: field("you@email.com"))
         type(Seed.inviteCode, into: field("From a friend"))
         type("casey", into: field("yourname"))

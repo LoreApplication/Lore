@@ -343,7 +343,8 @@ final class PendingNightTagsTests: XCTestCase {
                 : nil
         }
         let outcome = await NightClaimRunner.run(store: store)
-        XCTAssertEqual(outcome, .claimed(notice: "You were added to Friday at Trick Dog"))
+        XCTAssertEqual(outcome, .claimed(notice: "You were added to Friday at Trick Dog",
+                                         nightId: "44444444-4444-4444-8444-444444444444"))
         XCTAssertNil(store.current())
         let call = try XCTUnwrap(server.seen.first { $0.path == "/rest/v1/rpc/claim_pending_night_tag" })
         XCTAssertEqual(call.body["token"] as? String, token)
@@ -375,7 +376,8 @@ final class PendingNightTagsTests: XCTestCase {
                 ? (200, #"[{"status":"claimed","night_id":"44444444-4444-4444-8444-444444444444","night_title":null}]"#) : nil
         }
         let later = await NightClaimRunner.run(store: store)
-        XCTAssertEqual(later, .claimed(notice: "You were added to a night"))
+        XCTAssertEqual(later, .claimed(notice: "You were added to a night",
+                                       nightId: "44444444-4444-4444-8444-444444444444"))
         XCTAssertNil(store.current())
     }
 
@@ -397,6 +399,8 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertTrue(auth.isLoggedIn)
         await auth.claimPendingNight(store: store)
         XCTAssertEqual(auth.claimedNightNotice, "You were added to Friday at Trick Dog")
+        // "Noah added you to a night" opens on it (AddedNightSheet.swift).
+        XCTAssertEqual(auth.claimedNightId, "44444444-4444-4444-8444-444444444444")
     }
 
     func testSignedInClaimBeforeTheMigrationShowsNothing() async {
@@ -407,6 +411,7 @@ final class PendingNightTagsTests: XCTestCase {
         let auth = AuthModel()
         await auth.claimPendingNight(store: store)
         XCTAssertNil(auth.claimedNightNotice, "fails silently")
+        XCTAssertNil(auth.claimedNightId)
         XCTAssertEqual(store.current(), token)
     }
 

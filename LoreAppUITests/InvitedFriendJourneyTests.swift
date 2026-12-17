@@ -116,7 +116,11 @@ final class InvitedFriendJourneyTests: SimTestCase {
         wait(face, "Sam (his account) in Your people", timeout: 30)
         shot("noah-your-people")
         openNightFromProfile(Self.nightTitle)
-        wait(text(containing: "@\(Self.samUsername)"), "Sam tagged on the night", timeout: 30)
+        // "You, samokafor and Sam": his account on the night (the face in Your people is "samokafor, …").
+        let onNight = app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS[c] %@ AND NOT (label BEGINSWITH[c] %@)",
+            Self.samUsername, "\(Self.samUsername),")).firstMatch
+        wait(onNight, "Sam tagged on the night", timeout: 30)
         shot("noah-night-with-sam")
         if let addProblem { fail(addProblem) }
     }

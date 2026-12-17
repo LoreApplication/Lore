@@ -162,7 +162,10 @@ enum TryThisNightSharer {
     static func items(for route: TryThisNightRoute, now: Date = Date(), calendar: Calendar = .current,
                       image: UIImage? = nil, nightLink: String? = nil,
                       isPublic: Bool? = nil, nightPageIsLive: Bool = TryThisNight.nightPageIsLive) -> [Any] {
-        let message = TryThisNight.message(
+        let message = LaunchFlags.exploreV2 ? TryThisNight.shouldDoMessage(
+            title: route.title, stops: route.stops.map(\.name), nightLink: nightLink,
+            isPublic: isPublic ?? (OwnNightVisibility.shared.isPrivate(route.nightId) != true),
+            nightPageIsLive: nightPageIsLive) : TryThisNight.message(
             title: route.title, stops: route.stops.map(\.name),
             // TODO(night link): Lore has one night-link format and Ben's side owns it:
             // `NightLink.url(for:blockedIds:)` on `ben/night-screen` (#245), which builds

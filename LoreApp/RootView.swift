@@ -1732,7 +1732,7 @@ struct RootView: View {
                 }
                 // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
                 // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
-                TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true },
+                TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
                            activityDot: activity.hasUnread)
             }
         }
@@ -2264,13 +2264,27 @@ struct RootView: View {
         }
     }
 
+    /// "+": last night's draft when there is one and New night out would open on last night
+    /// anyway (`NightDraftRules.plusDraftNight`: 7 AM to 5 PM, not logged yet). Otherwise New
+    /// night out, as always.
+    private func openAddFlowFromPlus() {
+        Task { @MainActor in
+            if await openLastNightDraft(fromPlus: true) { return }
+            showAddFlow = true
+        }
+    }
+
     /// Log last night, from anywhere: when the phone has something to draft last night from
     /// (visits, photos or calendar), the draft comes up to review and post instead of an empty
-    /// night. True when it did.
+    /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
     @MainActor
-    private func openLastNightDraft() async -> Bool {
-        guard model.serverLibraryApplied, let night = NightDraftRules.promptNight(
-            now: Date(), calendar: .current, loggedNightDates: loggedNightDates, debriefShownNight: nil),
+    private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
+        let now = Date()
+        let night = fromPlus
+            ? NightDraftRules.plusDraftNight(now: now, calendar: .current, loggedNightDates: loggedNightDates)
+            : NightDraftRules.promptNight(now: now, calendar: .current, loggedNightDates: loggedNightDates,
+                                          debriefShownNight: nil)
+        guard model.serverLibraryApplied, let night,
               // The calendar is read off the main thread, so the tap never hitches.
               await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
         else { return false }

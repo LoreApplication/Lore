@@ -153,3 +153,25 @@ public func yesterdayNightDate(now: Date = Date(), calendar: Calendar = .current
     let c = gregorian.dateComponents([.year, .month, .day], from: yesterday)
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }
+
+/// Until this hour (5 PM), New night out opens on last night while last night isn't logged:
+/// the morning and afternoon after are when people log the night before.
+public let logLastNightUntilHour = 17
+
+/// The night New night out opens on at `now` (yyyy-MM-dd, Gregorian, in `calendar`'s time zone):
+/// the night you most likely mean, not just today's date.
+/// - Before 7 AM (`nightAfterMidnightEndHour`): last night, which is still going.
+/// - 7 AM to 5 PM (`logLastNightUntilHour`): last night, if it isn't in `loggedNightDates` yet;
+///   otherwise today.
+/// - From 5 PM: today (tonight).
+/// A date a prompt or a draft brings (`AuthModel.prefillNightDate`) still wins over this.
+public func defaultLogNightDate(now: Date = Date(), calendar: Calendar = .current,
+                                loggedNightDates: Set<String>) -> String {
+    let today = todayLabel(now: now, timeZone: calendar.timeZone)
+    let night = currentNightDate(now: now, calendar: calendar)
+    // Before 7 AM the night it is now is last night.
+    guard night == today else { return night }
+    let lastNight = yesterdayNightDate(now: now, calendar: calendar)
+    let morningAfter = calendar.component(.hour, from: now) < logLastNightUntilHour
+    return morningAfter && !loggedNightDates.contains(lastNight) ? lastNight : today
+}

@@ -18,9 +18,17 @@ extension SimTestCase {
         wait(text(containing: Seed.headline), "the feed's top night (\(Seed.headline))", timeout: timeout)
     }
 
+    /// "+" to an empty New night out. The morning after, "+" opens last night's draft instead when
+    /// the phone has something to draft it from (visits, photos, calendar; the simulator has none
+    /// today): then "Log it myself", as someone who wants to type their night does.
     func openNewNight() {
         tap(button("tab.add"), "+ Log a night")
-        wait(text(containing: "New night out"), "New night out")
+        let form = text(containing: "New night out")
+        let myself = button("Log it myself")
+        if !exists(form, within: 8), exists(myself, within: 2) {
+            tap(myself, "Log it myself (on last night's draft)")
+        }
+        wait(form, "New night out")
     }
 
     /// Picks `count` photos for the `index`th stop with the system photo picker (no library

@@ -394,6 +394,16 @@ final class ProfileV2Tests: XCTestCase {
         XCTAssertEqual(ProfileV2Tab.allCases.map(\.title), ["People", "Nights", "Gallery"])
     }
 
+    /// Your own Profile opens on Nights until People has someone in it, then on People.
+    func testOwnProfileOpensOnNightsUntilPeopleHasSomeone() {
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(hasPeople: false), .nights)
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(hasPeople: true), .people)
+        // Only private people still counts as someone: People says "2 private people".
+        let onlyPrivate = CirclePayload(userId: "me", members: [], edges: [], privateCount: 2)
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(hasPeople: !onlyPrivate.isEmpty), .people)
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(hasPeople: !CirclePayload.empty.isEmpty), .nights)
+    }
+
     // MARK: - How a member shows
 
     func testMemberDisplayForYouAndOthers() {

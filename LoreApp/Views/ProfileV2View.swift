@@ -438,12 +438,18 @@ struct ProfileV2OwnPage: View {
     var visit: Int = 0
 
     @State private var tab: ProfileV2Tab
+    /// You picked a tab (or a night just logged, or "You" in a circle, did): People loading
+    /// doesn't move Profile to People any more.
+    @State private var tabChosen = false
     @StateObject private var circle: CircleModel
     @State private var recap: ProfileV2NightID?
     @State private var shownProfile: FriendRef?
     @State private var pair: CirclePair?
     /// A night just logged, to scroll to once the Nights tab has it.
     @State private var scrollToNight: String?
+
+    /// People has had someone in it on this phone, so Profile opens on People straight away.
+    private static func hadPeopleKey(_ userId: String) -> String { "profileV2.hadPeople.\(userId.lowercased())" }
 
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
@@ -457,7 +463,9 @@ struct ProfileV2OwnPage: View {
         _scrollRequest = scrollRequest
         self.fixture = fixture
         self.visit = visit
-        _tab = State(initialValue: fixture?.initialTab ?? .people)
+        // Nights until People has someone in it (`ownProfileOpening`).
+        _tab = State(initialValue: fixture?.initialTab ?? .ownProfileOpening(
+            hasPeople: UserDefaults.standard.bool(forKey: Self.hadPeopleKey(me.id))))
         _circle = StateObject(wrappedValue: CircleModel(userId: me.id, fixture: fixture?.circle))
     }
 
@@ -474,7 +482,7 @@ struct ProfileV2OwnPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                     .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
-                ProfileV2TabBar(selection: $tab)
+                ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true }))
                     .padding(.top, Theme.spaceLG)
                 switch tab {
                 case .people:
@@ -515,10 +523,17 @@ struct ProfileV2OwnPage: View {
             scrollToNight = nil
         }
         }
-        .task(id: visit) { await circle.load() }
+        .task(id: visit) {
+            await circle.load()
+            // Someone is in People now: Profile opens there, now (unless you picked a tab) and
+            // from now on.
+            guard fixture == nil, !circle.circle.isEmpty else { return }
+            UserDefaults.standard.set(true, forKey: Self.hadPeopleKey(me.id))
+            if !tabChosen { tab = .ownProfileOpening(hasPeople: true) }
+        }
         // "You" tapped in someone else's circle: back here, on People.
         .onReceive(OwnProfileRouter.shared.$request) { request in
-            if request != nil { tab = .people }
+            if request != nil { tab = .people; tabChosen = true }
         }
         // A night just logged: show it on the Nights tab, scrolled to its card. Any scroll
         // request is done with here.
@@ -526,6 +541,7 @@ struct ProfileV2OwnPage: View {
             guard let request else { return }
             if case .night(let id) = request.target {
                 tab = .nights
+                tabChosen = true
                 scrollToNight = id
             }
             scrollRequest = nil

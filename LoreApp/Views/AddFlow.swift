@@ -37,7 +37,13 @@ struct AddFlowView: View {
         self.newYearsEve = newYearsEve
         _isPresented = isPresented
         _didLogNight = didLogNight
-        let start = prefill ?? FlowState()
+        var start = prefill ?? FlowState()
+        // A new night opens on the night you mean: last night the morning after, until it's
+        // logged (`defaultLogNightDate`). A prompt's or a draft's date still wins (`draft.begin`).
+        if prefill == nil {
+            start.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
+                model.db.evenings.values, calendar: .current))
+        }
         _flow = State(initialValue: start)
         let keepsDraft = LogDraftSession.keepsDraft(start)
         _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil))

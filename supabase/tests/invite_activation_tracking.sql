@@ -43,7 +43,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(50);
+select plan(51);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-0000000013a0', 'it-a@test.local'),
@@ -356,6 +356,13 @@ select ok(not ('00000000-0000-4000-a000-0000000013a8'::uuid = any (select unnest
           '5: a8 (2 nights, but the friend tag was made on day 31) is not');
 select ok(not ('00000000-0000-4000-a000-0000000013a9'::uuid = any (select unnest(activated_invitee_ids) from got_before)),
           '5: a9 (2 nights and a friend tag, but they blocked that friend) is not');
+-- Why a9 fails: blocking removes follows both ways (lore_private.blocks_remove_follows), and
+-- blocks_no_follow stops a new one, so the friend is no longer an accepted follow. The
+-- function's own block check is a second line behind that.
+select is((select count(*)::int from public.follows
+           where (follower_id = '00000000-0000-4000-a000-0000000013f4' and following_id = '00000000-0000-4000-a000-0000000013a9')
+              or (follower_id = '00000000-0000-4000-a000-0000000013a9' and following_id = '00000000-0000-4000-a000-0000000013f4')), 0,
+          '5: the block removed the follow between a9 and the friend, so the tag is no longer to an accepted friend');
 
 -- 6. Other inviters --------------------------------------------------------------------------------
 select is((select count(*)::int from got_before where inviter_id = '00000000-0000-4000-a000-0000000013b0'), 0,

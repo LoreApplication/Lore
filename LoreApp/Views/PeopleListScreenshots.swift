@@ -10,13 +10,16 @@ import LoreCore
 // - `people-web-40`: about 40 people ("Web-40"): the outer ring collapsed into "+18", and a
 //   private account's card ("Private account", nothing more).
 // - `people-list`: the same 8 as the list ("Web-List").
-// - `people-list-empty`: a brand-new account: "Your people show up here" and "Log a night".
+// - `people-list-empty`: a brand-new account: the web with just you, "Your people show up here"
+//   and "Log a night".
 // - `people-web-friend`: Sam's web ("Web-Friend"): You, Lore users only, and "+3 private".
 // - `people-web-xl`: your 8 at an accessibility text size: it opens on the list ("Web-XL").
+// - `people-web-follows`: no nights with anyone yet, 3 people you follow: three small faces on the
+//   outer ring, Dana's card open ("No nights together yet", no See nights).
 
 enum PeopleListShots {
     static let screens = ["people-web-8", "people-web-40", "people-list", "people-list-empty",
-                          "people-web-friend", "people-web-xl"]
+                          "people-web-friend", "people-web-xl", "people-web-follows"]
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000d%04d", n) }
 
@@ -59,6 +62,15 @@ enum PeopleListShots {
             OwnNamedPerson(name: "Maya", nightsTogether: 3),
             OwnNamedPerson(name: "Leo", nightsTogether: 1),
         ])
+    }
+
+    /// Three people you follow, no nights with any of them yet (Dana is private: you follow her,
+    /// so no lock).
+    static var threeFollows: [OwnLorePerson] {
+        [OwnLorePerson(userId: id(31), username: "dana", displayName: "Dana", nightsTogether: 0,
+                       isPrivate: true, iFollow: true),
+         OwnLorePerson(userId: id(32), username: "omar", displayName: "Omar", nightsTogether: 0, iFollow: true),
+         OwnLorePerson(userId: id(33), username: "zoe", displayName: "Zoe", nightsTogether: 0, iFollow: true)]
     }
 
     /// Sam's people ("Web-Friend"), with you (Riley) in them and three private accounts.
@@ -107,6 +119,11 @@ struct PeopleListShotScreen: View {
             v2.peopleSelection = "0de00000-0000-4000-8000-0000000d0006"   // Nina, private
         case "people-list":
             v2.peopleMode = .list
+        case "people-web-follows":
+            v2.people = OwnPeople(userId: ProfileShots.rileyId, lore: [], notOnLore: [])
+            v2.follows = PeopleListShots.threeFollows
+            v2.peopleMode = .web
+            v2.peopleSelection = "0de00000-0000-4000-8000-0000000d0031"   // Dana
         default:
             break   // people-web-xl: whatever the text size picks (the list)
         }

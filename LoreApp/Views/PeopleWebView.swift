@@ -25,6 +25,8 @@ struct PeopleTabView<ListContent: View>: View {
     var initialSelection: String? = nil
     /// Your own web: the latest shared night's title for a card, when the row hasn't one.
     var loadLastNightTitle: ((PeopleRow) async -> String?)? = nil
+    /// Your own web with nobody on it: "Your people show up here" and "Log a night" under it.
+    var onLogNight: (() -> Void)? = nil
     /// The name on a card: their profile, or yours for "You".
     let onOpen: (PeopleRow) -> Void
     let onSeeNights: (PeopleRow) -> Void
@@ -54,8 +56,12 @@ struct PeopleTabView<ListContent: View>: View {
             switch shownMode {
             case .web:
                 web
-                legend
-                card
+                if people.isEmpty && privateCount == 0, let onLogNight {
+                    PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
+                } else {
+                    legend
+                    card
+                }
             case .list:
                 list()
             }
@@ -383,7 +389,8 @@ struct PeopleWebCanvas: View {
 // MARK: - The card
 
 /// A tapped face: who, "12 nights together · last: WV Holiday Bar Crawl", and See nights (or
-/// Invite). A private account's card says only "Private account". The name opens their profile.
+/// Invite). A private account's card says only "Private account". Someone you follow with no
+/// nights yet: "No nights together yet", no See nights. The name opens their profile.
 struct PeopleCard: View {
     let row: PeopleRow
     let isOwn: Bool
@@ -396,7 +403,7 @@ struct PeopleCard: View {
     @State private var loadedTitle: String?
 
     private var line: String {
-        if let loadedTitle, row.kind == .lore, isOwn {
+        if let loadedTitle, row.kind == .lore, !row.hasNoNights, isOwn {
             return "\(PeopleListCopy.nightsTogether(row.nightsTogether)) · last: \(loadedTitle)"
         }
         return PeopleWebCopy.cardLine(row, isOwn: isOwn, ownerFirstName: ownerFirstName)
@@ -421,7 +428,8 @@ struct PeopleCard: View {
         .background(Theme.surface)
         .cornerRadius(14)
         .task(id: row.id) {
-            guard isOwn, row.kind == .lore, row.lastNightTitle == nil, let load = loadLastNightTitle else { return }
+            guard isOwn, row.kind == .lore, !row.hasNoNights, row.lastNightTitle == nil,
+                  let load = loadLastNightTitle else { return }
             loadedTitle = await load(row)
         }
     }
@@ -466,6 +474,8 @@ struct PeopleCard: View {
 
     @ViewBuilder private var action: some View {
         switch row.kind {
+        case .lore where row.hasNoNights:
+            EmptyView()
         case .lore, .you:
             pill("See nights", hint: "Lists the nights you shared", action: onSeeNights)
         case .notOnLore:

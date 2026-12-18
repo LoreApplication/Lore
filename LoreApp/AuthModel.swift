@@ -54,6 +54,10 @@ final class AuthModel: ObservableObject {
     @Published var claimedNightId: String? = nil
     /// True while `claimPendingNight` runs, so it runs once at a time.
     private var claimingNight = false
+    /// Set when `claimPendingNight` is asked again while it runs (an invite link that lands
+    /// while the launch claim is still waiting on the phone claim): the run goes once more
+    /// instead of dropping the new link's claim until the next launch.
+    private var claimAgain = false
 
     /// The app started before the phone's first unlock after a restart (iOS can launch it in the
     /// background then), so the session couldn't be read. "Not signed in" is then a guess, and
@@ -183,30 +187,36 @@ final class AuthModel: ObservableObject {
     func claimPendingNight(store: PendingClaimStore = PendingClaimStore(),
                            claim: NightClaimRunner.Claim? = nil,
                            claimByPhone: NightClaimRunner.ClaimByPhone? = nil) async {
-        guard isLoggedIn, !claimingNight else { return }
+        guard isLoggedIn else { return }
+        // Already running: it runs once more when this run ends, so a token stored meanwhile
+        // (a link that arrived during the phone claim's network call) is claimed now.
+        guard !claimingNight else { claimAgain = true; return }
         claimingNight = true
         defer { claimingNight = false }
-        let result: NightClaimRunner.Outcome
-        if let claim {
-            result = await NightClaimRunner.run(store: store, claim: claim)
-        } else {
-            result = await NightClaimRunner.run(store: store)
-        }
-        // Then anything added by this account's verified number (no link needed). The link's
-        // line wins when both claimed something: one alert at a time.
-        let byPhone: NightClaimRunner.Outcome
-        if let claimByPhone {
-            byPhone = await NightClaimRunner.runByPhone(claim: claimByPhone)
-        } else {
-            byPhone = await NightClaimRunner.runByPhone()
-        }
-        if case .claimed(let notice, let nightId) = result {
-            claimedNightNotice = notice
-            claimedNightId = nightId
-        } else if case .claimed(let notice, let nightId) = byPhone {
-            claimedNightNotice = notice
-            claimedNightId = nightId
-        }
+        repeat {
+            claimAgain = false
+            let result: NightClaimRunner.Outcome
+            if let claim {
+                result = await NightClaimRunner.run(store: store, claim: claim)
+            } else {
+                result = await NightClaimRunner.run(store: store)
+            }
+            // Then anything added by this account's verified number (no link needed). The link's
+            // line wins when both claimed something: one alert at a time.
+            let byPhone: NightClaimRunner.Outcome
+            if let claimByPhone {
+                byPhone = await NightClaimRunner.runByPhone(claim: claimByPhone)
+            } else {
+                byPhone = await NightClaimRunner.runByPhone()
+            }
+            if case .claimed(let notice, let nightId) = result {
+                claimedNightNotice = notice
+                claimedNightId = nightId
+            } else if case .claimed(let notice, let nightId) = byPhone {
+                claimedNightNotice = notice
+                claimedNightId = nightId
+            }
+        } while claimAgain && isLoggedIn
     }
 
     @MainActor
@@ -430,11 +440,15 @@ final class AuthModel: ObservableObject {
         signUpNotice = unfinishedSignUpNotice
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
+        let inviteCode = pendingInviteCode, inviteNight = pendingInviteNight
         // Log out also ends the session on the server, with its newest access token (renewed in
         // memory if the push-token delete or the server log out needed it; finding 8). It
         // returns nil only if it couldn't take the session: end this one here instead.
         let cleared = await logOut()
         if let claimToken { PendingClaimStore().save(claimToken) }
+        // Same person, back on the sign-up form: their link's code and night stay filled in.
+        pendingInviteCode = inviteCode
+        pendingInviteNight = inviteNight
         if cleared == nil { await SupabaseAPI.shared.revokeSession(token) }
     }
 
@@ -475,6 +489,13 @@ final class AuthModel: ObservableObject {
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
+        // A link opened while signed in is held here too (`holdLink`). Its claim token went with
+        // the rest above; its code and night must not prefill the next person's sign-up with
+        // "Sign up and get the night" for a night that was never theirs (delete account clears
+        // the same three).
+        pendingInviteCode = ""
+        pendingInviteNight = nil
+        pendingNightId = nil
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
@@ -563,6 +584,10 @@ final class AuthModel: ObservableObject {
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
+        // Except the once-per-install pasteboard check: wiping it made the next signed-out launch
+        // look at the pasteboard again, and bring up iOS's paste prompt over a web address that
+        // has nothing to do with Lore. This isn't a new install.
+        UserDefaults.standard.set(true, forKey: DeferredInvite.checkedKey)
         pendingInviteCode = ""
         pendingInviteNight = nil
         pendingNightId = nil

@@ -160,6 +160,12 @@ struct LoreApp: App {
     /// Invite and night links.
     private func handleLink(_ url: URL) {
         auth.holdLink(url)
+        // Signed out, the code is kept on disk too, as a pasted invite is (`DeferredInvite`):
+        // `holdLink` only keeps it in memory, so leaving to find a password and coming back to a
+        // closed app emptied the code box. Sign-up and log-in clear it.
+        if !auth.isLoggedIn, let code = Invite.code(from: url) {
+            DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil))
+        }
         // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
         // claimed after sign-up or log-in; claimed now if they're already signed in.
         if let token = Invite.claimToken(from: url) {

@@ -45,6 +45,7 @@ engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all eng
 nav-feed nav-activity lists lists-all lists-empty
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
+people-web-follows
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search

@@ -1,0 +1,127 @@
+  511.3s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15promax-light-default
+  522.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  527.8s tap + Log a night
+  535.7s tap field Name the night
+  537.8s type "Four stop Friday"
+  543.8s tap field Search a place
+  546.4s type "Ramen House"
+  554.8s tap add stop Ramen House
+  564.0s tap field Search a place
+  566.9s type "Corner Bar"
+  572.7s tap add stop Corner Bar
+  579.3s tap field Search a place
+  582.3s type "Jazz Cellar"
+  588.5s tap add stop Jazz Cellar
+  595.0s tap field Search a place
+  597.7s type "Bagel Place"
+  604.8s tap add stop Bagel Place
+  606.6s probe four-stops: 146 elements, snapshot 0.2 s
+  606.9s screenshot 01-four-stops
+  611.0s tap photos for stop 1
+  654.2s picked photo 1
+  665.0s picked photo 2
+  673.1s probe photo-picker: 109 elements, snapshot 7.5 s
+  673.6s screenshot 02-photo-picker
+  683.0s tap picker Done
+  720.3s FAIL: Timed out after 30 s waiting for a picked photo on the stop
+  721.5s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,92
+  48 id= "Select up to 6 photos." @153,101
+  9 id=Cancel "Cancel" @24,130
+  37 id= "Photos" @125,124
+  9 id= "Photos" @125,124
+  9 id= "Collections" @220,124
+  9 id= "Done" @380,130
+  1 id= "Photos" @0,72
+  46 id=photosView_content_scroll_view "" @0,72
+  1 id=photos_layout "" @0,188
+  1 id=PXGSingleViewLayout-Group "" @0,188
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,188
+  43 id=PickerOnboardingHeaderViewIcon "" @32,198
+  9 id= "Close" @388,196
+  9 id= "Learn More…" @82,285
+  48 id= "Learn More…" @82,285
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,188
+  43 id=PickerOnboardingHeaderViewIcon "" @32,198
+  9 id= "Close" @388,196
+  9 id= "Learn More…" @82,285
+  48 id= "Learn More…" @82,285
+  1 id=photos_sectioned_layout "" @0,330
+  1 id=PXAssetsSectionLayout-Group "" @0,330
+  1 id=PXZoomablePhotosLayout-Group "" @0,330
+  1 id=PXGZoomLayout-Group "" @0,330
+  1 id=PXGDecoratingLayout-Group "" @0,330
+  1 id=PXGGridLayout-Group "Photo, December 18, 9:52 AM, Photo, December 18, 9:52 AM, Photo, December 18, 9:52 AM, Photo, March 30, 2018, 7:14 PM, Photo, August 08, 2012, 9:55 PM, Photo, August 08, 2012, 9:29 PM, Photo, August 08, 2012, 6:52 PM, Photo, March 13, 2011, 12:17 AM, Photo, October 09, 2009, 9:09 PM" @0,330
+  43 id=PXGGridLayout-Info "Photo, December 18, 9:52 AM" @0,329
+  43 id=PXGGridLayout-Info "Photo, December 18, 9:52 AM" @147,329
+  43 id=PXGGridLayout-Info "Photo, December 18, 9:52 AM" @294,329
+  43 id=PXGGridLayout-Info "Photo, March 30, 2018, 7:14 PM" @0,477
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:55 PM" @147,477
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:29 PM" @294,477
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 6:52 PM" @0,624
+  43 id=PXGGridLayout-Info "Photo, March 13, 2011, 12:17 AM" @147,624
+  43 id=PXGGridLayout-Info "Photo, October 09, 2009, 9:09 PM" @294,624
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,330
+  1 id= "Vertical scroll bar, 1 page" @407,188
+  1 id= "Horizontal scroll bar, 1 page" @56,837
+  1 id= "Vertical scroll bar, 1 page" @407,188
+  1 id= "Horizontal scroll bar, 1 page" @56,837
+  24 id=Toolbar "Toolbar" @0,870
+  9 id=Sort and Filter "Sort and Filter" @33,885
+  9 id= "Search" @369,885
+  48 id= "Select Photos" @170,887
+  48 id= " Location Is Included" @156,905
+  722.7s screenshot failure
+  723.9s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,92
+  48 id= "Select up to 6 photos." @153,101
+  9 id=Cancel "Cancel" @24,130
+  37 id= "Photos" @125,124
+  9 id= "Photos" @125,124
+  9 id= "Collections" @220,124
+  9 id= "Done" @380,130
+  1 id= "Photos" @0,72
+  46 id=photosView_content_scroll_view "" @0,72
+  1 id=photos_layout "" @0,188
+  1 id=PXGSingleViewLayout-Group "" @0,188
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,188
+  43 id=PickerOnboardingHeaderViewIcon "" @32,198
+  9 id= "Close" @388,196
+  9 id= "Learn More…" @82,285
+  48 id= "Learn More…" @82,285
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,188
+  43 id=PickerOnboardingHeaderViewIcon "" @32,198
+  9 id= "Close" @388,196
+  9 id= "Learn More…" @82,285
+  48 id= "Learn More…" @82,285
+  1 id=photos_sectioned_layout "" @0,330
+  1 id=PXAssetsSectionLayout-Group "" @0,330
+  1 id=PXZoomablePhotosLayout-Group "" @0,330
+  1 id=PXGZoomLayout-Group "" @0,330
+  1 id=PXGDecoratingLayout-Group "" @0,330
+  1 id=PXGGridLayout-Group "Photo, December 18, 9:52 AM, Photo, December 18, 9:52 AM, Photo, December 18, 9:52 AM, Photo, March 30, 2018, 7:14 PM, Photo, August 08, 2012, 9:55 PM, Photo, August 08, 2012, 9:29 PM, Photo, August 08, 2012, 6:52 PM, Photo, March 13, 2011, 12:17 AM, Photo, October 09, 2009, 9:09 PM" @0,330
+  43 id=PXGGridLayout-Info "Photo, December 18, 9:52 AM" @0,329
+  43 id=PXGGridLayout-Info "Photo, December 18, 9:52 AM" @147,329
+  43 id=PXGGridLayout-Info "Photo, December 18, 9:52 AM" @294,329
+  43 id=PXGGridLayout-Info "Photo, March 30, 2018, 7:14 PM" @0,477
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:55 PM" @147,477
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:29 PM" @294,477
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 6:52 PM" @0,624
+  43 id=PXGGridLayout-Info "Photo, March 13, 2011, 12:17 AM" @147,624
+  43 id=PXGGridLayout-Info "Photo, October 09, 2009, 9:09 PM" @294,624
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,330
+  1 id= "Vertical scroll bar, 1 page" @407,188
+  1 id= "Horizontal scroll bar, 1 page" @56,837
+  1 id= "Vertical scroll bar, 1 page" @407,188
+  1 id= "Horizontal scroll bar, 1 page" @56,837
+  24 id=Toolbar "Toolbar" @0,870
+  9 id=Sort and Filter "Sort and Filter" @33,885
+  9 id= "Search" @369,885
+  48 id= "Select Photos" @170,887
+  48 id= " Location Is Included" @156,905
+  723.9s FAILED
+  723.9s app_errors reported by the app: 9
+  723.9s hangs: 2026-12-18T10:10:23.273Z main thread blocked 15.3 s
+

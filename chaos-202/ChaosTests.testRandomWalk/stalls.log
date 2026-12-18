@@ -1,0 +1,6 @@
+STALL at step 9 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-18T09:17:58.921Z main thread blocked 7.6 s; after: tap "person" id=person
+STALL at step 11 (recovered): UI answered in 1.6 s, then 0.4 s; watchdog: 2026-12-18T09:18:23.584Z main thread blocked 8.8 s; 2026-12-18T09:18:33.562Z main thread blocked 18.8 s; after: tap "" id=
+STALL at step 12 (recovered): UI answered in 0.6 s, then 0.3 s; watchdog: 2026-12-18T09:19:02.653Z main thread blocked 12.2 s; after: tap "" id=
+STALL at step 15 (recovered): UI answered in 11.8 s, then 0.2 s; watchdog: 2026-12-18T09:19:43.716Z main thread blocked 11.7 s; after: tap "City Museum, 10 PM · Museum · Upper East Side, NY" id=
+STALL at step 29 (recovered): UI answered in 1.5 s, then 1.2 s; watchdog: 2026-12-18T09:22:13.912Z main thread blocked 6.6 s; after: tap "Cancel" id=
+STALL at step 34 (recovered): UI answered in 0.4 s, then 0.2 s; watchdog: 2026-12-18T09:23:13.861Z main thread blocked 11.9 s; after: tap "Sort" id=arrow.up.arrow.down

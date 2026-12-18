@@ -1,0 +1,18 @@
+  899.4s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15promax-dark-default
+  909.9s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  917.5s tap field you@email.com
+  919.2s type "casey@fake.lore"
+  922.4s tap field From a friend
+  924.1s type "LOREFAKE"
+  927.3s tap field yourname
+  928.8s type "casey"
+  933.4s tap field Password
+  935.0s type "lorefake1"
+  935.1s probe sign-up-filled: 86 elements, snapshot 0.1 s
+  935.3s screenshot 01-sign-up-filled
+  937.6s revealed "Sign up" Button after 1 swipes
+  938.0s tap Sign up
+  939.6s tap I'm 18 or older
+  941.3s probe onboarding: 39 elements, snapshot 0.2 s
+  941.6s screenshot 02-onboarding
+  944.0s tap Log last night →

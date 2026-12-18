@@ -1,0 +1,13 @@
+ 1545.9s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-light-ax-xl
+ 1558.3s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1566.9s slow: 6.4 s found the feed's top night (Dumplings, then dancing)
+ 1567.1s probe feed: 80 elements, snapshot 0.2 s
+ 1567.4s screenshot 01-feed
+ 1574.9s revealed "Like night" Button after 1 swipes
+ 1576.9s tap Like on the top night
+ 1596.3s scrolled the feed
+ 1596.5s probe feed-scrolled: 121 elements, snapshot 0.2 s
+ 1596.9s screenshot 02-feed-scrolled
+ 1599.8s tap tab profile
+ 1606.9s probe profile: 169 elements, snapshot 0.3 s
+ 1607.2s screenshot 03-profile

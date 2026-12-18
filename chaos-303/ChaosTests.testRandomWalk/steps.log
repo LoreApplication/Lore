@@ -1,0 +1,441 @@
+    2.3s start ChaosTests.testRandomWalk cell=chaos-303
+    2.3s chaos seed=303 minutes=10.0 scenario=empty
+   19.0s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   20.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   24.2s 1: swipe up
+   28.7s 2: tap 43 "Love" id=heart @36,129
+   32.8s 3: back (swipe down)
+   37.0s 4: tap 9 "Like night" id= @46,657
+   42.5s 5: swipe up
+   47.6s 6: swipe down
+   50.6s 7: tap 43 "Share" id=square.and.arrow.up @352,120
+   54.0s 8: tap 43 "Love" id=heart.fill @36,615
+   57.6s 9: tap 9 "Activity" id=bell @356,100
+   65.5s 10: swipe down
+   70.0s 11: swipe left
+   73.0s 12: swipe left
+   76.6s 13: type "🎉"
+   80.4s 14: tap 49 "" id= @170,94
+   83.4s 15: tap 43 "Search" id=magnifyingglass @40,94
+   88.1s 16: tap 9 "Dictate" id=dictation @359,839
+   93.9s 17: tap 9 "Invite 🎉 to Lore, Sends your invite link" id= @201,209
+  100.0s 18: swipe up
+  103.7s 19: tap 52 "When you use Dictation, your device will indicate in Keyboard Settings if your audio and transcripts are processed on your device and not sent to Apple servers. Otherwise, the things you dictate are sent to and processed on the server, but will not be stored unless you opt in to Improve Siri and Dictation." id= @200,412
+  109.6s 20: swipe up
+  113.1s 21: swipe left
+  116.6s 22: tap 52 "" id= @201,437
+  119.8s 23: swipe left
+  123.3s 24: tap 43 "" id=AdditionalDimmingOverlay @201,72
+  131.5s 25: back (close)
+  132.9s system alert "Enable Dictation?": tapped Not Now
+  134.4s 26: type "Maya"
+  135.9s 27: back (Close/Cancel/Done)
+  139.2s 28: tap 43 "Love" id=heart.fill @36,615
+  142.5s 29: swipe left
+  146.6s 30: back (swipe down)
+  149.8s 31: tap 9 "Comments" id= @107,615
+  153.0s 32: tap 9 "+ Add to my night" id= @94,563
+  156.4s 33: tap 9 "More options for @maya" id= @356,615
+  159.7s 34: tap 9 "Search people" id=magnifyingglass @366,92
+  162.7s 35: swipe left
+  163.6s 36: type "rooftop"
+  167.5s 37: tap 43 "Get Mail" id=envelope @44,209
+  172.8s 38: close iOS share sheet
+  175.7s 39: type "🎉"
+  176.4s 40: type "rooftop"
+  179.3s 41: type "🎉"
+  181.2s 42: tap 43 "person.crop.rectangle" id=person.crop.rectangle @44,292
+  186.8s 43: swipe up
+  189.1s 44: tap 9 "Cancel" id= @359,94
+  190.1s 45: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  191.2s 46: swipe up
+  193.1s 47: tap 9 "Check my contacts" id= @201,266
+  194.4s 48: tap 43 "Search" id=magnifyingglass @40,94
+  195.7s 49: tap 43 "Search" id=magnifyingglass @40,94
+  196.7s 50: tap 9 "Check my contacts" id= @201,266
+  197.8s 51: tap 9 "Check my contacts" id= @201,266
+  198.9s 52: tap 49 "" id= @170,94
+  200.1s 53: back (Close/Cancel/Done)
+  201.4s 54: tap 43 "Search" id=magnifyingglass @40,94
+  202.5s 55: swipe left
+  203.5s 56: tap 9 "Check my contacts" id= @201,266
+  204.7s 57: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  205.8s 58: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  206.8s 59: tap 9 "Check my contacts" id= @201,266
+  207.8s 60: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  208.9s 61: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  210.4s 62: tap 49 "" id= @170,94
+  211.8s 63: tap 49 "" id= @170,94
+  212.8s 64: swipe down
+  214.4s 65: tap 9 "Cancel" id= @359,94
+  215.8s 66: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  217.1s 67: swipe up
+  218.6s 68: tap 9 "Check my contacts" id= @201,266
+  219.7s 69: tap 49 "" id= @170,94
+  220.6s 70: swipe down (dismiss)
+  222.6s 71: tap 43 "Search" id=magnifyingglass @40,94
+  223.8s 72: swipe down
+  225.2s 73: tap 43 "Search" id=magnifyingglass @40,94
+  226.1s 74: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  227.1s 75: swipe up
+  229.0s 76: tap 9 "Search" id= @51,139
+  229.9s 77: swipe up
+  231.4s 78: tap 49 "" id= @170,94
+  232.4s 79: back (Close/Cancel/Done)
+  233.2s 80: swipe down (dismiss)
+  234.6s 81: tap 49 "" id= @170,94
+  235.7s 82: back (Close/Cancel/Done)
+  236.6s 83: tap 43 "Search" id=magnifyingglass @40,94
+  237.6s 84: back (Close/Cancel/Done)
+  238.5s 85: tap 9 "Search" id= @51,139
+  239.3s 86: tap 49 "" id= @170,94
+  240.4s 87: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  241.4s 88: tap 9 "Check my contacts" id= @201,266
+  242.3s 89: tap 43 "Search" id=magnifyingglass @40,94
+  243.2s 90: tap 9 "Check my contacts" id= @201,266
+  244.0s 91: tap 49 "" id= @170,94
+  245.0s 92: tap 9 "Search" id= @51,139
+  245.9s 93: tap 9 "Search" id= @51,139
+  246.9s 94: swipe left
+  247.8s 95: swipe up
+  249.1s 96: tap 9 "Cancel" id= @359,94
+  250.1s 97: tap 43 "Search" id=magnifyingglass @40,94
+  251.1s 98: tap 49 "" id= @170,94
+  252.2s 99: swipe up
+  253.7s 100: tap 9 "Cancel" id= @359,94
+  254.6s 101: swipe up
+  256.1s 102: tap 9 "Check my contacts" id= @201,266
+  256.9s 103: swipe down (dismiss)
+  258.2s 104: tap 9 "Check my contacts" id= @201,266
+  259.2s 105: tap 49 "" id= @170,94
+  260.2s 106: tap 49 "" id= @170,94
+  261.0s 107: swipe up
+  262.2s 108: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  263.1s 109: swipe up
+  264.6s 110: tap 9 "Search" id= @51,139
+  265.6s 111: swipe down
+  267.0s 112: tap 49 "" id= @170,94
+  267.8s 113: swipe up
+  269.4s 114: swipe down
+  270.9s 115: tap 9 "Search" id= @51,139
+  271.9s 116: swipe up
+  273.3s 117: swipe down (dismiss)
+  274.6s 118: swipe down (dismiss)
+  276.1s 119: tap 9 "Check my contacts" id= @201,266
+  277.2s 120: swipe up
+  278.7s 121: tap 9 "Check my contacts" id= @201,266
+  279.9s 122: tap 9 "Cancel" id= @359,94
+  280.7s 123: swipe down
+  282.0s 124: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  283.0s 125: back (Close/Cancel/Done)
+  283.9s 126: swipe up
+  285.2s 127: tap 9 "Search" id= @51,139
+  286.2s 128: tap 49 "" id= @170,94
+  287.3s 129: swipe down (dismiss)
+  289.1s 130: tap 43 "Search" id=magnifyingglass @40,94
+  290.1s 131: tap 43 "Search" id=magnifyingglass @40,94
+  291.1s 132: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  292.3s 133: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  293.4s 134: tap 9 "Check my contacts" id= @201,266
+  294.5s 135: tap 9 "Search" id= @51,139
+  295.6s 136: tap 9 "Search" id= @51,139
+  296.6s 137: back (Close/Cancel/Done)
+  297.5s 138: swipe down (dismiss)
+  299.1s 139: tap 9 "Cancel" id= @359,94
+  300.3s 140: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  301.4s 141: back (Close/Cancel/Done)
+  302.4s 142: tap 43 "Search" id=magnifyingglass @40,94
+  303.3s 143: back (Close/Cancel/Done)
+  304.3s 144: back (Close/Cancel/Done)
+  305.2s 145: tap 49 "" id= @170,94
+  306.2s 146: tap 9 "Check my contacts" id= @201,266
+  307.1s 147: swipe down (dismiss)
+  308.7s 148: back (Close/Cancel/Done)
+  309.7s 149: tap 9 "Search" id= @51,139
+  310.8s 150: back (Close/Cancel/Done)
+  312.1s 151: swipe down
+  313.5s 152: swipe left
+  314.4s 153: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  315.5s 154: tap 9 "Cancel" id= @359,94
+  316.6s 155: tap 9 "Search" id= @51,139
+  317.5s 156: tap 9 "Cancel" id= @359,94
+  318.5s 157: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  319.7s 158: swipe down
+  321.1s 159: tap 9 "Search" id= @51,139
+  322.1s 160: back (Close/Cancel/Done)
+  323.2s 161: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  324.5s 162: tap 49 "" id= @170,94
+  325.5s 163: swipe down (dismiss)
+  326.9s 164: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  328.0s 165: tap 43 "Search" id=magnifyingglass @40,94
+  329.0s 166: tap 9 "Search" id= @51,139
+  330.0s 167: tap 9 "Search" id= @51,139
+  331.1s 168: tap 43 "Search" id=magnifyingglass @40,94
+  332.1s 169: tap 9 "Search" id= @51,139
+  333.2s 170: tap 9 "Cancel" id= @359,94
+  334.0s 171: swipe left
+  335.0s 172: tap 43 "Search" id=magnifyingglass @40,94
+  336.0s 173: swipe up
+  337.7s 174: tap 9 "Search" id= @51,139
+  338.6s 175: tap 49 "" id= @170,94
+  339.5s 176: swipe down
+  340.8s 177: tap 9 "Search" id= @51,139
+  341.8s 178: tap 9 "Cancel" id= @359,94
+  342.6s 179: swipe up
+  344.1s 180: back (Close/Cancel/Done)
+  345.1s 181: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  345.8s 182: swipe left
+  346.8s 183: tap 9 "Check my contacts" id= @201,266
+  347.9s 184: back (Close/Cancel/Done)
+  348.8s 185: swipe down (dismiss)
+  350.2s 186: tap 9 "Check my contacts" id= @201,266
+  351.3s 187: tap 9 "Cancel" id= @359,94
+  352.3s 188: tap 49 "" id= @170,94
+  353.1s 189: swipe down (dismiss)
+  354.6s 190: tap 49 "" id= @170,94
+  355.8s 191: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  356.8s 192: tap 43 "Search" id=magnifyingglass @40,94
+  357.9s 193: tap 43 "Search" id=magnifyingglass @40,94
+  359.5s 194: tap 49 "" id= @170,94
+  360.4s 195: tap 49 "" id= @170,94
+  361.3s 196: tap 49 "" id= @170,94
+  362.2s 197: swipe up
+  363.6s 198: tap 9 "Check my contacts" id= @201,266
+  364.6s 199: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  365.5s 200: swipe up
+  366.8s 201: back (Close/Cancel/Done)
+  367.9s 202: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  368.9s 203: swipe up
+  370.6s 204: tap 43 "Search" id=magnifyingglass @40,94
+  371.8s 205: back (Close/Cancel/Done)
+  372.7s 206: swipe left
+  373.6s 207: swipe up
+  374.9s 208: tap 9 "Cancel" id= @359,94
+  375.8s 209: swipe left
+  376.8s 210: tap 43 "Search" id=magnifyingglass @40,94
+  377.7s 211: swipe down
+  379.0s 212: swipe down
+  380.4s 213: swipe up
+  381.7s 214: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  383.0s 215: tap 49 "" id= @170,94
+  384.0s 216: tap 9 "Cancel" id= @359,94
+  385.0s 217: tap 9 "Check my contacts" id= @201,266
+  385.9s 218: tap 9 "Check my contacts" id= @201,266
+  386.8s 219: swipe left
+  387.8s 220: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  388.7s 221: swipe up
+  390.0s 222: back (Close/Cancel/Done)
+  391.1s 223: tap 49 "" id= @170,94
+  392.0s 224: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  393.0s 225: tap 9 "Check my contacts" id= @201,266
+  394.1s 226: tap 9 "Check my contacts" id= @201,266
+  395.4s 227: back (Close/Cancel/Done)
+  396.4s 228: tap 43 "Search" id=magnifyingglass @40,94
+  397.4s 229: tap 9 "Cancel" id= @359,94
+  398.5s 230: swipe up
+  399.8s 231: swipe left
+  400.7s 232: swipe down (dismiss)
+  401.9s 233: swipe down (dismiss)
+  403.3s 234: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  404.2s 235: tap 43 "Search" id=magnifyingglass @40,94
+  405.3s 236: back (Close/Cancel/Done)
+  406.3s 237: swipe up
+  407.6s 238: swipe left
+  408.7s 239: swipe left
+  409.5s 240: swipe down (dismiss)
+  410.8s 241: swipe down
+  412.0s 242: swipe up
+  413.4s 243: tap 43 "Search" id=magnifyingglass @40,94
+  414.3s 244: swipe down (dismiss)
+  415.7s 245: swipe up
+  417.1s 246: tap 9 "Cancel" id= @359,94
+  418.4s 247: tap 43 "Search" id=magnifyingglass @40,94
+  419.6s 248: back (Close/Cancel/Done)
+  420.6s 249: tap 9 "Cancel" id= @359,94
+  421.6s 250: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  422.4s 251: swipe down (dismiss)
+  423.9s 252: swipe down
+  425.2s 253: tap 9 "Search" id= @51,139
+  426.1s 254: swipe up
+  427.6s 255: tap 9 "Check my contacts" id= @201,266
+  428.6s 256: tap 9 "Search" id= @51,139
+  430.0s 257: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  431.5s 258: swipe up
+  432.9s 259: tap 9 "Search" id= @51,139
+  434.1s 260: swipe down (dismiss)
+  435.8s 261: tap 43 "Search" id=magnifyingglass @40,94
+  436.8s 262: tap 43 "Search" id=magnifyingglass @40,94
+  438.0s 263: tap 9 "Check my contacts" id= @201,266
+  439.1s 264: tap 49 "" id= @170,94
+  440.3s 265: tap 9 "Check my contacts" id= @201,266
+  441.6s 266: back (Close/Cancel/Done)
+  442.9s 267: tap 9 "Check my contacts" id= @201,266
+  444.0s 268: swipe down
+  445.5s 269: tap 9 "Search" id= @51,139
+  446.4s 270: tap 49 "" id= @170,94
+  447.1s 271: swipe up
+  448.6s 272: tap 9 "Search" id= @51,139
+  449.5s 273: swipe left
+  450.6s 274: tap 9 "Check my contacts" id= @201,266
+  451.7s 275: tap 9 "Check my contacts" id= @201,266
+  452.9s 276: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  454.3s 277: tap 9 "Check my contacts" id= @201,266
+  456.5s 278: tap 9 "Cancel" id= @359,94
+  457.6s 279: tap 9 "Search" id= @51,139
+  458.7s 280: swipe up
+  460.0s 281: tap 9 "Check my contacts" id= @201,266
+  461.0s 282: tap 9 "Check my contacts" id= @201,266
+  462.2s 283: swipe up
+  463.5s 284: tap 43 "Search" id=magnifyingglass @40,94
+  464.5s 285: tap 9 "Search" id= @51,139
+  465.8s 286: tap 9 "Cancel" id= @359,94
+  466.7s 287: swipe up
+  468.0s 288: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  469.3s 289: swipe up
+  470.4s 290: swipe left
+  471.3s 291: tap 9 "Search" id= @51,139
+  472.4s 292: swipe up
+  473.7s 293: tap 9 "Search" id= @51,139
+  474.7s 294: tap 9 "Check my contacts" id= @201,266
+  475.9s 295: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  477.0s 296: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  478.0s 297: tap 43 "Search" id=magnifyingglass @40,94
+  479.1s 298: tap 9 "Check my contacts" id= @201,266
+  480.1s 299: back (Close/Cancel/Done)
+  481.1s 300: swipe up
+  482.6s 301: tap 49 "" id= @170,94
+  483.5s 302: swipe up
+  484.8s 303: tap 9 "Cancel" id= @359,94
+  486.1s 304: tap 43 "Search" id=magnifyingglass @40,94
+  487.2s 305: tap 9 "Check my contacts" id= @201,266
+  488.6s 306: tap 9 "Search" id= @51,139
+  489.9s 307: tap 9 "Check my contacts" id= @201,266
+  491.1s 308: back (Close/Cancel/Done)
+  492.1s 309: swipe up
+  493.3s 310: swipe up
+  494.5s 311: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  495.6s 312: tap 43 "Search" id=magnifyingglass @40,94
+  496.7s 313: tap 43 "Search" id=magnifyingglass @40,94
+  497.6s 314: tap 43 "Search" id=magnifyingglass @40,94
+  498.6s 315: tap 9 "Check my contacts" id= @201,266
+  499.5s 316: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  500.8s 317: swipe up
+  502.4s 318: tap 9 "Cancel" id= @359,94
+  503.4s 319: swipe down (dismiss)
+  504.7s 320: swipe down
+  506.0s 321: tap 49 "" id= @170,94
+  506.9s 322: tap 49 "" id= @170,94
+  507.8s 323: tap 9 "Search" id= @51,139
+  508.7s 324: tap 9 "Check my contacts" id= @201,266
+  509.5s 325: swipe up
+  510.7s 326: tap 9 "Check my contacts" id= @201,266
+  511.6s 327: tap 49 "" id= @170,94
+  512.6s 328: tap 9 "Check my contacts" id= @201,266
+  513.6s 329: tap 9 "Search" id= @51,139
+  514.5s 330: tap 9 "Cancel" id= @359,94
+  515.6s 331: tap 9 "Cancel" id= @359,94
+  516.5s 332: tap 49 "" id= @170,94
+  517.4s 333: tap 43 "Search" id=magnifyingglass @40,94
+  518.3s 334: tap 9 "Cancel" id= @359,94
+  519.3s 335: tap 9 "Cancel" id= @359,94
+  520.2s 336: tap 49 "" id= @170,94
+  521.0s 337: tap 49 "" id= @170,94
+  522.0s 338: swipe down
+  523.2s 339: swipe down (dismiss)
+  524.7s 340: tap 43 "Search" id=magnifyingglass @40,94
+  525.5s 341: swipe up
+  526.8s 342: tap 9 "Search" id= @51,139
+  527.7s 343: tap 9 "Check my contacts" id= @201,266
+  528.6s 344: swipe left
+  529.6s 345: tap 49 "" id= @170,94
+  530.5s 346: swipe up
+  531.9s 347: tap 9 "Check my contacts" id= @201,266
+  532.9s 348: tap 43 "Search" id=magnifyingglass @40,94
+  533.9s 349: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  534.7s 350: swipe down (dismiss)
+  536.4s 351: swipe down
+  538.0s 352: tap 49 "" id= @170,94
+  538.8s 353: swipe up
+  540.2s 354: tap 49 "" id= @170,94
+  541.3s 355: swipe left
+  542.3s 356: tap 9 "Check my contacts" id= @201,266
+  543.2s 357: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  544.1s 358: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  545.2s 359: tap 43 "Search" id=magnifyingglass @40,94
+  546.1s 360: tap 9 "Search" id= @51,139
+  547.0s 361: tap 49 "" id= @170,94
+  548.2s 362: tap 43 "Search" id=magnifyingglass @40,94
+  549.3s 363: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  550.2s 364: tap 43 "Search" id=magnifyingglass @40,94
+  551.0s 365: swipe down (dismiss)
+  552.2s 366: tap 49 "" id= @170,94
+  553.2s 367: tap 43 "Search" id=magnifyingglass @40,94
+  554.1s 368: tap 49 "" id= @170,94
+  555.0s 369: tap 9 "Search" id= @51,139
+  555.9s 370: swipe down
+  557.3s 371: swipe down (dismiss)
+  558.9s 372: back (Close/Cancel/Done)
+  559.9s 373: tap 9 "Cancel" id= @359,94
+  561.0s 374: tap 9 "Check my contacts" id= @201,266
+  561.9s 375: tap 9 "Check my contacts" id= @201,266
+  562.8s 376: tap 49 "" id= @170,94
+  563.6s 377: swipe down (dismiss)
+  564.8s 378: swipe down (dismiss)
+  566.0s 379: tap 9 "Search" id= @51,139
+  566.7s 380: swipe left
+  567.7s 381: swipe up
+  568.9s 382: back (Close/Cancel/Done)
+  569.7s 383: tap 9 "Search" id= @51,139
+  570.7s 384: tap 9 "Check my contacts" id= @201,266
+  571.8s 385: tap 43 "Search" id=magnifyingglass @40,94
+  572.7s 386: tap 9 "Cancel" id= @359,94
+  573.7s 387: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  574.6s 388: swipe up
+  575.9s 389: tap 9 "Search" id= @51,139
+  576.8s 390: back (Close/Cancel/Done)
+  577.7s 391: tap 49 "" id= @170,94
+  578.6s 392: tap 9 "Cancel" id= @359,94
+  579.7s 393: tap 9 "Check my contacts" id= @201,266
+  580.6s 394: tap 9 "Search" id= @51,139
+  581.5s 395: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  582.4s 396: swipe up
+  583.9s 397: tap 43 "Search" id=magnifyingglass @40,94
+  585.2s 398: tap 49 "" id= @170,94
+  586.1s 399: swipe down
+  587.3s 400: swipe up
+  588.7s 401: tap 9 "Check my contacts" id= @201,266
+  589.7s 402: tap 9 "Check my contacts" id= @201,266
+  590.5s 403: swipe up
+  591.8s 404: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  592.6s 405: swipe up
+  593.8s 406: tap 9 "Search" id= @51,139
+  594.8s 407: swipe up
+  596.1s 408: swipe left
+  597.2s 409: tap 9 "Check my contacts" id= @201,266
+  598.1s 410: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  599.0s 411: back (Close/Cancel/Done)
+  599.8s 412: swipe up
+  601.1s 413: tap 49 "" id= @170,94
+  602.0s 414: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  602.9s 415: tap 49 "" id= @170,94
+  603.7s 416: tap 43 "Search" id=magnifyingglass @40,94
+  604.6s 417: swipe down
+  605.9s 418: back (Close/Cancel/Done)
+  606.9s 419: tap 43 "Search" id=magnifyingglass @40,94
+  608.2s 420: tap 9 "Search" id= @51,139
+  609.2s 421: back (Close/Cancel/Done)
+  610.2s 422: back (Close/Cancel/Done)
+  611.1s 423: back (Close/Cancel/Done)
+  612.0s 424: swipe up
+  613.1s 425: swipe down (dismiss)
+  614.2s 426: swipe up
+  615.5s 427: tap 43 "Search" id=magnifyingglass @40,94
+  616.5s 428: tap 49 "" id= @170,94
+  617.4s 429: swipe down
+  618.6s 430: swipe down
+  620.2s 431: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  621.2s 432: tap 9 "Check my contacts" id= @201,266
+  621.3s chaos finished: 432 steps, no crash, hang or blank screen
+  621.9s probe chaos-end: 29 elements, snapshot 0.1 s
+  622.5s screenshot 01-chaos-end
+  622.7s app_errors reported by the app: 9

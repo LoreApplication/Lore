@@ -299,6 +299,10 @@ struct LoreApp: App {
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
 ///   @…?" question, and a failed block (`ReportShots.screens`, ReportBlock.swift).
 ///
+/// - `stop-search-map` (`-dark`): New night out's stop search with "Dante" typed: three places
+///   called Dante as numbered pins on the map and rows with their addresses and distances, pin 2
+///   picked (its row highlighted, its callout with Add). Made-up places, no MapKit search.
+///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
@@ -564,6 +568,8 @@ struct ScreenshotHarness: View {
                 AutoDraftShotScreen(name: name)
             case "feed-cards":
                 FeedCardsShot(posts: Self.demoFeedWithCovers)
+            case "stop-search-map", "stop-search-map-dark":
+                StopSearchMapShot()
             case let name where name.hasPrefix("rank-"):
                 RankShotScreen(name: name, auth: auth)
             case "name-only-search", "name-only-first":
@@ -1002,6 +1008,49 @@ struct ScreenshotHarness: View {
                                        y: (size.height - glyph.size.height) / 2))
             }
         }
+    }
+}
+
+/// `stop-search-map`: stop search with three made-up places called Dante, pin 2 picked, and you a
+/// few blocks away. The results come from a fixed list, never MapKit's search.
+struct StopSearchMapShot: View {
+    @State private var stops: [StopDraft] = []
+
+    static let you = CLLocationCoordinate2D(latitude: 40.7336, longitude: -74.0027)
+    static let dantes: [PlaceResult] = [
+        dante(street: "79 MacDougal St", neighborhood: "Greenwich Village", lat: 40.7302, lng: -74.0005),
+        dante(street: "551 Hudson St", neighborhood: "West Village", lat: 40.7367, lng: -74.0061),
+        dante(street: "212 E 10th St", neighborhood: "East Village", lat: 40.7290, lng: -73.9868),
+    ]
+
+    private static func dante(street: String, neighborhood: String, lat: Double, lng: Double) -> PlaceResult {
+        PlaceResult(name: "Dante", category: .drinks, tag: "Bar", area: "New York, NY", price: nil,
+                    completion: nil, latitude: lat, longitude: lng, lat: lat, lng: lng, resolved: true,
+                    street: street, neighborhood: neighborhood)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FieldLabel(label: "Stops")
+                StopSearchField(stops: $stops, query: "Dante",
+                                searcher: VenueSearcher(completer: FakePlaceCompleter(),
+                                                        spotFinder: FixedSpotFinder(places: Self.dantes),
+                                                        spotDebounce: 0),
+                                user: Self.you, pickedPin: 1)
+            }
+            .padding(AddFlowView.edgePadding)
+        }
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// Screenshots and tests: the map search's answer, fixed.
+@MainActor
+struct FixedSpotFinder: PlaceSpotFinding {
+    let places: [PlaceResult]
+    func spots(for query: String, nearLatitude: Double?, longitude: Double?, limit: Int) async -> [PlaceResult] {
+        Array(places.prefix(limit))
     }
 }
 

@@ -28,19 +28,18 @@ extension SimTestCase {
     func addPhotos(toStop index: Int, count: Int) {
         let tiles = app.buttons.matching(NSPredicate(format: "identifier == %@", "photos.add"))
         wait(tiles.element(boundBy: index), "the photo tile of stop \(index + 1)")
-        tap(tiles.element(boundBy: index), "photos for stop \(index + 1)")
+        let tile = tiles.element(boundBy: index)
+        tap(tile, "photos for stop \(index + 1)")
         // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
         let photos = app.images.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
                                                      "PXGGridLayout-Info", "Photo,"))
-        // The picker itself, even when its grid is off screen (large text).
-        let picker = app.descendants(matching: .any).matching(NSPredicate(
-            format: "identifier IN %@", ["photos_sectioned_layout", "PXGGridLayout-Group",
-                                         "photosView_content_scroll_view"])).firstMatch
         // A tap on a list still moving from the swipe that revealed the tile only stops it, and
-        // the picker never opens (SE, Accessibility XL: stop 2's tile). Tap again, as a person would.
-        if !exists(photos.firstMatch, within: 6) && !picker.exists {
+        // the picker never opens (SE, Accessibility XL: stop 2's tile). The tile is then still
+        // there to tap (an open picker covers it, even while its grid loads): tap it again, as a
+        // person would.
+        if !exists(photos.firstMatch, within: 8), tile.exists, tile.isHittable {
             log("the picker didn't open: tapping the tile again")
-            tap(tiles.element(boundBy: index), "photos for stop \(index + 1), again")
+            tile.tap()
         }
         if !photos.firstMatch.waitForExistence(timeout: 15) {
             handleSystemAlerts(force: true)

@@ -236,8 +236,14 @@ final class InvitedFriendJourneyTests: SimTestCase {
         wait(button("tab.profile"), "the add flow to close")
     }
 
-    /// On screen and tappable (isHittable alone fails the test when the element isn't there).
-    private func isUsable(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
+    /// There, with its middle on the screen. Not `isHittable`: XCTest fails the test outright
+    /// when it can't work out an element's activation point (a button on another tab, say: the
+    /// new account's empty Profile has its own "Log last night →").
+    private func isUsable(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let f = element.frame
+        return !f.isEmpty && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
+    }
 
     /// Waits until `element` is gone (a spinner).
     private func waitWhile(_ element: XCUIElement, _ what: String, timeout: TimeInterval) {
@@ -275,19 +281,20 @@ final class InvitedFriendJourneyTests: SimTestCase {
             }
             // #323's sheet in place of the alert: "Noah added you to a night", Add yours / Later.
             let later = button("Later")
-            if later.exists && later.isHittable {
+            if isUsable(later) {
                 if claimLine == nil { claimLine = "Noah added you to a night (sheet)"; shot("sam-night-claimed") }
                 tap(later, "Later")
                 continue
             }
+            // The first-run intro (a full-screen cover), known by its own rows.
             let logLastNight = button("Log last night →")
-            if logLastNight.exists && logLastNight.isHittable && !isUsable(button("tab.feed")) {
+            if text(containing: "Rank it, don't rate it").exists && isUsable(logLastNight) {
                 shot("sam-first-run")
                 tap(logLastNight, "the intro's Log last night")
                 continue
             }
             let close = button("Close")
-            if close.exists && close.isHittable {
+            if isUsable(close) {
                 tap(close, "Close (\(text(containing: "New night out").exists ? "New night out" : "first-run step"))")
                 Thread.sleep(forTimeInterval: 1)
                 continue
@@ -309,7 +316,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
     private func openNightFromProfile(_ title: String) {
         let hero = profileHeroCard(title)
         if exists(hero, within: 5) {
-            for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
+            for _ in 0..<12 where !isUsable(hero) { app.swipeDown(velocity: .fast) }
             tap(hero, "the #1 night's card (\(title))")
             return
         }

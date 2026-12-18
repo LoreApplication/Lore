@@ -1,0 +1,132 @@
+    2.5s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=smoke-iphone15-light-default
+   24.7s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   26.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   29.7s tap + Log a night
+   36.8s tap field e.g. WV Holiday Bar Crawl
+   39.2s type "West Village crawl"
+   44.2s tap field Search a place
+   46.7s type "Dante"
+   49.3s tap add stop Dante
+   54.6s tap field Search a place
+   59.0s type "Bar Pisellino"
+   61.3s tap add stop Bar Pisellino
+   63.9s probe noah-night: 138 elements, snapshot 1.2 s
+   64.5s screenshot 01-noah-night
+   68.7s tap Rank this night
+   71.7s tap gut take rank.bucket.loved
+   74.4s tap gut take rank.bucket.loved
+   78.8s tap compare rank.compare.new
+   81.5s tap compare rank.compare.new
+   87.6s tap compare rank.compare.new
+   87.8s ranking done after 5 answers
+   89.0s reveal: #1, of your nights, Great night
+   94.7s tap Done
+  100.3s tap field Search people
+  102.0s type "Sam"
+  104.6s tap Sam Okafor from Your contacts
+  106.6s probe noah-who-was-there: 48 elements, snapshot 0.1 s
+  106.8s screenshot 02-noah-who-was-there
+  108.7s tap Save
+  110.0s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  110.2s screenshot 03-noah-send-the-night
+  112.0s tap Send the night to Sam
+  112.0s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=b6f0059a32414c197cdaaceae203a1c8#from=Noah&title=West%20Village%20crawl&when=2026-12-18
+  112.0s invite link: code NOAHFAKE9, token b6f005…
+  123.6s share sheet: Copy
+  127.9s probe noah-after-sending: 63 elements, snapshot 0.1 s
+  128.3s screenshot 04-noah-after-sending
+  140.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  150.4s open lore://invite/NOAHFAKE9?t=b6f0059a32414c…
+  155.1s probe sam-sign-up-from-link: 31 elements, snapshot 0.1 s
+  155.9s screenshot 05-sam-sign-up-from-link
+  159.7s tap field you@email.com
+  161.4s type "sam.okafor@fake.lore"
+  164.5s tap field yourname
+  166.0s type "samokafor"
+  170.0s revealed "Password" SecureTextField after 1 swipes
+  170.8s tap field Password
+  172.5s type "lorefake1"
+  175.2s tap Sign up
+  176.9s tap I'm 18 or older
+  181.6s screenshot failure
+  181.8s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id= "Invite friends to Lore" @24,138
+  43 id=envelope.fill "Get Mail" @42,156
+  48 id= "Invite friends to Lore" @72,152
+  43 id=square.and.arrow.up "Share" @345,153
+  9 id= "N, noah with Sam" @24,220
+  48 id= "N" @32,225
+  48 id= "noah with Sam" @60,223
+  1 id= "Dec 18, 1m" @298,225
+  48 id= "Dec 18" @298,225
+  48 id= "·" @350,225
+  48 id= "1m" @358,225
+  48 id= "West Village crawl" @24,272
+  48 id= "Loved it" @324,276
+  48 id= "Dante → Bar Pisellino" @24,300
+  9 id= "+ Add to my night" @24,322
+  9 id= "Like night" @24,374
+  43 id=heart "Love" @26,387
+  48 id= "0" @56,384
+  9 id= "Comments" @84,374
+  43 id=bubble.left "Comment Left" @86,386
+  48 id= "0" @118,384
+  9 id= "More options for @noah" @334,374
+  43 id=ellipsis "More" @334,374
+  9 id= "N, noah with Sam" @24,458
+  48 id= "N" @32,463
+  48 id= "noah with Sam" @60,461
+  1 id= "Dec 14, 2d" @300,463
+  48 id= "Dec 14" @300,463
+  48 id= "·" @351,463
+  48 id= "2d" @360,463
+  9 id= "Photo" @24,502
+  48 id= "Best night of the year" @24,783
+  48 id= "Loved it" @324,788
+  48 id= "Corner Bar → Noodle Bar" @24,811
+  9 id= "Like night" @24,837
+  43 id=heart "Love" @26,850
+  48 id= "0" @56,847
+  9 id= "Comments" @84,837
+  43 id=bubble.left "Comment Left" @86,849
+  48 id= "0" @118,847
+  9 id= "More options for @noah" @334,837
+  43 id=ellipsis "More" @334,837
+  9 id= "N, noah with Maya" @24,921
+  48 id= "N" @32,927
+  48 id= "noah with Maya" @60,925
+  1 id= "Dec 12, 4d" @300,926
+  48 id= "Dec 12" @300,926
+  48 id= "·" @351,926
+  48 id= "4d" @359,926
+  48 id= "Rooftop and ramen" @24,973
+  48 id= "It was fine" @308,978
+  48 id= "Dumpling House → Wine Bar" @24,1001
+  9 id= "Like night" @24,1027
+  43 id=heart "Love" @26,1040
+  48 id= "0" @56,1037
+  9 id= "Comments" @84,1027
+  43 id=bubble.left "Comment Left" @86,1039
+  48 id= "0" @118,1037
+  9 id= "More options for @noah" @334,1027
+  43 id=ellipsis "More" @334,1027
+  48 id= "You're all caught up." @141,1090
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper.fill "newspaper.fill" @38,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  48 id= "Explore" @105,797
+  9 id=tab.activity "Activity" @235,769
+  43 id=bell "Notifications" @266,776
+  48 id= "Activity" @251,798
+  9 id=tab.profile "Profile" @315,770
+  43 id=person "person" @347,777
+  48 id= "Profile" @335,797
+  9 id=tab.add "Log a night" @175,746
+  181.8s FAILED
+  181.8s app_errors reported by the app: 16

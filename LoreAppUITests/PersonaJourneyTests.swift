@@ -162,15 +162,26 @@ extension SimTestCase {
         let screen = app.frame
         var out: [String] = []
         let kinds: [XCUIElement.ElementType] = [.button, .switch, .link]
-        func walk(_ node: XCUIElementSnapshot) {
+        // A SwiftUI Menu shows up as its labelled button ("More options for @maya") with a
+        // nameless button of exactly the same frame inside it (the menu's own control). VoiceOver
+        // reads the labelled one and doesn't stop inside it, so that inner one isn't reported.
+        // Any other nameless control is, nested or not.
+        func sameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
+            abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1
+                && abs(a.width - b.width) < 1 && abs(a.height - b.height) < 1
+        }
+        func walk(_ node: XCUIElementSnapshot, namedControl: CGRect?) {
             if node.elementType == .keyboard { return }
-            if kinds.contains(node.elementType), node.label.trimmingCharacters(in: .whitespaces).isEmpty,
-               node.frame.width > 1, node.frame.height > 1, screen.intersects(node.frame) {
+            let isControl = kinds.contains(node.elementType)
+            let nameless = node.label.trimmingCharacters(in: .whitespaces).isEmpty
+            if isControl, nameless, node.frame.width > 1, node.frame.height > 1, screen.intersects(node.frame),
+               !(namedControl.map { sameFrame($0, node.frame) } ?? false) {
                 out.append("\(node.elementType.rawValue) id=\(node.identifier) @ \(Int(node.frame.minX)),\(Int(node.frame.minY)) \(Int(node.frame.width))x\(Int(node.frame.height))")
             }
-            for child in node.children { walk(child) }
+            let named: CGRect? = isControl && !nameless ? node.frame : nil
+            for child in node.children { walk(child, namedControl: named) }
         }
-        walk(root)
+        walk(root, namedControl: nil)
         return out
     }
 }

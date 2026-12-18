@@ -1,0 +1,73 @@
+  676.8s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=smoke-iphone15-light-default
+  694.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  699.2s probe feed-location-denied: 103 elements, snapshot 0.2 s
+  699.5s screenshot 01-feed-location-denied
+  709.4s tap tab explore
+  715.9s tap Explore's search
+  725.2s tap contacts in Explore's search
+  731.6s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+  733.0s slow: 7.8 s found the contacts-off message
+  733.1s probe contacts-denied: 100 elements, snapshot 0.2 s
+  733.4s screenshot 02-contacts-denied
+  735.2s tap Cancel the search
+  737.5s tap + Log a night
+  745.4s tap field Name the night
+  748.4s type "Denied night"
+  754.8s tap field Search a place
+  757.5s type "Taco Spot"
+  762.3s tap add stop Taco Spot
+  772.5s slow: 6.2 s scrolling to "photos.add" Button
+  773.5s tap photos for stop 1
+  782.1s the picker didn't open: tapping the tile again
+  795.7s slow: 11.3 s scrolling to "photos.add" Button
+  804.0s screenshot failure
+  805.1s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,88
+  48 id= "Select up to 6 photos." @134,97
+  9 id=Cancel "Cancel" @20,126
+  37 id= "Photos" @106,120
+  9 id= "Photos" @106,120
+  9 id= "Collections" @201,120
+  9 id= "Done" @346,126
+  1 id= "Photos" @0,72
+  46 id=photosView_content_scroll_view "" @0,72
+  1 id=photos_layout "" @0,184
+  1 id=PXGSingleViewLayout-Group "" @0,184
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,184
+  43 id=PickerOnboardingHeaderViewIcon "" @32,194
+  9 id= "Close" @350,192
+  9 id= "Learn More…" @82,301
+  48 id= "Learn More…" @82,301
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,184
+  43 id=PickerOnboardingHeaderViewIcon "" @32,194
+  9 id= "Close" @350,192
+  9 id= "Learn More…" @82,301
+  48 id= "Learn More…" @82,301
+  1 id=photos_sectioned_layout "" @0,346
+  1 id=PXAssetsSectionLayout-Group "" @0,346
+  1 id=PXZoomablePhotosLayout-Group "" @0,346
+  1 id=PXGZoomLayout-Group "" @0,346
+  1 id=PXGDecoratingLayout-Group "" @0,346
+  1 id=PXGGridLayout-Group "Photo, December 18, 2:30 AM, Photo, December 18, 2:30 AM, Photo, December 18, 2:30 AM, Photo, March 30, 2018, 7:14 PM, Photo, August 08, 2012, 9:55 PM, Photo, August 08, 2012, 9:29 PM, Photo, August 08, 2012, 6:52 PM, Photo, March 13, 2011, 12:17 AM, Photo, October 09, 2009, 9:09 PM" @0,346
+  43 id=PXGGridLayout-Info "Photo, December 18, 2:30 AM" @0,346
+  43 id=PXGGridLayout-Info "Photo, December 18, 2:30 AM" @134,346
+  43 id=PXGGridLayout-Info "Photo, December 18, 2:30 AM" @269,346
+  43 id=PXGGridLayout-Info "Photo, March 30, 2018, 7:14 PM" @0,480
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:55 PM" @134,480
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:29 PM" @269,480
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 6:52 PM" @0,615
+  43 id=PXGGridLayout-Info "Photo, March 13, 2011, 12:17 AM" @134,615
+  43 id=PXGGridLayout-Info "Photo, October 09, 2009, 9:09 PM" @269,615
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,346
+  1 id= "Vertical scroll bar, 1 page" @369,184
+  1 id= "Horizontal scroll bar, 1 page" @56,755
+  1 id= "Vertical scroll bar, 1 page" @369,184
+  1 id= "Horizontal scroll bar, 1 page" @56,755
+  24 id=Toolbar "Toolbar" @0,788
+  9 id=Sort and Filter "Sort and Filter" @33,803
+  9 id= "Search" @331,803
+  48 id= "Select Photos" @151,805
+  48 id= " Location Is Included" @137,823
+  805.1s FAILED
+  805.1s app_errors reported by the app: 13

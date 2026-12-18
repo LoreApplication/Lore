@@ -1,0 +1,80 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-101
+    1.3s chaos seed=101 minutes=10.0 scenario=power
+   16.0s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   17.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   19.5s 1: swipe up
+   23.2s 2: swipe down
+   27.4s 3: tap 9 "M, maya" id= @63,733
+   32.1s 4: back (Done)
+   37.3s 5: tap 43 "Safari" id=safari @127,785
+   43.5s 6: tap 9 "Maya's night: Dumplings, then dancing" id= @63,245
+   48.1s 7: tap 9 "Stop 1: Comedy Cellar" id= @95,190
+   54.5s 8: back (swipe down)
+   58.5s 9: tap 43 "Show Map" id=map @313,516
+   62.2s 10: tap 9 "Dismiss" id=xmark @364,691
+   65.3s 11: swipe left
+   68.8s 12: back (swipe down)
+   72.1s 13: tap 9 "Browse nights" id= @91,690
+   75.4s 14: swipe up
+   78.8s 15: tap 9 "Stop 2: Union Pool" id= @221,241
+   82.3s 16: swipe up
+   93.2s 17: tap 9 "Near me" id= @61,148
+  116.0s STALL at step 18 (recovered): UI answered in 15.5 s, then 0.1 s; watchdog: 2026-12-18T07:03:29.781Z main thread blocked 6.4 s; 2026-12-18T07:03:38.525Z main thread blocked 10.9 s; after: tap "Near me" id=
+  125.5s 18: tap 9 "Stop 1: Comedy Cellar" id= @50,196
+  129.0s 19: swipe up
+  142.7s 20: tap 43 "Search" id=magnifyingglass @42,93
+  149.6s STALL at step 21 (recovered): UI answered in 0.4 s, then 0.4 s; watchdog: 2026-12-18T07:04:19.434Z main thread blocked 5.4 s; after: tap "Search" id=magnifyingglass
+  152.7s 21: tap 9 "Stop 1: Comedy Cellar" id= @201,53
+  157.4s 22: type "rooftop"
+  162.6s 23: back (Close/Cancel/Done)
+  166.3s 24: tap 9 "See all nights on the map" id= @335,516
+  169.9s 25: tap 9 "Stop 1: Comedy Cellar" id= @50,196
+  173.5s 26: tap 9 "Stop 1: Comedy Cellar" id= @201,203
+  177.5s 27: tap 42 "Legal" id= @92,468
+  181.5s 28: back (swipe down)
+  185.0s 29: tap 9 "Friends' nights" id= @169,148
+  189.7s 30: tap 43 "Search" id=magnifyingglass @42,93
+  194.4s 31: swipe down
+  201.0s 32: tap 43 "person" id=person @354,484
+  214.7s 33: tap 43 "Clear Night" id=moon.stars @341,466
+  220.7s STALL at step 34 (recovered): UI answered in 0.5 s, then 0.2 s; watchdog: 2026-12-18T07:05:29.731Z main thread blocked 6.4 s; after: tap "Clear Night" id=moon.stars
+  223.3s 34: swipe up
+  228.2s 35: tap 9 "Jazz Cellar, the highlight, 8:30 PM · Live music · West Village, NY" id= @201,452
+  310.4s screenshot failure
+  312.8s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=_TtGC7SwiftUI32NavigationStackHosting "" @0,78
+  1 id=chevron.left "Close" @20,82
+  9 id=chevron.left "Close" @28,82
+  1 id= "More" @346,82
+  9 id= "More" @350,82
+  43 id=ellipsis "More" @354,98
+  48 id= "Museum, then martinis" @24,140
+  48 id= "Score 9.7" @347,147
+  48 id= "Tue, Dec 8 · 2 stops · #3 of 60" @24,215
+  48 id= "You and Dana" @24,257
+  48 id= "J" @37,270
+  48 id= "D" @59,272
+  48 id= "You and Dana" @24,257
+  48 id= "The route" @24,333
+  9 id= "Rooftop Lounge, 7 PM · Bar · Midtown, NY" @24,376
+  48 id= "Rooftop Lounge" @24,376
+  48 id= "7 PM · Bar · Midtown, NY" @24,398
+  9 id= "Jazz Cellar, the highlight, 8:30 PM · Live music · West Village, NY" @24,432
+  48 id= "Jazz Cellar" @24,432
+  43 id=star.fill "the highlight" @116,437
+  48 id= "8:30 PM · Live music · West Village, NY" @24,454
+  48 id= "Comments" @24,504
+  9 id= "Add a comment" @24,539
+  1 id= "Vertical scroll bar, 1 page" @369,132
+  1 id= "Vertical scroll bar, 1 page" @369,132
+  9 id= "Share this night" @24,780
+  43 id=square.and.arrow.up "Share" @166,795
+  48 id= "Share" @191,795
+  312.8s FAILED
+  312.8s app_errors reported by the app: 19
+  312.8s hangs: 2026-12-18T07:03:29.781Z main thread blocked 6.4 s
+2026-12-18T07:03:38.525Z main thread blocked 10.9 s
+2026-12-18T07:04:19.434Z main thread blocked 5.4 s
+2026-12-18T07:05:29.731Z main thread blocked 6.4 s
+

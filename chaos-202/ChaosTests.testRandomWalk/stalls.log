@@ -1,0 +1,2 @@
+STALL at step 4 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-18T07:19:43.991Z main thread blocked 33.2 s; after: tap "More" id=ellipsis
+STALL at step 15 (recovered): UI answered in 12.4 s, then 1.7 s; watchdog: ; after: tap "City Museum, 10 PM · Museum · Upper East Side, NY" id=

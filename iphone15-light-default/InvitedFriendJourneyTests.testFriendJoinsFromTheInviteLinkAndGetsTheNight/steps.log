@@ -1,0 +1,76 @@
+    4.9s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-light-default
+   61.3s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   63.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   69.4s tap + Log a night
+   81.1s tap field Name the night
+   85.5s type "West Village crawl"
+  122.9s tap field Search a place
+  144.2s type "Dante"
+  149.6s tap add stop Dante
+  177.7s FAIL: Timed out after 20 s waiting for stop Dante on the timeline
+  177.9s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @340,80
+  48 id= "New night out" @18,135
+  48 id= "When" @18,216
+  9 id= "When" @236,205
+  43 id=calendar "Calendar" @250,216
+  48 id= "Dec 17, 2026" @236,205
+  48 id= "Stops" @18,258
+  49 id=log.stopSearch "Search a place" @30,292
+  9 id= "Add someone's place, like a house party" @18,334
+  43 id=party.popper "party.popper" @19,348
+  48 id= "Someone's place" @18,334
+  48 id= "Add them in the order you went." @18,386
+  43 id=fork.knife "Food" @28,430
+  48 id= "Da" @70,420
+  9 id=xmark "Remove Da" @340,409
+  9 id= "Da time" @70,447
+  9 id=photos.add "Add photos" @70,497
+  43 id=photo.on.rectangle "photo.on.rectangle" @71,513
+  48 id= "Photos" @91,511
+  48 id= "Name (optional)" @18,569
+  49 id=night.name "Name the night" @30,603
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @30,603
+  1 id=com.apple.text.grabber.leading "" @30,603
+  1 id=com.apple.text.grabber.leading "" @30,603
+  1 id= "Horizontal scroll bar, 1 page" @30,611
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  9 id= "Rank this night →" @18,771
+  179.2s screenshot failure
+  179.5s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @340,80
+  48 id= "New night out" @18,135
+  48 id= "When" @18,216
+  9 id= "When" @236,205
+  43 id=calendar "Calendar" @250,216
+  48 id= "Dec 17, 2026" @236,205
+  48 id= "Stops" @18,258
+  49 id=log.stopSearch "Search a place" @30,292
+  9 id= "Add someone's place, like a house party" @18,334
+  43 id=party.popper "party.popper" @19,348
+  48 id= "Someone's place" @18,334
+  48 id= "Add them in the order you went." @18,386
+  43 id=fork.knife "Food" @28,430
+  48 id= "Da" @70,420
+  9 id=xmark "Remove Da" @340,409
+  9 id= "Da time" @70,447
+  9 id=photos.add "Add photos" @70,497
+  43 id=photo.on.rectangle "photo.on.rectangle" @71,513
+  48 id= "Photos" @91,511
+  48 id= "Name (optional)" @18,569
+  49 id=night.name "Name the night" @30,603
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @30,603
+  1 id=com.apple.text.grabber.leading "" @30,603
+  1 id=com.apple.text.grabber.leading "" @30,603
+  1 id= "Horizontal scroll bar, 1 page" @30,611
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  9 id= "Rank this night →" @18,771
+  179.5s FAILED
+  179.5s app_errors reported by the app: 9
+  179.5s hangs: 2026-12-18T07:41:29.007Z main thread blocked 22.5 s
+2026-12-18T07:41:59.927Z main thread blocked 18.3 s
+

@@ -1,0 +1,56 @@
+ 1741.0s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-ax-xl
+ 1749.6s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1755.3s tap tab profile
+ 1758.7s tap Settings
+ 1765.0s probe private-on: 93 elements, snapshot 0.3 s
+ 1765.4s screenshot 01-private-on
+ 1789.4s FAIL: Timed out after 20 s waiting for Button (First Match)
+ 1789.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Settings "" @0,78
+  48 id= "Settings" @160,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  9 id= "Add past nights" @16,44
+  43 id=clock.arrow.circlepath "clock.arrow.circlepath" @31,61
+  48 id= "Add past nights" @32,108
+  43 id=chevron.right "Forward" @350,93
+  43 id=AdditionalDimmingOverlay "" @-120,-58
+  48 id= "Get suggestions from your calendar and photos. Nothing is added until you keep a night." @16,171
+  48 id= "Display" @16,385
+  43 id=circle.lefthalf.filled "circle.lefthalf.filled" @35,470
+  48 id= "Appearance" @32,517
+  9 id= "Appearance, Light" @32,470
+  48 id= "Light" @43,576
+  48 id= "Privacy" @16,663
+  43 id=lock "Lock" @37,749
+  48 id= "Private account" @32,794
+  40 id= "Private account" @16,731
+  1 id= "Vertical scroll bar, 4 pages" @369,131
+  1 id= "Vertical scroll bar, 4 pages" @369,131
+ 1790.7s screenshot failure
+ 1790.9s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Settings "" @0,78
+  48 id= "Settings" @160,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  9 id= "Add past nights" @16,44
+  43 id=clock.arrow.circlepath "clock.arrow.circlepath" @31,61
+  48 id= "Add past nights" @32,108
+  43 id=chevron.right "Forward" @350,93
+  43 id=AdditionalDimmingOverlay "" @-120,-58
+  48 id= "Get suggestions from your calendar and photos. Nothing is added until you keep a night." @16,171
+  48 id= "Display" @16,385
+  43 id=circle.lefthalf.filled "circle.lefthalf.filled" @35,470
+  48 id= "Appearance" @32,517
+  9 id= "Appearance, Light" @32,470
+  48 id= "Light" @43,576
+  48 id= "Privacy" @16,663
+  43 id=lock "Lock" @37,749
+  48 id= "Private account" @32,794
+  40 id= "Private account" @16,731
+  1 id= "Vertical scroll bar, 4 pages" @369,131
+  1 id= "Vertical scroll bar, 4 pages" @369,131
+ 1790.9s FAILED
+ 1790.9s app_errors reported by the app: 11

@@ -1,0 +1,13 @@
+  413.5s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=iphone15-dark-default
+  421.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  437.9s revealed "Like night" Button after 2 swipes
+  437.9s slow: 8.2 s scrolling to "Like night" Button
+  438.3s probe feed-largest: 103 elements, snapshot 0.1 s
+  438.5s screenshot 01-feed-largest
+  442.4s tap tab profile
+  445.4s probe profile-largest: 149 elements, snapshot 0.6 s
+  445.8s screenshot 02-profile-largest
+  448.4s tap + Log a night
+  456.9s tap field Search a place
+  461.2s type "Taco Spot"
+  464.7s tap add stop Taco Spot

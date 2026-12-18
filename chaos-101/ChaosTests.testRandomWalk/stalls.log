@@ -1,0 +1,3 @@
+STALL at step 18 (recovered): UI answered in 15.5 s, then 0.1 s; watchdog: 2026-12-18T07:03:29.781Z main thread blocked 6.4 s; 2026-12-18T07:03:38.525Z main thread blocked 10.9 s; after: tap "Near me" id=
+STALL at step 21 (recovered): UI answered in 0.4 s, then 0.4 s; watchdog: 2026-12-18T07:04:19.434Z main thread blocked 5.4 s; after: tap "Search" id=magnifyingglass
+STALL at step 34 (recovered): UI answered in 0.5 s, then 0.2 s; watchdog: 2026-12-18T07:05:29.731Z main thread blocked 6.4 s; after: tap "Clear Night" id=moon.stars

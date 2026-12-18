@@ -259,6 +259,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
     private func settleNewAccount(timeout: TimeInterval = 150) -> String? {
         var claimLine: String?
         var steps = 0
+        var coverLogged = false
         let deadline = Date().addingTimeInterval(timeout)
         func noteClaim(_ alert: XCUIElement) -> Bool {
             let label = alert.label
@@ -304,6 +305,13 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 continue
             }
             if isUsable(button("tab.feed")) {
+                // Under a cover or a sheet the tab bar is still on screen, but can't be tapped:
+                // say what covers it (steps.log) and keep answering.
+                if !button("tab.feed").isHittable {
+                    if !coverLogged { describeScreen("tabs covered after sign-up"); coverLogged = true }
+                    Thread.sleep(forTimeInterval: 1)
+                    continue
+                }
                 // The claim can land a moment after the tabs come up.
                 let late = app.alerts.firstMatch
                 if claimLine == nil, late.waitForExistence(timeout: 10) { continue }

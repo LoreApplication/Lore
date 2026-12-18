@@ -91,6 +91,12 @@ struct ExploreView: View {
     private var yoursListed: [ExploreRoute] {
         Array(ExploreListOrder.filled(inWindow: ownInWindow, all: ownRoutes, cityLayersEmpty: cityLayersEmpty).prefix(10))
     }
+    /// The window's nights for the map, plus the open night when it came from another window
+    /// (`peopleListed` fills the list from other windows): the map draws only the routes it is
+    /// handed, so that night opened with no line, pins or faces.
+    private var mapFriendRoutes: [ExploreRoute] {
+        ExploreBrowse.withSelected(friendRoutes, from: peopleListed, selectedId: selectedId)
+    }
     private var allRoutes: [ExploreRoute] { peopleListed + ownRoutes + picks + crowd }
     private var selected: ExploreRoute? { allRoutes.first { $0.id == selectedId } }
     /// The nights the card swipes through: the sheet's list order, nearest first on Near me.
@@ -111,7 +117,7 @@ struct ExploreView: View {
         GeometryReader { geo in
             let total = geo.size.height
             ZStack(alignment: .top) {
-                ExploreMapView(friendRoutes: friendRoutes, ownRoutes: ownRoutes, picks: picks,
+                ExploreMapView(friendRoutes: mapFriendRoutes, ownRoutes: ownRoutes, picks: picks,
                                crowdRoutes: crowd, heat: explore.modules.heat, dark: scheme == .dark,
                                selectedId: selectedId, revealCount: revealCount, camera: camera,
                                showsUserLocation: LocationManager.shared.hasPermission,

@@ -116,4 +116,37 @@ final class UserListsTests: XCTestCase {
     func testListsV2IsOnAtLaunch() {
         XCTAssertTrue(LaunchFlags.listsV2)
     }
+
+    // MARK: Bug bash regressions
+
+    /// The server counts code points (char_length); a flag is 1 character but 2 code points.
+    func testNameLengthCountsCodePointsLikeTheServer() {
+        let flags31 = String(repeating: "🇺🇸", count: 31)          // 31 characters, 62 code points
+        XCTAssertEqual(UserLists.checkNewName(flags31, existingNames: []), .tooLong)
+        let flags30 = String(repeating: "🇺🇸", count: 30)          // exactly 60 code points
+        XCTAssertEqual(UserLists.checkNewName(flags30, existingNames: []), .ok(flags30))
+        let accented = String(repeating: "é", count: 60)           // precomposed: 60 code points
+        XCTAssertEqual(UserLists.checkNewName(accented, existingNames: []), .ok(accented))
+    }
+
+    /// A failed or unfinished load never shows the "make your first list" invitation.
+    func testShownNeverInvitesWhenTheListsDidNotLoad() {
+        XCTAssertEqual(UserLists.shown(loaded: false, loadError: nil, listCount: 0), .loading)
+        XCTAssertEqual(UserLists.shown(loaded: true, loadError: "Offline", listCount: 0), .failed("Offline"))
+        XCTAssertEqual(UserLists.shown(loaded: true, loadError: nil, listCount: 0), .lists)
+        XCTAssertEqual(UserLists.shown(loaded: true, loadError: "Offline", listCount: 3), .lists,
+                       "lists already on screen stay through a failed refresh")
+    }
+
+    /// A duplicate check against lists that never loaded can't work, so editing waits.
+    func testEditingWaitsForTheLists() {
+        XCTAssertFalse(UserLists.canEdit(loaded: false, loadError: nil, listCount: 0))
+        XCTAssertFalse(UserLists.canEdit(loaded: true, loadError: "Offline", listCount: 0))
+        XCTAssertTrue(UserLists.canEdit(loaded: true, loadError: nil, listCount: 0))
+        XCTAssertTrue(UserLists.canEdit(loaded: true, loadError: "Offline", listCount: 2))
+    }
+
+    func testADuplicateSaveSaysItIsAlreadyThere() {
+        XCTAssertEqual(UserLists.duplicateSaveLine(listName: "Next bar crawl"), "Already on Next bar crawl")
+    }
 }

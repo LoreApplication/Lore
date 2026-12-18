@@ -493,10 +493,16 @@ class SimTestCase: XCTestCase {
             }
             if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
+                // The snapshot can catch the last card on its way out: let the transition end,
+                // and if the card is gone, look again.
+                Thread.sleep(forTimeInterval: 0.6)
+                guard exists(button(pick), within: 3) else { continue }
                 tapWhenSettled(button(pick), "gut take \(pick)")
                 answers += 1
             } else if names.contains("rank.compare.new") && names.contains("rank.compare.other") {
                 let pick = (preferNew || answers % 3 == 0) ? "rank.compare.new" : "rank.compare.other"
+                Thread.sleep(forTimeInterval: 0.6)
+                guard exists(button(pick), within: 3) else { continue }
                 tapWhenSettled(button(pick), "compare \(pick)")
                 answers += 1
             } else {

@@ -1,0 +1,3 @@
+cell: smoke-iphone15-light-default
+FAIL LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+result: 0 passed, 1 failed (TEST FAILED)

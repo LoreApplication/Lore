@@ -1,0 +1,158 @@
+ 1228.8s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-dark-default
+ 1238.7s launch scenario=power args=-LoreFakeServer power -settings.appearance dark
+ 1246.8s slow: 5.8 s found the feed's top night (Dumplings, then dancing)
+ 1247.1s probe feed: 122 elements, snapshot 0.4 s
+ 1247.4s screenshot 01-feed
+ 1252.0s tap Like on the top night
+ 1272.2s scrolled the feed
+ 1273.0s probe feed-scrolled: 174 elements, snapshot 0.7 s
+ 1273.4s screenshot 02-feed-scrolled
+ 1276.9s tap tab profile
+ 1281.4s probe profile: 142 elements, snapshot 0.7 s
+ 1281.6s screenshot 03-profile
+ 1361.3s FAIL: Timed out after 5 s waiting for the first row of Your nights
+ 1362.1s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings, 2 follow requests" @334,78
+  1 id= "Vertical scroll bar, 11 pages" @369,130
+  1 id= "Vertical scroll bar, 11 pages" @369,130
+  9 id= "Profile photo" @24,-8312
+  48 id= "Jules Moreau" @112,-8313
+  48 id= "@jules" @112,-8278
+  48 id= "60 nights" @112,-8258
+  48 id= "Fake account for simulator tests." @24,-8228
+  48 id= "26 week streak" @25,-8195
+  43 id=flame.fill "Flame" @25,-8193
+  48 id= "26 week streak" @40,-8195
+  9 id= "Following" @24,-8165
+  9 id= "Edit profile" @24,-8109
+  9 id= "Share profile" @207,-8109
+  48 id= "Top night" @24,-8053
+  48 id= "Lately" @173,-8053
+  9 id= "Options for your top night" @104,-8031
+  43 id=ellipsis "More" @104,-8031
+  9 id= "#1 all time, Dec 2026: Best night of the year" @24,-8031
+  9 id= "#1 all time · Dec 2026, Best night of the year, 2 stops · Chinatown, NY" @24,-8031
+  48 id= "#1" @24,-8055
+  48 id= "#1 all time · Dec 2026" @24,-7949
+  48 id= "Best night of the year" @24,-7917
+  48 id= "2 stops · Chinatown, NY" @24,-7878
+  9 id= "Lately, Dec 11: Rooftop and ramen" @173,-8031
+  9 id= "Dec 11, Rooftop and ramen, 4 stops" @173,-8031
+  48 id= "Dec 11" @173,-7949
+  48 id= "Rooftop and ramen" @173,-7933
+  48 id= "4 stops" @173,-7894
+  9 id= "Lately, Dec 8: Museum, then martinis" @289,-8031
+  9 id= "Dec 8, Museum, then martinis, 2 stops" @289,-8031
+  43 id=moon.stars "Clear Night" @289,-8031
+  48 id= "Dec 8" @289,-7949
+  48 id= "Museum, then martinis" @289,-7933
+  48 id= "2 stops" @289,-7894
+  9 id= "Lately, Dec 6: Karaoke till close" @405,-8031
+  9 id= "Dec 6, Karaoke till close, 2 stops" @405,-8031
+  43 id=moon.stars "Clear Night" @405,-8031
+  48 id= "Dec 6" @405,-7949
+  48 id= "Karaoke till close" @405,-7933
+  48 id= "2 stops" @405,-7894
+  9 id= "People" @40,-7848
+  43 id=person.3 "person.3" @56,-7839
+  48 id= "People" @40,-7848
+  9 id= "Nights" @169,-7848
+  43 id=moon.stars "Clear Night" @194,-7839
+  48 id= "Nights" @169,-7848
+  9 id= "Gallery" @296,-7847
+  43 id=square.grid.3x3 "square.grid.3x3" @321,-7838
+  48 id= "Gallery" @296,-7847
+  48 id= "December 2026" @24,-7765
+  9 id=chevron.left "Earlier month" @282,-7775
+  9 id=chevron.right "Later month" @334,-7775
+  9 id= "Nov 29, 2026: Jazz in a basement" @24,-7700
+  9 id= "Dec 2, 2026: Oysters and a ferry ride" @175,-7700
+  9 id= "Dec 6, 2026: Karaoke till close" @24,-7648
+  9 id= "Dec 8, 2026: Museum, then martinis" @125,-7648
+  9 id= "Dec 11, 2026: Rooftop and ramen" @277,-7648
+ 1362.6s screenshot failure
+ 1363.3s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings, 2 follow requests" @334,78
+  1 id= "Vertical scroll bar, 11 pages" @369,130
+  1 id= "Vertical scroll bar, 11 pages" @369,130
+  9 id= "Profile photo" @24,-8312
+  48 id= "Jules Moreau" @112,-8313
+  48 id= "@jules" @112,-8278
+  48 id= "60 nights" @112,-8258
+  48 id= "Fake account for simulator tests." @24,-8228
+  48 id= "26 week streak" @25,-8195
+  43 id=flame.fill "Flame" @25,-8193
+  48 id= "26 week streak" @40,-8195
+  9 id= "Following" @24,-8165
+  9 id= "Edit profile" @24,-8109
+  9 id= "Share profile" @207,-8109
+  48 id= "Top night" @24,-8053
+  48 id= "Lately" @173,-8053
+  9 id= "Options for your top night" @104,-8031
+  43 id=ellipsis "More" @104,-8031
+  9 id= "#1 all time, Dec 2026: Best night of the year" @24,-8031
+  9 id= "#1 all time · Dec 2026, Best night of the year, 2 stops · Chinatown, NY" @24,-8031
+  48 id= "#1" @24,-8055
+  48 id= "#1 all time · Dec 2026" @24,-7949
+  48 id= "Best night of the year" @24,-7917
+  48 id= "2 stops · Chinatown, NY" @24,-7878
+  9 id= "Lately, Dec 11: Rooftop and ramen" @173,-8031
+  9 id= "Dec 11, Rooftop and ramen, 4 stops" @173,-8031
+  48 id= "Dec 11" @173,-7949
+  48 id= "Rooftop and ramen" @173,-7933
+  48 id= "4 stops" @173,-7894
+  9 id= "Lately, Dec 8: Museum, then martinis" @289,-8031
+  9 id= "Dec 8, Museum, then martinis, 2 stops" @289,-8031
+  43 id=moon.stars "Clear Night" @289,-8031
+  48 id= "Dec 8" @289,-7949
+  48 id= "Museum, then martinis" @289,-7933
+  48 id= "2 stops" @289,-7894
+  9 id= "Lately, Dec 6: Karaoke till close" @405,-8031
+  9 id= "Dec 6, Karaoke till close, 2 stops" @405,-8031
+  43 id=moon.stars "Clear Night" @405,-8031
+  48 id= "Dec 6" @405,-7949
+  48 id= "Karaoke till close" @405,-7933
+  48 id= "2 stops" @405,-7894
+  9 id= "People" @40,-7848
+  43 id=person.3 "person.3" @56,-7839
+  48 id= "People" @40,-7848
+  9 id= "Nights" @169,-7848
+  43 id=moon.stars "Clear Night" @194,-7839
+  48 id= "Nights" @169,-7848
+  9 id= "Gallery" @296,-7847
+  43 id=square.grid.3x3 "square.grid.3x3" @321,-7838
+  48 id= "Gallery" @296,-7847
+  48 id= "December 2026" @24,-7765
+  9 id=chevron.left "Earlier month" @282,-7775
+  9 id=chevron.right "Later month" @334,-7775
+  9 id= "Nov 29, 2026: Jazz in a basement" @24,-7700
+  9 id= "Dec 2, 2026: Oysters and a ferry ride" @175,-7700
+  9 id= "Dec 6, 2026: Karaoke till close" @24,-7648
+  9 id= "Dec 8, 2026: Museum, then martinis" @125,-7648
+  9 id= "Dec 11, 2026: Rooftop and ramen" @277,-7648
+  9 id= "Dec 14, 2026: Best night of the year" @74,-7596
+  9 id= "#32" @28,-472
+  9 id= "Birthday dinner 2" @81,-472
+  9 id= "Sep 12" @81,-445
+  48 id= "Sep 12" @81,-445
+  9 id= "7 PM, Comedy Cave, then Corner Bar, then Bagel Place, then Ramen House, the highlight." @81,-423
+  48 id= "7 PM" @81,-423
+  48 id= "Comedy Cave" @113,-423
+  48 id= "→" @201,-423
+  48 id= "Corner Bar" @219,-423
+  48 id= "→" @81,-408
+  48 id= "Bagel Place" @99,-408
+  48 id= "→" @174,-408
+  48 id= "Ramen House " @193,-409
+  9 id= "Score 5.4" @313,-472
+  48 id= "5.4" @323,-463
+  48 id= "It was fine" @313,-416
+  9 id=night.addPeople "Who was there? Add people" @28,-376
+  9 id= "Who was there?, Add people" @28,-376
+  43 id=plus "Add" @38,-359
+ 1363.3s FAILED
+ 1363.3s app_errors reported by the app: 13

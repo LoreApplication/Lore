@@ -1,0 +1,297 @@
+    9.9s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-dark-default
+  102.9s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+  104.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+  108.5s tap + Log a night
+  159.6s tap field Name the night
+  176.9s type "West Village crawl"
+  184.5s tap field Search a place
+  186.9s type "Dante"
+  189.7s tap add stop Dante
+  195.6s tap field Search a place
+  197.8s type "Bar Pisellino"
+  200.4s tap add stop Bar Pisellino
+  202.1s probe noah-night: 124 elements, snapshot 0.5 s
+  203.2s screenshot 01-noah-night
+  208.1s tap Rank this night
+  211.8s tap gut take rank.bucket.loved
+  215.8s tap gut take rank.bucket.loved
+  223.1s tap compare rank.compare.new
+  232.0s tap compare rank.compare.new
+  240.0s tap compare rank.compare.new
+  240.2s ranking done after 5 answers
+  241.5s reveal: #1, of your nights, Great night
+  248.2s tap Done
+  253.3s tap field Search people
+  255.2s type "Sam"
+  258.4s tap Sam Okafor from Your contacts
+  261.8s probe noah-who-was-there: 53 elements, snapshot 0.4 s
+  262.1s screenshot 02-noah-who-was-there
+  264.1s tap Save
+  265.3s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  265.6s screenshot 03-noah-send-the-night
+  267.3s tap Send the night to Sam
+  267.3s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=ef36be47578f84841d2099eb88faf7cb#from=Noah&title=West%20Village%20crawl&when=2026-12-17
+  267.3s invite link: code NOAHFAKE9, token ef36be…
+  278.6s screen (share sheet without Copy):
+  2 id= "Lore" @0,0
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  280.4s share sheet: swipe down
+  320.2s slow: 6.9 s scrolling to "Skip" Button
+  321.6s tap Skip the rest
+  323.0s probe noah-after-sending: 70 elements, snapshot 0.2 s
+  323.4s screenshot 04-noah-after-sending
+  334.6s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  342.4s open lore://invite/NOAHFAKE9?t=ef36be47578f84…
+  346.8s probe sam-sign-up-from-link: 31 elements, snapshot 0.1 s
+  347.1s screenshot 05-sam-sign-up-from-link
+  351.4s tap field you@email.com
+  353.5s type "sam.okafor@fake.lore"
+  357.5s tap field yourname
+  359.3s type "samokafor"
+  363.5s revealed "Password" SecureTextField after 1 swipes
+  364.3s tap field Password
+  365.9s type "lorefake1"
+  368.6s tap Sign up
+  370.2s tap I'm 18 or older
+  374.6s probe sam-first-run: 39 elements, snapshot 0.1 s
+  374.8s screenshot 06-sam-first-run
+  376.9s tap the intro's Log last night
+  383.2s tap Close (New night out)
+  389.3s tap Close (first-run step)
+  393.1s probe sam-night-claimed: 29 elements, snapshot 0.1 s
+  393.4s screenshot 07-sam-night-claimed
+  395.6s tap Later
+  398.4s claim shown: Noah added you to a night (sheet)
+  399.9s tap tab feed
+  402.3s probe sam-feed-tagged: 103 elements, snapshot 0.1 s
+  402.6s screenshot 08-sam-feed-tagged
+  404.6s tap add the night (+ Add to my night)
+  408.9s probe sam-after-add: 31 elements, snapshot 0.1 s
+  409.1s screenshot 09-sam-after-add
+  411.9s tap gut take rank.bucket.loved
+  415.4s tap gut take rank.bucket.loved
+  419.9s tap compare rank.compare.new
+  420.2s ranking done after 3 answers
+  420.4s probe sam-reveal: 48 elements, snapshot 0.2 s
+  420.6s screenshot 10-sam-reveal
+  422.9s tap Done
+  426.0s tap tab profile
+  456.7s screen (Sam's profile):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings" @334,78
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  9 id= "Profile photo" @24,-219
+  48 id= "samokafor" @112,-220
+  48 id= "@samokafor" @112,-184
+  48 id= "1 night" @112,-164
+  48 id= "1 week streak" @25,-134
+  43 id=flame.fill "Flame" @25,-131
+  48 id= "1 week streak" @40,-134
+  9 id= "Following" @24,-104
+  9 id= "Edit profile" @24,-48
+  9 id= "Share profile" @207,-48
+  9 id= "#1 all time, Dec 2026: West Village crawl" @32,15
+  9 id= "#1 all time · Dec 2026, West Village crawl, 2 stops" @32,15
+  43 id=moon.stars "Clear Night" @32,16
+  43 id=star.fill "Favorite" @97,16
+  48 id= "#1 all time · Dec 2026" @115,16
+  48 id= "West Village crawl" @96,32
+  48 id= "2 stops" @96,54
+  9 id= "Options for your top night" @330,20
+  43 id=ellipsis "More" @330,20
+  9 id= "People" @40,93
+  43 id=person.3 "person.3" @56,102
+  48 id= "People" @40,93
+  9 id= "Nights" @169,93
+  43 id=moon.stars "Clear Night" @194,102
+  48 id= "Nights" @169,93
+  9 id= "Gallery" @296,94
+  43 id=square.grid.3x3 "square.grid.3x3" @321,103
+  48 id= "Gallery" @296,94
+  48 id= "December 2026" @24,176
+  9 id=chevron.left "Earlier month" @282,166
+  9 id=chevron.right "Later month" @334,166
+  9 id= "Dec 17, 2026: West Village crawl" @226,329
+  43 id=lock "Lock" @28,496
+  48 id= "Rank 9 more nights to unlock scores" @45,495
+  9 id= "Rank 1" @41,540
+  43 id=trophy.fill "trophy.fill" @41,540
+  48 id= "#1" @41,560
+  9 id= "West Village crawl" @81,539
+  9 id= "with noah, Dec 17" @81,566
+  48 id= "with noah" @81,566
+  48 id= "·" @142,566
+  48 id= "Dec 17" @150,566
+  9 id= "7 PM, Dante, then Bar Pisellino." @81,588
+  48 id= "7 PM" @81,588
+  48 id= "Dante" @113,588
+  48 id= "→" @155,588
+  48 id= "Bar Pisellino" @174,588
+  9 id= "Loved it" @309,539
+  48 id= "Loved it" @318,558
+  9 id= "0 likes, 0 comments" @84,630
+  43 id=heart "Love" @84,632
+  48 id= "0" @105,630
+  43 id=bubble.left "Comment Left" @126,631
+  48 id= "0" @149,630
+  9 id=square.and.arrow.up "Share night" @274,616
+  9 id= "More for this night" @330,616
+  43 id=ellipsis "More" @330,616
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper "newspaper" @37,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  48 id= "Explore" @105,797
+  9 id=tab.lists "Lists" @235,771
+  43 id=list.number "Numbered List" @265,778
+  48 id= "Lists" @260,796
+  9 id=tab.profile "Profile" @315,771
+  43 id=person.fill "person.fill" @347,778
+  48 id= "Profile" @335,796
+  9 id=tab.add "Log a night" @175,746
+  476.4s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+  484.7s tap tab profile
+  519.3s FAIL: Timed out after 30 s waiting for Sam (his account) in Your people
+  519.5s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings" @334,78
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  9 id= "Profile photo" @24,146
+  48 id= "Noah" @112,146
+  48 id= "@noah" @112,181
+  48 id= "3 nights" @112,201
+  48 id= "Fake account for simulator tests." @24,231
+  48 id= "2 week streak" @25,264
+  43 id=flame.fill "Flame" @25,266
+  48 id= "2 week streak" @40,264
+  9 id= "Following" @24,294
+  9 id= "Edit profile" @24,350
+  9 id= "Share profile" @207,350
+  48 id= "Top night" @24,406
+  48 id= "Lately" @173,406
+  9 id= "Options for your top night" @104,428
+  43 id=ellipsis "More" @104,428
+  9 id= "#1 all time, Dec 2026: West Village crawl" @24,428
+  9 id= "#1 all time · Dec 2026, West Village crawl, 2 stops" @24,428
+  43 id=moon.stars "Clear Night" @77,456
+  48 id= "#1" @36,436
+  48 id= "#1 all time · Dec 2026" @24,510
+  48 id= "West Village crawl" @24,541
+  48 id= "2 stops" @24,580
+  9 id= "Lately, Dec 14: Best night of the year" @173,428
+  9 id= "Dec 14, Best night of the year, 2 stops" @173,428
+  48 id= "Dec 14" @173,510
+  48 id= "Best night of the year" @173,525
+  48 id= "2 stops" @173,564
+  9 id= "Lately, Dec 12: Rooftop and ramen" @289,428
+  9 id= "Dec 12, Rooftop and ramen, 2 stops" @289,428
+  43 id=moon.stars "Clear Night" @289,428
+  48 id= "Dec 12" @289,510
+  48 id= "Rooftop and ramen" @289,525
+  48 id= "2 stops" @289,564
+  9 id= "People" @40,611
+  43 id=person.3 "person.3" @56,620
+  48 id= "People" @40,611
+  9 id= "Nights" @169,611
+  43 id=moon.stars "Clear Night" @194,620
+  48 id= "Nights" @169,611
+  9 id= "Gallery" @296,611
+  43 id=square.grid.3x3 "square.grid.3x3" @321,620
+  48 id= "Gallery" @296,611
+  48 id= "December 2026" @24,694
+  9 id=chevron.left "Earlier month" @282,684
+  9 id=chevron.right "Later month" @334,684
+  9 id= "Dec 12, 2026: Rooftop and ramen" @327,802
+  9 id= "Dec 14, 2026: Best night of the year" @74,854
+  9 id= "Dec 17, 2026: West Village crawl" @226,854
+  1 id= "Vertical scroll bar, 3 pages" @369,130
+  1 id= "Vertical scroll bar, 3 pages" @369,130
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper "newspaper" @37,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  521.2s screenshot failure
+  521.4s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings" @334,78
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  9 id= "Profile photo" @24,146
+  48 id= "Noah" @112,146
+  48 id= "@noah" @112,181
+  48 id= "3 nights" @112,201
+  48 id= "Fake account for simulator tests." @24,231
+  48 id= "2 week streak" @25,264
+  43 id=flame.fill "Flame" @25,266
+  48 id= "2 week streak" @40,264
+  9 id= "Following" @24,294
+  9 id= "Edit profile" @24,350
+  9 id= "Share profile" @207,350
+  48 id= "Top night" @24,406
+  48 id= "Lately" @173,406
+  9 id= "Options for your top night" @104,428
+  43 id=ellipsis "More" @104,428
+  9 id= "#1 all time, Dec 2026: West Village crawl" @24,428
+  9 id= "#1 all time · Dec 2026, West Village crawl, 2 stops" @24,428
+  43 id=moon.stars "Clear Night" @77,456
+  48 id= "#1" @36,436
+  48 id= "#1 all time · Dec 2026" @24,510
+  48 id= "West Village crawl" @24,541
+  48 id= "2 stops" @24,580
+  9 id= "Lately, Dec 14: Best night of the year" @173,428
+  9 id= "Dec 14, Best night of the year, 2 stops" @173,428
+  48 id= "Dec 14" @173,510
+  48 id= "Best night of the year" @173,525
+  48 id= "2 stops" @173,564
+  9 id= "Lately, Dec 12: Rooftop and ramen" @289,428
+  9 id= "Dec 12, Rooftop and ramen, 2 stops" @289,428
+  43 id=moon.stars "Clear Night" @289,428
+  48 id= "Dec 12" @289,510
+  48 id= "Rooftop and ramen" @289,525
+  48 id= "2 stops" @289,564
+  9 id= "People" @40,611
+  43 id=person.3 "person.3" @56,620
+  48 id= "People" @40,611
+  9 id= "Nights" @169,611
+  43 id=moon.stars "Clear Night" @194,620
+  48 id= "Nights" @169,611
+  9 id= "Gallery" @296,611
+  43 id=square.grid.3x3 "square.grid.3x3" @321,620
+  48 id= "Gallery" @296,611
+  48 id= "December 2026" @24,694
+  9 id=chevron.left "Earlier month" @282,684
+  9 id=chevron.right "Later month" @334,684
+  9 id= "Dec 12, 2026: Rooftop and ramen" @327,802
+  9 id= "Dec 14, 2026: Best night of the year" @74,854
+  9 id= "Dec 17, 2026: West Village crawl" @226,854
+  1 id= "Vertical scroll bar, 3 pages" @369,130
+  1 id= "Vertical scroll bar, 3 pages" @369,130
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper "newspaper" @37,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  48 id= "Explore" @105,797
+  9 id=tab.lists "Lists" @235,771
+  43 id=list.number "Numbered List" @265,778
+  48 id= "Lists" @260,796
+  9 id=tab.profile "Profile" @315,771
+  43 id=person.fill "person.fill" @347,778
+  48 id= "Profile" @335,796
+  9 id=tab.add "Log a night" @175,746
+  521.4s FAILED
+  521.4s app_errors reported by the app: 36
+  521.4s hangs: 2026-12-18T01:38:56.543Z main thread blocked 45.3 s
+2026-12-18T01:39:51.113Z main thread blocked 6.9 s
+2026-12-18T01:40:48.548Z main thread blocked 5.4 s
+

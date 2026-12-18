@@ -1,0 +1,107 @@
+  439.9s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15promax-light-default
+  453.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  460.1s tap + Log a night
+  466.3s tap field Name the night
+  468.4s type "Four stop Friday"
+  472.9s tap field Search a place
+  474.8s type "Ramen House"
+  477.1s tap add stop Ramen House
+  484.2s tap field Search a place
+  487.0s type "Corner Bar"
+  489.8s tap add stop Corner Bar
+  494.6s tap field Search a place
+  496.9s type "Jazz Cellar"
+  499.8s tap add stop Jazz Cellar
+  506.6s tap field Search a place
+  509.1s type "Bagel Place"
+  511.3s tap add stop Bagel Place
+  512.7s probe four-stops: 146 elements, snapshot 0.2 s
+  513.0s screenshot 01-four-stops
+  517.7s tap photos for stop 1
+  548.8s picked photo 1
+  553.8s picked photo 2
+  555.9s probe photo-picker: 108 elements, snapshot 1.6 s
+  557.8s screenshot 02-photo-picker
+  565.7s tap picker Done
+  570.7s slow: 5.0 s found a picked photo on the stop
+  581.1s slow: 7.9 s scrolling to "photos.add" Button
+  582.4s tap photos for stop 2
+  593.7s picked photo 1
+  595.2s probe photo-picker: 108 elements, snapshot 1.0 s
+  595.7s screenshot 03-photo-picker
+  602.1s tap picker Done
+  605.2s probe photos-added: 87 elements, snapshot 0.9 s
+  605.5s screenshot 04-photos-added
+  609.5s tap Rank this night
+  612.5s tap gut take rank.bucket.loved
+  614.9s tap gut take rank.bucket.loved
+  617.4s tap gut take rank.bucket.loved
+  620.2s tap gut take rank.bucket.fine
+  623.4s tap compare rank.compare.new
+  630.6s tap compare rank.compare.new
+  633.4s tap compare rank.compare.new
+  639.2s tap compare rank.compare.new
+  645.0s tap compare rank.compare.new
+  648.1s tap compare rank.compare.new
+  648.4s ranking done after 10 answers
+  649.7s reveal: #1, of your nights, Great night
+  650.0s probe reveal: 61 elements, snapshot 0.2 s
+  650.3s screenshot 05-reveal
+  652.3s tap Done
+  657.3s tap field Search people
+  659.3s type "maya"
+  666.7s slow: 6.0 s scrolling to "Maya Chen, on Lore, add" Button
+  670.4s screenshot failure
+  670.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  9 id= "Maya, not on Lore yet, remove" @18,181
+  9 id= "M, Maya" @18,181
+  48 id= "M" @28,194
+  43 id=clock.fill "Clock" @50,219
+  43 id=xmark.circle.fill "Close" @49,182
+  48 id= "Maya" @18,235
+  48 id= "Ramen House" @34,267
+  9 id= "New group from Corner Bar" @18,283
+  43 id=plus "Add" @149,300
+  48 id= "New group from here" @18,283
+  48 id= "Corner Bar" @34,329
+  9 id= "New group from Jazz Cellar" @18,346
+  43 id=plus "Add" @149,362
+  48 id= "New group from here" @18,346
+  48 id= "Jazz Cellar" @34,392
+  9 id= "New group from Bagel Place" @18,408
+  43 id=plus "Add" @149,425
+  48 id= "New group from here" @18,408
+  48 id= "Bagel Place" @34,454
+  49 id= "Search people" @58,498
+  48 id= "You go out with" @18,548
+  9 id= "Dana, not on Lore yet, add" @18,567
+  9 id= "D, Dana" @18,567
+  48 id= "D" @32,583
+  48 id= "Dana" @18,621
+  9 id= "Leo, not on Lore yet, add" @90,567
+  9 id= "L, Leo" @90,567
+  48 id= "L" @106,583
+  48 id= "Leo" @90,621
+  9 id= "Sam, not on Lore yet, add" @162,567
+  9 id= "S, Sam" @162,567
+  48 id= "S" @178,583
+  48 id= "Sam" @162,621
+  9 id= "Add from Contacts" @18,651
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,654
+  48 id= "From Contacts" @18,651
+  48 id= "Not on Lore yet" @18,711
+  48 id= "Maya, Gets a link to share" @66,737
+  48 id= "Maya" @66,737
+  48 id= "Gets a link to share" @66,759
+  9 id= "Text Maya an invite" @373,733
+  1 id= "Vertical scroll bar, 1 page" @389,100
+  1 id= "Vertical scroll bar, 1 page" @389,100
+  9 id= "Save" @18,797
+  9 id= "Skip" @18,860
+  670.5s FAILED
+  670.5s app_errors reported by the app: 9
+  670.5s hangs: 2026-12-18T02:47:48.043Z main thread blocked 8.8 s
+

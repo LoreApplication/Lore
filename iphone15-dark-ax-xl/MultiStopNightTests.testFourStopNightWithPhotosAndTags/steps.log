@@ -1,0 +1,157 @@
+  218.8s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-dark-ax-xl
+  227.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  233.4s tap + Log a night
+  239.9s tap field Name the night
+  241.9s type "Four stop Friday"
+  246.0s tap field Search a place
+  247.8s type "Ramen House"
+  249.8s tap add stop Ramen House
+  254.2s tap field Search a place
+  256.1s type "Corner Bar"
+  258.5s tap add stop Corner Bar
+  263.7s tap field Search a place
+  265.8s type "Jazz Cellar"
+  269.4s tap add stop Jazz Cellar
+  275.1s tap field Search a place
+  279.0s type "Bagel Place"
+  281.8s tap add stop Bagel Place
+  283.4s probe four-stops: 146 elements, snapshot 0.3 s
+  283.7s screenshot 01-four-stops
+  299.0s slow: 12.8 s scrolling to "photos.add" Button
+  300.1s tap photos for stop 1
+  325.2s picked photo 1
+  330.4s picked photo 2
+  332.2s probe photo-picker: 112 elements, snapshot 1.2 s
+  332.5s screenshot 02-photo-picker
+  339.6s tap picker Done
+  349.7s revealed "photos.add" Button after 1 swipes
+  351.0s tap photos for stop 2
+  360.5s picked photo 1
+  361.9s probe photo-picker: 112 elements, snapshot 0.8 s
+  362.1s screenshot 03-photo-picker
+  368.0s tap picker Done
+  369.4s probe photos-added: 90 elements, snapshot 0.1 s
+  369.7s screenshot 04-photos-added
+  374.0s revealed "Rank this night →" Button after 1 swipes
+  377.4s tap Rank this night
+  380.6s tap gut take rank.bucket.loved
+  383.7s tap gut take rank.bucket.loved
+  387.4s tap gut take rank.bucket.loved
+  390.1s tap gut take rank.bucket.fine
+  393.0s tap compare rank.compare.new
+  399.2s tap compare rank.compare.new
+  405.7s tap compare rank.compare.new
+  412.0s tap compare rank.compare.new
+  417.4s tap compare rank.compare.new
+  420.5s tap compare rank.compare.new
+  420.7s ranking done after 10 answers
+  422.0s reveal: #1, of your nights, Great night
+  422.2s probe reveal: 57 elements, snapshot 0.1 s
+  422.4s screenshot 05-reveal
+  427.9s revealed "reveal.done" Button after 2 swipes
+  428.5s tap Done
+  434.1s revealed "Search or add" TextField after 1 swipes
+  435.2s tap field Search people
+  437.4s type "maya"
+  439.9s tap add Maya Chen (on Lore)
+  458.9s slow: 15.8 s scrolling to "Search or add" TextField
+  460.2s tap field Search people
+  462.3s type "Grandma Rose"
+  486.8s FAIL: Timed out after 20 s waiting for Button (First Match)
+  486.9s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,-855
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,-727
+  9 id= "Maya Chen, on Lore, remove" @18,-580
+  9 id= "MC, Maya" @18,-580
+  48 id= "MC" @32,-552
+  43 id=xmark.circle.fill "Close" @86,-582
+  48 id= "Maya" @18,-482
+  48 id= "Ramen House" @34,-426
+  9 id= "New group from Corner Bar" @18,-386
+  43 id=plus "Add" @101,-380
+  48 id= "New group from here" @18,-386
+  48 id= "Corner Bar" @34,-306
+  9 id= "New group from Jazz Cellar" @18,-266
+  43 id=plus "Add" @101,-260
+  48 id= "New group from here" @18,-266
+  48 id= "Jazz Cellar" @34,-187
+  9 id= "New group from Bagel Place" @18,-146
+  43 id=plus "Add" @101,-141
+  48 id= "New group from here" @18,-146
+  48 id= "Bagel Place" @34,-67
+  48 id= "Link Maya on 1 other night?, Karaoke till close." @32,3
+  48 id= "Link Maya on 1 other night?" @32,2
+  48 id= "Karaoke till close." @32,100
+  9 id= "Link" @32,151
+  9 id= "Someone else" @32,211
+  49 id= "Search people" @85,301
+  9 id=xmark.circle.fill "Clear search" @325,303
+  9 id= "Add Grandma Rose as just a name" @18,378
+  43 id=plus "Add" @18,397
+  48 id= "Add “Grandma Rose” as just a name" @18,378
+  9 id= "Add from Contacts" @18,472
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,475
+  48 id= "From Contacts" @18,472
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  9 id= "Save" @18,363
+  9 id= "Skip" @18,453
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  487.2s screenshot failure
+  487.4s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,-855
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,-727
+  9 id= "Maya Chen, on Lore, remove" @18,-580
+  9 id= "MC, Maya" @18,-580
+  48 id= "MC" @32,-552
+  43 id=xmark.circle.fill "Close" @86,-582
+  48 id= "Maya" @18,-482
+  48 id= "Ramen House" @34,-426
+  9 id= "New group from Corner Bar" @18,-386
+  43 id=plus "Add" @101,-380
+  48 id= "New group from here" @18,-386
+  48 id= "Corner Bar" @34,-306
+  9 id= "New group from Jazz Cellar" @18,-266
+  43 id=plus "Add" @101,-260
+  48 id= "New group from here" @18,-266
+  48 id= "Jazz Cellar" @34,-187
+  9 id= "New group from Bagel Place" @18,-146
+  43 id=plus "Add" @101,-141
+  48 id= "New group from here" @18,-146
+  48 id= "Bagel Place" @34,-67
+  48 id= "Link Maya on 1 other night?, Karaoke till close." @32,3
+  48 id= "Link Maya on 1 other night?" @32,2
+  48 id= "Karaoke till close." @32,100
+  9 id= "Link" @32,151
+  9 id= "Someone else" @32,211
+  49 id= "Search people" @85,301
+  9 id=xmark.circle.fill "Clear search" @325,303
+  9 id= "Add Grandma Rose as just a name" @18,378
+  43 id=plus "Add" @18,397
+  48 id= "Add “Grandma Rose” as just a name" @18,378
+  9 id= "Add from Contacts" @18,472
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,475
+  48 id= "From Contacts" @18,472
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  9 id= "Save" @18,363
+  9 id= "Skip" @18,453
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  487.4s FAILED
+  487.4s app_errors reported by the app: 9
+  487.4s hangs: 2026-12-18T02:43:43.751Z main thread blocked 8.2 s
+

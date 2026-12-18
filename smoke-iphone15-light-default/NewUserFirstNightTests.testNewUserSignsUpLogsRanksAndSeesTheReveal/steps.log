@@ -1,0 +1,54 @@
+    1.6s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   71.6s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   73.9s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   80.6s slow: 6.6 s found Sign up as the first screen
+   92.3s tap field you@email.com
+   95.7s type "casey@fake.lore"
+  101.9s tap field From a friend
+  104.5s type "LOREFAKE"
+  108.4s tap field yourname
+  110.2s type "casey"
+  114.6s revealed "Password" SecureTextField after 1 swipes
+  120.7s tap field Password
+  126.3s type "lorefake1"
+  126.6s probe sign-up-filled: 86 elements, snapshot 0.3 s
+  127.2s screenshot 01-sign-up-filled
+  130.1s tap Sign up
+  132.2s tap I'm 18 or older
+  151.2s slow: 19.1 s found the first-run intro
+  152.4s probe onboarding: 39 elements, snapshot 1.1 s
+  152.6s screenshot 02-onboarding
+  156.6s tap Log last night →
+  180.6s slow: 24.0 s found New night out
+  185.6s tap field Name the night
+  187.5s type "First night out"
+  192.0s tap field Search a place
+  193.8s type "Taco Spot"
+  196.3s tap add stop Taco Spot
+  201.6s tap field Search a place
+  203.7s type "Corner Bar"
+  206.4s tap add stop Corner Bar
+  208.0s probe first-night-filled: 128 elements, snapshot 0.2 s
+  208.3s screenshot 03-first-night-filled
+  212.1s tap Rank this night
+  214.7s tap gut take rank.bucket.loved
+  217.8s tap gut take rank.bucket.loved
+  219.4s ranking done after 2 answers
+  220.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  221.1s probe reveal: 46 elements, snapshot 0.1 s
+  221.3s screenshot 04-reveal
+  223.2s tap Done
+  228.2s tap field Search people
+  230.0s type "maya"
+  231.5s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  231.9s screenshot 05-who-was-there-search
+  234.6s tap Skip
+  235.8s probe share-the-night: 39 elements, snapshot 0.1 s
+  236.1s screenshot 06-share-the-night
+  247.7s tap Not now
+  251.3s probe nights-after-first-night: 30 elements, snapshot 0.2 s
+  251.6s screenshot 07-nights-after-first-night
+  251.6s app_errors reported by the app: 9
+  251.6s hangs: 2026-12-18T01:15:33.313Z main thread blocked 18.0 s
+2026-12-18T01:15:57.241Z main thread blocked 23.4 s
+

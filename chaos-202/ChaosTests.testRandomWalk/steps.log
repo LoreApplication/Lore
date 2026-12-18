@@ -1,0 +1,143 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-202
+    1.2s chaos seed=202 minutes=10.0 scenario=private
+   32.8s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   35.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   39.3s 1: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+   45.5s 2: swipe up
+   52.4s 3: tap 43 "More" id=ellipsis @356,763
+   57.2s 4: back (swipe down)
+   62.5s 5: tap 9 "Lists" id=tab.lists @274,794
+   67.4s 6: tap 9 "Explore" id=tab.explore @127,794
+   71.0s 7: swipe down (dismiss)
+   74.0s 8: tap 9 "Tonight" id= @58,546
+   74.9s 9: tap 9 "Stop 2: Union Pool" id= @230,691
+   81.1s 10: tap 9 "Browse nights" id= @91,650
+   85.8s 11: tap 43 "Numbered List" id=list.number @274,785
+   89.8s 12: swipe up
+   94.6s 13: tap 9 "Lists" id=tab.lists @274,794
+   99.7s 14: tap 9 "Explore" id=tab.explore @127,794
+  104.0s 15: swipe down
+  107.7s 16: tap 9 "Tonight" id= @58,546
+  112.1s 17: swipe up
+  117.7s 18: tap 9 "Feed" id=tab.feed @47,794
+  121.8s 19: tap 43 "Love" id=heart @36,657
+  126.7s 20: tap 43 "" id= @201,384
+  130.8s 21: tap 43 "" id= @201,451
+  134.2s 22: swipe up
+  138.0s 23: tap 9 "Close" id=xmark @368,88
+  145.8s 24: tap 43 "Comment Left" id=bubble.left @97,657
+  150.3s 25: tap 9 "Done" id= @349,100
+  155.7s 26: swipe up
+  160.1s 27: tap 43 "" id= @201,367
+  163.3s 28: tap 43 "" id= @201,451
+  166.7s 29: back (Close/Cancel/Done)
+  170.5s 30: tap 9 "Comments" id= @107,592
+  174.6s 31: swipe up
+  178.6s 32: swipe down
+  181.9s 33: tap 43 "Message" id=message @201,188
+  185.3s 34: tap 43 "Message" id=message @201,188
+  192.9s 35: tap 49 "" id= @166,805
+  196.7s 36: swipe up
+  200.4s 37: swipe up
+  205.1s 38: tap 9 "Dictate" id=dictation @359,839
+  212.2s 39: swipe down
+  219.9s 40: back (close)
+  221.0s system alert "Enable Dictation?": tapped Not Now
+  222.2s 41: swipe up
+  223.7s 42: swipe down
+  227.1s 43: swipe down
+  230.2s 44: tap 49 "" id= @166,504
+  245.0s STALL at step 45 (recovered): UI answered in 9.3 s, then 0.3 s; watchdog: 2026-12-18T02:00:28.574Z main thread blocked 10.3 s; after: tap "" id=
+  246.9s 45: hide keyboard
+  250.5s 46: swipe up
+  254.2s 47: swipe up
+  258.4s 48: hide keyboard
+  262.7s 49: tap 49 "" id= @166,482
+  267.0s 50: hide keyboard
+  270.8s 51: type "tacos"
+  274.3s 52: type "rooftop"
+  278.7s 53: tap 49 "" id= @166,471
+  282.7s 54: swipe down
+  285.9s 55: type "rooftop"
+  289.8s 56: tap 9 "Send" id= @354,506
+  293.0s 57: swipe left
+  298.1s 58: tap 9 "robin,  · 1m" id= @47,151
+  302.7s 59: tap 9 "Lately, Dec 12: Rooftop and ramen" id= @192,389
+  308.4s 60: tap 9 "Share link" id= @201,553
+  318.9s 61: close iOS share sheet
+  323.6s 62: tap 43 "Food" id=fork.knife @30,280
+  327.8s 63: tap 43 "Food" id=fork.knife @30,280
+  332.2s 64: tap 9 "Share link" id= @201,553
+  337.3s 65: close iOS share sheet
+  342.1s 66: swipe up
+  346.9s 67: swipe up
+  350.9s 68: swipe down (dismiss)
+  354.8s 69: tap 9 "Nights" id= @201,509
+  359.0s 70: swipe left
+  364.4s 71: swipe down
+  370.1s 72: tap 9 "Dec 3, 2026: Oysters and a ferry ride" id= @251,650
+  375.8s 73: swipe down
+  381.0s 74: swipe down
+  387.0s 75: swipe up
+  393.8s 76: back (Done)
+  400.9s 77: back (Done)
+  405.5s 78: back (Done)
+  409.3s 79: tap 9 "L, leo" id= @54,668
+  414.0s 80: tap 9 "Lately, Dec 15: Quiet wine night" id= @76,400
+  418.8s 81: swipe up
+  425.1s 82: swipe up
+  429.1s 83: swipe left
+  434.9s 84: tap 43 "More" id=ellipsis @367,177
+  440.1s 85: tap 43 "wineglass" id=wineglass @30,280
+  445.3s 86: tap 9 "Done" id= @349,110
+  449.4s 87: swipe down (dismiss)
+  452.9s 88: tap 43 "Comment Left" id=bubble.left @97,592
+  457.1s 89: tap 49 "" id= @166,805
+  460.9s 90: tap 49 "" id= @166,504
+  464.3s 91: swipe up
+  467.8s 92: type "the best"
+  471.1s 93: type "rooftop"
+  475.3s 94: back (Done)
+  479.0s 95: tap 9 "M, maya" id= @63,205
+  483.2s 96: swipe down
+  487.4s 97: tap 43 "" id= @192,362
+  492.7s 98: tap 9 "" id= @367,177
+  497.1s 99: swipe up
+  503.2s 100: tap 9 "" id= @367,177
+  507.5s 101: tap 43 "Food" id=fork.knife @30,342
+  511.1s 102: swipe left
+  516.4s 103: tap 43 "More" id=ellipsis @367,177
+  521.1s 104: swipe down (dismiss)
+  525.6s 105: tap 9 "Lately, Dec 16: Pasta and a play" id= @192,400
+  530.0s 106: tap 43 "Trailers" id=ticket @30,279
+  535.4s 107: tap 9 "More options for this account" id= @367,177
+  540.5s 108: tap 43 "More" id=ellipsis @367,177
+  545.9s 109: tap 9 "Done" id= @349,110
+  549.9s 110: tap 9 "Lately, Dec 17: Dumplings, then dancing, with you" id= @76,400
+  553.5s 111: tap 43 "wineglass" id=wineglass @30,385
+  558.6s 112: tap 9 "More options for this account" id= @367,177
+  564.0s 113: tap 9 "More options for this account" id= @367,177
+  568.5s 114: tap 9 "" id= @367,177
+  572.3s 115: swipe up
+  576.4s 116: tap 9 "Done" id= @349,110
+  580.2s 117: tap 43 "Clear Night" id=moon.stars @202,509
+  585.1s 118: swipe down (dismiss)
+  589.0s 119: tap 9 "Comments" id= @106,592
+  593.2s 120: swipe up
+  597.1s 121: swipe up
+  600.6s 122: tap 9 "robin,  · 5m" id= @48,151
+  604.2s 123: tap 9 "Nights" id= @201,509
+  608.9s 124: tap 9 "Dec 3, 2026: Oysters and a ferry ride" id= @251,650
+  614.2s 125: tap 9 "Done" id= @349,110
+  618.9s 126: tap 9 "Done" id= @349,110
+  622.5s 127: swipe up
+  626.2s 128: swipe up
+  630.2s 129: back (Done)
+  634.1s 130: back (swipe down)
+  637.6s 131: swipe down
+  640.0s chaos finished: 131 steps, no crash, hang or blank screen
+  640.1s probe chaos-end: 106 elements, snapshot 0.1 s
+  640.9s screenshot 01-chaos-end
+  641.0s app_errors reported by the app: 25
+  641.0s hangs: 2026-12-18T02:00:28.574Z main thread blocked 10.3 s
+

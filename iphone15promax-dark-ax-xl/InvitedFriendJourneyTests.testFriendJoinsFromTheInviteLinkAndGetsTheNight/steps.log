@@ -1,0 +1,68 @@
+    4.7s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15promax-dark-ax-xl
+   44.8s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+   47.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   52.2s tap + Log a night
+   65.7s tap field Name the night
+   76.5s type "West Village crawl"
+   86.1s tap field Search a place
+   88.1s type "Dante"
+  127.4s tap add stop Dante
+  149.0s tap field Search a place
+  151.4s type "Bar Pisellino"
+  159.0s slow: 7.6 s found Button (First Match)
+  160.3s tap add stop Bar Pisellino
+  169.4s probe noah-night: 124 elements, snapshot 7.9 s
+  171.0s screenshot 01-noah-night
+  176.0s revealed "Rank this night →" Button after 1 swipes
+  179.1s tap Rank this night
+  181.8s tap gut take rank.bucket.loved
+  185.4s tap gut take rank.bucket.loved
+  189.3s tap compare rank.compare.new
+  192.1s tap compare rank.compare.new
+  200.9s tap compare rank.compare.new
+  201.3s ranking done after 5 answers
+  202.6s reveal: #1, of your nights, Great night
+  205.7s revealed "reveal.done" Button after 1 swipes
+  206.4s tap Done
+  211.6s tap field Search people
+  213.7s type "Sam"
+  229.3s slow: 13.9 s scrolling to "Sam Okafor, in your contacts, add" Button
+  233.4s screenshot failure
+  233.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,3
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,70
+  9 id= "Sam, not on Lore yet, remove" @18,216
+  9 id= "S, Sam" @18,216
+  48 id= "S" @45,238
+  43 id=clock.fill "Clock" @82,287
+  43 id=xmark.circle.fill "Close" @86,214
+  48 id= "Sam" @18,314
+  48 id= "Dante" @34,371
+  9 id= "New group from Bar Pisellino" @18,411
+  43 id=plus "Add" @51,420
+  48 id= "New group from here" @18,411
+  48 id= "Bar Pisellino" @34,457
+  49 id= "Search people" @85,525
+  48 id= "You go out with" @18,603
+  9 id= "Maya, not on Lore yet, add" @18,645
+  9 id= "M, Maya" @18,645
+  48 id= "M" @45,673
+  48 id= "Maya" @18,743
+  9 id= "Add from Contacts" @18,798
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,801
+  48 id= "From Contacts" @18,798
+  48 id= "Not on Lore yet" @18,885
+  48 id= "Sam, Gets a link to share" @94,932
+  48 id= "Sam" @94,932
+  48 id= "Gets a link to share" @94,982
+  9 id= "Text Sam an invite" @18,1024
+  1 id= "Vertical scroll bar, 2 pages" @389,100
+  1 id= "Vertical scroll bar, 2 pages" @389,100
+  9 id= "Save" @18,746
+  9 id= "Skip" @18,836
+  233.5s FAILED
+  233.5s app_errors reported by the app: 9
+  233.5s hangs: 2026-12-18T03:08:32.674Z main thread blocked 35.0 s
+2026-12-18T03:09:14.564Z main thread blocked 15.7 s
+

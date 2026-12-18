@@ -1,0 +1,20 @@
+ 1778.9s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-ax-xl
+ 1789.0s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1795.2s tap tab profile
+ 1799.0s tap Settings
+ 1807.3s probe private-on: 93 elements, snapshot 0.3 s
+ 1807.6s screenshot 01-private-on
+ 1817.5s tap Follow requests
+ 1819.5s probe requests: 58 elements, snapshot 0.2 s
+ 1819.8s screenshot 02-requests
+ 1823.1s tap Accept
+ 1823.8s probe request-accepted: 48 elements, snapshot 0.2 s
+ 1824.1s screenshot 03-request-accepted
+ 1827.0s tap Done on Follow requests
+ 1834.3s flip Private account from 1
+ 1836.4s probe private-off: 99 elements, snapshot 0.2 s
+ 1836.7s screenshot 04-private-off
+ 1843.3s flip Private account from 0
+ 1844.8s probe private-again: 99 elements, snapshot 0.1 s
+ 1845.0s screenshot 05-private-again
+ 1845.1s app_errors reported by the app: 11

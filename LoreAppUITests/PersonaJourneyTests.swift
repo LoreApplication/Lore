@@ -40,6 +40,16 @@ extension SimTestCase {
         // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
         let photos = app.images.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
                                                      "PXGGridLayout-Info", "Photo,"))
+        // The picker itself, even when its grid is off screen (large text).
+        let picker = app.descendants(matching: .any).matching(NSPredicate(
+            format: "identifier IN %@", ["photos_sectioned_layout", "PXGGridLayout-Group",
+                                         "photosView_content_scroll_view"])).firstMatch
+        // A tap on a list still moving from the swipe that revealed the tile only stops it, and
+        // the picker never opens (SE, Accessibility XL: stop 2's tile). Tap again, as a person would.
+        if !exists(photos.firstMatch, within: 6) && !picker.exists {
+            log("the picker didn't open: tapping the tile again")
+            tap(tiles.element(boundBy: index), "photos for stop \(index + 1), again")
+        }
         if !photos.firstMatch.waitForExistence(timeout: 15) {
             handleSystemAlerts(force: true)
             describeScreen("photo picker")

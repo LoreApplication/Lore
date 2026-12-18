@@ -347,6 +347,9 @@ class SimTestCase: XCTestCase {
         let swipes = isLargeText ? 14 : 5
         for i in 0..<swipes {
             app.swipeUp(velocity: isLargeText ? .default : .slow)
+            // The faster swipe at large text keeps the list moving for a moment, and a tap on a
+            // moving list only stops it: let it settle before calling the element tappable.
+            if isLargeText { Thread.sleep(forTimeInterval: 0.8) }
             if element.isHittable {
                 log("revealed \(element.description) after \(i + 1) swipes")
                 return

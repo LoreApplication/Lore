@@ -45,7 +45,8 @@ final class InvitedFriendJourneyTests: SimTestCase {
         type("Sam", into: field("Search people"))
         let contactRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@",
                                                           "\(Self.contactName), in your contacts")).firstMatch
-        tap(contactRow, "\(Self.contactName) from Your contacts")
+        // Keyboard up: on a small phone at large text the row is under it (tapWhoResult).
+        tapWhoResult(contactRow, "\(Self.contactName) from Your contacts")
         // Matched by number (match_contacts): not on Lore, so on the night by name, with the number.
         waitWhile(text(containing: "Checking who's on Lore"), "matching the contact", timeout: 20)
         dismissKeyboard()

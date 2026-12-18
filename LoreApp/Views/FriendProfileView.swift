@@ -110,10 +110,72 @@ extension View {
 /// A profile in its own sheet. Profiles opened from inside it are pushed.
 struct FriendProfileSheet: View {
     let root: FriendRef
+    /// Profile v2: the first breadcrumb when the sheet opened from your own circle (your first
+    /// name). A tap on it closes the sheet.
+    var originName: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var path: [FriendRef] = []
+    /// Profile v2: the profiles pushed from circles, each with its place in the breadcrumbs.
+    @State private var v2Path: [ProfileV2Stop] = []
 
     var body: some View {
+        if LaunchFlags.profileV2 {
+            v2Body
+        } else {
+            legacyBody
+        }
+    }
+
+    // MARK: Profile v2
+
+    /// Crumbs before the root profile: 1 when opened from your own circle.
+    private var crumbBase: Int { originName == nil ? 0 : 1 }
+
+    /// Every profile in a NavigationStack, pushed with its depth so each page draws the trail up to
+    /// itself. A tap on a face pushes; Back pops one; a crumb jumps back.
+    private var v2Body: some View {
+        let base = crumbBase
+        return NavigationStack(path: $v2Path) {
+            FriendProfileView(ref: root, crumbDepth: base)
+                .navigationDestination(for: ProfileV2Stop.self) { stop in
+                    FriendProfileView(ref: stop.ref, crumbDepth: stop.depth)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { dismiss() }.foregroundColor(Theme.accent)
+                    }
+                }
+        }
+        .environment(\.openFriendProfile, { ref in
+            // Tapping the person whose page this already is goes nowhere.
+            let current = v2Path.last?.ref ?? root
+            if ref.id.lowercased() != current.id.lowercased() {
+                v2Path.append(ProfileV2Stop(ref: ref, depth: base + v2Path.count + 1))
+            }
+        })
+        .environment(\.closeFriendProfile, { dismiss() })
+        .environment(\.profileTrail, ProfileTrail(names: trailNames, jump: jump))
+    }
+
+    private var trailNames: [String] {
+        (originName.map { [$0] } ?? []) + ([root] + v2Path.map(\.ref)).map(profileCrumbName)
+    }
+
+    /// A tap on crumb `index`: your own crumb closes the sheet; any other pops back to it.
+    private func jump(_ index: Int) {
+        var trail = Breadcrumbs(trailNames)
+        trail.jump(to: index)
+        if trail.count <= crumbBase {
+            dismiss()
+            return
+        }
+        let pushed = trail.count - crumbBase - 1
+        if pushed < v2Path.count { v2Path = Array(v2Path.prefix(pushed)) }
+    }
+
+    // MARK: Before v2
+
+    private var legacyBody: some View {
         NavigationStack(path: $path) {
             FriendProfileView(ref: root)
                 .navigationDestination(for: FriendRef.self) { FriendProfileView(ref: $0) }
@@ -618,10 +680,21 @@ struct FriendProfileView: View {
     @State private var tab: ProfileTab = .nights
     /// Their profile photo, full screen.
     @State private var showAvatar = false
+    /// Profile v2: this page's place in the breadcrumb trail (nil: no trail).
+    private let crumbDepth: Int?
+    /// Profile v2 screenshot screens: the circle and "You and …", given up front. Draws v2
+    /// whatever the flag says.
+    private let v2Fixture: ProfileV2Fixture?
 
-    init(ref: FriendRef, fixture: FriendProfileFixture? = nil) {
+    init(ref: FriendRef, fixture: FriendProfileFixture? = nil, crumbDepth: Int? = nil,
+         v2Fixture: ProfileV2Fixture? = nil) {
         _model = StateObject(wrappedValue: FriendProfileModel(ref: ref, fixture: fixture))
+        self.crumbDepth = crumbDepth
+        self.v2Fixture = v2Fixture
     }
+
+    /// Profile v2 (`LaunchFlags.profileV2`): header, "You and …", then People · Nights · Gallery.
+    private var usesV2: Bool { LaunchFlags.profileV2 || v2Fixture != nil }
 
     /// Their nights are showing: the tabs go under the #1 night.
     private var showsNightTabs: Bool {
@@ -629,6 +702,77 @@ struct FriendProfileView: View {
     }
 
     var body: some View {
+        Group {
+            if usesV2 {
+                v2Page
+            } else {
+                legacyPage
+            }
+        }
+        .background(Theme.background.ignoresSafeArea())
+        // No title: the header already shows the name and @username, as your own Profile
+        // does. A "@username" title as well repeated it (and was clipped at the top).
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await model.load() }
+        .signedPhotoReload(id: model.userId) { await model.resignPhotos() }
+        .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
+        .toolbar {
+            // Report or block from their page. A block switches the page to its blocked
+            // state through `blockListChanged`, so there is nothing to do here afterwards.
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if let target = model.moderationTarget {
+                    ModerationMenu(target: target, circled: false)
+                }
+            }
+        }
+        .unfollowConfirmation($confirmUnfollow) { _ in Task { await model.unfollow() } }
+    }
+
+    // MARK: Profile v2
+
+    private var v2Page: some View {
+        FriendProfileV2Page(model: model, showScores: showScores, crumbDepth: crumbDepth,
+                            header: AnyView(v2Header), status: v2Status, fixture: v2Fixture)
+    }
+
+    /// Avatar, name, @username, "31 nights", bio, Follow, and a request to answer.
+    private var v2Header: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            ProfileV2Identity(avatar: AnyView(avatar), name: model.shownName, username: model.username,
+                              nightsLine: model.canSeeNights && !model.posts.isEmpty
+                                ? (model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
+                                : nil,
+                              isPrivate: model.isPrivate)
+            if let bio = model.profile?.bio, !bio.isEmpty {
+                Text(bio)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !model.isMe && model.profile != nil {
+                FollowPill(state: model.state, busy: model.busy) { followTapped() }
+            }
+            if model.requestedMe { theirRequestCard }
+            if let actionError = model.actionError {
+                Text(actionError)
+                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Blocked, loading, failed, or nights you can't see: what shows instead of the tabs. Nil
+    /// once their nights can show.
+    private var v2Status: AnyView? {
+        if model.blocked || model.loading || model.loadFailed || !model.canSeeNights
+            || (model.nightsFailed && model.posts.isEmpty) {
+            return AnyView(nights.padding(.top, Theme.spaceLG))
+        }
+        return nil
+    }
+
+    // MARK: Before v2
+
+    private var legacyPage: some View {
         ScrollViewReader { proxy in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -682,23 +826,6 @@ struct FriendProfileView: View {
         }
         #endif
         }
-        .background(Theme.background.ignoresSafeArea())
-        // No title: the header already shows the name and @username, as your own Profile
-        // does. A "@username" title as well repeated it (and was clipped at the top).
-        .navigationBarTitleDisplayMode(.inline)
-        .task { await model.load() }
-        .signedPhotoReload(id: model.userId) { await model.resignPhotos() }
-        .onReceive(BlockList.shared.$ids) { ids in Task { await model.blockListChanged(ids) } }
-        .toolbar {
-            // Report or block from their page. A block switches the page to its blocked
-            // state through `blockListChanged`, so there is nothing to do here afterwards.
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if let target = model.moderationTarget {
-                    ModerationMenu(target: target, circled: false)
-                }
-            }
-        }
-        .unfollowConfirmation($confirmUnfollow) { _ in Task { await model.unfollow() } }
     }
 
     // MARK: Header

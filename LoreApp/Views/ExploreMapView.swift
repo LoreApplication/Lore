@@ -3,10 +3,13 @@ import MapKit
 import UIKit
 import LoreCore
 
-// Explore's map (behind `LaunchFlags.exploreTab`): Apple's map in its dark, muted style with no
-// points of interest, so the routes carry the screen. Routes are MKPolyline overlays drawn with a
-// soft glow; your people's faces sit at their nights' first stops. The look takes the mockups'
-// mood (sheet-fire-map.png) without the hand-drawn streets.
+// Explore's map (behind `LaunchFlags.exploreTab`): Apple's map in its muted style with no points
+// of interest. Two modes (Explore v3, Noah Dec 18):
+// - City: soft glowing areas where nights are for the window (`ExploreHighlights`), with a few
+//   gently pulsing lights at the liveliest. No routes and no per-night pins.
+// - Focus (a neighbourhood or a night open): the open night's route as a glowing MKPolyline with
+//   numbered stops, and the area's other places as small round badges, one glyph and colour per
+//   place type (`ExploreInk.place`).
 
 /// Moves the camera once per new `id`.
 struct ExploreCameraRequest: Equatable {
@@ -32,6 +35,26 @@ enum ExploreInk {
     static func pickText(_ dark: Bool) -> UIColor { hex(dark ? 0xF3C969 : 0x7A5A12) }
     static func crowdText(_ dark: Bool) -> UIColor { hex(dark ? 0xFFB86B : 0x8A4A10) }
 
+    /// A place type's colour: badges on the map, glyphs on cards and numbered stops.
+    static func place(_ kind: LoreCore.Category, _ dark: Bool) -> UIColor {
+        switch kind {
+        case .dinner: return hex(dark ? 0xF2A65A : 0xB3581C)
+        case .drinks: return hex(dark ? 0xFF8FA3 : 0xB8325F)
+        case .club: return hex(dark ? 0xB49BFF : 0x5B3FC4)
+        case .activity: return hex(dark ? 0x5CC8C2 : 0x1C7A75)
+        case .coffee: return hex(dark ? 0xD9B38C : 0x7A5530)
+        case .other: return hex(dark ? 0xB8B0A8 : 0x5E5852)
+        }
+    }
+
+    /// A place type's SF Symbol, the same on map badges, numbered stops and cards.
+    static func glyph(_ kind: LoreCore.Category) -> String {
+        kind == .other ? "mappin" : kind.icon
+    }
+
+    /// The glow and the lights.
+    static func glow(_ dark: Bool) -> UIColor { dark ? heat : hex(0xE2553A) }
+
     /// A person's fallback face color, from their id, so it stays the same everywhere.
     static func face(for id: String) -> UIColor {
         let palette: [UInt32] = [0x7A5A2E, 0x5B4A7A, 0x8A4F6B, 0x4F6B8A, 0x6B6B2E, 0x5A7A3E, 0x2E5A7A, 0x8A5A3E]
@@ -50,13 +73,31 @@ enum ExplorePicksHash {
     }
 }
 
+/// What the map shows around an open neighbourhood or night.
+struct ExploreMapFocus: Equatable {
+    /// The open highlight's area, if the focus came from one.
+    var areaId: String?
+    /// The middle of the focused area, and how far it reaches: a tap farther out goes back to
+    /// the city.
+    var center: ExploreCoordinate
+    var radiusMeters: Double
+    /// The area's places from its nights, one badge each.
+    var venues: [ExploreVenue]
+}
+
+/// A place on the focused map, and the night it opens.
+struct ExploreVenue: Equatable {
+    let stop: ExploreStop
+    let routeId: String
+}
+
 struct ExploreMapView: UIViewRepresentable {
-    var friendRoutes: [ExploreRoute]
-    var ownRoutes: [ExploreRoute]
-    var picks: [ExploreRoute]
-    /// v2: crowd routes (`hot_routes`) and lit squares (`heat_cells`). Empty until the server has them.
-    var crowdRoutes: [ExploreRoute] = []
-    var heat: [ExploreServerModules.HeatCell] = []
+    /// Every night Explore knows about, so the open one can be drawn.
+    var routes: [ExploreRoute]
+    /// City mode's glowing areas, liveliest first.
+    var highlights: [ExploreHighlight] = []
+    /// Set while a neighbourhood or a night is open: the map's focus mode.
+    var focus: ExploreMapFocus?
     /// Follows the app's appearance: Apple's dark map in dark mode, its light map in light mode.
     var dark: Bool = true
     var selectedId: String?
@@ -64,11 +105,20 @@ struct ExploreMapView: UIViewRepresentable {
     var revealCount: Int
     var camera: ExploreCameraRequest?
     var showsUserLocation: Bool
+    /// The pulsing lights: off at the accessibility text sizes (decoration gives way to reading).
+    var showsLights: Bool = true
+    /// Off with Reduce Motion: the lights stay still.
+    var animatesLights: Bool = true
     /// How much of the map's bottom the sheet covers. Apple's Maps logo and its "Legal" link sit
     /// in the map's bottom margin, and Apple's terms require them to stay visible, so the margin
     /// is raised above the sheet.
     var bottomInset: CGFloat = 0
+    /// A night's place was tapped (its route id).
     var onSelect: (String?) -> Void
+    /// A glow or its light was tapped (the highlight's id).
+    var onHighlight: (String) -> Void = { _ in }
+    /// In focus mode, a tap outside the focused area: back to the city.
+    var onTapOutside: () -> Void = {}
     var onCenterChange: (ExploreCoordinate) -> Void = { _ in }
     /// Each fix of the blue dot (yours only, never anyone else's), so Explore can open on you.
     var onUserLocation: (ExploreCoordinate) -> Void = { _ in }
@@ -88,8 +138,9 @@ struct ExploreMapView: UIViewRepresentable {
         map.isPitchEnabled = false
         map.isRotateEnabled = false
         map.delegate = context.coordinator
-        map.register(ExploreFaceView.self, forAnnotationViewWithReuseIdentifier: ExploreFaceView.reuseId)
         map.register(ExploreStopView.self, forAnnotationViewWithReuseIdentifier: ExploreStopView.reuseId)
+        map.register(ExploreVenueView.self, forAnnotationViewWithReuseIdentifier: ExploreVenueView.reuseId)
+        map.register(ExploreLightView.self, forAnnotationViewWithReuseIdentifier: ExploreLightView.reuseId)
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
         map.addGestureRecognizer(tap)
@@ -123,85 +174,134 @@ struct ExploreMapView: UIViewRepresentable {
         CLLocationCoordinate2D(latitude: c.latitude, longitude: c.longitude)
     }
 
+    /// The glows' opacity: full in the city; in focus only the open area's, faintly.
+    static func glowAlpha(highlight id: String, focus: ExploreMapFocus?) -> CGFloat? {
+        guard let focus else { return 1 }
+        return focus.areaId == id ? 0.35 : nil
+    }
+
     // MARK: Coordinator
 
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: ExploreMapView
         var lastCameraId: Int?
-        private var signature = ""
+        private var glowSignature = ""
+        private var focusSignature = ""
+        /// The glows on the map now, and the ones fading out.
+        private var glows: [ExploreHeatCircle] = []
+        private var fadingOut: [ExploreHeatCircle] = []
+        private var fadeTask: Task<Void, Never>?
 
         init(_ parent: ExploreMapView) { self.parent = parent }
 
-        /// Rebuilds the overlays and pins when what's drawn changed.
         func apply(to map: MKMapView) {
-            let p = parent
-            let sig = [p.friendRoutes.map(\.id).joined(separator: ","), p.ownRoutes.map(\.id).joined(separator: ","),
-                       p.picks.map(\.id).joined(separator: ","), p.crowdRoutes.map(\.id).joined(separator: ","),
-                       p.heat.map { "\($0.coordinate.latitude),\($0.coordinate.longitude),\($0.strength)" }.joined(separator: ";"),
-                       p.selectedId ?? "-", String(p.revealCount), p.dark ? "d" : "l"]
-                .joined(separator: "|")
-            guard sig != signature else { return }
-            signature = sig
-            map.removeOverlays(map.overlays)
-            map.removeAnnotations(map.annotations.filter { !($0 is MKUserLocation) })
-
-            let selected = p.selectedId
-            let anySelected = selected != nil
-            // Bottom to top: your faint nights, Picks, your people's nights, then the selected one.
-            // Heat first, under everything: light pooling where people go.
-            let glows = p.heat.map { cell -> ExploreHeatCircle in
-                let c = ExploreHeatCircle(center: ExploreMapView.cl(cell.coordinate), radius: 420)
-                c.strength = cell.strength
-                return c
-            }
-            map.addOverlays(glows, level: .aboveRoads)
-            var lines: [ExploreRouteLine] = []
-            for r in p.ownRoutes where r.id != selected { lines += line(r, dim: anySelected) }
-            for r in p.crowdRoutes where r.id != selected { lines += line(r, dim: anySelected) }
-            for r in p.picks where r.id != selected { lines += line(r, dim: anySelected) }
-            for r in p.friendRoutes where r.id != selected { lines += line(r, dim: anySelected) }
-            let all = p.friendRoutes + p.ownRoutes + p.picks + p.crowdRoutes
-            let chosen = all.first { $0.id == selected }
-            if let chosen {
-                lines += line(chosen, dim: false, selected: true, upTo: max(p.revealCount, 1))
-            }
-            map.addOverlays(lines, level: .aboveRoads)
-
-            var pins: [MKAnnotation] = []
-            // Pick stops: small gold numbered dots, always (they're the Pick's whole look).
-            for r in p.picks where r.id != selected {
-                for (i, s) in r.stops.enumerated() {
-                    pins.append(ExploreStopPin(routeId: r.id, number: i + 1, kind: .pick, stop: s, dim: anySelected,
-                                               dark: p.dark))
-                }
-            }
-            // Faces at your people's first stops.
-            for r in p.friendRoutes {
-                guard let start = r.start else { continue }
-                pins.append(ExploreFacePin(route: r, at: start, dim: anySelected && r.id != selected))
-            }
-            // The selected route's stops, numbered as they're drawn. A friend's first stop is
-            // their face.
-            if let chosen {
-                let shown = chosen.stops.prefix(max(p.revealCount, 1))
-                for (i, s) in shown.enumerated() where !(chosen.kind == .friend && i == 0) {
-                    pins.append(ExploreStopPin(routeId: chosen.id, number: i + 1, kind: chosen.kind, stop: s, dim: false,
-                                               dark: p.dark))
-                }
-            }
-            map.addAnnotations(pins)
+            applyGlows(to: map)
+            applyFocus(to: map)
         }
 
-        private func line(_ r: ExploreRoute, dim: Bool, selected: Bool = false, upTo: Int? = nil) -> [ExploreRouteLine] {
-            var coords = r.stops.map { ExploreMapView.cl($0.coordinate) }
-            if let upTo { coords = Array(coords.prefix(upTo)) }
-            guard coords.count >= 2 else { return [] }
-            let l = ExploreRouteLine(coordinates: coords, count: coords.count)
-            l.routeId = r.id
-            l.kind = r.kind
-            l.isSelected = selected
-            l.isDimmed = dim
-            return [l]
+        // MARK: City: glows and lights
+
+        /// Cross-fades the glows when the window (or the focus) changes, and puts the lights on
+        /// the liveliest areas.
+        private func applyGlows(to map: MKMapView) {
+            let p = parent
+            let shown = p.highlights.compactMap { h -> (ExploreHighlight, CGFloat)? in
+                ExploreMapView.glowAlpha(highlight: h.id, focus: p.focus).map { (h, $0) }
+            }
+            let sig = shown.map { h, a in "\(h.id)@\(h.center.latitude),\(h.center.longitude)/\(h.level)/\(Int(h.radiusMeters))/\(a)" }
+                .joined(separator: ";") + "|\(p.dark)|\(p.showsLights)|\(p.animatesLights)|\(p.focus == nil)"
+            guard sig != glowSignature else { return }
+            glowSignature = sig
+
+            let fresh = shown.map { h, alpha -> ExploreHeatCircle in
+                let c = ExploreHeatCircle(center: ExploreMapView.cl(h.center), radius: h.radiusMeters)
+                c.strength = h.level
+                c.targetAlpha = alpha
+                c.alpha = 0
+                return c
+            }
+            let old = glows
+            glows = fresh
+            map.addOverlays(fresh, level: .aboveRoads)
+            crossFade(in: fresh, out: old, on: map)
+
+            // Lights: the lit areas, in the city only.
+            map.removeAnnotations(map.annotations.filter { $0 is ExploreLightPin })
+            guard p.focus == nil, p.showsLights else { return }
+            let lit = p.highlights.filter(\.isLit)
+            let delays = ExploreHighlights.lightDelays(count: lit.count)
+            map.addAnnotations(zip(lit, delays).map { h, d in
+                ExploreLightPin(highlight: h, delay: d, animates: p.animatesLights, dark: p.dark)
+            })
+        }
+
+        /// 0.45 s, in steps: new glows up to their opacity, old ones down and then off the map.
+        /// A new change mid-fade drops the glows still fading out and fades from where it is.
+        private func crossFade(in fresh: [ExploreHeatCircle], out old: [ExploreHeatCircle], on map: MKMapView) {
+            fadeTask?.cancel()
+            map.removeOverlays(fadingOut)
+            fadingOut = old
+            let fromAlpha = old.map(\.alpha)
+            let start = Date()
+            let duration = 0.45
+            fadeTask = Task { @MainActor [weak self, weak map] in
+                while !Task.isCancelled {
+                    guard let self, let map else { return }
+                    let t = CGFloat(min(1, Date().timeIntervalSince(start) / duration))
+                    for c in fresh {
+                        c.alpha = c.targetAlpha * t
+                        (map.renderer(for: c) as? ExploreHeatRenderer)?.update(alpha: c.alpha)
+                    }
+                    for (c, a) in zip(old, fromAlpha) {
+                        c.alpha = a * (1 - t)
+                        (map.renderer(for: c) as? ExploreHeatRenderer)?.update(alpha: c.alpha)
+                    }
+                    if t >= 1 {
+                        map.removeOverlays(self.fadingOut)
+                        self.fadingOut = []
+                        return
+                    }
+                    try? await Task.sleep(nanoseconds: 33_000_000)
+                }
+            }
+        }
+
+        // MARK: Focus: the open night and the area's places
+
+        private func applyFocus(to map: MKMapView) {
+            let p = parent
+            let chosen = p.routes.first { $0.id == p.selectedId }
+            let venues = p.focus?.venues ?? []
+            let sig = [chosen?.id ?? "-", String(p.revealCount), p.dark ? "d" : "l",
+                       venues.map { "\($0.routeId):\($0.stop.name)" }.joined(separator: ",")].joined(separator: "|")
+            guard sig != focusSignature else { return }
+            focusSignature = sig
+            map.removeOverlays(map.overlays.filter { $0 is ExploreRouteLine })
+            map.removeAnnotations(map.annotations.filter { $0 is ExploreStopPin || $0 is ExploreVenuePin })
+
+            var pins: [MKAnnotation] = []
+            var drawn: [ExploreCoordinate] = []
+            if let chosen {
+                let upTo = max(p.revealCount, 1)
+                let coords = chosen.stops.prefix(upTo).map { ExploreMapView.cl($0.coordinate) }
+                if coords.count >= 2 {
+                    let l = ExploreRouteLine(coordinates: Array(coords), count: coords.count)
+                    l.routeId = chosen.id
+                    l.kind = chosen.kind
+                    l.isSelected = true
+                    map.addOverlay(l, level: .aboveRoads)
+                }
+                for (i, s) in chosen.stops.prefix(upTo).enumerated() {
+                    pins.append(ExploreStopPin(routeId: chosen.id, number: i + 1, kind: chosen.kind, stop: s,
+                                               dim: false, dark: p.dark))
+                }
+                drawn = chosen.stops.map(\.coordinate)
+            }
+            // The area's other places: one badge each, never on top of a numbered stop.
+            for v in venues where !drawn.contains(where: { $0.distance(to: v.stop.coordinate) < ExploreRouteBuilder.samePlaceMeters }) {
+                pins.append(ExploreVenuePin(venue: v, dim: chosen != nil, dark: p.dark))
+            }
+            map.addAnnotations(pins)
         }
 
         // MARK: Drawing
@@ -209,69 +309,68 @@ struct ExploreMapView: UIViewRepresentable {
         func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
             if let heat = overlay as? ExploreHeatCircle {
                 let r = ExploreHeatRenderer(overlay: heat)
-                r.alpha = parent.selectedId == nil ? 1 : 0.5
+                r.dark = parent.dark
+                r.alpha = heat.alpha
                 return r
             }
             guard let l = overlay as? ExploreRouteLine else { return MKOverlayRenderer(overlay: overlay) }
             let r = ExploreGlowRenderer(polyline: l)
             r.lineCap = .round
             r.lineJoin = .round
-            let fade: CGFloat = l.isDimmed ? 0.3 : 1
             let dark = parent.dark
             switch l.kind {
-            case .friend:
-                let ink = l.isSelected ? ExploreInk.routeSelected(dark) : ExploreInk.route(dark)
-                r.strokeColor = ink.withAlphaComponent(0.95 * fade)
-                r.lineWidth = l.isSelected ? 4 : 3
-                r.glowColor = ExploreInk.route(dark).withAlphaComponent((l.isSelected ? 0.55 : 0.35) * (dark ? 1 : 0.6) * fade)
-                r.glowWidth = l.isSelected ? 14 : 9
-                r.glowBlur = l.isSelected ? 14 : 9
+            case .friend, .mine:
+                r.strokeColor = ExploreInk.routeSelected(dark).withAlphaComponent(0.95)
+                r.lineWidth = 4
+                r.glowColor = ExploreInk.route(dark).withAlphaComponent(0.55 * (dark ? 1 : 0.6))
+                r.glowWidth = 14
+                r.glowBlur = 14
             case .pick:
-                r.strokeColor = ExploreInk.pick(dark).withAlphaComponent(0.95 * fade)
-                r.lineWidth = l.isSelected ? 4.5 : 3.5
-                r.lineDashPattern = [0.01, l.isSelected ? 9 : 8]
-                r.glowColor = ExploreInk.pick(dark).withAlphaComponent((l.isSelected ? 0.35 : 0.18) * fade)
-                r.glowWidth = l.isSelected ? 10 : 6
+                r.strokeColor = ExploreInk.pick(dark).withAlphaComponent(0.95)
+                r.lineWidth = 4.5
+                r.lineDashPattern = [0.01, 9]
+                r.glowColor = ExploreInk.pick(dark).withAlphaComponent(0.35)
+                r.glowWidth = 10
                 r.glowBlur = 8
             case .crowd:
-                r.strokeColor = ExploreInk.crowd(dark).withAlphaComponent(0.95 * fade)
-                r.lineWidth = l.isSelected ? 4 : 3
+                r.strokeColor = ExploreInk.crowd(dark).withAlphaComponent(0.95)
+                r.lineWidth = 4
                 r.lineDashPattern = [0.01, 7]
-                r.glowColor = ExploreInk.crowd(dark).withAlphaComponent((l.isSelected ? 0.4 : 0.2) * fade)
-                r.glowWidth = l.isSelected ? 12 : 7
+                r.glowColor = ExploreInk.crowd(dark).withAlphaComponent(0.4)
+                r.glowWidth = 12
                 r.glowBlur = 8
-            case .mine:
-                r.strokeColor = l.isSelected ? ExploreInk.routeSelected(dark)
-                                             : ExploreInk.mine(dark).withAlphaComponent((dark ? 0.30 : 0.28) * fade)
-                r.lineWidth = l.isSelected ? 3.5 : 2
-                if l.isSelected {
-                    r.glowColor = ExploreInk.mine(dark).withAlphaComponent(dark ? 0.3 : 0.12)
-                    r.glowWidth = 10
-                    r.glowBlur = 10
-                }
             }
             return r
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            if let face = annotation as? ExploreFacePin {
-                let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreFaceView.reuseId, for: face)
-                (v as? ExploreFaceView)?.configure(face)
-                return v
-            }
             if let stop = annotation as? ExploreStopPin {
                 let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreStopView.reuseId, for: stop)
                 (v as? ExploreStopView)?.configure(stop)
+                return v
+            }
+            if let venue = annotation as? ExploreVenuePin {
+                let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreVenueView.reuseId, for: venue)
+                (v as? ExploreVenueView)?.configure(venue)
+                return v
+            }
+            if let light = annotation as? ExploreLightPin {
+                let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreLightView.reuseId, for: light)
+                (v as? ExploreLightView)?.configure(light)
                 return v
             }
             return nil
         }
 
         func mapView(_ mapView: MKMapView, didSelect annotation: MKAnnotation) {
-            let id = (annotation as? ExploreFacePin)?.routeId ?? (annotation as? ExploreStopPin)?.routeId
             mapView.deselectAnnotation(annotation, animated: false)
-            guard let id else { return }
-            DispatchQueue.main.async { self.parent.onSelect(id) }
+            if let light = annotation as? ExploreLightPin {
+                let id = light.highlightId
+                DispatchQueue.main.async { self.parent.onHighlight(id) }
+            } else if let venue = annotation as? ExploreVenuePin {
+                let id = venue.routeId
+                DispatchQueue.main.async { self.parent.onSelect(id) }
+            }
         }
 
         func mapView(_ mapView: MKMapView, didUpdate userLocation: MKUserLocation) {
@@ -287,30 +386,29 @@ struct ExploreMapView: UIViewRepresentable {
             DispatchQueue.main.async { self.parent.onCenterChange(center) }
         }
 
-        // MARK: Tapping a line
+        // MARK: Tapping
 
+        /// City: a tap on a glow opens its area. Focus: a tap outside the area goes back to the
+        /// city. Taps on pins go to `didSelect`.
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard let map = g.view as? MKMapView, g.state == .ended else { return }
             let point = g.location(in: map)
             if map.hitTest(point, with: nil)?.ancestor(of: MKAnnotationView.self) != nil { return }
-            var best: (id: String, distance: CGFloat)? = nil
-            for case let l as ExploreRouteLine in map.overlays {
-                let pts = (0..<l.pointCount).map { map.convert(l.points()[$0].coordinate, toPointTo: map) }
-                for (a, b) in zip(pts, pts.dropFirst()) {
-                    let d = Self.distance(from: point, toSegment: a, b)
-                    if d < (best?.distance ?? 24) { best = (l.routeId, d) }
+            let cl = map.convert(point, toCoordinateFrom: map)
+            let c = ExploreCoordinate(latitude: cl.latitude, longitude: cl.longitude)
+            // About a fingertip (22 pt) in meters at this zoom.
+            let metersPerPoint = map.region.span.latitudeDelta * 111_000 / Double(max(map.bounds.height, 1))
+            let p = parent
+            if let focus = p.focus {
+                if c.distance(to: focus.center) > focus.radiusMeters + 22 * metersPerPoint {
+                    DispatchQueue.main.async { self.parent.onTapOutside() }
                 }
+                return
             }
-            let id = best?.id
-            DispatchQueue.main.async { self.parent.onSelect(id) }
-        }
-
-        static func distance(from p: CGPoint, toSegment a: CGPoint, _ b: CGPoint) -> CGFloat {
-            let dx = b.x - a.x, dy = b.y - a.y
-            let len2 = dx * dx + dy * dy
-            guard len2 > 0 else { return hypot(p.x - a.x, p.y - a.y) }
-            let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
-            return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+            if let hit = ExploreHighlights.hit(c, in: p.highlights, slackMeters: 22 * metersPerPoint) {
+                let id = hit.id
+                DispatchQueue.main.async { self.parent.onHighlight(id) }
+            }
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer,
@@ -332,20 +430,31 @@ private extension UIView {
 
 // MARK: - Overlays and pins
 
-/// A lit ~500 m square (`heat_cells`), drawn as a soft pool of light.
+/// A glowing area (`ExploreHighlight`, or a server `heat_cells` square): a soft pool of light.
 final class ExploreHeatCircle: MKCircle {
     var strength = 1
+    /// The opacity it fades to, and the one it has now (the cross-fade steps it).
+    var targetAlpha: CGFloat = 1
+    var alpha: CGFloat = 1
 }
 
 final class ExploreHeatRenderer: MKOverlayRenderer {
+    var dark = true
+
+    func update(alpha: CGFloat) {
+        self.alpha = alpha
+        setNeedsDisplay()
+    }
+
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         let r = rect(for: overlay.boundingMapRect)
         let center = CGPoint(x: r.midX, y: r.midY)
         let strength = min(max((overlay as? ExploreHeatCircle)?.strength ?? 1, 1), 3)
-        let a: CGFloat = [0.34, 0.48, 0.62][strength - 1]
-        let colors = [ExploreInk.heat.withAlphaComponent(a).cgColor,
-                      ExploreInk.heat.withAlphaComponent(a * 0.4).cgColor,
-                      ExploreInk.heat.withAlphaComponent(0).cgColor] as CFArray
+        let a: CGFloat = [0.30, 0.44, 0.58][strength - 1] * (dark ? 1 : 0.8)
+        let ink = ExploreInk.glow(dark)
+        let colors = [ink.withAlphaComponent(a).cgColor,
+                      ink.withAlphaComponent(a * 0.4).cgColor,
+                      ink.withAlphaComponent(0).cgColor] as CFArray
         guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
                                  locations: [0, 0.55, 1]) else { return }
         context.drawRadialGradient(g, startCenter: center, startRadius: 0, endCenter: center,
@@ -386,31 +495,11 @@ final class ExploreGlowRenderer: MKPolylineRenderer {
     }
 }
 
-final class ExploreFacePin: NSObject, MKAnnotation {
-    let routeId: String
-    let coordinate: CLLocationCoordinate2D
-    let ownerId: String
-    let initial: String
-    let avatarURL: String?
-    let dim: Bool
-    let label: String
-
-    init(route: ExploreRoute, at start: ExploreCoordinate, dim: Bool) {
-        routeId = route.id
-        coordinate = ExploreMapView.cl(start)
-        ownerId = route.ownerId ?? route.id
-        let name = route.ownerShortName
-        initial = String(name.first(where: { $0.isLetter || $0.isNumber }) ?? "?").uppercased()
-        avatarURL = route.ownerAvatarURL
-        self.dim = dim
-        label = name.isEmpty ? route.title : "\(name)'s night: \(route.title)"
-    }
-}
-
 final class ExploreStopPin: NSObject, MKAnnotation {
     let routeId: String
     let number: Int
     let kind: ExploreRouteKind
+    let place: LoreCore.Category
     let coordinate: CLLocationCoordinate2D
     let name: String
     let dim: Bool
@@ -420,6 +509,7 @@ final class ExploreStopPin: NSObject, MKAnnotation {
         self.routeId = routeId
         self.number = number
         self.kind = kind
+        place = stop.placeKind
         coordinate = ExploreMapView.cl(stop.coordinate)
         name = stop.name
         self.dim = dim
@@ -427,82 +517,111 @@ final class ExploreStopPin: NSObject, MKAnnotation {
     }
 }
 
-/// A person's face at their night's first stop: a 40 pt photo (or initial) in a white ring.
-final class ExploreFaceView: MKAnnotationView {
-    static let reuseId = "explore.face"
-    private let photo = UIImageView()
-    private let initialLabel = UILabel()
-    private var loadingURL: String?
-    private static let cache = NSCache<NSString, UIImage>()
+/// A numbered stop on the open night: rose on nights people posted, gold on Picks, amber on
+/// crowd routes, with the place type's glyph in a small badge at its corner.
+final class ExploreStopView: MKAnnotationView {
+    static let reuseId = "explore.stop"
+    private let disc = UIView()
+    private let label = UILabel()
+    private let badge = UIView()
+    private let glyph = UIImageView()
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        // 44 pt to tap; the disc is 28.
         frame = CGRect(x: 0, y: 0, width: 44, height: 44)
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = 0.5
-        layer.shadowRadius = 6
-        layer.shadowOffset = CGSize(width: 0, height: 2)
-        let disc = UIView(frame: bounds)
-        disc.layer.cornerRadius = 22
-        disc.layer.borderWidth = 2.5
-        disc.layer.borderColor = UIColor(white: 1, alpha: 0.95).cgColor
-        disc.clipsToBounds = true
-        disc.tag = 1
+        disc.frame = CGRect(x: 8, y: 8, width: 28, height: 28)
+        disc.layer.cornerRadius = 14
+        disc.layer.borderWidth = 1.5
+        disc.layer.shadowColor = UIColor.black.cgColor
+        disc.layer.shadowOpacity = 0.35
+        disc.layer.shadowRadius = 4
+        disc.layer.shadowOffset = CGSize(width: 0, height: 1)
         addSubview(disc)
-        initialLabel.frame = disc.bounds
-        initialLabel.textAlignment = .center
-        initialLabel.textColor = .white
-        initialLabel.font = UIFont(descriptor: UIFont.systemFont(ofSize: 17, weight: .semibold).fontDescriptor
-            .withDesign(.serif) ?? UIFont.systemFont(ofSize: 17).fontDescriptor, size: 17)
-        disc.addSubview(initialLabel)
-        photo.frame = disc.bounds
-        photo.contentMode = .scaleAspectFill
-        disc.addSubview(photo)
+        label.frame = disc.bounds
+        label.textAlignment = .center
+        label.font = .systemFont(ofSize: 13, weight: .bold)
+        disc.addSubview(label)
+        badge.frame = CGRect(x: 26, y: 2, width: 16, height: 16)
+        badge.layer.cornerRadius = 8
+        badge.layer.borderWidth = 1
+        addSubview(badge)
+        glyph.frame = badge.bounds.insetBy(dx: 3, dy: 3)
+        glyph.contentMode = .scaleAspectFit
+        glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 8, weight: .bold)
+        badge.addSubview(glyph)
         collisionMode = .circle
         displayPriority = .required
         isAccessibilityElement = true
-        accessibilityTraits = .button
+        accessibilityTraits = .staticText
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func configure(_ pin: ExploreFacePin) {
+    func configure(_ pin: ExploreStopPin) {
         annotation = pin
-        viewWithTag(1)?.backgroundColor = ExploreInk.face(for: pin.ownerId)
-        initialLabel.text = pin.initial
-        alpha = pin.dim ? 0.45 : 1
-        accessibilityLabel = pin.label
-        photo.image = nil
-        loadingURL = pin.avatarURL
-        guard let s = pin.avatarURL, let url = URL(string: s) else { return }
-        if let hit = Self.cache.object(forKey: s as NSString) { photo.image = hit; return }
-        Task { [weak self] in
-            guard let loaded = try? await URLSession.shared.data(from: url), let image = UIImage(data: loaded.0) else { return }
-            Self.cache.setObject(image, forKey: s as NSString)
-            await MainActor.run {
-                guard let self, self.loadingURL == s else { return }
-                self.photo.image = image
-            }
+        label.text = String(pin.number)
+        let fill: UIColor
+        switch pin.kind {
+        case .friend: fill = ExploreInk.route(pin.dark)
+        case .pick: fill = ExploreInk.pick(pin.dark)
+        case .mine: fill = pin.dark ? UIColor(white: 0.92, alpha: 1) : UIColor(white: 0.25, alpha: 1)
+        case .crowd: fill = ExploreInk.crowd(pin.dark)
         }
+        disc.backgroundColor = fill
+        // Dark ink on the night map's light dots; white on the light map's deeper ones.
+        label.textColor = pin.dark ? ExploreInk.ink : .white
+        disc.layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
+        badge.backgroundColor = ExploreInk.place(pin.place, pin.dark)
+        badge.layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
+        glyph.image = UIImage(systemName: ExploreInk.glyph(pin.place))
+        glyph.tintColor = pin.dark ? ExploreInk.ink : .white
+        alpha = pin.dim ? 0.35 : 1
+        zPriority = .max
+        accessibilityLabel = "Stop \(pin.number): \(pin.name), \(pin.place.label)"
     }
 }
 
-/// A numbered stop: rose on your people's nights, gold on Picks, white on your own.
-final class ExploreStopView: MKAnnotationView {
-    static let reuseId = "explore.stop"
-    private let label = UILabel()
+/// One of the focused area's places, from its nights: tapping it opens that night.
+final class ExploreVenuePin: NSObject, MKAnnotation {
+    let routeId: String
+    let place: LoreCore.Category
+    let coordinate: CLLocationCoordinate2D
+    let name: String
+    let dim: Bool
+    let dark: Bool
+
+    init(venue: ExploreVenue, dim: Bool, dark: Bool) {
+        routeId = venue.routeId
+        place = venue.stop.placeKind
+        coordinate = ExploreMapView.cl(venue.stop.coordinate)
+        name = venue.stop.name
+        self.dim = dim
+        self.dark = dark
+    }
+}
+
+/// A small round badge with the place type's glyph, in its colour. 44 pt to tap, 26 pt drawn.
+final class ExploreVenueView: MKAnnotationView {
+    static let reuseId = "explore.venue"
+    private let disc = UIView()
+    private let glyph = UIImageView()
 
     override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
         super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
-        frame = CGRect(x: 0, y: 0, width: 24, height: 24)
-        layer.cornerRadius = 12
-        layer.borderWidth = 1.5
-        layer.borderColor = UIColor(white: 0.07, alpha: 0.9).cgColor
-        label.frame = bounds
-        label.textAlignment = .center
-        label.font = .systemFont(ofSize: 12, weight: .bold)
-        label.textColor = ExploreInk.ink
-        addSubview(label)
+        frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        disc.frame = CGRect(x: 9, y: 9, width: 26, height: 26)
+        disc.layer.cornerRadius = 13
+        disc.layer.borderWidth = 1.5
+        disc.layer.shadowColor = UIColor.black.cgColor
+        disc.layer.shadowOpacity = 0.3
+        disc.layer.shadowRadius = 3
+        disc.layer.shadowOffset = CGSize(width: 0, height: 1)
+        addSubview(disc)
+        glyph.frame = disc.bounds.insetBy(dx: 6, dy: 6)
+        glyph.contentMode = .scaleAspectFit
+        glyph.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)
+        disc.addSubview(glyph)
         collisionMode = .circle
         displayPriority = .defaultHigh
         isAccessibilityElement = true
@@ -511,21 +630,129 @@ final class ExploreStopView: MKAnnotationView {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    func configure(_ pin: ExploreStopPin) {
+    func configure(_ pin: ExploreVenuePin) {
         annotation = pin
-        label.text = String(pin.number)
-        switch pin.kind {
-        case .friend: backgroundColor = ExploreInk.route(pin.dark)
-        case .pick: backgroundColor = ExploreInk.pick(pin.dark)
-        case .mine: backgroundColor = pin.dark ? UIColor(white: 0.92, alpha: 1) : UIColor(white: 0.25, alpha: 1)
-        case .crowd: backgroundColor = ExploreInk.crowd(pin.dark)
+        disc.backgroundColor = ExploreInk.place(pin.place, pin.dark)
+        disc.layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
+        glyph.image = UIImage(systemName: ExploreInk.glyph(pin.place))
+        glyph.tintColor = pin.dark ? ExploreInk.ink : .white
+        alpha = pin.dim ? 0.6 : 1
+        accessibilityLabel = "\(pin.name), \(pin.place.label)"
+        accessibilityHint = "Opens a night that went there"
+    }
+}
+
+/// A light at one of the liveliest areas: a warm dot with a ring that swells and fades, its
+/// start staggered so the lights twinkle. Still with Reduce Motion.
+final class ExploreLightPin: NSObject, MKAnnotation {
+    let highlightId: String
+    let coordinate: CLLocationCoordinate2D
+    let label: String
+    let delay: Double
+    let animates: Bool
+    let dark: Bool
+
+    init(highlight: ExploreHighlight, delay: Double, animates: Bool, dark: Bool) {
+        highlightId = highlight.id
+        coordinate = ExploreMapView.cl(highlight.center)
+        label = highlight.accessibilityLabel
+        self.delay = delay
+        self.animates = animates
+        self.dark = dark
+    }
+}
+
+final class ExploreLightView: MKAnnotationView {
+    static let reuseId = "explore.light"
+    static let period = 2.4
+    private let ring = CALayer()
+    private let halo = CALayer()
+    private let dot = CALayer()
+    private var pin: ExploreLightPin?
+
+    override init(annotation: MKAnnotation?, reuseIdentifier: String?) {
+        super.init(annotation: annotation, reuseIdentifier: reuseIdentifier)
+        frame = CGRect(x: 0, y: 0, width: 44, height: 44)
+        let mid = CGPoint(x: 22, y: 22)
+        for (l, size) in [(ring, 40.0), (halo, 22.0), (dot, 8.0)] {
+            l.bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            l.position = mid
+            l.cornerRadius = size / 2
+            layer.addSublayer(l)
         }
-        // Dark ink on the night map's light dots; white on the light map's deeper ones.
-        label.textColor = pin.dark ? ExploreInk.ink : .white
-        layer.borderColor = (pin.dark ? UIColor(white: 0.07, alpha: 0.9) : UIColor.white).cgColor
-        let small = pin.kind == .pick
-        transform = small ? CGAffineTransform(scaleX: 0.85, y: 0.85) : .identity
-        alpha = pin.dim ? 0.35 : 1
-        accessibilityLabel = "Stop \(pin.number): \(pin.name)"
+        ring.borderWidth = 1.5
+        ring.opacity = 0
+        dot.shadowOpacity = 1
+        dot.shadowRadius = 6
+        dot.shadowOffset = .zero
+        collisionMode = .circle
+        displayPriority = .required
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func configure(_ pin: ExploreLightPin) {
+        annotation = pin
+        self.pin = pin
+        let ink = ExploreInk.glow(pin.dark)
+        dot.backgroundColor = (pin.dark ? UIColor(red: 1, green: 0.93, blue: 0.80, alpha: 1) : ink).cgColor
+        dot.shadowColor = ink.cgColor
+        halo.backgroundColor = ink.withAlphaComponent(pin.dark ? 0.35 : 0.25).cgColor
+        ring.borderColor = ink.withAlphaComponent(0.8).cgColor
+        accessibilityLabel = pin.label
+        startPulse()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // Fades in with the glows' cross-fade; the pulse restarts after the app comes back.
+        if window != nil {
+            alpha = 0
+            UIView.animate(withDuration: 0.45) { self.alpha = 1 }
+            startPulse()
+        }
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        ring.removeAllAnimations()
+        halo.removeAllAnimations()
+    }
+
+    private func startPulse() {
+        ring.removeAllAnimations()
+        halo.removeAllAnimations()
+        guard let pin, pin.animates else {
+            ring.opacity = 0
+            return
+        }
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 0.25
+        grow.toValue = 1.9
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 0.9, 0]
+        fade.keyTimes = [0, 0.15, 1]
+        let group = CAAnimationGroup()
+        group.animations = [grow, fade]
+        group.duration = Self.period
+        group.repeatCount = .infinity
+        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        group.beginTime = CACurrentMediaTime() + pin.delay
+        group.isRemovedOnCompletion = false
+        ring.add(group, forKey: "pulse")
+
+        // The halo breathes gently between rings.
+        let breathe = CABasicAnimation(keyPath: "transform.scale")
+        breathe.fromValue = 0.9
+        breathe.toValue = 1.15
+        breathe.duration = Self.period / 2
+        breathe.autoreverses = true
+        breathe.repeatCount = .infinity
+        breathe.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        breathe.beginTime = CACurrentMediaTime() + pin.delay
+        breathe.isRemovedOnCompletion = false
+        halo.add(breathe, forKey: "breathe")
     }
 }

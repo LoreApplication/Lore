@@ -135,17 +135,5 @@ struct NightsCalendarView: View {
     }
 
     /// "December 2026", in the phone's language, for the Gregorian month.
-    private func monthTitle(_ m: CalendarMonth) -> String {
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = TimeZone(identifier: "GMT") ?? .current
-        let formatter = DateFormatter()
-        formatter.calendar = gregorian
-        formatter.timeZone = gregorian.timeZone
-        formatter.locale = Locale.current
-        formatter.setLocalizedDateFormatFromTemplate("MMMMy")
-        guard let date = gregorian.date(from: DateComponents(year: m.year, month: m.month, day: 1)) else {
-            return "\(m.month)/\(m.year)"
-        }
-        return formatter.string(from: date)
-    }
+    private func monthTitle(_ m: CalendarMonth) -> String { m.title() }
 }

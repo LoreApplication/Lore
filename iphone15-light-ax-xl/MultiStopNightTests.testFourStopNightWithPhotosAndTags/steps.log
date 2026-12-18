@@ -1,0 +1,70 @@
+  484.6s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-light-ax-xl
+  493.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  499.4s tap + Log a night
+  505.6s tap field Name the night
+  507.5s type "Four stop Friday"
+  512.1s tap field Search a place
+  514.3s type "Ramen House"
+  518.9s tap add stop Ramen House
+  523.8s tap field Search a place
+  526.0s type "Corner Bar"
+  531.2s tap add stop Corner Bar
+  536.7s tap field Search a place
+  538.8s type "Jazz Cellar"
+  543.2s tap add stop Jazz Cellar
+  548.0s tap field Search a place
+  550.1s type "Bagel Place"
+  554.9s tap add stop Bagel Place
+  556.3s probe four-stops: 146 elements, snapshot 0.1 s
+  556.6s screenshot 01-four-stops
+  581.3s slow: 22.3 s scrolling to "photos.add" Button
+  582.0s tap photos for stop 1
+  614.2s picked photo 1
+  618.1s picked photo 2
+  619.6s probe photo-picker: 112 elements, snapshot 1.0 s
+  619.8s screenshot 02-photo-picker
+  624.6s tap picker Done
+  637.3s revealed "photos.add" Button after 1 swipes
+  638.7s tap photos for stop 2
+  648.5s picked photo 1
+  650.1s probe photo-picker: 112 elements, snapshot 1.1 s
+  650.4s screenshot 03-photo-picker
+  655.5s tap picker Done
+  658.1s probe photos-added: 90 elements, snapshot 0.1 s
+  658.2s screenshot 04-photos-added
+  663.4s revealed "Rank this night →" Button after 1 swipes
+  665.2s tap Rank this night
+  668.9s tap gut take rank.bucket.loved
+  673.2s tap gut take rank.bucket.loved
+  678.0s tap gut take rank.bucket.loved
+  683.4s tap gut take rank.bucket.fine
+  687.5s tap compare rank.compare.new
+  694.9s tap compare rank.compare.new
+  701.9s tap compare rank.compare.new
+  709.0s tap compare rank.compare.new
+  716.7s tap compare rank.compare.new
+  720.5s tap compare rank.compare.new
+  720.7s ranking done after 10 answers
+  721.8s reveal: #1, of your nights, Great night
+  722.0s probe reveal: 57 elements, snapshot 0.1 s
+  722.2s screenshot 05-reveal
+  729.3s revealed "reveal.done" Button after 2 swipes
+  729.3s slow: 5.9 s scrolling to "reveal.done" Button
+  730.1s tap Done
+  738.0s revealed "Search or add" TextField after 1 swipes
+  739.5s tap field Search people
+  741.8s type "maya"
+  746.0s tap add Maya Chen (on Lore)
+  777.1s slow: 26.8 s scrolling to "Search or add" TextField
+  778.2s tap field Search people
+  780.1s type "Grandma Rose"
+  783.2s revealed add Grandma Rose (not on Lore) after 1 swipes of the list
+  785.1s tap add Grandma Rose (not on Lore)
+  786.1s probe who-was-there: 78 elements, snapshot 0.1 s
+  786.4s screenshot 06-who-was-there
+  789.0s tap Save
+  793.6s tap Skip the invite step
+  796.4s tap Not now on the share card
+  802.0s probe night-with-tags: 179 elements, snapshot 0.2 s
+  802.3s screenshot 07-night-with-tags
+  802.3s app_errors reported by the app: 11

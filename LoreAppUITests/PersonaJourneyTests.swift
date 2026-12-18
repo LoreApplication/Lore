@@ -180,15 +180,20 @@ extension SimTestCase {
         let screen = app.frame
         var out: [String] = []
         let kinds: [XCUIElement.ElementType] = [.button, .switch, .link]
-        func walk(_ node: XCUIElementSnapshot) {
+        func desc(_ n: XCUIElementSnapshot) -> String {
+            "\(n.elementType.rawValue) id=\(n.identifier) \"\(n.label)\" @\(Int(n.frame.minX)),\(Int(n.frame.minY)) \(Int(n.frame.width))x\(Int(n.frame.height))"
+        }
+        func walk(_ node: XCUIElementSnapshot, _ path: [XCUIElementSnapshot]) {
             if node.elementType == .keyboard { return }
             if kinds.contains(node.elementType), node.label.trimmingCharacters(in: .whitespaces).isEmpty,
                node.frame.width > 1, node.frame.height > 1, screen.intersects(node.frame) {
-                out.append("\(node.elementType.rawValue) id=\(node.identifier) @ \(Int(node.frame.minX)),\(Int(node.frame.minY)) \(Int(node.frame.width))x\(Int(node.frame.height))")
+                out.append("\(node.elementType.rawValue) id=\(node.identifier) @ \(Int(node.frame.minX)),\(Int(node.frame.minY)) \(Int(node.frame.width))x\(Int(node.frame.height))"
+                    + " PARENTS: " + path.suffix(4).map(desc).joined(separator: " > ")
+                    + " CHILDREN: " + node.children.map(desc).joined(separator: " | "))
             }
-            for child in node.children { walk(child) }
+            for child in node.children { walk(child, path + [node]) }
         }
-        walk(root)
+        walk(root, [])
         return out
     }
 }

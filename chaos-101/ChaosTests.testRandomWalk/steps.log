@@ -1,0 +1,13 @@
+    2.2s start ChaosTests.testRandomWalk cell=chaos-101
+    2.2s chaos seed=101 minutes=10.0 scenario=power
+   36.1s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   38.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   47.7s 1: swipe up
+   54.4s 2: swipe down
+   62.5s 3: tap 9 "Lists" id=tab.lists @274,794
+   67.8s 4: back (swipe down)
+   72.7s 5: tap 43 "newspaper" id=newspaper @47,785
+   77.1s 6: tap 9 "Explore" id=tab.explore @127,794
+   82.8s 7: tap 9 "Lists" id=tab.lists @274,794
+   86.8s 8: back (swipe down)
+   90.8s 9: tap 9 "Lists" id=tab.lists @274,794

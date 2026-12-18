@@ -314,21 +314,22 @@ struct ProfileV2Identity: View {
     }
 }
 
-/// "Top 5% in NYC" and "3 week streak" on one line (wrapping when they don't fit). The streak is
-/// on your own profile only. Nothing when neither is there.
+/// "Top 5% in NYC" and "3-week streak" on one line (wrapping when they don't fit). The streak is
+/// on your own profile only, and only from 2 weeks on, worded as on the reveal and the weekly
+/// recap (`RankFunCopy.streak`): one week is never a streak. Nothing when neither is there.
 struct ProfileV2Highlights: View {
     let cityRank: CityRankBucket?
     let streakWeeks: Int?
 
     var body: some View {
-        let streak = streakWeeks.flatMap { $0 > 0 ? $0 : nil }
+        let streak = streakWeeks.flatMap { RankFunCopy.streak(weeks: $0) }
         if cityRank != nil || streak != nil {
             WrapHStack(spacing: Theme.spaceLG) {
                 if let cityRank {
                     item(symbol: "trophy.fill", text: cityRankLine(cityRank))
                 }
                 if let streak {
-                    item(symbol: "flame.fill", text: "\(streak) week streak")
+                    item(symbol: "flame.fill", text: streak)
                 }
             }
         }

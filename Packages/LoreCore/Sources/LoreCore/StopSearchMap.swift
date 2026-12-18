@@ -180,34 +180,38 @@ public struct StopSearchMapModel: Equatable {
     /// Miles and feet where the phone uses them (US, UK), else km and m: "0.2 mi", "450 ft",
     /// "350 m", "1.2 km". Short distances are rounded so the line doesn't look over-precise.
     public static func distanceText(meters: Double, locale: Locale = .current) -> String {
-        let formatter = MeasurementFormatter()
-        formatter.locale = locale
-        formatter.unitOptions = .providedUnit
-        formatter.unitStyle = .medium
-        let numbers = NumberFormatter()
-        numbers.locale = locale
-        numbers.numberStyle = .decimal
-        numbers.minimumFractionDigits = 0
-        formatter.numberFormatter = numbers
         let metersValue = max(0, meters)
         if usesMiles(locale) {
             let miles = metersValue / 1609.344
             if miles < 0.1 {
                 let feet = max(50, (metersValue * 3.28084 / 50).rounded() * 50)
-                numbers.maximumFractionDigits = 0
-                return formatter.string(from: Measurement(value: feet, unit: UnitLength.feet))
+                return format(feet, UnitLength.feet, fractionDigits: 0, locale: locale)
             }
-            numbers.maximumFractionDigits = miles < 10 ? 1 : 0
-            return formatter.string(from: Measurement(value: miles, unit: UnitLength.miles))
+            return format(miles, UnitLength.miles, fractionDigits: miles < 10 ? 1 : 0, locale: locale)
         }
         if metersValue < 1000 {
             let rounded = max(10, (metersValue / 10).rounded() * 10)
-            numbers.maximumFractionDigits = 0
-            return formatter.string(from: Measurement(value: rounded, unit: UnitLength.meters))
+            return format(rounded, UnitLength.meters, fractionDigits: 0, locale: locale)
         }
         let km = metersValue / 1000
-        numbers.maximumFractionDigits = km < 10 ? 1 : 0
-        return formatter.string(from: Measurement(value: km, unit: UnitLength.kilometers))
+        return format(km, UnitLength.kilometers, fractionDigits: km < 10 ? 1 : 0, locale: locale)
+    }
+
+    private static func format(_ value: Double, _ unit: UnitLength, fractionDigits: Int, locale: Locale) -> String {
+        // The number formatter is copied when it's set on the measurement formatter, so it's
+        // finished first: fraction digits set on it afterwards are ignored ("0.193 mi").
+        let numbers = NumberFormatter()
+        numbers.locale = locale
+        numbers.numberStyle = .decimal
+        numbers.minimumFractionDigits = 0
+        numbers.maximumFractionDigits = fractionDigits
+        numbers.roundingMode = .halfUp
+        let formatter = MeasurementFormatter()
+        formatter.locale = locale
+        formatter.unitOptions = .providedUnit
+        formatter.unitStyle = .medium
+        formatter.numberFormatter = numbers
+        return formatter.string(from: Measurement(value: value, unit: unit))
     }
 
     /// The US and the UK give road distances in miles.

@@ -504,7 +504,7 @@ final class UserListsModel: ObservableObject {
                 let row = try await SupabaseAPI.shared.createUserList(name: name)
                 lists.append(row)
                 return (row, nil)
-            } catch { return (nil, plainMessage(error, fallback: "Try again.")) }
+            } catch { return (nil, Self.message(for: error, savingTo: nil)) }
         case let problem:
             return (nil, problem.message)
         }
@@ -527,7 +527,7 @@ final class UserListsModel: ObservableObject {
             return UserLists.alreadyOnLine(listName: list.name)
         }
         guard UserLists.canAddItem(toListWith: items(in: list).count) else {
-            return "A list can hold up to \(UserLists.maxItemsPerList) places."
+            return UserLists.fullLine
         }
         do {
             let row = try await SupabaseAPI.shared.addToUserList(
@@ -535,7 +535,17 @@ final class UserListsModel: ObservableObject {
                 sourceNightId: sourceNightId)
             items.insert(row, at: 0)
             return UserLists.savedLine(listName: list.name)
-        } catch { return plainMessage(error, fallback: "Try again.") }
+        } catch { return Self.message(for: error, savingTo: list.name) }
+    }
+
+    /// A refusal from one of the lists rules says which rule (already on it, full, 50 lists, same
+    /// name); anything else is the usual plain line.
+    private static func message(for error: Error, savingTo listName: String?) -> String {
+        if case .http(_, let code, let serverMessage)? = error as? SupabaseAPI.Err,
+           let line = UserLists.refusalLine(code: code, serverMessage: serverMessage, savingTo: listName) {
+            return line
+        }
+        return plainMessage(error, fallback: "Try again.")
     }
 
     /// Returns nil on success, or a short line to show.
@@ -720,6 +730,9 @@ struct SaveToListSheet: View {
     @StateObject private var model = UserListsModel()
     @State private var newName = ""
     @State private var message: String? = nil
+    /// One save or create at a time: a double tap used to send two inserts, and the server's
+    /// refusal of the second replaced "Saved to X" with an error though the place had saved.
+    @State private var saving = false
 
     var body: some View {
         NavigationStack {
@@ -728,8 +741,13 @@ struct SaveToListSheet: View {
                                               entries: model.entries)
                 ForEach(model.lists) { list in
                     Button {
-                        Task { message = await model.save(placeName: placeName, placeId: placeId, lat: lat,
-                                                          lng: lng, sourceNightId: sourceNightId, to: list) }
+                        guard !saving else { return }
+                        saving = true
+                        Task {
+                            message = await model.save(placeName: placeName, placeId: placeId, lat: lat,
+                                                       lng: lng, sourceNightId: sourceNightId, to: list)
+                            saving = false
+                        }
                     } label: {
                         HStack {
                             Text(list.name).font(Theme.body).foregroundColor(Theme.text)
@@ -747,7 +765,7 @@ struct SaveToListSheet: View {
                         .submitLabel(.done).onSubmit { makeList() }
                     Button("Create") { makeList() }
                         .foregroundColor(Theme.accent)
-                        .disabled(UserLists.cleanName(newName).isEmpty)
+                        .disabled(saving || UserLists.cleanName(newName).isEmpty)
                 }
                 if let message {
                     Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -767,6 +785,8 @@ struct SaveToListSheet: View {
     }
 
     private func makeList() {
+        guard !saving, !UserLists.cleanName(newName).isEmpty else { return }
+        saving = true
         Task {
             let result = await model.create(newName)
             if let list = result.list {
@@ -776,6 +796,7 @@ struct SaveToListSheet: View {
             } else {
                 message = result.message
             }
+            saving = false
         }
     }
 }

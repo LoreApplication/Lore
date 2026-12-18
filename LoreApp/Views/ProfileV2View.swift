@@ -271,6 +271,9 @@ struct ProfileV2Identity: View {
     let username: String
     let nightsLine: String?
     var isPrivate: Bool = false
+    /// "· Top 3% in NYC" at the end of the nights line, and what a tap on it does (FriendTopPercent.swift).
+    var cityRank: CityRankBucket? = nil
+    var onTapRank: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -288,11 +291,7 @@ struct ProfileV2Identity: View {
                     WrappingText("@\(username)")
                         .font(Theme.meta).foregroundColor(Theme.textSecondary)
                 }
-                if let nightsLine {
-                    Text(nightsLine)
-                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                ProfileNightsRankLine(nights: nightsLine, rank: cityRank, onTapRank: onTapRank)
                 if isPrivate {
                     HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "lock").font(Theme.caption).accessibilityHidden(true)

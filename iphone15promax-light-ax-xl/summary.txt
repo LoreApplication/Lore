@@ -1,0 +1,4 @@
+cell: iphone15promax-light-ax-xl
+FAIL InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+result: 1 passed, 1 failed (NO RESULT)

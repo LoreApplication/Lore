@@ -1,0 +1,2 @@
+STALL at step 21 (recovered): UI answered in 4.6 s, then 0.1 s; watchdog: 2026-12-18T04:38:25.456Z main thread blocked 13.6 s; after: tap "Keep editing" id=
+STALL at step 111 (recovered): UI answered in 3.6 s, then 0.2 s; watchdog: 2026-12-18T04:45:32.499Z main thread blocked 12.7 s; after: tap "Share" id=square.and.arrow.up

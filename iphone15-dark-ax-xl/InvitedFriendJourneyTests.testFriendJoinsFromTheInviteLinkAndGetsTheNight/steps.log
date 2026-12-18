@@ -1,0 +1,84 @@
+    3.5s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-dark-ax-xl
+   26.4s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+   27.9s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   38.8s tap + Log a night
+   46.5s tap field Name the night
+   49.0s type "West Village crawl"
+   55.1s tap field Search a place
+   57.7s type "Dante"
+   60.4s tap add stop Dante
+   65.3s tap field Search a place
+   67.2s type "Bar Pisellino"
+   69.3s tap add stop Bar Pisellino
+   70.8s probe noah-night: 124 elements, snapshot 0.1 s
+   71.4s screenshot 01-noah-night
+   97.2s slow: 24.2 s scrolling to "Rank this night →" Button
+  100.9s revealed "Rank this night →" Button after 1 swipes
+  101.4s tap Rank this night
+  103.8s tap gut take rank.bucket.loved
+  105.9s tap gut take rank.bucket.loved
+  108.6s tap compare rank.compare.new
+  112.7s tap compare rank.compare.new
+  118.7s tap compare rank.compare.new
+  118.8s ranking done after 5 answers
+  120.0s reveal: #1, of your nights, Great night
+  126.7s revealed "reveal.done" Button after 2 swipes
+  126.7s slow: 5.5 s scrolling to "reveal.done" Button
+  127.2s tap Done
+  131.5s tap field Search people
+  133.3s type "Sam"
+  148.1s tap Sam Okafor from Your contacts
+  150.3s probe noah-who-was-there: 53 elements, snapshot 0.1 s
+  150.6s screenshot 02-noah-who-was-there
+  152.3s tap Save
+  153.5s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  153.7s screenshot 03-noah-send-the-night
+  156.3s tap Send the night to Sam
+  156.4s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=e02fbca0b0aa0fafd580d7ae4510a061#from=Noah&title=West%20Village%20crawl&when=2026-12-17
+  156.4s invite link: code NOAHFAKE9, token e02fbc…
+  164.2s share sheet: Copy
+  165.5s probe noah-after-sending: 48 elements, snapshot 0.1 s
+  165.8s screenshot 04-noah-after-sending
+  175.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  183.6s open lore://invite/NOAHFAKE9?t=e02fbca0b0aa0f…
+  188.2s probe sam-sign-up-from-link: 43 elements, snapshot 0.1 s
+  188.5s screenshot 05-sam-sign-up-from-link
+  192.1s tap field you@email.com
+  194.0s type "sam.okafor@fake.lore"
+  200.3s revealed "yourname" TextView after 1 swipes
+  201.0s tap field yourname
+  202.5s type "samokafor"
+  205.9s tap field Password
+  207.4s type "lorefake1"
+  211.2s tap Sign up
+  212.9s tap I'm 18 or older
+  228.6s FINDING: no "You were added to …" after sign-up (the first-run screens may have covered it)
+  259.1s slow: 29.4 s scrolling to "tab.feed" Button
+  260.6s tap tab feed
+  264.5s probe sam-feed-tagged: 97 elements, snapshot 0.2 s
+  264.9s screenshot 06-sam-feed-tagged
+  307.5s slow: 40.4 s scrolling to "+ Add to my night" Button
+  312.6s screenshot failure
+  312.7s screen (at failure):
+  2 id= "Lore" @0,0
+  43 id=magnifyingglass "Search" @34,98
+  9 id= "Cancel" @266,159
+  48 id= "Find the people you go out with" @24,243
+  48 id= "See their nights on your map and in your feed." @24,356
+  9 id= "Check my contacts" @24,451
+  9 id= "Invite friends to Lore" @0,541
+  43 id=envelope "Get Mail" @24,578
+  48 id= "Invite friends to Lore" @0,541
+  1 id= "Vertical scroll bar, 2 pages" @369,243
+  1 id= "Vertical scroll bar, 2 pages" @369,243
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  312.7s FAILED
+  312.7s app_errors reported by the app: 18
+  312.7s hangs: 2026-12-18T05:37:34.272Z main thread blocked 6.6 s
+

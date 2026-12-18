@@ -1,0 +1,3 @@
+STALL at step 4 (recovered): UI answered in 16.3 s, then 0.1 s; watchdog: 2026-12-18T04:18:14.926Z main thread blocked 7.0 s; after: tap "M, maya" id=
+STALL at step 6 (recovered): UI answered in 2.3 s, then 0.1 s; watchdog: 2026-12-18T04:18:42.369Z main thread blocked 12.6 s; after: tap "Safari" id=safari
+STALL at step 33 (recovered): UI answered in 6.0 s, then 0.6 s; watchdog: ; after: tap "Dumpling House, 7 PM · Restaurant · Chinatown, NY" id=

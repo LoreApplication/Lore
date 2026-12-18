@@ -1,0 +1,137 @@
+    0.8s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-dark-default
+   14.3s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+   15.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   21.1s slow: 5.7 s found the feed's top night (Dumplings, then dancing)
+   23.3s tap + Log a night
+   28.5s tap field Name the night
+   32.8s type "West Village crawl"
+   37.6s tap field Search a place
+   41.7s type "Dante"
+   44.8s tap add stop Dante
+   49.4s tap field Search a place
+   55.7s type "Bar Pisellino"
+   57.8s tap add stop Bar Pisellino
+   59.4s probe noah-night: 124 elements, snapshot 0.4 s
+   60.3s screenshot 01-noah-night
+   63.7s tap Rank this night
+   65.9s tap gut take rank.bucket.loved
+   68.0s tap gut take rank.bucket.loved
+   71.8s tap compare rank.compare.new
+   74.2s tap compare rank.compare.new
+   79.8s tap compare rank.compare.new
+   79.9s ranking done after 5 answers
+   81.3s reveal: #1, of your nights, Great night
+   83.2s tap Done
+   87.6s tap field Search people
+   89.2s type "Sam"
+   91.8s tap Sam Okafor from Your contacts
+   93.5s probe noah-who-was-there: 53 elements, snapshot 0.1 s
+   93.7s screenshot 02-noah-who-was-there
+   95.4s tap Save
+   96.5s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+   96.7s screenshot 03-noah-send-the-night
+   99.2s tap Send the night to Sam
+   99.2s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=28bae33e49969598c0e6408d06cab33a#from=Noah&title=West%20Village%20crawl&when=2026-12-17
+   99.2s invite link: code NOAHFAKE9, token 28bae3…
+  105.5s share sheet: Copy
+  107.0s probe noah-after-sending: 42 elements, snapshot 0.4 s
+  107.4s screenshot 04-noah-after-sending
+  119.8s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  126.6s open lore://invite/NOAHFAKE9?t=28bae33e499695…
+  131.1s probe sam-sign-up-from-link: 31 elements, snapshot 0.0 s
+  131.3s screenshot 05-sam-sign-up-from-link
+  134.7s tap field you@email.com
+  136.4s type "sam.okafor@fake.lore"
+  139.4s tap field yourname
+  141.0s type "samokafor"
+  144.4s revealed "Password" SecureTextField after 1 swipes
+  145.3s tap field Password
+  146.8s type "lorefake1"
+  149.1s tap Sign up
+  150.6s tap I'm 18 or older
+  153.4s probe sam-first-run: 39 elements, snapshot 0.1 s
+  153.5s screenshot 06-sam-first-run
+  155.4s tap the intro's Log last night
+  160.0s tap Close (New night out)
+  165.6s tap Close (first-run step)
+  169.0s probe sam-night-claimed: 29 elements, snapshot 0.0 s
+  169.2s screenshot 07-sam-night-claimed
+  171.1s tap Later
+  173.8s claim shown: Noah added you to a night (sheet)
+  175.2s tap tab feed
+  177.5s probe sam-feed-tagged: 103 elements, snapshot 0.2 s
+  177.7s screenshot 08-sam-feed-tagged
+  180.0s tap add the night (+ Add to my night)
+  183.6s probe sam-after-add: 31 elements, snapshot 0.0 s
+  183.7s screenshot 09-sam-after-add
+  185.9s tap gut take rank.bucket.loved
+  187.9s tap gut take rank.bucket.loved
+  190.2s tap compare rank.compare.new
+  213.2s FAIL: Timed out after 20 s waiting for Button (First Match)
+  213.3s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Saved" @18,80
+  1 id= "West Village crawl, Dec 17, 2026, with noah, 2 stops" @18,110
+  1 id= "Thu, Dec 17 · 2 stops" @18,110
+  48 id= "Thu, Dec 17 · 2 stops" @18,110
+  48 id= "West Village crawl" @18,128
+  48 id= "with noah" @18,173
+  48 id=reveal.rank "Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here." @18,164
+  48 id= "Your first #1!" @18,211
+  48 id= "Great night" @18,258
+  48 id= "Your lists start tonight. Every night you log climbs from here." @18,283
+  48 id= "TONIGHT'S SPOTS" @18,357
+  48 id= "1, Bar Pisellino, #1 of 2 dinner spots · Loved it" @35,389
+  48 id= "1" @35,399
+  43 id=fork.knife "Food" @64,389
+  48 id= "Bar Pisellino" @120,393
+  48 id= "#1 of 2 dinner spots · Loved it" @120,415
+  48 id= "2, Dante, #2 of 2 dinner spots · Loved it" @34,451
+  48 id= "2" @34,461
+  43 id=fork.knife "Food" @64,451
+  48 id= "Dante" @120,455
+  48 id= "#2 of 2 dinner spots · Loved it" @120,477
+  48 id= "Scores unlock at 10 nights, 1 of 10, Each night you log is compared with the ones before. At 10 nights, Lore turns your rankings into scores." @18,519
+  43 id=lock "Lock" @35,541
+  48 id= "Scores unlock at 10 nights" @54,535
+  48 id= "1 of 10" @325,540
+  48 id= "Each night you log is compared with the ones before. At 10 nights, Lore turns your rankings into scores." @34,575
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  9 id=reveal.done "Done" @18,727
+  9 id= "Share the card" @18,785
+  214.1s screenshot failure
+  214.2s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Saved" @18,80
+  1 id= "West Village crawl, Dec 17, 2026, with noah, 2 stops" @18,110
+  1 id= "Thu, Dec 17 · 2 stops" @18,110
+  48 id= "Thu, Dec 17 · 2 stops" @18,110
+  48 id= "West Village crawl" @18,128
+  48 id= "with noah" @18,173
+  48 id=reveal.rank "Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here." @18,164
+  48 id= "Your first #1!" @18,211
+  48 id= "Great night" @18,258
+  48 id= "Your lists start tonight. Every night you log climbs from here." @18,283
+  48 id= "TONIGHT'S SPOTS" @18,357
+  48 id= "1, Bar Pisellino, #1 of 2 dinner spots · Loved it" @35,389
+  48 id= "1" @35,399
+  43 id=fork.knife "Food" @64,389
+  48 id= "Bar Pisellino" @120,393
+  48 id= "#1 of 2 dinner spots · Loved it" @120,415
+  48 id= "2, Dante, #2 of 2 dinner spots · Loved it" @34,451
+  48 id= "2" @34,461
+  43 id=fork.knife "Food" @64,451
+  48 id= "Dante" @120,455
+  48 id= "#2 of 2 dinner spots · Loved it" @120,477
+  48 id= "Scores unlock at 10 nights, 1 of 10, Each night you log is compared with the ones before. At 10 nights, Lore turns your rankings into scores." @18,519
+  43 id=lock "Lock" @35,541
+  48 id= "Scores unlock at 10 nights" @54,535
+  48 id= "1 of 10" @325,540
+  48 id= "Each night you log is compared with the ones before. At 10 nights, Lore turns your rankings into scores." @34,575
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  9 id=reveal.done "Done" @18,727
+  9 id= "Share the card" @18,785
+  214.2s FAILED
+  214.2s app_errors reported by the app: 19

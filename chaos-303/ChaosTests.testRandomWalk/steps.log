@@ -1,0 +1,155 @@
+    2.0s start ChaosTests.testRandomWalk cell=chaos-303
+    2.0s chaos seed=303 minutes=10.0 scenario=empty
+   31.7s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   33.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   38.1s 1: swipe up
+   41.7s 2: tap 43 "Love" id=heart @36,129
+   45.9s 3: back (swipe down)
+   51.4s 4: tap 9 "Like night" id= @46,657
+   57.0s 5: swipe up
+   62.5s 6: swipe down
+   67.0s 7: tap 9 "Invite friends to Lore" id= @201,163
+   72.9s 8: close iOS share sheet
+   77.7s 9: tap 43 "person" id=person @354,785
+   81.0s 10: tap 9 "List" id= @349,476
+   84.1s 11: swipe left
+   87.1s 12: swipe left
+   88.4s 13: tap 43 "newspaper" id=newspaper @47,785
+   92.4s 14: tap 9 "M, maya" id= @63,733
+   96.5s 15: tap 9 "Gallery" id= @329,520
+  102.1s 16: tap 43 "" id= @201,784
+  107.6s 17: tap 43 "More" id=ellipsis @367,177
+  112.2s 18: swipe up
+  116.6s 19: tap 43 "Food" id=fork.knife @30,280
+  120.9s 20: swipe up
+  125.3s 21: swipe left
+  129.4s 22: tap 43 "Food" id=fork.knife @30,343
+  133.2s 23: swipe left
+  138.6s 24: tap 43 "More" id=ellipsis @367,177
+  143.5s 25: back (Done)
+  147.3s 26: tap 9 "Gallery" id= @329,520
+  152.0s 27: back (Done)
+  155.5s 28: tap 43 "Love" id=heart.fill @36,657
+  159.1s 29: swipe left
+  163.0s 30: back (Close/Cancel/Done)
+  166.6s 31: tap 9 "Activity" id=bell @356,100
+  169.9s 32: tap 9 "Invite friends to Lore" id= @201,163
+  173.3s 33: tap 9 "Like night" id= @46,657
+  176.7s 34: tap 9 "Lists" id=tab.lists @274,794
+  179.6s 35: swipe left
+  184.8s 36: tap 49 "" id= @201,165
+  189.5s 37: tap 9 "Cancel" id= @58,100
+  193.9s 38: swipe up
+  197.6s 39: tap 9 "Log a night" id=tab.add @201,772
+  200.9s 40: tap 9 "Add someone's place, like a house party" id= @81,356
+  204.1s 41: tap 9 "House party time" id= @106,469
+  207.8s 42: swipe down (dismiss)
+  211.6s 43: swipe up
+  215.8s 44: tap 9 "When" id= @310,223
+  222.6s 45: tap 9 "Tuesday, December 15" id= @149,699
+  227.6s 46: swipe up
+  231.6s 47: tap 9 "Wednesday, December 9" id= @201,308
+  235.6s 48: tap 9 "Wednesday, December 9" id= @201,308
+  239.8s 49: tap 9 "Tuesday, December 8" id= @147,308
+  244.0s 50: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  248.5s 51: tap 9 "Friday, November 6" id= @309,255
+  252.6s 52: tap 9 "Monday, November 2" id= @93,255
+  257.6s 53: back (Done)
+  260.7s 54: tap 9 "Close" id=xmark @362,102
+  264.4s 55: swipe left
+  267.7s 56: tap 9 "Lists" id=tab.lists @274,794
+  273.2s 57: tap 43 "Safari" id=safari @127,785
+  278.3s 58: tap 9 "Dismiss" id=xmark @364,691
+  281.9s 59: tap 9 "This month" id= @274,586
+  285.8s 60: tap 9 "Maya's night: Dumplings, then dancing" id= @77,324
+  290.5s 61: tap 9 "Leo's night: Quiet wine night" id= @124,230
+  294.7s 62: tap 9 "Leo's night: Date night" id= @174,389
+  299.2s 63: tap 9 "L" id= @50,579
+  303.3s 64: swipe down
+  307.7s 65: tap 9 "Lately, Dec 15: Quiet wine night" id= @76,400
+  313.2s 66: tap 9 "More options for this account" id= @367,177
+  318.8s 67: swipe up
+  323.1s 68: tap 43 "wineglass" id=wineglass @30,343
+  327.4s 69: tap 43 "wineglass" id=wineglass @30,280
+  332.2s 70: swipe down (dismiss)
+  337.5s 71: tap 43 "Clear Night" id=moon.stars @192,362
+  342.6s 72: swipe down
+  348.3s 73: tap 43 "More" id=ellipsis @367,177
+  354.9s 74: tap 43 "flag" id=flag @174,191
+  360.0s 75: swipe up
+  365.1s 76: tap 9 "Something else" id= @74,231
+  369.9s 77: swipe up
+  374.9s 78: tap 9 "Something else" id= @74,231
+  380.4s 79: back (Cancel)
+  385.1s 80: swipe down (dismiss)
+  389.3s 81: tap 9 "Lately, Dec 5: Sushi and karaoke" id= @308,400
+  395.0s 82: back (Done)
+  399.3s 83: tap 9 "Dec 5, Sushi and karaoke, 3 stops" id= @308,400
+  404.8s 84: back (Done)
+  408.9s 85: tap 9 "Done" id= @290,100
+  412.0s 86: tap 9 "See all nights on the map" id= @335,530
+  415.3s 87: tap 9 "Maya's night: Quiet wine night" id= @92,293
+  418.5s 88: tap 9 "Dana's night: Pizza and a show" id= @98,248
+  421.5s 89: tap 9 "Leo's night: Date night" id= @108,294
+  425.0s 90: tap 9 "Search people, places, nights" id= @201,93
+  428.5s 91: type "the best"
+  431.7s 92: type "jazz"
+  435.6s 93: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  439.0s 94: swipe left
+  442.5s 95: swipe up
+  447.2s 96: tap 9 "Maya's night: Quiet wine night" id= @184,104
+  451.2s 97: type "Maya"
+  455.3s 98: tap 43 "Send" id=paperplane @144,394
+  460.2s 99: swipe up
+  464.8s 100: tap 9 "Leo's night: Sushi and karaoke" id= @150,88
+  468.4s 101: swipe up
+  472.1s 102: type "rooftop"
+  476.6s 103: hide keyboard
+  479.8s 104: type "x"
+  484.8s 105: tap 43 "newspaper" id=newspaper @47,484
+  488.3s 106: tap 43 "Love" id=heart @36,657
+  491.8s 107: swipe up
+  495.6s 108: tap 9 "M, maya with Leo" id= @97,222
+  499.6s 109: close iOS share sheet
+  503.1s 110: swipe up
+  506.6s 111: tap 9 "Invite friends to Lore" id= @201,163
+  510.4s 112: tap 9 "Profile" id=tab.profile @354,794
+  514.0s 113: swipe up
+  517.6s 114: swipe down
+  520.9s 115: tap 43 "newspaper" id=newspaper @47,785
+  524.5s 116: swipe up
+  528.4s 117: swipe down (dismiss)
+  532.1s 118: swipe down (dismiss)
+  535.4s 119: tap 9 "Invite friends to Lore" id= @201,163
+  538.9s 120: swipe up
+  542.3s 121: tap 43 "Love" id=heart @36,657
+  545.5s 122: tap 9 "Log a night" id=tab.add @201,772
+  548.9s 123: swipe down
+  552.4s 124: tap 9 "Close" id=xmark @362,102
+  556.1s 125: back (swipe down)
+  559.6s 126: swipe up
+  562.7s 127: tap 43 "More" id=ellipsis @356,657
+  566.2s 128: tap 9 "Search people" id=magnifyingglass @366,92
+  570.4s 129: hide keyboard
+  573.8s 130: tap 9 "Comments" id= @107,657
+  577.2s 131: tap 43 "Get Mail" id=envelope.fill @52,163
+  582.0s 132: tap 43 "Numbered List" id=list.number @274,785
+  585.2s 133: tap 9 "Want to try" id= @201,486
+  588.3s 134: tap 9 "Date added" id= @85,307
+  592.5s 135: tap 9 "Date added" id= @85,307
+  595.4s 136: tap 9 "Name" id= @164,307
+  597.0s 137: back (Done)
+  600.3s 138: swipe down (dismiss)
+  603.8s 139: tap 9 "New list, Make a list for your next night out" id= @201,394
+  607.8s 140: tap 9 "Cancel" id= @58,100
+  611.3s 141: back (swipe down)
+  614.7s 142: tap 9 "Want to try" id= @201,486
+  619.4s 143: back (Done)
+  623.0s 144: back (swipe down)
+  626.2s 145: tap 43 "Add" id=plus @46,394
+  630.5s 146: tap 49 "" id= @201,165
+  635.1s 147: hide keyboard
+  637.6s chaos finished: 147 steps, no crash, hang or blank screen
+  637.8s probe chaos-end: 29 elements, snapshot 0.1 s
+  638.6s screenshot 01-chaos-end
+  638.7s app_errors reported by the app: 28

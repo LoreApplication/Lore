@@ -1,0 +1,47 @@
+  567.0s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-dark-default
+  573.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  579.8s tap field you@email.com
+  581.5s type "casey@fake.lore"
+  584.4s tap field From a friend
+  585.9s type "LOREFAKE"
+  588.9s tap field yourname
+  590.4s type "casey"
+  594.0s revealed "Password" SecureTextField after 1 swipes
+  595.0s tap field Password
+  596.5s type "lorefake1"
+  596.6s probe sign-up-filled: 86 elements, snapshot 0.1 s
+  596.8s screenshot 01-sign-up-filled
+  598.4s tap Sign up
+  600.0s tap I'm 18 or older
+  601.5s probe onboarding: 39 elements, snapshot 0.2 s
+  601.8s screenshot 02-onboarding
+  603.7s tap Log last night →
+  608.1s tap field Name the night
+  609.9s type "First night out"
+  614.2s tap field Search a place
+  615.9s type "Taco Spot"
+  617.7s tap add stop Taco Spot
+  622.2s tap field Search a place
+  624.0s type "Corner Bar"
+  625.7s tap add stop Corner Bar
+  627.0s probe first-night-filled: 128 elements, snapshot 0.1 s
+  627.2s screenshot 03-first-night-filled
+  630.3s tap Rank this night
+  632.3s tap gut take rank.bucket.loved
+  635.1s tap gut take rank.bucket.loved
+  635.3s ranking done after 2 answers
+  636.4s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  636.5s probe reveal: 46 elements, snapshot 0.1 s
+  636.7s screenshot 04-reveal
+  638.2s tap Done
+  642.5s tap field Search people
+  644.0s type "maya"
+  645.4s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  645.6s screenshot 05-who-was-there-search
+  647.5s tap Skip
+  648.6s probe share-the-night: 39 elements, snapshot 0.1 s
+  648.8s screenshot 06-share-the-night
+  654.3s tap Not now
+  655.6s probe nights-after-first-night: 30 elements, snapshot 0.1 s
+  655.7s screenshot 07-nights-after-first-night
+  655.8s app_errors reported by the app: 9

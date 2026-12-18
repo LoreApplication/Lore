@@ -1,0 +1,54 @@
+ 1432.7s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15-dark-ax-xl
+ 1440.8s launch scenario=private args=-LoreFakeServer private -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1446.9s tap tab profile
+ 1450.1s tap Settings
+ 1473.7s FAIL: Timed out after 20 s waiting for Switch (First Match)
+ 1473.9s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  21 id=Settings "" @0,78
+  48 id= "Settings" @160,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  48 id= "Account" @16,132
+  9 id= "Edit profile" @16,200
+  43 id=person.crop.circle "Account" @35,217
+  48 id= "Edit profile" @32,264
+  43 id=chevron.right "Forward" @350,249
+  48 id= "Email, robin@fake.lore" @16,327
+  43 id=envelope "Get Mail" @37,345
+  48 id= "Email" @32,385
+  48 id= "robin@fake.lore" @32,437
+  48 id= "Your nights" @16,518
+  9 id= "Add past nights" @16,586
+  43 id=clock.arrow.circlepath "clock.arrow.circlepath" @31,603
+  48 id= "Add past nights" @32,650
+  43 id=chevron.right "Forward" @350,635
+  48 id= "Get suggestions from your calendar and photos. Nothing is added until you keep a night." @16,713
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+ 1474.2s screenshot failure
+ 1474.3s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Settings "" @0,78
+  48 id= "Settings" @160,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  48 id= "Account" @16,132
+  9 id= "Edit profile" @16,200
+  43 id=person.crop.circle "Account" @35,217
+  48 id= "Edit profile" @32,264
+  43 id=chevron.right "Forward" @350,249
+  48 id= "Email, robin@fake.lore" @16,327
+  43 id=envelope "Get Mail" @37,345
+  48 id= "Email" @32,385
+  48 id= "robin@fake.lore" @32,437
+  48 id= "Your nights" @16,518
+  9 id= "Add past nights" @16,586
+  43 id=clock.arrow.circlepath "clock.arrow.circlepath" @31,603
+  48 id= "Add past nights" @32,650
+  43 id=chevron.right "Forward" @350,635
+  48 id= "Get suggestions from your calendar and photos. Nothing is added until you keep a night." @16,713
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+ 1474.3s FAILED
+ 1474.3s app_errors reported by the app: 11

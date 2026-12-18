@@ -1,0 +1,38 @@
+    0.8s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=smoke-iphone15-light-default
+   12.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+   13.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   31.3s slow: 13.9 s found tab.add
+   62.1s revealed "Like night" Button after 2 swipes
+   62.1s slow: 28.4 s scrolling to "Like night" Button
+   62.6s probe feed-largest: 103 elements, snapshot 0.4 s
+   63.1s screenshot 01-feed-largest
+   68.1s tap tab profile
+   70.4s probe profile-largest: 129 elements, snapshot 0.1 s
+   70.6s screenshot 02-profile-largest
+   72.8s tap + Log a night
+   81.0s tap field Search a place
+   83.4s type "Taco Spot"
+   85.9s tap add stop Taco Spot
+  112.8s slow: 23.7 s scrolling to "Rank this night →" Button
+  112.9s probe log-largest: 44 elements, snapshot 0.1 s
+  113.1s screenshot 03-log-largest
+  118.5s revealed "Rank this night →" Button after 1 swipes
+  120.3s tap Rank this night
+  122.7s tap gut take rank.bucket.loved
+  124.9s tap compare rank.compare.new
+  130.2s tap compare rank.compare.new
+  132.6s tap compare rank.compare.new
+  132.7s ranking done after 4 answers
+  133.8s reveal: #1, of your nights, Great night
+  142.3s revealed "reveal.done" Button after 2 swipes
+  142.3s slow: 7.2 s scrolling to "reveal.done" Button
+  142.4s probe reveal-largest: 44 elements, snapshot 0.1 s
+  142.6s screenshot 04-reveal-largest
+  144.3s tap Done
+  146.0s tap Skip
+  147.2s probe share-card-largest: 43 elements, snapshot 0.1 s
+  147.3s screenshot 05-share-card-largest
+  150.6s tap Not now on the share card
+  150.6s app_errors reported by the app: 11
+  150.6s hangs: 2026-12-18T03:38:45.817Z main thread blocked 12.3 s
+

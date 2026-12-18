@@ -1016,6 +1016,176 @@ final class FakeStore {
         return true
     }
 
+    /// `own_people(p_user)` (supabase/migrations/20261217151000_own_people.sql), step for step:
+    /// null unless `p_user` is the signed-in caller. "lore": everyone else on your nights (every
+    /// night you own, and the ones you're tagged on that you can read): their owner and their
+    /// tags, never a tag across a block and nobody with a block with you; one count per night out
+    /// (a night and its "Rank it too" copies). "not_on_lore": the names typed on nights you own
+    /// (`personNames`) and your live invites' names, minus a tagged account's name or a claimed
+    /// invite's on that night, one entry per name across nights. Both: most nights first, then the
+    /// latest night, then id / name. Profile v2's People tab reads it (`fetchOwnPeople`); without
+    /// it the simulator's People tab was always empty.
+    private func ownPeople(_ user: String?, me: String?) -> FakeReply {
+        guard let me, let user, sameId(user, me) else { return .json(200, NSNull()) }
+        let nights = tables["nights"] ?? []
+        let tags = tables["night_tags"] ?? []
+        let users = tables["users"] ?? []
+        let invites = tables["pending_night_tags"] ?? []
+        func blockBetween(_ a: String?, _ b: String?) -> Bool { blocked(by: a, of: b) || blocked(by: b, of: a) }
+        func tagCounts(_ t: FakeRow) -> Bool { !blockBetween(str(t["tagged_user_id"]), str(t["tagged_by"])) }
+        func outKey(_ n: FakeRow) -> String { (str(n["tagged_from_night_id"]) ?? str(n["id"]) ?? "").lowercased() }
+        // lore_private.safe_date: "yyyy-MM-dd" at the start, else no date.
+        func day(_ n: FakeRow) -> String? {
+            guard let d = str(n["date"]), d.count >= 10 else { return nil }
+            let head = String(d.prefix(10))
+            return head.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil ? head : nil
+        }
+        // Newest first: date, then created_at (nulls last), then id.
+        func newer(_ a: FakeRow, _ b: FakeRow) -> Bool {
+            let (da, db) = (day(a) ?? "", day(b) ?? "")
+            if da != db { return da > db }
+            let (ca, cb) = (str(a["created_at"]) ?? "", str(b["created_at"]) ?? "")
+            if ca != cb { return ca > cb }
+            return (str(a["id"]) ?? "") < (str(b["id"]) ?? "")
+        }
+        func maxDay(_ a: String?, _ b: String?) -> String? {
+            guard let a else { return b }
+            guard let b else { return a }
+            return max(a, b)
+        }
+
+        // Your nights.
+        let owned = nights.filter { sameId(str($0["user_id"]), me) }
+        var mine = owned
+        for t in tags where sameId(str(t["tagged_user_id"]), me) && tagCounts(t) {
+            guard let n = night(str(t["night_id"])), !sameId(str(n["user_id"]), me), nightReadable(n, me: me),
+                  !mine.contains(where: { sameId(str($0["id"]), str(n["id"])) }) else { continue }
+            mine.append(n)
+        }
+
+        // lore: everyone else on them.
+        struct Someone { var id: String; var keys = Set<String>(); var last: String?; var newest: FakeRow? }
+        var people: [String: Someone] = [:]
+        func note(_ person: String?, on n: FakeRow) {
+            guard let person, !person.isEmpty, !sameId(person, me) else { return }
+            var p = people[person.lowercased()] ?? Someone(id: person)
+            p.keys.insert(outKey(n))
+            p.last = maxDay(p.last, day(n))
+            if nightReadable(n, me: me), p.newest.map({ newer(n, $0) }) ?? true { p.newest = n }
+            people[person.lowercased()] = p
+        }
+        for n in mine {
+            note(str(n["user_id"]), on: n)
+            for t in tags where sameId(str(t["night_id"]), str(n["id"])) && tagCounts(t) {
+                note(str(t["tagged_user_id"]), on: n)
+            }
+        }
+        var lore: [(row: [String: Any], nights: Int, last: String, id: String)] = []
+        for p in people.values where !blockBetween(me, p.id) {
+            guard let u = users.first(where: { sameId(str($0["id"]), p.id) }) else { continue }
+            let title = (p.newest.flatMap { str($0["title"]) } ?? "").trimmingCharacters(in: .whitespaces)
+            var lastTitle: Any = NSNull()
+            if !title.isEmpty { lastTitle = title }
+            let row: [String: Any] = [
+                "user_id": str(u["id"]) ?? p.id, "username": u["username"] ?? "",
+                "display_name": u["display_name"] ?? NSNull(), "avatar_url": u["avatar_url"] ?? NSNull(),
+                "nights_together": p.keys.count, "last_night_at": p.last.map { $0 as Any } ?? NSNull(),
+                "is_private": bool(u["is_private"]), "i_follow": follows(me, p.id),
+                "last_night_title": lastTitle,
+            ]
+            lore.append((row, p.keys.count, p.last ?? "", p.id.lowercased()))
+        }
+        lore.sort { a, b in
+            if a.nights != b.nights { return a.nights > b.nights }
+            if a.last != b.last { return a.last > b.last }
+            return a.id < b.id
+        }
+
+        // not_on_lore: names on nights you own.
+        let now = Date()
+        func expired(_ p: FakeRow) -> Bool {
+            guard let raw = str(p["expires_at"]) else { return false }
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            if let d = f.date(from: raw) { return d <= now }
+            f.formatOptions = [.withInternetDateTime]
+            return f.date(from: raw).map { $0 <= now } ?? false
+        }
+        func live(_ p: FakeRow) -> Bool {
+            sameId(str(p["inviter_id"]), me) && str(p["claimed_by"]) == nil && !expired(p)
+        }
+        func spaced(_ s: String) -> String {
+            s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }
+        // lore_private.is_person_name (LoreCore isPersonName): a letter, at most 40 characters,
+        // and not "2 more".
+        func readsAsPerson(_ name: String) -> Bool {
+            name.rangeOfCharacter(from: .letters) != nil && name.count <= 40
+                && name.lowercased().range(of: #"^[+-]?[0-9]+ more$"#, options: .regularExpression) == nil
+        }
+        struct Named { var name: String; var spelledOn: FakeRow; var keys = Set<String>(); var last: String? }
+        var named: [String: Named] = [:]
+        for n in owned {
+            let id = str(n["id"])
+            var taken = Set<String>()
+            for t in tags where sameId(str(t["night_id"]), id) {
+                guard let u = users.first(where: { sameId(str($0["id"]), str(t["tagged_user_id"])) }) else { continue }
+                let shown = (str(u["display_name"]) ?? "").trimmingCharacters(in: .whitespaces)
+                taken.insert(whoKey(shown.isEmpty ? (str(u["username"]) ?? "") : shown))
+            }
+            for p in invites where sameId(str(p["night_id"]), id) && str(p["claimed_by"]) != nil {
+                taken.insert(whoKey(str(p["display_name"]) ?? ""))
+            }
+            // Typed names first, then live invites; each name once on the night.
+            var onNight: [(key: String, name: String)] = []
+            let typed = personNames(str(n["person"]) ?? "").filter(readsAsPerson)
+            let invited = invites.filter { sameId(str($0["night_id"]), id) && live($0) }
+                .map { spaced(str($0["display_name"]) ?? "") }
+            for name in typed + invited {
+                let key = whoKey(name)
+                guard !key.isEmpty, !taken.contains(key), !onNight.contains(where: { $0.key == key }) else { continue }
+                onNight.append((key, name))
+            }
+            for (key, name) in onNight {
+                var e = named[key] ?? Named(name: name, spelledOn: n)
+                e.keys.insert(outKey(n))
+                e.last = maxDay(e.last, day(n))
+                // Spelled as on its most recent night.
+                if newer(n, e.spelledOn) { e.name = name; e.spelledOn = n }
+                named[key] = e
+            }
+        }
+        var notOnLore: [(row: [String: Any], nights: Int, last: String, key: String)] = []
+        for (key, e) in named {
+            let invite = invites.filter { p in
+                live(p) && whoKey(str(p["display_name"]) ?? "") == key
+                    && owned.contains(where: { n in sameId(str(n["id"]), str(p["night_id"])) })
+            }
+                .max { a, b in
+                    let (ca, cb) = (str(a["created_at"]) ?? "", str(b["created_at"]) ?? "")
+                    return ca != cb ? ca < cb : (str(a["id"]) ?? "") > (str(b["id"]) ?? "")
+                }
+            let row: [String: Any] = [
+                "name": e.name, "nights_together": e.keys.count, "last_night_at": e.last.map { $0 as Any } ?? NSNull(),
+                "can_resend": invite != nil,
+                "invite_token": invite.flatMap { str($0["token"]) }.map { $0 as Any } ?? NSNull(),
+                "invite_night_id": invite.flatMap { str($0["night_id"]) }.map { $0 as Any } ?? NSNull(),
+            ]
+            notOnLore.append((row, e.keys.count, e.last ?? "", key))
+        }
+        notOnLore.sort { a, b in
+            if a.nights != b.nights { return a.nights > b.nights }
+            if a.last != b.last { return a.last > b.last }
+            return a.key < b.key
+        }
+        let result: [String: Any] = [
+            "user_id": user,
+            "lore": Array(lore.prefix(200).map { $0.row }),
+            "not_on_lore": Array(notOnLore.prefix(200).map { $0.row }),
+        ]
+        return .json(200, result)
+    }
+
     private func canRead(_ table: String, _ row: FakeRow, me: String?) -> Bool {
         guard let me else { return false }
         switch table {
@@ -1199,6 +1369,8 @@ final class FakeStore {
                         "liked_by_me": likes.contains { sameId(str($0["user_id"]), me) }]
             }
             return .json(200, rows)
+        case "own_people":
+            return ownPeople(str(args["p_user"]), me: me)
         case "compare_night":
             guard let id = str(args["p_night_id"]), let source = night(id), nightReadable(source, me: me) else {
                 return .json(200, [Any]())

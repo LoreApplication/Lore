@@ -556,6 +556,10 @@ struct ProfileV2OwnPage: View {
             UserDefaults.standard.set(true, forKey: Self.hadPeopleKey(me.id))
             if !tabChosen { tab = .ownProfileOpening(hasPeople: true) }
         }
+        // Someone unhidden (or hidden) in Settings: People agrees at once.
+        .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
+            people.hiddenChanged()
+        }
         // "You" tapped in someone else's circle: back here, on People.
         .onReceive(OwnProfileRouter.shared.$request) { request in
             if request != nil { tab = .people; tabChosen = true }

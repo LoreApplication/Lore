@@ -105,14 +105,20 @@ public struct FriendPeopleList: Equatable, Sendable {
 
 public enum PeopleList {
     /// Your own list from `own_people`. Nobody with no nights together; each person once.
-    public static func sections(own: OwnPeople) -> OwnPeopleSections {
-        let accounts = own.lore.map { p in
+    /// People you hid from your people (`HiddenPeopleStore`, Settings > Hidden from your people)
+    /// are left out, as v1's "Your people" left them out: its ids are "u:<account id>" and
+    /// "n:<name, lowercased>".
+    public static func sections(own: OwnPeople, hidden: Set<String> = []) -> OwnPeopleSections {
+        let hiddenKeys = Set(hidden.map { $0.lowercased() })
+        let hiddenAccounts = Set(hiddenKeys.filter { $0.hasPrefix("u:") }.map { String($0.dropFirst(2)) })
+        let hiddenNames = Set(hiddenKeys.filter { $0.hasPrefix("n:") }.map { whoKey(String($0.dropFirst(2))) })
+        let accounts = own.lore.filter { !hiddenAccounts.contains($0.userId.lowercased()) }.map { p in
             PeopleRow(id: p.userId, userId: p.userId, username: p.username,
                       name: p.shownName.isEmpty ? "Someone" : p.shownName, avatarUrl: p.avatarUrl,
                       kind: p.isPrivate && !p.iFollow ? .privateAccount : .lore,
                       nightsTogether: p.nightsTogether, lastNightAt: p.lastNightAt, lastNightTitle: p.lastNightTitle)
         }
-        let names = own.notOnLore.map { p in
+        let names = own.notOnLore.filter { !hiddenNames.contains(whoKey($0.name)) }.map { p in
             PeopleRow(id: "name:" + whoKey(p.name), userId: nil, name: p.name, kind: .notOnLore,
                       nightsTogether: p.nightsTogether, lastNightAt: p.lastNightAt, invited: p.canResend,
                       inviteToken: p.inviteToken, inviteNightId: p.inviteNightId)

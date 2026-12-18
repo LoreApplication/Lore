@@ -26,18 +26,31 @@ final class OwnPeopleModel: ObservableObject {
     let isFixture: Bool
     private let fetchOwn: () async throws -> OwnPeople?
     private let fetchCircle: (String) async throws -> CirclePayload?
+    /// The people this account hid from its people (Settings > Hidden from your people). v1's
+    /// "Your people" left them out; v2's People tab showed them all again.
+    private let hidden: () -> Set<String>
+    /// The last people loaded, so an unhide in Settings shows without asking the server again.
+    private var lastPeople: OwnPeople?
 
     init(userId: String, fixture: OwnPeople? = nil,
          fetchOwn: @escaping () async throws -> OwnPeople? = { try await SupabaseAPI.shared.fetchOwnPeople() },
-         fetchCircle: @escaping (String) async throws -> CirclePayload? = { try await SupabaseAPI.shared.fetchCircle(userId: $0) }) {
+         fetchCircle: @escaping (String) async throws -> CirclePayload? = { try await SupabaseAPI.shared.fetchCircle(userId: $0) },
+         hidden: (() -> Set<String>)? = nil) {
         self.userId = userId
         self.fetchOwn = fetchOwn
         self.fetchCircle = fetchCircle
+        self.hidden = hidden ?? { HiddenPeopleStore(userId: userId).hidden() }
         isFixture = fixture != nil
         if let fixture {
             sections = PeopleList.sections(own: fixture)
             loaded = true
         }
+    }
+
+    /// Someone was hidden or unhidden: the same people, filtered again.
+    func hiddenChanged() {
+        guard !isFixture, let lastPeople else { return }
+        sections = PeopleList.sections(own: lastPeople, hidden: hidden())
     }
 
     /// Loads, or loads again (your Profile reloads each time you come back to it).
@@ -52,7 +65,8 @@ final class OwnPeopleModel: ObservableObject {
             people = Self.fromCircle(circle)
         }
         guard !Task.isCancelled else { return }
-        sections = PeopleList.sections(own: people)
+        lastPeople = people
+        sections = PeopleList.sections(own: people, hidden: hidden())
         loaded = true
     }
 

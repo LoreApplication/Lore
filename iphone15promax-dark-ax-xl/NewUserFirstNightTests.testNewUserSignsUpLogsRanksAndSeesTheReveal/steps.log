@@ -1,0 +1,48 @@
+  453.6s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15promax-dark-ax-xl
+  465.3s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  469.5s tap Sign up instead
+  474.6s tap field you@email.com
+  477.4s type "casey@fake.lore"
+  482.0s tap field From a friend
+  483.7s type "LOREFAKE"
+  509.1s slow: 22.3 s scrolling to "yourname" TextView
+  510.0s tap field yourname
+  511.6s type "casey"
+  515.5s tap field Password
+  517.1s type "lorefake1"
+  517.5s probe sign-up-filled: 112 elements, snapshot 0.3 s
+  517.9s screenshot 01-sign-up-filled
+  519.9s tap Sign up
+  521.6s tap I'm 18 or older
+  524.0s probe onboarding: 39 elements, snapshot 0.1 s
+  524.4s screenshot 02-onboarding
+  528.7s revealed "Log last night →" Button after 1 swipes
+  530.3s tap Log last night →
+  535.6s tap field e.g. WV Holiday Bar Crawl
+  537.7s type "First night out"
+  542.8s tap field Search a place
+  544.7s type "Taco Spot"
+  547.5s tap add stop Taco Spot
+  556.1s tap field Search a place
+  558.7s type "Corner Bar"
+  562.1s tap add stop Corner Bar
+  563.9s probe first-night-filled: 142 elements, snapshot 0.2 s
+  564.3s screenshot 03-first-night-filled
+  570.7s revealed "Rank this night →" Button after 2 swipes
+  573.1s tap Rank this night
+  575.3s tap gut take rank.bucket.loved
+  578.0s tap gut take rank.bucket.loved
+  578.1s ranking done after 2 answers
+  579.4s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  579.6s probe reveal: 44 elements, snapshot 0.1 s
+  579.8s screenshot 04-reveal
+  583.0s revealed "reveal.done" Button after 1 swipes
+  583.4s tap Done
+  587.8s tap field Search people
+  590.1s type "maya"
+  591.4s probe who-was-there-search: 111 elements, snapshot 0.1 s
+  591.7s screenshot 05-who-was-there-search
+  594.9s tap Skip
+  600.9s probe nights-after-first-night: 30 elements, snapshot 3.7 s
+  601.9s screenshot 06-nights-after-first-night
+  602.0s app_errors reported by the app: 10

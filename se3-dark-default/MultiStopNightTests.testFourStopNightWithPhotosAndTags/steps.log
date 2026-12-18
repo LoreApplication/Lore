@@ -1,0 +1,108 @@
+  159.2s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-dark-default
+  172.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  180.6s slow: 6.4 s found the feed's top night (Dumplings, then dancing)
+  204.1s tap + Log a night
+  220.2s tap field e.g. WV Holiday Bar Crawl
+  223.6s type "Four stop Friday"
+  231.8s tap field Search a place
+  234.5s type "Ramen House"
+  241.1s tap add stop Ramen House
+  246.2s tap field Search a place
+  248.4s type "Corner Bar"
+  250.9s tap add stop Corner Bar
+  255.8s tap field Search a place
+  257.9s type "Jazz Cellar"
+  260.1s tap add stop Jazz Cellar
+  267.3s tap field Search a place
+  269.8s type "Bagel Place"
+  272.7s tap add stop Bagel Place
+  274.6s probe four-stops: 174 elements, snapshot 0.3 s
+  275.0s screenshot 01-four-stops
+  284.1s slow: 6.5 s scrolling to "photos.add" Button
+  284.8s tap photos for stop 1
+  306.4s picked photo 1
+  313.5s picked photo 2
+  315.6s probe photo-picker: 108 elements, snapshot 1.6 s
+  316.1s screenshot 02-photo-picker
+  324.2s tap picker Done
+  329.2s slow: 5.0 s found a picked photo on the stop
+  334.5s revealed "photos.add" Button after 1 swipes
+  336.3s tap photos for stop 2
+  346.0s picked photo 1
+  347.5s probe photo-picker: 108 elements, snapshot 1.0 s
+  347.9s screenshot 03-photo-picker
+  354.9s tap picker Done
+  356.6s probe photos-added: 112 elements, snapshot 0.3 s
+  356.9s screenshot 04-photos-added
+  360.4s tap Rank this night
+  362.6s tap gut take rank.bucket.loved
+  364.9s tap gut take rank.bucket.loved
+  367.5s tap gut take rank.bucket.loved
+  371.4s tap gut take rank.bucket.fine
+  373.7s tap compare rank.compare.new
+  378.6s tap compare rank.compare.new
+  382.3s tap compare rank.compare.new
+  388.7s tap compare rank.compare.new
+  391.3s tap compare rank.compare.new
+  396.7s tap compare rank.compare.new
+  403.9s tap compare rank.compare.new
+  407.0s tap compare rank.compare.new
+  407.2s ranking done after 12 answers
+  408.6s reveal: #1, of your nights, Great night
+  408.9s probe reveal: 64 elements, snapshot 0.2 s
+  409.3s screenshot 05-reveal
+  411.2s tap Done
+  416.4s tap field Search people
+  418.5s type "maya"
+  425.8s slow: 6.0 s scrolling to "Maya Chen, on Lore, add" Button
+  430.1s screenshot failure
+  430.2s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  9 id= "Maya, not on Lore yet, remove" @18,181
+  9 id= "M, Maya" @18,181
+  48 id= "M" @28,194
+  43 id=clock.fill "Clock" @50,219
+  43 id=xmark.circle.fill "Close" @49,182
+  48 id= "Maya" @18,235
+  48 id= "Ramen House" @34,267
+  9 id= "New group from Corner Bar" @18,283
+  43 id=plus "Add" @130,300
+  48 id= "New group from here" @18,283
+  48 id= "Corner Bar" @34,329
+  9 id= "New group from Jazz Cellar" @18,346
+  43 id=plus "Add" @130,362
+  48 id= "New group from here" @18,346
+  48 id= "Jazz Cellar" @34,392
+  9 id= "New group from Bagel Place" @18,408
+  43 id=plus "Add" @130,425
+  48 id= "New group from here" @18,408
+  48 id= "Bagel Place" @34,454
+  49 id= "Search people" @58,498
+  48 id= "You go out with" @18,548
+  9 id= "Dana, not on Lore yet, add" @18,567
+  9 id= "D, Dana" @18,567
+  48 id= "D" @32,583
+  48 id= "Dana" @18,621
+  9 id= "Leo, not on Lore yet, add" @90,567
+  9 id= "L, Leo" @90,567
+  48 id= "L" @106,583
+  48 id= "Leo" @90,621
+  9 id= "Sam, not on Lore yet, add" @162,567
+  9 id= "S, Sam" @162,567
+  48 id= "S" @178,583
+  48 id= "Sam" @162,621
+  9 id= "Add from Contacts" @18,651
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,654
+  48 id= "From Contacts" @18,651
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  1 id= "Vertical scroll bar, 1 page" @351,100
+  9 id= "Save" @18,715
+  9 id= "Skip" @18,778
+  430.2s FAILED
+  430.2s app_errors reported by the app: 9
+  430.2s hangs: 2026-12-18T16:02:01.081Z main thread blocked 13.7 s
+2026-12-18T16:02:20.647Z main thread blocked 9.5 s
+2026-12-18T16:03:40.000Z main thread blocked 6.5 s
+

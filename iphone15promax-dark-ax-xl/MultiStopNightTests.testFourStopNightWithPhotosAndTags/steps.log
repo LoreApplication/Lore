@@ -1,0 +1,108 @@
+  142.9s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15promax-dark-ax-xl
+  170.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  180.1s tap + Log a night
+  189.5s tap field e.g. WV Holiday Bar Crawl
+  193.7s type "Four stop Friday"
+  203.1s tap field Search a place
+  206.4s type "Ramen House"
+  209.0s tap add stop Ramen House
+  216.2s tap field Search a place
+  218.6s type "Corner Bar"
+  221.2s tap add stop Corner Bar
+  227.0s tap field Search a place
+  229.8s type "Jazz Cellar"
+  234.3s tap add stop Jazz Cellar
+  243.6s tap field Search a place
+  246.6s type "Bagel Place"
+  249.1s tap add stop Bagel Place
+  251.1s probe four-stops: 174 elements, snapshot 0.4 s
+  251.8s screenshot 01-four-stops
+  258.8s revealed "photos.add" Button after 1 swipes
+  261.2s tap photos for stop 1
+  291.8s picked photo 1
+  297.7s picked photo 2
+  299.4s probe photo-picker: 115 elements, snapshot 1.2 s
+  299.9s screenshot 02-photo-picker
+  308.7s tap picker Done
+  316.4s slow: 7.6 s found a picked photo on the stop
+  322.0s revealed "photos.add" Button after 1 swipes
+  323.1s tap photos for stop 2
+  334.8s picked photo 1
+  336.2s probe photo-picker: 115 elements, snapshot 0.9 s
+  336.6s screenshot 03-photo-picker
+  344.9s tap picker Done
+  347.8s probe photos-added: 180 elements, snapshot 0.3 s
+  348.3s screenshot 04-photos-added
+  362.6s revealed "Rank this night →" Button after 3 swipes
+  362.6s slow: 11.4 s scrolling to "Rank this night →" Button
+  368.8s tap Rank this night
+  371.8s tap gut take rank.bucket.loved
+  376.1s tap gut take rank.bucket.loved
+  379.6s tap gut take rank.bucket.loved
+  382.7s tap gut take rank.bucket.fine
+  385.8s tap compare rank.compare.new
+  388.5s tap compare rank.compare.new
+  395.3s tap compare rank.compare.new
+  402.1s tap compare rank.compare.new
+  404.9s tap compare rank.compare.new
+  410.9s tap compare rank.compare.new
+  416.7s tap compare rank.compare.new
+  419.5s tap compare rank.compare.new
+  419.7s ranking done after 12 answers
+  420.9s reveal: #1, of your nights, Great night
+  421.1s probe reveal: 60 elements, snapshot 0.1 s
+  421.3s screenshot 05-reveal
+  426.9s revealed "reveal.done" Button after 2 swipes
+  427.5s tap Done
+  432.2s tap field Search people
+  434.3s type "maya"
+  448.0s slow: 12.1 s scrolling to "Maya Chen, on Lore, add" Button
+  451.8s screenshot failure
+  452.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,-169
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,-102
+  9 id= "Maya, not on Lore yet, remove" @18,43
+  9 id= "M, Maya" @18,43
+  48 id= "M" @39,65
+  43 id=clock.fill "Clock" @82,114
+  43 id=xmark.circle.fill "Close" @86,42
+  48 id= "Maya" @18,141
+  48 id= "Ramen House" @34,198
+  9 id= "New group from Corner Bar" @18,238
+  43 id=plus "Add" @51,247
+  48 id= "New group from here" @18,238
+  48 id= "Corner Bar" @34,284
+  9 id= "New group from Jazz Cellar" @18,324
+  43 id=plus "Add" @51,333
+  48 id= "New group from here" @18,324
+  48 id= "Jazz Cellar" @34,370
+  9 id= "New group from Bagel Place" @18,411
+  43 id=plus "Add" @51,419
+  48 id= "New group from here" @18,411
+  48 id= "Bagel Place" @34,457
+  49 id= "Search people" @85,525
+  48 id= "You go out with" @18,603
+  9 id= "Dana, not on Lore yet, add" @18,645
+  9 id= "D, Dana" @18,645
+  48 id= "D" @47,673
+  48 id= "Dana" @18,743
+  9 id= "Leo, not on Lore yet, add" @182,645
+  9 id= "L, Leo" @182,645
+  48 id= "L" @215,673
+  48 id= "Leo" @182,743
+  9 id= "Sam, not on Lore yet, add" @18,790
+  9 id= "S, Sam" @18,790
+  48 id= "S" @51,817
+  48 id= "Sam" @18,887
+  9 id= "Add from Contacts" @18,942
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,945
+  48 id= "From Contacts" @18,942
+  1 id= "Vertical scroll bar, 2 pages" @389,100
+  1 id= "Vertical scroll bar, 2 pages" @389,100
+  9 id= "Save" @18,746
+  9 id= "Skip" @18,836
+  452.0s FAILED
+  452.0s app_errors reported by the app: 9
+  452.0s hangs: 2026-12-18T17:41:54.943Z main thread blocked 8.5 s
+

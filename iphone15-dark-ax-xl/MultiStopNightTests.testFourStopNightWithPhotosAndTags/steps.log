@@ -1,0 +1,208 @@
+   97.5s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-dark-ax-xl
+  109.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  116.0s tap + Log a night
+  130.4s tap field e.g. WV Holiday Bar Crawl
+  139.3s type "Four stop Friday"
+  148.4s tap field Search a place
+  150.9s type "Ramen House"
+  153.6s tap add stop Ramen House
+  184.2s tap field Search a place
+  188.4s type "Corner Bar"
+  192.0s tap add stop Corner Bar
+  200.7s tap field Search a place
+  203.3s type "Jazz Cellar"
+  206.1s tap add stop Jazz Cellar
+  212.5s tap field Search a place
+  215.0s type "Bagel Place"
+  218.4s tap add stop Bagel Place
+  220.6s probe four-stops: 174 elements, snapshot 0.4 s
+  221.0s screenshot 01-four-stops
+  239.5s slow: 15.9 s scrolling to "photos.add" Button
+  240.9s tap photos for stop 1
+  268.9s screen (photo picker):
+  2 id= "Lore" @0,0
+  21 id=Photos "" @0,88
+  48 id= "Select up to 6 photos." @134,97
+  9 id=Cancel "Cancel" @20,126
+  37 id= "Photos" @106,120
+  9 id= "Photos" @106,120
+  9 id= "Collections" @201,120
+  9 id= "Done" @346,126
+  1 id= "Photos" @0,72
+  46 id=photosView_content_scroll_view "" @0,72
+  1 id=photos_layout "" @0,178
+  43 id=AdditionalDimmingOverlay "" @-120,738
+  1 id= "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,177
+  43 id=PickerOnboardingHeaderViewIcon "" @32,187
+  9 id= "Close" @350,185
+  9 id= "Learn More…" @81,571
+  48 id= "Learn More…" @81,571
+  1 id=PXGSingleViewLayout-Group "" @0,178
+  1 id=PXGSingleViewContainerView_AX "Private Access to Photos, Your photo library is shown here, but “Lore” can only access the items you select." @0,177
+  43 id=PickerOnboardingHeaderViewIcon "" @32,187
+  9 id= "Close" @350,185
+  9 id= "Learn More…" @81,571
+  48 id= "Learn More…" @81,571
+  1 id=photos_sectioned_layout "" @0,643
+  1 id=PXAssetsSectionLayout-Group "" @0,643
+  1 id=PXZoomablePhotosLayout-Group "" @0,643
+  1 id=PXGZoomLayout-Group "" @0,643
+  1 id=PXGDecoratingLayout-Group "" @0,643
+  1 id=PXGGridLayout-Group "Photo, December 18, 4:49 PM, Photo, December 18, 4:49 PM, Photo, December 18, 4:49 PM, Photo, March 30, 2018, 7:14 PM, Photo, August 08, 2012, 9:55 PM, Photo, August 08, 2012, 9:29 PM" @0,643
+  43 id=PXGGridLayout-Info "Photo, December 18, 4:49 PM" @0,643
+  43 id=PXGGridLayout-Info "Photo, December 18, 4:49 PM" @134,643
+  43 id=PXGGridLayout-Info "Photo, December 18, 4:49 PM" @269,643
+  43 id=PXGGridLayout-Info "Photo, March 30, 2018, 7:14 PM" @0,778
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:55 PM" @134,778
+  43 id=PXGGridLayout-Info "Photo, August 08, 2012, 9:29 PM" @269,778
+  1 id=PXZoomableInlineHeadersLayout-Group "" @0,643
+  1 id= "Vertical scroll bar, 2 pages" @369,184
+  1 id= "Horizontal scroll bar, 1 page" @56,755
+  1 id= "Vertical scroll bar, 2 pages" @369,184
+  1 id= "Horizontal scroll bar, 1 page" @56,755
+  9 id=Sort and Filter "Sort and Filter" @33,803
+  9 id= "Search" @331,803
+  48 id= "Select Photos" @140,801
+  48 id= " Location Is Included" @119,824
+  300.8s picked photo 1
+  306.4s picked photo 2
+  308.2s probe photo-picker: 112 elements, snapshot 1.3 s
+  308.5s screenshot 02-photo-picker
+  316.5s tap picker Done
+  328.1s slow: 11.6 s found a picked photo on the stop
+  344.2s slow: 13.4 s scrolling to "photos.add" Button
+  352.3s tap photos for stop 2
+  370.7s picked photo 1
+  372.5s probe photo-picker: 112 elements, snapshot 1.3 s
+  372.9s screenshot 03-photo-picker
+  379.6s tap picker Done
+  381.2s probe photos-added: 112 elements, snapshot 0.2 s
+  381.5s screenshot 04-photos-added
+  395.2s slow: 12.2 s scrolling to "Rank this night →" Button
+  409.5s slow: 12.6 s scrolling to "Rank this night →" Button
+  412.7s tap Rank this night
+  415.1s tap gut take rank.bucket.loved
+  417.5s tap gut take rank.bucket.loved
+  420.1s tap gut take rank.bucket.loved
+  422.8s tap gut take rank.bucket.fine
+  426.2s tap compare rank.compare.new
+  429.1s tap compare rank.compare.new
+  435.2s tap compare rank.compare.new
+  441.9s tap compare rank.compare.new
+  444.6s tap compare rank.compare.new
+  450.6s tap compare rank.compare.new
+  457.0s tap compare rank.compare.new
+  460.7s tap compare rank.compare.new
+  461.0s ranking done after 12 answers
+  462.4s reveal: #1, of your nights, Great night
+  462.7s probe reveal: 60 elements, snapshot 0.1 s
+  463.0s screenshot 05-reveal
+  469.6s revealed "reveal.done" Button after 2 swipes
+  469.6s slow: 5.3 s scrolling to "reveal.done" Button
+  470.1s tap Done
+  476.0s revealed "Search or add" TextField after 1 swipes
+  477.1s tap field Search people
+  478.8s type "maya"
+  482.1s tap add Maya Chen (on Lore)
+  498.9s slow: 13.8 s scrolling to "Search or add" TextField
+  500.2s tap field Search people
+  502.3s type "Grandma Rose"
+  525.7s FAIL: Timed out after 20 s waiting for Button (First Match)
+  525.9s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,-855
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,-727
+  9 id= "Maya Chen, on Lore, remove" @18,-580
+  9 id= "MC, Maya" @18,-580
+  48 id= "MC" @32,-552
+  43 id=xmark.circle.fill "Close" @86,-582
+  48 id= "Maya" @18,-482
+  48 id= "Ramen House" @34,-426
+  9 id= "New group from Corner Bar" @18,-386
+  43 id=plus "Add" @101,-380
+  48 id= "New group from here" @18,-386
+  48 id= "Corner Bar" @34,-306
+  9 id= "New group from Jazz Cellar" @18,-266
+  43 id=plus "Add" @101,-260
+  48 id= "New group from here" @18,-266
+  48 id= "Jazz Cellar" @34,-187
+  9 id= "New group from Bagel Place" @18,-146
+  43 id=plus "Add" @101,-141
+  48 id= "New group from here" @18,-146
+  48 id= "Bagel Place" @34,-67
+  48 id= "Link Maya on 1 other night?, Karaoke till close." @32,3
+  48 id= "Link Maya on 1 other night?" @32,2
+  48 id= "Karaoke till close." @32,100
+  9 id= "Link" @32,151
+  9 id= "Someone else" @32,211
+  49 id= "Search people" @85,301
+  9 id=xmark.circle.fill "Clear search" @325,303
+  9 id= "Add Grandma Rose as just a name" @18,378
+  43 id=plus "Add" @18,397
+  48 id= "Add “Grandma Rose” as just a name" @18,378
+  9 id= "Add from Contacts" @18,472
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,475
+  48 id= "From Contacts" @18,472
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  9 id= "Save" @18,363
+  9 id= "Skip" @18,453
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  526.4s screenshot failure
+  526.6s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,-855
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,-727
+  9 id= "Maya Chen, on Lore, remove" @18,-580
+  9 id= "MC, Maya" @18,-580
+  48 id= "MC" @32,-552
+  43 id=xmark.circle.fill "Close" @86,-582
+  48 id= "Maya" @18,-482
+  48 id= "Ramen House" @34,-426
+  9 id= "New group from Corner Bar" @18,-386
+  43 id=plus "Add" @101,-380
+  48 id= "New group from here" @18,-386
+  48 id= "Corner Bar" @34,-306
+  9 id= "New group from Jazz Cellar" @18,-266
+  43 id=plus "Add" @101,-260
+  48 id= "New group from here" @18,-266
+  48 id= "Jazz Cellar" @34,-187
+  9 id= "New group from Bagel Place" @18,-146
+  43 id=plus "Add" @101,-141
+  48 id= "New group from here" @18,-146
+  48 id= "Bagel Place" @34,-67
+  48 id= "Link Maya on 1 other night?, Karaoke till close." @32,3
+  48 id= "Link Maya on 1 other night?" @32,2
+  48 id= "Karaoke till close." @32,100
+  9 id= "Link" @32,151
+  9 id= "Someone else" @32,211
+  49 id= "Search people" @85,301
+  9 id=xmark.circle.fill "Clear search" @325,303
+  9 id= "Add Grandma Rose as just a name" @18,378
+  43 id=plus "Add" @18,397
+  48 id= "Add “Grandma Rose” as just a name" @18,378
+  9 id= "Add from Contacts" @18,472
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,475
+  48 id= "From Contacts" @18,472
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  1 id= "Vertical scroll bar, 6 pages" @351,100
+  9 id= "Save" @18,363
+  9 id= "Skip" @18,453
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  526.6s FAILED
+  526.6s app_errors reported by the app: 10
+  526.6s hangs: 2026-12-18T17:00:26.076Z main thread blocked 8.5 s
+2026-12-18T17:01:06.111Z main thread blocked 22.3 s
+

@@ -48,6 +48,8 @@ shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-frie
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
 people-web-follows
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
+explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
+explore-sheet-up explore-new-here explore-new-here-dark explore-first-run
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark

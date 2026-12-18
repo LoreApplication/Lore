@@ -86,13 +86,30 @@ extension SimTestCase {
     func addPersonOnLore(_ query: String, shownName: String) {
         type(query, into: field("Search people"))
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(shownName), on Lore")).firstMatch
-        tap(row, "add \(shownName) (on Lore)")
+        tapWhoResult(row, "add \(shownName) (on Lore)")
     }
 
-    /// "Who was there?": add a name that isn't on Lore (they get the night when they join).
+    /// "Who was there?": add a name that isn't on Lore (they get the night when they join), with
+    /// the last row of the results, "Add “Grandma Rose” as just a name" (WhoJustANameRow).
     func addPersonNotOnLore(_ name: String) {
         type(name, into: field("Search people"))
-        tap(button("Add \(name)"), "add \(name) (not on Lore)")
+        tapWhoResult(button("Add \(name) as just a name"), "add \(name) (not on Lore)")
+    }
+
+    /// Taps a result under "Who was there?"'s search, with the keyboard still up. The keyboard's
+    /// Done can't put it away here: Done adds the typed text as a name (WhoWasThereView.submit),
+    /// so "maya" would go on the night as a name and the results would clear. On a small phone
+    /// the results sit under the keyboard, and the middle of the screen (where `reveal` swipes)
+    /// is the Save button, so this scrolls the list itself until the row can be tapped.
+    func tapWhoResult(_ row: XCUIElement, _ what: String) {
+        wait(row, what)
+        let list = app.scrollViews.containing(NSPredicate(format: "label == %@", "Search people")).firstMatch
+        for i in 0..<6 where !row.isHittable {
+            (list.exists ? list : app).swipeUp(velocity: .slow)
+            if row.isHittable { log("revealed \(what) after \(i + 1) swipes of the list") }
+        }
+        row.tap()
+        log("tap \(what)")
     }
 
     /// After Save on "Who was there?": people not on Lore get an invite step; skip it, as
@@ -291,9 +308,14 @@ final class MultiStopNightTests: SimTestCase {
 // MARK: - 4. A private account
 
 final class PrivateAccountTests: SimTestCase {
+    /// The Private account switch and Follow requests are in Settings (they moved off Profile in
+    /// the Profile redesign), behind Profile's gear, which says how many people are waiting.
     func testPrivateAccountHandlesRequestsAndSwitchesPublic() {
         launch("private")
         goToTab("profile")
+        // Omar and Zoe are waiting: the gear says so to VoiceOver (settingsButtonLabel).
+        let gear = wait(button("Settings, 2 follow requests"), "the Settings gear with 2 follow requests", timeout: 30)
+        tap(gear, "Settings")
         let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Private account")).firstMatch
         reveal(toggle)
         XCTAssertEqual(toggle.value as? String, "1", "The account starts private")
@@ -310,7 +332,8 @@ final class PrivateAccountTests: SimTestCase {
         while accept.count > 1 && Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
         XCTAssertEqual(accept.count, 1, "One request left after accepting")
         shot("request-accepted")
-        tap(button("Done"))
+        // The requests sheet's Done, not Settings' own Done under it.
+        tap(app.navigationBars["Follow requests"].buttons["Done"], "Done on Follow requests")
 
         flip(toggle)
         XCTAssertEqual(toggle.value as? String, "0", "Switched to public")
@@ -375,20 +398,29 @@ final class OfflineMidLogTests: SimTestCase {
 // MARK: - 6. Every permission denied
 
 final class PermissionsDeniedTests: SimTestCase {
-    /// Location (at launch) and contacts (Find Friends) are denied. The app still loads the feed,
-    /// says contacts are off, and logs a night with photos (the picker needs no library access).
+    /// Location (at launch) and contacts (Explore's people search) are denied. The app still loads
+    /// the feed, says contacts are off, and logs a night with photos (the picker needs no library
+    /// access).
     func testAppWorksWithLocationContactsAndPhotosDenied() {
         allowsPermissions = false
         launch("regular")
         waitForFeed()
         shot("feed-location-denied")
 
-        let findFriends = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Find Friends")).firstMatch
-        tap(findFriends, "Find Friends")
-        tap(button("Sync contacts"))
+        // With the Explore tab (LaunchFlags.exploreTab) people are found from Explore's search,
+        // not a Find Friends button on the feed. Before typing, the search offers your contacts:
+        // "Check my contacts" when it has nothing else to show, else "Friends from your contacts".
+        goToTab("explore")
+        tap(element("Search people, places, nights"), "Explore's search")
+        let contacts = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
+                                                        "Check my contacts", "Friends from your contacts")).firstMatch
+        wait(contacts, "the search's contacts button")
+        // People you may know loading can swap one for the other: tap the one that settled.
+        Thread.sleep(forTimeInterval: 1)
+        tap(contacts, "contacts in Explore's search")
         wait(text(containing: "Contact access is off"), "the contacts-off message", timeout: 30)
         shot("contacts-denied")
-        tap(button("Done"))
+        tap(button("Cancel"), "Cancel the search")
 
         openNewNight()
         type("Denied night", into: field("night.name"))
@@ -424,7 +456,8 @@ final class LargestTextAccessibilityTests: SimTestCase {
         report += unlabeledButtons().map { "feed: \($0)" }
 
         goToTab("profile")
-        wait(button("Settings"), "Settings")
+        // Omar's follow request is waiting, and the gear says so (settingsButtonLabel).
+        wait(button("Settings, 1 follow request"), "Settings, with Omar's follow request")
         wait(button("Edit profile"), "Edit profile")
         shot("profile-largest")
         report += unlabeledButtons().map { "profile: \($0)" }

@@ -341,6 +341,9 @@ class SimTestCase: XCTestCase {
         let swipes = isLargeText ? 14 : 5
         for i in 0..<swipes {
             app.swipeUp(velocity: isLargeText ? .default : .slow)
+            // The faster swipe at large text keeps the list moving for a moment, and a tap on a
+            // moving list only stops it: let it settle before calling the element tappable.
+            if isLargeText { Thread.sleep(forTimeInterval: 0.8) }
             if element.isHittable {
                 log("revealed \(element.description) after \(i + 1) swipes")
                 return
@@ -448,7 +451,15 @@ class SimTestCase: XCTestCase {
     func addStop(_ name: String) {
         let search = field("log.stopSearch")
         type(name, into: search)
-        tap(button("log.addStop"), "add stop \(name)")
+        // The + names what the box holds ("Add Dante as a stop"). On a slow runner the keyboard can
+        // lose the last keys while the suggestions appear (run 50242428411 added "Da"), so type it
+        // again into the cleared box before adding. The stop must still be exactly `name`.
+        let add = app.buttons.matching(NSPredicate(format: "label == %@", "Add \(name) as a stop")).firstMatch
+        if !exists(add, within: 3) {
+            log("search box doesn't hold \"\(name)\" yet; typing it again")
+            type(name, into: search, clearing: true)
+        }
+        tap(wait(add, "+ for \(name) in the search box"), "add stop \(name)")
         wait(button("Remove \(name)"), "stop \(name) on the timeline")
     }
 
@@ -469,10 +480,16 @@ class SimTestCase: XCTestCase {
             }
             if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
+                // The snapshot can catch the last card on its way out: let the transition end,
+                // and if the card is gone, look again.
+                Thread.sleep(forTimeInterval: 0.6)
+                guard exists(button(pick), within: 3) else { continue }
                 tapWhenSettled(button(pick), "gut take \(pick)")
                 answers += 1
             } else if names.contains("rank.compare.new") && names.contains("rank.compare.other") {
                 let pick = (preferNew || answers % 3 == 0) ? "rank.compare.new" : "rank.compare.other"
+                Thread.sleep(forTimeInterval: 0.6)
+                guard exists(button(pick), within: 3) else { continue }
                 tapWhenSettled(button(pick), "compare \(pick)")
                 answers += 1
             } else {

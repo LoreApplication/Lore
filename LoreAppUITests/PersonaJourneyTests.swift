@@ -28,10 +28,19 @@ extension SimTestCase {
     func addPhotos(toStop index: Int, count: Int) {
         let tiles = app.buttons.matching(NSPredicate(format: "identifier == %@", "photos.add"))
         wait(tiles.element(boundBy: index), "the photo tile of stop \(index + 1)")
-        tap(tiles.element(boundBy: index), "photos for stop \(index + 1)")
+        let tile = tiles.element(boundBy: index)
+        tap(tile, "photos for stop \(index + 1)")
         // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
         let photos = app.images.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
                                                      "PXGGridLayout-Info", "Photo,"))
+        // A tap on a list still moving from the swipe that revealed the tile only stops it, and
+        // the picker never opens (SE, Accessibility XL: stop 2's tile). The tile is then still
+        // there to tap (an open picker covers it, even while its grid loads): tap it again, as a
+        // person would.
+        if !exists(photos.firstMatch, within: 8), tile.exists, tile.isHittable {
+            log("the picker didn't open: tapping the tile again")
+            tile.tap()
+        }
         if !photos.firstMatch.waitForExistence(timeout: 15) {
             handleSystemAlerts(force: true)
             describeScreen("photo picker")
@@ -57,28 +66,43 @@ extension SimTestCase {
             log("closed the picker's Private Access header")
             Thread.sleep(forTimeInterval: 1)
         }
-        for i in 0..<count {
-            let photo = photos.element(boundBy: i)
-            guard photo.exists else { break }
-            photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            log("picked photo \(i + 1)")
-            Thread.sleep(forTimeInterval: 0.5)
+        // Taps each photo, then the picker's Done / Add.
+        func pickAndConfirm() {
+            for i in 0..<count {
+                let photo = photos.element(boundBy: i)
+                guard photo.exists else { break }
+                photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                log("picked photo \(i + 1)")
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            shot("photo-picker")
+            // The picker's Done / Add sits in its top bar (not a navigation bar on iOS 26). Not our
+            // own photo tile, which is also called Add.
+            let confirm = app.buttons.matching(NSPredicate(
+                format: "(label == 'Done' OR label == 'Add') AND identifier != 'photos.add'")).allElementsBoundByIndex
+                .first { $0.exists && $0.frame.minY < 200 && $0.frame.minY > 20 }
+            if let confirm {
+                let label = confirm.label
+                confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                log("tap picker \(label)")
+            } else {
+                describeScreen("picker without Done/Add")
+            }
         }
-        shot("photo-picker")
-        // The picker's Done / Add sits in its top bar (not a navigation bar on iOS 26). Not our
-        // own photo tile, which is also called Add.
-        let confirm = app.buttons.matching(NSPredicate(
-            format: "(label == 'Done' OR label == 'Add') AND identifier != 'photos.add'")).allElementsBoundByIndex
-            .first { $0.exists && $0.frame.minY < 200 && $0.frame.minY > 20 }
-        if let confirm {
-            let label = confirm.label
-            confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            log("tap picker \(label)")
-        } else {
-            describeScreen("picker without Done/Add")
-        }
+        pickAndConfirm()
         // Back on the form once the picker has gone and the photos loaded.
         let removeButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove photo")).firstMatch
+        // On a slow runner the grid can take taps before it selects anything ("Select up to 6
+        // photos." still showing, run 50256090053 on Pro Max): pick again, from the open picker or
+        // a reopened one. A photo must still end up on the stop.
+        if !exists(removeButton, within: 30) {
+            log("no photo on the stop yet: picking again")
+            if !photos.firstMatch.exists, tile.exists, tile.isHittable {
+                tile.tap()
+                _ = photos.firstMatch.waitForExistence(timeout: 15)
+            }
+            pickAndConfirm()
+        }
         wait(removeButton, "a picked photo on the stop", timeout: 30)
     }
 
@@ -86,13 +110,30 @@ extension SimTestCase {
     func addPersonOnLore(_ query: String, shownName: String) {
         type(query, into: field("Search people"))
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(shownName), on Lore")).firstMatch
-        tap(row, "add \(shownName) (on Lore)")
+        tapWhoResult(row, "add \(shownName) (on Lore)")
     }
 
-    /// "Who was there?": add a name that isn't on Lore (they get the night when they join).
+    /// "Who was there?": add a name that isn't on Lore (they get the night when they join), with
+    /// the last row of the results, "Add “Grandma Rose” as just a name" (WhoJustANameRow).
     func addPersonNotOnLore(_ name: String) {
         type(name, into: field("Search people"))
-        tap(button("Add \(name)"), "add \(name) (not on Lore)")
+        tapWhoResult(button("Add \(name) as just a name"), "add \(name) (not on Lore)")
+    }
+
+    /// Taps a result under "Who was there?"'s search, with the keyboard still up. The keyboard's
+    /// Done can't put it away here: Done adds the typed text as a name (WhoWasThereView.submit),
+    /// so "maya" would go on the night as a name and the results would clear. On a small phone
+    /// the results sit under the keyboard, and the middle of the screen (where `reveal` swipes)
+    /// is the Save button, so this scrolls the list itself until the row can be tapped.
+    func tapWhoResult(_ row: XCUIElement, _ what: String) {
+        wait(row, what)
+        let list = app.scrollViews.containing(NSPredicate(format: "label == %@", "Search people")).firstMatch
+        for i in 0..<6 where !row.isHittable {
+            (list.exists ? list : app).swipeUp(velocity: .slow)
+            if row.isHittable { log("revealed \(what) after \(i + 1) swipes of the list") }
+        }
+        row.tap()
+        log("tap \(what)")
     }
 
     /// After Save on "Who was there?": people not on Lore get an invite step; skip it, as
@@ -136,15 +177,26 @@ extension SimTestCase {
         let screen = app.frame
         var out: [String] = []
         let kinds: [XCUIElement.ElementType] = [.button, .switch, .link]
-        func walk(_ node: XCUIElementSnapshot) {
+        // A SwiftUI Menu shows up as its labelled button ("More options for @maya") with a
+        // nameless button of exactly the same frame inside it (the menu's own control). VoiceOver
+        // reads the labelled one and doesn't stop inside it, so that inner one isn't reported.
+        // Any other nameless control is, nested or not.
+        func sameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
+            abs(a.minX - b.minX) < 1 && abs(a.minY - b.minY) < 1
+                && abs(a.width - b.width) < 1 && abs(a.height - b.height) < 1
+        }
+        func walk(_ node: XCUIElementSnapshot, namedControl: CGRect?) {
             if node.elementType == .keyboard { return }
-            if kinds.contains(node.elementType), node.label.trimmingCharacters(in: .whitespaces).isEmpty,
-               node.frame.width > 1, node.frame.height > 1, screen.intersects(node.frame) {
+            let isControl = kinds.contains(node.elementType)
+            let nameless = node.label.trimmingCharacters(in: .whitespaces).isEmpty
+            if isControl, nameless, node.frame.width > 1, node.frame.height > 1, screen.intersects(node.frame),
+               !(namedControl.map { sameFrame($0, node.frame) } ?? false) {
                 out.append("\(node.elementType.rawValue) id=\(node.identifier) @ \(Int(node.frame.minX)),\(Int(node.frame.minY)) \(Int(node.frame.width))x\(Int(node.frame.height))")
             }
-            for child in node.children { walk(child) }
+            let named: CGRect? = isControl && !nameless ? node.frame : nil
+            for child in node.children { walk(child, namedControl: named) }
         }
-        walk(root)
+        walk(root, namedControl: nil)
         return out
     }
 }
@@ -291,15 +343,23 @@ final class MultiStopNightTests: SimTestCase {
 // MARK: - 4. A private account
 
 final class PrivateAccountTests: SimTestCase {
+    /// The Private account switch and Follow requests are in Settings (they moved off Profile in
+    /// the Profile redesign), behind Profile's gear, which says how many people are waiting.
     func testPrivateAccountHandlesRequestsAndSwitchesPublic() {
         launch("private")
         goToTab("profile")
+        // Omar and Zoe are waiting: the gear says so to VoiceOver (settingsButtonLabel).
+        let gear = wait(button("Settings, 2 follow requests"), "the Settings gear with 2 follow requests", timeout: 30)
+        tap(gear, "Settings")
         let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Private account")).firstMatch
-        reveal(toggle)
+        // Settings is a lazy list: at large text the switch isn't built until it scrolls near.
+        scrollTo(toggle, "the Private account switch in Settings")
         XCTAssertEqual(toggle.value as? String, "1", "The account starts private")
         shot("private-on")
 
         let requests = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Follow requests")).firstMatch
+        // The row sits under the switch: at the largest text sizes it starts below the fold.
+        scrollTo(requests, "the Follow requests row in Settings")
         tap(requests, "Follow requests")
         wait(text(containing: "Omar Farouk"), "Omar's request")
         let accept = app.buttons.matching(NSPredicate(format: "label == %@", "Accept"))
@@ -310,7 +370,8 @@ final class PrivateAccountTests: SimTestCase {
         while accept.count > 1 && Date() < deadline { Thread.sleep(forTimeInterval: 0.3) }
         XCTAssertEqual(accept.count, 1, "One request left after accepting")
         shot("request-accepted")
-        tap(button("Done"))
+        // The requests sheet's Done, not Settings' own Done under it.
+        tap(app.navigationBars["Follow requests"].buttons["Done"], "Done on Follow requests")
 
         flip(toggle)
         XCTAssertEqual(toggle.value as? String, "0", "Switched to public")
@@ -375,20 +436,29 @@ final class OfflineMidLogTests: SimTestCase {
 // MARK: - 6. Every permission denied
 
 final class PermissionsDeniedTests: SimTestCase {
-    /// Location (at launch) and contacts (Find Friends) are denied. The app still loads the feed,
-    /// says contacts are off, and logs a night with photos (the picker needs no library access).
+    /// Location (at launch) and contacts (Explore's people search) are denied. The app still loads
+    /// the feed, says contacts are off, and logs a night with photos (the picker needs no library
+    /// access).
     func testAppWorksWithLocationContactsAndPhotosDenied() {
         allowsPermissions = false
         launch("regular")
         waitForFeed()
         shot("feed-location-denied")
 
-        let findFriends = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Find Friends")).firstMatch
-        tap(findFriends, "Find Friends")
-        tap(button("Sync contacts"))
+        // With the Explore tab (LaunchFlags.exploreTab) people are found from Explore's search,
+        // not a Find Friends button on the feed. Before typing, the search offers your contacts:
+        // "Check my contacts" when it has nothing else to show, else "Friends from your contacts".
+        goToTab("explore")
+        tap(element("Search people, places, nights"), "Explore's search")
+        let contacts = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
+                                                        "Check my contacts", "Friends from your contacts")).firstMatch
+        wait(contacts, "the search's contacts button")
+        // People you may know loading can swap one for the other: tap the one that settled.
+        Thread.sleep(forTimeInterval: 1)
+        tap(contacts, "contacts in Explore's search")
         wait(text(containing: "Contact access is off"), "the contacts-off message", timeout: 30)
         shot("contacts-denied")
-        tap(button("Done"))
+        tap(button("Cancel"), "Cancel the search")
 
         openNewNight()
         type("Denied night", into: field("night.name"))
@@ -424,7 +494,8 @@ final class LargestTextAccessibilityTests: SimTestCase {
         report += unlabeledButtons().map { "feed: \($0)" }
 
         goToTab("profile")
-        wait(button("Settings"), "Settings")
+        // Omar's follow request is waiting, and the gear says so (settingsButtonLabel).
+        wait(button("Settings, 1 follow request"), "Settings, with Omar's follow request")
         wait(button("Edit profile"), "Edit profile")
         shot("profile-largest")
         report += unlabeledButtons().map { "profile: \($0)" }

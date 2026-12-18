@@ -525,6 +525,8 @@ class SimTestCase: XCTestCase {
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
         // A non-breaking space before the arrow, as on the button (AddFlow.swift).
         let rankButton = button("Rank this night\u{00A0}→")
+        // The bar steps aside while the keyboard is up (New night out), so put it down first.
+        dismissKeyboard()
         reveal(rankButton, file: file, line: line)
         let deadline = Date().addingTimeInterval(20)
         while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }

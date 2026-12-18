@@ -542,6 +542,8 @@ final class LargestTextAccessibilityTests: SimTestCase {
         let search = field("log.stopSearch")
         XCTAssertEqual(search.label, "Search a place")
         addStop("Taco Spot")
+        // The Rank bar steps aside while the keyboard is up.
+        dismissKeyboard()
         reveal(button("Rank this night\u{00A0}→"))
         shot("log-largest")
         report += unlabeledButtons().map { "log: \($0)" }

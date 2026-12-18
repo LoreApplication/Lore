@@ -337,7 +337,8 @@ final class PrivateAccountTests: SimTestCase {
         let gear = wait(button("Settings, 2 follow requests"), "the Settings gear with 2 follow requests", timeout: 30)
         tap(gear, "Settings")
         let toggle = app.switches.matching(NSPredicate(format: "label CONTAINS %@", "Private account")).firstMatch
-        reveal(toggle)
+        // Settings is a lazy list: at large text the switch isn't built until it scrolls near.
+        scrollTo(toggle, "the Private account switch in Settings")
         XCTAssertEqual(toggle.value as? String, "1", "The account starts private")
         shot("private-on")
 

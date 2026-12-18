@@ -137,66 +137,91 @@ final class ExploreHighlightsTests: XCTestCase {
 
     // MARK: Place types
 
-    func testPlaceKindsFromStoredCategoriesAndMapKit() {
-        XCTAssertEqual(ExplorePlaceKind.category("Drinks"), .drinks)
-        XCTAssertEqual(ExplorePlaceKind.category("dinner"), .dinner)
-        XCTAssertEqual(ExplorePlaceKind.category("MKPOICategoryNightlife"), .drinks)
-        XCTAssertEqual(ExplorePlaceKind.category("MKPOICategoryRestaurant"), .dinner)
-        XCTAssertEqual(ExplorePlaceKind.category("MKPOICategoryCafe"), .coffee)
-        XCTAssertEqual(ExplorePlaceKind.category("MKPOICategoryMusicVenue"), .club)
-        XCTAssertEqual(ExplorePlaceKind.category("MKPOICategoryTheater"), .activity)
-        XCTAssertEqual(ExplorePlaceKind.category(nil), .other)
-        XCTAssertEqual(ExplorePlaceKind.category("Somewhere"), .other)
-        XCTAssertEqual(deathAndCo.placeKind, .drinks)
+    func testPlaceTypesFromStopsMapKitAndRecommendations() {
+        XCTAssertEqual(ExplorePlaceType.from(category: "Drinks"), .cocktailBar)
+        XCTAssertEqual(ExplorePlaceType.from(category: "Drinks", subtype: "Wine bar"), .wineBar)
+        XCTAssertEqual(ExplorePlaceType.from(category: "Drinks", subtype: "Dive bar"), .dive)
+        XCTAssertEqual(ExplorePlaceType.from(category: "Drinks", subtype: "Rooftop bar"), .rooftop)
+        XCTAssertEqual(ExplorePlaceType.from(category: "dinner"), .restaurant)
+        XCTAssertEqual(ExplorePlaceType.from(category: "Club"), .club)
+        XCTAssertEqual(ExplorePlaceType.from(category: "MKPOICategoryNightlife"), .cocktailBar)
+        XCTAssertEqual(ExplorePlaceType.from(category: "MKPOICategoryBrewery"), .pub)
+        XCTAssertEqual(ExplorePlaceType.from(category: "MKPOICategoryRestaurant"), .restaurant)
+        XCTAssertEqual(ExplorePlaceType.from(category: "MKPOICategoryCafe"), .coffee)
+        XCTAssertEqual(ExplorePlaceType.from(category: "MKPOICategoryMusicVenue"), .club)
+        XCTAssertEqual(ExplorePlaceType.from(category: "MKPOICategoryTheater"), .activity)
+        XCTAssertEqual(ExplorePlaceType.from(category: "lateNight"), .lateNight, "a type's own raw value")
+        XCTAssertEqual(ExplorePlaceType.from(category: nil), .other)
+        XCTAssertEqual(ExplorePlaceType.from(category: "Somewhere"), .other)
+        XCTAssertEqual(deathAndCo.placeType, .cocktailBar)
     }
 
-    func testStopsKeepTheirCategoryThroughTheRouteBuilder() throws {
+    func testMapGlyphsMatchTheRecommendationShelves() {
+        for rec in NightRecommendation.Category.allCases {
+            let type = ExplorePlaceType(rec)
+            XCTAssertNotEqual(type, .other, "\(rec) has a place type")
+            XCTAssertEqual(type.symbolName, rec.symbolName)
+            XCTAssertEqual(type.label, rec.label)
+        }
+        XCTAssertEqual(ExplorePlaceType.other.symbolName, "mappin")
+    }
+
+    func testStopsKeepTheirTypeThroughTheRouteBuilder() throws {
         let r = try XCTUnwrap(ExploreRouteBuilder.route(
             id: "x", kind: .friend, nightId: "x", title: "WV Holiday Bar Crawl", score: nil, nightDate: "2026-12-12",
             stops: [ExploreStopInput(name: "Dante", sortOrder: 0, latitude: 40.7303, longitude: -74.0023, category: "Dinner"),
                     ExploreStopInput(name: "Bar Pisellino", sortOrder: 1, latitude: 40.7330, longitude: -74.0034,
-                                     category: "Drinks")]))
-        XCTAssertEqual(r.stops.map(\.placeKind), [.dinner, .drinks])
+                                     category: ExplorePlaceType.wineBar.rawValue)]))
+        XCTAssertEqual(r.stops.map(\.placeType), [.restaurant, .wineBar])
     }
 
     func testPicksStopsCarryAGlyph() {
         let picks = ExplorePicks.picks(night: "2026-12-12", window: .tonight, near: nil)
         XCTAssertFalse(picks.isEmpty)
-        XCTAssertTrue(picks.flatMap(\.stops).allSatisfy { $0.placeKind != .other })
+        XCTAssertTrue(picks.flatMap(\.stops).allSatisfy { $0.placeType != .other })
     }
 
     // MARK: Recommendation shelves
 
-    func testShelvesComeInOrderAndEmptyOnesArentShown() {
-        let s = ExploreRecsLayout.sections(source: PickVenueRecs(), popular: [], window: .tonight, near: nil, area: nil)
-        XCTAssertEqual(s.map(\.shelf.title), ["Date night", "Cheap and cheerful", "Late night", "Classic NYC bars"])
-        XCTAssertTrue(s.allSatisfy { $0.places.count <= ExploreRecsLayout.perShelf })
-        XCTAssertTrue(ExploreRecsLayout.sections(source: NoExploreRecs(), popular: [], window: .tonight,
-                                                 near: nil, area: "SoHo").isEmpty)
+    private func rec(_ id: String, _ hood: String, _ collections: [NightRecommendation.Collection]) -> NightRecommendation {
+        NightRecommendation(id: id, name: id, neighborhood: hood, address: "1 Main St", category: .cocktailBar,
+                            collections: collections, blurb: "")
     }
 
-    func testPopularTonightIsOnlyTheServersPopularPlaces() {
-        let popular = [ExploreServerModules.HotPlace(name: "Corner Bar", coordinate: nil, area: "East Village")]
-        let s = ExploreRecsLayout.sections(source: PickVenueRecs(), popular: popular, window: .tonight, near: nil, area: nil)
-        XCTAssertEqual(s.first?.shelf, .popularTonight)
-        XCTAssertEqual(s.first?.places.map(\.name), ["Corner Bar"])
-        XCTAssertTrue(PickVenueRecs().places(for: .popularTonight, window: .tonight, near: nil).isEmpty,
-                      "a bundled list never says people went")
+    func testShelvesFollowTheCatalogueWithThinOnesLast() {
+        var recs: [NightRecommendation] = []
+        for i in 0..<9 { recs.append(rec("d\(i)", "West Village", [.dateNight])) }
+        for i in 0..<3 { recs.append(rec("r\(i)", "Williamsburg", [.rooftops])) }
+        for i in 0..<9 { recs.append(rec("l\(i)", "FiDi", [.lateNight])) }
+        let catalog = NightRecommendationCatalog(city: "New York", recommendations: recs)
+        let shelves = ExploreShelves.make(catalog: catalog, area: nil)
+        XCTAssertEqual(shelves.map(\.title), ["Date night", "Late night", "Rooftops"], "Rooftops is thin: last")
+        XCTAssertTrue(ExploreShelves.make(catalog: NightRecommendationCatalog(city: "", recommendations: []), area: "SoHo").isEmpty)
     }
 
     func testTheOpenNeighbourhoodsShelfLeads() {
-        let s = ExploreRecsLayout.sections(source: PickVenueRecs(), popular: [], window: .tonight, near: nil,
-                                           area: "Williamsburg")
-        XCTAssertEqual(s.first?.shelf.title, "Best in Williamsburg")
-        XCTAssertTrue(s.first?.places.allSatisfy { $0.area == "Williamsburg" } ?? false)
-        let unknown = ExploreRecsLayout.sections(source: PickVenueRecs(), popular: [], window: .tonight, near: nil,
-                                                 area: "Around here")
-        XCTAssertFalse(unknown.contains { $0.shelf == .bestIn("Around here") })
+        let catalog = NightRecommendationCatalog(city: "New York", recommendations: [
+            rec("a", "West Village", [.dateNight]), rec("b", "FiDi", [.dateNight]), rec("c", "FiDi", [.lateNight])])
+        let shelves = ExploreShelves.make(catalog: catalog, area: "Financial District")
+        XCTAssertEqual(shelves.first?.title, "Best in FiDi", "the map's name for it finds the catalogue's")
+        XCTAssertEqual(shelves.first?.places.map(\.id), ["b", "c"])
+        XCTAssertFalse(ExploreShelves.make(catalog: catalog, area: "Around here").contains { $0.title.hasPrefix("Best in") })
     }
 
-    func testShelvesSortNearestFirstWhenTheMapHasACenter() {
-        let near = lilia.coordinate
-        let places = PickVenueRecs().places(for: .dateNight, window: .tonight, near: near)
-        XCTAssertEqual(places.first?.name, "Lilia")
+    func testTheBundledListFillsTheShelvesAndNeverSaysPopular() {
+        let shelves = ExploreShelves.make(catalog: .newYork, area: "West Village")
+        XCTAssertGreaterThanOrEqual(shelves.count, 5)
+        XCTAssertEqual(shelves.first?.title, "Best in West Village")
+        XCTAssertEqual(shelves.last?.title, "Rooftops")
+        XCTAssertFalse(shelves.contains { $0.title.lowercased().contains("popular") },
+                       "a bundled list never says people went")
+        XCTAssertTrue(shelves.allSatisfy { $0.places.count <= ExploreShelves.perShelf })
+    }
+
+    func testEveryCatalogueNeighbourhoodIsOnTheMap() {
+        // So tapping a glow can lead with that neighbourhood's shelf.
+        for hood in NightRecommendationCatalog.newYork.neighborhoods {
+            XCTAssertTrue(ExploreNeighbourhoods.newYork.contains { ExploreShelves.matches(hood, $0.name) }, hood)
+        }
     }
 }

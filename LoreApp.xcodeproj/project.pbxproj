@@ -59,6 +59,7 @@
 		2E6FF5811E9DA1DD4B44EF6D /* ProfileV2View.swift in Sources */ = {isa = PBXBuildFile; fileRef = 133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */; };
 		CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300012FF7504400395BE1 /* MessageComposer.swift */; };
 		E7A10F010000000000000002 /* ExploreMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000002 /* ExploreMapView.swift */; };
+		E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A30F020000000000000001 /* ExplorePhotos.swift */; };
 		E7A10F010000000000000003 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000003 /* ExploreView.swift */; };
 		E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000004 /* PeopleSearchView.swift */; };
 		E7A10F010000000000000005 /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000005 /* ActivityView.swift */; };
@@ -195,6 +196,7 @@
 		133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2View.swift; sourceTree = "<group>"; };
 		CB2300012FF7504400395BE1 /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000002 /* ExploreMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreMapView.swift; sourceTree = "<group>"; };
+		E7A30F020000000000000001 /* ExplorePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePhotos.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000003 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000004 /* PeopleSearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleSearchView.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000005 /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
@@ -347,6 +349,7 @@
 				133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */,
 				CB2300012FF7504400395BE1 /* MessageComposer.swift */,
 				E7A10F020000000000000002 /* ExploreMapView.swift */,
+				E7A30F020000000000000001 /* ExplorePhotos.swift */,
 				E7A10F020000000000000003 /* ExploreView.swift */,
 				E7A10F020000000000000004 /* PeopleSearchView.swift */,
 				E7A10F020000000000000005 /* ActivityView.swift */,
@@ -632,6 +635,7 @@
 				2E6FF5811E9DA1DD4B44EF6D /* ProfileV2View.swift in Sources */,
 				CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */,
 				E7A10F010000000000000002 /* ExploreMapView.swift in Sources */,
+				E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */,
 				E7A10F010000000000000003 /* ExploreView.swift in Sources */,
 				E7A10F010000000000000004 /* PeopleSearchView.swift in Sources */,
 				E7A10F010000000000000005 /* ActivityView.swift in Sources */,

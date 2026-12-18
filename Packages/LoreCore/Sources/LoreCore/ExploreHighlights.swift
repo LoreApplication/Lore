@@ -49,7 +49,7 @@ public enum ExploreNeighbourhoods {
         .init(name: "Nolita", latitude: 40.7225, longitude: -73.9955),
         .init(name: "Chinatown", latitude: 40.7155, longitude: -73.9975),
         .init(name: "Tribeca", latitude: 40.7165, longitude: -74.0085),
-        .init(name: "Financial District", latitude: 40.7075, longitude: -74.0105),
+        .init(name: "FiDi", latitude: 40.7075, longitude: -74.0105),
         .init(name: "Chelsea", latitude: 40.7465, longitude: -74.0015),
         .init(name: "Flatiron", latitude: 40.7410, longitude: -73.9895),
         .init(name: "Gramercy", latitude: 40.7370, longitude: -73.9830),
@@ -263,22 +263,58 @@ public enum ExploreHighlights {
 
 // MARK: - Place types
 
-/// A stop's kind for its glyph and colour, from the stop's stored category or a MapKit
-/// point-of-interest category (`MKPointOfInterestCategory.rawValue`, e.g. "MKPOICategoryCafe").
-public enum ExplorePlaceKind {
-    public static func category(_ raw: String?) -> Category {
-        guard let raw = raw?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return .other }
-        if let c = Category.allCases.first(where: { $0.rawValue.caseInsensitiveCompare(raw) == .orderedSame }) {
-            return c
+/// A place's type, for its glyph and colour on map badges, numbered stops and cards. The bundled
+/// recommendations' categories (`NightRecommendation.Category`) are the shared vocabulary, so a
+/// cocktail bar looks the same on a shelf and on the map; stops add coffee and activities.
+public enum ExplorePlaceType: String, CaseIterable {
+    case cocktailBar, wineBar, pub, dive, club, rooftop, restaurant, lateNight, coffee, activity, other
+
+    public init(_ rec: NightRecommendation.Category) {
+        self = ExplorePlaceType(rawValue: rec.rawValue) ?? .other
+    }
+
+    /// The SF Symbol: the recommendations' own for their categories.
+    public var symbolName: String {
+        if let rec = NightRecommendation.Category(rawValue: rawValue) { return rec.symbolName }
+        switch self {
+        case .coffee: return "cup.and.saucer.fill"
+        case .activity: return "ticket.fill"
+        default: return "mappin"
         }
-        let key = raw.hasPrefix("MKPOICategory") ? String(raw.dropFirst("MKPOICategory".count)) : raw
-        switch key.lowercased() {
-        case "restaurant", "foodmarket", "food", "latefood": return .dinner
-        case "nightlife", "brewery", "winery", "distillery", "bar", "drinks": return .drinks
-        case "musicvenue", "music", "club": return .club
-        case "cafe", "bakery", "coffee", "dessert": return .coffee
-        case "theater", "movietheater", "museum", "stadium", "bowling", "amusementpark", "park",
-             "planetarium", "zoo", "aquarium", "conventioncenter", "fairground", "activity", "comedy":
+    }
+
+    public var label: String {
+        if let rec = NightRecommendation.Category(rawValue: rawValue) { return rec.label }
+        switch self {
+        case .coffee: return "Coffee"
+        case .activity: return "Activity"
+        default: return "Place"
+        }
+    }
+
+    /// A stop's type from its stored category ("Drinks") and subtype ("Wine bar"), a MapKit
+    /// point-of-interest category ("MKPOICategoryNightlife"), or a type's own raw value.
+    public static func from(category raw: String?, subtype: String? = nil) -> ExplorePlaceType {
+        guard let raw = raw?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return .other }
+        if let own = ExplorePlaceType(rawValue: raw) { return own }
+        let sub = (subtype ?? "").lowercased()
+        if sub.contains("rooftop") { return .rooftop }
+        let key = (raw.hasPrefix("MKPOICategory") ? String(raw.dropFirst("MKPOICategory".count)) : raw).lowercased()
+        switch key {
+        case "drinks", "nightlife", "bar":
+            if sub.contains("wine") { return .wineBar }
+            if sub.contains("pub") || sub.contains("beer") || sub.contains("brew") { return .pub }
+            if sub.contains("dive") { return .dive }
+            return .cocktailBar
+        case "dinner", "restaurant", "foodmarket", "food":
+            return sub.contains("late") || sub.contains("pizza") || sub.contains("slice") ? .lateNight : .restaurant
+        case "brewery": return .pub
+        case "winery": return .wineBar
+        case "distillery": return .cocktailBar
+        case "club", "musicvenue", "music": return .club
+        case "coffee", "cafe", "bakery", "dessert": return .coffee
+        case "activity", "theater", "movietheater", "museum", "stadium", "bowling", "amusementpark", "park",
+             "planetarium", "zoo", "aquarium", "conventioncenter", "fairground", "comedy":
             return .activity
         default: return .other
         }

@@ -87,7 +87,7 @@ public struct ExploreStopInput: Equatable {
     public let timeMinutes: Int?
     public let latitude: Double?
     public let longitude: Double?
-    /// The stop's category as stored ("Dinner", "Drinks", …), for its place-type glyph.
+    /// The stop's place type (`ExplorePlaceType.rawValue`) or its stored category ("Dinner").
     public let category: String?
 
     public init(name: String, sortOrder: Int? = nil, timeMinutes: Int? = nil,
@@ -112,8 +112,8 @@ public struct ExploreStop: Equatable, Hashable {
     public let name: String
     public let coordinate: ExploreCoordinate
     public let timeMinutes: Int?
-    /// The stop's category ("Dinner", "Drinks", …, or a MapKit point-of-interest category), for
-    /// its place-type glyph (`ExplorePlaceKind`). Nil when unknown.
+    /// The stop's place type (`ExplorePlaceType.rawValue`), or a category it can be read from
+    /// ("Drinks", a MapKit point-of-interest category). Nil when unknown.
     public let category: String?
 
     public init(name: String, coordinate: ExploreCoordinate, timeMinutes: Int? = nil, category: String? = nil) {
@@ -123,8 +123,8 @@ public struct ExploreStop: Equatable, Hashable {
         self.category = category
     }
 
-    /// The glyph's kind: Dinner, Drinks, Club, Activity, Coffee or Other.
-    public var placeKind: Category { ExplorePlaceKind.category(category) }
+    /// The glyph's type.
+    public var placeType: ExplorePlaceType { ExplorePlaceType.from(category: category) }
 }
 
 public enum ExploreRouteKind: String, Equatable {

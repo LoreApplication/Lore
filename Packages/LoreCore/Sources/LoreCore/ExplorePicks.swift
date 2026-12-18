@@ -15,11 +15,12 @@ public struct PickVenue: Equatable {
     public enum Kind: String, CaseIterable {
         case dinner, drinks, music, comedy, lateFood, dessert
 
-        /// The place-type glyph's kind.
-        public var category: Category {
+        /// The place-type glyph's type.
+        public var placeType: ExplorePlaceType {
             switch self {
-            case .dinner, .lateFood: return .dinner
-            case .drinks: return .drinks
+            case .dinner: return .restaurant
+            case .lateFood: return .lateNight
+            case .drinks: return .cocktailBar
             case .music: return .club
             case .comedy: return .activity
             case .dessert: return .coffee
@@ -164,7 +165,7 @@ public enum ExplorePicks {
                 out.append(ExploreRoute(
                     id: "pick:\(night):\(window.rawValue):\(out.count)", kind: .pick,
                     title: template.title,
-                    stops: stops.map { ExploreStop(name: $0.name, coordinate: $0.coordinate, category: $0.kind.category.rawValue) },
+                    stops: stops.map { ExploreStop(name: $0.name, coordinate: $0.coordinate, category: $0.kind.placeType.rawValue) },
                     note: note(for: template, venues: stops) + " · " + hood))
                 break
             }

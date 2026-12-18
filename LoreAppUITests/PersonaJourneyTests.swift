@@ -228,9 +228,21 @@ final class PowerUserTests: SimTestCase {
         // Your nights sits under the #1 card and Your people. It used to build every card at once
         // (a VStack, not lazy): with 60 nights, ~900 accessibility elements. Recorded so the cost
         // shows in every run.
-        // The #1 night is the card above; the list starts at Number 2.
-        let firstRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Number 2,")).firstMatch
-        scrollTo(firstRow, "the first row of Your nights")
+        let firstRow: XCUIElement
+        let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+        if exists(gallery, within: 3) {
+            // Profile v2 (People · Nights · Gallery): Profile opens on People once it has someone,
+            // so open Nights: a calendar, then every night's card, newest first. The #2 night's
+            // card carries its rank ("Rank 2", NightRankColumn), and the list is lazy like v1's.
+            for _ in 0..<8 where !gallery.isHittable { app.swipeDown(velocity: .fast) }
+            tap(button("Nights"), "Profile's Nights tab")
+            firstRow = element("Rank 2")
+            scrollTo(firstRow, "the #2 night's card in Nights")
+        } else {
+            // The #1 night is the card above; the list starts at Number 2.
+            firstRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Number 2,")).firstMatch
+            scrollTo(firstRow, "the first row of Your nights")
+        }
         shot("nights-list")
         let started = Date()
         let size = probe("nights-list size")

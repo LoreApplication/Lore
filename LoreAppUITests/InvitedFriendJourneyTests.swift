@@ -45,7 +45,8 @@ final class InvitedFriendJourneyTests: SimTestCase {
         type("Sam", into: field("Search people"))
         let contactRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@",
                                                           "\(Self.contactName), in your contacts")).firstMatch
-        tap(contactRow, "\(Self.contactName) from Your contacts")
+        // Keyboard up: on a small phone at large text the row is under it (tapWhoResult).
+        tapWhoResult(contactRow, "\(Self.contactName) from Your contacts")
         // Matched by number (match_contacts): not on Lore, so on the night by name, with the number.
         waitWhile(text(containing: "Checking who's on Lore"), "matching the contact", timeout: 20)
         dismissKeyboard()
@@ -155,9 +156,11 @@ final class InvitedFriendJourneyTests: SimTestCase {
         goToTab("profile")
         // His only night, so his #1: the card at the top of Profile. With one night its label is
         // "#1 night. West Village crawl, with noah. …" (no "of N", heroChipTotal), else a row.
+        // Profile v2: the top-night shelf above People · Nights · Gallery, "#1 all time, Dec
+        // 2026: West Village crawl" (ProfileShelf.swift).
         let samsNight = app.buttons.matching(NSPredicate(
-            format: "(label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
-            "#1 night", "Number ", Self.nightTitle)).firstMatch
+            format: "(label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
+            "#1 night", "Number ", "#1 all time, ", Self.nightTitle)).firstMatch
         guard samsNight.waitForExistence(timeout: 30) else {
             describeScreen("Sam's profile")
             return "\(Self.nightTitle) isn't in Sam's Nights after ranking it"
@@ -313,8 +316,19 @@ final class InvitedFriendJourneyTests: SimTestCase {
         return claimLine
     }
 
-    /// From Profile, the night's own page: the #1 card, or its row in Your nights.
+    /// From Profile, the night's own page: the #1 card, or its row in Your nights. Profile v2
+    /// (People · Nights · Gallery) has neither: its Nights tab's calendar day ("Dec 17, 2026: West
+    /// Village crawl") opens the night, as the top-night shelf above the tabs does.
     private func openNightFromProfile(_ title: String) {
+        let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+        if exists(gallery, within: 3) {
+            for _ in 0..<8 where !isUsable(gallery) { app.swipeDown(velocity: .fast) }
+            tap(button("Nights"), "Profile's Nights tab")
+            let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       ": ", title)).firstMatch
+            tap(day, "\(title) on Profile's Nights")
+            return
+        }
         let hero = profileHeroCard(title)
         if exists(hero, within: 5) {
             for _ in 0..<12 where !isUsable(hero) { app.swipeDown(velocity: .fast) }

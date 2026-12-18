@@ -1,0 +1,2 @@
+STALL at step 4 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-18T18:34:17.357Z main thread blocked 13.6 s; after: tap "More" id=ellipsis
+STALL at step 19 (recovered): UI answered in 6.0 s, then 0.1 s; watchdog: 2026-12-18T18:36:10.717Z main thread blocked 5.3 s; after: tap "Done" id=

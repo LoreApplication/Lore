@@ -38,7 +38,12 @@ enum IncomingLinks {
 
     /// The invite to fill sign-up with at launch: one kept from an earlier launch, else (first
     /// launch only, signed out) one on the pasteboard, which is then kept. Nil when there is none.
+    /// `wanted` is asked again just before the pasteboard is read and before anything is kept: a
+    /// Universal Link that opened the app brings its own invite, and then the pasteboard is never
+    /// read (no paste prompt) and a different invite on it is never kept.
+    @MainActor
     static func deferredInvite(signedIn: Bool,
+                               wanted: () -> Bool = { true },
                                store: DeferredInvite = DeferredInvite(),
                                pasteboard: UIPasteboard = .general) async -> InviteLink? {
         guard pasteboardCheckAllowed else { return nil }
@@ -46,7 +51,7 @@ enum IncomingLinks {
         if signedIn { return nil }
         if let kept = store.current() { return kept }
         // hasStrings and detectPatterns don't show the paste prompt; reading `string` does.
-        guard due, pasteboard.hasStrings else { return nil }
+        guard due, wanted(), pasteboard.hasStrings else { return nil }
         let patterns: Set<UIPasteboard.DetectionPattern> = [.probableWebURL]
         let looksLikeWebURL = await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
             pasteboard.detectPatterns(for: patterns) { (result: Result<Set<UIPasteboard.DetectionPattern>, Error>) in
@@ -54,7 +59,8 @@ enum IncomingLinks {
                 done.resume(returning: found)
             }
         }
-        guard let invite = DeferredInvite.invite(looksLikeWebURL: looksLikeWebURL, read: { pasteboard.string })
+        guard wanted(),
+              let invite = DeferredInvite.invite(looksLikeWebURL: looksLikeWebURL, read: { pasteboard.string })
         else { return nil }
         store.save(invite)
         return invite

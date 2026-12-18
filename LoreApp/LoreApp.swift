@@ -120,7 +120,10 @@ struct LoreApp: App {
             // An invite that came through the App Store install (the invite page's "Copy invite
             // and get Lore"): fills in sign-up as the link itself would. A link that opened the
             // app already brought its own code, and wins.
-            if let invite = await IncomingLinks.deferredInvite(signedIn: auth.isLoggedIn),
+            // A link that already brought a code means no pasteboard read (and no paste prompt).
+            if let invite = await IncomingLinks.deferredInvite(
+                   signedIn: auth.isLoggedIn,
+                   wanted: { auth.pendingInviteCode.isEmpty && !auth.isLoggedIn }),
                auth.pendingInviteCode.isEmpty, !auth.isLoggedIn {
                 handleLink(invite.webURL)
             }
@@ -160,6 +163,13 @@ struct LoreApp: App {
     /// Invite and night links.
     private func handleLink(_ url: URL) {
         auth.holdLink(url)
+        // A link tapped now replaces an invite kept from an App Store install: on a later
+        // signed-out launch that kept one would otherwise come back and overwrite this link's
+        // claim token. (Not when the call comes from the deferred invite itself.)
+        if !auth.isLoggedIn, Invite.code(from: url) != nil || Invite.claimToken(from: url) != nil,
+           DeferredInvite().current()?.webURL != url {
+            DeferredInvite().clear()
+        }
         // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
         // claimed after sign-up or log-in; claimed now if they're already signed in.
         if let token = Invite.claimToken(from: url) {

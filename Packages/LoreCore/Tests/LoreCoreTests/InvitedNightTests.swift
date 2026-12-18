@@ -41,6 +41,20 @@ final class InvitedNightTests: XCTestCase {
         XCTAssertNil(InvitedNight.pasted("https://example.com/#title=Hi"), "not an invite link")
     }
 
+    /// The Invite code box takes these forms (`InviteLink.parse(pasted:)`), so the card must too:
+    /// before, the spot was held but no "Noah added you to …" showed.
+    func testAWrappedOrShortFormPastedInviteCarriesTheNight() {
+        let page = "https://loreapplication.github.io/Lore/invite.html?code=AB12CD&t=\(token)#\(fragment)"
+        XCTAssertEqual(InvitedNight.pasted("(\(page))")?.title, "WV Holiday Bar Crawl", "in brackets")
+        XCTAssertEqual(InvitedNight.pasted("join me: \u{201C}\(page)\u{201D}")?.title, "WV Holiday Bar Crawl",
+                       "in curly quotes")
+        let short = "https://loreapplication.github.io/Lore/invite?code=AB12CD&t=\(token)#\(fragment)"
+        XCTAssertEqual(InvitedNight.pasted(short)?.stops, ["Dante", "Bar Pisellino", "Employees Only"],
+                       "the /Lore/invite address")
+        XCTAssertNil(InvitedNight.pasted("(https://example.com/invite?code=AB12CD&t=\(token)#\(fragment))"),
+                     "another site's page is still not an invite")
+    }
+
     func testNoTitleNoPreview() throws {
         // A private night's link carries `from` alone, and a plain invite nothing.
         XCTAssertNil(InvitedNight.from(url: try XCTUnwrap(URL(string: "lore://invite/AB12CD?t=\(token)#from=Noah"))))

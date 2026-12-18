@@ -1,0 +1,51 @@
+    1.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   34.9s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   36.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   42.4s tap Sign up instead
+   50.0s tap field you@email.com
+   56.1s type "casey@fake.lore"
+   75.0s slow: 15.1 s found "From a friend" TextField
+   82.9s tap field From a friend
+   86.6s type "LOREFAKE"
+   90.4s tap field yourname
+   92.1s type "casey"
+   97.2s revealed "Password" SecureTextField after 1 swipes
+  109.3s tap field Password
+  111.7s type "lorefake1"
+  111.9s probe sign-up-filled: 86 elements, snapshot 0.2 s
+  126.6s screenshot 01-sign-up-filled
+  129.1s tap Sign up
+  130.8s tap I'm 18 or older
+  133.0s probe onboarding: 39 elements, snapshot 0.1 s
+  133.3s screenshot 02-onboarding
+  135.6s tap Log last night →
+  140.9s tap field e.g. WV Holiday Bar Crawl
+  143.5s type "First night out"
+  150.0s tap field Search a place
+  156.4s type "Taco Spot"
+  162.0s tap add stop Taco Spot
+  167.5s tap field Search a place
+  169.9s type "Corner Bar"
+  175.9s tap add stop Corner Bar
+  177.4s probe first-night-filled: 142 elements, snapshot 0.2 s
+  177.6s screenshot 03-first-night-filled
+  181.6s tap Rank this night
+  186.4s tap gut take rank.bucket.loved
+  199.2s tap gut take rank.bucket.loved
+  201.4s ranking done after 2 answers
+  202.6s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  202.8s probe reveal: 47 elements, snapshot 0.1 s
+  203.1s screenshot 04-reveal
+  204.9s tap Done
+  209.7s tap field Search people
+  211.6s type "maya"
+  213.0s probe who-was-there-search: 111 elements, snapshot 0.1 s
+  213.3s screenshot 05-who-was-there-search
+  215.6s tap Skip
+  218.4s probe nights-after-first-night: 30 elements, snapshot 1.0 s
+  219.0s screenshot 06-nights-after-first-night
+  219.0s app_errors reported by the app: 9
+  219.0s hangs: 2026-12-18T08:29:41.491Z main thread blocked 10.0 s
+2026-12-18T08:30:20.960Z main thread blocked 9.0 s
+2026-12-18T08:31:56.724Z main thread blocked 5.3 s
+

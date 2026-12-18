@@ -44,7 +44,7 @@ final class MutualsModel: ObservableObject {
     }
 }
 
-/// The line itself. Nothing at all when nobody is in common. `FriendProfileTop` owns and loads
+/// The line itself. Nothing at all when nobody is in common. `FriendProfileHeaderTop` owns and loads
 /// the model, so the load runs even while the line draws nothing.
 struct ProfileMutualsLine: View {
     @ObservedObject var model: MutualsModel

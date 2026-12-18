@@ -739,7 +739,7 @@ struct FriendProfileView: View {
     private var v2Header: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             // Name line with their Top %, bio, and "You and Ben both go out with …" (FriendTopPercent.swift).
-            FriendProfileTop(userId: model.userId, firstName: profileFirstName(model.shownName),
+            FriendProfileHeaderTop(userId: model.userId, firstName: profileFirstName(model.shownName),
                              avatar: AnyView(avatar), name: model.shownName, username: model.username,
                              nightsLine: model.canSeeNights && !model.posts.isEmpty
                                 ? (model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))

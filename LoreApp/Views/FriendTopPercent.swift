@@ -59,7 +59,7 @@ extension EnvironmentValues {
 /// The top of a friend's v2 header: avatar, name, @username, "38 nights · Top 3% in NYC", their
 /// bio, and "You and Ben both go out with Jake and Sam". Loads their Top % and the people you
 /// both go out with, and presents the two explainer sheets (8C, 6B).
-struct FriendProfileTop: View {
+struct FriendProfileHeaderTop: View {
     let userId: String
     let firstName: String
     let avatar: AnyView

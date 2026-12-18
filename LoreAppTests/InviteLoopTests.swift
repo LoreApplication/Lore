@@ -76,6 +76,22 @@ final class InviteLoopTests: XCTestCase {
         }
     }
 
+    /// Regression: the preview read the shared visibility cache after a reload, and a failed
+    /// reload kept the old answer. A night loaded as public, then made Only me, went out with its
+    /// title and stops when the fresh read failed.
+    func testAFailedReadIsUnknownEvenWhenTheCacheSaysPublic() async {
+        let v = visibility(nil)
+        v.setForTesting([nightId: false])
+        let base = InviteNightPreview(title: "WV Holiday Bar Crawl", date: "2026-12-12", drafts: drafts)
+        let resolved = await InvitePreviewLoader.resolved(base, nightId: nightId, visibility: v)
+        XCTAssertNil(resolved?.isPrivate)
+        guard case .share(let message) = pendingInviteAction(code: "AB12CD", senderName: "Noah", nightTitle: base.title,
+                                                             preview: resolved, claimToken: token) else {
+            return XCTFail("expected a share")
+        }
+        XCTAssertFalse(message.contains("Dante"), message)
+    }
+
     func testANightNotOnTheServerIsNeverAskedAbout() async {
         final class Asked { var count = 0 }
         let asked = Asked()

@@ -1,0 +1,49 @@
+    3.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   25.6s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   27.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   36.8s tap field you@email.com
+   40.2s type "casey@fake.lore"
+   47.9s slow: 7.6 s found field "From a friend"
+   52.1s tap field From a friend
+   55.9s type "LOREFAKE"
+   60.8s tap field yourname
+   62.9s type "casey"
+   68.3s revealed "Password" SecureTextField after 1 swipes
+   73.7s tap field Password
+   76.3s type "lorefake1"
+   76.7s probe sign-up-filled: 86 elements, snapshot 0.4 s
+   77.2s screenshot 01-sign-up-filled
+   79.2s tap Sign up
+   81.1s tap I'm 18 or older
+   85.2s probe onboarding: 39 elements, snapshot 0.3 s
+   85.5s screenshot 02-onboarding
+   89.3s tap Log last night →
+   95.0s tap field Name the night
+   97.4s type "First night out"
+  102.0s tap field Search a place
+  104.0s type "Taco Spot"
+  109.8s tap add stop Taco Spot
+  115.7s tap field Search a place
+  118.2s type "Corner Bar"
+  123.6s tap add stop Corner Bar
+  125.5s probe first-night-filled: 128 elements, snapshot 0.3 s
+  125.8s screenshot 03-first-night-filled
+  130.1s tap Rank this night
+  136.0s tap gut take rank.bucket.loved
+  143.0s tap gut take rank.bucket.loved
+  145.2s ranking done after 2 answers
+  147.0s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  147.4s probe reveal: 46 elements, snapshot 0.2 s
+  147.7s screenshot 04-reveal
+  149.8s tap Done
+  155.1s tap field Search people
+  157.1s type "maya"
+  158.6s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  159.1s screenshot 05-who-was-there-search
+  161.8s tap Skip
+  163.8s probe share-the-night: 39 elements, snapshot 0.2 s
+  164.2s screenshot 06-share-the-night
+  171.3s tap Not now
+  173.7s probe nights-after-first-night: 30 elements, snapshot 0.3 s
+  173.9s screenshot 07-nights-after-first-night
+  174.0s app_errors reported by the app: 9

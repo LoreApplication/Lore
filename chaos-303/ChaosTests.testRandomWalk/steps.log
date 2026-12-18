@@ -1,0 +1,143 @@
+    1.5s start ChaosTests.testRandomWalk cell=chaos-303
+    1.5s chaos seed=303 minutes=10.0 scenario=empty
+   20.6s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   22.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   26.8s 1: swipe up
+   30.3s 2: tap 43 "Love" id=heart @36,129
+   34.8s 3: back (swipe down)
+   39.4s 4: tap 9 "Like night" id= @46,657
+   45.1s 5: swipe up
+   50.6s 6: swipe down
+   92.1s 7: tap 9 "Invite friends to Lore" id= @201,150
+   98.8s STALL at step 8 (recovered): UI answered in 0.1 s, then 1.3 s; watchdog: 2026-12-18T12:36:59.289Z main thread blocked 37.5 s; after: tap "Invite friends to Lore" id=
+  101.2s 8: close iOS share sheet
+  106.3s 9: tap 43 "person" id=person @354,785
+  110.5s 10: tap 9 "Profile photo" id= @60,182
+  114.5s 11: swipe left
+  117.9s 12: swipe left
+  122.0s 13: tap 9 "Cancel" id= @38,100
+  130.4s 14: tap 9 "Dana Kim, no nights together yet" id= @50,682
+  136.4s 15: tap 43 "person.fill" id=person.fill @354,785
+  139.7s 16: tap 43 "person.fill" id=person.fill @354,785
+  142.7s 17: tap 43 "person.3" id=person.3 @72,396
+  146.5s 18: swipe up
+  149.9s 19: tap 43 "person.3" id=person.3 @72,62
+  153.4s 20: swipe up
+  156.5s 21: swipe left
+  159.9s 22: tap 43 "person.fill" id=person.fill @354,785
+  163.3s 23: swipe left
+  166.4s 24: tap 9 "People" id= @72,72
+  171.8s 25: back (swipe down)
+  176.3s 26: tap 9 "Maya Chen, 1 night together" id= @269,824
+  180.0s 27: back (swipe down)
+  184.8s 28: tap 9 "Feed" id=tab.feed @47,794
+  189.4s 29: swipe left
+  194.1s 30: back (Close/Cancel/Done)
+  198.9s 31: tap 9 "Activity" id=bell @356,100
+  202.4s 32: tap 9 "Invite friends to Lore" id= @201,163
+  205.8s 33: tap 9 "Unlike night" id= @46,657
+  209.2s 34: tap 9 "Lists" id=tab.lists @274,794
+  212.5s 35: swipe left
+  239.8s STALL at step 36 (recovered): UI answered in 22.0 s, then 0.1 s; watchdog: 2026-12-18T12:39:39.335Z main thread blocked 21.7 s; after: tap "Lists" id=tab.lists
+  248.1s 36: tap 49 "" id= @201,165
+  253.9s STALL at step 37 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-18T12:40:05.509Z main thread blocked 6.4 s; after: tap "" id=
+  255.9s 37: tap 9 "Cancel" id= @58,100
+  259.3s 38: swipe up
+  262.2s 39: tap 9 "Log a night" id=tab.add @201,772
+  263.4s 40: tap 43 "Bookmark" id=bookmark @46,486
+  266.8s 41: tap 9 "Name" id= @164,307
+  270.6s 42: swipe down (dismiss)
+  274.4s 43: swipe up
+  278.5s 44: tap 49 "Search or type a name…" id= @201,193
+  283.1s 45: tap 9 "Dictate" id=dictation @359,839
+  285.2s system alert "Enable Dictation?": tapped Not Now
+  287.4s 46: swipe up
+  291.1s 47: type "late night"
+  295.5s 48: tap 9 "Emoji" id= @42,840
+  300.3s 49: type "tacos"
+  305.1s 50: tap 9 "Emoji" id= @42,840
+  308.8s 51: tap 9 "Add to list" id= @201,249
+  312.3s 52: type "late night"
+  317.4s 53: back (Done)
+  321.2s 54: tap 9 "Close" id=xmark @362,102
+  324.5s 55: swipe left
+  329.3s 56: tap 49 "" id= @201,165
+  332.7s 57: type "Maya"
+  335.9s 58: type "jazz"
+  340.4s 59: tap 9 "Dictate" id=dictation @359,839
+  342.2s system alert "Enable Dictation?": tapped Not Now
+  344.8s 60: type "Maya"
+  348.4s 61: tap 49 "" id= @201,165
+  352.9s 62: tap 9 "Dictate" id=dictation @359,839
+  354.2s system alert "Enable Dictation?": tapped Not Now
+  356.3s 63: tap 9 "Back" id= @3,213
+  360.1s 64: swipe down
+  363.3s 65: type "rooftop"
+  366.4s 66: type "jazz"
+  369.4s 67: swipe up
+  372.5s 68: type "rooftop"
+  377.2s 69: tap 9 "Create" id= @344,100
+  380.7s 70: hide keyboard
+  384.9s 71: tap 9 "Cancel" id= @58,100
+  388.4s 72: swipe down
+  391.6s 73: tap 9 "New list, Make a list for your next night out" id= @201,394
+  396.0s 74: tap 9 "Cancel" id= @58,100
+  399.6s 75: swipe up
+  403.1s 76: tap 43 "Bookmark" id=bookmark @46,486
+  407.4s 77: swipe up
+  410.7s 78: tap 49 "Search or type a name…" id= @201,193
+  415.0s 79: back (Done)
+  418.2s 80: swipe down (dismiss)
+  421.8s 81: tap 9 "Lists" id=tab.lists @274,794
+  425.7s 82: back (swipe down)
+  429.2s 83: tap 9 "Log last night →" id= @201,304
+  433.6s 84: back (Close/Cancel/Done)
+  437.0s 85: tap 9 "Want to try, 1 place" id= @201,486
+  441.7s 86: tap 49 "Search or type a name…" id= @201,193
+  449.5s 87: tap 9 "" id= @362,389
+  453.2s 88: type "the best"
+  456.7s 89: type "🎉"
+  462.5s 90: tap 43 "trash" id=trash @174,440
+  466.2s 91: type "the best"
+  469.9s 92: type "jazz"
+  474.0s 93: tap 49 "Search or type a name…" id= @201,193
+  477.8s 94: swipe left
+  481.7s 95: swipe up
+  486.3s 96: tap 9 "Done" id= @349,100
+  491.6s 97: tap 43 "Safari" id=safari @127,785
+  496.8s 98: tap 9 "Stop 2: The Up & Up" id= @50,176
+  501.8s 99: swipe up
+  510.4s 100: tap 9 "Try this night" id= @201,695
+  514.6s 101: close iOS share sheet
+  518.7s 102: tap 9 "Explore" id=tab.explore @127,794
+  522.8s 103: tap 43 "person" id=person @354,785
+  526.2s 104: tap 9 "Log a night" id=tab.add @201,772
+  530.2s 105: tap 49 "Name the night" id=night.name @201,462
+  535.0s 106: tap 9 "When" id= @310,204
+  540.6s 107: swipe up
+  545.8s 108: tap 9 "Show year picker" id=DatePicker.Show @95,176
+  550.0s 109: swipe up
+  553.7s 110: tap 9 "Hide year picker" id=DatePicker.Hide @95,176
+  558.3s 111: swipe down
+  565.1s 112: tap 9 "Monday, December 7" id= @97,647
+  570.4s 113: swipe up
+  574.6s 114: swipe down
+  581.2s 115: tap 9 "Done" id= @343,456
+  584.7s 116: swipe up
+  588.5s 117: hide keyboard
+  592.0s 118: swipe down (dismiss)
+  596.0s 119: tap 9 "When" id= @313,223
+  601.6s 120: swipe up
+  606.5s 121: tap 9 "Sunday, December 13" id= @39,362
+  611.0s 122: tap 9 "Wednesday, December 2" id= @201,255
+  615.7s 123: swipe down
+  621.3s 124: tap 9 "Friday, December 11" id= @304,647
+  627.1s 125: back (Done)
+  629.5s chaos finished: 125 steps, no crash, hang or blank screen
+  629.6s probe chaos-end: 42 elements, snapshot 0.1 s
+  630.1s screenshot 01-chaos-end
+  630.2s app_errors reported by the app: 24
+  630.2s hangs: 2026-12-18T12:36:59.289Z main thread blocked 37.5 s
+2026-12-18T12:39:39.335Z main thread blocked 21.7 s
+2026-12-18T12:40:05.509Z main thread blocked 6.4 s
+

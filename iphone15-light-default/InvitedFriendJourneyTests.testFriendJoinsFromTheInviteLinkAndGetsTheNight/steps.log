@@ -1,0 +1,110 @@
+    1.9s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-light-default
+   42.1s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   44.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   48.0s tap + Log a night
+   56.1s tap field Name the night
+   58.4s type "West Village crawl"
+   64.9s tap field Search a place
+   66.6s type "Dante"
+   92.1s tap add stop Dante
+  100.8s tap field Search a place
+  122.5s type "Bar Pisellino"
+  127.2s tap add stop Bar Pisellino
+  130.0s probe noah-night: 124 elements, snapshot 0.3 s
+  130.8s screenshot 01-noah-night
+  135.0s tap Rank this night
+  139.8s tap gut take rank.bucket.loved
+  144.3s tap gut take rank.bucket.loved
+  148.7s tap compare rank.compare.new
+  154.4s tap compare rank.compare.new
+  162.8s tap compare rank.compare.new
+  163.1s ranking done after 5 answers
+  164.4s reveal: #1, of your nights, Great night
+  166.5s tap Done
+  171.0s tap field Search people
+  173.1s type "Sam"
+  177.3s tap Sam Okafor from Your contacts
+  179.4s probe noah-who-was-there: 53 elements, snapshot 0.2 s
+  179.6s screenshot 02-noah-who-was-there
+  181.6s tap Save
+  182.8s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  183.0s screenshot 03-noah-send-the-night
+  184.8s tap Send the night to Sam
+  184.8s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=9c6c57dc4e6256dad1376256cffb4776#from=Noah&title=West%20Village%20crawl&when=2026-12-17
+  184.8s invite link: code NOAHFAKE9, token 9c6c57…
+  197.3s screen (share sheet without Copy):
+  2 id= "Lore" @0,0
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  198.8s share sheet: swipe down
+  237.2s slow: 6.1 s scrolling to "Skip" Button
+  237.9s tap Skip the rest
+  239.2s probe noah-after-sending: 70 elements, snapshot 0.2 s
+  239.6s screenshot 04-noah-after-sending
+  254.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  264.5s open lore://invite/NOAHFAKE9?t=9c6c57dc4e6256…
+  269.4s probe sam-sign-up-from-link: 31 elements, snapshot 0.2 s
+  269.8s screenshot 05-sam-sign-up-from-link
+  275.4s tap field you@email.com
+  277.6s type "sam.okafor@fake.lore"
+  282.2s tap field yourname
+  284.1s type "samokafor"
+  288.7s revealed "Password" SecureTextField after 1 swipes
+  290.0s tap field Password
+  292.3s type "lorefake1"
+  294.7s tap Sign up
+  319.2s FAIL: Timed out after 20 s waiting for Button (First Match)
+  319.4s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,127
+  48 id= "Create your account." @24,164
+  48 id= "Email" @24,212
+  49 id= "you@email.com" @36,245
+  48 id= "Invite code" @24,293
+  49 id= "From a friend" @36,325
+  48 id= "Filled in from your invite link." @24,365
+  48 id= "Username" @24,393
+  49 id= "yourname" @36,425
+  48 id= "Phone (optional)" @24,473
+  49 id= "(555) 555-5555" @36,506
+  48 id= "Password" @24,554
+  50 id= "Password" @36,586
+  48 id= "At least 6 characters." @24,626
+  48 id= "Use at least 6 characters for your password." @24,652
+  9 id= "Sign up and get the night" @24,683
+  48 id= "By signing up, you agree to the Terms and Privacy Policy. Lore has no tolerance for objectionable content or abusive users." @30,741
+  42 id=https://loreapplication.github.io/Lore/terms.html "Terms" @218,741
+  42 id=https://loreapplication.github.io/Lore/privacy.html "Privacy Policy" @282,741
+  9 id= "Already on Lore? Log in" @108,796
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  320.5s screenshot failure
+  320.6s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,127
+  48 id= "Create your account." @24,164
+  48 id= "Email" @24,212
+  49 id= "you@email.com" @36,245
+  48 id= "Invite code" @24,293
+  49 id= "From a friend" @36,325
+  48 id= "Filled in from your invite link." @24,365
+  48 id= "Username" @24,393
+  49 id= "yourname" @36,425
+  48 id= "Phone (optional)" @24,473
+  49 id= "(555) 555-5555" @36,506
+  48 id= "Password" @24,554
+  50 id= "Password" @36,586
+  48 id= "At least 6 characters." @24,626
+  48 id= "Use at least 6 characters for your password." @24,652
+  9 id= "Sign up and get the night" @24,683
+  48 id= "By signing up, you agree to the Terms and Privacy Policy. Lore has no tolerance for objectionable content or abusive users." @30,741
+  42 id=https://loreapplication.github.io/Lore/terms.html "Terms" @218,741
+  42 id=https://loreapplication.github.io/Lore/privacy.html "Privacy Policy" @282,741
+  9 id= "Already on Lore? Log in" @108,796
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  320.6s FAILED
+  320.6s app_errors reported by the app: 9
+  320.6s hangs: 2026-12-18T12:32:48.494Z main thread blocked 15.4 s
+2026-12-18T12:33:18.752Z main thread blocked 19.1 s
+

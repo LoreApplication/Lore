@@ -146,6 +146,14 @@ final class UserListsTests: XCTestCase {
         XCTAssertTrue(UserLists.canEdit(loaded: true, loadError: "Offline", listCount: 2))
     }
 
+    /// More than the server's 1,000-row answer is read in pages, and paging always ends.
+    func testItemsArePagedPastTheServersRowLimit() {
+        XCTAssertTrue(UserLists.needsAnotherPage(lastPageCount: 1000, loaded: 1000))
+        XCTAssertFalse(UserLists.needsAnotherPage(lastPageCount: 999, loaded: 1999))
+        XCTAssertFalse(UserLists.needsAnotherPage(lastPageCount: 0, loaded: 3000))
+        XCTAssertFalse(UserLists.needsAnotherPage(lastPageCount: 1000, loaded: 25_000), "never past the most anyone can have")
+    }
+
     func testADuplicateSaveSaysItIsAlreadyThere() {
         XCTAssertEqual(UserLists.duplicateSaveLine(listName: "Next bar crawl"), "Already on Next bar crawl")
     }

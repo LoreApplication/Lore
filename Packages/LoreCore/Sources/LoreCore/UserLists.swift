@@ -120,6 +120,16 @@ public enum UserLists {
     /// (an earlier tap, or another phone, saved it), so it says so rather than "Try again."
     public static func duplicateSaveLine(listName: String) -> String { alreadyOnLine(listName: listName) }
 
+    /// Items asked for per request. The server answers at most 1,000 rows (Supabase's default
+    /// max rows), and a person can have up to `maxLists` × `maxItemsPerList` = 25,000.
+    public static let itemsPageSize = 1000
+
+    /// Whether to ask for another page of items: the last page was full, and there could still
+    /// be more (never past the most a person can have, so a misbehaving server can't loop).
+    public static func needsAnotherPage(lastPageCount: Int, loaded: Int) -> Bool {
+        lastPageCount >= itemsPageSize && loaded < maxLists * maxItemsPerList
+    }
+
     /// True when the list can take one more item.
     public static func canAddItem(toListWith itemCount: Int) -> Bool { itemCount < maxItemsPerList }
 

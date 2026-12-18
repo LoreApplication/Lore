@@ -124,6 +124,9 @@ final class AuthModel: ObservableObject {
         isLoggedIn = true
         PushManager.shared.sessionDidStart()
         LocationManager.shared.sessionDidStart()
+        // The launch claim ran while this looked signed out and did nothing: a night an invite
+        // link held waits for this.
+        Task { await self.claimPendingNight() }
     }
 
     /// A phone restored from a backup still has the last account's id and data, but not its

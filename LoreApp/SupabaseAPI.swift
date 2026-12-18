@@ -4055,10 +4055,21 @@ final class SupabaseAPI {
     /// Every item on the signed-in user's lists, newest first.
     func fetchUserListItems() async throws -> [SBListItem] {
         guard let uid = userId else { return [] }
-        let data = try await call("/rest/v1/list_items", params: [
-            "user_id": "eq.\(uid)", "select": "*", "order": "created_at.desc"
-        ])
-        return try decode([SBListItem].self, data)
+        // Up to 50 lists of 500 places, and the server answers at most 1,000 rows a request
+        // (Supabase's default max rows): one unpaged request silently left the rest out, so counts,
+        // ticks and "Already on" were wrong. Pages in a stable order until a short one.
+        let page = UserLists.itemsPageSize
+        var out: [SBListItem] = []
+        while true {
+            let data = try await call("/rest/v1/list_items", params: [
+                "user_id": "eq.\(uid)", "select": "*", "order": "created_at.desc,id.asc",
+                "limit": "\(page)", "offset": "\(out.count)"
+            ])
+            let rows = try decode([SBListItem].self, data)
+            out += rows
+            guard UserLists.needsAnotherPage(lastPageCount: rows.count, loaded: out.count) else { break }
+        }
+        return out
     }
 
     /// Makes a list. `user_id` always comes from this session. The name should already have

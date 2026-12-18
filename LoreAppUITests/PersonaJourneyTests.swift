@@ -377,6 +377,8 @@ final class PrivateAccountTests: SimTestCase {
         shot("private-on")
 
         let requests = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Follow requests")).firstMatch
+        // The row sits under the switch: at the largest text sizes it starts below the fold.
+        scrollTo(requests, "the Follow requests row in Settings")
         tap(requests, "Follow requests")
         wait(text(containing: "Omar Farouk"), "Omar's request")
         let accept = app.buttons.matching(NSPredicate(format: "label == %@", "Accept"))

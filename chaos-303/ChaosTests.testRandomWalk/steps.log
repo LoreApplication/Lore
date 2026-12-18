@@ -1,0 +1,126 @@
+    1.1s start ChaosTests.testRandomWalk cell=chaos-303
+    1.1s chaos seed=303 minutes=10.0 scenario=empty
+   15.5s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   16.6s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   20.3s 1: swipe up
+   23.9s 2: tap 43 "Love" id=heart @36,129
+   28.4s 3: back (swipe down)
+   35.7s 4: tap 9 "Like night" id= @46,657
+   41.3s 5: swipe up
+   45.9s 6: swipe down
+   54.9s 7: tap 9 "Invite friends to Lore" id= @201,163
+   60.2s 8: close iOS share sheet
+   66.4s 9: tap 43 "person" id=person @354,785
+   69.9s 10: tap 9 "Profile photo" id= @60,182
+   75.0s 11: swipe left
+   84.4s 12: swipe left
+  113.0s screenshot no-elements-step-0013
+  113.8s screen (no elements at step 13):
+  2 id= "Lore" @0,0
+  113.8s 13: no accessibility elements but the screen shows content (spread 255); going back
+  128.2s 13: back (swipe down)
+  137.0s 13: nothing to tap
+  181.5s FAIL: HANG at step 14: UI answered in 6.1 s, then 6.1 s; watchdog: 2026-12-18T16:42:59.871Z main thread blocked 5.7 s
+  181.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings" @334,78
+  1 id= "Vertical scroll bar, 12 pages" @369,130
+  1 id= "Vertical scroll bar, 12 pages" @369,130
+  9 id= "Profile photo" @24,146
+  48 id= "Nia Brooks" @112,155
+  48 id= "@newbie" @112,190
+  48 id= "Fake account for simulator tests." @24,230
+  9 id= "Following" @24,262
+  9 id= "Edit profile" @24,318
+  9 id= "Share profile" @207,318
+  9 id= "People" @40,378
+  43 id=person.3 "person.3" @56,387
+  48 id= "People" @40,378
+  9 id= "Nights" @169,378
+  43 id=moon.stars "Clear Night" @194,387
+  48 id= "Nights" @169,378
+  9 id= "Gallery" @296,379
+  43 id=square.grid.3x3 "square.grid.3x3" @321,388
+  48 id= "Gallery" @296,379
+  48 id= "Your people" @24,456
+  48 id= "Closer means more nights together" @24,482
+  1 id= "Show people as" @265,451
+  9 id= "Web" @268,454
+  9 id= "List" @324,454
+  48 id= "N" @174,663
+  9 id= "Leo Park, 1 night together" @261,542
+  48 id= "Leo" @273,579
+  9 id= "Maya Chen, 1 night together" @247,802
+  48 id= "Maya" @255,839
+  9 id= "Dana Kim, no nights together yet" @28,660
+  48 id= "Dana" @37,696
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper "newspaper" @37,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  48 id= "Explore" @105,797
+  9 id=tab.lists "Lists" @235,771
+  43 id=list.number "Numbered List" @265,778
+  48 id= "Lists" @260,796
+  9 id=tab.profile "Profile" @315,771
+  43 id=person.fill "person.fill" @347,778
+  48 id= "Profile" @335,796
+  9 id=tab.add "Log a night" @175,746
+  183.7s screenshot failure
+  184.1s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=gearshape "Settings" @334,78
+  1 id= "Vertical scroll bar, 12 pages" @369,130
+  1 id= "Vertical scroll bar, 12 pages" @369,130
+  9 id= "Profile photo" @24,146
+  48 id= "Nia Brooks" @112,155
+  48 id= "@newbie" @112,190
+  48 id= "Fake account for simulator tests." @24,230
+  9 id= "Following" @24,262
+  9 id= "Edit profile" @24,318
+  9 id= "Share profile" @207,318
+  9 id= "People" @40,378
+  43 id=person.3 "person.3" @56,387
+  48 id= "People" @40,378
+  9 id= "Nights" @169,378
+  43 id=moon.stars "Clear Night" @194,387
+  48 id= "Nights" @169,378
+  9 id= "Gallery" @296,379
+  43 id=square.grid.3x3 "square.grid.3x3" @321,388
+  48 id= "Gallery" @296,379
+  48 id= "Your people" @24,456
+  48 id= "Closer means more nights together" @24,482
+  1 id= "Show people as" @265,451
+  9 id= "Web" @268,454
+  9 id= "List" @324,454
+  48 id= "N" @174,663
+  9 id= "Leo Park, 1 night together" @261,542
+  48 id= "Leo" @273,579
+  9 id= "Maya Chen, 1 night together" @247,802
+  48 id= "Maya" @255,839
+  9 id= "Dana Kim, no nights together yet" @28,660
+  48 id= "Dana" @37,696
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  1 id= "Vertical scroll bar, 2 pages" @369,130
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper "newspaper" @37,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  48 id= "Explore" @105,797
+  9 id=tab.lists "Lists" @235,771
+  43 id=list.number "Numbered List" @265,778
+  48 id= "Lists" @260,796
+  9 id=tab.profile "Profile" @315,771
+  43 id=person.fill "person.fill" @347,778
+  48 id= "Profile" @335,796
+  9 id=tab.add "Log a night" @175,746
+  184.1s FAILED
+  184.1s app_errors reported by the app: 11
+  184.1s hangs: 2026-12-18T16:42:59.871Z main thread blocked 5.7 s
+

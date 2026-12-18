@@ -1,0 +1,7 @@
+STALL at step 6 (recovered): UI answered in 1.6 s, then 0.1 s; watchdog: 2026-12-18T14:05:41.421Z main thread blocked 5.3 s; after: tap "Invite friends to Lore" id=
+STALL at step 7 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-18T14:05:55.507Z main thread blocked 19.9 s; after: tap "Like night" id=
+STALL at step 15 (recovered): UI answered in 5.0 s, then 0.2 s; watchdog: 2026-12-18T14:06:56.598Z main thread blocked 12.4 s; after: tap "City Museum, 10 PM · Museum · Upper East Side, NY" id=
+STALL at step 17 (recovered): UI answered in 5.3 s, then 0.1 s; watchdog: ; after: tap "Cover photo" id=
+STALL at step 20 (recovered): UI answered in 7.0 s, then 0.1 s; watchdog: 2026-12-18T14:08:27.506Z main thread blocked 6.7 s; after: tap "Close" id=xmark
+STALL at step 25 (recovered): UI answered in 6.1 s, then 0.1 s; watchdog: ; after: tap "More" id=
+STALL at step 26 (recovered): UI answered in 9.5 s, then 0.4 s; watchdog: 2026-12-18T14:09:11.659Z main thread blocked 5.6 s; 2026-12-18T14:09:20.839Z main thread blocked 6.5 s; after: tap "Edit details" id=pencil

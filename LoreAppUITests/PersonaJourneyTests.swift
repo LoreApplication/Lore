@@ -66,28 +66,43 @@ extension SimTestCase {
             log("closed the picker's Private Access header")
             Thread.sleep(forTimeInterval: 1)
         }
-        for i in 0..<count {
-            let photo = photos.element(boundBy: i)
-            guard photo.exists else { break }
-            photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            log("picked photo \(i + 1)")
-            Thread.sleep(forTimeInterval: 0.5)
+        // Taps each photo, then the picker's Done / Add.
+        func pickAndConfirm() {
+            for i in 0..<count {
+                let photo = photos.element(boundBy: i)
+                guard photo.exists else { break }
+                photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                log("picked photo \(i + 1)")
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            shot("photo-picker")
+            // The picker's Done / Add sits in its top bar (not a navigation bar on iOS 26). Not our
+            // own photo tile, which is also called Add.
+            let confirm = app.buttons.matching(NSPredicate(
+                format: "(label == 'Done' OR label == 'Add') AND identifier != 'photos.add'")).allElementsBoundByIndex
+                .first { $0.exists && $0.frame.minY < 200 && $0.frame.minY > 20 }
+            if let confirm {
+                let label = confirm.label
+                confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                log("tap picker \(label)")
+            } else {
+                describeScreen("picker without Done/Add")
+            }
         }
-        shot("photo-picker")
-        // The picker's Done / Add sits in its top bar (not a navigation bar on iOS 26). Not our
-        // own photo tile, which is also called Add.
-        let confirm = app.buttons.matching(NSPredicate(
-            format: "(label == 'Done' OR label == 'Add') AND identifier != 'photos.add'")).allElementsBoundByIndex
-            .first { $0.exists && $0.frame.minY < 200 && $0.frame.minY > 20 }
-        if let confirm {
-            let label = confirm.label
-            confirm.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            log("tap picker \(label)")
-        } else {
-            describeScreen("picker without Done/Add")
-        }
+        pickAndConfirm()
         // Back on the form once the picker has gone and the photos loaded.
         let removeButton = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove photo")).firstMatch
+        // On a slow runner the grid can take taps before it selects anything ("Select up to 6
+        // photos." still showing, run 50256090053 on Pro Max): pick again, from the open picker or
+        // a reopened one. A photo must still end up on the stop.
+        if !exists(removeButton, within: 30) {
+            log("no photo on the stop yet: picking again")
+            if !photos.firstMatch.exists, tile.exists, tile.isHittable {
+                tile.tap()
+                _ = photos.firstMatch.waitForExistence(timeout: 15)
+            }
+            pickAndConfirm()
+        }
         wait(removeButton, "a picked photo on the stop", timeout: 30)
     }
 

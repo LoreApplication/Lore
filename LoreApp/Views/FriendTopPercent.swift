@@ -59,7 +59,9 @@ extension EnvironmentValues {
 /// The top of a friend's v2 header: avatar, name, @username, "38 nights · Top 3% in NYC", their
 /// bio, and "You and Ben both go out with Jake and Sam". Loads their Top % and the people you
 /// both go out with, and presents the two explainer sheets (8C, 6B).
-struct FriendProfileTop: View {
+/// Named apart from `FriendProfileTop` (FriendProfileSections.swift: the Together card and the #1
+/// below the header): both were `FriendProfileTop`, an invalid redeclaration in one target.
+struct FriendHeaderTop: View {
     let userId: String
     let firstName: String
     let avatar: AnyView
@@ -72,6 +74,11 @@ struct FriendProfileTop: View {
     let me: String?
     /// Load Top % and mutuals: not on your own page, a blocked one, or before the profile loads.
     var loads: Bool = true
+    /// Changes when what the server lets you read about them changes (you follow or unfollow):
+    /// both reads count only nights you can read, so they load again. Without it, after
+    /// Unfollow on a private account its Top % and mutuals stayed on screen, and after Follow
+    /// they stayed missing until the profile was reopened.
+    var refreshKey: String = ""
 
     @StateObject private var rank = FriendCityRankModel()
     @StateObject private var mutuals = MutualsModel()
@@ -104,7 +111,7 @@ struct FriendProfileTop: View {
                 }
             }
         }
-        .task(id: "\(userId)|\(loads)") {
+        .task(id: "\(userId)|\(loads)|\(refreshKey)") {
             if let fixture {
                 rank.useFixture(fixture.cityRank)
                 mutuals.useFixture(fixture.mutuals, owner: userId)

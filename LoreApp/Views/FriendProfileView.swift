@@ -739,14 +739,15 @@ struct FriendProfileView: View {
     private var v2Header: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             // Name line with their Top %, bio, and "You and Ben both go out with …" (FriendTopPercent.swift).
-            FriendProfileTop(userId: model.userId, firstName: profileFirstName(model.shownName),
+            FriendHeaderTop(userId: model.userId, firstName: profileFirstName(model.shownName),
                              avatar: AnyView(avatar), name: model.shownName, username: model.username,
                              nightsLine: model.canSeeNights && !model.posts.isEmpty
                                 ? (model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
                                 : nil,
                              isPrivate: model.isPrivate, bio: model.profile?.bio,
                              me: SupabaseAPI.shared.userId,
-                             loads: !model.isMe && !model.blocked && model.profile != nil)
+                             loads: !model.isMe && !model.blocked && model.profile != nil,
+                             refreshKey: model.canSeeNights ? "reads" : "no-reads")
             if !model.isMe && model.profile != nil {
                 FollowPill(state: model.state, busy: model.busy) { followTapped() }
             }

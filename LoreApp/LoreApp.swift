@@ -651,6 +651,9 @@ struct ScreenshotHarness: View {
             case let name where PeopleListShots.screens.contains(name):
                 // Profile v2's People tab (PeopleListScreenshots.swift).
                 PeopleListShotScreen(name: name, auth: auth)
+            case let name where FriendExtrasShots.screens.contains(name):
+                // Mutuals and Top % on a friend's profile (FriendProfileExtrasShots.swift).
+                FriendExtrasShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

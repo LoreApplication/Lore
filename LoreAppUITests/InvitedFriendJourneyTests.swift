@@ -284,15 +284,18 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 continue
             }
             // #323's sheet in place of the alert: "Noah added you to a night", Add yours / Later.
+            // At large text the sheet's buttons and the intro's can be below the fold: they count
+            // when their own screen is up (its text is there), and `tap` scrolls to them. Else
+            // the tabs looked usable under the cover, and every tap after this missed.
             let later = button("Later")
-            if isUsable(later) {
+            if isUsable(later) || (later.exists && text(containing: "added you to a night").exists) {
                 if claimLine == nil { claimLine = "Noah added you to a night (sheet)"; shot("sam-night-claimed") }
                 tap(later, "Later")
                 continue
             }
             // The first-run intro (a full-screen cover), known by its own rows.
             let logLastNight = button("Log last night →")
-            if text(containing: "Rank it, don't rate it").exists && isUsable(logLastNight) {
+            if text(containing: "Rank it, don't rate it").exists && logLastNight.exists {
                 shot("sam-first-run")
                 tap(logLastNight, "the intro's Log last night")
                 continue

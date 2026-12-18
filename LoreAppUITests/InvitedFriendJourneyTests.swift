@@ -88,7 +88,16 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let signUp = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
                                                       "Sign up", "Sign up and")).firstMatch
         tap(signUp, "Sign up")
-        tap(button("I'm 18 or older"), "I'm 18 or older")
+        // On a slow runner the password box can lose its keys (run 50276132696: Sign up stayed put
+        // under "Use at least 6 characters for your password."). Type it again once and sign up.
+        let adult = button("I'm 18 or older")
+        if !exists(adult, within: 8), exists(text(containing: "Use at least 6 characters for your password"), within: 1) {
+            log("the password box lost its keys: typing it again")
+            type(Seed.password, into: field("Password"), clearing: true)
+            dismissKeyboard()
+            tap(signUp, "Sign up")
+        }
+        tap(adult, "I'm 18 or older")
         let claimLine = settleNewAccount()
         if let claimLine {
             log("claim shown: \(claimLine)")

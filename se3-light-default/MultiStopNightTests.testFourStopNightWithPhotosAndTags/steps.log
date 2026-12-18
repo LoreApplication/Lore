@@ -1,0 +1,12 @@
+  418.3s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-light-default
+  427.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  432.6s tap + Log a night
+  439.4s tap field Name the night
+  441.6s type "Four stop Friday"
+  446.8s tap field Search a place
+  448.7s type "Ramen House"
+  452.0s tap add stop Ramen House
+  456.8s tap field Search a place
+  459.0s type "Corner Bar"
+  461.5s tap add stop Corner Bar
+  469.5s tap field Search a place

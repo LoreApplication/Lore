@@ -123,7 +123,11 @@ struct ContactSync {
         }
     }
 
-    /// Every match candidate for a set of contacts, de-duplicated.
+    /// Every match candidate for a set of contacts, de-duplicated, with the spellings of one
+    /// number (same last 10 digits) next to each other. match_contacts takes 300 strings a call
+    /// and its daily cap counts a number once per call however it's spelled
+    /// (20261217233000_match_contacts_count_numbers.sql), so keeping a number's spellings in one
+    /// batch keeps it from being counted twice.
     static func normalizedPhones(of contacts: [DeviceContact]) -> [String] {
         var phones = Set<String>()
         for contact in contacts {
@@ -131,7 +135,11 @@ struct ContactSync {
                 phones.formUnion(normalizeVariants(number))
             }
         }
-        return Array(phones)
+        return phones.sorted { a, b in
+            let ka = String(a.filter { $0.isNumber }.suffix(10))
+            let kb = String(b.filter { $0.isNumber }.suffix(10))
+            return ka != kb ? ka < kb : a < b
+        }
     }
 
     /// Drops contacts whose number belongs to someone already on Lore,

@@ -4,9 +4,9 @@ import LoreCore
 // Profile v2 (behind `LaunchFlags.profileV2`, on for the launch build; Noah's mockups, Dec 16):
 // yours and other people's profiles as a header, then People · Nights · Gallery.
 //
-// - People: the circle web (`CircleWebView`). Tap a face to open that person's profile on its
-//   People tab, with a breadcrumb row on top ("Noah › Ben › Dante"); tap a line for the nights
-//   those two shared.
+// - People: the layered web with a Web / List toggle (PeopleWebView.swift, PeopleListView.swift).
+//   A tap on a face opens a card; its name opens that profile on its People tab, with a
+//   breadcrumb row on top ("Noah › Ben › Dante").
 // - Nights: a month calendar with a dot on each night out, then every night newest first. No #1
 //   hero on top.
 // - Gallery: every photo from their posted nights, newest first.
@@ -22,6 +22,13 @@ import LoreCore
 /// What the v2 pages would load, given up front (DEBUG screenshot screens). Nothing loads.
 struct ProfileV2Fixture {
     var circle: CirclePayload
+    /// Your own People (`own_people`). Nil: your circle's Lore users.
+    var people: OwnPeople? = nil
+    /// The people you follow, on your own People tab with no nights yet.
+    var follows: [OwnLorePerson] = []
+    /// The People tab opens on the web or the list, with this face's card open.
+    var peopleMode: PeopleViewMode? = nil
+    var peopleSelection: String? = nil
     /// The signed-in person on the screenshot (their face says "You").
     var myId: String? = nil
     var togetherLine: String? = nil
@@ -436,18 +443,20 @@ struct ProfileV2OwnPage: View {
     @Binding var scrollRequest: ProfileScrollRequest?
     var fixture: ProfileV2Fixture? = nil
     var visit: Int = 0
+    /// "Log a night" on an empty People tab.
+    var onLogNight: () -> Void = {}
 
     @State private var tab: ProfileV2Tab
-    @StateObject private var circle: CircleModel
+    @StateObject private var people: OwnPeopleModel
     @State private var recap: ProfileV2NightID?
     @State private var shownProfile: FriendRef?
-    @State private var pair: CirclePair?
     /// A night just logged, to scroll to once the Nights tab has it.
     @State private var scrollToNight: String?
 
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
-         scrollRequest: Binding<ProfileScrollRequest?>, fixture: ProfileV2Fixture? = nil, visit: Int = 0) {
+         scrollRequest: Binding<ProfileScrollRequest?>, fixture: ProfileV2Fixture? = nil, visit: Int = 0,
+         onLogNight: @escaping () -> Void = {}) {
         self.model = model
         self.header = header
         self.me = me
@@ -457,8 +466,11 @@ struct ProfileV2OwnPage: View {
         _scrollRequest = scrollRequest
         self.fixture = fixture
         self.visit = visit
+        self.onLogNight = onLogNight
         _tab = State(initialValue: fixture?.initialTab ?? .people)
-        _circle = StateObject(wrappedValue: CircleModel(userId: me.id, fixture: fixture?.circle))
+        _people = StateObject(wrappedValue: OwnPeopleModel(
+            userId: me.id, fixture: fixture.map { $0.people ?? OwnPeopleModel.fromCircle($0.circle) },
+            fixtureFollows: fixture?.follows ?? []))
     }
 
     /// Your nights, newest first.
@@ -478,10 +490,9 @@ struct ProfileV2OwnPage: View {
                     .padding(.top, Theme.spaceLG)
                 switch tab {
                 case .people:
-                    CircleWebView(circle: circle.circle, loaded: circle.loaded, isOwn: true, owner: me,
-                                  myId: me.id,
-                                  onOpenMember: { member in shownProfile = FriendRef(member) },
-                                  onOpenPair: { pair = $0 })
+                    OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
+                                     initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
+                                     onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
                 case .nights:
                     let nights = timeline
@@ -515,7 +526,7 @@ struct ProfileV2OwnPage: View {
             scrollToNight = nil
         }
         }
-        .task(id: visit) { await circle.load() }
+        .task(id: visit) { await people.load() }
         // "You" tapped in someone else's circle: back here, on People.
         .onReceive(OwnProfileRouter.shared.$request) { request in
             if request != nil { tab = .people }
@@ -533,9 +544,6 @@ struct ProfileV2OwnPage: View {
         .sheet(item: $shownProfile) { ref in
             FriendProfileSheet(root: ref, originName: me.firstName)
                 .environment(\.nightScoresVisible, model.nightScoresVisible)
-        }
-        .sheet(item: $pair) { pair in
-            CircleNightsSheet(pair: pair)
         }
         .sheet(item: $recap) { item in
             NightRecapView(eveningId: item.value, model: model,
@@ -565,7 +573,6 @@ struct FriendProfileV2Page: View {
     @State private var shownProfile: FriendRef?
     @Environment(\.openFriendProfile) private var openProfile
     @Environment(\.closeFriendProfile) private var closeProfile
-    @ObservedObject private var snapshot = MyNightsSnapshot.shared
 
     init(model: FriendProfileModel, showScores: Bool, crumbDepth: Int?, header: AnyView, status: AnyView?,
          fixture: ProfileV2Fixture? = nil) {
@@ -582,10 +589,6 @@ struct FriendProfileV2Page: View {
 
     private var myId: String? { fixture?.myId ?? SupabaseAPI.shared.userId }
     private var firstName: String { profileFirstName(model.shownName) }
-
-    private var owner: CircleOwner {
-        CircleOwner(id: model.userId, firstName: firstName, initial: model.initial, avatarURL: model.avatarURL)
-    }
 
     var body: some View {
         ScrollView {
@@ -640,17 +643,17 @@ struct FriendProfileV2Page: View {
     private var tabContent: some View {
         switch tab {
         case .people:
-            CircleWebView(circle: circle.circle, loaded: circle.loaded, isOwn: model.isMe, owner: owner, myId: myId,
-                          myAvatarURL: snapshot.avatarURL, myInitial: snapshot.initial,
-                          onOpenMember: { member in
-                              let ref = FriendRef(member)
-                              if let openProfile { openProfile(ref) } else { shownProfile = ref }
-                          },
-                          onOpenPair: { pair = $0 },
-                          onOpenOwnProfile: {
-                              guard fixture == nil else { return }
-                              afterClosingFriendProfile(closeProfile) { OwnProfileRouter.shared.request = OwnProfileRouter.Request() }
-                          })
+            FriendPeopleSection(circle: circle.circle, loaded: circle.loaded,
+                                owner: CircleOwner(id: model.userId, firstName: firstName, initial: model.initial,
+                                                   avatarURL: model.avatarURL),
+                                myId: myId, initialMode: fixture?.peopleMode,
+                                onOpenProfile: { ref in
+                                    if let openProfile { openProfile(ref) } else { shownProfile = ref }
+                                },
+                                onOpenOwnProfile: {
+                                    guard fixture == nil else { return }
+                                    afterClosingFriendProfile(closeProfile) { OwnProfileRouter.shared.request = OwnProfileRouter.Request() }
+                                })
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
         case .nights:
             NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },

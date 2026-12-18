@@ -210,8 +210,11 @@ struct LoreApp: App {
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
 /// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
-///   `ProfileV2Shots.screens` (People with the circle web, Nights, Gallery, a friend's profile).
+///   `ProfileV2Shots.screens` (People, Nights, Gallery, a friend's profile).
 ///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
+/// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
+///   with 8 and with 40 people, the list, a new account's empty state, a friend's web with
+///   "+3 private", and the list an accessibility text size opens on.
 /// - `nav-…`: nav v2 as the launch build draws it (`NavV2Shots.screens`, ProfileV2Screenshots.swift):
 ///   Feed with the Activity bell, Activity opened from it (over Feed), and the Lists tab.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
@@ -609,6 +612,9 @@ struct ScreenshotHarness: View {
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where PeopleListShots.screens.contains(name):
+                // Profile v2's People tab (PeopleListScreenshots.swift).
+                PeopleListShotScreen(name: name, auth: auth)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

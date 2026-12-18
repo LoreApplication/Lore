@@ -14,17 +14,26 @@ public struct OwnLorePerson: Decodable, Equatable, Sendable, Identifiable {
     public let nightsTogether: Int
     /// "yyyy-MM-dd", or nil.
     public let lastNightAt: String?
+    /// The People list (PeopleList.swift). Read when the server sends them, else false / nil:
+    /// a private account you don't follow, and the latest shared night's title.
+    public let isPrivate: Bool
+    public let iFollow: Bool
+    public let lastNightTitle: String?
 
     public var id: String { userId }
 
     public init(userId: String, username: String, displayName: String? = nil, avatarUrl: String? = nil,
-                nightsTogether: Int, lastNightAt: String? = nil) {
+                nightsTogether: Int, lastNightAt: String? = nil, isPrivate: Bool = false, iFollow: Bool = false,
+                lastNightTitle: String? = nil) {
         self.userId = userId
         self.username = username
         self.displayName = displayName
         self.avatarUrl = avatarUrl
         self.nightsTogether = max(0, nightsTogether)
         self.lastNightAt = lastNightAt
+        self.isPrivate = isPrivate
+        self.iFollow = iFollow
+        self.lastNightTitle = lastNightTitle
     }
 
     enum CodingKeys: String, CodingKey {
@@ -34,6 +43,9 @@ public struct OwnLorePerson: Decodable, Equatable, Sendable, Identifiable {
         case avatarUrl = "avatar_url"
         case nightsTogether = "nights_together"
         case lastNightAt = "last_night_at"
+        case isPrivate = "is_private"
+        case iFollow = "i_follow"
+        case lastNightTitle = "last_night_title"
     }
 
     public init(from decoder: Decoder) throws {
@@ -44,6 +56,9 @@ public struct OwnLorePerson: Decodable, Equatable, Sendable, Identifiable {
         avatarUrl = (try? c.decodeIfPresent(String.self, forKey: .avatarUrl)) ?? nil
         nightsTogether = max(0, ((try? c.decodeIfPresent(Int.self, forKey: .nightsTogether)) ?? nil) ?? 0)
         lastNightAt = (try? c.decodeIfPresent(String.self, forKey: .lastNightAt)) ?? nil
+        isPrivate = ((try? c.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? nil) ?? false
+        iFollow = ((try? c.decodeIfPresent(Bool.self, forKey: .iFollow)) ?? nil) ?? false
+        lastNightTitle = (try? c.decodeIfPresent(String.self, forKey: .lastNightTitle)) ?? nil
     }
 
     /// Display name, else username.

@@ -268,7 +268,7 @@ struct ProfileView: View {
                                          initial: avatarInitial, avatarURL: shownAvatarURL),
                          photosByNight: photos, coverControls: coverControls,
                          social: fixture?.social ?? social, scrollRequest: $scrollRequest,
-                         fixture: fixture?.v2, visit: visit)
+                         fixture: fixture?.v2, visit: visit, onLogNight: onLogLastNight)
             .sheet(isPresented: $showFollowing) {
                 FollowingListSheet(isPresented: $showFollowing)
             }

@@ -153,10 +153,11 @@ final class InvitedFriendJourneyTests: SimTestCase {
         shot("sam-reveal")
         tap(button("reveal.done"), "Done")
         goToTab("profile")
-        // His only night, so his #1: the card at the top of Profile (or a row, if he has more).
+        // His only night, so his #1: the card at the top of Profile. With one night its label is
+        // "#1 night. West Village crawl, with noah. …" (no "of N", heroChipTotal), else a row.
         let samsNight = app.buttons.matching(NSPredicate(
             format: "(label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
-            "#1 night of", "Number ", Self.nightTitle)).firstMatch
+            "#1 night", "Number ", Self.nightTitle)).firstMatch
         guard samsNight.waitForExistence(timeout: 30) else {
             describeScreen("Sam's profile")
             return "\(Self.nightTitle) isn't in Sam's Nights after ranking it"

@@ -6296,6 +6296,21 @@ extension SupabaseAPI {
     }
 }
 
+// MARK: - Your own People (`own_people`; no view reads it yet)
+
+extension SupabaseAPI {
+    /// Everyone from your own nights (`own_people(p_user)` for yourself): people on Lore with
+    /// how many nights you share, and the names you typed or invited who aren't on Lore yet. Only
+    /// ever yours: the server returns null for anyone else. Nil when signed out or when the reply
+    /// isn't the answer. Throws when the call fails (offline, or the function isn't on the server).
+    func fetchOwnPeople() async throws -> OwnPeople? {
+        guard isLoggedIn, let me = userId, SupabaseAPI.isUUID(me) else { return nil }
+        let data = try await call("/rest/v1/rpc/own_people", method: "POST", body: ["p_user": me])
+        guard let people = ownPeople(fromRPCBody: data) else { return nil }
+        return people.normalized(me: me, excluded: { self.isBlocked($0) })
+    }
+}
+
 // MARK: - Name-only people: joined from your links, and undoing a link
 
 /// One of your own `pending_night_tags` rows that someone claimed (RLS: only the inviter reads

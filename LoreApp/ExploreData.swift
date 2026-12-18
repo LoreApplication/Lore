@@ -91,7 +91,7 @@ final class ExploreModel: ObservableObject {
             let owner = page.owners[night.userId.lowercased()]
             let stops = (night.stops ?? []).map {
                 ExploreStopInput(name: $0.name, sortOrder: $0.sortOrder, timeMinutes: $0.timeMinutes,
-                                 latitude: $0.latitude, longitude: $0.longitude)
+                                 latitude: $0.latitude, longitude: $0.longitude, category: $0.category)
             }
             return ExploreRouteBuilder.route(
                 id: "friend:" + night.id, kind: .friend, nightId: night.id, ownerId: night.userId,
@@ -108,7 +108,7 @@ final class ExploreModel: ObservableObject {
             guard let ev = db.evenings[id] else { return nil }
             let stops = ev.stopIds.compactMap { db.items[$0] }.map {
                 ExploreStopInput(name: $0.name, timeMinutes: $0.timeMinutes,
-                                 latitude: $0.latitude, longitude: $0.longitude)
+                                 latitude: $0.latitude, longitude: $0.longitude, category: $0.category.rawValue)
             }
             return ExploreRouteBuilder.route(id: "mine:" + id, kind: .mine, nightId: id, title: ev.title,
                                              score: scores[id], nightDate: ev.date, withLine: ev.person,

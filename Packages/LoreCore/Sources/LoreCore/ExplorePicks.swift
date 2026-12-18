@@ -14,6 +14,17 @@ import Foundation
 public struct PickVenue: Equatable {
     public enum Kind: String, CaseIterable {
         case dinner, drinks, music, comedy, lateFood, dessert
+
+        /// The place-type glyph's kind.
+        public var category: Category {
+            switch self {
+            case .dinner, .lateFood: return .dinner
+            case .drinks: return .drinks
+            case .music: return .club
+            case .comedy: return .activity
+            case .dessert: return .coffee
+            }
+        }
     }
     public let name: String
     public let kind: Kind
@@ -153,7 +164,7 @@ public enum ExplorePicks {
                 out.append(ExploreRoute(
                     id: "pick:\(night):\(window.rawValue):\(out.count)", kind: .pick,
                     title: template.title,
-                    stops: stops.map { ExploreStop(name: $0.name, coordinate: $0.coordinate) },
+                    stops: stops.map { ExploreStop(name: $0.name, coordinate: $0.coordinate, category: $0.kind.category.rawValue) },
                     note: note(for: template, venues: stops) + " · " + hood))
                 break
             }

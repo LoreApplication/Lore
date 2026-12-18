@@ -57,6 +57,21 @@ final class PeopleListAppTests: XCTestCase {
         XCTAssertTrue(model.sections.isEmpty)
     }
 
+    /// Launch bug bash: coming back to Profile offline wiped your people to the empty state.
+    func testAnOfflineReloadKeepsWhatWasShown() async {
+        struct Offline: Error {}
+        var online = true
+        let model = OwnPeopleModel(userId: me,
+                                   fetchOwn: { if online { return self.own }; throw Offline() },
+                                   fetchCircle: { _ in throw Offline() })
+        await model.load()
+        XCTAssertEqual(model.sections.onLore.map(\.name), ["Ben", "Jake"])
+        online = false
+        await model.load()
+        XCTAssertEqual(model.sections.onLore.map(\.name), ["Ben", "Jake"], "still your people, not the empty state")
+        XCTAssertEqual(model.sections.notOnLore.map(\.name), ["Leo"])
+    }
+
     func testFixtureNeverLoads() async {
         var calls = 0
         let model = OwnPeopleModel(userId: me, fixture: own,

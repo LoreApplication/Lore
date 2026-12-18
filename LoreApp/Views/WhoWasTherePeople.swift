@@ -590,6 +590,10 @@ struct BatchInviteView: View {
                 note = line
                 running = false
             case .share(let message):
+                #if DEBUG
+                // Simulator tests: the text a friend would get (the simulator can't send it).
+                FakeServer.recordOutgoingText(message, to: person.phone)
+                #endif
                 if canText, let phone = person.phone {
                     compose = WhoInviteDraft(rowId: person.key, recipients: [phone], message: message, viaMessages: true)
                 } else {

@@ -1767,6 +1767,11 @@ struct RootView: View {
                 NightView(nightId: night.value).id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
+            // The sheet below reads addPrefill as it opens. Reading it here too makes SwiftUI
+            // rebuild the sheet's content when it changes; without it a prefilled open ("Rank it
+            // too", "+ Add to my night" when the night can't be shown) came up as an empty New
+            // night out (InvitedFriendJourneyTests).
+            .onChange(of: addPrefill?.taggedFromNightId) { _, _ in }
             .sheet(isPresented: $showAddFlow, onDismiss: {
                 addPrefill = nil
                 addFlowIsNewYearsEve = false

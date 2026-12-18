@@ -27,10 +27,13 @@ struct FakeSeedData {
 ///   1 sent request to a private account, 2 incoming requests.
 /// - `private`: signed in as `robin`, a private account with 8 nights, 2 incoming follow
 ///   requests (pending invites to follow) and 1 sent.
+/// - `noah`: signed in as `noah` (Noah), 2 nights, follows Maya and Leo (who follow back). The
+///   inviter in the invite journey: his address book (`-LoreFakeContacts`) has a friend who isn't
+///   on Lore yet.
 ///
 /// Every account's password is `lorefake1` and its email `<username>@fake.lore`.
 enum FakeSeed {
-    static let scenarios = ["new", "empty", "regular", "power", "private"]
+    static let scenarios = ["new", "empty", "regular", "power", "private", "noah"]
     static let inviteCode = "LOREFAKE"
     static let password = "lorefake1"
     /// Maya's newest night: in every signed-in scenario's feed, at the top.
@@ -92,6 +95,10 @@ enum FakeSeed {
             return Me(username: "robin", name: "Robin Hale", isPrivate: true, nights: 8,
                       follows: ["maya", "leo", "kai"], followers: ["maya", "leo"],
                       incoming: ["omar", "zoe"], sent: ["theo"], friendNights: 4...6)
+        case "noah":
+            return Me(username: "noah", name: "Noah", isPrivate: false, nights: 2,
+                      follows: ["maya", "leo"], followers: ["maya", "leo"], incoming: [], sent: [],
+                      friendNights: 2...3)
         default:
             return nil
         }

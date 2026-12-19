@@ -132,6 +132,8 @@ final class NightViewTests: XCTestCase {
 
     func testANightLinkWithACodeHoldsBoth() {
         let auth = AuthModel()
+        // A code is held for whoever signs up, so this is a signed-out phone (setUp signs in).
+        auth.isLoggedIn = false
         auth.holdLink(URL(string: "https://loreapplication.github.io/Lore/invite.html?night=\(nightId)&code=abc123")!)
         XCTAssertEqual(auth.pendingNightId, nightId)
         XCTAssertEqual(auth.pendingInviteCode, "ABC123")
@@ -139,6 +141,8 @@ final class NightViewTests: XCTestCase {
 
     func testOtherLinksLeaveAHeldNightAlone() {
         let auth = AuthModel()
+        // Same as above: invite codes are only held while signed out.
+        auth.isLoggedIn = false
         auth.holdLink(URL(string: "lore://night/\(nightId)")!)
         auth.holdLink(URL(string: "lore://invite/ABC123")!)
         auth.holdLink(URL(string: "lore://night/nope")!)

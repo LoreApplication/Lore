@@ -29,6 +29,35 @@ final class UserListsTests: XCTestCase {
         XCTAssertEqual(UserLists.checkNewName(String(repeating: "x", count: 60), existingNames: []),
                        .ok(String(repeating: "x", count: 60)))
         XCTAssertEqual(UserLists.checkNewName(String(repeating: "x", count: 61), existingNames: []), .tooLong)
+        // Regression: Postgres's char_length counts code points. 31 flags are 31 Swift Characters
+        // but 62 code points, which the table's check refuses; the app used to let them through.
+        let flags = String(repeating: "🇺🇸", count: 31)
+        XCTAssertEqual(flags.count, 31)
+        XCTAssertEqual(UserLists.checkNewName(flags, existingNames: []), .tooLong)
+        XCTAssertEqual(UserLists.checkNewName(String(repeating: "🇺🇸", count: 30), existingNames: []),
+                       .ok(String(repeating: "🇺🇸", count: 30)))
+    }
+
+    /// Regression: every server refusal on lists showed "Try again.", even ones a retry can never
+    /// fix (the place is already on the list, the list is full, 50 lists, the same name).
+    func testServerRefusalsSayWhichRule() {
+        XCTAssertEqual(UserLists.refusalLine(code: "23505", serverMessage: "duplicate key value violates unique constraint \"list_items_place_key\"",
+                                             savingTo: "Next bar crawl"), "Already on Next bar crawl")
+        XCTAssertEqual(UserLists.refusalLine(code: "23505", serverMessage: "duplicate key value violates unique constraint \"lists_user_name_key\"",
+                                             savingTo: nil), ListNameCheck.duplicate.message)
+        XCTAssertEqual(UserLists.refusalLine(code: "23514", serverMessage: "A list can hold up to 500 places.",
+                                             savingTo: "Next bar crawl"), UserLists.fullLine)
+        XCTAssertEqual(UserLists.refusalLine(code: "23514", serverMessage: "You can keep up to 50 lists.",
+                                             savingTo: nil), ListNameCheck.limitReached.message)
+        XCTAssertEqual(UserLists.refusalLine(code: "23514", serverMessage: "new row for relation \"lists\" violates check constraint \"lists_name_length\"",
+                                             savingTo: nil), ListNameCheck.tooLong.message)
+        XCTAssertNil(UserLists.refusalLine(code: "23514", serverMessage: "violates check constraint \"list_items_place_name_length\"",
+                                           savingTo: "Next bar crawl"), "not a rule the person can act on: the usual Try again.")
+        XCTAssertNil(UserLists.refusalLine(code: "42501", serverMessage: "permission denied", savingTo: nil))
+        XCTAssertNil(UserLists.refusalLine(code: nil, serverMessage: "HTTP 500", savingTo: nil))
+        // The limit sentences the migration raises are the ones refusalLine looks for.
+        XCTAssertEqual(UserLists.fullLine, "A list can hold up to 500 places.")
+        XCTAssertEqual(ListNameCheck.limitReached.message, "You can keep up to 50 lists.")
     }
 
     func testTheLengthIsCountedAfterCleaning() {

@@ -519,12 +519,9 @@ final class UserListsModel: ObservableObject {
                 lists.append(row)
                 return (row, nil)
             } catch {
-                // The server's unique name index: a list this phone didn't know about yet.
-                if (error as? SupabaseAPI.Err)?.isUniqueViolation == true {
-                    await refresh()
-                    return (nil, ListNameCheck.duplicate.message)
-                }
-                return (nil, plainMessage(error, fallback: "Try again."))
+                // A list this phone didn't know about yet (the server's unique name index): reload.
+                if (error as? SupabaseAPI.Err)?.isUniqueViolation == true { await refresh() }
+                return (nil, Self.message(for: error, savingTo: nil))
             }
         case let problem:
             return (nil, problem.message)
@@ -548,7 +545,7 @@ final class UserListsModel: ObservableObject {
             return UserLists.alreadyOnLine(listName: list.name)
         }
         guard UserLists.canAddItem(toListWith: items(in: list).count) else {
-            return "A list can hold up to \(UserLists.maxItemsPerList) places."
+            return UserLists.fullLine
         }
         // A second tap while the first save is out: the first one answers.
         guard saving.insert(list.id).inserted else { return "Saving…" }
@@ -560,13 +557,20 @@ final class UserListsModel: ObservableObject {
             items.insert(row, at: 0)
             return UserLists.savedLine(listName: list.name)
         } catch {
-            // The server's one-per-list index: it is already there (saved earlier, or elsewhere).
-            if (error as? SupabaseAPI.Err)?.isUniqueViolation == true {
-                await refresh()
-                return UserLists.duplicateSaveLine(listName: list.name)
-            }
-            return plainMessage(error, fallback: "Try again.")
+            // Already there (saved earlier, or elsewhere): reload so this phone shows it.
+            if (error as? SupabaseAPI.Err)?.isUniqueViolation == true { await refresh() }
+            return Self.message(for: error, savingTo: list.name)
         }
+    }
+
+    /// A refusal from one of the lists rules says which rule (already on it, full, 50 lists, same
+    /// name); anything else is the usual plain line.
+    private static func message(for error: Error, savingTo listName: String?) -> String {
+        if case .http(_, let code, let serverMessage)? = error as? SupabaseAPI.Err,
+           let line = UserLists.refusalLine(code: code, serverMessage: serverMessage, savingTo: listName) {
+            return line
+        }
+        return plainMessage(error, fallback: "Try again.")
     }
 
     /// Returns nil on success, or a short line to show.
@@ -761,7 +765,9 @@ struct SaveToListSheet: View {
     @StateObject private var model = UserListsModel()
     @State private var newName = ""
     @State private var message: String? = nil
-    @State private var creating = false
+    /// One save or create at a time: a double tap used to send two inserts, and the server's
+    /// refusal of the second replaced "Saved to X" with an error though the place had saved.
+    @State private var saving = false
 
     var body: some View {
         NavigationStack {
@@ -786,8 +792,13 @@ struct SaveToListSheet: View {
                 }
                 ForEach(model.lists) { list in
                     Button {
-                        Task { message = await model.save(placeName: placeName, placeId: placeId, lat: lat,
-                                                          lng: lng, sourceNightId: sourceNightId, to: list) }
+                        guard !saving else { return }
+                        saving = true
+                        Task {
+                            message = await model.save(placeName: placeName, placeId: placeId, lat: lat,
+                                                       lng: lng, sourceNightId: sourceNightId, to: list)
+                            saving = false
+                        }
                     } label: {
                         HStack {
                             Text(list.name).font(Theme.body).foregroundColor(Theme.text)
@@ -806,7 +817,7 @@ struct SaveToListSheet: View {
                         .submitLabel(.done).onSubmit { makeList() }
                     Button("Create") { makeList() }
                         .foregroundColor(Theme.accent)
-                        .disabled(creating || !model.canEdit || UserLists.cleanName(newName).isEmpty)
+                        .disabled(saving || !model.canEdit || UserLists.cleanName(newName).isEmpty)
                 }
                 if let message {
                     Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -826,10 +837,10 @@ struct SaveToListSheet: View {
     }
 
     private func makeList() {
-        guard !creating, model.canEdit else { return }
-        creating = true
+        guard !saving, model.canEdit, !UserLists.cleanName(newName).isEmpty else { return }
+        saving = true
         Task {
-            defer { creating = false }
+            defer { saving = false }
             let result = await model.create(newName)
             if let list = result.list {
                 newName = ""
@@ -838,6 +849,7 @@ struct SaveToListSheet: View {
             } else {
                 message = result.message
             }
+            saving = false
         }
     }
 }

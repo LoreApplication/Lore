@@ -166,9 +166,15 @@ struct LoreApp: App {
         // A link tapped now replaces an invite kept from an App Store install: on a later
         // signed-out launch that kept one would otherwise come back and overwrite this link's
         // claim token. (Not when the call comes from the deferred invite itself.)
+        // Signed out, the code is then kept on disk too, as a pasted invite is (`DeferredInvite`):
+        // `holdLink` only keeps it in memory, so leaving to find a password and coming back to a
+        // closed app emptied the code box. Sign-up and log-in clear it.
         if !auth.isLoggedIn, Invite.code(from: url) != nil || Invite.claimToken(from: url) != nil,
            DeferredInvite().current()?.webURL != url {
             DeferredInvite().clear()
+            if let code = Invite.code(from: url) {
+                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil))
+            }
         }
         // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
         // claimed after sign-up or log-in; claimed now if they're already signed in.
@@ -679,6 +685,9 @@ struct ScreenshotHarness: View {
             case let name where PeopleListShots.screens.contains(name):
                 // Profile v2's People tab (PeopleListScreenshots.swift).
                 PeopleListShotScreen(name: name, auth: auth)
+            case let name where FriendExtrasShots.screens.contains(name):
+                // Mutuals and Top % on a friend's profile (FriendProfileExtrasShots.swift).
+                FriendExtrasShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

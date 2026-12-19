@@ -154,6 +154,24 @@ final class PeopleListAppTests: XCTestCase {
         XCTAssertTrue(model.shown.followed.isEmpty)
     }
 
+    /// Someone you hid stays off People even when you follow them, and an unhide shows at once,
+    /// without asking the server again.
+    func testHiddenPeopleStayHiddenWhenFollowed() async {
+        var hidden: Set<String> = ["u:0de00000-0000-4000-8000-0000000000a2", "u:0de00000-0000-4000-8000-0000000000b1"]
+        var calls = 0
+        let jake = OwnLorePerson(userId: "0de00000-0000-4000-8000-0000000000a2", username: "jake", displayName: "Jake",
+                                 nightsTogether: 0, iFollow: true)
+        let model = OwnPeopleModel(userId: me, fetchOwn: { calls += 1; return self.own }, fetchCircle: { _ in nil },
+                                   fetchFollows: { [jake, self.follow(1, "Dana"), self.follow(2, "Omar")] },
+                                   hidden: { hidden })
+        await model.load()
+        XCTAssertEqual(model.shown.all.map(\.name), ["Ben", "Omar", "Leo"])
+        hidden = []
+        model.hiddenChanged()
+        XCTAssertEqual(model.shown.all.map(\.name), ["Ben", "Jake", "Dana", "Omar", "Leo"])
+        XCTAssertEqual(calls, 1)
+    }
+
     /// A screenshot's follows show without loading anything.
     func testFixtureFollows() async {
         var calls = 0

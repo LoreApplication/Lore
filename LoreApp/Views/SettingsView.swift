@@ -322,7 +322,8 @@ struct SettingsView: View {
             }
         }
         .tint(Theme.accent)
-        .disabled(!privacy.available || privacy.saving)
+        // Not while saving: a flip then is queued (`AccountPrivacyModel.set`), not dropped.
+        .disabled(!privacy.available)
     }
 
     /// Follow requests (moved here from Profile), with how many are waiting.

@@ -63,6 +63,11 @@ public enum DeepvisionNight {
         /// What the phone's visit at this stop turned out to be, when there was one.
         public var visit: VisitReading?
         let suggested: SuggestedStop
+
+        /// Where to look for a place an event names: the event's own spot, or the night's photos.
+        public var near: (latitude: Double, longitude: Double)? {
+            suggested.near.map { ($0.latitude, $0.longitude) }
+        }
     }
 
     /// A visit and a stop this close, overlapping in time, are the same stop.

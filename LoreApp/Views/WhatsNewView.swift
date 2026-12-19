@@ -17,7 +17,7 @@ extension WhatsNewEvaluator {
     }
 }
 
-/// The sheet: "LORE 2.0", the release's title and subtitle, its highlights (each an icon tile, a
+/// The sheet: "LORE 1.0" (this app's version), the release's title and subtitle, its highlights (each an icon tile, a
 /// headline and a sentence), and one Continue button. Same parts as onboarding and the location
 /// ask: serif title, accent glyphs on the accent wash, the accent `PrimaryButton`.
 ///
@@ -32,10 +32,8 @@ struct WhatsNewView: View {
     static let headlineFont = Theme.body.weight(.semibold)
     static let detailFont = Theme.meta
 
-    /// "LORE 2.0" over the title.
-    static func overline(_ release: WhatsNewRelease) -> String {
-        "Lore \(release.appVersion?.description ?? release.version)".uppercased()
-    }
+    /// "LORE 1.0" over the title: the version of the app that's running, from Info.plist.
+    static var overline: String { whatsNewOverline(appVersion: WhatsNewEvaluator.appShortVersion) }
 
     let release: WhatsNewRelease
     let onDone: () -> Void
@@ -43,7 +41,7 @@ struct WhatsNewView: View {
     var body: some View {
         ScreenWithActions {
             VStack(alignment: .leading, spacing: 0) {
-                Text(Self.overline(release))
+                Text(Self.overline)
                     .font(Theme.caption).fontWeight(.bold).tracking(1.2)
                     .foregroundColor(Theme.accent)
                     .padding(.top, Theme.spaceXL)

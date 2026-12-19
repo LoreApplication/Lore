@@ -255,6 +255,30 @@ final class WhatsNewDecisionTests: XCTestCase {
     }
 }
 
+// MARK: - The line over the title
+
+/// #335 finding 57: the sheet said "LORE 2.0" in a 1.0 app.
+final class WhatsNewOverlineTests: XCTestCase {
+    func testItNamesTheAppsOwnVersion() {
+        XCTAssertEqual(whatsNewOverline(appVersion: "1.0"), "LORE 1.0")
+        XCTAssertEqual(whatsNewOverline(appVersion: "1"), "LORE 1.0")
+        XCTAssertEqual(whatsNewOverline(appVersion: "1.10.3"), "LORE 1.10.3")
+    }
+
+    func testAnOddOrMissingVersionIsNeverMadeUp() {
+        XCTAssertEqual(whatsNewOverline(appVersion: " 1.0-beta "), "LORE 1.0-beta")
+        XCTAssertEqual(whatsNewOverline(appVersion: ""), "LORE")
+        XCTAssertEqual(whatsNewOverline(appVersion: "  "), "LORE")
+    }
+
+    /// The sample's made-up version isn't in anything the sheet shows.
+    func testTheSamplesWordsNameNoVersion() {
+        let sample = WhatsNewCatalog.sample
+        let words = [sample.title, sample.subtitle] + sample.features.flatMap { [$0.headline, $0.detail] }
+        for line in words { XCTAssertFalse(line.contains(sample.version), line) }
+    }
+}
+
 // MARK: - Store and evaluator (what the app calls)
 
 final class WhatsNewEvaluatorTests: XCTestCase {

@@ -24,7 +24,7 @@ When Lore ships a **big update** (a new App Store version with features worth te
 | Field | Example | Notes |
 |---|---|---|
 | `id` | `"lore-2.0"` | Stable and unique. Marks the popup as seen on each phone. **Never change it once shipped.** |
-| `version` | `"2.0"` | The first app version that shows it: Xcode's **Version** (`MARKETING_VERSION`). |
+| `version` | `"2.0"` | The first app version that shows it: Xcode's **Version** (`MARKETING_VERSION`). Not shown on the sheet: the line over the title ("LORE 2.0.1") is always the version of the app that's running. |
 | `title` | `"What's new in Lore"` | The sheet's big serif title. |
 | `subtitle` | `"A few things we built for your next night out."` | One sentence under the title. |
 | `features` | 3 to 5 `WhatsNewFeature`s | Each one: `symbol` (an SF Symbol name), `headline` (a few words), `detail` (one sentence). |

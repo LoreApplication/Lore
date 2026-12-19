@@ -1896,7 +1896,7 @@ struct ExampleFeedPostCard: View {
 
     private var avatar: some View {
         AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34,
-                   bg: personFaceColor(post.ownerId ?? post.who))
+                   bg: personFaceColor(post.who))
             .accessibilityHidden(true)
     }
 

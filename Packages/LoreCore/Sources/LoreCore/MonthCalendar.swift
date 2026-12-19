@@ -10,6 +10,28 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
     /// 1 ... 12.
     public let month: Int
 
+    /// "December 2026", in the phone's language, for this Gregorian month. The locale is set
+    /// before the calendar: setting a locale resets the formatter's calendar to the locale's, so
+    /// the other order printed "December 2569" on a phone set to the Buddhist calendar, over a
+    /// Gregorian day grid.
+    public func title(locale: Locale = .current) -> String {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = TimeZone(identifier: "GMT") ?? .current
+        let formatter = DateFormatter()
+        // The phone's language and region, on the Gregorian calendar: a locale that names its own
+        // calendar ("@calendar=japanese") otherwise adds an era to the pattern ("December AD 2026").
+        var parts = Locale.components(fromIdentifier: locale.identifier)
+        parts["calendar"] = "gregorian"
+        formatter.locale = Locale(identifier: Locale.identifier(fromComponents: parts))
+        formatter.calendar = gregorian
+        formatter.timeZone = gregorian.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("MMMMy")
+        guard let date = gregorian.date(from: DateComponents(year: year, month: month, day: 1)) else {
+            return "\(month)/\(year)"
+        }
+        return formatter.string(from: date)
+    }
+
     public init(year: Int, month: Int) {
         // Normalised, so month 13 is next January and month 0 last December.
         let zeroBased = year * 12 + (month - 1)

@@ -104,6 +104,8 @@ struct ExploreView: View {
     private var yoursListed: [ExploreRoute] {
         Array(ExploreListOrder.filled(inWindow: ownInWindow, all: ownRoutes, cityLayersEmpty: cityLayersEmpty).prefix(10))
     }
+    /// Every night on screen, and what the map can draw. `peopleListed` is in it, so a night the
+    /// list filled in from another window opens with its line and pins.
     private var allRoutes: [ExploreRoute] { peopleListed + ownRoutes + picks + crowd }
     private var selected: ExploreRoute? { allRoutes.first { $0.id == selectedId } }
     /// Every night, in the sheet's order, nearest first on Near me: the peek's row and the pager.
@@ -137,7 +139,9 @@ struct ExploreView: View {
     private var mapFocus: ExploreMapFocus? {
         guard focusOpen else { return nil }
         let h = focusedHighlight
-        let source = h != nil && !areaRoutes.isEmpty ? areaRoutes : (selected.map { [$0] } ?? [])
+        // The area's nights are this window's; the open night joins them when it came from another
+        // window (`peopleListed`), so its places and its reach count too.
+        let source = ExploreBrowse.withSelected(areaRoutes, from: allRoutes, selectedId: selectedId)
         var venues: [ExploreVenue] = []
         for r in source {
             for s in r.stops where focusArea == nil || r.id == selectedId

@@ -1,0 +1,6 @@
+STALL at step 2 (recovered): UI answered in 0.5 s, then 0.1 s; watchdog: 2026-12-19T14:40:23.735Z main thread blocked 7.4 s; after: tap "person" id=person
+STALL at step 4 (recovered): UI answered in 5.5 s, then 0.1 s; watchdog: 2026-12-19T14:40:47.915Z main thread blocked 7.1 s; after: tap "Hide last week's recap" id=xmark
+STALL at step 7 (recovered): UI answered in 1.3 s, then 0.1 s; watchdog: 2026-12-19T14:41:11.647Z main thread blocked 18.7 s; after: tap "" id=
+STALL at step 15 (recovered): UI answered in 0.3 s, then 0.1 s; watchdog: 2026-12-19T14:42:08.891Z main thread blocked 8.2 s; after: tap "Search people, places, nights" id=
+STALL at step 21 (recovered): UI answered in 0.3 s, then 0.1 s; watchdog: 2026-12-19T14:42:43.839Z main thread blocked 6.2 s; after: tap "Emoji" id=
+STALL at step 85 (recovered): UI answered in 6.9 s, then 0.1 s; watchdog: 2026-12-19T14:47:13.835Z main thread blocked 6.6 s; after: tap "Search people" id=magnifyingglass

@@ -1,0 +1,106 @@
+    1.3s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-dark-ax-xl
+   14.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+   16.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   28.2s revealed "Like night" Button after 2 swipes
+   28.2s slow: 5.7 s scrolling to "Like night" Button
+   28.4s probe feed-largest: 102 elements, snapshot 0.1 s
+   28.7s screenshot 01-feed-largest
+   32.0s tap tab profile
+   63.9s FAIL: Timed out after 20 s waiting for Settings
+   68.7s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,85
+  9 id=gearshape "Settings, 1 follow request" @334,81
+  1 id= "Vertical scroll bar, 33 pages" @369,136
+  1 id= "Vertical scroll bar, 33 pages" @369,136
+  9 id= "Profile photo" @24,152
+  48 id= "Alex Rivera" @24,240
+  48 id= "@alex" @24,311
+  48 id= "8 nights · 4 people" @24,372
+  48 id= "Your #1 night" @24,520
+  9 id= "#1 night of 8. Best night of the year, with Dana. Dec 15, 2026. Loved it. 7 PM, Night Market, then Bagel Place, the highlight." @24,587
+  48 id= "Your people, 4" @24,1248
+  48 id= "Your people" @24,1248
+  48 id= "4" @328,1255
+  9 id= "Dana, 2 nights" @24,1331
+  48 id= "D" @86,1342
+  48 id= "Dana" @50,1427
+  48 id= "2 nights" @24,1490
+  9 id= "Maya, 1 night" @207,1331
+  48 id= "M" @251,1342
+  48 id= "Maya" @216,1427
+  48 id= "1 night" @207,1490
+  9 id= "Leo, 1 night" @361,1331
+  48 id= "L" @415,1342
+  48 id= "Leo" @390,1427
+  48 id= "1 night" @361,1490
+  9 id= "Sam, 1 night" @516,1331
+  48 id= "S" @569,1342
+  48 id= "Sam" @535,1427
+  48 id= "1 night" @516,1490
+  1 id= "Vertical scroll bar, 5 pages" @369,136
+  1 id= "Vertical scroll bar, 5 pages" @369,136
+  9 id=tab.feed "Feed" @8,766
+  43 id=newspaper "newspaper" @36,774
+  48 id= "Feed" @30,798
+  9 id=tab.explore "Explore" @88,767
+  43 id=safari "Safari" @118,774
+  48 id= "Explore" @102,797
+  9 id=tab.activity "Activity" @235,767
+  43 id=bell "Notifications" @265,774
+  48 id= "Activity" @248,798
+  9 id=tab.profile "Profile" @315,768
+  43 id=person.fill "person.fill" @346,775
+  48 id= "Profile" @332,796
+  9 id=tab.add "Log a night" @175,746
+   95.9s screenshot failure
+   96.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,85
+  9 id=gearshape "Settings, 1 follow request" @334,81
+  1 id= "Vertical scroll bar, 33 pages" @369,136
+  1 id= "Vertical scroll bar, 33 pages" @369,136
+  9 id= "Profile photo" @24,152
+  48 id= "Alex Rivera" @24,240
+  48 id= "@alex" @24,311
+  48 id= "8 nights · 4 people" @24,372
+  48 id= "Your #1 night" @24,520
+  9 id= "#1 night of 8. Best night of the year, with Dana. Dec 15, 2026. Loved it. 7 PM, Night Market, then Bagel Place, the highlight." @24,587
+  48 id= "Your people, 4" @24,1248
+  48 id= "Your people" @24,1248
+  48 id= "4" @328,1255
+  9 id= "Dana, 2 nights" @24,1331
+  48 id= "D" @86,1342
+  48 id= "Dana" @50,1427
+  48 id= "2 nights" @24,1490
+  9 id= "Maya, 1 night" @207,1331
+  48 id= "M" @251,1342
+  48 id= "Maya" @216,1427
+  48 id= "1 night" @207,1490
+  9 id= "Leo, 1 night" @361,1331
+  48 id= "L" @415,1342
+  48 id= "Leo" @390,1427
+  48 id= "1 night" @361,1490
+  9 id= "Sam, 1 night" @516,1331
+  48 id= "S" @569,1342
+  48 id= "Sam" @535,1427
+  48 id= "1 night" @516,1490
+  1 id= "Vertical scroll bar, 5 pages" @369,136
+  1 id= "Vertical scroll bar, 5 pages" @369,136
+  9 id=tab.feed "Feed" @8,766
+  43 id=newspaper "newspaper" @36,774
+  48 id= "Feed" @30,798
+  9 id=tab.explore "Explore" @88,767
+  43 id=safari "Safari" @118,774
+  48 id= "Explore" @102,797
+  9 id=tab.activity "Activity" @235,767
+  43 id=bell "Notifications" @265,774
+  48 id= "Activity" @248,798
+  9 id=tab.profile "Profile" @315,768
+  43 id=person.fill "person.fill" @346,775
+  48 id= "Profile" @332,796
+  9 id=tab.add "Log a night" @175,746
+   96.5s FAILED
+   96.5s app_errors reported by the app: 10
+   96.5s hangs: 2026-12-19T14:42:17.841Z main thread blocked 9.1 s
+

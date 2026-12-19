@@ -1,0 +1,91 @@
+ 1041.5s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15promax-light-ax-xl
+ 1052.5s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1059.8s tap tab profile
+ 1084.8s FAIL: Timed out after 20 s waiting for Switch (First Match)
+ 1085.0s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,85
+  9 id=gearshape "Settings, 2 follow requests" @372,81
+  1 id= "Vertical scroll bar, 23 pages" @407,136
+  1 id= "Vertical scroll bar, 23 pages" @407,136
+  9 id= "Profile photo" @24,152
+  48 id= "Robin Hale" @24,240
+  48 id= "@robin" @24,299
+  48 id= "8 nights · 3 people" @24,344
+  48 id= "Your #1 night" @24,419
+  9 id= "#1 night of 8. Best night of the year. Dec 16, 2026. Loved it. 7 PM, Jazz Cellar, then Noodle Bar, then Disco Basement, then Slice Shop, the highlight." @24,470
+  48 id= "Your people, 3" @24,1199
+  48 id= "Your people" @24,1199
+  48 id= "3" @266,1206
+  9 id= "Sam, 2 nights" @24,1268
+  48 id= "S" @73,1286
+  48 id= "Sam" @49,1364
+  48 id= "2 nights" @24,1411
+  9 id= "Maya, 2 nights" @164,1268
+  48 id= "M" @206,1286
+  48 id= "Maya" @181,1364
+  48 id= "2 nights" @164,1411
+  9 id= "Dana, 2 nights" @304,1268
+  48 id= "D" @349,1286
+  48 id= "Dana" @323,1364
+  48 id= "2 nights" @304,1411
+  1 id= "Vertical scroll bar, 4 pages" @407,136
+  1 id= "Vertical scroll bar, 4 pages" @407,136
+  9 id=tab.feed "Feed" @8,848
+  43 id=newspaper "newspaper" @41,856
+  48 id= "Feed" @35,880
+  9 id=tab.explore "Explore" @98,849
+  43 id=safari "Safari" @132,856
+  48 id= "Explore" @116,879
+  9 id=tab.activity "Activity" @254,849
+  43 id=bell "Notifications" @289,856
+  48 id= "Activity" @272,880
+  9 id=tab.profile "Profile" @344,850
+  43 id=person.fill "person.fill" @380,857
+  48 id= "Profile" @366,878
+  9 id=tab.add "Log a night" @194,828
+ 1085.7s screenshot failure
+ 1085.8s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,85
+  9 id=gearshape "Settings, 2 follow requests" @372,81
+  1 id= "Vertical scroll bar, 23 pages" @407,136
+  1 id= "Vertical scroll bar, 23 pages" @407,136
+  9 id= "Profile photo" @24,152
+  48 id= "Robin Hale" @24,240
+  48 id= "@robin" @24,299
+  48 id= "8 nights · 3 people" @24,344
+  48 id= "Your #1 night" @24,419
+  9 id= "#1 night of 8. Best night of the year. Dec 16, 2026. Loved it. 7 PM, Jazz Cellar, then Noodle Bar, then Disco Basement, then Slice Shop, the highlight." @24,470
+  48 id= "Your people, 3" @24,1199
+  48 id= "Your people" @24,1199
+  48 id= "3" @266,1206
+  9 id= "Sam, 2 nights" @24,1268
+  48 id= "S" @73,1286
+  48 id= "Sam" @49,1364
+  48 id= "2 nights" @24,1411
+  9 id= "Maya, 2 nights" @164,1268
+  48 id= "M" @206,1286
+  48 id= "Maya" @181,1364
+  48 id= "2 nights" @164,1411
+  9 id= "Dana, 2 nights" @304,1268
+  48 id= "D" @349,1286
+  48 id= "Dana" @323,1364
+  48 id= "2 nights" @304,1411
+  1 id= "Vertical scroll bar, 4 pages" @407,136
+  1 id= "Vertical scroll bar, 4 pages" @407,136
+  9 id=tab.feed "Feed" @8,848
+  43 id=newspaper "newspaper" @41,856
+  48 id= "Feed" @35,880
+  9 id=tab.explore "Explore" @98,849
+  43 id=safari "Safari" @132,856
+  48 id= "Explore" @116,879
+  9 id=tab.activity "Activity" @254,849
+  43 id=bell "Notifications" @289,856
+  48 id= "Activity" @272,880
+  9 id=tab.profile "Profile" @344,850
+  43 id=person.fill "person.fill" @380,857
+  48 id= "Profile" @366,878
+  9 id=tab.add "Log a night" @194,828
+ 1085.8s FAILED
+ 1085.8s app_errors reported by the app: 10

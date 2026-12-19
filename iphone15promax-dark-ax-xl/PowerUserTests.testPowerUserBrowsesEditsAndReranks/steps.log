@@ -1,0 +1,20 @@
+  562.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-dark-ax-xl
+  567.4s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  571.7s probe feed: 79 elements, snapshot 0.1 s
+  571.9s screenshot 01-feed
+  576.9s revealed "Like night" Button after 1 swipes
+  578.0s tap Like on the top night
+  596.2s scrolled the feed
+  596.3s probe feed-scrolled: 120 elements, snapshot 0.1 s
+  596.5s screenshot 02-feed-scrolled
+  598.6s tap tab profile
+  601.5s probe profile: 73 elements, snapshot 0.1 s
+  601.7s screenshot 03-profile
+  607.8s probe nights-list: 108 elements, snapshot 0.1 s
+  608.0s screenshot 04-nights-list
+  608.1s probe nights-list size: 108 elements, snapshot 0.1 s
+  674.3s tap the #1 night's card (Best night of the year)
+  771.3s screenshot failure
+  863.3s screen (at failure): app not answering, state 4
+  863.3s FAILED
+  863.3s app_errors reported by the app: 11

@@ -1,0 +1,45 @@
+  403.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15promax-light-default
+  413.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  418.6s tap Sign up instead
+  423.2s tap field you@email.com
+  425.9s type "casey@fake.lore"
+  430.2s tap field From a friend
+  432.1s type "LOREFAKE"
+  435.7s tap field yourname
+  437.5s type "casey"
+  442.4s tap field Password
+  444.5s type "lorefake1"
+  444.8s probe sign-up-filled: 86 elements, snapshot 0.2 s
+  445.1s screenshot 01-sign-up-filled
+  448.0s revealed "Sign up" Button after 1 swipes
+  448.6s tap Sign up
+  450.7s tap I'm 18 or older
+  453.5s probe onboarding: 39 elements, snapshot 0.2 s
+  453.9s screenshot 02-onboarding
+  457.3s tap Log last night →
+  463.7s tap field e.g. WV Holiday Bar Crawl
+  465.6s type "First night out"
+  470.4s tap field Search a place
+  473.4s type "Taco Spot"
+  476.0s tap add stop Taco Spot
+  481.7s tap field Search a place
+  483.8s type "Corner Bar"
+  485.7s tap add stop Corner Bar
+  487.1s probe first-night-filled: 142 elements, snapshot 0.2 s
+  487.4s screenshot 03-first-night-filled
+  491.2s tap Rank this night
+  493.8s tap gut take rank.bucket.loved
+  496.6s tap gut take rank.bucket.loved
+  498.2s ranking done after 2 answers
+  499.5s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  499.8s probe reveal: 47 elements, snapshot 0.1 s
+  500.1s screenshot 04-reveal
+  502.3s tap Done
+  507.3s tap field Search people
+  509.1s type "maya"
+  510.5s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  510.8s screenshot 05-who-was-there-search
+  512.9s tap Skip
+  516.0s probe nights-after-first-night: 30 elements, snapshot 1.0 s
+  516.7s screenshot 06-nights-after-first-night
+  516.7s app_errors reported by the app: 9

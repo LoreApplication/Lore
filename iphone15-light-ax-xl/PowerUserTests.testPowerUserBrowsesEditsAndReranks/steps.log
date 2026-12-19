@@ -1,0 +1,36 @@
+  777.6s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-light-ax-xl
+  783.5s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  788.2s probe feed: 79 elements, snapshot 0.2 s
+  788.4s screenshot 01-feed
+  792.3s revealed "Like night" Button after 1 swipes
+  793.6s tap Like on the top night
+  811.6s scrolled the feed
+  811.7s probe feed-scrolled: 120 elements, snapshot 0.1 s
+  811.9s screenshot 02-feed-scrolled
+  814.4s tap tab profile
+  817.2s probe profile: 73 elements, snapshot 0.2 s
+  817.4s screenshot 03-profile
+  823.5s probe nights-list: 102 elements, snapshot 0.1 s
+  823.7s screenshot 04-nights-list
+  823.8s probe nights-list size: 102 elements, snapshot 0.1 s
+  832.8s tap the #1 night's card (Best night of the year)
+  839.9s tap •••
+  845.5s tap Edit details on Best night of the year
+  851.6s tap field e.g. WV Holiday Bar Crawl
+  859.5s type "Best night, edited"
+  864.8s tap Re-rank night
+  866.4s probe rerank: 31 elements, snapshot 0.3 s
+  866.8s screenshot 05-rerank
+  870.5s tap gut take rank.bucket.loved
+  873.9s tap compare rank.compare.new
+  877.7s tap compare rank.compare.new
+  882.2s tap compare rank.compare.new
+  886.4s tap compare rank.compare.new
+  890.0s tap compare rank.compare.new
+  893.9s ranking done after 6 answers
+  905.0s revealed "Save changes" Button after 3 swipes
+  905.0s slow: 9.3 s scrolling to "Save changes" Button
+  906.7s tap Save changes
+  908.8s probe nights-after-edit: 63 elements, snapshot 0.2 s
+  909.0s screenshot 06-nights-after-edit
+  909.0s app_errors reported by the app: 11

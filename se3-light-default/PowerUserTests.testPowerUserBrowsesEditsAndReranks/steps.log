@@ -1,0 +1,34 @@
+  692.4s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-default
+  700.9s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+  706.7s probe feed: 121 elements, snapshot 0.3 s
+  706.9s screenshot 01-feed
+  709.9s tap Like on the top night
+  728.7s scrolled the feed
+  728.9s probe feed-scrolled: 154 elements, snapshot 0.2 s
+  729.2s screenshot 02-feed-scrolled
+  732.4s tap tab profile
+  735.7s probe profile: 73 elements, snapshot 0.2 s
+  735.9s screenshot 03-profile
+  739.7s probe nights-list: 140 elements, snapshot 0.2 s
+  740.0s screenshot 04-nights-list
+  740.2s probe nights-list size: 140 elements, snapshot 0.2 s
+  746.4s tap the #1 night's card (Best night of the year)
+  752.0s tap •••
+  757.4s tap Edit details on Best night of the year
+  766.0s tap field e.g. WV Holiday Bar Crawl
+  772.6s type "Best night, edited"
+  778.1s tap Re-rank night
+  779.7s probe rerank: 31 elements, snapshot 0.2 s
+  779.9s screenshot 05-rerank
+  783.9s tap gut take rank.bucket.loved
+  788.2s tap compare rank.compare.new
+  792.3s tap compare rank.compare.new
+  796.5s tap compare rank.compare.new
+  800.8s tap compare rank.compare.new
+  808.2s tap compare rank.compare.new
+  809.2s ranking done after 6 answers
+  815.1s revealed "Save changes" Button after 1 swipes
+  817.9s tap Save changes
+  820.4s probe nights-after-edit: 67 elements, snapshot 0.2 s
+  820.7s screenshot 06-nights-after-edit
+  820.7s app_errors reported by the app: 11

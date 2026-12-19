@@ -1,0 +1,49 @@
+  528.2s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-ax-xl
+  545.9s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  549.9s tap Sign up instead
+  554.6s tap field you@email.com
+  557.1s type "casey@fake.lore"
+  560.2s tap field From a friend
+  575.8s screenshot failure
+  576.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,129
+  48 id= "Create your account." @24,176
+  48 id= "Email" @24,252
+  52 id= "you@email.com" @36,308
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @36,308
+  1 id=com.apple.text.grabber.leading "" @36,308
+  1 id=com.apple.text.grabber.leading "" @36,308
+  1 id= "Vertical scroll bar, 1 page" @333,308
+  1 id= "Horizontal scroll bar, 1 page" @36,329
+  48 id= "Invite code" @24,382
+  49 id= "From a friend" @36,438
+  48 id= "Lore is invite-only. Ask a friend for their code." @24,504
+  48 id= "Username" @24,596
+  52 id= "yourname" @36,652
+  1 id= "Vertical scroll bar, 1 page" @333,652
+  1 id= "Horizontal scroll bar, 1 page" @36,673
+  48 id= "Phone (optional)" @24,726
+  52 id= "(555) 555-5555" @36,782
+  1 id= "Vertical scroll bar, 1 page" @333,782
+  1 id= "Horizontal scroll bar, 1 page" @54,803
+  48 id= "Password" @24,856
+  50 id= "Password" @36,913
+  48 id= "At least 6 characters." @24,978
+  9 id= "Sign up" @24,1033
+  48 id= "By signing up, you agree to the Terms and Privacy Policy. Lore has no tolerance for objectionable content or abusive users." @26,1119
+  42 id=https://loreapplication.github.io/Lore/terms.html "Terms" @116,1158
+  42 id=https://loreapplication.github.io/Lore/privacy.html "Privacy Policy" @26,1158
+  9 id= "Already have an account? Log in" @53,1360
+  1 id= "Vertical scroll bar, 3 pages" @369,62
+  1 id= "Vertical scroll bar, 3 pages" @369,62
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Passwords" @30,539
+  43 id=kb-autofill-key "" @138,553
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+  576.0s FAILED

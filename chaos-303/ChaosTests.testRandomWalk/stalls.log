@@ -1,0 +1,4 @@
+STALL at step 14 (recovered): UI answered in 10.2 s, then 0.1 s; watchdog: 2026-12-19T14:58:42.521Z main thread blocked 6.7 s; after: tap "Close" id=xmark
+STALL at step 27 (recovered): UI answered in 1.0 s, then 0.1 s; watchdog: 2026-12-19T15:00:36.407Z main thread blocked 16.2 s; after: tap "Following" id=
+STALL at step 58 (recovered): UI answered in 1.6 s, then 0.2 s; watchdog: 2026-12-19T15:03:19.208Z main thread blocked 8.1 s; after: tap "Share" id=square.and.arrow.up
+STALL at step 68 (recovered): UI answered in 0.7 s, then 0.2 s; watchdog: 2026-12-19T15:04:10.442Z main thread blocked 6.4 s; after: tap "Safari" id=safari

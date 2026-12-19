@@ -1,0 +1,176 @@
+   98.4s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-dark-ax-xl
+  112.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  119.0s tap + Log a night
+  130.5s tap field e.g. WV Holiday Bar Crawl
+  137.4s type "Four stop Friday"
+  159.1s tap field Search a place
+  161.4s type "Ramen House"
+  163.8s tap add stop Ramen House
+  169.0s tap field Search a place
+  177.1s type "Corner Bar"
+  181.8s tap add stop Corner Bar
+  187.5s tap field Search a place
+  190.2s type "Jazz Cellar"
+  192.8s tap add stop Jazz Cellar
+  199.4s tap field Search a place
+  201.8s type "Bagel Place"
+  203.8s tap add stop Bagel Place
+  206.2s probe four-stops: 174 elements, snapshot 1.1 s
+  206.5s screenshot 01-four-stops
+  224.5s slow: 15.3 s scrolling to "photos.add" Button
+  226.0s tap photos for stop 1
+  254.0s picked photo 1
+  260.7s picked photo 2
+  262.5s probe photo-picker: 112 elements, snapshot 1.2 s
+  262.9s screenshot 02-photo-picker
+  270.9s tap picker Done
+  310.4s FAIL: Timed out after 30 s waiting for a picked photo on the stop
+  310.6s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @340,-477
+  48 id= "New night out" @18,-422
+  48 id= "When" @18,-329
+  9 id= "When" @18,-283
+  43 id=calendar "Calendar" @35,-269
+  48 id= "Dec 19, 2026" @18,-283
+  48 id= "Name the night (optional)" @18,-203
+  49 id=night.name "e.g. WV Holiday Bar Crawl" @0,0
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @30,-106
+  1 id=com.apple.text.grabber.leading "" @30,-106
+  1 id=com.apple.text.grabber.leading "" @30,-106
+  1 id= "Horizontal scroll bar, 1 page" @30,-85
+  48 id= "Stops" @18,-30
+  49 id=log.stopSearch "Search a place" @30,28
+  9 id= "Add someone's place, like a house party" @18,97
+  43 id=party.popper "party.popper" @21,100
+  48 id= "Someone's place" @18,97
+  48 id= "Star the stop that made the night. Times reorder the list." @18,151
+  43 id=fork.knife "Food" @35,302
+  48 id= "Ramen House" @88,288
+  48 id= "Restaurant" @88,338
+  9 id=xmark "Remove Ramen House" @88,384
+  48 id= "East Village, NY  ·  $$" @88,434
+  9 id=minus "Move Ramen House 15 minutes earlier" @88,519
+  1 id= "Ramen House time" @132,517
+  48 id= "7:00 PM" @132,517
+  9 id=plus "Move Ramen House 15 minutes later" @328,519
+  48 id= "Photos" @88,571
+  48 id= "2/6" @323,571
+  9 id=photos.add "Add" @88,618
+  43 id=plus "Add" @114,624
+  48 id= "Add" @103,663
+  9 id=xmark.circle.fill "Remove photo 1" @209,618
+  9 id=xmark.circle.fill "Remove photo 2" @301,618
+  43 id=wineglass "wineglass" @34,749
+  48 id= "Corner Bar" @88,736
+  48 id= "Bar" @88,786
+  9 id=xmark "Remove Corner Bar" @88,832
+  48 id= "Lower East Side, NY  ·  $$" @88,882
+  9 id=minus "Move Corner Bar 15 minutes earlier" @88,967
+  1 id= "Corner Bar time" @132,965
+  48 id= "8:30 PM" @132,965
+  9 id=plus "Move Corner Bar 15 minutes later" @328,967
+  48 id= "Photos" @88,1019
+  48 id= "0/6" @323,1019
+  9 id=photos.add "Add" @88,1066
+  43 id=plus "Add" @114,1072
+  48 id= "Add" @103,1111
+  43 id=ticket "Trailers" @29,1201
+  48 id= "Jazz Cellar" @88,1184
+  48 id= "Live music" @88,1234
+  9 id=xmark "Remove Jazz Cellar" @88,1280
+  48 id= "West Village, NY  ·  $$" @88,1330
+  9 id=minus "Move Jazz Cellar 15 minutes earlier" @88,1415
+  1 id= "Jazz Cellar time" @132,1413
+  48 id= "10:00 PM" @132,1413
+  9 id=plus "Move Jazz Cellar 15 minutes later" @328,1415
+  48 id= "Photos" @88,1467
+  48 id= "0/6" @323,1467
+  311.2s screenshot failure
+  311.4s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @340,-477
+  48 id= "New night out" @18,-422
+  48 id= "When" @18,-329
+  9 id= "When" @18,-283
+  43 id=calendar "Calendar" @35,-269
+  48 id= "Dec 19, 2026" @18,-283
+  48 id= "Name the night (optional)" @18,-203
+  49 id=night.name "e.g. WV Holiday Bar Crawl" @0,0
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @30,-106
+  1 id=com.apple.text.grabber.leading "" @30,-106
+  1 id=com.apple.text.grabber.leading "" @30,-106
+  1 id= "Horizontal scroll bar, 1 page" @30,-85
+  48 id= "Stops" @18,-30
+  49 id=log.stopSearch "Search a place" @30,28
+  9 id= "Add someone's place, like a house party" @18,97
+  43 id=party.popper "party.popper" @21,100
+  48 id= "Someone's place" @18,97
+  48 id= "Star the stop that made the night. Times reorder the list." @18,151
+  43 id=fork.knife "Food" @35,302
+  48 id= "Ramen House" @88,288
+  48 id= "Restaurant" @88,338
+  9 id=xmark "Remove Ramen House" @88,384
+  48 id= "East Village, NY  ·  $$" @88,434
+  9 id=minus "Move Ramen House 15 minutes earlier" @88,519
+  1 id= "Ramen House time" @132,517
+  48 id= "7:00 PM" @132,517
+  9 id=plus "Move Ramen House 15 minutes later" @328,519
+  48 id= "Photos" @88,571
+  48 id= "2/6" @323,571
+  9 id=photos.add "Add" @88,618
+  43 id=plus "Add" @114,624
+  48 id= "Add" @103,663
+  9 id=xmark.circle.fill "Remove photo 1" @209,618
+  9 id=xmark.circle.fill "Remove photo 2" @301,618
+  43 id=wineglass "wineglass" @34,749
+  48 id= "Corner Bar" @88,736
+  48 id= "Bar" @88,786
+  9 id=xmark "Remove Corner Bar" @88,832
+  48 id= "Lower East Side, NY  ·  $$" @88,882
+  9 id=minus "Move Corner Bar 15 minutes earlier" @88,967
+  1 id= "Corner Bar time" @132,965
+  48 id= "8:30 PM" @132,965
+  9 id=plus "Move Corner Bar 15 minutes later" @328,967
+  48 id= "Photos" @88,1019
+  48 id= "0/6" @323,1019
+  9 id=photos.add "Add" @88,1066
+  43 id=plus "Add" @114,1072
+  48 id= "Add" @103,1111
+  43 id=ticket "Trailers" @29,1201
+  48 id= "Jazz Cellar" @88,1184
+  48 id= "Live music" @88,1234
+  9 id=xmark "Remove Jazz Cellar" @88,1280
+  48 id= "West Village, NY  ·  $$" @88,1330
+  9 id=minus "Move Jazz Cellar 15 minutes earlier" @88,1415
+  1 id= "Jazz Cellar time" @132,1413
+  48 id= "10:00 PM" @132,1413
+  9 id=plus "Move Jazz Cellar 15 minutes later" @328,1415
+  48 id= "Photos" @88,1467
+  48 id= "0/6" @323,1467
+  9 id=photos.add "Add" @88,1514
+  43 id=plus "Add" @114,1520
+  48 id= "Add" @103,1559
+  43 id=cup.and.saucer "cup.and.saucer" @28,1648
+  48 id= "Bagel Place" @88,1631
+  48 id= "Cafe" @88,1681
+  9 id=xmark "Remove Bagel Place" @88,1728
+  48 id= "Williamsburg, NY  ·  $$" @88,1778
+  9 id=minus "Move Bagel Place 15 minutes earlier" @88,1863
+  1 id= "Bagel Place time" @132,1861
+  48 id= "11:30 PM" @132,1861
+  9 id=plus "Move Bagel Place 15 minutes later" @328,1863
+  48 id= "Photos" @88,1915
+  48 id= "0/6" @323,1915
+  9 id=photos.add "Add" @88,1961
+  43 id=plus "Add" @114,1968
+  48 id= "Add" @103,2007
+  9 id= "Rank this night →" @18,2098
+  1 id= "Vertical scroll bar, 4 pages" @351,100
+  1 id= "Vertical scroll bar, 4 pages" @351,100
+  311.4s FAILED
+  311.4s app_errors reported by the app: 9
+  311.4s hangs: 2026-12-19T14:44:17.278Z main thread blocked 5.2 s
+2026-12-19T14:45:18.547Z main thread blocked 7.0 s
+2026-12-19T14:46:07.530Z main thread blocked 17.9 s
+

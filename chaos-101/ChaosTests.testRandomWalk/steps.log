@@ -1,0 +1,146 @@
+    3.1s start ChaosTests.testRandomWalk cell=chaos-101
+    3.2s chaos seed=101 minutes=10.0 scenario=power
+   31.7s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   33.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   36.9s 1: swipe up
+   41.2s 2: swipe down
+   50.8s 3: tap 9 "Activity" id=tab.activity @274,794
+   57.2s 4: back (swipe down)
+   63.3s 5: tap 43 "Safari" id=safari @127,785
+   72.6s 6: tap 9 "Tonight" id= @58,546
+   75.8s 7: tap 9 "Near me" id= @62,148
+   79.4s 8: back (swipe down)
+   89.3s 9: tap 43 "person" id=person @354,785
+   94.8s STALL at step 10 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-19T14:24:18.132Z main thread blocked 6.1 s; after: tap "person" id=person
+   95.8s 10: tap 43 "person.fill" id=person.fill @354,785
+   98.8s 11: swipe left
+  102.4s 12: back (swipe down)
+  106.3s 13: tap 9 "#1 night of 60. Best night of the year, with Sam. Dec 15, 2026. Score 10.0. 7 PM, Dumpling House, then Slice Shop, the highlight." id= @201,592
+  111.7s 14: swipe up
+  116.2s 15: tap 9 "Photo 2 of 2" id= @201,564
+  119.5s 16: swipe up
+  122.7s 17: tap 43 "" id= @201,451
+  126.6s 18: tap 9 "Close" id=xmark @368,88
+  130.3s 19: swipe up
+  135.2s 20: tap 9 "Share this night" id= @201,806
+  141.2s 21: tap 9 "Take photo 2 off the card" id=xmark.circle.fill @175,813
+  145.5s 22: tap 43 "" id= @201,412
+  150.7s 23: back (Done)
+  156.0s 24: tap 9 "More" id= @364,100
+  162.5s 25: tap 9 "Add photos" id=photo @269,143
+  166.7s 26: tap 9 "Coffee" id= @60,870
+  171.0s 27: tap 9 "Re-rank night" id= @307,91
+  176.6s 28: back (Cancel)
+  181.4s 29: tap 43 "" id= @80,564
+  186.1s 30: tap 43 "" id= @201,451
+  189.5s 31: swipe down
+  193.0s 32: tap 43 "" id= @201,451
+  197.1s 33: tap 9 "Close" id=xmark @368,88
+  200.8s 34: swipe up
+  206.3s 35: tap 9 "More" id= @364,100
+  212.1s 36: tap 43 "photo" id=photo @184,143
+  217.2s 37: tap 9 "Remove Slice Shop" id=xmark @362,574
+  222.1s 38: swipe down
+  227.6s 39: swipe up
+  232.3s 40: swipe down (dismiss)
+  238.2s 41: back (Cancel)
+  242.2s 42: tap 9 "Add a comment" id= @80,710
+  249.4s 43: tap 49 "" id= @166,805
+  256.5s 44: tap 9 "Emoji" id= @42,840
+  262.6s 45: back (Done)
+  275.4s 46: tap 9 "Share this night" id= @201,806
+  281.7s STALL at step 47 (recovered): UI answered in 0.5 s, then 0.2 s; watchdog: 2026-12-19T14:27:21.995Z main thread blocked 8.4 s; after: tap "Share this night" id=
+  283.7s 47: tap 43 "" id= @62,834
+  287.9s 48: tap 9 "Take photo 1 off the card" id=xmark.circle.fill @82,813
+  292.3s 49: swipe up
+  296.4s 50: swipe up
+  301.1s 51: back (Done)
+  305.3s 52: swipe down
+  308.7s 53: swipe down (dismiss)
+  313.8s 54: tap 9 "Profile photo" id= @60,182
+  320.9s 55: tap 9 "Cancel" id= @38,100
+  325.2s 56: tap 43 "person.fill" id=person.fill @354,785
+  328.3s 57: tap 43 "person.fill" id=person.fill @354,785
+  331.4s 58: tap 9 "Feed" id=tab.feed @47,794
+  335.1s 59: back (swipe down)
+  338.7s 60: tap 9 "Log a night" id=tab.add @201,772
+  342.8s 61: tap 43 "Calendar" id=calendar @256,223
+  348.4s 62: tap 9 "Tuesday, December 1" id= @149,596
+  353.8s 63: back (Done)
+  357.1s 64: tap 43 "Calendar" id=calendar @266,223
+  362.4s 65: tap 9 "Thursday, December 3" id= @252,596
+  366.6s 66: swipe left
+  372.2s 67: tap 9 "Month" id= @201,521
+  377.7s 68: swipe up
+  382.7s 69: tap 9 "Tuesday, December 8" id= @147,308
+  387.6s 70: tap 9 "Sheet Grabber" id= @201,79
+  393.3s 71: back (Done)
+  396.8s 72: tap 43 "party.popper" id=party.popper @27,440
+  400.1s 73: back (Close/Cancel/Done)
+  403.8s 74: tap 9 "Keep editing" id= @201,529
+  406.9s 75: swipe left
+  410.3s 76: tap 9 "Rank this night →" id= @201,796
+  413.5s 77: tap 43 "More" id=ellipsis.circle @201,411
+  421.3s 78: tap 9 "Loved it" id=rank.bucket.loved @201,625
+  424.5s 79: tap 43 "More" id=ellipsis.circle @106,409
+  427.9s 80: back (Close/Cancel/Done)
+  431.7s 81: swipe up
+  435.6s 82: swipe down
+  439.4s 83: tap 9 "Too tough" id= @56,631
+  443.4s 84: tap 43 "More" id=ellipsis.circle @86,380
+  447.6s 85: tap 43 "More" id=ellipsis.circle @86,380
+  451.3s 86: swipe down
+  455.1s 87: swipe down
+  459.8s 88: tap 9 "Done" id=reveal.done @201,752
+  463.5s 89: swipe up
+  467.2s 90: tap 9 "Sam, not on Lore yet, add" id= @50,295
+  470.6s 91: tap 9 "M, Maya" id= @194,379
+  474.7s 92: swipe up
+  478.7s 93: swipe up
+  482.9s 94: tap 9 "D, Dana" id= @50,379
+  487.0s 95: tap 9 "M, Maya" id= @122,215
+  491.2s 96: tap 9 "Undo, put Maya back" id= @135,279
+  495.3s 97: swipe up
+  499.5s 98: tap 9 "M, Maya" id= @122,215
+  502.9s 99: swipe left
+  507.0s 100: swipe up
+  511.2s 101: tap 9 "Add from Contacts" id= @201,496
+  517.8s 102: tap 9 "Skip" id= @201,800
+  522.7s 103: swipe up
+  526.9s 104: tap 9 "Contact photo for Kate Bell" id= @78,405
+  530.6s 105: swipe up
+  534.7s 106: tap 75 "z" id= @201,710
+  538.7s 107: back (Back)
+  543.3s 108: back (Cancel)
+  546.5s 109: tap 9 "D, Dana" id= @122,215
+  549.7s 110: tap 9 "Maya, not on Lore yet, add" id= @194,423
+  552.9s 111: tap 43 "Close" id=xmark.circle.fill @58,190
+  556.5s 112: swipe up
+  560.1s 113: back (Close/Cancel/Done)
+  564.3s 114: back (swipe down)
+  567.3s 115: swipe left
+  571.4s 116: tap 9 "#1 night of 61. Best night of the year, with Sam. Dec 15, 2026. Score 10.0. 7 PM, Dumpling House, then Slice Shop, the highlight." id= @201,592
+  576.1s 117: back (Close)
+  580.2s 118: tap 43 "Safari" id=safari @127,785
+  584.7s 119: swipe down
+  588.3s 120: back (swipe down)
+  591.9s 121: swipe up
+  595.8s 122: swipe up
+  599.0s 123: tap 9 "Activity" id=tab.activity @274,794
+  602.3s 124: swipe down
+  605.1s 125: tap 9 "Decline" id= @342,185
+  605.9s 126: tap 9 "Profile" id=tab.profile @354,794
+  611.2s 127: swipe up
+  614.5s 128: tap 9 "#1 night of 61. Best night of the year, with Sam. Dec 15, 2026. Score 10.0. 7 PM, Dumpling House, then Slice Shop, the highlight." id= @201,64
+  619.4s 129: swipe up
+  624.9s 130: tap 9 "Explore" id=tab.explore @127,794
+  629.2s 131: swipe up
+  632.5s 132: tap 9 "Profile" id=tab.profile @354,794
+  638.2s 133: swipe up
+  640.6s chaos finished: 133 steps, no crash, hang or blank screen
+  640.8s probe chaos-end: 155 elements, snapshot 0.2 s
+  641.4s screenshot 01-chaos-end
+  641.4s app_errors reported by the app: 25
+  641.4s hangs: 2026-12-19T14:24:18.132Z main thread blocked 6.1 s
+2026-12-19T14:27:21.995Z main thread blocked 8.4 s
+

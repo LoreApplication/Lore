@@ -1,0 +1,155 @@
+    4.2s start ChaosTests.testRandomWalk cell=chaos-202
+    4.2s chaos seed=202 minutes=10.0 scenario=private
+   54.4s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   56.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   70.1s 1: tap 43 "person" id=person @354,785
+   76.3s STALL at step 2 (recovered): UI answered in 0.5 s, then 0.1 s; watchdog: 2026-12-19T14:40:23.735Z main thread blocked 7.4 s; after: tap "person" id=person
+   79.5s 2: swipe up
+   83.0s 3: tap 9 "Hide last week's recap" id=xmark @346,335
+   93.7s STALL at step 4 (recovered): UI answered in 5.5 s, then 0.1 s; watchdog: 2026-12-19T14:40:47.915Z main thread blocked 7.1 s; after: tap "Hide last week's recap" id=xmark
+   95.2s 4: back (swipe down)
+  102.9s 5: tap 43 "newspaper" id=newspaper @47,785
+  126.3s 6: tap 43 "" id= @201,396
+  132.9s STALL at step 7 (recovered): UI answered in 1.3 s, then 0.1 s; watchdog: 2026-12-19T14:41:11.647Z main thread blocked 18.7 s; after: tap "" id=
+  133.7s 7: swipe down (dismiss)
+  138.2s 8: tap 43 "" id= @201,451
+  141.6s 9: tap 9 "Close" id=xmark @368,88
+  148.2s 10: tap 43 "Safari" id=safari @127,785
+  152.9s 11: tap 9 "Stop 1: Employees Only" id= @29,160
+  156.8s 12: swipe up
+  160.6s 13: tap 9 "Jazz, then a late plate, Music around 9, a late plate after 11 · Williamsburg" id= @200,509
+  173.7s 14: tap 9 "Search people, places, nights" id= @201,93
+  179.3s STALL at step 15 (recovered): UI answered in 0.3 s, then 0.1 s; watchdog: 2026-12-19T14:42:08.891Z main thread blocked 8.2 s; after: tap "Search people, places, nights" id=
+  181.0s 15: swipe down
+  185.9s 16: type "late night"
+  189.1s 17: swipe up
+  192.2s 18: type "the best"
+  195.4s 19: type "the best"
+  206.4s 20: tap 9 "Emoji" id= @42,840
+  212.1s STALL at step 21 (recovered): UI answered in 0.3 s, then 0.1 s; watchdog: 2026-12-19T14:42:43.839Z main thread blocked 6.2 s; after: tap "Emoji" id=
+  213.8s 21: tap 43 "newspaper" id=newspaper @47,785
+  219.6s 22: swipe up
+  223.5s 23: tap 9 "R, robin" id= @62,851
+  227.6s 24: tap 43 "Safari" id=safari @127,785
+  231.4s 25: tap 9 "Stop 2: Village Vanguard" id= @45,147
+  235.0s 26: swipe up
+  239.2s 27: tap 43 "Search" id=magnifyingglass @42,93
+  243.3s 28: tap 9 "Tonight" id= @58,169
+  247.2s 29: back (Close/Cancel/Done)
+  250.6s 30: tap 9 "Jazz, then a late plate, Music around 9, a late plate after 11 · Williamsburg" id= @200,509
+  253.9s 31: swipe up
+  257.2s 32: swipe down
+  260.4s 33: tap 9 "Near me" id= @62,148
+  263.8s 34: tap 9 "Search people, places, nights" id= @201,93
+  267.2s 35: type "Maya"
+  270.3s 36: swipe up
+  273.4s 37: swipe up
+  278.5s 38: tap 9 "Friends' nights" id= @168,148
+  282.6s 39: swipe down
+  288.0s 40: back (Close)
+  291.0s 41: swipe up
+  292.3s 42: swipe down
+  295.9s 43: swipe down
+  298.8s 44: tap 49 "" id= @170,94
+  300.9s 45: hide keyboard
+  304.1s 46: swipe up
+  307.4s 47: swipe up
+  311.4s 48: hide keyboard
+  316.2s 49: tap 43 "Notifications" id=bell @274,484
+  323.1s 50: swipe down (dismiss)
+  326.4s 51: tap 9 "Search people" id=magnifyingglass @366,100
+  329.2s 52: type "rooftop"
+  330.1s 53: tap 9 "Clear search" id=xmark.circle.fill @299,94
+  333.7s 54: swipe down
+  336.7s 55: type "rooftop"
+  340.8s 56: tap 9 "Cancel" id= @359,94
+  344.1s 57: swipe left
+  347.4s 58: tap 9 "Activity" id=tab.activity @274,794
+  352.7s 59: tap 9 "Z, Zoe Martin, @zoe · 3h" id= @92,247
+  359.4s 60: tap 43 "More" id=ellipsis @358,100
+  365.7s 61: tap 75 "" id= @269,106
+  370.3s 62: swipe down (dismiss)
+  374.1s 63: tap 9 "Accept" id= @74,314
+  378.8s 64: tap 43 "More" id=ellipsis @358,100
+  384.1s 65: tap 75 "" id= @267,107
+  388.7s 66: tap 9 "Cancel" id= @58,110
+  393.0s 67: tap 9 "Done" id= @290,100
+  397.2s 68: tap 43 "Safari" id=safari @127,785
+  401.1s 69: swipe left
+  404.7s 70: swipe down
+  408.5s 71: tap 43 "person" id=person @354,785
+  412.0s 72: swipe down
+  415.3s 73: swipe down
+  420.6s 74: swipe up
+  425.6s 75: back (swipe down)
+  429.3s 76: back (swipe down)
+  432.7s 77: back (swipe down)
+  435.8s 78: tap 9 "Profile photo" id= @60,182
+  441.8s 79: tap 9 "Cancel" id= @38,100
+  449.9s 80: swipe up
+  453.8s 81: swipe up
+  457.3s 82: swipe left
+  461.5s 83: tap 43 "Notifications" id=bell @274,785
+  468.0s 84: tap 9 "Search people" id=magnifyingglass @366,100
+  480.3s STALL at step 85 (recovered): UI answered in 6.9 s, then 0.1 s; watchdog: 2026-12-19T14:47:13.835Z main thread blocked 6.6 s; after: tap "Search people" id=magnifyingglass
+  481.6s 85: tap 43 "person.crop.rectangle" id=person.crop.rectangle @44,247
+  487.7s 86: swipe down (dismiss)
+  491.4s 87: tap 43 "person" id=person @354,785
+  494.3s 88: tap 9 "Decline" id= @342,185
+  495.1s 89: tap 43 "newspaper" id=newspaper @47,785
+  501.5s 90: swipe up
+  505.7s 91: tap 9 "More options for @leo" id= @356,717
+  511.9s 92: tap 43 "Share" id=square.and.arrow.up @168,624
+  517.8s 93: back (Done)
+  523.4s 94: tap 9 "Explore" id=tab.explore @127,794
+  526.8s 95: swipe down
+  529.9s 96: tap 9 "This weekend" id= @161,546
+  533.7s 97: tap 9 "Stop 2: Union Pool" id= @230,249
+  536.7s 98: swipe up
+  539.7s 99: tap 9 "Friends' nights" id= @168,148
+  541.1s 100: tap 9 "Stop 2: The Up & Up" id= @50,176
+  544.2s 101: swipe left
+  547.6s 102: tap 9 "Profile" id=tab.profile @354,794
+  550.8s 103: swipe down (dismiss)
+  553.7s 104: tap 9 "Activity" id=tab.activity @274,794
+  554.3s 105: tap 43 "Notifications" id=bell.fill @274,785
+  556.9s 106: tap 9 "Feed" id=tab.feed @47,794
+  557.9s 107: tap 9 "Feed" id=tab.feed @47,794
+  562.2s 108: tap 9 "" id= @356,669
+  567.5s 109: tap 9 "Report night" id=flag @253,618
+  571.2s 110: tap 49 "" id= @201,316
+  574.7s 111: tap 9 "Dictate" id=dictation @359,839
+  576.1s system alert "Enable Dictation?": tapped Not Now
+  578.4s 112: tap 9 "Cancel" id= @58,100
+  581.9s 113: tap 43 "person" id=person @354,785
+  587.3s 114: swipe up
+  591.4s 115: tap 9 "Settings" id=gearshape @356,100
+  596.0s 116: tap 75 "" id= @201,410
+  600.0s 117: swipe down (dismiss)
+  604.5s 118: tap 9 "" id= @338,318
+  609.5s 119: swipe up
+  613.2s 120: swipe up
+  616.4s 121: tap 9 "Sort, Best first" id= @338,37
+  619.5s 122: tap 9 "Explore" id=tab.explore @127,794
+  622.7s 123: tap 43 "person" id=person @354,785
+  625.6s 124: tap 43 "newspaper" id=newspaper @47,785
+  626.7s 125: tap 9 "Profile" id=tab.profile @354,794
+  631.7s 126: swipe up
+  635.4s 127: swipe up
+  641.0s 128: back (swipe down)
+  644.6s 129: back (swipe down)
+  648.2s 130: swipe down
+  651.4s 131: swipe left
+  656.5s 132: swipe up
+  660.9s 133: tap 9 "Settings" id=gearshape @356,100
+  663.5s chaos finished: 133 steps, no crash, hang or blank screen
+  663.7s probe chaos-end: 158 elements, snapshot 0.1 s
+  664.3s screenshot 01-chaos-end
+  664.4s app_errors reported by the app: 26
+  664.4s hangs: 2026-12-19T14:40:23.735Z main thread blocked 7.4 s
+2026-12-19T14:40:47.915Z main thread blocked 7.1 s
+2026-12-19T14:41:11.647Z main thread blocked 18.7 s
+2026-12-19T14:42:08.891Z main thread blocked 8.2 s
+2026-12-19T14:42:43.839Z main thread blocked 6.2 s
+2026-12-19T14:47:13.835Z main thread blocked 6.6 s
+

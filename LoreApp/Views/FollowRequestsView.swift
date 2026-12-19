@@ -18,6 +18,23 @@ final class AccountPrivacyModel: ObservableObject {
     /// People waiting on an answer from the signed-in user.
     @Published private(set) var incomingCount = 0
 
+    /// Where the setting and the waiting requests are read and written. Tests swap these.
+    var fetch: () async throws -> Bool? = { try await SupabaseAPI.shared.fetchAccountPrivate() }
+    var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAccountPrivate($0) }
+    var fetchIncomingCount: () async throws -> Int = {
+        try await SupabaseAPI.shared.fetchFollowRequests().incoming.count
+    }
+
+    static let loadFailed = "Couldn't load this setting. Open Profile again to retry."
+    static let saveFailed = "Couldn't change your privacy setting. Try again."
+
+    /// What the server last said the setting is. A save that fails puts the switch back to it.
+    private var confirmed = false
+    /// Goes up when a flip starts and when its saves end. A load that sees it change while its
+    /// read was on its way may have read the server before the flip, so its answer is dropped
+    /// instead of undoing the flip on screen.
+    private var generation = 0
+
     /// What the Private account switch does, then what it doesn't. Shown under the switch on
     /// Profile and in Settings.
     var explanation: String {
@@ -27,9 +44,14 @@ final class AccountPrivacyModel: ObservableObject {
     }
 
     func load() async {
+        let started = generation
         do {
-            if let value = try await SupabaseAPI.shared.fetchAccountPrivate() {
-                isPrivate = value
+            if let value = try await fetch() {
+                // A flip made while this read was on its way, or still saving, wins.
+                if started == generation && !saving {
+                    isPrivate = value
+                    confirmed = value
+                }
                 available = true
                 note = nil
             } else {
@@ -37,35 +59,47 @@ final class AccountPrivacyModel: ObservableObject {
                 note = SupabaseAPI.privateAccountsUnavailable
             }
         } catch {
-            available = false
-            note = "Couldn't load this setting. Open Profile again to retry."
+            // A refresh that fails keeps a switch that already works, at the last known setting:
+            // switching it off here would swallow the next tap.
+            if !available { note = Self.loadFailed }
         }
         await refreshRequests()
     }
 
     func refreshRequests() async {
-        if let requests = try? await SupabaseAPI.shared.fetchFollowRequests() {
-            incomingCount = requests.incoming.count
+        if let count = try? await fetchIncomingCount() {
+            incomingCount = count
         }
     }
 
+    /// Shows the new setting straight away. A flip made while a save is on its way isn't dropped:
+    /// it shows at once and is sent when that save ends, so the server ends on the last flip.
     func set(_ on: Bool) async {
-        guard available, !saving, on != isPrivate else { return }
-        let before = isPrivate
+        guard available, on != isPrivate else { return }
+        generation += 1
         isPrivate = on
-        saving = true
         failure = nil
-        do {
-            isPrivate = try await SupabaseAPI.shared.setAccountPrivate(on)
-        } catch {
-            isPrivate = before
-            if case .api(let message)? = error as? SupabaseAPI.Err {
-                failure = message
-            } else {
-                failure = "Couldn't change your privacy setting. Try again."
+        guard !saving else { return }
+        saving = true
+        while isPrivate != confirmed {
+            let wanted = isPrivate
+            do {
+                let ended = try await save(wanted)
+                confirmed = ended
+                // A newer flip made during this save stays on screen; the loop sends it next.
+                if isPrivate == wanted { isPrivate = ended }
+            } catch {
+                isPrivate = confirmed
+                if case .api(let message)? = error as? SupabaseAPI.Err {
+                    failure = message
+                } else {
+                    failure = Self.saveFailed
+                }
+                break
             }
         }
         saving = false
+        generation += 1
         // Going public accepts whoever was waiting, so the count drops with it.
         await refreshRequests()
     }
@@ -118,7 +152,8 @@ struct AccountPrivacySection: View {
                     }
                 }
                 .tint(Theme.accent)
-                .disabled(!privacy.available || privacy.saving)
+                // Not while saving: a flip then is queued (`AccountPrivacyModel.set`), not dropped.
+                .disabled(!privacy.available)
 
                 Text(privacy.note ?? privacy.explanation)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)

@@ -46,6 +46,8 @@ nav-feed nav-activity lists lists-all lists-empty lists-bars-only
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
+friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
+friend-extras-top friend-extras-top-dark friend-extras-none
 people-web-follows
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
 explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark

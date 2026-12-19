@@ -61,7 +61,10 @@ public enum UserLists {
     public static func checkNewName(_ raw: String, existingNames: [String]) -> ListNameCheck {
         let name = cleanName(raw)
         if name.isEmpty { return .empty }
-        if name.count > maxNameLength { return .tooLong }
+        // Postgres's char_length counts code points, not what Swift calls characters: a flag is
+        // one Character but two code points. Count the server's way so the app never accepts a
+        // name the table's check then refuses with a bare "Try again."
+        if name.unicodeScalars.count > maxNameLength { return .tooLong }
         if existingNames.count >= maxLists { return .limitReached }
         let k = key(name)
         if existingNames.contains(where: { key($0) == k }) { return .duplicate }
@@ -116,4 +119,30 @@ public enum UserLists {
 
     /// The confirmation when it was already there.
     public static func alreadyOnLine(listName: String) -> String { "Already on \(listName)" }
+
+    /// When a list is full.
+    public static let fullLine = "A list can hold up to \(maxItemsPerList) places."
+
+    /// The plain line for a write the server refused, when it is one of the lists rules (nil
+    /// otherwise, so the caller falls back to its usual "Try again."). The app checks these rules
+    /// first, but its copy can be out of date (another phone, a double tap, a load that failed),
+    /// and "Try again." for a refusal that can never succeed sends people round in circles.
+    /// - `code`: the Postgres error code. 23505 is the unique index (same name, or already on the
+    ///   list); 23514 is a check constraint or the limit triggers (lists.sql raises 23514 with the
+    ///   same sentences the app uses).
+    /// - `savingTo`: the list's name when putting a place on a list, nil when making a list.
+    public static func refusalLine(code: String?, serverMessage: String, savingTo listName: String?) -> String? {
+        switch code {
+        case "23505":
+            if let listName { return alreadyOnLine(listName: listName) }
+            return ListNameCheck.duplicate.message
+        case "23514":
+            if serverMessage.contains("up to \(maxLists) lists") { return ListNameCheck.limitReached.message }
+            if serverMessage.contains("up to \(maxItemsPerList) places") { return fullLine }
+            if listName == nil, serverMessage.contains("lists_name_length") { return ListNameCheck.tooLong.message }
+            return nil
+        default:
+            return nil
+        }
+    }
 }

@@ -168,6 +168,19 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertTrue(layout.bubbles.isEmpty)
     }
 
+    /// Regression: a GeometryReader can report width 0 on a first layout pass. The ring capacity
+    /// was (2πr·scale) / (slot·scale) = 0 / 0 = NaN there, and Int(NaN) crashed the People tab.
+    func testZeroOrBadWidthLaysOutWithoutCrashing() {
+        for width in [0.0, -5, .nan] {
+            let layout = PeopleWeb.layout(people: forty, privateCount: 2, width: width)
+            XCTAssertEqual(layout.side, 0, "width \(width)")
+            XCTAssertTrue(layout.nodes.allSatisfy { $0.center.x.isFinite && $0.center.y.isFinite })
+            // The same people show (and the same spill into "+N") as at a real width.
+            XCTAssertEqual(layout.hiddenIds, PeopleWeb.layout(people: forty, privateCount: 2, width: 353).hiddenIds)
+        }
+        XCTAssertTrue(PeopleWeb.layout(people: [], width: 0).nodes.isEmpty)
+    }
+
     func testLayoutIsDeterministicAndScales() {
         XCTAssertEqual(PeopleWeb.layout(people: forty, width: 353),
                        PeopleWeb.layout(people: Array(forty.reversed()), width: 353))

@@ -98,7 +98,8 @@ public enum PeopleWeb {
 
     /// Where every face and bubble goes in a `width`-wide square.
     public static func layout(people input: [PeopleRow], privateCount: Int = 0, width: Double) -> PeopleWebLayout {
-        let side = min(max(width, 0), 440)
+        // A GeometryReader can hand over 0 (or, in theory, NaN) on a first layout pass.
+        let side = width.isNaN ? 0 : min(max(width, 0), 440)
         let scale = side / referenceSide
         let centre = CirclePoint(x: side / 2, y: side / 2)
         let radii = ringRadii.map { $0 * scale }
@@ -117,8 +118,10 @@ public enum PeopleWeb {
         for ring in [PeopleRing.inner, .middle] {
             let all = people.filter { $0.ring == ring }
             let widest = all.map { diameter(nights: $0.nightsTogether, kind: $0.kind) }.max() ?? 0
-            let slot = (max(widest, labelWidth) + 6) * scale
-            let capacity = max(1, Int((2 * .pi * radii[ring.rawValue]) / slot))
+            // How many fit doesn't depend on the width (scale cancels), so count at the reference
+            // size: at width 0 the scaled sum is 0 / 0 = NaN, and Int(NaN) traps.
+            let slot = max(widest, labelWidth) + 6
+            let capacity = max(1, Int((2 * .pi * ringRadii[ring.rawValue]) / slot))
             let shown = Array(all.prefix(capacity))
             hidden += all.dropFirst(capacity).map(\.id)
             let step = 360 / Double(max(shown.count, 1))

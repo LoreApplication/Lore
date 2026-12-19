@@ -38,6 +38,22 @@ final class PeopleWebTests: XCTestCase {
         return people
     }
 
+    // MARK: - Bug bash: a zero width crashed (Int(NaN))
+
+    func testAZeroOrBadWidthDoesNotCrash() {
+        XCTAssertTrue(PeopleWeb.layout(people: [], privateCount: 0, width: 0).nodes.isEmpty)
+        _ = PeopleWeb.layout(people: forty, privateCount: 2, width: 0)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: -10)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: .nan)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: .infinity)
+    }
+
+    func testWhoFitsDoesNotDependOnWidth() {
+        let wide = PeopleWeb.layout(people: forty, privateCount: 2, width: 440)
+        let narrow = PeopleWeb.layout(people: forty, privateCount: 2, width: 300)
+        XCTAssertEqual(wide.nodes.map(\.id), narrow.nodes.map(\.id))
+    }
+
     private func angle(_ p: CirclePoint, around c: CirclePoint) -> Double {
         atan2(p.y - c.y, p.x - c.x) * 180 / .pi
     }

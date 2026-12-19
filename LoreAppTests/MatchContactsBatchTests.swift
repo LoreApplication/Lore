@@ -160,6 +160,22 @@ final class MatchContactsBatchTests: XCTestCase {
         XCTAssertEqual(found.count, 3, "the unblocked friend from each batch stays")
     }
 
+    // MARK: Repeats (the daily cap counts every number sent)
+
+    func testCheckingTheSameAddressBookAgainSendsNothingAndKeepsTheFriends() async throws {
+        let list = phones(650)
+        server.answer = { [self] batch in
+            batch.contains(list[620]) ? [profile("friend", matched: list[620])] : []
+        }
+        _ = try await api.matchContacts(phones: list)
+        XCTAssertEqual(server.sentBatches.count, 3)
+        let again = try await api.matchContacts(phones: list)
+        XCTAssertEqual(server.sentBatches.count, 3, "a repeat check (Feed reappearing) spends none of the cap")
+        XCTAssertEqual(again.map(\.id), ["friend"])
+        _ = try await api.matchContacts(phones: list + ["+14155559999"])
+        XCTAssertEqual(server.sentBatches.last, ["+14155559999"], "only a new number is sent")
+    }
+
     // MARK: Invite list after a long address book
 
     func testFriendFoundInALaterBatchIsNotOfferedAnInvite() async throws {

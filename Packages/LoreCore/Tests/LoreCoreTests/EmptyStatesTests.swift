@@ -31,6 +31,17 @@ final class EmptyStatesTests: XCTestCase {
                        .invite)
     }
 
+    /// Launch bug bash: a first page full of your own nights said "Lore's better with your people."
+    /// though friends' nights were further down.
+    func testAPageOfYourOwnNightsWithMoreToLoadDoesNotAskToInvite() {
+        XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [sam],
+                                      nightOwnerIds: [me, me, me], hasMore: true),
+                       .none)
+        XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [sam],
+                                      nightOwnerIds: [me, me, me], hasMore: false),
+                       .invite)
+    }
+
     func testOneFriendNightIsAFeed() {
         // Ids compare case-insensitively: the server and the follow list don't agree on case.
         XCTAssertEqual(feedEmptyState(isLoading: false, loadFailed: false, followedIds: [sam],

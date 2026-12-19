@@ -66,6 +66,16 @@ public enum ExploreBrowse {
         return "\(i + 1) of \(ids.count)"
     }
 
+    /// The nights the map's focus is built from: the window's, plus the open night when the list
+    /// filled it in from another window (`ExploreListOrder.filled`). The map draws only what it is
+    /// handed, so without this the open night's places were missing.
+    public static func withSelected(_ inWindow: [ExploreRoute], from listed: [ExploreRoute],
+                                    selectedId: String?) -> [ExploreRoute] {
+        guard let selectedId, !inWindow.contains(where: { $0.id == selectedId }),
+              let chosen = listed.first(where: { $0.id == selectedId }) else { return inWindow }
+        return inWindow + [chosen]
+    }
+
     /// The map around you: about 3 km across, nudged down so the sheet doesn't cover you.
     public static func nearMe(_ c: ExploreCoordinate) -> ExploreRegion? {
         guard c.isValid else { return nil }

@@ -96,7 +96,7 @@ public enum ExploreServerData {
         let crowd = routes.compactMap { r -> ExploreServerModules.CrowdRoute? in
             let stops = r.stops.compactMap { s -> ExploreStop? in
                 guard let c = coordinate(s.latitude, s.longitude) else { return nil }
-                return ExploreStop(name: s.name, coordinate: c)
+                return ExploreStop(name: s.name, coordinate: c, category: s.category)
             }
             guard stops.count >= 2 else { return nil }
             return .init(stops: stops, bucket: r.peopleBucket, title: crowdTitle(r.stops.map(\.category)))

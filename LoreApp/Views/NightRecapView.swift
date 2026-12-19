@@ -60,6 +60,10 @@ struct NightRecapView: View {
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
+    /// The server's tags have been asked for, so E1's row doesn't flash while they load.
+    @State private var tagsChecked = false
+    /// E1: "Who was there?" opened from the night's quiet row.
+    @State private var addingPeople = false
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
     /// Overlapping nights (flag on): friends' linked copies of this night. Nil keeps the page as today.
@@ -67,10 +71,13 @@ struct NightRecapView: View {
     /// PR screenshots only: the shared night is already loaded (on a fake service) and the page is
     /// drawn with the flag on, whatever it is set to. Nil everywhere else.
     private let sharedPreview: Bool
+    /// "Share this night" from the profile's #1 card: the share card opens once the page is up.
+    private let opensShareCard: Bool
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
-         sharedPreview: SharedNightModel? = nil) {
+         sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
         self.eveningId = eveningId
+        self.opensShareCard = opensShareCard
         self._model = ObservedObject(wrappedValue: model)
         self._isPresented = isPresented
         self.fixture = fixture
@@ -223,8 +230,9 @@ struct NightRecapView: View {
                                  compareRows: { try await SupabaseAPI.shared.compareNight(nightId: $0) })
             }
             .task {
-                guard fixture == nil, SupabaseAPI.isUUID(eveningId) else { return }
+                guard fixture == nil, SupabaseAPI.isUUID(eveningId) else { tagsChecked = true; return }
                 tagFetch = await NightTagFetch.load(nightIds: [eveningId])
+                tagsChecked = true
             }
             // Overlapping nights: does nothing with the flag off.
             .task {
@@ -233,6 +241,13 @@ struct NightRecapView: View {
             }
             .task(id: compareSourceId ?? "") { await loadSides() }
             .task { await loadComments() }
+            .task {
+                guard opensShareCard else { return }
+                // Let the page finish appearing (and its photos start loading) first.
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                guard !Task.isCancelled else { return }
+                showShareCard = true
+            }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
                                 cover: shareCover)
@@ -248,6 +263,9 @@ struct NightRecapView: View {
                 EditNightView(eveningId: eveningId, model: model,
                               isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
                               focus: opened.focus)
+            }
+            .sheet(isPresented: $addingPeople) {
+                WhoWasThereSheet(model: model, nightId: eveningId, isPresented: $addingPeople)
             }
             .sheet(isPresented: $showRerank) {
                 RerankView(target: .night(eveningId), model: model, isPresented: $showRerank)
@@ -300,6 +318,12 @@ struct NightRecapView: View {
             } else if let line = people.line {
                 peopleLine(line)
                     .padding(.top, Theme.spaceXL)
+            }
+            // E1: nobody on this night yet. One quiet row; it goes once anyone is added.
+            if sharedDisplay == nil,
+               UntaggedNight.showsAddPeopleRow(ev, tagged: tagged, tagsKnown: tagsChecked || fixture != nil) {
+                WhoWasThereAskRow { addingPeople = true }
+                    .padding(.top, Theme.spaceLG)
             }
             // "You left this shared night · Undo", or "Couldn't leave yet."
             if shared.leftMessage != nil || shared.note != nil {
@@ -925,7 +949,8 @@ struct NightPageFixture {
 /// - `night-page-comments`: the same, scrolled to the comments.
 /// - `night-page-tagged`: a night with Sam tagged who hasn't ranked it: the people line, no
 ///   verdict, no photos.
-/// - `night-page-solo`: a night on your own with one photo: no people line, no verdict.
+/// - `night-page-solo`: a night on your own with one photo: no people line, no verdict, and the
+///   quiet "Who was there? · Add people" row (E1): nobody is on it.
 enum NightPageShots {
     static let screens = ["night-page", "night-page-scrolled", "night-page-comments",
                           "night-page-tagged", "night-page-solo"]

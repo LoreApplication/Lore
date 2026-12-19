@@ -92,6 +92,31 @@ public enum TryThisNight {
         return Message(text: lines.joined(separator: "\n"), link: shared)
     }
 
+    /// The Explore v2 line for a group chat (`LaunchFlags.exploreV2`): the same text as `message`,
+    /// but it ends "We should do this 🙌" instead of asking when. An idea, never a deadline.
+    /// Same night link rules as `message`, and no new data: it only builds text for the share sheet.
+    public static let shouldDoLine = "We should do this 🙌"
+
+    public static func shouldDoMessage(title: String, stops: [String], nightLink: String?, isPublic: Bool,
+                                       note: String? = nil,
+                                       nightPageIsLive: Bool = TryThisNight.nightPageIsLive) -> Message {
+        var name = oneLine(title)
+        while name.hasSuffix(":") { name = String(name.dropLast()).trimmingCharacters(in: .whitespaces) }
+        let route = cleanStops(stops).joined(separator: " → ")
+        let what: String
+        switch (name.isEmpty, route.isEmpty) {
+        case (false, false): what = name + ": " + route
+        case (false, true): what = name
+        case (true, false): what = route
+        case (true, true): what = ""
+        }
+        var lines = [what.isEmpty ? shouldDoLine : what + ". " + shouldDoLine]
+        if let note = note.map({ oneLine($0) }), !note.isEmpty { lines.append(note) }
+        let link = nightLink?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let shared = isPublic && nightPageIsLive && !link.isEmpty ? link : nil
+        return Message(text: lines.joined(separator: "\n"), link: shared)
+    }
+
     /// Newlines and runs of spaces become one space; trimmed.
     static func oneLine(_ s: String) -> String {
         s.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")

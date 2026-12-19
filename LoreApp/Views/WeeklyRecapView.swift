@@ -36,11 +36,23 @@ extension AppModel {
         let tagged = db.nightTags.mapValues { tags in tags.map { $0.friend.shownName } }
         return weeklyRecap(db: db, today: today, extraPeople: tagged)
     }
+
+    /// Weeks in a row with a night as of the recap's last day, in the recap's own Monday-to-Sunday
+    /// weeks (`recapWeekStreak`), so a recap of one week never says "2-week streak" (BB-37). As on
+    /// the reveal, a week kept by a night marked "Stayed in" (#198) keeps the streak going without
+    /// adding to it. `nightsInDates` defaults to this account's Stayed in nights on the phone.
+    func recapStreak(for recap: WeeklyRecap, nightsInDates: [String] = NightsInStore.dates()) -> Int {
+        recapWeekStreak(nightDates: db.evenings.values.map(\.date), nightsInDates: nightsInDates,
+                        weekEnd: recap.weekEnd)
+    }
 }
 
 /// The card at the top of Nights.
 struct WeeklyRecapBanner: View {
     let recap: WeeklyRecap
+    /// Weeks in a row as of the recap's week (`AppModel.recapStreak(for:)`). From 2 weeks on the
+    /// card shows the same "N-week streak" line as the recap (Ben, Dec 17 2026).
+    var streak: Int? = nil
     let onOpen: () -> Void
     let onDismiss: () -> Void
 
@@ -67,8 +79,9 @@ struct WeeklyRecapBanner: View {
 
     /// What VoiceOver reads for the open button: the eyebrow, the headline, then the link, as
     /// when "YOUR WEEK" was inside the button.
-    static func openAccessibilityLabel(headline: String) -> String {
-        "Your week. \(headline). \(openWords)"
+    /// With a streak line, it's read after the headline.
+    static func openAccessibilityLabel(headline: String, streakLine: String? = nil) -> String {
+        "Your week. \(headline). " + (streakLine.map { "\($0). " } ?? "") + openWords
     }
 
     var body: some View {
@@ -101,13 +114,19 @@ struct WeeklyRecapBanner: View {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
                     Text(recap.headline).font(Theme.title).foregroundColor(Theme.text)
                         .multilineTextAlignment(.leading)
+                    if let line = WeeklyRecapCard.streakLine(streak) {
+                        Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     WeeklyRecapBanner.openLabel
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .accessibilityLabel(WeeklyRecapBanner.openAccessibilityLabel(headline: recap.headline))
+            .accessibilityLabel(WeeklyRecapBanner.openAccessibilityLabel(
+                headline: recap.headline, streakLine: WeeklyRecapCard.streakLine(streak)))
             .accessibilityHint("Opens last week's recap")
             // Read before the close button, as when the close button came after it.
             .accessibilitySortPriority(1)
@@ -120,10 +139,20 @@ struct WeeklyRecapBanner: View {
     }
 }
 
-/// The recap itself. Shown in the sheet and rendered as the shared image. No streak: it shows
-/// only on the reveal (docs/emotion-guardrails.md, Streak).
+/// The recap itself. Shown in the sheet and rendered as the shared image. Its footer carries the
+/// "N-week streak" line beside the Lore wordmark from 2 weeks on (Ben, Dec 17 2026;
+/// docs/emotion-guardrails.md, Streak).
 struct WeeklyRecapCard: View {
     let recap: WeeklyRecap
+    /// Weeks in a row as of the recap's week (`AppModel.recapStreak(for:)`). Nil or under 2: no line.
+    let streak: Int?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The footer's streak line: "3-week streak" from 2 weeks on, the reveal's wording
+    /// (`RankFunCopy.streak`). Nil below 2, so a single week never reads as a streak.
+    static func streakLine(_ streak: Int?) -> String? {
+        streak.flatMap { RankFunCopy.streak(weeks: $0) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
@@ -148,7 +177,7 @@ struct WeeklyRecapCard: View {
                     Text(recapPeopleLine(recap.people)).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                 }
             }
-            Text("Lore").font(Theme.title).foregroundColor(Theme.text)
+            footer
         }
         // Every line at its full height: squeezed for height (the sheet, large text), SwiftUI cut
         // the headline to "3 nights out, 7…" instead of wrapping it. The sheet scrolls instead.
@@ -158,6 +187,30 @@ struct WeeklyRecapCard: View {
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+    }
+
+    /// The Lore wordmark, with the streak line at the row's other end. The line wraps rather than
+    /// being cut, and at accessibility sizes it goes under the wordmark so each gets the full width.
+    @ViewBuilder
+    private var footer: some View {
+        let wordmark = Text("Lore").font(Theme.title).foregroundColor(Theme.text)
+        if let line = Self.streakLine(streak) {
+            let stacked = typeSize.isAccessibilitySize
+            let streakText = Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(stacked ? .leading : .trailing)
+                .fixedSize(horizontal: false, vertical: true)
+            if stacked {
+                VStack(alignment: .leading, spacing: Theme.spaceXS) { wordmark; streakText }
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                    wordmark
+                    Spacer(minLength: 0)
+                    streakText
+                }
+            }
+        } else {
+            wordmark
+        }
     }
 
     private func line<Content: View>(label: String, @ViewBuilder _ content: () -> Content) -> some View {
@@ -172,6 +225,8 @@ struct WeeklyRecapCard: View {
 /// The sheet: the recap card, Share, Not now.
 struct WeeklyRecapView: View {
     let recap: WeeklyRecap
+    /// Shown in the card's footer from 2 weeks on (`WeeklyRecapCard.streakLine`).
+    let streak: Int?
     @Binding var isPresented: Bool
     /// Set by Share; presents the share sheet with the rendered card.
     @State private var sharing: SharedImage? = nil
@@ -181,7 +236,7 @@ struct WeeklyRecapView: View {
     var body: some View {
         // Normal text: the card on top and Share / Not now pinned under it. When they don't fit
         // (large accessibility text), everything scrolls together, so the buttons never cover
-        // New spots or Out with.
+        // New spots, Out with or the streak line.
         ViewThatFits(in: .vertical) {
             VStack(spacing: Theme.spaceSM) {
                 recapContent
@@ -204,7 +259,7 @@ struct WeeklyRecapView: View {
     private var recapContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             StepHeader(title: "Your week", sub: recap.weekLabel, onClose: { isPresented = false })
-            WeeklyRecapCard(recap: recap)
+            WeeklyRecapCard(recap: recap, streak: streak)
         }
     }
 
@@ -223,21 +278,25 @@ struct WeeklyRecapView: View {
     /// The card as an image, on the page background so its edges show in a story or chat.
     @MainActor
     private func render() -> UIImage? {
-        Self.shareImage(recap: recap, colorScheme: colorScheme, scale: displayScale)
+        Self.shareImage(recap: recap, streak: streak, colorScheme: colorScheme, scale: displayScale)
     }
 
-    /// The shared image: the card 360pt wide at its full height.
+    /// The shared image: the card 360pt wide at its full height, streak line included.
     @MainActor
-    static func shareImage(recap: WeeklyRecap, colorScheme: ColorScheme,
+    static func shareImage(recap: WeeklyRecap, streak: Int?, colorScheme: ColorScheme,
                            scale: CGFloat) -> UIImage? {
-        let content = WeeklyRecapCard(recap: recap)
+        let renderer = ImageRenderer(content: shareContent(recap: recap, streak: streak, colorScheme: colorScheme))
+        renderer.scale = scale
+        return renderer.uiImage
+    }
+
+    /// What the shared image draws, as a view of its own so tests can read it.
+    static func shareContent(recap: WeeklyRecap, streak: Int?, colorScheme: ColorScheme) -> some View {
+        WeeklyRecapCard(recap: recap, streak: streak)
             .frame(width: shareCardWidth)
             .padding(Theme.spaceXL)
             .background(Theme.background)
             .environment(\.colorScheme, colorScheme)
-        let renderer = ImageRenderer(content: content)
-        renderer.scale = scale
-        return renderer.uiImage
     }
 
     static let shareCardWidth: CGFloat = 360

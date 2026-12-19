@@ -6,6 +6,8 @@
 # - Pull requests into main: the smoke set (new user's first night, offline mid-log) on
 #   iPhone 15, light, default text.
 #   Label a PR `sim-full` to also run the whole nightly matrix on it.
+# - Run workflow with `tests` set (e.g. InvitedFriendJourneyTests): only those classes, on the
+#   smoke cell. For a journey too long for the smoke set, or a PR whose base isn't main.
 # - Nightly (08:17 UTC = 3:17 AM ET) and workflow_dispatch: the full persona set on
 #   3 devices x 2 appearances x 2 text sizes = 12 cells, plus 3 chaos seeds x 10 minutes.
 #   One build is shared by every cell (test-without-building), and the cells run in parallel on
@@ -44,6 +46,10 @@ on:
         description: 'all, personas or chaos'
         default: 'all'
         required: false
+      tests:
+        description: 'Only these test classes, space-separated (e.g. InvitedFriendJourneyTests), on the smoke cell. Blank = the suite above'
+        default: ''
+        required: false
 
 concurrency:
   group: sim-tests-${{ github.event_name }}-${{ github.head_ref || github.run_id }}
@@ -60,7 +66,10 @@ defaults:
 jobs:
   # ---------------------------------------------------------------- PRs: smoke set
   smoke:
-    if: github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'sim-full')
+    # Also a manual run with `tests` set: just those classes, on this one cell.
+    if: >-
+      (github.event_name == 'pull_request' && (github.event.action != 'labeled' || github.event.label.name == 'sim-full'))
+      || (github.event_name == 'workflow_dispatch' && github.event.inputs.tests != '')
     runs-on: macos-latest
     timeout-minutes: 40
     env:
@@ -94,10 +103,17 @@ jobs:
       - name: Smoke journeys
         env:
           LORE_SIM_OUT: ${{ github.workspace }}/SimResults
+          ONLY_TESTS: ${{ github.event.inputs.tests }}
         run: |
-          scripts/sim-tests.sh test "${{ steps.sim.outputs.udid }}" \
-            -only-testing:LoreAppUITests/NewUserFirstNightTests \
-            -only-testing:LoreAppUITests/OfflineMidLogTests 2>&1 | tee sim.log
+          if [ -n "${ONLY_TESTS:-}" ]; then
+            if ! [[ "$ONLY_TESTS" =~ ^[A-Za-z0-9_/\ ]+$ ]]; then echo "tests: class names only" >&2; exit 1; fi
+            args=()
+            for t in $ONLY_TESTS; do args+=("-only-testing:LoreAppUITests/$t"); done
+          else
+            args=(-only-testing:LoreAppUITests/NewUserFirstNightTests
+                  -only-testing:LoreAppUITests/OfflineMidLogTests)
+          fi
+          scripts/sim-tests.sh test "${{ steps.sim.outputs.udid }}" "${args[@]}" 2>&1 | tee sim.log
 
       - name: Summary
         if: always()
@@ -116,7 +132,9 @@ jobs:
 
   # ---------------------------------------------------------------- Nightly: one shared build
   build:
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'sim-full')
+    if: >-
+      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'sim-full'))
+      && !(github.event_name == 'workflow_dispatch' && github.event.inputs.tests != '')
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -155,7 +173,7 @@ jobs:
     needs: build
     if: github.event.inputs.suite != 'chaos'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     strategy:
       fail-fast: false
       max-parallel: 3

@@ -74,6 +74,10 @@ final class AppModel: ObservableObject {
         didSet { scoreCache = ScoreCache() }
     }
     @Published var justAdded: String? = nil
+    /// The night the add flow logged, for where the flow lands when it closes. `justAdded` (the
+    /// card's highlight) fades 2.6 s after the save, which is while the reveal and "Who was
+    /// there?" are still on screen, so it can't say which night that was.
+    private(set) var loggedNightToShow: String? = nil
     /// Short message for the sync banner. Nil hides the banner.
     @Published var syncMessage: String? = nil {
         // A new message, or none: `report` turns this back on when the banner is about a night
@@ -892,6 +896,7 @@ final class AppModel: ObservableObject {
         linkAfterSave(nightId: addedId)
         localEditCount += 1
         justAdded = addedId
+        loggedNightToShow = addedId
         if let atCommit = newNightSave(next, nightId: addedId) {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
@@ -916,6 +921,15 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
             if self?.justAdded == addedId { self?.justAdded = nil }
         }
+    }
+
+    /// The night to show when the add flow closes after logging one, once: the night just logged,
+    /// if it is still on the phone. Read when the flow closes, however long the reveal and "Who
+    /// was there?" took (OfflineMidLogTests: Profile v2 landed on People, the night nowhere).
+    func takeLoggedNightToShow() -> String? {
+        defer { loggedNightToShow = nil }
+        guard let id = loggedNightToShow, db.evenings[id] != nil else { return nil }
+        return id
     }
 
     /// The banner's Try again: sends every night whose first save failed, oldest first, the same
@@ -1570,6 +1584,7 @@ final class AppModel: ObservableObject {
         if let owner = SupabaseAPI.shared.userId { outbox?.remove(id, ownerId: owner) }
         if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
+        if loggedNightToShow == id { loggedNightToShow = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
     }
@@ -1628,6 +1643,8 @@ struct RootView: View {
     /// Set by "Rank it too" on a feed card: the add flow starts at ranking with the friend's night.
     @State private var addPrefill: FlowState? = nil
     @ObservedObject private var rankToo = RankTooRouter.shared
+    /// "Noah added you to a night" (AddedNightSheet.swift).
+    @StateObject private var addedNight = AddedNightPresenter()
     /// A tagged night you already ranked: "Rank it too" opens the comparison instead.
     @State private var compareSource: FeedPost? = nil
     /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
@@ -1717,7 +1734,7 @@ struct RootView: View {
                 }
                 // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
                 // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
-                TabBarView(tab: tab, onTab: tapTab, onAdd: { showAddFlow = true },
+                TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
                            activityDot: activity.hasUnread)
             }
         }
@@ -1788,6 +1805,19 @@ struct RootView: View {
                 NightView(nightId: night.value).id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
+            // "Noah added you to a night": a claimed invite, or a friend's tag. "Add yours" opens
+            // Edit night on your copy, or "Rank it too" when you have none yet.
+            .addedNightSheet(addedNight, auth: auth, isBusy: { somethingOnScreen || openNight != nil }) { night in
+                switch AddYoursRoute.route(nightId: night.nightId, knownCopy: RankedCopies.copy(of: night.nightId)) {
+                case .edit(let copyId): debriefEditId = copyId
+                case .rankIt: rankToo.request = night.rankPost
+                }
+            }
+            // The sheet below reads addPrefill as it opens. Reading it here too makes SwiftUI
+            // rebuild the sheet's content when it changes; without it a prefilled open ("Rank it
+            // too", "+ Add to my night" when the night can't be shown) came up as an empty New
+            // night out (InvitedFriendJourneyTests).
+            .onChange(of: addPrefill?.taggedFromNightId) { _, _ in }
             .sheet(isPresented: $showAddFlow, onDismiss: {
                 addPrefill = nil
                 addFlowIsNewYearsEve = false
@@ -1796,7 +1826,7 @@ struct RootView: View {
                 auth.prefillNightDate = nil
                 if didLogNight {
                     didLogNight = false
-                    apply(.afterLoggingNight(model.justAdded, from: navigation))
+                    apply(.afterLoggingNight(model.takeLoggedNightToShow(), from: navigation))
                 }
                 // Onboarding goes on to connect calendar and photos, logged or skipped. Past
                 // nights' own close asks for Always location, as onboarding does.
@@ -1829,7 +1859,7 @@ struct RootView: View {
                 markMorningDebriefShown()
                 debriefDraft = nil
                 // Onboarding's last night came up as a draft: closed, on to calendar and photos;
-                // "Review and post", the add flow's close does that instead.
+                // "Rank it" or "Edit details", the add flow's close does that instead.
                 switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight, addFlowOpening: showAddFlow) {
                 case .pastNights:
                     pastNightsAfterFirstNight = false
@@ -1843,7 +1873,8 @@ struct RootView: View {
                     isPresented: $showDebrief,
                     onEditNight: { id in debriefEditId = id },
                     onStartNight: {
-                        // "Log it myself" on a draft: that night, empty. Otherwise last night.
+                        // The plain prompt's "Log last night": that night when there's a draft
+                        // (its "Edit details" opens it filled in instead). Otherwise last night.
                         if let night = debriefDraft?.nightDate {
                             auth.prefillNightDate = night
                             showAddFlow = true
@@ -1853,7 +1884,8 @@ struct RootView: View {
                     },
                     draft: debriefDraft,
                     onOpenDraft: { flow in
-                        // "Review and post": New night out, filled in from the draft.
+                        // "Rank it →" (straight to ranking) or "Edit details" (New night out,
+                        // filled in from the draft).
                         addPrefill = flow
                         showAddFlow = true
                     }
@@ -1995,6 +2027,12 @@ struct RootView: View {
                 guard id != nil, let friend = logWith.request else { return }
                 logWith.request = nil
                 openAddFlow(loggingWith: friend)
+            }
+            // Profile v2: "You" tapped in someone else's circle switches to your own Profile.
+            .onReceive(OwnProfileRouter.shared.$request) { request in
+                guard request != nil else { return }
+                if tab != .profile { tapTab(.profile) }
+                DispatchQueue.main.async { OwnProfileRouter.shared.request = nil }
             }
             // A friend's profile shows their nights the way the feed does: numbers once your own
             // scores unlock. Set here, after the sheets, so every way into a profile agrees,
@@ -2213,6 +2251,14 @@ struct RootView: View {
             .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
     }
 
+    /// Onboarding, the debrief, the add flow or any other sheet is up: a night link or "Noah added
+    /// you to a night" waits for it to close.
+    private var somethingOnScreen: Bool {
+        showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
+            || compareSource != nil || debriefEditId != nil || whatsNew != nil
+            || Self.windowIsPresenting()
+    }
+
     /// Opens the night a link asked for (`AuthModel.pendingNightId`). SwiftUI can't present it over
     /// another sheet, and closing one could lose what's in it, so the link waits until onboarding,
     /// the debrief, a half-logged night or any other sheet is gone. A second night link replaces
@@ -2223,9 +2269,7 @@ struct RootView: View {
             // First, so that what opens with the app (onboarding, the debrief) is up already.
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
-            let busy = showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
-                || compareSource != nil || debriefEditId != nil || whatsNew != nil
-                || Self.windowIsPresenting()
+            let busy = somethingOnScreen
             if openNight != nil || (!busy && UIApplication.shared.applicationState == .active) {
                 openNight = IdentifiableStr(value: id)
                 auth.pendingNightId = nil
@@ -2243,13 +2287,27 @@ struct RootView: View {
         }
     }
 
+    /// "+": last night's draft when there is one and New night out would open on last night
+    /// anyway (`NightDraftRules.plusDraftNight`: 7 AM to 5 PM, not logged yet). Otherwise New
+    /// night out, as always.
+    private func openAddFlowFromPlus() {
+        Task { @MainActor in
+            if await openLastNightDraft(fromPlus: true) { return }
+            showAddFlow = true
+        }
+    }
+
     /// Log last night, from anywhere: when the phone has something to draft last night from
     /// (visits, photos or calendar), the draft comes up to review and post instead of an empty
-    /// night. True when it did.
+    /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
     @MainActor
-    private func openLastNightDraft() async -> Bool {
-        guard model.serverLibraryApplied, let night = NightDraftRules.promptNight(
-            now: Date(), calendar: .current, loggedNightDates: loggedNightDates, debriefShownNight: nil),
+    private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
+        let now = Date()
+        let night = fromPlus
+            ? NightDraftRules.plusDraftNight(now: now, calendar: .current, loggedNightDates: loggedNightDates)
+            : NightDraftRules.promptNight(now: now, calendar: .current, loggedNightDates: loggedNightDates,
+                                          debriefShownNight: nil)
+        guard model.serverLibraryApplied, let night,
               // The calendar is read off the main thread, so the tap never hitches.
               await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
         else { return false }

@@ -156,7 +156,7 @@ select is((select string_agg(a.grantee::regrole::text, ',' order by a.grantee::r
 select ok((select p.prosecdef from pg_proc p where p.oid = 'public.match_contacts(text[])'::regprocedure),
           '0: match_contacts is SECURITY DEFINER');
 select is((select p.provolatile::text from pg_proc p where p.oid = 'public.match_contacts(text[])'::regprocedure),
-          's', '0: match_contacts is STABLE');
+          'v', '0: match_contacts is VOLATILE (it counts numbers checked per day, 20261217220100)');
 select ok(exists (select 1 from pg_proc p, unnest(coalesce(p.proconfig, '{}'::text[])) as c(setting)
                   where p.oid = 'public.match_contacts(text[])'::regprocedure
                     and c.setting = 'search_path=pg_catalog, public'),

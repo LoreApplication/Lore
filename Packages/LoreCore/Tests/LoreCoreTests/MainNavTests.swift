@@ -1,8 +1,9 @@
 import XCTest
 @testable import LoreCore
 
-/// Profile v2's bottom bar and Activity bell (`LaunchFlags.profileV2`), and main's bar with the
-/// flag off, which must not change.
+/// Profile v2's bottom bar and Activity bell (`LaunchFlags.profileV2`, on for launch), and the
+/// bar before it (the flag off), which must not change. Each test names its flags; only the
+/// "Flags" tests read the shipping defaults.
 final class MainNavTests: XCTestCase {
     private let main = MainNav(exploreTab: true, profileV2: false)
     private let v2 = MainNav(exploreTab: true, profileV2: true)
@@ -10,9 +11,21 @@ final class MainNavTests: XCTestCase {
 
     // MARK: Flags
 
-    func testProfileV2IsOffForLaunch() {
-        XCTAssertFalse(LaunchFlags.profileV2)
-        XCTAssertEqual(MainNav(), MainNav(exploreTab: LaunchFlags.exploreTab, profileV2: false))
+    /// Profile v2 ships in the launch build (Noah, Dec 16): the default nav is the v2 bar.
+    func testProfileV2IsOnForLaunch() {
+        XCTAssertTrue(LaunchFlags.profileV2)
+        XCTAssertEqual(MainNav(), MainNav(exploreTab: LaunchFlags.exploreTab, profileV2: true))
+        XCTAssertEqual(MainNav().bar, v2.bar)
+        XCTAssertTrue(MainNav().hasActivityBell)
+        XCTAssertTrue(MainNav().hasActivity, "the bell's dot still loads")
+    }
+
+    /// Someone updating from a build with the Activity tab lands on Feed, where its bell is.
+    func testShippingDefaultsMoveActivityToFeed() {
+        XCTAssertFalse(MainNav().shows(.activity))
+        XCTAssertEqual(MainNav().restore("activity"), .feed)
+        XCTAssertEqual(MainNav().resolve(.activity), .feed)
+        XCTAssertEqual(MainNav().restore("lists"), .lists)
     }
 
     // MARK: The bar

@@ -1,0 +1,1143 @@
+{
+  "version": 1,
+  "city": "New York",
+  "recommendations": [
+    {
+      "id": "employees-only",
+      "name": "Employees Only",
+      "neighbourhood": "West Village",
+      "address": "510 Hudson St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight",
+        "lateNight",
+        "classicNYC"
+      ],
+      "blurb": "Bartenders in white jackets, pouring until late"
+    },
+    {
+      "id": "bar-pisellino",
+      "name": "Bar Pisellino",
+      "neighbourhood": "West Village",
+      "address": "52 Grove St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Italian aperitivo bar for spritzes and negronis"
+    },
+    {
+      "id": "little-branch",
+      "name": "Little Branch",
+      "neighbourhood": "West Village",
+      "address": "22 7th Ave S",
+      "category": "cocktailBar",
+      "collections": [
+        "dateNight",
+        "lateNight",
+        "classicNYC"
+      ],
+      "blurb": "Basement speakeasy with live jazz"
+    },
+    {
+      "id": "via-carota",
+      "name": "Via Carota",
+      "neighbourhood": "West Village",
+      "address": "51 Grove St",
+      "category": "restaurant",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Walk-in Italian trattoria with a famous green salad"
+    },
+    {
+      "id": "corner-bistro",
+      "name": "Corner Bistro",
+      "neighbourhood": "West Village",
+      "address": "331 W 4th St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight",
+        "classicNYC"
+      ],
+      "blurb": "Old-school tavern known for cheap burgers"
+    },
+    {
+      "id": "cubbyhole",
+      "name": "Cubbyhole",
+      "neighbourhood": "West Village",
+      "address": "281 W 12th St",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Tiny lesbian bar with a ceiling full of trinkets"
+    },
+    {
+      "id": "buvette",
+      "name": "Buvette",
+      "neighbourhood": "West Village",
+      "address": "42 Grove St",
+      "category": "wineBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Small French wine bar, candlelit after dark"
+    },
+    {
+      "id": "4-charles-prime-rib",
+      "name": "4 Charles Prime Rib",
+      "neighbourhood": "West Village",
+      "address": "4 Charles St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Dark wood supper club for prime rib and martinis"
+    },
+    {
+      "id": "katana-kitten",
+      "name": "Katana Kitten",
+      "neighbourhood": "West Village",
+      "address": "531 Hudson St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight"
+      ],
+      "blurb": "Japanese-American highball and cocktail bar"
+    },
+    {
+      "id": "maries-crisis",
+      "name": "Marie's Crisis",
+      "neighbourhood": "West Village",
+      "address": "59 Grove St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight",
+        "classicNYC"
+      ],
+      "blurb": "Basement piano bar for singing along to show tunes"
+    },
+    {
+      "id": "don-angie",
+      "name": "Don Angie",
+      "neighbourhood": "West Village",
+      "address": "103 Greenwich Ave",
+      "category": "restaurant",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Italian-American spot known for pinwheel lasagna"
+    },
+    {
+      "id": "blind-tiger",
+      "name": "Blind Tiger",
+      "neighbourhood": "West Village",
+      "address": "281 Bleecker St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Craft beer bar with a long list of taps"
+    },
+    {
+      "id": "lartusi",
+      "name": "L'Artusi",
+      "neighbourhood": "West Village",
+      "address": "228 W 10th St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Lively Italian known for its pasta and a long bar"
+    },
+    {
+      "id": "art-bar",
+      "name": "Art Bar",
+      "neighbourhood": "West Village",
+      "address": "52 8th Ave",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Cozy bar with a fireplace and a big back room"
+    },
+    {
+      "id": "dante",
+      "name": "Dante",
+      "neighbourhood": "Greenwich Village",
+      "address": "79-81 MacDougal St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight",
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Century-old cafe turned negroni destination"
+    },
+    {
+      "id": "the-up-and-up",
+      "name": "The Up & Up",
+      "neighbourhood": "Greenwich Village",
+      "address": "116 MacDougal St",
+      "category": "cocktailBar",
+      "collections": [
+        "lateNight"
+      ],
+      "blurb": "Basement cocktail lounge below MacDougal Street"
+    },
+    {
+      "id": "minetta-tavern",
+      "name": "Minetta Tavern",
+      "neighbourhood": "Greenwich Village",
+      "address": "113 MacDougal St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Historic tavern famed for its Black Label burger"
+    },
+    {
+      "id": "carbone",
+      "name": "Carbone",
+      "neighbourhood": "Greenwich Village",
+      "address": "181 Thompson St",
+      "category": "restaurant",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Showy Italian-American known for spicy rigatoni"
+    },
+    {
+      "id": "mamouns-falafel",
+      "name": "Mamoun's Falafel",
+      "neighbourhood": "Greenwich Village",
+      "address": "119 MacDougal St",
+      "category": "lateNight",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Falafel counter feeding night owls since 1971"
+    },
+    {
+      "id": "amelie",
+      "name": "Amélie",
+      "neighbourhood": "Greenwich Village",
+      "address": "22 W 8th St",
+      "category": "wineBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "French wine bar with plates to share"
+    },
+    {
+      "id": "joes-pizza",
+      "name": "Joe's Pizza",
+      "neighbourhood": "Greenwich Village",
+      "address": "7 Carmine St",
+      "category": "lateNight",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight",
+        "classicNYC"
+      ],
+      "blurb": "Classic New York slice counter since 1975"
+    },
+    {
+      "id": "death-and-co",
+      "name": "Death & Co",
+      "neighbourhood": "East Village",
+      "address": "433 E 6th St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Dim, influential cocktail bar behind a heavy door"
+    },
+    {
+      "id": "please-dont-tell",
+      "name": "Please Don't Tell",
+      "neighbourhood": "East Village",
+      "address": "113 St Marks Pl",
+      "category": "cocktailBar",
+      "collections": [
+        "dateNight",
+        "lateNight"
+      ],
+      "blurb": "Hidden bar entered through a phone booth"
+    },
+    {
+      "id": "mcsorleys-old-ale-house",
+      "name": "McSorley's Old Ale House",
+      "neighbourhood": "East Village",
+      "address": "15 E 7th St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful",
+        "classicNYC"
+      ],
+      "blurb": "Sawdust floors and two kinds of ale since 1854"
+    },
+    {
+      "id": "veselka",
+      "name": "Veselka",
+      "neighbourhood": "East Village",
+      "address": "144 2nd Ave",
+      "category": "lateNight",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight",
+        "classicNYC"
+      ],
+      "blurb": "Ukrainian diner for pierogi at almost any hour"
+    },
+    {
+      "id": "lucien",
+      "name": "Lucien",
+      "neighbourhood": "East Village",
+      "address": "14 1st Ave",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Snug French bistro with a loyal late crowd"
+    },
+    {
+      "id": "sophies",
+      "name": "Sophie's",
+      "neighbourhood": "East Village",
+      "address": "507 E 5th St",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "No-frills neighborhood dive with cheap pours"
+    },
+    {
+      "id": "crif-dogs",
+      "name": "Crif Dogs",
+      "neighbourhood": "East Village",
+      "address": "113 St Marks Pl",
+      "category": "lateNight",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Deep-fried hot dogs into the small hours"
+    },
+    {
+      "id": "holiday-cocktail-lounge",
+      "name": "Holiday Cocktail Lounge",
+      "neighbourhood": "East Village",
+      "address": "75 St Marks Pl",
+      "category": "cocktailBar",
+      "collections": [
+        "classicNYC"
+      ],
+      "blurb": "Old St Marks lounge revived as a cocktail bar"
+    },
+    {
+      "id": "superbueno",
+      "name": "Superbueno",
+      "neighbourhood": "East Village",
+      "address": "129 1st Ave",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight"
+      ],
+      "blurb": "Mexican-American cocktails, often a line outside"
+    },
+    {
+      "id": "7b-horseshoe-bar",
+      "name": "7B Horseshoe Bar",
+      "neighbourhood": "East Village",
+      "address": "108 Avenue B",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful",
+        "classicNYC"
+      ],
+      "blurb": "Classic Alphabet City dive, also called Vazac's"
+    },
+    {
+      "id": "ruffian",
+      "name": "Ruffian",
+      "neighbourhood": "East Village",
+      "address": "125 E 7th St",
+      "category": "wineBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Tiny natural wine bar with a chef's counter"
+    },
+    {
+      "id": "attaboy",
+      "name": "Attaboy",
+      "neighbourhood": "Lower East Side",
+      "address": "134 Eldridge St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "No menu: tell the bartender what you like"
+    },
+    {
+      "id": "double-chicken-please",
+      "name": "Double Chicken Please",
+      "neighbourhood": "Lower East Side",
+      "address": "115 Allen St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight"
+      ],
+      "blurb": "Award-winning cocktails and chicken sandwiches"
+    },
+    {
+      "id": "katzs-delicatessen",
+      "name": "Katz's Delicatessen",
+      "neighbourhood": "Lower East Side",
+      "address": "205 E Houston St",
+      "category": "lateNight",
+      "collections": [
+        "lateNight",
+        "classicNYC"
+      ],
+      "blurb": "Pastrami on rye at the famous deli counter"
+    },
+    {
+      "id": "kikis",
+      "name": "Kiki's",
+      "neighbourhood": "Lower East Side",
+      "address": "130 Division St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "cheapAndCheerful"
+      ],
+      "blurb": "Cozy Greek taverna that's always buzzing"
+    },
+    {
+      "id": "the-ten-bells",
+      "name": "The Ten Bells",
+      "neighbourhood": "Lower East Side",
+      "address": "247 Broome St",
+      "category": "wineBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Candlelit natural wine and oyster bar"
+    },
+    {
+      "id": "freemans",
+      "name": "Freemans",
+      "neighbourhood": "Lower East Side",
+      "address": "Freeman Alley",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Taxidermy-lined hideaway at the end of an alley"
+    },
+    {
+      "id": "scarrs-pizza",
+      "name": "Scarr's Pizza",
+      "neighbourhood": "Lower East Side",
+      "address": "35 Orchard St",
+      "category": "lateNight",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Slices made with flour milled in-house"
+    },
+    {
+      "id": "le-dive",
+      "name": "Le Dive",
+      "neighbourhood": "Lower East Side",
+      "address": "37 Canal St",
+      "category": "wineBar",
+      "collections": [
+        "popularTonight"
+      ],
+      "blurb": "Corner bar with a busy sidewalk crowd"
+    },
+    {
+      "id": "bacaro",
+      "name": "Bacaro",
+      "neighbourhood": "Lower East Side",
+      "address": "136 Division St",
+      "category": "wineBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Venetian-style wine cellar lit by candles"
+    },
+    {
+      "id": "the-back-room",
+      "name": "The Back Room",
+      "neighbourhood": "Lower East Side",
+      "address": "102 Norfolk St",
+      "category": "cocktailBar",
+      "collections": [
+        "classicNYC"
+      ],
+      "blurb": "Prohibition-style bar serving drinks in teacups"
+    },
+    {
+      "id": "welcome-to-the-johnsons",
+      "name": "Welcome to the Johnsons",
+      "neighbourhood": "Lower East Side",
+      "address": "123 Rivington St",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Retro dive with cheap beer and a pool table"
+    },
+    {
+      "id": "mr-purple",
+      "name": "Mr. Purple",
+      "neighbourhood": "Lower East Side",
+      "address": "180 Orchard St",
+      "category": "rooftop",
+      "collections": [
+        "popularTonight",
+        "rooftops"
+      ],
+      "blurb": "15th-floor rooftop bar with skyline views"
+    },
+    {
+      "id": "balthazar",
+      "name": "Balthazar",
+      "neighbourhood": "SoHo",
+      "address": "80 Spring St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Paris-style brasserie in the heart of SoHo"
+    },
+    {
+      "id": "fanelli-cafe",
+      "name": "Fanelli Cafe",
+      "neighbourhood": "SoHo",
+      "address": "94 Prince St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful",
+        "classicNYC"
+      ],
+      "blurb": "Corner tavern pouring drinks since the 1800s"
+    },
+    {
+      "id": "raouls",
+      "name": "Raoul's",
+      "neighbourhood": "SoHo",
+      "address": "180 Prince St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Moody French bistro, a SoHo fixture since 1975"
+    },
+    {
+      "id": "cafe-altro-paradiso",
+      "name": "Cafe Altro Paradiso",
+      "neighbourhood": "SoHo",
+      "address": "234 Spring St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Airy Italian dining room on the west edge of SoHo"
+    },
+    {
+      "id": "blue-ribbon-brasserie",
+      "name": "Blue Ribbon Brasserie",
+      "neighbourhood": "SoHo",
+      "address": "97 Sullivan St",
+      "category": "lateNight",
+      "collections": [
+        "dateNight",
+        "lateNight"
+      ],
+      "blurb": "Late-night brasserie loved by off-duty chefs"
+    },
+    {
+      "id": "the-crosby-bar",
+      "name": "The Crosby Bar",
+      "neighbourhood": "SoHo",
+      "address": "79 Crosby St",
+      "category": "cocktailBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Colorful hotel bar with a garden terrace"
+    },
+    {
+      "id": "the-tippler",
+      "name": "The Tippler",
+      "neighbourhood": "Chelsea",
+      "address": "425 W 15th St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight"
+      ],
+      "blurb": "Cocktail bar tucked beneath Chelsea Market"
+    },
+    {
+      "id": "bathtub-gin",
+      "name": "Bathtub Gin",
+      "neighbourhood": "Chelsea",
+      "address": "132 9th Ave",
+      "category": "cocktailBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Speakeasy hidden behind a coffee shop front"
+    },
+    {
+      "id": "lobby-bar-at-hotel-chelsea",
+      "name": "Lobby Bar at Hotel Chelsea",
+      "neighbourhood": "Chelsea",
+      "address": "222 W 23rd St",
+      "category": "cocktailBar",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Elegant bar in the storied Hotel Chelsea lobby"
+    },
+    {
+      "id": "el-quijote",
+      "name": "El Quijote",
+      "neighbourhood": "Chelsea",
+      "address": "226 W 23rd St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Revived Spanish restaurant at the Hotel Chelsea"
+    },
+    {
+      "id": "cookshop",
+      "name": "Cookshop",
+      "neighbourhood": "Chelsea",
+      "address": "156 10th Ave",
+      "category": "restaurant",
+      "collections": [
+        "popularTonight"
+      ],
+      "blurb": "Seasonal American cooking near the High Line"
+    },
+    {
+      "id": "barracuda",
+      "name": "Barracuda",
+      "neighbourhood": "Chelsea",
+      "address": "275 W 22nd St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Long-running gay bar with regular drag shows"
+    },
+    {
+      "id": "old-town-bar",
+      "name": "Old Town Bar",
+      "neighbourhood": "Flatiron",
+      "address": "45 E 18th St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful",
+        "classicNYC"
+      ],
+      "blurb": "1892 tavern with wooden booths and a long bar"
+    },
+    {
+      "id": "gramercy-tavern",
+      "name": "Gramercy Tavern",
+      "neighbourhood": "Flatiron",
+      "address": "42 E 20th St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Beloved American restaurant with a walk-in tavern"
+    },
+    {
+      "id": "cote",
+      "name": "Cote",
+      "neighbourhood": "Flatiron",
+      "address": "16 W 22nd St",
+      "category": "restaurant",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Korean steakhouse with a grill at every table"
+    },
+    {
+      "id": "undercote",
+      "name": "Undercote",
+      "neighbourhood": "Flatiron",
+      "address": "16 W 22nd St",
+      "category": "cocktailBar",
+      "collections": [
+        "lateNight"
+      ],
+      "blurb": "Plant-filled cocktail bar beneath Cote"
+    },
+    {
+      "id": "cosme",
+      "name": "Cosme",
+      "neighbourhood": "Flatiron",
+      "address": "35 E 21st St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Modern Mexican known for its husk meringue"
+    },
+    {
+      "id": "abc-kitchen",
+      "name": "ABC Kitchen",
+      "neighbourhood": "Flatiron",
+      "address": "35 E 18th St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Farm-to-table dining inside ABC Carpet & Home"
+    },
+    {
+      "id": "upland",
+      "name": "Upland",
+      "neighbourhood": "Flatiron",
+      "address": "345 Park Ave S",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "California-inspired cooking in a bright room"
+    },
+    {
+      "id": "shake-shack-madison-square-park",
+      "name": "Shake Shack Madison Square Park",
+      "neighbourhood": "Flatiron",
+      "address": "Madison Ave & E 23rd St",
+      "category": "restaurant",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "The original Shake Shack kiosk, in the park"
+    },
+    {
+      "id": "overstory",
+      "name": "Overstory",
+      "neighbourhood": "FiDi",
+      "address": "70 Pine St",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight",
+        "dateNight",
+        "rooftops"
+      ],
+      "blurb": "64th-floor cocktail bar with a wraparound terrace"
+    },
+    {
+      "id": "the-dead-rabbit",
+      "name": "The Dead Rabbit",
+      "neighbourhood": "FiDi",
+      "address": "30 Water St",
+      "category": "pub",
+      "collections": [
+        "popularTonight",
+        "classicNYC"
+      ],
+      "blurb": "Irish pub downstairs, cocktail parlor upstairs"
+    },
+    {
+      "id": "fraunces-tavern",
+      "name": "Fraunces Tavern",
+      "neighbourhood": "FiDi",
+      "address": "54 Pearl St",
+      "category": "pub",
+      "collections": [
+        "classicNYC"
+      ],
+      "blurb": "Colonial-era tavern with a museum upstairs"
+    },
+    {
+      "id": "crown-shy",
+      "name": "Crown Shy",
+      "neighbourhood": "FiDi",
+      "address": "70 Pine St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Michelin-starred dining in an art deco tower"
+    },
+    {
+      "id": "manhatta",
+      "name": "Manhatta",
+      "neighbourhood": "FiDi",
+      "address": "28 Liberty St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "60th-floor dining room with sweeping views"
+    },
+    {
+      "id": "delmonicos",
+      "name": "Delmonico's",
+      "neighbourhood": "FiDi",
+      "address": "56 Beaver St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight",
+        "classicNYC"
+      ],
+      "blurb": "Historic steakhouse on a famous downtown corner"
+    },
+    {
+      "id": "ulysses-folk-house",
+      "name": "Ulysses' Folk House",
+      "neighbourhood": "FiDi",
+      "address": "95 Pearl St",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Busy pub spilling onto cobbled Stone Street"
+    },
+    {
+      "id": "westlight",
+      "name": "Westlight",
+      "neighbourhood": "Williamsburg",
+      "address": "111 N 12th St",
+      "category": "rooftop",
+      "collections": [
+        "popularTonight",
+        "dateNight",
+        "rooftops"
+      ],
+      "blurb": "22nd-floor bar atop The William Vale"
+    },
+    {
+      "id": "maison-premiere",
+      "name": "Maison Premiere",
+      "neighbourhood": "Williamsburg",
+      "address": "298 Bedford Ave",
+      "category": "cocktailBar",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Absinthe and oysters in a New Orleans-style room"
+    },
+    {
+      "id": "lilia",
+      "name": "Lilia",
+      "neighbourhood": "Williamsburg",
+      "address": "567 Union Ave",
+      "category": "restaurant",
+      "collections": [
+        "popularTonight",
+        "dateNight"
+      ],
+      "blurb": "Wood-fired Italian known for its pasta"
+    },
+    {
+      "id": "union-pool",
+      "name": "Union Pool",
+      "neighbourhood": "Williamsburg",
+      "address": "484 Union Ave",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Bar, backyard and stage, with a taco truck out back"
+    },
+    {
+      "id": "peter-luger",
+      "name": "Peter Luger",
+      "neighbourhood": "Williamsburg",
+      "address": "178 Broadway",
+      "category": "restaurant",
+      "collections": [
+        "classicNYC"
+      ],
+      "blurb": "Old-school steakhouse by the Williamsburg Bridge"
+    },
+    {
+      "id": "skinny-dennis",
+      "name": "Skinny Dennis",
+      "neighbourhood": "Williamsburg",
+      "address": "152 Metropolitan Ave",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Honky-tonk bar with live country bands"
+    },
+    {
+      "id": "turkeys-nest-tavern",
+      "name": "Turkey's Nest Tavern",
+      "neighbourhood": "Williamsburg",
+      "address": "94 Bedford Ave",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Cheap beer by the foam cup near McCarren Park"
+    },
+    {
+      "id": "diner",
+      "name": "Diner",
+      "neighbourhood": "Williamsburg",
+      "address": "85 Broadway",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Old dining car with a menu that changes daily"
+    },
+    {
+      "id": "kelloggs-diner",
+      "name": "Kellogg's Diner",
+      "neighbourhood": "Williamsburg",
+      "address": "518 Metropolitan Ave",
+      "category": "lateNight",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Revived corner diner with a Tex-Mex twist"
+    },
+    {
+      "id": "the-commodore",
+      "name": "The Commodore",
+      "neighbourhood": "Williamsburg",
+      "address": "366 Metropolitan Ave",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Retro bar famous for its fried chicken"
+    },
+    {
+      "id": "le-crocodile",
+      "name": "Le Crocodile",
+      "neighbourhood": "Williamsburg",
+      "address": "80 Wythe Ave",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "French brasserie inside the Wythe Hotel"
+    },
+    {
+      "id": "bar-blondeau",
+      "name": "Bar Blondeau",
+      "neighbourhood": "Williamsburg",
+      "address": "80 Wythe Ave",
+      "category": "rooftop",
+      "collections": [
+        "dateNight",
+        "rooftops"
+      ],
+      "blurb": "Sixth-floor wine bar with Manhattan views"
+    },
+    {
+      "id": "good-room",
+      "name": "Good Room",
+      "neighbourhood": "Greenpoint",
+      "address": "98 Meserole Ave",
+      "category": "club",
+      "collections": [
+        "popularTonight",
+        "lateNight"
+      ],
+      "blurb": "Dance club with a serious sound system"
+    },
+    {
+      "id": "oxomoco",
+      "name": "Oxomoco",
+      "neighbourhood": "Greenpoint",
+      "address": "128 Greenpoint Ave",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Wood-fired Mexican in a bright corner space"
+    },
+    {
+      "id": "sunshine-laundromat",
+      "name": "Sunshine Laundromat",
+      "neighbourhood": "Greenpoint",
+      "address": "860 Manhattan Ave",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Pinball bar hidden behind a working laundromat"
+    },
+    {
+      "id": "five-leaves",
+      "name": "Five Leaves",
+      "neighbourhood": "Greenpoint",
+      "address": "18 Bedford Ave",
+      "category": "restaurant",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Busy corner bistro by McCarren Park"
+    },
+    {
+      "id": "coast-and-valley",
+      "name": "Coast and Valley",
+      "neighbourhood": "Greenpoint",
+      "address": "587 Manhattan Ave",
+      "category": "wineBar",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "California wine bar with small plates"
+    },
+    {
+      "id": "le-fanfare",
+      "name": "Le Fanfare",
+      "neighbourhood": "Greenpoint",
+      "address": "1103 Manhattan Ave",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Neighborhood Italian at Greenpoint's north end"
+    },
+    {
+      "id": "black-rabbit",
+      "name": "Black Rabbit",
+      "neighbourhood": "Greenpoint",
+      "address": "91 Greenpoint Ave",
+      "category": "pub",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Cozy neighborhood bar on Greenpoint Avenue"
+    },
+    {
+      "id": "house-of-yes",
+      "name": "House of Yes",
+      "neighbourhood": "Bushwick",
+      "address": "2 Wyckoff Ave",
+      "category": "club",
+      "collections": [
+        "popularTonight",
+        "lateNight"
+      ],
+      "blurb": "Costumed dance parties and aerial shows"
+    },
+    {
+      "id": "elsewhere",
+      "name": "Elsewhere",
+      "neighbourhood": "Bushwick",
+      "address": "599 Johnson Ave",
+      "category": "club",
+      "collections": [
+        "popularTonight",
+        "lateNight",
+        "rooftops"
+      ],
+      "blurb": "Multi-room club and venue with a rooftop"
+    },
+    {
+      "id": "mood-ring",
+      "name": "Mood Ring",
+      "neighbourhood": "Bushwick",
+      "address": "1260 Myrtle Ave",
+      "category": "club",
+      "collections": [
+        "lateNight"
+      ],
+      "blurb": "Astrology-themed bar with DJs"
+    },
+    {
+      "id": "bossa-nova-civic-club",
+      "name": "Bossa Nova Civic Club",
+      "neighbourhood": "Bushwick",
+      "address": "1271 Myrtle Ave",
+      "category": "club",
+      "collections": [
+        "lateNight"
+      ],
+      "blurb": "Small, sweaty dance club with a big reputation"
+    },
+    {
+      "id": "robertas",
+      "name": "Roberta's",
+      "neighbourhood": "Bushwick",
+      "address": "261 Moore St",
+      "category": "restaurant",
+      "collections": [
+        "popularTonight",
+        "cheapAndCheerful"
+      ],
+      "blurb": "Wood-fired pizza in the cinder-block original"
+    },
+    {
+      "id": "ops",
+      "name": "Ops",
+      "neighbourhood": "Bushwick",
+      "address": "346 Himrod St",
+      "category": "restaurant",
+      "collections": [
+        "dateNight"
+      ],
+      "blurb": "Sourdough pizza and natural wine"
+    },
+    {
+      "id": "boobie-trap",
+      "name": "Boobie Trap",
+      "neighbourhood": "Bushwick",
+      "address": "308 Bleecker St",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful"
+      ],
+      "blurb": "Kitschy, colorful dive with cheap drinks"
+    },
+    {
+      "id": "the-johnsons",
+      "name": "The Johnson's",
+      "neighbourhood": "Bushwick",
+      "address": "369 Troutman St",
+      "category": "dive",
+      "collections": [
+        "cheapAndCheerful",
+        "lateNight"
+      ],
+      "blurb": "Wood-paneled dive with cheap beer and slushies"
+    }
+  ]
+}

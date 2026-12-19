@@ -82,8 +82,13 @@ final class TryThisNightAppTests: XCTestCase {
         return (calendar.date(from: DateComponents(year: 2026, month: 12, day: 11, hour: 21))!, calendar)
     }
 
-    /// The text names the night and its stops, then asks (`TryThisNight.message`, #225 question).
-    private let sharedText = "Dumplings, then dancing: Dumpling House → Disco Basement. This, tonight? 👀"
+    /// The text names the night and its stops, then says "We should do this" (Explore v2 is on at
+    /// launch: `TryThisNight.shouldDoMessage`; with it off, `TryThisNight.message`'s "This, tonight?").
+    private let sharedText = "Dumplings, then dancing: Dumpling House → Disco Basement. We should do this 🙌"
+
+    func testExploreV2ShareTextIsOnAtLaunch() {
+        XCTAssertTrue(LaunchFlags.exploreV2)
+    }
 
     func testShareIsTheTextAloneForNow() throws {
         // Until Ben's NightLink (ben/night-screen) is wired in, no link goes with it, even live.

@@ -34,6 +34,9 @@ final class SignInFixesTests: XCTestCase {
     private static let expired = #"{"code":"PGRST301","message":"JWT expired"}"#
 
     override func setUp() async throws {
+        // A refresh another suite left out would be joined by this suite's first refresh, which
+        // then reads its outcome (`.renewed`) and its token instead of asking the stub.
+        await SupabaseAPI.shared.settleRefreshForTesting()
         // Clears these, and puts them back in `tearDown`.
         testSession = .begin(also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit",
                                     "push.pendingDelete", SupabaseAPI.signOutUnfinishedKey])
@@ -388,7 +391,8 @@ final class SignInFixesTests: XCTestCase {
         let calls = appRequests().filter { !$0.path.hasPrefix("/auth/v1/token") }
         XCTAssertEqual(calls.map(\.path), ["/rest/v1/rpc/delete_my_account", "/rest/v1/rpc/list_my_account_files",
                                            "/rest/v1/rpc/delete_my_account"])
-        XCTAssertTrue(calls.allSatisfy { $0.auth == "Bearer \(fresh)" })
+        XCTAssertTrue(calls.allSatisfy { $0.auth == "Bearer \(fresh)" },
+                      "every step with the renewed session; refreshes: \(appRequests().filter { $0.path.hasPrefix("/auth/v1/token") }.count)")
     }
 
     /// After a refusal, the sign-out still deletes this phone's push token (BB-38), with the

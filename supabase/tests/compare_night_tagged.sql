@@ -34,7 +34,7 @@
 -- A private-account owner (section 10), separate from the people above:
 --   m privowner private account, owns night 11 (public) and tags n and o
 --   n fan       follows m. copy: night 12
---   o nonfan    doesn't follow m. No copy
+--   o nonfan    doesn't follow m. No copy. Gets no rows for night 11 (privacy audit)
 -- Private copies of night 1 (section 11, anonymous rows), all tagged by a:
 --   p shy       copy: night 13, private. a blocks p, so p's tag is hidden by a block
 --   q quiet     copy: night 14, private. q blocks c
@@ -348,10 +348,13 @@ select ok(not exists (select 1 from got where status <> 'private' group by calle
           '9: nobody appears twice in any call');
 
 -- 10. A private-account owner (m), the nights rule (private_accounts_hide_nights):
---     a tagged friend sees the owner's row (bucket and rank) only if they follow m.
---     The caller's own row, and m looking at their own night, are unaffected.
-select is((select who from seen where caller = 'nonfan'), 'test_fan,test_nonfan',
-          '10: a tagged friend who doesn''t follow a private owner sees the others but not the owner');
+--     a tagged friend who follows m gets every row; one who doesn't (o) gets none,
+--     because the night is unreadable to them (privacy audit, Dec 17,
+--     20261217230000_privacy_audit_fixes.sql). Before that fix o got every row but
+--     m's, which told o who else was there and how they ranked a night o can't see.
+--     m looking at their own night is unaffected.
+select is((select count(*)::int from got where caller = 'nonfan'), 0,
+          '10: a tagged friend who doesn''t follow a private owner gets no rows at all');
 select ok(not exists (select 1 from got where caller = 'nonfan'
                       and (is_owner or user_id = '00000000-0000-4000-a000-000000000016')),
           '10: no owner row (no bucket or rank) for a non-follower of a private owner');
@@ -363,9 +366,9 @@ select ok(exists (select 1 from got where caller = 'fan' and pos = 1 and is_owne
           '10: the follower gets the private owner''s bucket and rank');
 select is((select who from seen where caller = 'privowner'), 'test_privowner,test_fan,test_nonfan',
           '10: a private owner still sees their own row and every tagged friend');
-select ok(exists (select 1 from got where caller = 'nonfan' and user_id = '00000000-0000-4000-a000-000000000018'
+select ok(exists (select 1 from got where caller = 'fan' and user_id = '00000000-0000-4000-a000-000000000018'
                   and night_id is null and not is_owner),
-          '10: the non-follower still gets their own not-yet-ranked row');
+          '10: the follower still sees the non-follower as not yet ranked');
 
 -- 11. Private copies (20261210150000): a tagged friend whose newest copy is private
 --     and not the caller's comes back as one anonymous row, after everyone else.

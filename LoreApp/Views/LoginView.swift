@@ -6,7 +6,9 @@ import DeclaredAgeRange
 
 struct LoginView: View {
     @ObservedObject var auth: AuthModel
-    @State private var mode: Mode = .signIn
+    /// Log in or sign up, once switched; until then `startsOn`.
+    @State private var pickedMode: Mode? = nil
+    private var mode: Mode { pickedMode ?? startsOn }
     /// Sign up's 18+ check (Apple's age range sheet, then a dialog of Lore's only if needed).
     @StateObject private var ageGate = AgeGateModel()
     @State private var email = ""
@@ -18,6 +20,12 @@ struct LoginView: View {
     @State private var loading = false
     /// The "Reset password" sheet. Not private so tests can start with it open.
     @State var showReset = false
+    /// The form it opens on. LoreApp passes `firstMode`: Sign up on a phone that has never had
+    /// an account on Lore, Log in on one that has.
+    var startsOn: Mode = .signIn
+    /// An invite link holding a spot on a night is waiting (`PendingClaimStore`): the night's
+    /// preview shows, and the button says "Sign up and get the night".
+    @State private var holdsNight = false
 
     enum Mode { case signIn, signUp }
 
@@ -57,6 +65,12 @@ struct LoginView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 28)
 
+                    // "Noah added you to WV Holiday Bar Crawl", from the invite link (C2).
+                    if mode == .signUp, holdsNight, let night = auth.pendingInviteNight {
+                        InvitedNightCard(night: night)
+                            .padding(.bottom, 20)
+                    }
+
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Email")
                         AppTextField(placeholder: LoginView.emailPlaceholder, text: $email, singleLine: true,
@@ -69,6 +83,15 @@ struct LoginView: View {
                             AppTextField(placeholder: "From a friend", text: $inviteCode)
                                 .textInputAutocapitalization(.characters)
                                 .autocorrectionDisabled()
+                                .overlay(alignment: .trailing) {
+                                    if AccountForm.codeIsFromLink(code: inviteCode, fromLink: auth.pendingInviteCode) {
+                                        Image(systemName: "checkmark")
+                                            .font(Theme.body.weight(.semibold))
+                                            .foregroundColor(Theme.loved)
+                                            .padding(.trailing, 14)
+                                            .accessibilityHidden(true)
+                                    }
+                                }
                             Text(AccountForm.inviteCaption(code: inviteCode, fromLink: auth.pendingInviteCode))
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -120,8 +143,7 @@ struct LoginView: View {
                     }
 
                     PrimaryButton(
-                        title: loading ? (mode == .signIn ? "Logging in…" : "Signing up…")
-                                       : (mode == .signIn ? "Log in" : "Sign up"),
+                        title: AccountForm.submitTitle(mode, loading: loading, holdsNight: holdsNight),
                         disabled: loading
                     ) { submit() }
                     .padding(.top, Theme.spaceSM)
@@ -139,9 +161,7 @@ struct LoginView: View {
                     }
 
                     Button(action: switchForm) {
-                        Text(mode == .signIn
-                             ? "Don't have an account? Sign up"
-                             : "Already have an account? Log in")
+                        Text(AccountForm.switchTitle(mode))
                             .font(Theme.body).fontWeight(.semibold)
                             .foregroundColor(Theme.accent)
                             .multilineTextAlignment(.center)
@@ -164,6 +184,21 @@ struct LoginView: View {
             }
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
+            .onChange(of: auth.pendingInviteNight) { _, _ in applyPendingInvite() }
+            // An invite link pasted into the Invite code box ("Copy invite" on the invite page, or a
+            // friend's text): the box gets its code, and the night it holds is claimed after sign-up.
+            // `PastedInviteHandler.take` reads both #319's Universal Link form and #308's links.
+            .onChange(of: inviteCode) { _, typed in
+                guard let code = PastedInviteHandler.take(typed) else { return }
+                inviteCode = code
+                if !code.isEmpty { auth.pendingInviteCode = code }
+            }
+            // The night a pasted invite carries after its `#` ("Noah added you to …"), and whether
+            // a spot is held. Runs again once the box holds just the code, after the token is kept.
+            .onChange(of: inviteCode) { _, typed in
+                if let night = InvitedNight.pasted(typed) { auth.pendingInviteNight = night }
+                holdsNight = PendingClaimStore().current() != nil
+            }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.switchFormNotification)) { _ in
@@ -180,7 +215,7 @@ struct LoginView: View {
         .animation(.easeOut(duration: 0.2), value: ageGate.dialog)
     }
 
-    /// "Don't have an account? Sign up" / "Already have an account? Log in".
+    /// "Don't have an account? Sign up" / "Already on Lore? Log in".
     private func switchForm() {
         show(mode == .signIn ? .signUp : .signIn)
         error = nil
@@ -188,7 +223,10 @@ struct LoginView: View {
 
     /// Changes between log in and sign up. The password never carries over (see `AccountForm.switching`).
     private func show(_ target: Mode) {
-        (mode, email, password) = AccountForm.switching(to: target, from: (mode, email, password))
+        let next = AccountForm.switching(to: target, from: (mode, email, password))
+        pickedMode = next.mode
+        email = next.email
+        password = next.password
     }
 
     /// A sign-up that stopped partway was found at launch: show why on the sign-up form.
@@ -200,6 +238,7 @@ struct LoginView: View {
     }
 
     private func applyPendingInvite() {
+        holdsNight = PendingClaimStore().current() != nil
         let code = auth.pendingInviteCode.trimmingCharacters(in: .whitespaces)
         guard !code.isEmpty else { return }
         inviteCode = code
@@ -257,7 +296,7 @@ extension LoginView {
     /// own sheet is system UI and can't be drawn here.
     init(auth: AuthModel, ageGateDialog dialog: AgeGateDialog?, error: String? = nil) {
         self.auth = auth
-        _mode = State(initialValue: .signUp)
+        _pickedMode = State(initialValue: .signUp)
         _email = State(initialValue: "maya@example.com")
         _username = State(initialValue: "maya.nights")
         _inviteCode = State(initialValue: "K7QM4P")
@@ -321,10 +360,29 @@ enum AccountForm {
 
     /// The line under the invite code: where to get one, or that the link filled it in.
     static func inviteCaption(code: String, fromLink: String) -> String {
-        let typed = code.trimmingCharacters(in: .whitespaces)
-        return !typed.isEmpty && typed == fromLink.trimmingCharacters(in: .whitespaces)
+        codeIsFromLink(code: code, fromLink: fromLink)
             ? "Filled in from your invite link."
             : "Lore is invite-only. Ask a friend for their code."
+    }
+
+    /// The code in the box is the one an invite link brought: the box shows a check.
+    static func codeIsFromLink(code: String, fromLink: String) -> Bool {
+        let typed = code.trimmingCharacters(in: .whitespaces)
+        return !typed.isEmpty && typed == fromLink.trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The button: "Log in", "Sign up", or "Sign up and get the night" when an invite link is
+    /// holding the person's spot on a night.
+    static func submitTitle(_ mode: LoginView.Mode, loading: Bool, holdsNight: Bool) -> String {
+        switch mode {
+        case .signIn: return loading ? "Logging in…" : "Log in"
+        case .signUp: return loading ? "Signing up…" : (holdsNight ? "Sign up and get the night" : "Sign up")
+        }
+    }
+
+    /// The link under the button, to the other form.
+    static func switchTitle(_ mode: LoginView.Mode) -> String {
+        mode == .signIn ? "Don't have an account? Sign up" : "Already on Lore? Log in"
     }
 
     private static func emailProblem(_ email: String) -> String? {

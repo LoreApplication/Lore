@@ -89,6 +89,13 @@ struct FeedView: View {
         feedShowsFirstRun(isLoading: isLoading, loadFailed: loadError != nil, followingCount: followedIds.count)
     }
 
+    /// What shows in place of friends' nights (LoreCore `feedEmptyState`): the first-run card
+    /// (its example night only while you have none of your own), or one line over Invite.
+    private var emptyState: FeedEmptyState {
+        feedEmptyState(isLoading: isLoading, loadFailed: loadError != nil, followedIds: followedIds,
+                       nightOwnerIds: posts.map(\.ownerId))
+    }
+
     var body: some View {
         // Where the hint cards and People you might know go among the nights (`feedLayout`).
         let flags = FeatureFlags.current
@@ -125,10 +132,6 @@ struct FeedView: View {
             } else {
                 if let loadError {
                     Text(loadError)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .multilineTextAlignment(.center)
-                } else if posts.isEmpty && !followedIds.isEmpty {
-                    Text("No nights from the people you follow yet.")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .multilineTextAlignment(.center)
                 }
@@ -178,6 +181,8 @@ struct FeedView: View {
         .task { await loadFirstPage() }
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
+        // Explore's cards lead with these nights' photos (ExplorePhotos.swift): no second fetch.
+        .onChange(of: posts.allPhotoURLs, initial: true) { _, _ in ExplorePhotoIndex.shared.record(posts) }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
@@ -248,6 +253,14 @@ struct FeedView: View {
 
     /// The invite button and Find Friends, once the user follows someone.
     @ViewBuilder private var inviteAndFindFriends: some View {
+        // No friend's night yet: one warm line over the invite button, and your own nights
+        // (if any) under it.
+        if emptyState == .invite {
+            Text(EmptyStates.feedInvite.line)
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
         // Big invite button
         Button(action: { Task { await prepareInviteAndShare() } }) {
             HStack(spacing: Theme.spaceSM) {
@@ -263,16 +276,11 @@ struct FeedView: View {
         }
         inviteErrorLine
 
-        // Find friends (secondary). The hint doubles as the feed's empty state.
+        // Find friends (secondary). Explore v1: people are found from Explore's search bar, not
+        // a feed button. The feed's empty line is the one over Invite (`emptyState`).
+        if !LaunchFlags.exploreTab {
         HStack {
-            // Not after a failed load: nothing on screen then says the user follows nobody.
-            if !isLoading && posts.isEmpty && loadError == nil {
-                Text("Follow friends to see their nights")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            }
             Spacer()
-            // Explore v1: people are found from Explore's search bar, not a feed button.
-            if !LaunchFlags.exploreTab {
             Button(action: { findFriends = .browse }) {
                 HStack(spacing: 5) {
                     Image(systemName: "person.badge.plus").font(Theme.caption)
@@ -286,19 +294,22 @@ struct FeedView: View {
         }
     }
 
-    /// Following nobody: two ways to find friends, an example post, and "Invite friends"
-    /// as the screen's one primary button.
+    /// Following nobody: two ways to find friends, an example post (only while you have no nights
+    /// of your own), and "Invite friends" as the screen's one primary button.
     @ViewBuilder private var firstRun: some View {
         FeedFirstRunCard(
             onSync: { findFriends = .syncContacts },
             onSearch: { findFriends = .browse })
         // Contacts already matched (access granted earlier) are real people to follow.
         SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
-        Text("WHAT YOUR FEED WILL LOOK LIKE")
-            .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, Theme.spaceSM)
-        ExampleFeedPostCard()
+        // With nights of your own, those fill the feed under Invite instead of an example.
+        if emptyState == .firstRun(showsExample: true) {
+            Text("WHAT YOUR FEED WILL LOOK LIKE")
+                .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Theme.spaceSM)
+            ExampleFeedPostCard()
+        }
         PrimaryButton(title: "Invite friends") { Task { await prepareInviteAndShare() } }
             .padding(.top, Theme.spaceSM)
         inviteErrorLine

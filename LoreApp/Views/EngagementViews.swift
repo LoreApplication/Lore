@@ -514,7 +514,7 @@ struct StayedInSheet: View {
 }
 
 /// "Recharged. Nights in count too.": the picked kinds and "Only you can see this." No streak:
-/// it shows only on the reveal (docs/emotion-guardrails.md, Streak).
+/// a night in is never framed as saving one (docs/emotion-guardrails.md, Streak).
 struct StayedInConfirmationView: View {
     let nightDate: String
     let kinds: [NightInKind]

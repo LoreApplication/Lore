@@ -18,12 +18,20 @@ struct NightsView: View {
     /// night (rank, cover, title, one meta line, score). Share, Edit and Re-rank are on a long
     /// press; a tap opens the night.
     var simple: Bool = false
+    /// Profile v2 (`LaunchFlags.profileV2`): every night newest first, the #1 included (there is
+    /// no hero above), with no sort line. Off, the list is as before.
+    var timeline: Bool = false
     @State private var editingId: String? = nil
     @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
     @State private var showShareCard = false
     @State private var preparingShare = false
     @State private var tagFetch: NightTagFetch = .idle
+    /// The server's tags have been asked for (whatever came back), so an untagged night's "Who
+    /// was there?" row (E1) doesn't flash on a tagged night while they load.
+    @State private var tagsChecked = false
+    /// E1: "Who was there?" opened from an untagged night's row.
+    @State private var addPeopleId: String? = nil
     @State private var rerankId: String? = nil
     @State private var showSearch = false
     @State private var showWeekRecap = false
@@ -48,7 +56,10 @@ struct NightsView: View {
         var rankOf: [String: Int] = [:]
         for (i, id) in model.db.eveningRank.enumerated() where rankOf[id] == nil { rankOf[id] = i + 1 }
         let dates = model.db.evenings.mapValues(\.date)
-        return profileListNightIds(rankedIds: model.db.eveningRank, dates: dates, order: order)
+        let ids = timeline
+            ? profileTimelineNightIds(rankedIds: model.db.eveningRank, dates: dates)
+            : profileListNightIds(rankedIds: model.db.eveningRank, dates: dates, order: order)
+        return ids
             .compactMap { id in model.db.evenings[id].map { Listed(rank: rankOf[id] ?? 0, ev: $0) } }
     }
 
@@ -67,21 +78,24 @@ struct NightsView: View {
         // nights made 924 accessibility elements and a 20 s VoiceOver read (#230 sim tests).
         LazyVStack(alignment: .leading, spacing: Theme.spaceMD) {
             if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
-                WeeklyRecapBanner(recap: recap,
+                // One streak for the card, the sheet and its share image (Stayed in nights keep it
+                // going, as on the reveal).
+                let streak = model.recapStreak(for: recap)
+                WeeklyRecapBanner(recap: recap, streak: streak,
                                   onOpen: { showWeekRecap = true },
                                   onDismiss: {
                                       WeeklyRecapStore.dismiss(recap.weekStart)
                                       closedWeek = recap.weekStart
                                   })
                 .sheet(isPresented: $showWeekRecap) {
-                    WeeklyRecapView(recap: recap, isPresented: $showWeekRecap)
+                    WeeklyRecapView(recap: recap, streak: streak, isPresented: $showWeekRecap)
                 }
             }
             if simple {
                 SimpleSectionHeading(title: "Your nights", count: rows.count) {
                     NightsSortMenu(order: $order, onSearch: { showSearch = true })
                 }
-            } else if let meta = profileListMeta(nightCount: rows.count) {
+            } else if !timeline, let meta = profileListMeta(nightCount: rows.count) {
                 NightsListMeta(text: meta, order: $order, onSearch: { showSearch = true })
             }
             if !showScores && !rows.isEmpty {
@@ -102,7 +116,8 @@ struct NightsView: View {
                           onShare: { prepareShare(ev) },
                           onEdit: { editingId = ev.id },
                           onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
-                          likes: counts?.likes ?? 0, comments: counts?.comments ?? 0)
+                          likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
+                          onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil)
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
                     .accessibilityAddTraits(.isButton)
@@ -116,8 +131,9 @@ struct NightsView: View {
         .padding(.top, Theme.spaceSM).padding(.bottom, simple ? 0 : 90)
         .task(id: serverNightIds) {
             // The simplified list shows no tags (Profile loads them for Your people).
-            guard !serverNightIds.isEmpty, !simple else { return }
+            guard !serverNightIds.isEmpty, !simple else { tagsChecked = true; return }
             tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+            tagsChecked = true
         }
         .task(id: serverNightIds) {
             guard simple, !serverNightIds.isEmpty else { return }
@@ -163,6 +179,13 @@ struct NightsView: View {
                         get: { rerankId != nil },
                         set: { if !$0 { rerankId = nil } }
                        ))
+        }
+        .sheet(item: Binding(
+            get: { addPeopleId.map { IdentifiableString(value: $0) } },
+            set: { addPeopleId = $0?.value }
+        )) { item in
+            WhoWasThereSheet(model: model, nightId: item.value,
+                             isPresented: Binding(get: { addPeopleId != nil }, set: { if !$0 { addPeopleId = nil } }))
         }
         .sheet(isPresented: $showSearch) {
             SearchView(model: model, isPresented: $showSearch)
@@ -216,6 +239,13 @@ struct NightsView: View {
                 StopPhotoRetryBanner(nightId: ev.id)
             }
         }
+    }
+
+    /// E1: your night with nobody on it gets the quiet "Who was there?" row. A night not on the
+    /// server has only the phone's tags, so it never waits for the fetch.
+    private func asksWhoWasThere(_ ev: Evening) -> Bool {
+        UntaggedNight.showsAddPeopleRow(ev, tagged: taggedFriends(ev),
+                                        tagsKnown: tagsChecked || !SupabaseAPI.isUUID(ev.id))
     }
 
     /// "Try this night" on a night of yours: only a saved, public night with stops.
@@ -317,6 +347,8 @@ struct NightCard: View {
     var onRerank: (() -> Void)? = nil
     var likes: Int = 0
     var comments: Int = 0
+    /// E1: set on your untagged night, for its quiet "Who was there? · Add people" row.
+    var onAddPeople: (() -> Void)? = nil
 
     var body: some View {
         let stops = ev.stopIds.compactMap { sid in db.items[sid].map { venue in (id: sid, venue: venue) } }
@@ -329,6 +361,15 @@ struct NightCard: View {
             stub: ScorePillContent.night(score: score, bucket: bucket, scoresVisible: showScore),
             photoURLs: photoURLs, cover: cover, fresh: fresh
         ) {
+            if let onAddPeople {
+                // Under the night, across the card like the footer's line.
+                VStack(spacing: 0) {
+                    Rectangle().fill(Theme.border).frame(height: 1)
+                        .padding(.horizontal, -Theme.spaceMD)
+                    WhoWasThereAskRow(action: onAddPeople).padding(.vertical, Theme.spaceXS)
+                }
+                .padding(.top, Theme.spaceMD)
+            }
             if onShare != nil || onEdit != nil {
                 NightCardFooter(rank: rank, likes: likes, comments: comments) {
                     if let onShare {

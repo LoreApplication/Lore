@@ -303,7 +303,7 @@ struct ReportSheet: View {
     // Where the page scrolls when the state changes, so the answer is on screen at XL too.
     private static let sendID = "report.send"
     private static let sentID = "report.sent"
-    private static let blockID = "report.block"
+    private static let doneID = "report.done"
 
     /// `model` is for screenshots and tests; the app leaves it out.
     init(target: ReportTarget, isPresented: Binding<Bool>, onBlocked: (() -> Void)? = nil,
@@ -333,13 +333,25 @@ struct ReportSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.background.ignoresSafeArea())
-            .navigationTitle(flow.isSent ? "Report sent" : target.reportLabel)
+            // The page itself says "Report sent", so the title doesn't say it again.
+            .navigationTitle(target.reportLabel)
             .navigationBarTitleDisplayMode(.inline)
+            // A solid bar: iOS 26's see-through one let the page's text show behind the title.
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if !flow.isSent {
                         Button("Cancel") { isPresented = false }
                             .foregroundColor(flow.canClose ? Theme.textSecondary : Theme.border)
+                            .disabled(!flow.canClose)
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    // At the accessibility sizes the page's own Done is below the first screen.
+                    if flow.isSent && big {
+                        Button("Done") { isPresented = false }
+                            .foregroundColor(flow.canClose ? Theme.accent : Theme.border)
                             .disabled(!flow.canClose)
                     }
                 }
@@ -389,7 +401,11 @@ struct ReportSheet: View {
 
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel(label: "Anything to add? (optional)")
-            TextField("A sentence about what happened…", text: $model.note, axis: .vertical)
+                // Dims with the field while it sends, as "What's wrong?" does.
+                .opacity(flow.canEdit ? 1 : 0.5)
+            TextField("A sentence about what happened…", text: $model.note,
+                      prompt: Text("A sentence about what happened…").foregroundColor(Theme.textSecondary),
+                      axis: .vertical)
                 .font(Theme.body)
                 .foregroundColor(Theme.text)
                 .tint(Theme.accent)
@@ -457,6 +473,7 @@ struct ReportSheet: View {
 
         PrimaryButton(title: "Done", disabled: !flow.canClose) { isPresented = false }
             .padding(.top, Theme.spaceXS)
+            .id(Self.doneID)
     }
 
     /// "Block @name", under a line. Tapping it asks "Block @name?" first (`ReportFlow`).
@@ -492,9 +509,10 @@ struct ReportSheet: View {
             .padding(.top, Theme.spaceXS)
             if let failure = flow.blockFailure {
                 problem("They aren't blocked.", failure)
+                    // The same gap above the box as between it and Done.
+                    .padding(.top, Theme.spaceMD)
             }
         }
-        .id(Self.blockID)
     }
 
     // MARK: Parts
@@ -509,13 +527,14 @@ struct ReportSheet: View {
     private enum ScrollCause { case submit, block, any }
 
     /// Brings the answer on screen: the send button (Sending…, or the failure box above it), the
-    /// top of the sent page, or the block button (Blocking…, or its failure box).
+    /// top of the sent page, or the block button (Blocking…, or its failure box) down to Done.
     private func scroll(_ proxy: ScrollViewProxy, for cause: ScrollCause, animated: Bool = true) {
         let target: (id: String, anchor: UnitPoint)?
         if !flow.isSent {
             target = cause != .block && flow.submit != .editing ? (Self.sendID, .bottom) : nil
         } else if cause != .submit && (flow.isBlocking || flow.blockFailure != nil) {
-            target = (Self.blockID, .bottom)
+            // Done right under it, so neither the answer nor the way out is cut off.
+            target = (Self.doneID, .bottom)
         } else if cause != .block {
             target = (Self.sentID, .top)
         } else {
@@ -638,7 +657,7 @@ struct BlockedUsersView: View {
             HStack(spacing: Theme.spaceMD) {
                 AvatarView(url: user.avatarUrl,
                            initial: String(user.username.prefix(1)).uppercased(),
-                           size: 38, bg: Theme.accent)
+                           size: 38, bg: personFaceColor(user.id))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(known ? (user.displayName?.isEmpty == false ? user.displayName! : user.username)
                                : "Someone on Lore")

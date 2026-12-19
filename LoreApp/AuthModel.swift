@@ -239,10 +239,16 @@ final class AuthModel: ObservableObject {
     @Published var passwordRecoveryPending = false
     @Published var passwordRecoveryError: String?
 
+    /// The last address a reset link was asked for, so "Send a new link" can fill it in. In memory
+    /// only: never written to the phone.
+    private(set) var lastResetEmail = ""
+
     /// Returns a sentence to show if the email couldn't be sent. Nil only when the server took the
-    /// request: the screen reads nil as "we sent it a link", so a cancelled request gets the
+    /// request: the screen reads nil as "we sent a reset link", so a cancelled request gets the
     /// sentence too (#298 B2).
+    @MainActor
     func sendPasswordResetEmail(email: String) async -> String? {
+        lastResetEmail = email
         do {
             try await SupabaseAPI.shared.sendPasswordResetEmail(email: email)
             return nil
@@ -264,6 +270,9 @@ final class AuthModel: ObservableObject {
     /// The email's link can't be opened a second time: Supabase uses it up on the first tap, when
     /// it makes this code.
     @Published private(set) var resetCodeToRetry: String?
+    /// "Send a new link" was tapped under a link that can't work any more: the sheet shows "Reset
+    /// password" instead. Ends when a link comes in, working or not, or the sheet closes.
+    @Published private(set) var askingForNewResetLink = false
     /// Counts Cancels, so a check still out when the sheet was cancelled doesn't bring it back.
     private var recoveryCancels = 0
 
@@ -318,6 +327,7 @@ final class AuthModel: ObservableObject {
                 return
             }
             resetCodeToRetry = nil
+            askingForNewResetLink = false
             passwordRecoveryError = nil
             passwordRecoveryPending = true
         } catch {
@@ -338,8 +348,16 @@ final class AuthModel: ObservableObject {
     private func showResetLinkProblem(_ message: String, retry code: String? = nil) {
         if passwordRecoveryPending, passwordRecoveryError == nil { return }
         resetCodeToRetry = code
+        askingForNewResetLink = false
         passwordRecoveryError = message
         passwordRecoveryPending = true
+    }
+
+    /// "Send a new link" on the new-password sheet, after a link that can't be tried again.
+    @MainActor
+    func askForNewResetLink() {
+        guard passwordRecoveryError != nil, resetCodeToRetry == nil else { return }
+        askingForNewResetLink = true
     }
 
     /// Cancel on the new-password sheet. Drops the reset session only: someone who was signed in
@@ -350,6 +368,7 @@ final class AuthModel: ObservableObject {
         recoveryCancels += 1
         resetCodeInHand = nil
         resetCodeToRetry = nil
+        askingForNewResetLink = false
         passwordRecoveryError = nil
         passwordRecoveryPending = false
     }

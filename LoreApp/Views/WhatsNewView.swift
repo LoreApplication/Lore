@@ -68,6 +68,15 @@ struct WhatsNewView: View {
                 // ScreenWithActions puts 12pt above the bar; 4 more, as onboarding has.
                 .padding(.top, Theme.spaceXS)
         }
+        // A line scrolled off under the drag handle fades out instead of leaving specks. The text
+        // starts `spaceXL` down, below the fade.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Theme.spaceLG)
+                Rectangle()
+            }
+        }
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)
         .background(Theme.background.ignoresSafeArea())

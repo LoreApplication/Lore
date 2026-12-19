@@ -275,7 +275,8 @@ struct WhoNotOnLoreRow: View {
                 if busy {
                     ProgressView()
                 } else {
-                    Text("Text").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                    Text(whoTextButtonTitle(invited: person.invited))
+                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
                         .fixedSize()
                 }
             }
@@ -285,7 +286,7 @@ struct WhoNotOnLoreRow: View {
         }
         .buttonStyle(.plain)
         .disabled(busy)
-        .accessibilityLabel(whoTextButtonLabel(name: person.name))
+        .accessibilityLabel(whoTextButtonLabel(name: person.name, invited: person.invited))
     }
 }
 
@@ -293,23 +294,23 @@ struct WhoNotOnLoreRow: View {
 // MARK: - Screenshots (`who-faster`, `who-faster-dark`)
 
 /// "Who was there?" with faster tagging, on made-up people only (no network: the contacts on
-/// Lore and the people you follow are handed in, so nothing is matched or fetched). Ben is
-/// tagged; Jake and Maya are one tap away; Sam has a number to text; Leo's invite went out.
+/// Lore and the people you follow are handed in, so nothing is matched or fetched). Jess is
+/// tagged; Jake and Maya are one tap away; Dev has a number to text; Leo's invite went out.
 struct FasterTaggingShot: View {
-    static let ben = SBFriend(id: "0de00000-0000-4000-8000-0000000000f1", username: "benw",
-                              displayName: "Ben Wilson", avatarUrl: nil)
+    static let jess = SBFriend(id: "0de00000-0000-4000-8000-0000000000f1", username: "jessr",
+                               displayName: "Jess Rivera", avatarUrl: nil)
     static let jake = SBFriend(id: "0de00000-0000-4000-8000-0000000000f2", username: "jake",
                                displayName: "Jake", avatarUrl: nil)
-    static let maya = SBFriend(id: "0de00000-0000-4000-8000-0000000000f3", username: "mayafields",
+    static let maya = SBFriend(id: "0de00000-0000-4000-8000-0000000000f3", username: "mayaf",
                                displayName: "Maya Fields", avatarUrl: nil)
-    static let pending = [PendingPerson(name: "Sam", phone: "(555) 201-0102"),
+    static let pending = [PendingPerson(name: "Dev", phone: "(555) 201-0102"),
                           PendingPerson(name: "Leo", phone: "(555) 201-0103", invited: true)]
 
     @State private var person: String
     @State private var tagged: [SBFriend]
 
     init() {
-        var people = WhoPeople(person: "", tagged: [Self.ben])
+        var people = WhoPeople(person: "", tagged: [Self.jess])
         for p in Self.pending { people.addPending(p.name) }
         _person = State(initialValue: people.person)
         _tagged = State(initialValue: people.tagged)
@@ -318,8 +319,8 @@ struct FasterTaggingShot: View {
     var body: some View {
         WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                         nightTitle: "WV Holiday Bar Crawl", pendingPeople: Self.pending,
-                        friends: [Self.ben, Self.jake],
-                        contactsOnLore: [Self.maya, Self.jake, Self.ben])
+                        friends: [Self.jess, Self.jake],
+                        contactsOnLore: [Self.maya, Self.jake, Self.jess])
             .padding(18)
     }
 }

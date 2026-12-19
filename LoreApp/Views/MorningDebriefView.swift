@@ -983,13 +983,15 @@ struct NightDraftCard<Fallback: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if !draft.summary.isEmpty {
-                Text(draft.summary)
+                Text(NightDraftText.unbroken(draft.summary))
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(draft.summary)
             }
-            Text(draft.sourceLine)
+            Text(NightDraftText.unbroken(draft.sourceLine))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(draft.sourceLine)
         }
         .padding(.top, Theme.spaceMD)
 
@@ -1152,15 +1154,25 @@ struct DraftStopRow: View {
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: Theme.spaceSM)
-                    changeMenu
+                    if !typeSize.isAccessibilitySize { changeMenu }
                 }
                 let meta = draft.meta(of: stop)
                 if !meta.isEmpty {
-                    Text(meta)
+                    Text(NightDraftText.unbroken(meta))
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(meta)
                 }
-                if stop.asking { wereYouHere.padding(.top, Theme.spaceXS) }
+                if stop.asking {
+                    // At standard sizes the answers' tap areas are taller than their pills, so they
+                    // reach into the row's bottom padding.
+                    wereYouHere
+                        .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceSM : Theme.spaceXS)
+                        .padding(.bottom, typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM)
+                }
+                // On its own line at accessibility sizes: beside the name it left room for a word a
+                // row, and broke long ones.
+                if typeSize.isAccessibilitySize { changeMenu.padding(.top, Theme.spaceXS) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1190,10 +1202,10 @@ struct DraftStopRow: View {
             Text("Change")
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
                 .fixedSize()
-                .minTapTarget(alignment: .trailing)
-                // The 44pt tap area reaches into the row's padding instead of pushing the line
-                // under the name down.
-                .padding(.vertical, -Theme.spaceMD)
+                .minTapTarget(alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+                // Beside the name, the 44pt tap area reaches into the row's padding instead of
+                // pushing the line under the name down.
+                .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Theme.spaceMD)
         }
         .accessibilityLabel("Change \(stop.name)")
     }
@@ -1201,7 +1213,7 @@ struct DraftStopRow: View {
     /// The question, then Yes and No; at accessibility sizes the buttons go under the question.
     private var wereYouHere: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
             : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return layout {
             Text("Were you here?")
@@ -1325,7 +1337,7 @@ enum AutoDraftShots {
                                    latitude: leBain.latitude, longitude: leBain.longitude, arrival: at(12, 23),
                                    departure: at(13, 0, 55), fromVisit: true,
                                    photoIds: withPhotos ? photoIds("bain", 6) : [], isSure: true,
-                                   alternatives: [DraftPlaceCandidate(name: "The Standard, High Line", category: .other,
+                                   alternatives: [DraftPlaceCandidate(name: "The Standard, High Line", category: .drinks,
                                                                       latitude: 40.7409, longitude: -74.0081)]),
          AutoDraftModel.ReviewStop(id: "pacha", name: pacha.name, category: pacha.category, area: pacha.area,
                                    latitude: pacha.latitude, longitude: pacha.longitude, arrival: at(13, 1, 10),

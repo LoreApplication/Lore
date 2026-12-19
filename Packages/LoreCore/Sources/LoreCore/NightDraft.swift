@@ -723,6 +723,16 @@ public enum NightDraftText {
         }
     }
 
+    /// A line of these as drawn: the same words with no-break spaces, so at large text a wrap
+    /// never splits "11 PM" or "14 photos", starts a row with a dot, or ends one with an arrow.
+    /// VoiceOver still gets the plain line.
+    public static func unbroken(_ line: String) -> String {
+        line.replacingOccurrences(of: "([0-9]) (AM|PM|min|h|photos?)\\b", with: "$1\u{00A0}$2",
+                                  options: .regularExpression)
+            .replacingOccurrences(of: " ·", with: "\u{00A0}·")
+            .replacingOccurrences(of: "→ ", with: "→\u{00A0}")
+    }
+
     /// How long a stop lasted: "18 min", "1 h", "1 h 55 min". Under a minute is "".
     public static func duration(_ seconds: TimeInterval) -> String {
         let minutes = Int((seconds / 60).rounded())

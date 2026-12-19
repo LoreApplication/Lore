@@ -1,0 +1,7 @@
+cell: se3-dark-default
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+result: 5 passed, 0 failed (NO RESULT)

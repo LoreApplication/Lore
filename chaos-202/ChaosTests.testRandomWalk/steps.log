@@ -1,0 +1,28 @@
+    1.3s start ChaosTests.testRandomWalk cell=chaos-202
+    1.3s chaos seed=202 minutes=10.0 scenario=private
+   17.9s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   19.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   22.0s 1: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+   27.4s 2: swipe up
+   31.5s 3: tap 43 "More" id=ellipsis @356,741
+   37.4s 4: back (swipe down)
+   41.4s 5: tap 9 "Invite friends to Lore" id= @201,18
+   46.4s 6: tap 9 "Like night" id= @46,513
+   51.1s 7: swipe down (dismiss)
+   56.3s 8: tap 43 "person" id=person @354,785
+   61.2s 9: tap 43 "More" id=ellipsis @126,450
+   66.5s 10: tap 75 "" id= @229,399
+   73.6s 11: tap 43 "" id= @308,466
+   78.4s 12: swipe up
+   83.1s 13: tap 43 "the highlight" id=star.fill @167,592
+  120.7s 14: tap 9 "City Museum, 10 PM · Museum · Upper East Side, NY" id= @201,545
+  135.2s 15: swipe down
+  141.8s 16: tap 9 "Cover photo" id= @201,281
+  147.7s 17: swipe up
+  152.0s 18: tap 43 "" id= @201,451
+  167.8s 19: tap 9 "Close" id=xmark @368,88
+  176.0s STALL at step 20 (recovered): UI answered in 1.2 s, then 0.1 s; watchdog: 2026-12-19T18:36:25.997Z main thread blocked 8.6 s; after: tap "Close" id=xmark
+  185.1s 20: tap 9 "Cover photo" id= @201,281
+  188.7s 21: tap 43 "" id= @201,451
+  199.5s 22: swipe up
+  203.9s 23: tap 9 "Close" id=xmark @368,88

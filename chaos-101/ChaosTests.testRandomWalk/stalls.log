@@ -1,0 +1,5 @@
+STALL at step 10 (recovered): UI answered in 17.7 s, then 0.1 s; watchdog: 2026-12-19T18:15:09.724Z main thread blocked 15.0 s; after: tap "Edit profile" id=
+STALL at step 14 (recovered): UI answered in 0.6 s, then 0.1 s; watchdog: 2026-12-19T18:15:56.034Z main thread blocked 13.3 s; after: tap "Options for your top night" id=
+STALL at step 26 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-19T18:17:15.687Z main thread blocked 7.7 s; after: tap "Share this night" id=
+STALL at step 31 (recovered): UI answered in 0.4 s, then 0.3 s; watchdog: 2026-12-19T18:17:53.623Z main thread blocked 8.1 s; after: tap "Share this night" id=
+STALL at step 36 (recovered): UI answered in 0.2 s, then 4.0 s; watchdog: 2026-12-19T18:18:38.765Z main thread blocked 6.3 s; after: tap "Share" id=

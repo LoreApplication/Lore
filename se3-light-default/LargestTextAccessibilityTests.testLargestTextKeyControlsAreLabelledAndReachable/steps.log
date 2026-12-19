@@ -1,0 +1,17 @@
+  314.5s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-light-default
+  320.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  338.0s revealed "Like night" Button after 2 swipes
+  338.0s slow: 7.6 s scrolling to "Like night" Button
+  338.2s probe feed-largest: 103 elements, snapshot 0.1 s
+  338.4s screenshot 01-feed-largest
+  341.8s tap tab profile
+  344.8s probe profile-largest: 149 elements, snapshot 0.2 s
+  344.9s screenshot 02-profile-largest
+  348.5s tap + Log a night
+  356.4s tap field Search a place
+  358.4s type "Taco Spot"
+  362.9s tap add stop Taco Spot
+  368.9s revealed "Rank this night →" Button after 1 swipes
+  369.0s probe log-largest: 44 elements, snapshot 0.1 s
+  369.2s screenshot 03-log-largest
+  372.7s tap Rank this night

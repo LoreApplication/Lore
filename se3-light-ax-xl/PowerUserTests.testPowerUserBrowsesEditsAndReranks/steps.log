@@ -1,0 +1,22 @@
+ 1412.7s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-ax-xl
+ 1420.4s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1424.8s probe feed: 80 elements, snapshot 0.2 s
+ 1425.0s screenshot 01-feed
+ 1429.8s revealed "Like night" Button after 1 swipes
+ 1431.3s tap Like on the top night
+ 1449.8s scrolled the feed
+ 1450.1s probe feed-scrolled: 121 elements, snapshot 0.3 s
+ 1450.3s screenshot 02-feed-scrolled
+ 1453.5s tap tab profile
+ 1456.4s probe profile: 101 elements, snapshot 0.2 s
+ 1456.7s screenshot 03-profile
+ 1478.6s revealed "Nights" Button after 2 swipes
+ 1478.6s slow: 7.4 s scrolling to "Nights" Button
+ 1479.3s tap Profile's Nights tab
+ 1488.4s probe nights-list: 176 elements, snapshot 0.1 s
+ 1488.7s screenshot 04-nights-list
+ 1488.9s probe nights-list size: 176 elements, snapshot 0.2 s
+ 1499.4s tap Profile's Nights tab
+ 1552.5s slow: 52.0 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 1554.1s tap Best night of the year on the Nights calendar
+ 1559.6s tap •••

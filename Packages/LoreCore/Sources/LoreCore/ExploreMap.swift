@@ -378,6 +378,9 @@ public struct ExplorePeekCopy: Equatable {
     public static let firstRunNote = "Only posted nights. Never where anyone is right now."
     /// The label on a Pick's card.
     public static let pickLabel = "A pick · suggested from well-known spots"
+    /// The same label where there's one short line for it (the peek's cards and the photo tiles):
+    /// it still says the night is a suggestion, and it's never cut to "suggested from well…".
+    public static let pickShortLabel = "A pick · suggested"
     /// The label on a crowd route's card (v2): never named, never a face.
     public static func crowdLabel(_ window: ExploreTimeWindow) -> String {
         switch window {

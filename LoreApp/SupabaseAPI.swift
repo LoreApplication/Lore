@@ -5091,7 +5091,7 @@ extension SupabaseAPI {
 // `accept_follow_request`, `set_account_private` and `friend_profile` functions from
 // supabase/migrations/20261208120000_friend_profiles.sql. Until that file is applied
 // follows stay immediate (see `follow`), a profile shows name and photo only, nobody has
-// any requests, and the Private account switch says it isn't switched on yet.
+// any requests, and the Private account switch says its setting couldn't load.
 
 /// How the signed-in user stands with another account.
 enum FollowState: String, Equatable {
@@ -5202,8 +5202,6 @@ extension SupabaseAPI {
     static let followStateChanged = Notification.Name("lore.followStateChanged")
     /// Posted on the main thread when the signed-in user's waiting requests change.
     static let followRequestsChanged = Notification.Name("lore.followRequestsChanged")
-
-    static let privateAccountsUnavailable = "Private accounts aren't switched on yet."
 
     fileprivate func announceFollowState(_ state: FollowState, for userId: String) async {
         await MainActor.run {
@@ -5357,8 +5355,8 @@ extension SupabaseAPI {
         }
     }
 
-    /// Whether the signed-in account is private. Nil while the server has no `is_private`
-    /// column, which is how the profile knows private accounts aren't available yet.
+    /// Whether the signed-in account is private. Nil when nobody is signed in or the server has no
+    /// `is_private` column (the live one does): the switch then says the setting couldn't load.
     func fetchAccountPrivate() async throws -> Bool? {
         guard let uid = userId else { return nil }
         do {
@@ -5372,19 +5370,13 @@ extension SupabaseAPI {
     }
 
     /// Switches the signed-in account between private and public, and returns the setting
-    /// the server ended on. Going public accepts every request still waiting. The server
-    /// refuses to go private (LORE2) while the rules that would enforce it aren't in place.
+    /// the server ended on. Going public accepts every request still waiting. A refusal is an
+    /// `Err.http`, which the switch shows as `AccountPrivacyModel.saveFailed`.
     func setAccountPrivate(_ isPrivate: Bool) async throws -> Bool {
-        do {
-            let data = try await call("/rest/v1/rpc/set_account_private", method: "POST",
-                                      body: ["p_private": isPrivate])
-            await announceRequestsChanged()
-            return (try? decode(Bool.self, data)) ?? isPrivate
-        } catch let error as Err {
-            var unavailable = error.isMissingFunction
-            if case .http(_, "LORE2"?, _) = error { unavailable = true }
-            throw unavailable ? Err.api(SupabaseAPI.privateAccountsUnavailable) : error
-        }
+        let data = try await call("/rest/v1/rpc/set_account_private", method: "POST",
+                                  body: ["p_private": isPrivate])
+        await announceRequestsChanged()
+        return (try? decode(Bool.self, data)) ?? isPrivate
     }
 
     // MARK: Anonymous trends (`users.share_in_trends`)

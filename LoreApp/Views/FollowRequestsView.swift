@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 final class AccountPrivacyModel: ObservableObject {
     @Published private(set) var isPrivate = false
-    /// False until the server has answered, and for as long as it has no private accounts.
+    /// False until the server has answered with the setting.
     @Published private(set) var available = false
     @Published private(set) var saving = false
     /// Why the switch can't be used right now. The person can carry on without it.
@@ -56,7 +56,7 @@ final class AccountPrivacyModel: ObservableObject {
                 note = nil
             } else {
                 available = false
-                note = SupabaseAPI.privateAccountsUnavailable
+                note = Self.loadFailed
             }
         } catch {
             // A refresh that fails keeps a switch that already works, at the last known setting:

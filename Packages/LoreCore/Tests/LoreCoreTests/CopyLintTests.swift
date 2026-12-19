@@ -139,6 +139,21 @@ final class CopyLintTests: XCTestCase {
                       + violations.joined(separator: "\n"))
     }
 
+    /// #335 finding 63: private accounts are always on, so nothing in the app says they aren't
+    /// ("Private accounts aren't switched on yet.").
+    func testNothingSaysPrivateAccountsAreOff() {
+        let off = #"\bprivate accounts? (aren't|isn't|are not|is not|not)\b"#
+        XCTAssertNotNil("private accounts aren't switched on yet.".range(of: off, options: .regularExpression))
+        var violations: [String] = []
+        for file in Self.copyFiles {
+            for literal in file.literals
+            where Self.normalized(literal.text).range(of: off, options: .regularExpression) != nil {
+                violations.append("\(file.path):\(literal.line): \"\(literal.text)\"")
+            }
+        }
+        XCTAssertTrue(violations.isEmpty, "Private accounts are always on:\n" + violations.joined(separator: "\n"))
+    }
+
     /// Ben's Dec 14 call (docs/emotion-guardrails.md): the friend leaderboard and the "Top x% in
     /// NYC" rank are allowed. Streak copy is allowed on the profile, the reveal, the weekly recap
     /// and Year in Review (Ben, Dec 17 2026). The banned list must never block that copy, and

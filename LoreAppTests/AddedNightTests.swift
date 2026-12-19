@@ -119,6 +119,28 @@ final class AddedNightTests: XCTestCase {
         XCTAssertNil(p.shown)
     }
 
+    /// Regression: tapping an invite link that was already claimed (the server answers "claimed"
+    /// again with the night's id) brought "Noah added you to a night" up a second time.
+    func testReopeningAClaimedLinkDoesNotShowTheSheetAgain() async {
+        let night = AddedNightShots.demo
+        let p = presenter(tags: [], night: night)
+        await p.claimed(nightId: night.nightId, notice: nil)
+        XCTAssertEqual(p.shown, night)
+        p.shown = nil
+        await p.claimed(nightId: night.nightId, notice: nil)
+        XCTAssertNil(p.shown, "already shown once for this account")
+        XCTAssertNil(p.fallbackNotice)
+    }
+
+    func testPresentedNightsAreKeptPerAccountWhateverTheCase() {
+        let store = AddedNightStore(defaults: defaults)
+        XCTAssertFalse(store.wasPresented(n1, userId: me))
+        store.markPresented(n1.uppercased(), userId: me)
+        XCTAssertTrue(store.wasPresented(n1, userId: me))
+        XCTAssertFalse(store.wasPresented(n1, userId: noah), "another account on this phone starts fresh")
+        XCTAssertNil(store.seen(userId: me), "presented is kept apart from the first check's seed")
+    }
+
     // MARK: What it shows
 
     private func linkedNight(tagged: [String] = [], viewer: String? = nil) throws -> LinkedNight {

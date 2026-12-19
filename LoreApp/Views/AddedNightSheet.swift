@@ -143,6 +143,24 @@ struct AddedNightStore {
         guard !old.contains(id) else { return }
         setSeen([id] + old, userId: userId)
     }
+
+    // The nights the sheet actually came up for, apart from `seen`: the first check seeds `seen`
+    // with every night the account is on, the one an invite link just claimed too, so `seen`
+    // can't say whether the sheet was shown. This can: re-opening a claimed link (the server
+    // answers "claimed" again) or the tag check and the claim both picking the same night no
+    // longer bring the sheet up twice.
+    private func presentedKey(_ userId: String) -> String { "lore.addedNight.presented.\(userId.lowercased())" }
+
+    func wasPresented(_ nightId: String, userId: String) -> Bool {
+        ((defaults.array(forKey: presentedKey(userId)) as? [String]) ?? []).contains(nightId.lowercased())
+    }
+
+    func markPresented(_ nightId: String, userId: String) {
+        let old = (defaults.array(forKey: presentedKey(userId)) as? [String]) ?? []
+        let id = nightId.lowercased()
+        guard !old.contains(id) else { return }
+        defaults.set(Array(([id] + old).prefix(Self.keep)), forKey: presentedKey(userId))
+    }
 }
 
 enum AddedNightTrigger {
@@ -223,8 +241,15 @@ final class AddedNightPresenter: ObservableObject {
 
     private func present(_ night: AddedNight, userId: String?) async {
         guard shown?.nightId != night.nightId else { return }
+        if let userId, store.wasPresented(night.nightId, userId: userId) { return }
         guard await waitWhileBusy() else { return }
-        if let userId { store.markShown(night.nightId, userId: userId) }
+        // Asked again after the wait: another caller may have shown this night meanwhile.
+        guard shown?.nightId != night.nightId else { return }
+        if let userId {
+            guard !store.wasPresented(night.nightId, userId: userId) else { return }
+            store.markShown(night.nightId, userId: userId)
+            store.markPresented(night.nightId, userId: userId)
+        }
         shown = night
     }
 }

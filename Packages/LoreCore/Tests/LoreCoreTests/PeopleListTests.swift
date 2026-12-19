@@ -70,6 +70,23 @@ final class PeopleListTests: XCTestCase {
         XCTAssertFalse(names[0].invited)
     }
 
+    /// Regression: people hidden from "Your people" in v1 (Settings > Hidden from your people,
+    /// ids "u:<account id>" and "n:<name>") came back on Profile v2's People tab.
+    func testPeopleYouHidStayHidden() {
+        // The store's ids as v1's profilePeople makes them: the account id, a lowercased name.
+        let hidden: Set<String> = ["u:U-SAM", "n:maya", "u:u-nobody"]
+        let sections = PeopleList.sections(own: own, hidden: hidden)
+        XCTAssertEqual(sections.onLore.map(\.name), ["Ben Wilson", "Jake", "Theo", "nina"])
+        XCTAssertEqual(sections.notOnLore.map(\.name), ["Leo"])
+        // A name hidden with other spacing is the same name.
+        XCTAssertEqual(PeopleList.sections(own: own, hidden: ["n:  maya "]).notOnLore.map(\.name), ["Leo"])
+        // An account id never hides a name, or the other way round.
+        XCTAssertEqual(PeopleList.sections(own: own, hidden: ["n:u-sam", "u:leo"]), PeopleList.sections(own: own))
+        // Hiding everyone leaves the empty state.
+        let everyone = Set(own.lore.map { "u:" + $0.userId } + own.notOnLore.map { "n:" + $0.name.lowercased() })
+        XCTAssertTrue(PeopleList.sections(own: own, hidden: everyone).isEmpty)
+    }
+
     func testNobodyIsEmpty() {
         XCTAssertTrue(PeopleList.sections(own: .empty).isEmpty)
         let onlyZero = OwnPeople(userId: nil, lore: [OwnLorePerson(userId: "u-x", username: "x", nightsTogether: 0)],

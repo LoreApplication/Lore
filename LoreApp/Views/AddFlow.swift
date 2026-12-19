@@ -181,6 +181,16 @@ struct AddFlowView: View {
     private func backToDetails() {
         rankSession = nil
         flow.phase = "log"
+        flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername)
+    }
+
+    /// The name field on the way back to the details. The made-up name ("Ben's Friday night")
+    /// was written in when ranking began; left in, it went stale if the date was then changed
+    /// (a Saturday night saved as "Ben's Friday night"). It goes back to being the field's
+    /// placeholder, which follows the date. A name the person typed is kept.
+    static func titleBackOnDetails(_ title: String, date: String, username: String) -> String {
+        let auto: Set<String> = [autoTitle(date: date, username: username), LogNightView.newYearsEveName]
+        return auto.contains(title) ? "" : title
     }
 
     private var opensOnRanking: Bool { flow.taggedFromNightId != nil || flow.isImport }
@@ -1204,13 +1214,7 @@ func autoTitle(date: String, username: String) -> String {
     return "\(possessive) \(weekday) night"
 }
 
-/// Staggers new stops across a typical evening: 7pm, 8:30, 10, 11:30, 1am…
-func defaultStopTime(_ existingCount: Int) -> Int {
-    let base = 19 * 60            // 7:00 PM
-    let step = 90                 // 90 min apart
-    let total = base + existingCount * step
-    return total >= 24 * 60 ? total - 24 * 60 : total
-}
+// New stops' times: `defaultStopTime` in LoreCore (DatesAndLabels.swift).
 
 /// Stored night dates are Gregorian on every phone (see `storedDayFormatter` in LoreCore).
 func isoDate(_ s: String) -> Date? { storedDayDate(s) }

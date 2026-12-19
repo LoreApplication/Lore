@@ -753,16 +753,16 @@ struct FriendProfileView: View {
     /// Avatar, name, @username, "31 nights", bio, Follow, and a request to answer.
     private var v2Header: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            ProfileV2Identity(avatar: AnyView(avatar), name: model.shownName, username: model.username,
-                              nightsLine: model.canSeeNights && !model.posts.isEmpty
+            // Name line with their Top %, bio, and "You and Ben both go out with …" (FriendTopPercent.swift).
+            FriendHeaderTop(userId: model.userId, firstName: profileFirstName(model.shownName),
+                             avatar: AnyView(avatar), name: model.shownName, username: model.username,
+                             nightsLine: model.canSeeNights && !model.posts.isEmpty
                                 ? (model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
                                 : nil,
-                              isPrivate: model.isPrivate)
-            if let bio = model.profile?.bio, !bio.isEmpty {
-                Text(bio)
-                    .font(Theme.body).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                             isPrivate: model.isPrivate, bio: model.profile?.bio,
+                             me: SupabaseAPI.shared.userId,
+                             loads: !model.isMe && !model.blocked && model.profile != nil,
+                             refreshKey: model.canSeeNights ? "reads" : "no-reads")
             if !model.isMe && model.profile != nil {
                 v2FollowRow
             }

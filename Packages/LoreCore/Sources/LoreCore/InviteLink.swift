@@ -59,7 +59,7 @@ public struct InviteLink: Equatable {
     }
 
     /// Characters a link in a sentence is often wrapped in or followed by.
-    private static let wrapping = CharacterSet(charactersIn: "()<>[]{}\"'.,;:!?\u{201C}\u{201D}\u{2018}\u{2019}")
+    static let wrapping = CharacterSet(charactersIn: "()<>[]{}\"'.,;:!?\u{201C}\u{201D}\u{2018}\u{2019}")
 
     /// The invite in pasted text: the invite page's address on its own (what "Copy invite" puts
     /// on the pasteboard), or inside a longer message (the text a friend sends). Only an invite

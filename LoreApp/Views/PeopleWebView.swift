@@ -490,7 +490,10 @@ struct PeopleCard: View {
         case .lore where row.hasNoNights:
             EmptyView()
         case .lore, .you:
-            pill("See nights", hint: "Lists the nights you shared", action: onSeeNights)
+            // On a friend's web the card is about them and someone else ("7 nights with Ben"),
+            // unless it's you.
+            pill("See nights", hint: isOwn || row.kind == .you ? "Lists the nights you shared" : "Lists the nights they shared",
+                 action: onSeeNights)
         case .notOnLore:
             pill("Invite", hint: "Opens the night invite text", action: onInvite)
         case .privateAccount:

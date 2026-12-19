@@ -1275,6 +1275,8 @@ final class SupabaseAPI {
     func useSecretStore(_ store: SecretStore) {
         vault = SessionVault(store: store)
         resetVerifiers = ResetVerifierStore(store: store)
+        // Another session store: nothing remembered from the last one carries over.
+        contactMatchLock.withLock { contactMatchMemo.clear() }
     }
 
     var accessToken: String? { vault.tokens?.access }
@@ -1308,6 +1310,7 @@ final class SupabaseAPI {
         [kUsername, kInviteCode, SupabaseAPI.kBlocked]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
         clearSignedURLCache()
+        contactMatchLock.withLock { contactMatchMemo.clear() }
     }
 
     /// The session log out has taken off this phone, held in memory only for the push-token
@@ -1673,6 +1676,10 @@ final class SupabaseAPI {
     /// which is single-use: a second swap with the same token would fail and sign the user out.
     private let refreshLock = NSLock()
     private var refreshTask: Task<RefreshOutcome, Never>?
+
+    /// What `match_contacts` said about each number lately (see `matchContacts`).
+    private let contactMatchLock = NSLock()
+    private var contactMatchMemo = ContactMatchMemo<SBProfile>()
 
     #if DEBUG
     /// Tests only: waits for a refresh an earlier test left out and forgets it, so a test's first
@@ -4067,10 +4074,21 @@ final class SupabaseAPI {
     /// Every item on the signed-in user's lists, newest first.
     func fetchUserListItems() async throws -> [SBListItem] {
         guard let uid = userId else { return [] }
-        let data = try await call("/rest/v1/list_items", params: [
-            "user_id": "eq.\(uid)", "select": "*", "order": "created_at.desc"
-        ])
-        return try decode([SBListItem].self, data)
+        // Up to 50 lists of 500 places, and the server answers at most 1,000 rows a request
+        // (Supabase's default max rows): one unpaged request silently left the rest out, so counts,
+        // ticks and "Already on" were wrong. Pages in a stable order until a short one.
+        let page = UserLists.itemsPageSize
+        var out: [SBListItem] = []
+        while true {
+            let data = try await call("/rest/v1/list_items", params: [
+                "user_id": "eq.\(uid)", "select": "*", "order": "created_at.desc,id.asc",
+                "limit": "\(page)", "offset": "\(out.count)"
+            ])
+            let rows = try decode([SBListItem].self, data)
+            out += rows
+            guard UserLists.needsAnotherPage(lastPageCount: rows.count, loaded: out.count) else { break }
+        }
+        return out
     }
 
     /// Makes a list. `user_id` always comes from this session. The name should already have
@@ -4872,18 +4890,33 @@ final class SupabaseAPI {
     /// matched_phone: the number from `phones` that matched, so the invite list can
     /// leave that contact out (nil on servers without the BB-16 migration).
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
-        guard userId != nil, !phones.isEmpty else { return [] }
+        guard let me = userId, !phones.isEmpty else { return [] }
+        // match_contacts counts every number sent toward a daily cap, repeats included, and Feed
+        // re-checks the whole address book each time it appears. Numbers answered in the last
+        // few hours come from the memo (`ContactMatchMemo`), so the cap isn't spent on repeats.
+        let (known, unknown) = contactMatchLock.withLock {
+            contactMatchMemo.lookup(phones, owner: me, now: Date())
+        }
+        var found: [SBProfile] = []
+        var seen = Set<String>()
+        for user in SupabaseAPI.removingBlocked(known, blocked: blockedIds, id: { $0.id })
+        where seen.insert(user.id).inserted {
+            found.append(user)
+        }
         // match_contacts only reads the first 300 numbers. A long address book goes
         // in batches so a friend who is already on Lore is not left looking like
         // someone to invite.
         let batchSize = 300
-        var found: [SBProfile] = []
-        var seen = Set<String>()
-        for start in stride(from: 0, to: phones.count, by: batchSize) {
-            let batch = Array(phones[start..<min(start + batchSize, phones.count)])
+        for start in stride(from: 0, to: unknown.count, by: batchSize) {
+            let batch = Array(unknown[start..<min(start + batchSize, unknown.count)])
             let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
                                       body: ["phones": batch])
-            let batchUsers = SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
+            let answered = try decode([SBProfile].self, data)
+            contactMatchLock.withLock {
+                contactMatchMemo.record(asked: batch, found: answered.map { ($0.matchedPhone, $0) },
+                                        owner: me, now: Date())
+            }
+            let batchUsers = SupabaseAPI.removingBlocked(answered,
                                                          blocked: blockedIds, id: { $0.id })
             for user in batchUsers where seen.insert(user.id).inserted {
                 found.append(user)
@@ -6490,6 +6523,40 @@ extension SupabaseAPI {
         } catch {
             return .failed
         }
+    }
+}
+
+// MARK: - A friend's profile: mutuals line and their Top x%
+// (supabase/migrations/20261217231500_profile_mutuals_friend_city_rank.sql)
+
+extension SupabaseAPI {
+    /// Someone else's "Top x% in NYC" (`friend_city_rank(p_user)`): the tier `my_city_rank()`
+    /// gives them. `.answered(nil)` when the server has none to show (they turned Anonymous trends
+    /// off, you can open fewer than its minimum of their NYC nights, they are private and not
+    /// followed, a block, or no tier), or when signed out. `.failed` when there was no answer
+    /// (offline, an error, the function not on the server yet, or a body that isn't its JSON).
+    func fetchFriendCityRank(userId id: String) async -> CityRankFetch {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return .answered(nil) }
+        do {
+            let data = try await call("/rest/v1/rpc/friend_city_rank", method: "POST", body: ["p_user": id])
+            return cityRankFetch(fromRPCBody: data)
+        } catch {
+            return .failed
+        }
+    }
+
+    /// "You and Ben both go out with Jake": `profile_mutuals(p_user, p_limit)`. The server names
+    /// only people you can see and counts only nights you can open. Nil when it returns null (your
+    /// own profile, or one you can't see) or something that isn't the answer. Throws when the
+    /// call fails (offline, or the function isn't on the server yet).
+    func fetchProfileMutuals(userId id: String, limit: Int = 3) async throws -> ProfileMutuals? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        if let me = userId, me.caseInsensitiveCompare(id) == .orderedSame { return nil }
+        let body: [String: Any] = ["p_user": id, "p_limit": min(max(limit, 1), 10)]
+        let data = try await call("/rest/v1/rpc/profile_mutuals", method: "POST", body: body)
+        guard let answer = profileMutuals(fromRPCBody: data) else { return nil }
+        // A block made on this phone may not have reached the server's answer yet.
+        return answer.shown(me: userId, owner: id, excluded: { self.isBlocked($0) })
     }
 }
 

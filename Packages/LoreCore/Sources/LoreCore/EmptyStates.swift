@@ -67,13 +67,16 @@ public enum FeedEmptyState: Equatable, Sendable {
 /// Which empty state the feed shows. `nightOwnerIds` are the owners of the nights loaded: the
 /// people you follow and you (`FeedView.feedAuthors`), so a night whose owner you don't follow
 /// is your own.
+/// `hasMore`: the feed has more pages. A first page that is all your own nights doesn't mean no
+/// friend has a night (theirs can be older, further down), so the invite line waits until the
+/// feed has nothing more to load.
 public func feedEmptyState(isLoading: Bool, loadFailed: Bool, followedIds: [String],
-                           nightOwnerIds: [String?]) -> FeedEmptyState {
+                           nightOwnerIds: [String?], hasMore: Bool = false) -> FeedEmptyState {
     if feedShowsFirstRun(isLoading: isLoading, loadFailed: loadFailed, followingCount: followedIds.count) {
         return .firstRun(showsExample: nightOwnerIds.isEmpty)
     }
     if isLoading || loadFailed { return .none }
     let followed = Set(followedIds.map { $0.lowercased() })
     let friendNights = nightOwnerIds.filter { followed.contains(($0 ?? "").lowercased()) }.count
-    return friendNights == 0 ? .invite : .none
+    return friendNights == 0 && !hasMore ? .invite : .none
 }

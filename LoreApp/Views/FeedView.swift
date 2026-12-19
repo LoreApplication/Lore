@@ -94,7 +94,7 @@ struct FeedView: View {
     /// (its example night only while you have none of your own), or one line over Invite.
     private var emptyState: FeedEmptyState {
         feedEmptyState(isLoading: isLoading, loadFailed: loadError != nil, followedIds: followedIds,
-                       nightOwnerIds: posts.map(\.ownerId))
+                       nightOwnerIds: posts.map(\.ownerId), hasMore: hasMore)
     }
 
     var body: some View {

@@ -287,6 +287,9 @@ struct ProfileV2Identity: View {
     let username: String
     let nightsLine: String?
     var isPrivate: Bool = false
+    /// "· Top 3% in NYC" at the end of the nights line, and what a tap on it does (FriendTopPercent.swift).
+    var cityRank: CityRankBucket? = nil
+    var onTapRank: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -304,11 +307,7 @@ struct ProfileV2Identity: View {
                     WrappingText("@\(username)")
                         .font(Theme.meta).foregroundColor(Theme.textSecondary)
                 }
-                if let nightsLine {
-                    Text(nightsLine)
-                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                ProfileNightsRankLine(nights: nightsLine, rank: cityRank, onTapRank: onTapRank)
                 if isPrivate {
                     HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "lock").font(Theme.caption).accessibilityHidden(true)
@@ -325,20 +324,21 @@ struct ProfileV2Identity: View {
 }
 
 /// "Top 5% in NYC" and "3-week streak" on one line (wrapping when they don't fit). The streak is
-/// on your own profile only. Nothing when neither is there.
+/// on your own profile only, and only from 2 weeks on, worded as on the reveal and the weekly
+/// recap (`RankFunCopy.streak`): one week is never a streak. Nothing when neither is there.
 struct ProfileV2Highlights: View {
     let cityRank: CityRankBucket?
     let streakWeeks: Int?
 
     var body: some View {
-        let streak = streakWeeks.flatMap { $0 > 0 ? $0 : nil }
+        let streak = streakWeeks.flatMap { RankFunCopy.streak(weeks: $0) }
         if cityRank != nil || streak != nil {
             WrapHStack(spacing: Theme.spaceLG) {
                 if let cityRank {
                     item(symbol: "trophy.fill", text: cityRankLine(cityRank))
                 }
                 if let streak {
-                    item(symbol: "flame.fill", text: profileStreakLine(weeks: streak))
+                    item(symbol: "flame.fill", text: streak)
                 }
             }
         }
@@ -568,6 +568,10 @@ struct ProfileV2OwnPage: View {
             guard fixture == nil, !people.sections.isEmpty else { return }
             UserDefaults.standard.set(true, forKey: Self.hadPeopleKey(me.id))
             if !tabChosen { tab = .ownProfileOpening(hasPeople: true) }
+        }
+        // Someone unhidden (or hidden) in Settings: People agrees at once.
+        .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
+            people.hiddenChanged()
         }
         // "You" tapped in someone else's circle: back here, on People.
         .onReceive(OwnProfileRouter.shared.$request) { request in

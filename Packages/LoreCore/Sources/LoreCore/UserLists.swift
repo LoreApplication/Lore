@@ -61,7 +61,10 @@ public enum UserLists {
     public static func checkNewName(_ raw: String, existingNames: [String]) -> ListNameCheck {
         let name = cleanName(raw)
         if name.isEmpty { return .empty }
-        if name.count > maxNameLength { return .tooLong }
+        // The server's check is char_length, which counts code points: a flag is one character
+        // but two code points. Counting characters let a 31-flag name through, and the server
+        // then refused it every time with only "Try again."
+        if name.unicodeScalars.count > maxNameLength { return .tooLong }
         if existingNames.count >= maxLists { return .limitReached }
         let k = key(name)
         if existingNames.contains(where: { key($0) == k }) { return .duplicate }
@@ -86,6 +89,45 @@ public enum UserLists {
         Set(entries.map(\.listId)).filter {
             isOnList($0, placeName: placeName, sourceNightId: sourceNightId, entries: entries)
         }
+    }
+
+    /// What the "Your lists" rows and "Save to a list" show.
+    public enum Shown: Equatable, Sendable {
+        /// The first load hasn't answered yet: a spinner, never the "make a list" invitation.
+        case loading
+        /// The load failed and nothing is known: the line and Try again, never the invitation
+        /// (someone with five lists would otherwise be told to make their first).
+        case failed(String)
+        /// The lists (empty means a real "no lists yet").
+        case lists
+    }
+
+    /// Lists already on screen stay up through a later failed refresh.
+    public static func shown(loaded: Bool, loadError: String?, listCount: Int) -> Shown {
+        if listCount > 0 { return .lists }
+        if !loaded { return .loading }
+        if let loadError { return .failed(loadError) }
+        return .lists
+    }
+
+    /// Creating a list or saving a place is refused only while the lists are known: a check
+    /// against lists that never loaded can't catch a duplicate name or a place already saved.
+    public static func canEdit(loaded: Bool, loadError: String?, listCount: Int) -> Bool {
+        shown(loaded: loaded, loadError: loadError, listCount: listCount) == .lists
+    }
+
+    /// The line for a save the server refused as a duplicate (23505): the place is on the list
+    /// (an earlier tap, or another phone, saved it), so it says so rather than "Try again."
+    public static func duplicateSaveLine(listName: String) -> String { alreadyOnLine(listName: listName) }
+
+    /// Items asked for per request. The server answers at most 1,000 rows (Supabase's default
+    /// max rows), and a person can have up to `maxLists` × `maxItemsPerList` = 25,000.
+    public static let itemsPageSize = 1000
+
+    /// Whether to ask for another page of items: the last page was full, and there could still
+    /// be more (never past the most a person can have, so a misbehaving server can't loop).
+    public static func needsAnotherPage(lastPageCount: Int, loaded: Int) -> Bool {
+        lastPageCount >= itemsPageSize && loaded < maxLists * maxItemsPerList
     }
 
     /// True when the list can take one more item.
@@ -116,4 +158,30 @@ public enum UserLists {
 
     /// The confirmation when it was already there.
     public static func alreadyOnLine(listName: String) -> String { "Already on \(listName)" }
+
+    /// When a list is full.
+    public static let fullLine = "A list can hold up to \(maxItemsPerList) places."
+
+    /// The plain line for a write the server refused, when it is one of the lists rules (nil
+    /// otherwise, so the caller falls back to its usual "Try again."). The app checks these rules
+    /// first, but its copy can be out of date (another phone, a double tap, a load that failed),
+    /// and "Try again." for a refusal that can never succeed sends people round in circles.
+    /// - `code`: the Postgres error code. 23505 is the unique index (same name, or already on the
+    ///   list); 23514 is a check constraint or the limit triggers (lists.sql raises 23514 with the
+    ///   same sentences the app uses).
+    /// - `savingTo`: the list's name when putting a place on a list, nil when making a list.
+    public static func refusalLine(code: String?, serverMessage: String, savingTo listName: String?) -> String? {
+        switch code {
+        case "23505":
+            if let listName { return alreadyOnLine(listName: listName) }
+            return ListNameCheck.duplicate.message
+        case "23514":
+            if serverMessage.contains("up to \(maxLists) lists") { return ListNameCheck.limitReached.message }
+            if serverMessage.contains("up to \(maxItemsPerList) places") { return fullLine }
+            if listName == nil, serverMessage.contains("lists_name_length") { return ListNameCheck.tooLong.message }
+            return nil
+        default:
+            return nil
+        }
+    }
 }

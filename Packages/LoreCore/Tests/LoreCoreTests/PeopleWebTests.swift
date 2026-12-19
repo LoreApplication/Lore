@@ -38,6 +38,22 @@ final class PeopleWebTests: XCTestCase {
         return people
     }
 
+    // MARK: - Bug bash: a zero width crashed (Int(NaN))
+
+    func testAZeroOrBadWidthDoesNotCrash() {
+        XCTAssertTrue(PeopleWeb.layout(people: [], privateCount: 0, width: 0).nodes.isEmpty)
+        _ = PeopleWeb.layout(people: forty, privateCount: 2, width: 0)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: -10)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: .nan)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: .infinity)
+    }
+
+    func testWhoFitsDoesNotDependOnWidth() {
+        let wide = PeopleWeb.layout(people: forty, privateCount: 2, width: 440)
+        let narrow = PeopleWeb.layout(people: forty, privateCount: 2, width: 300)
+        XCTAssertEqual(wide.nodes.map(\.id), narrow.nodes.map(\.id))
+    }
+
     private func angle(_ p: CirclePoint, around c: CirclePoint) -> Double {
         atan2(p.y - c.y, p.x - c.x) * 180 / .pi
     }
@@ -166,6 +182,19 @@ final class PeopleWebTests: XCTestCase {
         let layout = PeopleWeb.layout(people: [], width: 353)
         XCTAssertTrue(layout.nodes.isEmpty)
         XCTAssertTrue(layout.bubbles.isEmpty)
+    }
+
+    /// Regression: a GeometryReader can report width 0 on a first layout pass. The ring capacity
+    /// was (2πr·scale) / (slot·scale) = 0 / 0 = NaN there, and Int(NaN) crashed the People tab.
+    func testZeroOrBadWidthLaysOutWithoutCrashing() {
+        for width in [0.0, -5, .nan] {
+            let layout = PeopleWeb.layout(people: forty, privateCount: 2, width: width)
+            XCTAssertEqual(layout.side, 0, "width \(width)")
+            XCTAssertTrue(layout.nodes.allSatisfy { $0.center.x.isFinite && $0.center.y.isFinite })
+            // The same people show (and the same spill into "+N") as at a real width.
+            XCTAssertEqual(layout.hiddenIds, PeopleWeb.layout(people: forty, privateCount: 2, width: 353).hiddenIds)
+        }
+        XCTAssertTrue(PeopleWeb.layout(people: [], width: 0).nodes.isEmpty)
     }
 
     func testLayoutIsDeterministicAndScales() {

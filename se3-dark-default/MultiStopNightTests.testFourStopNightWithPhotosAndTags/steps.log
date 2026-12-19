@@ -1,0 +1,71 @@
+  474.4s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-dark-default
+  485.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  491.2s tap + Log a night
+  498.5s tap field Name the night
+  500.5s type "Four stop Friday"
+  505.6s tap field Search a place
+  507.7s type "Ramen House"
+  517.4s tap add stop Ramen House
+  526.3s tap field Search a place
+  529.5s type "Corner Bar"
+  535.2s tap add stop Corner Bar
+  541.8s tap field Search a place
+  544.3s type "Jazz Cellar"
+  550.1s tap add stop Jazz Cellar
+  557.3s tap field Search a place
+  559.8s type "Bagel Place"
+  564.8s tap add stop Bagel Place
+  566.5s probe four-stops: 145 elements, snapshot 0.2 s
+  566.8s screenshot 01-four-stops
+  570.2s tap photos for stop 1
+  601.8s picked photo 1
+  606.1s picked photo 2
+  608.1s probe photo-picker: 108 elements, snapshot 1.4 s
+  608.5s screenshot 02-photo-picker
+  616.3s tap picker Done
+  638.1s slow: 6.3 s scrolling to "photos.add" Button
+  638.9s tap photos for stop 2
+  653.5s picked photo 1
+  655.1s probe photo-picker: 108 elements, snapshot 1.0 s
+  655.7s screenshot 03-photo-picker
+  662.7s tap picker Done
+  666.0s probe photos-added: 90 elements, snapshot 0.2 s
+  666.2s screenshot 04-photos-added
+  670.0s tap Rank this night
+  675.0s tap gut take rank.bucket.loved
+  680.4s tap gut take rank.bucket.loved
+  688.7s tap gut take rank.bucket.loved
+  701.2s tap gut take rank.bucket.fine
+  709.0s tap compare rank.compare.new
+  721.0s tap compare rank.compare.new
+  730.4s tap compare rank.compare.new
+  740.1s tap compare rank.compare.new
+  749.6s tap compare rank.compare.new
+  754.8s tap compare rank.compare.new
+  755.2s ranking done after 10 answers
+  756.6s reveal: #1, of your nights, Great night
+  757.2s probe reveal: 61 elements, snapshot 0.2 s
+  757.4s screenshot 05-reveal
+  759.9s tap Done
+  765.2s tap field Search people
+  767.6s type "maya"
+  772.6s revealed add Maya Chen (on Lore) after 1 swipes of the list
+  776.2s tap add Maya Chen (on Lore)
+  781.4s tap field Search people
+  783.3s type "Grandma Rose"
+  786.0s revealed add Grandma Rose (not on Lore) after 1 swipes of the list
+  787.8s tap add Grandma Rose (not on Lore)
+  788.9s probe who-was-there: 78 elements, snapshot 0.1 s
+  789.1s screenshot 06-who-was-there
+  790.9s tap Save
+  795.7s tap Skip the invite step
+  803.8s tap Not now on the share card
+  812.4s tap Not now on the share card
+  820.1s tap Not now on the share card
+  827.1s tap Not now on the share card
+  834.8s tap Not now on the share card
+  842.2s probe night-with-tags: 48 elements, snapshot 0.1 s
+  842.6s screenshot 07-night-with-tags
+  842.7s app_errors reported by the app: 9
+  842.7s hangs: 2026-12-19T16:46:19.288Z main thread blocked 11.1 s
+

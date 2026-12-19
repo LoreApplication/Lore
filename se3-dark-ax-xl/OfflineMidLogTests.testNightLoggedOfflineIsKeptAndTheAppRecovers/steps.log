@@ -1,0 +1,49 @@
+  973.7s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-dark-ax-xl
+  980.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  985.8s tap + Log a night
+  991.4s tap field Name the night
+  993.2s type "Offline night"
+  997.3s tap field Search a place
+  999.0s type "Wine Bar"
+ 1003.1s tap add stop Wine Bar
+ 1004.3s network: OFFLINE
+ 1007.7s tap field Search a place
+ 1009.6s type "Slice Shop"
+ 1013.9s tap add stop Slice Shop
+ 1015.3s probe logging-offline: 128 elements, snapshot 0.1 s
+ 1015.5s screenshot 01-logging-offline
+ 1020.3s revealed "Rank this night →" Button after 1 swipes
+ 1022.3s tap Rank this night
+ 1026.2s tap gut take rank.bucket.loved
+ 1030.6s tap gut take rank.bucket.loved
+ 1034.8s tap compare rank.compare.new
+ 1042.9s tap compare rank.compare.new
+ 1051.5s tap compare rank.compare.new
+ 1055.8s tap compare rank.compare.new
+ 1056.1s ranking done after 6 answers
+ 1057.3s reveal: #1, of your nights, Great night
+ 1062.1s revealed "reveal.done" Button after 1 swipes
+ 1062.6s tap Done
+ 1065.4s tap Skip on Who was there?
+ 1068.7s tap Not now on the share card
+ 1071.2s probe offline-banner: 163 elements, snapshot 0.2 s
+ 1071.4s screenshot 02-offline-banner
+ 1071.4s network: online
+ 1072.9s tap dismiss the banner
+ 1074.6s tap tab feed
+ 1077.5s tap Like, back online
+ 1080.8s probe back-online: 87 elements, snapshot 0.1 s
+ 1080.9s screenshot 03-back-online
+ 1082.4s tap tab profile
+ 1106.4s revealed "Nights" Button after 2 swipes
+ 1106.4s slow: 7.2 s scrolling to "Nights" Button
+ 1107.2s tap Profile's Nights tab
+ 1157.9s slow: 49.5 s scrolling to "#1 all time, Dec 2026: Offline night" Button
+ 1160.5s tap Offline night on the Nights calendar
+ 1166.4s tap •••
+ 1171.3s tap Edit details on Offline night
+ 1188.7s offline night reached the server after reconnecting
+ 1188.9s probe offline-night-after-reconnect: 117 elements, snapshot 0.2 s
+ 1189.2s screenshot 04-offline-night-after-reconnect
+ 1192.4s tap Cancel
+ 1192.6s app_errors reported by the app: 12

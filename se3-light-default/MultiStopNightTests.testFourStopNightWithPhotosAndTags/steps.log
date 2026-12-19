@@ -1,0 +1,74 @@
+  487.7s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=se3-light-default
+  499.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  505.1s tap + Log a night
+  511.8s tap field Name the night
+  515.4s type "Four stop Friday"
+  522.7s tap field Search a place
+  525.7s type "Ramen House"
+  536.2s tap add stop Ramen House
+  541.4s tap field Search a place
+  543.6s type "Corner Bar"
+  548.5s tap add stop Corner Bar
+  553.5s tap field Search a place
+  555.9s type "Jazz Cellar"
+  561.2s tap add stop Jazz Cellar
+  566.9s tap field Search a place
+  569.0s type "Bagel Place"
+  574.9s tap add stop Bagel Place
+  576.6s probe four-stops: 145 elements, snapshot 0.2 s
+  576.9s screenshot 01-four-stops
+  581.2s tap photos for stop 1
+  606.4s picked photo 1
+  611.4s picked photo 2
+  613.2s probe photo-picker: 108 elements, snapshot 1.3 s
+  613.6s screenshot 02-photo-picker
+  621.0s tap picker Done
+ 1359.5s slow: 728.4 s scrolling to "photos.add" Button
+ 1480.0s tap photos for stop 2
+ 1607.4s picked photo 1
+ 1608.6s probe photo-picker: 108 elements, snapshot 0.6 s
+ 1608.8s screenshot 03-photo-picker
+ 1732.9s tap picker Done
+ 1735.4s probe photos-added: 90 elements, snapshot 0.1 s
+ 1735.5s screenshot 04-photos-added
+ 1858.6s tap Rank this night
+ 1982.4s tap gut take rank.bucket.loved
+ 2106.3s tap gut take rank.bucket.loved
+ 2106.3s FAIL: Ranking didn't finish within 240 s
+ 2106.3s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Stop 3 of 4" @18,94
+  48 id= "How was Jazz Cellar?" @18,158
+  48 id= "10 PM · Activity · West Village, NY" @18,202
+  1 id= "Jazz Cellar, Activity · West Village, NY" @18,239
+  48 id= "Jazz Cellar" @34,524
+  48 id= "Activity · West Village, NY" @34,553
+  9 id=rank.bucket.loved "Loved it" @18,600
+  9 id=rank.bucket.fine "Good" @18,662
+  9 id=rank.bucket.meh "Meh" @18,725
+  9 id= "Undo" @18,791
+  43 id=arrow.uturn.backward "Undo" @20,805
+  48 id= "Undo" @18,803
+  1 id= "Vertical scroll bar, 2 pages" @351,158
+  1 id= "Vertical scroll bar, 2 pages" @351,158
+ 2106.9s screenshot failure
+ 2107.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Stop 3 of 4" @18,94
+  48 id= "How was Jazz Cellar?" @18,158
+  48 id= "10 PM · Activity · West Village, NY" @18,202
+  1 id= "Jazz Cellar, Activity · West Village, NY" @18,239
+  48 id= "Jazz Cellar" @34,524
+  48 id= "Activity · West Village, NY" @34,553
+  9 id=rank.bucket.loved "Loved it" @18,600
+  9 id=rank.bucket.fine "Good" @18,662
+  9 id=rank.bucket.meh "Meh" @18,725
+  9 id= "Undo" @18,791
+  43 id=arrow.uturn.backward "Undo" @20,805
+  48 id= "Undo" @18,803
+  1 id= "Vertical scroll bar, 2 pages" @351,158
+  1 id= "Vertical scroll bar, 2 pages" @351,158
+ 2107.0s FAILED
+ 2107.0s app_errors reported by the app: 9
+ 2107.0s hangs: 2026-12-19T17:01:04.944Z main thread blocked 6.2 s
+

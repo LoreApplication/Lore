@@ -1,0 +1,2 @@
+STALL at step 6 (recovered): UI answered in 4.3 s, then 0.2 s; watchdog: 2026-12-19T16:17:49.717Z main thread blocked 40.2 s; after: tap "Safari" id=safari
+STALL at step 56 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-19T16:24:12.322Z main thread blocked 9.9 s; after: tap "Brunch that went long, Nov 13, Score 8.1, Loved it" id=

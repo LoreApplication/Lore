@@ -1,0 +1,20 @@
+ 1521.9s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-dark-default
+ 1531.4s launch scenario=private args=-LoreFakeServer private -settings.appearance dark
+ 1537.6s tap tab profile
+ 1541.3s tap Settings
+ 1543.2s probe private-on: 156 elements, snapshot 0.3 s
+ 1543.6s screenshot 01-private-on
+ 1547.9s tap Follow requests
+ 1549.9s probe requests: 57 elements, snapshot 0.3 s
+ 1550.2s screenshot 02-requests
+ 1553.0s tap Accept
+ 1553.5s probe request-accepted: 47 elements, snapshot 0.2 s
+ 1553.8s screenshot 03-request-accepted
+ 1556.9s tap Done on Follow requests
+ 1562.9s flip Private account from 1
+ 1564.4s probe private-off: 156 elements, snapshot 0.3 s
+ 1564.7s screenshot 04-private-off
+ 1570.7s flip Private account from 0
+ 1571.9s probe private-again: 155 elements, snapshot 0.1 s
+ 1572.1s screenshot 05-private-again
+ 1572.1s app_errors reported by the app: 11

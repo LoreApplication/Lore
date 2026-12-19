@@ -1,0 +1,47 @@
+ 2335.4s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-light-default
+ 2339.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 2342.5s probe feed-location-denied: 103 elements, snapshot 0.1 s
+ 2342.6s screenshot 01-feed-location-denied
+ 2344.3s tap tab explore
+ 2347.3s tap Explore's search
+ 2351.8s tap contacts in Explore's search
+ 2356.8s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 2357.9s slow: 6.2 s found the contacts-off message
+ 2358.0s probe contacts-denied: 126 elements, snapshot 0.1 s
+ 2358.1s screenshot 02-contacts-denied
+ 2359.6s tap Cancel the search
+ 2361.2s tap + Log a night
+ 2367.3s tap field Name the night
+ 2369.1s type "Denied night"
+ 2373.2s tap field Search a place
+ 2375.3s type "Taco Spot"
+ 2428.5s slow: 43.9 s found + for Taco Spot in the search box
+ 2436.7s slow: 8.2 s found Button (First Match)
+ 2443.6s tap add stop Taco Spot
+ 2449.1s slow: 5.5 s found stop Taco Spot on the timeline
+ 2455.1s tap photos for stop 1
+ 2484.8s picked photo 1
+ 2488.2s probe photo-picker: 108 elements, snapshot 2.9 s
+ 2488.5s screenshot 03-photo-picker
+ 2513.9s tap picker Done
+ 2521.4s tap Rank this night
+ 2544.0s tap gut take rank.bucket.loved
+ 2555.0s tap compare rank.compare.new
+ 2602.9s slow: 31.7 s found Button (First Match)
+ 2604.6s tap compare rank.compare.new
+ 2609.9s tap compare rank.compare.new
+ 2610.1s ranking done after 4 answers
+ 2611.4s reveal: #1, of your nights, Great night
+ 2613.3s tap Done
+ 2616.4s tap Skip on Who was there?
+ 2623.0s tap Not now on the share card
+ 2624.3s probe logged-with-permissions-denied: 35 elements, snapshot 0.0 s
+ 2624.5s screenshot 04-logged-with-permissions-denied
+ 2624.5s app_errors reported by the app: 13
+ 2624.5s hangs: 2026-12-19T17:23:46.479Z main thread blocked 6.1 s
+2026-12-19T17:23:54.911Z main thread blocked 14.4 s
+2026-12-19T17:24:11.596Z main thread blocked 23.0 s
+2026-12-19T17:25:05.442Z main thread blocked 6.7 s
+2026-12-19T17:27:02.522Z main thread blocked 15.7 s
+2026-12-19T17:27:20.456Z main thread blocked 11.5 s
+

@@ -1,0 +1,135 @@
+    2.3s start ChaosTests.testRandomWalk cell=chaos-202
+    2.3s chaos seed=202 minutes=10.0 scenario=private
+   18.8s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   20.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   23.8s 1: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+   28.9s 2: swipe up
+   34.7s 3: tap 43 "More" id=ellipsis @356,784
+   39.2s 4: back (swipe down)
+   42.7s 5: tap 43 "Flame" id=flame.fill @30,273
+   46.6s 6: tap 9 "Following" id= @58,316
+   50.6s 7: swipe down (dismiss)
+   53.7s 8: tap 43 "square.grid.3x3" id=square.grid.3x3 @329,628
+   57.0s 9: tap 9 "Photo from Museum, then martinis, Dec 10, 2026" id= @201,769
+   61.5s 10: tap 43 "Calendar" id=calendar @256,223
+   68.3s 11: tap 9 "Thursday, December 10" id= @252,647
+   73.0s 12: swipe up
+   77.1s 13: tap 9 "Thursday, December 3" id= @255,255
+   80.7s 14: tap 9 "Sunday, December 13" id= @39,362
+   89.8s 15: swipe down
+   96.5s 16: tap 9 "Previous Month" id=DatePicker.PreviousMonth @325,521
+  101.2s 17: swipe up
+  107.6s 18: tap 9 "Wednesday, December 9" id= @201,308
+  114.9s 19: tap 9 "Tuesday, December 1" id= @147,255
+  120.6s 20: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  126.2s 21: tap 9 "Tuesday, November 17" id= @147,362
+  131.2s 22: swipe up
+  136.2s 23: tap 9 "Monday, November 30" id= @93,469
+  141.2s 24: tap 9 "Sunday, November 8" id= @39,308
+  146.2s 25: tap 9 "Saturday, November 7" id= @363,255
+  151.0s 26: swipe up
+  155.4s 27: tap 9 "Saturday, November 28" id= @363,416
+  159.4s 28: tap 9 "Next Month" id=DatePicker.NextMonth @374,176
+  165.0s 29: back (Done)
+  168.9s 30: tap 9 "Close" id=xmark @362,102
+  172.6s 31: swipe up
+  176.1s 32: swipe down
+  179.5s 33: tap 9 "Keep editing" id= @201,529
+  186.2s 34: tap 9 "Add someone's place, like a house party" id= @81,356
+  190.3s 35: tap 9 "Close" id=xmark @362,102
+  193.4s 36: swipe up
+  196.7s 37: swipe up
+  199.9s 38: tap 9 "Keep editing" id= @201,529
+  203.4s 39: swipe down
+  207.2s 40: back (Close/Cancel/Done)
+  210.6s 41: swipe up
+  214.3s 42: swipe down
+  217.9s 43: swipe down
+  221.5s 44: tap 9 "Discard" id= @201,471
+  225.1s 45: swipe down (dismiss)
+  228.5s 46: swipe up
+  232.0s 47: swipe up
+  235.5s 48: swipe down (dismiss)
+  238.8s 49: tap 9 "Nights" id= @201,639
+  242.8s 50: swipe down (dismiss)
+  248.4s 51: tap 43 "Safari" id=safari @127,785
+  259.2s 52: tap 9 "Bushwick. Lively. Shows its nights." id= @321,315
+  263.0s 53: tap 43 "Food" id=fork.knife @176,651
+  267.1s 54: swipe down
+  271.4s 55: tap 43 "Clear Night" id=moon.stars @308,362
+  278.6s 56: tap 43 "More" id=ellipsis @367,177
+  283.6s 57: swipe left
+  288.0s 58: tap 43 "cup.and.saucer" id=cup.and.saucer @30,342
+  293.0s 59: tap 9 "Done" id= @349,110
+  296.9s 60: tap 9 "Lately, Dec 11: Ramen run" id= @308,390
+  302.5s 61: tap 9 "More options for this account" id= @367,177
+  307.4s 62: swipe down (dismiss)
+  312.1s 63: tap 9 "More options for @maya" id= @358,100
+  318.0s 64: tap 75 "" id= @268,148
+  322.7s 65: tap 9 "Block" id= @272,284
+  327.9s 66: tap 9 "Done" id= @354,100
+  331.2s 67: tap 9 "Log a night" id=tab.add @201,772
+  334.9s 68: tap 43 "Calendar" id=calendar @256,223
+  339.5s 69: swipe left
+  344.0s 70: swipe down
+  350.5s 71: tap 9 "Friday, December 18" id= @304,699
+  354.7s 72: swipe down
+  358.8s 73: swipe down
+  363.7s 74: swipe up
+  368.5s 75: back (Done)
+  371.7s 76: back (Close/Cancel/Done)
+  374.8s 77: back (Close/Cancel/Done)
+  378.0s 78: tap 9 "Close" id=xmark @362,102
+  381.0s 79: tap 9 "Keep editing" id= @201,529
+  384.8s 80: swipe up
+  388.3s 81: swipe up
+  391.5s 82: swipe left
+  400.2s 83: tap 49 "Search a place" id=log.stopSearch @201,303
+  407.7s 84: tap 9 "Dictate" id=dictation @359,839
+  409.1s system alert "Enable Dictation?": tapped Not Now
+  412.2s 85: tap 49 "Search a place" id=log.stopSearch @201,303
+  415.7s 86: hide keyboard
+  421.3s 87: tap 43 "Calendar" id=calendar @256,223
+  427.4s 88: tap 9 "Thursday, December 10" id= @252,647
+  433.6s 89: tap 9 "Friday, December 4" id= @304,596
+  439.2s 90: swipe up
+  444.4s 91: tap 9 "Thursday, December 17" id= @255,362
+  449.7s 92: tap 9 "Sunday, December 13" id= @39,362
+  455.5s 93: back (Done)
+  460.6s 94: tap 9 "When" id= @309,223
+  465.2s 95: swipe down
+  470.5s 96: tap 9 "Friday, December 18" id= @304,699
+  476.0s 97: tap 9 "Thursday, December 10" id= @252,647
+  481.2s 98: swipe up
+  485.4s 99: tap 9 "Friday, December 4" id= @309,255
+  489.6s 100: tap 9 "Tuesday, December 1" id= @147,255
+  494.1s 101: swipe left
+  499.5s 102: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  503.4s 103: swipe down (dismiss)
+  509.6s 104: tap 9 "Saturday, December 12" id= @356,647
+  515.8s 105: tap 9 "Show year picker" id=DatePicker.Show @99,521
+  520.5s 106: tap 9 "Done" id= @343,456
+  525.2s 107: tap 9 "When" id= @309,223
+  531.2s 108: tap 9 "Tuesday, December 8" id= @149,647
+  536.8s 109: tap 9 "Wednesday, December 9" id= @201,647
+  542.3s 110: tap 9 "Today, Saturday, December 19" id= @356,699
+  548.1s 111: tap 9 "Show year picker" id=DatePicker.Show @99,521
+  552.5s 112: tap 9 "Month" id= @201,521
+  556.9s 113: tap 9 "Previous Month" id=DatePicker.PreviousMonth @325,521
+  562.9s 114: swipe up
+  575.7s 115: tap 9 "Month" id= @201,176
+  581.2s STALL at step 116 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-19T17:07:58.361Z main thread blocked 8.3 s; after: tap "Month" id=
+  584.5s 116: tap 9 "Month" id= @201,176
+  590.5s 117: swipe down (dismiss)
+  594.4s 118: tap 9 "Hide year picker" id=DatePicker.Hide @98,176
+  599.0s 119: swipe up
+  606.7s 120: swipe up
+  612.0s 121: tap 9 "Friday, September 11" id= @309,308
+  617.5s 122: tap 9 "Sheet Grabber" id= @201,79
+  623.4s 123: tap 9 "Sunday, September 13" id= @45,699
+  626.5s chaos finished: 123 steps, no crash, hang or blank screen
+  626.7s probe chaos-end: 209 elements, snapshot 0.2 s
+  627.9s screenshot 01-chaos-end
+  628.1s app_errors reported by the app: 20
+  628.1s hangs: 2026-12-19T17:07:58.361Z main thread blocked 8.3 s
+

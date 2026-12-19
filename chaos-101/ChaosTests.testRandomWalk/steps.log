@@ -1,0 +1,160 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-101
+    1.4s chaos seed=101 minutes=10.0 scenario=power
+   15.5s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   17.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   19.5s 1: swipe up
+   23.2s 2: swipe down
+   29.3s 3: tap 9 "M, maya" id= @63,733
+   35.4s 4: back (Done)
+   40.0s 5: tap 43 "Safari" id=safari @127,785
+   48.5s 6: tap 9 "Chinatown. Lively. Shows its nights." id= @80,275
+   53.8s 7: tap 43 "person" id=person @354,785
+   58.7s 8: back (swipe down)
+   63.0s 9: tap 43 "person.fill" id=person.fill @354,785
+   96.4s STALL at step 10 (recovered): UI answered in 19.6 s, then 0.1 s; watchdog: 2026-12-19T20:57:18.708Z main thread blocked 11.2 s; 2026-12-19T20:57:31.069Z main thread blocked 8.1 s; after: tap "person.fill" id=person.fill
+   98.9s 10: tap 43 "person.fill" id=person.fill @354,785
+  103.8s 11: swipe left
+  110.3s 12: back (swipe down)
+  114.8s 13: tap 9 "Options for your top night" id= @126,540
+  121.0s 14: swipe up
+  128.6s 15: tap 75 "" id= @229,489
+  134.2s 16: swipe up
+  137.7s 17: tap 9 "Dec 9, Museum, then martinis, 2 stops" id= @308,65
+  141.0s 18: tap 43 "Clear Night" id=moon.stars @308,28
+  145.1s 19: swipe up
+  150.3s 20: tap 43 "person.fill" id=person.fill @354,785
+  154.3s 21: tap 9 "Maya, not on Lore yet, invite" id= @314,531
+  157.5s 22: tap 9 "Show your #1 night on your profile" id= @237,82
+  161.9s 23: back (swipe down)
+  171.7s 24: tap 9 "Lately, Dec 15: Best night of the year" id= @76,594
+  177.3s STALL at step 25 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-19T20:58:55.311Z main thread blocked 5.8 s; after: tap "Lately, Dec 15: Best night of the year" id=
+  179.8s 25: tap 9 "Share this night" id= @201,806
+  185.9s 26: tap 43 "" id= @62,834
+  190.7s 27: tap 43 "" id= @201,412
+  195.2s 28: back (Done)
+  198.5s 29: tap 9 "Dumpling House, 7 PM · Restaurant · Chinatown, NY" id= @201,703
+  221.4s 30: tap 9 "Share this night" id= @201,806
+  228.0s STALL at step 31 (recovered): UI answered in 0.5 s, then 0.6 s; watchdog: 2026-12-19T20:59:31.024Z main thread blocked 13.3 s; after: tap "Share this night" id=
+  232.3s 31: swipe down
+  239.7s 32: tap 43 "" id= @62,834
+  245.8s 33: tap 43 "" id= @200,430
+  252.0s 34: swipe up
+  261.2s 35: tap 9 "Share" id= @201,762
+  294.2s FAIL: HANG at step 36: UI answered in 19.3 s, then 8.5 s; watchdog: 2026-12-19T21:00:55.224Z main thread blocked 5.5 s
+  294.6s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-730
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-874
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  9 id= "Sheet Grabber" @164,415
+  21 id=UIActivityContentView "" @8,435
+  9 id=header.closeButton "Close" @340,439
+  1 id=shareSheet.activity.contentView "" @8,420
+  32 id=activityCollectionView "" @8,420
+  75 id=shareCell "Reminders" @29,524
+  48 id=cellTitleLabel "Reminders" @29,612
+  48 id=cellTitleLabel "Apple Inc" @29,612
+  43 id=activityImageView "" @35,539
+  75 id=shareCell "More" @117,524
+  48 id=cellTitleLabel "More" @117,612
+  48 id=cellTitleLabel "Apple Inc" @117,612
+  43 id=activityImageView "" @124,539
+  75 id=actionGroupCell "Copy" @29,643
+  48 id=cellTitleLabel "Copy" @29,731
+  48 id=cellTitleLabel "Apple Inc" @29,731
+  43 id=activityImageView "copy" @53,674
+  75 id=actionGroupCell "Save Image" @117,643
+  48 id=cellTitleLabel "Save Image" @117,731
+  48 id=cellTitleLabel "Apple Inc" @117,731
+  43 id=activityImageView "download" @141,673
+  75 id=actionGroupCell "Assign to Contact" @205,643
+  48 id=cellTitleLabel "Assign to Contact" @205,731
+  48 id=cellTitleLabel "Apple Inc" @205,731
+  43 id=activityImageView "account" @229,677
+  75 id=actionGroupCell "Print" @294,643
+  48 id=cellTitleLabel "Print" @294,731
+  48 id=cellTitleLabel "Apple Inc" @294,731
+  43 id=activityImageView "print" @318,677
+  1 id=collectionView.footerView "" @34,642
+  75 id=actionGroupCell "Add to Shared Album" @23,785
+  1 id=imageStackView "" @38,794
+  43 id=activityImageView "" @38,794
+  1 id=titleStackView "" @77,800
+  48 id=titleLabel "Add to Shared Album" @77,800
+  75 id=actionGroupCell "Create Watch Face" @23,833
+  1 id=imageStackView "" @38,842
+  43 id=activityImageView "" @38,842
+  1 id=titleStackView "" @77,848
+  48 id=titleLabel "Create Watch Face" @77,848
+  75 id=actionGroupCell "Save to Files" @23,882
+  1 id=imageStackView "" @38,891
+  43 id=activityImageView "" @38,891
+  1 id=titleStackView "" @77,896
+  48 id=titleLabel "Save to Files" @77,896
+  1 id=collectionView.footerEditView "" @23,930
+  9 id=editButton "Edit Actions" @145,949
+  48 id= "Edit Actions" @157,956
+  320.9s screenshot failure
+  321.7s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-730
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-874
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  9 id= "Sheet Grabber" @164,415
+  21 id=UIActivityContentView "" @8,435
+  9 id=header.closeButton "Close" @340,439
+  1 id=shareSheet.activity.contentView "" @8,420
+  32 id=activityCollectionView "" @8,420
+  75 id=shareCell "Reminders" @29,524
+  48 id=cellTitleLabel "Reminders" @29,612
+  48 id=cellTitleLabel "Apple Inc" @29,612
+  43 id=activityImageView "" @35,539
+  75 id=shareCell "More" @117,524
+  48 id=cellTitleLabel "More" @117,612
+  48 id=cellTitleLabel "Apple Inc" @117,612
+  43 id=activityImageView "" @124,539
+  75 id=actionGroupCell "Copy" @29,643
+  48 id=cellTitleLabel "Copy" @29,731
+  48 id=cellTitleLabel "Apple Inc" @29,731
+  43 id=activityImageView "copy" @53,674
+  75 id=actionGroupCell "Save Image" @117,643
+  48 id=cellTitleLabel "Save Image" @117,731
+  48 id=cellTitleLabel "Apple Inc" @117,731
+  43 id=activityImageView "download" @141,673
+  75 id=actionGroupCell "Assign to Contact" @205,643
+  48 id=cellTitleLabel "Assign to Contact" @205,731
+  48 id=cellTitleLabel "Apple Inc" @205,731
+  43 id=activityImageView "account" @229,677
+  75 id=actionGroupCell "Print" @294,643
+  48 id=cellTitleLabel "Print" @294,731
+  48 id=cellTitleLabel "Apple Inc" @294,731
+  43 id=activityImageView "print" @318,677
+  1 id=collectionView.footerView "" @34,642
+  75 id=actionGroupCell "Add to Shared Album" @23,785
+  1 id=imageStackView "" @38,794
+  43 id=activityImageView "" @38,794
+  1 id=titleStackView "" @77,800
+  48 id=titleLabel "Add to Shared Album" @77,800
+  75 id=actionGroupCell "Create Watch Face" @23,833
+  1 id=imageStackView "" @38,842
+  43 id=activityImageView "" @38,842
+  1 id=titleStackView "" @77,848
+  48 id=titleLabel "Create Watch Face" @77,848
+  75 id=actionGroupCell "Save to Files" @23,882
+  1 id=imageStackView "" @38,891
+  43 id=activityImageView "" @38,891
+  1 id=titleStackView "" @77,896
+  48 id=titleLabel "Save to Files" @77,896
+  1 id=collectionView.footerEditView "" @23,930
+  9 id=editButton "Edit Actions" @145,949
+  48 id= "Edit Actions" @157,956
+  321.7s FAILED
+  321.7s app_errors reported by the app: 22
+  321.7s hangs: 2026-12-19T20:57:18.708Z main thread blocked 11.2 s
+2026-12-19T20:57:31.069Z main thread blocked 8.1 s
+2026-12-19T20:58:55.311Z main thread blocked 5.8 s
+2026-12-19T20:59:31.024Z main thread blocked 13.3 s
+2026-12-19T21:00:55.224Z main thread blocked 5.5 s
+

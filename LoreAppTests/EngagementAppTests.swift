@@ -506,8 +506,8 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertEqual(EngagementShots.screens.count, 8)
         XCTAssertTrue(EngagementShots.screens.allSatisfy { $0.hasPrefix("engage-") })
         let suggestions = EngagementShots.suggestions
-        // Maya is a contact with no mutual friends: last.
-        XCTAssertEqual(suggestions.people.last?.username, "maya")
+        // Lena is a contact with no mutual friends: last.
+        XCTAssertEqual(suggestions.people.last?.username, "lena")
         XCTAssertEqual(suggestions.reasons[EngagementShots.people[3].userId], "6 mutual friends · In your contacts")
     }
 

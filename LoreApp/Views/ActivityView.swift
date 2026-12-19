@@ -32,6 +32,8 @@ struct ActivityView: View {
     @State private var followBusy: Set<String> = []
     @State private var failure: String?
     @ObservedObject private var blocks = BlockList.shared
+    /// The same size as a follow request's (`FollowRequestRow`), so the names above and below line up.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 44
 
     var body: some View {
         ScrollView {
@@ -56,7 +58,11 @@ struct ActivityView: View {
                     Spacer()
                     Button(action: { showSearch = true }) {
                         Image(systemName: "magnifyingglass")
-                            .font(Theme.title).foregroundColor(Theme.text)
+                            .font(Theme.title)
+                            // As the back button: the glyph stops growing at XL, so it stays in its
+                            // tap area and inside the margin.
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                            .foregroundColor(Theme.text)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -92,7 +98,7 @@ struct ActivityView: View {
                     }
                 }
             }
-            .padding(.bottom, 32)
+            .padding(.bottom, TabBarClearance.bottom)
         }
         .refreshable { await activity.refresh() }
         .background(Theme.background)
@@ -136,7 +142,7 @@ struct ActivityView: View {
 
     /// One warm line and Invite friends (LoreCore `EmptyStates.activity`).
     private var empty: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+        VStack(alignment: .leading, spacing: Theme.spaceXL) {
             Text(EmptyStates.activity.line)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -152,7 +158,7 @@ struct ActivityView: View {
             ProfileLink(ref: ref(row.lead)) {
                 AvatarView(url: row.lead.actorAvatarURL,
                            initial: String(row.lead.actorShortName.first.map(String.init) ?? "?").uppercased(),
-                           size: 44, bg: Color(uiColor: ExploreInk.face(for: row.lead.actorId)))
+                           size: min(avatarSize, 56), bg: personFaceColor(row.lead.actorId))
             }
             Button(action: { open(row) }) {
                 HStack(spacing: 8) {

@@ -13,8 +13,9 @@ final class XLTruncationFollowupTests: XCTestCase {
         for size in accessibility { XCTAssertTrue(PlaceCallout.stacksText(at: size)) }
     }
 
-    func testMapCalloutNameWrapsAtAccessibilitySizesAndStaysOneLineAtStandardSizes() {
-        for size in standard { XCTAssertEqual(PlaceCallout.lineLimit(at: size), 1) }
+    /// Two lines at standard sizes: on one, "WV Holiday Bar Crawl" was cut (PR 335 audit, 86).
+    func testMapCalloutNameWrapsAtAccessibilitySizesAndTakesTwoLinesAtStandardSizes() {
+        for size in standard { XCTAssertEqual(PlaceCallout.lineLimit(at: size), 2) }
         for size in accessibility { XCTAssertNil(PlaceCallout.lineLimit(at: size)) }
     }
 
@@ -24,9 +25,10 @@ final class XLTruncationFollowupTests: XCTestCase {
         XCTAssertTrue(feedShowsRankContext("Your #2 this month"))
     }
 
-    func testSuggestedCardNameWrapsToTwoLinesOnlyAtAccessibilitySizes() {
-        for size in standard { XCTAssertEqual(SuggestedCard.nameLineLimit(at: size), 1) }
-        for size in accessibility { XCTAssertEqual(SuggestedCard.nameLineLimit(at: size), 2) }
+    /// Standard sizes too: one line there cut "Maya Fields" to "Maya Fiel…" (Dec 19 audit of #335,
+    /// issue 85).
+    func testSuggestedCardNameWrapsAtEverySize() {
+        XCTAssertEqual(SuggestedCard.nameLineLimit, 3)
     }
 
     /// Ben's #177 audit: two grown cards side by side ran off the right edge ("Alexar / Montg…",
@@ -36,24 +38,26 @@ final class XLTruncationFollowupTests: XCTestCase {
         for size in accessibility { XCTAssertTrue(SuggestedRow.stacksVertically(at: size)) }
     }
 
-    func testUnfollowDialogKeepsTheNameInTheTitleAtStandardSizes() {
-        let text = unfollowDialogText(username: "alexandra_montgomery", isPrivate: true, accessibility: false)
+    /// At every size: the question is a sheet whose title wraps, so the name no longer moves into
+    /// the message at accessibility sizes, where the title and the message both said "Unfollow"
+    /// (Dec 19 audit of #335, issue 129).
+    func testUnfollowQuestionKeepsTheNameInTheTitle() {
+        let text = unfollowDialogText(username: "alexandra_montgomery", isPrivate: true)
         XCTAssertEqual(text.title, "Unfollow @alexandra_montgomery?")
         XCTAssertEqual(text.message, unfollowConfirmMessage(isPrivate: true))
     }
 
-    func testUnfollowDialogMovesTheNameIntoTheMessageAtAccessibilitySizes() {
-        let text = unfollowDialogText(username: "alexandra_montgomery", isPrivate: true, accessibility: true)
-        XCTAssertEqual(text.title, "Unfollow?")
-        XCTAssertTrue(text.message.hasPrefix("Unfollow @alexandra_montgomery?"))
-        XCTAssertTrue(text.message.hasSuffix(unfollowConfirmMessage(isPrivate: true)))
+    func testUnfollowQuestionSaysUnfollowOnce() {
+        for isPrivate: Bool? in [true, nil] {
+            let text = unfollowDialogText(username: "alexandra_montgomery", isPrivate: isPrivate)
+            XCTAssertFalse(text.message.contains("Unfollow"))
+            XCTAssertFalse(text.message.contains("alexandra"))
+        }
     }
 
-    func testUnfollowDialogWithNoUsernameIsTheSameAtEverySize() {
-        let a = unfollowDialogText(username: "", isPrivate: nil, accessibility: false)
-        let b = unfollowDialogText(username: "", isPrivate: nil, accessibility: true)
-        XCTAssertEqual(a.title, "Unfollow?")
-        XCTAssertEqual(a.title, b.title)
-        XCTAssertEqual(a.message, b.message)
+    func testUnfollowQuestionWithNoUsername() {
+        let text = unfollowDialogText(username: "", isPrivate: nil)
+        XCTAssertEqual(text.title, "Unfollow?")
+        XCTAssertEqual(text.message, unfollowConfirmMessage(isPrivate: nil))
     }
 }

@@ -45,6 +45,11 @@ final class ProfileShelfTests: XCTestCase {
         XCTAssertEqual(ProfileShelf.cardLabel(day: "2026-08-15", locale: us), "#1 all time · Aug 2026")
         XCTAssertEqual(ProfileShelf.cardLabel(day: "", locale: us), "#1 all time")
         XCTAssertEqual(ProfileShelf.cardLabel(day: "2026-02-30", locale: us), "#1 all time")
+        // The narrow tile: no dot left at the end of a line (audit #335, 168).
+        XCTAssertEqual(ProfileShelf.stacked(ProfileShelf.cardLabel(day: "2026-08-15", locale: us)),
+                       "#1 all time\nAug 2026")
+        XCTAssertEqual(ProfileShelf.stacked(ProfileShelf.cardLabel(day: "", locale: us)), "#1 all time")
+        XCTAssertEqual(ProfileShelf.stacked("4 stops · Chelsea Market"), "4 stops\nChelsea Market")
         XCTAssertEqual(ProfileShelf.shortDay("2026-12-12", locale: us), "Dec 12")
         XCTAssertNil(ProfileShelf.shortDay("soon", locale: us))
     }

@@ -225,6 +225,48 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertLessThan(badge.distance(to: theo.center), theo.diameter / 2 + PeopleWeb.badgeDiameter / 2)
     }
 
+    /// Audit #335, 171: the lock on "+3 private" sat on the word under it.
+    func testWordsUnderAFaceClearItsLock() {
+        XCTAssertEqual(PeopleWeb.captionOffset(diameter: 30, locked: false), 25, accuracy: 0.001)
+        for (diameter, lines) in [(PeopleWeb.bubbleDiameter, 1), (PeopleWeb.notOnLoreDiameter, 2),
+                                  (PeopleWeb.minDiameter, 1), (PeopleWeb.maxDiameter, 1)] {
+            for scale in [0.85, 1, 1.2] {
+                let d = diameter * scale
+                let badge = PeopleWeb.badgeCenter(center: CirclePoint(x: 0, y: 0), diameter: d, scale: scale)
+                let caption = PeopleWeb.captionOffset(diameter: d, locked: true, lines: lines, scale: scale)
+                let halfHeight = (lines > 1 ? 13.0 : 6.5) * scale
+                XCTAssertGreaterThanOrEqual(caption - halfHeight, badge.y + PeopleWeb.badgeDiameter / 2 * scale,
+                                            "\(diameter) at \(scale)")
+            }
+        }
+        // The lowest words still fit in the room under the square.
+        let lowest = PeopleWeb.ringRadii[2] + 13
+            + PeopleWeb.captionOffset(diameter: PeopleWeb.notOnLoreDiameter, locked: true, lines: 2)
+        XCTAssertLessThanOrEqual(lowest, PeopleWeb.referenceSide / 2 + PeopleWeb.labelRoom)
+    }
+
+    /// Audit #335, 173: Jake's name sat against Omar on Sam's web. On webs of a usual size no name
+    /// touches a face or a name on another ring.
+    func testNamesClearTheFacesOnTheNextRing() {
+        let sams = [lore("You", 12), lore("Jake", 6), lore("Ben", 4), lore("Ava", 3), lore("Omar", 2),
+                    lore("Zoe", 1), lore("Eli", 1)]
+        for (label, people, privateCount) in [("Sam's web", sams, 3), ("Web-8", eight, 0)] {
+            let byId = Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0) })
+            let layout = PeopleWeb.layout(people: people, privateCount: privateCount, width: 353)
+            let spots = layout.nodes.map { node -> (PeopleWebNode, PeopleWebSpot) in
+                let row = byId[node.id]
+                return (node, PeopleWebSpot(center: node.center, diameter: node.diameter,
+                                            locked: row?.isLocked ?? false,
+                                            lines: row?.kind == .notOnLore ? 2 : 1, scale: layout.scale))
+            }
+            for (i, a) in spots.enumerated() {
+                for b in spots[(i + 1)...] where a.0.ring != b.0.ring {
+                    XCTAssertGreaterThan(a.1.room(to: b.1), 0, "\(label): \(a.0.id) and \(b.0.id)")
+                }
+            }
+        }
+    }
+
     // MARK: - Words
 
     func testCardLines() {

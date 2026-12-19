@@ -205,7 +205,8 @@ struct FollowPill: View {
         Button(action: action) {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
-                .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
+                // "Following" and "Requested" use `text` for the reason RequestPill gives below.
+                .foregroundColor(RequestPill.foreground(filled: state == .none))
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(state == .none ? Theme.accent : Theme.border)
                 .cornerRadius(Theme.radiusLG)
@@ -311,35 +312,30 @@ struct UnfollowPrompt: Identifiable, Equatable {
     var id: String { userId }
 }
 
-/// The confirmation's words. The system dialog cuts a long title to "Ale…" at accessibility
-/// sizes, so there the title is just "Unfollow?" and the message, which wraps, carries the name.
-func unfollowDialogText(username: String, isPrivate: Bool?, accessibility: Bool)
-    -> (title: String, message: String) {
-    let question = username.isEmpty ? "Unfollow?" : "Unfollow @\(username)?"
-    let detail = unfollowConfirmMessage(isPrivate: isPrivate)
-    guard accessibility, !username.isEmpty else { return (question, detail) }
-    return ("Unfollow?", "\(question) \(detail)")
+/// The confirmation's words: the name in the title, once, and what happens under it.
+func unfollowDialogText(username: String, isPrivate: Bool?) -> (title: String, message: String) {
+    (username.isEmpty ? "Unfollow?" : "Unfollow @\(username)?", unfollowConfirmMessage(isPrivate: isPrivate))
 }
 
+/// Asked in the app's question sheet (`QuestionSheet`). The system dialog has no Cancel on iOS 26,
+/// and it broke a long username with hyphens that aren't part of it.
 private struct UnfollowConfirmation: ViewModifier {
     @Binding var prompt: UnfollowPrompt?
     let onConfirm: (UnfollowPrompt) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Set by the Unfollow button; acted on once the sheet has closed.
+    @State private var confirmed: UnfollowPrompt?
 
     func body(content: Content) -> some View {
-        let big = typeSize.isAccessibilitySize
-        let title = prompt.map {
-            unfollowDialogText(username: $0.username, isPrivate: $0.isPrivate, accessibility: big).title
-        } ?? "Unfollow?"
-        return content.confirmationDialog(title,
-                                          isPresented: Binding(get: { prompt != nil },
-                                                               set: { if !$0 { prompt = nil } }),
-                                          titleVisibility: .visible,
-                                          presenting: prompt) { shown in
-            Button("Unfollow", role: .destructive) { onConfirm(shown) }
-        } message: { shown in
-            Text(unfollowDialogText(username: shown.username, isPrivate: shown.isPrivate,
-                                    accessibility: big).message)
+        content.sheet(item: $prompt, onDismiss: {
+            guard let shown = confirmed else { return }
+            confirmed = nil
+            onConfirm(shown)
+        }) { shown in
+            let text = unfollowDialogText(username: shown.username, isPrivate: shown.isPrivate)
+            // `wrappable`: a long username may wrap after its dots, and never gains a hyphen.
+            QuestionSheet(title: TextBreaks.wrappable(text.title), message: text.message, action: "Unfollow",
+                          onConfirm: { confirmed = shown; prompt = nil },
+                          onCancel: { prompt = nil })
         }
     }
 }

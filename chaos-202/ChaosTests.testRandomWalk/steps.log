@@ -1,0 +1,143 @@
+    2.1s start ChaosTests.testRandomWalk cell=chaos-202
+    2.2s chaos seed=202 minutes=10.0 scenario=private
+   15.9s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   17.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   20.1s 1: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+   25.3s 2: swipe up
+   30.9s 3: tap 43 "More" id=ellipsis @356,768
+   35.0s 4: back (swipe down)
+   38.7s 5: tap 43 "Flame" id=flame.fill @30,273
+   43.0s 6: tap 9 "Following" id= @58,316
+   50.0s 7: swipe down (dismiss)
+   53.7s 8: tap 43 "square.grid.3x3" id=square.grid.3x3 @329,628
+   57.6s 9: tap 9 "Photo from Museum, then martinis, Dec 10, 2026" id= @201,769
+   62.3s 10: tap 43 "Calendar" id=calendar @256,223
+   68.4s 11: tap 9 "Thursday, December 10" id= @252,647
+   73.1s 12: swipe up
+   77.7s 13: tap 9 "Thursday, December 3" id= @255,255
+   82.2s 14: tap 9 "Sunday, December 13" id= @39,362
+   86.0s 15: swipe down
+   92.0s 16: tap 9 "Previous Month" id=DatePicker.PreviousMonth @325,521
+   97.0s 17: swipe up
+  101.2s 18: tap 9 "Wednesday, December 9" id= @201,308
+  105.4s 19: tap 9 "Tuesday, December 1" id= @147,255
+  110.4s 20: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  114.9s 21: tap 9 "Tuesday, November 17" id= @147,362
+  119.5s 22: swipe up
+  124.2s 23: tap 9 "Monday, November 30" id= @93,469
+  128.9s 24: tap 9 "Sunday, November 8" id= @39,308
+  133.3s 25: tap 9 "Saturday, November 7" id= @363,255
+  137.8s 26: swipe up
+  142.1s 27: tap 9 "Saturday, November 28" id= @363,416
+  146.2s 28: tap 9 "Next Month" id=DatePicker.NextMonth @374,176
+  151.3s 29: back (Done)
+  154.5s 30: tap 9 "Close" id=xmark @362,102
+  157.8s 31: swipe up
+  161.4s 32: swipe down
+  164.8s 33: tap 9 "Keep editing" id= @201,529
+  168.3s 34: tap 9 "Add someone's place, like a house party" id= @81,356
+  171.6s 35: tap 9 "Close" id=xmark @362,102
+  174.6s 36: swipe up
+  175.7s 37: swipe up
+  178.9s 38: tap 9 "Keep editing" id= @201,529
+  182.3s 39: swipe down
+  185.6s 40: back (Close/Cancel/Done)
+  188.7s 41: swipe up
+  192.5s 42: swipe down
+  196.1s 43: swipe down
+  199.8s 44: tap 9 "Discard" id= @201,471
+  203.3s 45: swipe down (dismiss)
+  207.0s 46: swipe up
+  210.8s 47: swipe up
+  214.2s 48: swipe down (dismiss)
+  217.4s 49: tap 9 "Nights" id= @201,639
+  221.6s 50: swipe down (dismiss)
+  227.8s 51: tap 43 "Safari" id=safari @127,785
+  237.4s 52: tap 9 "Lower East Side. Lively. Shows its nights." id= @109,256
+  241.5s 53: tap 43 "Food" id=fork.knife @176,651
+  245.5s 54: swipe down
+  249.5s 55: tap 43 "Clear Night" id=moon.stars @308,362
+  254.2s 56: tap 43 "More" id=ellipsis @367,177
+  259.2s 57: swipe left
+  262.5s 58: tap 43 "cup.and.saucer" id=cup.and.saucer @30,342
+  267.0s 59: tap 9 "Done" id= @349,110
+  270.8s 60: tap 9 "Lately, Dec 11: Ramen run" id= @308,390
+  276.7s 61: tap 9 "More options for this account" id= @367,177
+  282.1s 62: swipe down (dismiss)
+  287.7s 63: tap 9 "More options for @maya" id= @358,100
+  294.2s 64: tap 75 "" id= @269,148
+  299.6s 65: tap 9 "Block" id= @272,284
+  304.3s 66: tap 9 "Done" id= @354,100
+  307.7s 67: tap 9 "Log a night" id=tab.add @201,772
+  311.7s 68: tap 43 "Calendar" id=calendar @256,223
+  317.0s 69: swipe left
+  322.1s 70: swipe down
+  326.9s 71: tap 9 "Friday, December 18" id= @304,699
+  330.9s 72: swipe down
+  335.1s 73: swipe down
+  339.9s 74: swipe up
+  345.9s 75: back (Done)
+  349.2s 76: back (Close/Cancel/Done)
+  352.5s 77: back (Close/Cancel/Done)
+  355.7s 78: tap 9 "Close" id=xmark @362,102
+  359.0s 79: tap 9 "Keep editing" id= @201,529
+  362.6s 80: swipe up
+  366.3s 81: swipe up
+  369.4s 82: swipe left
+  376.4s 83: tap 49 "Search a place" id=log.stopSearch @201,303
+  380.7s 84: tap 9 "Dictate" id=dictation @359,839
+  383.6s system alert "Enable Dictation?": tapped Not Now
+  385.9s 85: tap 49 "Search a place" id=log.stopSearch @201,303
+  388.9s 86: hide keyboard
+  393.3s 87: tap 43 "Calendar" id=calendar @256,223
+  398.9s 88: tap 9 "Thursday, December 10" id= @252,647
+  405.2s 89: tap 9 "Friday, December 4" id= @304,596
+  410.3s 90: swipe up
+  414.8s 91: tap 9 "Thursday, December 17" id= @255,362
+  419.2s 92: tap 9 "Sunday, December 13" id= @39,362
+  424.3s 93: back (Done)
+  428.3s 94: tap 9 "When" id= @309,223
+  432.8s 95: swipe down
+  438.6s 96: tap 9 "Friday, December 18" id= @304,699
+  444.5s 97: tap 9 "Thursday, December 10" id= @252,647
+  449.3s 98: swipe up
+  453.6s 99: tap 9 "Friday, December 4" id= @309,255
+  458.1s 100: tap 9 "Tuesday, December 1" id= @147,255
+  462.6s 101: swipe left
+  467.6s 102: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  472.0s 103: swipe down (dismiss)
+  478.4s 104: tap 9 "Saturday, December 12" id= @356,647
+  484.4s 105: tap 9 "Show year picker" id=DatePicker.Show @99,521
+  492.1s 106: tap 9 "Done" id= @343,456
+  496.0s 107: tap 9 "When" id= @309,223
+  501.4s 108: tap 9 "Tuesday, December 8" id= @149,647
+  507.3s 109: tap 9 "Wednesday, December 9" id= @201,647
+  512.7s 110: tap 9 "Today, Saturday, December 19" id= @356,699
+  518.0s 111: tap 9 "Show year picker" id=DatePicker.Show @99,521
+  522.0s 112: tap 9 "Month" id= @201,521
+  526.6s 113: tap 9 "Previous Month" id=DatePicker.PreviousMonth @325,521
+  531.2s 114: swipe up
+  534.5s 115: tap 9 "Month" id= @201,176
+  537.8s 116: tap 9 "Month" id= @201,176
+  543.5s 117: swipe down (dismiss)
+  547.0s 118: tap 9 "Hide year picker" id=DatePicker.Hide @87,176
+  554.3s 119: swipe up
+  560.0s 120: swipe up
+  564.8s 121: tap 9 "Show year picker" id=DatePicker.Show @87,176
+  569.1s 122: tap 9 "Sheet Grabber" id= @201,79
+  573.4s 123: tap 9 "Sheet Grabber" id= @201,427
+  577.4s 124: tap 9 "Month" id= @201,176
+  581.3s 125: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  585.3s 126: swipe up
+  589.6s 127: swipe up
+  596.1s 128: back (Done)
+  599.3s 129: back (Close/Cancel/Done)
+  603.5s 130: swipe down
+  607.0s 131: swipe left
+  610.0s 132: swipe up
+  614.3s 133: tap 9 "Lists" id=tab.lists @274,794
+  618.0s 134: tap 9 "Top restaurants, 5 restaurants, 1, Noodle Bar, 10.0, 2, Slice Shop, 9.2, 3, Dumpling House, 8.4, See all 5" id= @379,397
+  620.6s chaos finished: 134 steps, no crash, hang or blank screen
+  620.7s probe chaos-end: 78 elements, snapshot 0.1 s
+  621.2s screenshot 01-chaos-end
+  621.3s app_errors reported by the app: 24

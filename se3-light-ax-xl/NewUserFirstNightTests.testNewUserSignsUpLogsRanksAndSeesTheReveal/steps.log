@@ -1,0 +1,51 @@
+  712.1s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-ax-xl
+  718.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  725.4s tap field you@email.com
+  727.1s type "casey@fake.lore"
+  730.3s tap field From a friend
+  732.0s type "LOREFAKE"
+  765.4s slow: 30.3 s scrolling to "yourname" TextView
+  766.3s tap field yourname
+  767.9s type "casey"
+  771.0s tap field Password
+  772.6s type "lorefake1"
+  772.7s probe sign-up-filled: 112 elements, snapshot 0.1 s
+  772.9s screenshot 01-sign-up-filled
+  774.5s tap Sign up
+  776.2s tap I'm 18 or older
+  777.9s probe onboarding: 39 elements, snapshot 0.1 s
+  778.1s screenshot 02-onboarding
+  784.9s revealed "Log last night →" Button after 2 swipes
+  784.9s slow: 5.6 s scrolling to "Log last night →" Button
+  786.1s tap Log last night →
+  790.8s tap field Name the night
+  792.7s type "First night out"
+  797.1s tap field Search a place
+  798.9s type "Taco Spot"
+  804.1s tap add stop Taco Spot
+  808.9s tap field Search a place
+  811.1s type "Corner Bar"
+  815.5s tap add stop Corner Bar
+  816.9s probe first-night-filled: 128 elements, snapshot 0.1 s
+  817.1s screenshot 03-first-night-filled
+  821.7s revealed "Rank this night →" Button after 1 swipes
+  823.6s tap Rank this night
+  827.6s tap gut take rank.bucket.loved
+  831.7s tap gut take rank.bucket.loved
+  831.8s ranking done after 2 answers
+  833.0s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  833.2s probe reveal: 43 elements, snapshot 0.1 s
+  833.4s screenshot 04-reveal
+  837.5s revealed "reveal.done" Button after 1 swipes
+  838.0s tap Done
+  842.4s tap field Search people
+  844.1s type "maya"
+  845.4s probe who-was-there-search: 111 elements, snapshot 0.1 s
+  845.6s screenshot 05-who-was-there-search
+  847.6s tap Skip
+  848.9s probe share-the-night: 45 elements, snapshot 0.1 s
+  849.1s screenshot 06-share-the-night
+  851.2s tap Not now
+  853.4s probe nights-after-first-night: 30 elements, snapshot 0.3 s
+  853.6s screenshot 07-nights-after-first-night
+  853.6s app_errors reported by the app: 9

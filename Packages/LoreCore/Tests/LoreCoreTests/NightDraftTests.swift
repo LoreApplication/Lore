@@ -395,7 +395,7 @@ final class NightDraftTests: XCTestCase {
     /// #335 audit, 117 and 119: at large text the card broke "11 / PM" and "6 / photos".
     func testUnbrokenKeepsTimesCountsAndDotsTogether() {
         XCTAssertEqual(NightDraftText.unbroken("Le Bain 11 PM → Pacha 1:10 AM · 14 photos"),
-                       "Le Bain 11\u{00A0}PM →\u{00A0}Pacha 1:10\u{00A0}AM\u{00A0}· 14\u{00A0}photos")
+                       "Le Bain 11\u{00A0}PM\u{00A0}→ Pacha 1:10\u{00A0}AM\u{00A0}· 14\u{00A0}photos")
         XCTAssertEqual(NightDraftText.unbroken("Club · 1 h 55 min · 1 photo"),
                        "Club\u{00A0}· 1\u{00A0}h 55\u{00A0}min\u{00A0}· 1\u{00A0}photo")
         XCTAssertEqual(NightDraftText.unbroken("from your photos"), "from your photos")

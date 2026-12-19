@@ -34,6 +34,7 @@ struct ActivityView: View {
     @ObservedObject private var blocks = BlockList.shared
     /// The same size as a follow request's (`FollowRequestRow`), so the names above and below line up.
     @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -154,41 +155,49 @@ struct ActivityView: View {
     // MARK: Rows
 
     private func rowView(_ row: ActivityRow) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        // At accessibility sizes Follow back goes under the words: beside them it left room for two
+        // or three letters a line.
+        let large = typeSize.isAccessibilitySize
+        let rowLayout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return HStack(alignment: large ? .top : .center, spacing: 12) {
             ProfileLink(ref: ref(row.lead)) {
                 AvatarView(url: row.lead.actorAvatarURL,
                            initial: String(row.lead.actorShortName.first.map(String.init) ?? "?").uppercased(),
                            size: min(avatarSize, 56), bg: personFaceColor(row.lead.actorId))
             }
-            Button(action: { open(row) }) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        words(row)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .multilineTextAlignment(.leading)
+            rowLayout {
+                Button(action: { open(row) }) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            words(row)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
+                            if row.kind == .followRequest {
+                                Text(ActivityInbox.requestsLine(row))
+                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
                         if row.kind == .followRequest {
-                            Text(ActivityInbox.requestsLine(row))
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     }
-                    Spacer(minLength: 0)
-                    if row.kind == .followRequest {
-                        Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if row.offersFollowBack && !following.contains(row.lead.actorId) {
-                Button(action: { followBack(row.lead) }) {
-                    Text("Follow back")
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(Theme.surface, in: Capsule())
-                        .fixedSize()
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(followBusy.contains(row.lead.actorId))
+                if row.offersFollowBack && !following.contains(row.lead.actorId) {
+                    Button(action: { followBack(row.lead) }) {
+                        Text("Follow back")
+                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Theme.surface, in: Capsule())
+                            .fixedSize()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(followBusy.contains(row.lead.actorId))
+                }
             }
         }
         .padding(.horizontal, 24).padding(.vertical, 9)

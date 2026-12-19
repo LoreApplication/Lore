@@ -122,6 +122,9 @@ struct ShareCardEditor: View {
             // Solid, so the photos scrolling under it never show behind the title, Done or the clock.
             .toolbarBackground(Theme.background, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            // The title and the clock stay the bar's own ink. Left to itself the bar went by the dark
+            // card scrolling under it, and drew both in white on the light bar.
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     // The accent, like Done on the app's other sheets.
@@ -348,6 +351,7 @@ struct ShareCardEditor: View {
     /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
     @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
 
     /// How much the chevrons and the badges grow with the text size (1 at the standard size).
     @ScaledMetric(relativeTo: .caption) private var markScale: CGFloat = 1

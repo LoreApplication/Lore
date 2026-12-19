@@ -249,6 +249,9 @@ struct TimelineStopCard: View {
                     }
                 }
             }
+            // The row's full width even when nothing in the card asks for it: at accessibility sizes
+            // a stop with no photos hugged its words and sat indented.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Theme.surface)
             .cornerRadius(12)

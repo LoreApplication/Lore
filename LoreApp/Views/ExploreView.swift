@@ -1046,7 +1046,9 @@ struct ExploreView: View {
                         ProfileLink(ref: ownerRef(r)) {
                             HStack(spacing: 6) {
                                 routeBadge(r, size: 20)
-                                kindLine(r)
+                                // Who and when wraps rather than being cut ("Sam · Last night · wi…").
+                                kindLine(r).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     } else {

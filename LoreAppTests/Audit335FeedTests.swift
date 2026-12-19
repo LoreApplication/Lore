@@ -52,6 +52,42 @@ final class Audit335FeedTests: XCTestCase {
         XCTAssertTrue(authors.isDisjoint(with: suggested), "\(authors.intersection(suggested))")
     }
 
+    /// At accessibility sizes Follow back sat beside "Theo started following you" and squeezed it to
+    /// two or three letters a line: it goes under the words there, so it starts in the left half.
+    func testFollowBackGoesUnderTheWordsAtAccessibilitySizes() throws {
+        let follower = ActivityEvent(id: "t1", kind: .follower, createdAt: Date(),
+                                     actorId: "0de00000-0000-4000-8000-0000000000b5",
+                                     actorUsername: "theo", actorDisplayName: "Theo Park")
+        func left(_ size: DynamicTypeSize) throws -> CGFloat {
+            var x: CGFloat = 0
+            let view = ActivityView(model: AppModel(), activity: ActivityModel(events: [follower]), loads: false,
+                                    previewRequests: [])
+            try ScreenElements.read(view, size: size) { elements in
+                let button = try XCTUnwrap(ScreenElements.button("Follow back", in: elements),
+                                           "\(ScreenElements.labels(elements))")
+                x = button.accessibilityFrame.minX
+            }
+            return x
+        }
+        let middle = XLLayoutProbe.phone.width / 2
+        XCTAssertGreaterThan(try left(.large), middle)
+        XCTAssertLessThan(try left(.accessibility3), middle)
+    }
+
+    /// Sam, Nia and Maya had a different face colour on the feed, Explore and the leaderboard than
+    /// on Activity and their profiles: each has one made-up id now.
+    func testSamplePeopleHaveOneIdEverywhere() {
+        let ids = ["sam": ProfileShots.samId, "nia": ProfileShots.niaId, "jess": ProfileShots.jessId,
+                   "maya": ProfileShots.mayaId]
+        for post in EngagementShots.posts {
+            if let id = ids[post.who] { XCTAssertEqual(post.ownerId, id, post.who) }
+        }
+        for route in ScreenshotHarness.demoExploreNights {
+            let first = route.ownerDisplayName?.split(separator: " ").first.map { $0.lowercased() } ?? ""
+            XCTAssertEqual(route.ownerId, ids[first], route.title)
+        }
+    }
+
     /// 200 and 203: the sample bar crawl is the same night, with the same stops, in every picture.
     func testSampleBarCrawlIsTheSameNightEverywhere() throws {
         let crawl = try XCTUnwrap(EngagementShots.posts.first { $0.title == "WV Holiday Bar Crawl" })

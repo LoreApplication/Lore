@@ -134,14 +134,13 @@ struct ActivityView: View {
 
     // MARK: Empty
 
+    /// One warm line and Invite friends (LoreCore `EmptyStates.activity`).
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Likes, comments and tags on your nights show up here.")
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            Text(EmptyStates.activity.line)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("So do new followers and the people who add to your nights.")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            EmptyStateButton(copy: EmptyStates.activity)
         }
         .padding(.horizontal, 24).padding(.top, 28)
     }

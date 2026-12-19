@@ -87,12 +87,11 @@ struct LoreApp: App {
         .onChange(of: appearanceRaw, initial: true) { _, raw in
             AppearancePreference(stored: raw).applyToWindows()
         }
-        .onOpenURL { url in
-            if PasswordResetLink.isResetLink(url) {
-                Task { await auth.handlePasswordResetLink(url) }
-            } else {
-                handleLink(url)
-            }
+        .onOpenURL { url in openIncoming(url) }
+        // Universal Links (the invite page and the reset page; IncomingLinks). SwiftUI can hand
+        // one to onOpenURL instead, so both go to `openIncoming`, which drops a repeat.
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            if let url = activity.webpageURL { openIncoming(url) }
         }
         // The phone was unlocked, or the app came forward. Both matter only when the Keychain
         // couldn't be read or written earlier.
@@ -103,14 +102,6 @@ struct LoreApp: App {
         }
         .sheet(isPresented: $auth.passwordRecoveryPending) {
             SetNewPasswordView(auth: auth)
-        }
-        .alert(auth.claimedNightNotice ?? "", isPresented: Binding(
-            get: { auth.claimedNightNotice != nil },
-            set: { if !$0 { auth.claimedNightNotice = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(OverlapUI.claimedNightMessage())
         }
         .task {
             // Signed in at launch. Sign-in, sign-up and a new password call the same thing
@@ -123,6 +114,18 @@ struct LoreApp: App {
             } else {
                 // A log out cut short can have left this phone's push-token row on the server.
                 await PushManager.shared.finishPendingTokenDeleteAtLaunch()
+            }
+        }
+        .task {
+            // An invite that came through the App Store install (the invite page's "Copy invite
+            // and get Lore"): fills in sign-up as the link itself would. A link that opened the
+            // app already brought its own code, and wins.
+            // A link that already brought a code means no pasteboard read (and no paste prompt).
+            if let invite = await IncomingLinks.deferredInvite(
+                   signedIn: auth.isLoggedIn,
+                   wanted: { auth.pendingInviteCode.isEmpty && !auth.isLoggedIn }),
+               auth.pendingInviteCode.isEmpty, !auth.isLoggedIn {
+                handleLink(invite.webURL)
             }
         }
         .task {
@@ -140,14 +143,39 @@ struct LoreApp: App {
             RootView(auth: auth)
                 .id(auth.accountSwitches)
         } else {
-            LoginView(auth: auth)
+            // A new install opens on Sign up; a phone that has had an account, on Log in.
+            LoginView(auth: auth, startsOn: LoginView.firstMode(hasHadAccount: AccountOnThisPhone().hasHadAccount))
                 .onAppear { PerfSignpost.endLaunch() }
+        }
+    }
+
+    /// Every link that opens the app: lore:// links, and Universal Links to the invite page and the
+    /// reset page.
+    private func openIncoming(_ url: URL) {
+        guard IncomingLinks.isNew(url) else { return }
+        if PasswordResetLink.isResetLink(url) {
+            Task { await auth.handlePasswordResetLink(url) }
+        } else if !IncomingLinks.isUnhandledWebLink(url) {
+            handleLink(url)
         }
     }
 
     /// Invite and night links.
     private func handleLink(_ url: URL) {
         auth.holdLink(url)
+        // A link tapped now replaces an invite kept from an App Store install: on a later
+        // signed-out launch that kept one would otherwise come back and overwrite this link's
+        // claim token. (Not when the call comes from the deferred invite itself.)
+        // Signed out, the code is then kept on disk too, as a pasted invite is (`DeferredInvite`):
+        // `holdLink` only keeps it in memory, so leaving to find a password and coming back to a
+        // closed app emptied the code box. Sign-up and log-in clear it.
+        if !auth.isLoggedIn, Invite.code(from: url) != nil || Invite.claimToken(from: url) != nil,
+           DeferredInvite().current()?.webURL != url {
+            DeferredInvite().clear()
+            if let code = Invite.code(from: url) {
+                DeferredInvite().save(InviteLink(code: code, claimToken: Invite.claimToken(from: url), nightId: nil))
+            }
+        }
         // lore://invite/CODE?t=TOKEN: someone added this person to a night. Kept until it is
         // claimed after sign-up or log-in; claimed now if they're already signed in.
         if let token = Invite.claimToken(from: url) {
@@ -181,6 +209,9 @@ struct LoreApp: App {
 ///   its owner sees it: the public version, with a Follow button.
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
+/// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
+/// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
+///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
 /// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
 ///   and From Contacts.
@@ -209,6 +240,15 @@ struct LoreApp: App {
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
+/// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
+///   `ProfileV2Shots.screens` (People, Nights, Gallery, a friend's profile).
+///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
+/// - `shelf-…`: Profile v2's shelf, your #1 and Lately (`ProfileShelfShots.screens`).
+/// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
+///   with 8 and with 40 people, the list, a new account's empty state, a friend's web with
+///   "+3 private", and the list an accessibility text size opens on.
+/// - `nav-…`: nav v2 as the launch build draws it (`NavV2Shots.screens`, ProfileV2Screenshots.swift):
+///   Feed with the Activity bell, Activity opened from it (over Feed), and the Lists tab.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
 ///   your nights" ("On 3 of your nights"), reused, so there's no "just a name" row.
 /// - `name-only-first`: "Theo" typed with no Theo on your nights yet: Theo Lam, then the small
@@ -228,6 +268,9 @@ struct LoreApp: App {
 ///   Crawl) between theirs. `feed-own-night`: the same, scrolled to your night.
 /// - `feed-own-first-run`: the same account following nobody: the first-run screen, with your own
 ///   night under it. `feed-own-first-run-night`: scrolled to your night.
+/// - `feed-quiet`: following two people who haven't posted, no nights of your own: "Lore's better
+///   with your people." over Invite. `feed-quiet-own`: the same with your one night under it.
+/// - `empty-…`: the other new-user empty states (`EmptyStateShots.screens`, EmptyStateScreenshots.swift).
 /// - `login-failed`: Log in with an email and a password typed and "That email and password
 ///   don't match." under them.
 /// - `signup-after-failed-login`: the same, then "Don't have an account? Sign up" tapped: the
@@ -272,6 +315,10 @@ struct LoreApp: App {
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
 ///   @…?" question, and a failed block (`ReportShots.screens`, ReportBlock.swift).
 ///
+/// - `stop-search-map` (`-dark`): New night out's stop search with "Dante" typed: three places
+///   called Dante as numbered pins on the map and rows with their addresses and distances, pin 2
+///   picked (its row highlighted, its callout with Add). Made-up places, no MapKit search.
+///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
@@ -301,7 +348,8 @@ struct ScreenshotHarness: View {
     /// The feed with the made-up account's own night in it (#270), at the top and scrolled to that
     /// night: following two people, and following nobody (the first-run screen, then your night).
     static let ownFeedScreens: Set<String> = ["feed-own", "feed-own-night",
-                                              "feed-own-first-run", "feed-own-first-run-night"]
+                                              "feed-own-first-run", "feed-own-first-run-night",
+                                              "feed-quiet", "feed-quiet-own"]
 
     /// The feed's made-up data on the real-tabs screens: who the account follows, its own id, every
     /// night, and the night to scroll to. FeedView keeps the nights `FeedView.feedAuthors` picks, as
@@ -322,6 +370,12 @@ struct ScreenshotHarness: View {
         case "feed-own-first-run", "feed-own-first-run-night":
             return DemoFeed(followed: [], me: demoMeId, nights: demoFeedWithMine,
                             scrollTo: screen == "feed-own-first-run-night" ? demoMyNight.id : nil)
+        // Empty states (EmptyStateScreenshots.swift): following two people who haven't posted,
+        // with no nights of your own, or with your one night.
+        case "feed-quiet":
+            return DemoFeed(followed: friends, me: demoMeId, nights: [])
+        case "feed-quiet-own":
+            return DemoFeed(followed: friends, me: demoMeId, nights: [demoMyNight])
         default:
             return DemoFeed(followed: friends, me: demoMeId, nights: demoFeed)
         }
@@ -333,6 +387,10 @@ struct ScreenshotHarness: View {
     @StateObject private var profile = ProfileModel()
     @StateObject private var accountPrivacy = AccountPrivacyModel()
     @StateObject private var explore = ExploreModel(window: .weekend, modules: ScreenshotHarness.demoExploreModules)
+    /// Explore v3's screens: made-up posted nights from last night, and someone new (no nights).
+    @StateObject private var exploreNights = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
+                                                          window: .tonight, modules: ScreenshotHarness.demoExploreModules)
+    @StateObject private var exploreNew = ExploreModel(window: .tonight, modules: .none)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
@@ -484,7 +542,11 @@ struct ScreenshotHarness: View {
             Theme.background.ignoresSafeArea()
             switch screen {
             case "tap-targets", "tap-targets-plain": ShotTapTargets()
+            // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
+            case let name where AddedNightShots.screens.contains(name):
+                AddedNightShotScreen(name: name, auth: auth)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
+            case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,
@@ -506,6 +568,8 @@ struct ScreenshotHarness: View {
                                 pendingPeople: [PendingPerson(name: "Maya", phone: "555-0102")],
                                 friends: Self.demoFriends)
                     .padding(18)
+            case "who-faster", "who-faster-dark":
+                FasterTaggingShot()
             case "who-invite-batch":
                 // Nia's invite already went out (she shows the paper plane, as on `who-selected`);
                 // Dev's text is next, then Theo's link.
@@ -520,6 +584,8 @@ struct ScreenshotHarness: View {
                 AutoDraftShotScreen(name: name)
             case "feed-cards":
                 FeedCardsShot(posts: Self.demoFeedWithCovers)
+            case "stop-search-map", "stop-search-map-dark":
+                StopSearchMapShot()
             case let name where name.hasPrefix("rank-"):
                 RankShotScreen(name: name, auth: auth)
             case "name-only-search", "name-only-first":
@@ -555,7 +621,7 @@ struct ScreenshotHarness: View {
             case "activity-requests", "activity-requests-many", "activity-search":
                 ActivityShotScreen(screen: screen)
             case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
-                 "feed-own-first-run", "feed-own-first-run-night":
+                 "feed-own-first-run", "feed-own-first-run-night", "feed-quiet", "feed-quiet-own":
                 // Signed out only: signed in, it would load that account's nights.
                 if !auth.isLoggedIn { RootView(auth: auth) }
             case let name where name.hasPrefix("import-card"):
@@ -587,6 +653,14 @@ struct ScreenshotHarness: View {
             case "explore", "explore-half":
                 ExploreView(model: model, explore: explore, loads: false,
                             detent: screen == "explore-half" ? .half : .peek, firstRunNote: false)
+            case let name where Self.exploreV3Screens.contains(name):
+                // Explore v3 (Dec 18): the city's glows on made-up posted nights, an area open,
+                // the sheet up, and someone new's shelves.
+                let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
+                ExploreView(model: model, explore: base == "explore-new-here" ? exploreNew : exploreNights, loads: false,
+                            area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
+                            detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .peek,
+                            firstRunNote: base == "explore-first-run")
             // 18+ at sign up (#246): the filled form, Lore's two cards after Apple's sheet, and
             // the under-18 line. Apple's sheet itself is system UI and can't be shown here.
             case "age-gate-signup":
@@ -599,22 +673,42 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where ShareEndShotScreen.screens.contains(name):
+                ShareEndShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where ProfileShelfShots.screens.contains(name):
+                // Profile v2's shelf: your #1 and Lately (ProfileShelfScreenshots.swift).
+                ProfileShelfShotScreen(name: name, auth: auth)
+            case let name where PeopleListShots.screens.contains(name):
+                // Profile v2's People tab (PeopleListScreenshots.swift).
+                PeopleListShotScreen(name: name, auth: auth)
+            case let name where FriendExtrasShots.screens.contains(name):
+                // Mutuals and Top % on a friend's profile (FriendProfileExtrasShots.swift).
+                FriendExtrasShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)
             default:
                 // The profile redesign's screens (`ProfileShots.screens`, ProfileScreenshots.swift).
-                if screen.hasPrefix("profile-") {
+                if EmptyStateShots.screens.contains(screen) {
+                    // New-user empty states (EmptyStateScreenshots.swift).
+                    EmptyStateShotScreen(name: screen, auth: auth)
+                } else if screen.hasPrefix("profile-v2-") {
+                    // Profile v2, drawn as if `LaunchFlags.profileV2` were on (ProfileV2Screenshots.swift).
+                    ProfileV2ShotScreen(name: screen, auth: auth)
+                } else if screen.hasPrefix("profile-") {
                     ProfileShotScreen(name: screen, auth: auth)
                 } else if screen.hasPrefix("night-page") {
                     // The round 3 night page (`NightPageShots.screens`, NightRecapView.swift).
                     NightPageShot(name: screen)
                 } else if ProfileShots.tryScreens.contains(screen) {
                     TryShotScreen(name: screen, auth: auth)
+                } else if ListsShots.screens.contains(screen) {
+                    // The Lists tab (`ListsShots.screens`, ListsHomeView.swift).
+                    ListsShotScreen(name: screen)
                 } else {
                     EmptyView()
                 }
@@ -719,6 +813,49 @@ struct ScreenshotHarness: View {
     }
 
     /// Explore's v2 layers around the map's New York centre: made-up places, no people.
+    /// `explore-highlights` (the city: glows, lights, names and faces), `explore-neighbourhood-focus`
+    /// (West Village open: its nights' pager, the route and the type badges), `explore-sheet-up`
+    /// (the photo rows), `explore-new-here` (no nights: the recommendation shelves) and
+    /// `explore-first-run` (the privacy line in the peek). Each also with `-dark`.
+    static let exploreV3Screens: Set<String> = {
+        let base = ["explore-highlights", "explore-neighbourhood-focus", "explore-sheet-up", "explore-new-here",
+                    "explore-first-run"]
+        return Set(base + base.map { $0 + "-dark" })
+    }()
+
+    /// Made-up posted nights from last night (so they're in Tonight whenever the shots run):
+    /// the West Village, the East Village and Williamsburg.
+    static var demoExploreNights: [ExploreRoute] {
+        let lastNight = Calendar.current.date(byAdding: .day, value: -1,
+                                              to: ExploreTimeWindow.currentNight(now: Date())) ?? Date()
+        let date = storedDayString(lastNight)
+        func stop(_ name: String, _ lat: Double, _ lng: Double, _ type: ExplorePlaceType) -> ExploreStop {
+            ExploreStop(name: name, coordinate: ExploreCoordinate(latitude: lat, longitude: lng), category: type.rawValue)
+        }
+        func night(_ id: String, _ owner: (id: String, user: String, name: String), _ title: String, _ score: Double,
+                   with: String? = nil, _ stops: [ExploreStop]) -> ExploreRoute {
+            ExploreRoute(id: "friend:" + id, kind: .friend, nightId: id, ownerId: owner.id, ownerUsername: owner.user,
+                         ownerDisplayName: owner.name, title: title, score: score, nightDate: date, stops: stops,
+                         withLine: with)
+        }
+        let sam = (id: "0de00000-0000-4000-8000-0000000000e1", user: "samokafor", name: "Sam Okafor")
+        let nia = (id: "0de00000-0000-4000-8000-0000000000e2", user: "niabrooks", name: "Nia Brooks")
+        let jess = (id: "0de00000-0000-4000-8000-0000000000e3", user: "jessrivera", name: "Jess Rivera")
+        return [
+            night("0de00000-0000-4000-8000-0000000000f1", sam, "WV Holiday Bar Crawl", 9.4, with: "Kemi", [
+                stop("Dante", 40.7296, -74.0006, .cocktailBar), stop("Bar Pisellino", 40.7330, -74.0034, .wineBar),
+                stop("Employees Only", 40.7334, -74.0061, .cocktailBar)]),
+            night("0de00000-0000-4000-8000-0000000000f2", jess, "Jazz, then a late slice", 8.9, [
+                stop("Smalls", 40.7346, -74.0027, .club), stop("Joe's Pizza", 40.7305, -74.0021, .lateNight)]),
+            night("0de00000-0000-4000-8000-0000000000f3", nia, "Karaoke for Kemi", 9.2, with: "Kemi", [
+                stop("Noodle Bar", 40.7290, -73.9846, .restaurant), stop("Song Room", 40.7262, -73.9897, .club)]),
+            night("0de00000-0000-4000-8000-0000000000f4", sam, "Rooftop till sunrise", 8.8, [
+                stop("Westlight", 40.7221, -73.9573, .rooftop), stop("Union Pool", 40.7151, -73.9516, .club)]),
+            night("0de00000-0000-4000-8000-0000000000f5", nia, "Wrong bar, best night", 8.4, [
+                stop("Death & Co", 40.7259, -73.9846, .cocktailBar), stop("Veselka", 40.7290, -73.9871, .lateNight)]),
+        ]
+    }
+
     private static var demoExploreModules: ExploreServerModules {
         let c = ExploreRegion.newYork.center
         func at(_ dLat: Double, _ dLng: Double) -> ExploreCoordinate {
@@ -890,6 +1027,49 @@ struct ScreenshotHarness: View {
                                        y: (size.height - glyph.size.height) / 2))
             }
         }
+    }
+}
+
+/// `stop-search-map`: stop search with three made-up places called Dante, pin 2 picked, and you a
+/// few blocks away. The results come from a fixed list, never MapKit's search.
+struct StopSearchMapShot: View {
+    @State private var stops: [StopDraft] = []
+
+    static let you = CLLocationCoordinate2D(latitude: 40.7336, longitude: -74.0027)
+    static let dantes: [PlaceResult] = [
+        dante(street: "79 MacDougal St", neighborhood: "Greenwich Village", lat: 40.7302, lng: -74.0005),
+        dante(street: "551 Hudson St", neighborhood: "West Village", lat: 40.7367, lng: -74.0061),
+        dante(street: "212 E 10th St", neighborhood: "East Village", lat: 40.7290, lng: -73.9868),
+    ]
+
+    private static func dante(street: String, neighborhood: String, lat: Double, lng: Double) -> PlaceResult {
+        PlaceResult(name: "Dante", category: .drinks, tag: "Bar", area: "New York, NY", price: nil,
+                    completion: nil, latitude: lat, longitude: lng, lat: lat, lng: lng, resolved: true,
+                    street: street, neighborhood: neighborhood)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FieldLabel(label: "Stops")
+                StopSearchField(stops: $stops, query: "Dante",
+                                searcher: VenueSearcher(completer: FakePlaceCompleter(),
+                                                        spotFinder: FixedSpotFinder(places: Self.dantes),
+                                                        spotDebounce: 0),
+                                user: Self.you, pickedPin: 1)
+            }
+            .padding(AddFlowView.edgePadding)
+        }
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// Screenshots and tests: the map search's answer, fixed.
+@MainActor
+struct FixedSpotFinder: PlaceSpotFinding {
+    let places: [PlaceResult]
+    func spots(for query: String, nearLatitude: Double?, longitude: Double?, limit: Int) async -> [PlaceResult] {
+        Array(places.prefix(limit))
     }
 }
 
@@ -1510,7 +1690,8 @@ struct ProfileShotData {
     }()
 }
 
-/// The `rank-…` screens: the screens behind "Top x% in NYC" and streaks-on-Profile-only, on one
+/// The `rank-…` screens: the screens behind "Top x% in NYC" and the streak surfaces (profile,
+/// reveal, weekly recap and Year in Review, per Ben on Dec 17 2026), on one
 /// made-up account (no real people), signed out so nothing loads from the network. Shows nothing
 /// while signed in, since it would stand in for that account's own data.
 ///
@@ -1615,7 +1796,8 @@ struct RankShotScreen: View {
             }
         case "recap":
             if let recap = model.lastWeekRecap() {
-                WeeklyRecapView(recap: recap, isPresented: .constant(true))
+                // Signed out, so no Stayed in nights: the streak counts nights out only.
+                WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: .constant(true))
             }
         case "year":
             YearInReviewView(model: model, history: history, isPresented: .constant(true))

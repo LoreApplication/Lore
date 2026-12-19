@@ -156,6 +156,8 @@ update storage.buckets set public = false where id = 'night-photos';
 
 Until you run this, anyone with a photo URL can open it, because a public bucket ignores read policies. The new app asks for signed URLs that last one hour and falls back to the public URL, so it works before and after this step. Avatars stay public.
 
+This step is now the migration `supabase/migrations/20261217220000_night_photos_bucket_private.sql` (privacy audit, Dec 17 2026), with tests in `supabase/tests/night_photos_bucket_private.sql`.
+
 ## How to test
 
 Use the SQL editor. Replace the ids with real ones: A is a user, B is someone A follows, C is someone A does not follow. Each block ends with `rollback`, so nothing is saved.

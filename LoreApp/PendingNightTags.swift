@@ -4,9 +4,11 @@ import LoreCore
 
 // Someone added to a night who isn't on Lore yet gets the night when they join, through a claim
 // token in their invite link (supabase/migrations/20261213225931_pending_night_tags.sql).
-// Phone numbers on profiles aren't verified, so nothing is ever claimed by phone number: the
-// number is kept on the server only as a SHA-256 hash, and the night goes to whoever opens the
-// link and signs in.
+// Phone numbers on profiles aren't verified, so nothing is ever claimed by a profile's number:
+// the number is kept on the server only as a SHA-256 hash, and the night goes to whoever opens
+// the link and signs in. The one exception is a number the account verified with Supabase Auth
+// (an SMS code): claim_pending_night_tags_by_phone matches that against the hashes, so someone
+// added by number gets the night with no link (20261217210000; `NightClaimRunner.runByPhone`).
 
 // MARK: - The number's hash
 
@@ -161,10 +163,13 @@ final class PendingTokenMaker {
         await delete(token)
     }
 
-    /// Every row this session made is taken back (Skip on "Who was there?").
+    /// Every row this session made is taken back (Skip on "Who was there?"), except those of
+    /// people already texted from the screen (`keeping`, by `whoKey`): their link is out, so it
+    /// keeps working.
     @MainActor
-    func forgetAll(delete: (String) async -> Void = { await SupabaseAPI.shared.deletePendingNightTag(token: $0) }) async {
-        for key in Array(tokens.keys) {
+    func forgetAll(keeping: Set<String> = [],
+                   delete: (String) async -> Void = { await SupabaseAPI.shared.deletePendingNightTag(token: $0) }) async {
+        for key in Array(tokens.keys) where !keeping.contains(key) {
             if let token = tokens.removeValue(forKey: key) { await delete(token) }
         }
     }
@@ -209,8 +214,9 @@ enum NightClaimRunner {
     enum Outcome: Equatable {
         /// No token waiting.
         case nothing
-        /// The night is theirs now; show this line.
-        case claimed(notice: String)
+        /// The night is theirs now: "Noah added you to a night" opens on `nightId` (this line
+        /// when the night can't be shown).
+        case claimed(notice: String, nightId: String? = nil)
         /// The server said no (used, expired, their own link, a block). Nothing to show.
         case refused
         /// Couldn't ask (offline, or `claim_pending_night_tag` isn't deployed yet): the token is
@@ -226,7 +232,10 @@ enum NightClaimRunner {
         do {
             let status = try await claim(token)
             store.clear()
-            if let notice = nightClaimNotice(status) { return .claimed(notice: notice) }
+            if let notice = nightClaimNotice(status) {
+                guard case .claimed(_, let nightId) = status else { return .refused }
+                return .claimed(notice: notice, nightId: nightId)
+            }
             return .refused
         } catch let error as SupabaseAPI.Err where error.isMissingFunction {
             // The migration isn't applied yet: quietly keep it for later.
@@ -234,6 +243,78 @@ enum NightClaimRunner {
         } catch {
             return .keptForLater
         }
+    }
+
+    typealias ClaimByPhone = () async throws -> [String?]
+
+    /// Nights this account was added to by phone number (no link needed), once its number is
+    /// verified: the server matches it to the invite rows' number hashes. Nothing to keep on the
+    /// phone, so any failure (offline, or the function not deployed yet) is `.nothing` and the
+    /// next launch or sign-in asks again.
+    static func runByPhone(claim: ClaimByPhone = { try await SupabaseAPI.shared.claimPendingNightTagsByPhone() })
+        async -> Outcome {
+        guard let titles = try? await claim(), let notice = nightsClaimedByPhoneNotice(titles) else { return .nothing }
+        return .claimed(notice: notice)
+    }
+}
+
+// MARK: - The night in the invite (InviteNightPreview.swift in LoreCore)
+
+extension InviteNightPreview.Stop {
+    /// A stop as logged or edited: its name, subtype (someone's place) and map spot.
+    init(_ draft: StopDraft) {
+        self.init(name: draft.name, subtype: draft.subtype, latitude: draft.latitude, longitude: draft.longitude)
+    }
+}
+
+extension InviteNightPreview {
+    /// The night's preview as the phone has it. Privacy is left unknown (so nothing shows) until
+    /// `InvitePreviewLoader.resolved` reads it from the server.
+    init(title: String, date: String, drafts: [StopDraft]) {
+        self.init(title: title, date: date, isPrivate: nil, stops: drafts.map(InviteNightPreview.Stop.init))
+    }
+}
+
+enum InvitePreviewLoader {
+    /// The preview with the night's privacy read fresh from the server, just before the text goes
+    /// out: a night made private a minute ago shows nothing. When it can't be read (offline, or
+    /// the night isn't on the server), it stays unknown, which shows nothing either.
+    @MainActor
+    static func resolved(_ preview: InviteNightPreview?, nightId: String?,
+                         visibility: OwnNightVisibility = .shared) async -> InviteNightPreview? {
+        guard let preview else { return nil }
+        var isPrivate: Bool?
+        if let nightId, SupabaseAPI.isServerNightId(nightId) {
+            // This answer only, never the shared cache: a failed read leaves the cache as it was
+            // (`OwnNightVisibility.load`), and Only me doesn't update it, so a night loaded as
+            // public and then made private went out with its title and stops on a flaky
+            // connection.
+            isPrivate = await visibility.fetch([nightId])?[nightId.lowercased()]
+        }
+        return InviteNightPreview(title: preview.title, date: preview.date, isPrivate: isPrivate, stops: preview.stops)
+    }
+}
+
+// MARK: - An invite link pasted into sign-up
+
+enum PastedInviteHandler {
+    /// An invite link pasted into sign-up's Invite code box (the invite page's "Copy invite"):
+    /// its claim token is kept for after sign-up (`PendingClaimStore`), and the code it carries is
+    /// returned for the box ("" when the link has none). Nil for anything that isn't an invite
+    /// link, a typed code included: then the box keeps what was typed.
+    ///
+    /// Lore's invite page address with a code (`InviteLink.parse(pasted:)`, the Universal Link
+    /// form, #319) is read first: it also takes `/Lore/invite` and a link wrapped in a sentence's
+    /// punctuation. Anything else `Invite.pasted` reads (#308: `lore://invite/…`, a link with only
+    /// a claim token) comes next.
+    static func take(_ typed: String, store: PendingClaimStore = PendingClaimStore()) -> String? {
+        if let link = InviteLink.parse(pasted: typed), let code = link.code {
+            if let token = link.claimToken { store.save(token) }
+            return code
+        }
+        guard let pasted = Invite.pasted(typed) else { return nil }
+        if let token = pasted.claimToken { store.save(token) }
+        return pasted.code ?? ""
     }
 }
 

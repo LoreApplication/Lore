@@ -19,6 +19,9 @@ class SimTestCase: XCTestCase {
     let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     /// How a person answers iOS permission alerts in this test.
     var allowsPermissions = true
+    /// The fake server keeps its tables between this test's launches (`LORE_FAKE_STATE_FILE`),
+    /// so one launch can be the inviter's phone and the next a friend's fresh install.
+    var keepsServerState = false
     private(set) var outDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private(set) var controlDir = URL(fileURLWithPath: NSTemporaryDirectory())
     private var shotCount = 0
@@ -101,6 +104,9 @@ class SimTestCase: XCTestCase {
         app.launchArguments = args + extraArguments
         app.launchEnvironment["LORE_FAKE_CONTROL_DIR"] = controlDir.path
         app.launchEnvironment["LORE_SIM_OUT"] = outDir.path
+        if keepsServerState {
+            app.launchEnvironment["LORE_FAKE_STATE_FILE"] = controlDir.appendingPathComponent("server-state.json").path
+        }
         app.launch()
         log("launch scenario=\(scenario) args=\(app.launchArguments.joined(separator: " "))")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "The app didn't come up")
@@ -341,6 +347,9 @@ class SimTestCase: XCTestCase {
         let swipes = isLargeText ? 14 : 5
         for i in 0..<swipes {
             app.swipeUp(velocity: isLargeText ? .default : .slow)
+            // The faster swipe at large text keeps the list moving for a moment, and a tap on a
+            // moving list only stops it: let it settle before calling the element tappable.
+            if isLargeText { Thread.sleep(forTimeInterval: 0.8) }
             if element.isHittable {
                 log("revealed \(element.description) after \(i + 1) swipes")
                 return
@@ -428,6 +437,21 @@ class SimTestCase: XCTestCase {
     /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
     /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
     func editNightFromProfile(_ title: String, file: StaticString = #filePath, line: UInt = #line) {
+        // Profile v2 (People · Nights · Gallery): no #1 card and no rows. Nights opens on a month
+        // calendar whose day button is "<date>: <title>"; it opens the night's page.
+        let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+        if exists(gallery, within: 3) {
+            // Back up to the tabs (a swipe down here scrolls Profile; no sheet is open), then down
+            // to the calendar under them as the tap needs.
+            for _ in 0..<8 where !gallery.isHittable { app.swipeDown(velocity: .fast) }
+            tap(button("Nights"), "Profile's Nights tab", file: file, line: line)
+            let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       ": ", title)).firstMatch
+            tap(day, "\(title) on the Nights calendar", file: file, line: line)
+            tap(wait(button("More"), "the night page's •••", file: file, line: line), "•••", file: file, line: line)
+            tap(button("Edit details"), "Edit details on \(title)", file: file, line: line)
+            return
+        }
         let hero = profileHeroCard(title)
         if exists(hero, within: 5) {
             // Back up to the card (a swipe down here scrolls Profile; no sheet is open).
@@ -448,7 +472,15 @@ class SimTestCase: XCTestCase {
     func addStop(_ name: String) {
         let search = field("log.stopSearch")
         type(name, into: search)
-        tap(button("log.addStop"), "add stop \(name)")
+        // The + names what the box holds ("Add Dante as a stop"). On a slow runner the keyboard can
+        // lose the last keys while the suggestions appear (run 50242428411 added "Da"), so type it
+        // again into the cleared box before adding. The stop must still be exactly `name`.
+        let add = app.buttons.matching(NSPredicate(format: "label == %@", "Add \(name) as a stop")).firstMatch
+        if !exists(add, within: 3) {
+            log("search box doesn't hold \"\(name)\" yet; typing it again")
+            type(name, into: search, clearing: true)
+        }
+        tap(wait(add, "+ for \(name) in the search box"), "add stop \(name)")
         wait(button("Remove \(name)"), "stop \(name) on the timeline")
     }
 
@@ -469,10 +501,16 @@ class SimTestCase: XCTestCase {
             }
             if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
+                // The snapshot can catch the last card on its way out: let the transition end,
+                // and if the card is gone, look again.
+                Thread.sleep(forTimeInterval: 0.6)
+                guard exists(button(pick), within: 3) else { continue }
                 tapWhenSettled(button(pick), "gut take \(pick)")
                 answers += 1
             } else if names.contains("rank.compare.new") && names.contains("rank.compare.other") {
                 let pick = (preferNew || answers % 3 == 0) ? "rank.compare.new" : "rank.compare.other"
+                Thread.sleep(forTimeInterval: 0.6)
+                guard exists(button(pick), within: 3) else { continue }
                 tapWhenSettled(button(pick), "compare \(pick)")
                 answers += 1
             } else {
@@ -487,6 +525,8 @@ class SimTestCase: XCTestCase {
     func rankAndReveal(file: StaticString = #filePath, line: UInt = #line) -> String {
         // A non-breaking space before the arrow, as on the button (AddFlow.swift).
         let rankButton = button("Rank this night\u{00A0}→")
+        // The bar steps aside while the keyboard is up (New night out), so put it down first.
+        dismissKeyboard()
         reveal(rankButton, file: file, line: line)
         let deadline = Date().addingTimeInterval(20)
         while !rankButton.isEnabled && Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
@@ -495,5 +535,19 @@ class SimTestCase: XCTestCase {
         let rank = wait(element("reveal.rank"), "the reveal's rank")
         log("reveal: \(rank.label)")
         return rank.label
+    }
+
+    /// The add flow's last screen (A1): the night's share card. "Not now" closes the flow, to
+    /// Profile → Nights on the night.
+    func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
+        let notNow = wait(button("share.notNow"), "the share card, the add flow's last screen",
+                          timeout: 20, file: file, line: line)
+        tap(notNow, "Not now on the share card", file: file, line: line)
+    }
+
+    /// "Who was there?" skipped, then the share card closed: the add flow is done.
+    func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("Skip"), "Skip on Who was there?", file: file, line: line)
+        closeShareCard(file: file, line: line)
     }
 }

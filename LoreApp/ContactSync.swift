@@ -31,7 +31,11 @@ struct DeviceContact: Identifiable, Hashable {
 struct ContactSync {
 
     static func permissionStatus() -> ContactPermission {
-        access(CNContactStore.authorizationStatus(for: .contacts))
+        #if DEBUG
+        // Simulator tests (`-LoreFakeContacts`): a made-up address book, with access already on.
+        if FakeServer.contacts != nil { return .granted }
+        #endif
+        return access(CNContactStore.authorizationStatus(for: .contacts))
     }
 
     static func access(_ status: CNAuthorizationStatus) -> ContactPermission {
@@ -44,6 +48,9 @@ struct ContactSync {
     }
 
     static func requestAccess() async -> Bool {
+        #if DEBUG
+        if FakeServer.contacts != nil { return true }
+        #endif
         let store = CNContactStore()
         return (try? await store.requestAccess(for: .contacts)) ?? false
     }
@@ -52,6 +59,9 @@ struct ContactSync {
     /// We generate a few normalized variants per number to maximize match rate
     /// against however users stored their own phone at signup.
     static func fetchNormalizedPhones() async -> [String] {
+        #if DEBUG
+        if let fake = FakeServer.contacts { return normalizedPhones(of: fake) }
+        #endif
         let store = CNContactStore()
         let keys = [CNContactPhoneNumbersKey as CNKeyDescriptor]
         let request = CNContactFetchRequest(keysToFetch: keys)
@@ -80,7 +90,10 @@ struct ContactSync {
     /// Returns every contact that has a phone number, sorted by name, for the
     /// invite list. A mobile number is preferred as the one to text.
     static func fetchContacts() async -> [DeviceContact] {
-        await withCheckedContinuation { (cont: CheckedContinuation<[DeviceContact], Never>) in
+        #if DEBUG
+        if let fake = FakeServer.contacts { return fake }
+        #endif
+        return await withCheckedContinuation { (cont: CheckedContinuation<[DeviceContact], Never>) in
             DispatchQueue.global(qos: .userInitiated).async {
                 let store = CNContactStore()
                 let keys: [CNKeyDescriptor] = [
@@ -110,7 +123,11 @@ struct ContactSync {
         }
     }
 
-    /// Every match candidate for a set of contacts, de-duplicated.
+    /// Every match candidate for a set of contacts, de-duplicated, with the spellings of one
+    /// number (same last 10 digits) next to each other. match_contacts takes 300 strings a call
+    /// and its daily cap counts a number once per call however it's spelled
+    /// (20261217233000_match_contacts_count_numbers.sql), so keeping a number's spellings in one
+    /// batch keeps it from being counted twice.
     static func normalizedPhones(of contacts: [DeviceContact]) -> [String] {
         var phones = Set<String>()
         for contact in contacts {
@@ -118,7 +135,11 @@ struct ContactSync {
                 phones.formUnion(normalizeVariants(number))
             }
         }
-        return Array(phones)
+        return phones.sorted { a, b in
+            let ka = String(a.filter { $0.isNumber }.suffix(10))
+            let kb = String(b.filter { $0.isNumber }.suffix(10))
+            return ka != kb ? ka < kb : a < b
+        }
     }
 
     /// Drops contacts whose number belongs to someone already on Lore,

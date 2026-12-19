@@ -13,6 +13,9 @@ struct NightPhotosSection: View {
     /// Photos already on the server for the same place; they count toward `maxCount`.
     var alreadySaved: Int = 0
     var thumbSize: CGFloat = 72
+    /// New night out's quiet stop card: one "Photos" link until a photo is picked, and no
+    /// "0/6" count.
+    var compact: Bool = false
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var loading = false
     /// 1 at the default text size. Tiles grow with the text, up to half again, so "Add" and its
@@ -27,16 +30,46 @@ struct NightPhotosSection: View {
     /// The Add tile's text and icon: the accent, or secondary text once it says "Full".
     static func tileInk(full: Bool) -> Color { full ? Theme.textSecondary : Theme.accent }
 
+    /// Only the "Photos" link: a quiet card with nothing picked or saved yet.
+    private var linkOnly: Bool { compact && images.isEmpty && alreadySaved == 0 }
+
     var body: some View {
+        Group {
+            if linkOnly { photosLink } else { full }
+        }
+        .onChange(of: pickerItems) { _, items in loadPicked(items) }
+        .preference(key: PhotosLoadingKey.self, value: loading)
+    }
+
+    /// One "Photos" link that opens the picker.
+    private var photosLink: some View {
+        PhotosPicker(selection: $pickerItems, maxSelectionCount: max(1, room), matching: .images) {
+            HStack(spacing: Theme.spaceXS) {
+                Image(systemName: "photo.on.rectangle")
+                Text("Photos").fontWeight(.semibold)
+                if loading { ProgressView().scaleEffect(0.6) }
+            }
+            .font(Theme.caption).foregroundColor(Theme.accent)
+            .frame(minHeight: Theme.minTarget)
+            .contentShape(Rectangle())
+        }
+        .disabled(room == 0 || loading)
+        .accessibilityLabel("Add photos")
+        .accessibilityIdentifier("photos.add")
+    }
+
+    private var full: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack {
                 FieldLabel(label: "Photos")
                 if loading { ProgressView().scaleEffect(0.6).padding(.leading, Theme.spaceXS) }
                 Spacer()
-                Text("\(alreadySaved + images.count)/\(maxCount)")
-                    .font(.caption)
-                    .foregroundColor(Theme.textSecondary)
-                    .monospacedDigit()
+                if !compact {
+                    Text("\(alreadySaved + images.count)/\(maxCount)")
+                        .font(.caption)
+                        .foregroundColor(Theme.textSecondary)
+                        .monospacedDigit()
+                }
             }
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -85,44 +118,45 @@ struct NightPhotosSection: View {
                 }
             }
         }
-        .onChange(of: pickerItems) { _, items in
-            guard !items.isEmpty else { return }
-            // Set before the task starts, so Rank / Save are disabled from the moment of the pick.
-            loading = true
-            Task {
-                for item in items {
-                    // Checked on every photo, so a second picker session can't go past the cap.
-                    guard room > 0 else { break }
-                    // A photo that won't load (e.g. iCloud original not downloaded) is skipped.
-                    // No UI for it yet (needs a design decision), so at least report it.
-                    let data: Data
-                    do {
-                        guard let d = try await item.loadTransferable(type: Data.self) else {
-                            ErrorReporter.shared.report(message: "picked photo loaded as nil",
-                                                        source: "NightPhotosSection.loadTransferable")
-                            continue
-                        }
-                        data = d
-                    } catch {
-                        ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
+    }
+
+    /// Loads what was picked, shrunk, under the cap.
+    private func loadPicked(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        // Set before the task starts, so Rank / Save are disabled from the moment of the pick.
+        loading = true
+        Task {
+            for item in items {
+                // Checked on every photo, so a second picker session can't go past the cap.
+                guard room > 0 else { break }
+                // A photo that won't load (e.g. iCloud original not downloaded) is skipped.
+                // No UI for it yet (needs a design decision), so at least report it.
+                let data: Data
+                do {
+                    guard let d = try await item.loadTransferable(type: Data.self) else {
+                        ErrorReporter.shared.report(message: "picked photo loaded as nil",
+                                                    source: "NightPhotosSection.loadTransferable")
                         continue
                     }
-                    // Decode and shrink off the main thread; picker data can be full resolution.
-                    let shrunk = await Task.detached(priority: .userInitiated) {
-                        PickedImage(image: UIImage(data: data)?.preparedForUpload())
-                    }.value
-                    if let img = shrunk.image, room > 0 {
-                        images.append(img)
-                    } else if shrunk.image == nil {
-                        ErrorReporter.shared.report(message: "picked photo couldn't be decoded",
-                                                    source: "NightPhotosSection.decode")
-                    }
+                    data = d
+                } catch {
+                    ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
+                    continue
                 }
-                pickerItems = []
-                loading = false
+                // Decode and shrink off the main thread; picker data can be full resolution.
+                let shrunk = await Task.detached(priority: .userInitiated) {
+                    PickedImage(image: UIImage(data: data)?.preparedForUpload())
+                }.value
+                if let img = shrunk.image, room > 0 {
+                    images.append(img)
+                } else if shrunk.image == nil {
+                    ErrorReporter.shared.report(message: "picked photo couldn't be decoded",
+                                                source: "NightPhotosSection.decode")
+                }
             }
+            pickerItems = []
+            loading = false
         }
-        .preference(key: PhotosLoadingKey.self, value: loading)
     }
 }
 
@@ -217,9 +251,8 @@ private struct SignedPhotoReload<Key: Equatable>: ViewModifier {
                 let started = Date()
                 startedAt = started
                 dueAt = started.addingTimeInterval(interval)
-                let failuresBefore = SupabaseAPI.shared.signFailureCount
-                await load()
-                let signFailed = SupabaseAPI.shared.signFailureCount != failuresBefore
+                // Only this load's own sign calls: another screen's failing meanwhile isn't ours.
+                let signFailed = await SupabaseAPI.shared.signingFailed(during: load)
                 let wait = SignedLinkRefresh.nextReload(every: interval, signFailed: signFailed, retry: retry)
                 dueAt = started.addingTimeInterval(wait)
                 // `sleep(for:)` keeps counting while the phone is asleep, as the links' hour does;

@@ -87,14 +87,17 @@ public struct ExploreStopInput: Equatable {
     public let timeMinutes: Int?
     public let latitude: Double?
     public let longitude: Double?
+    /// The stop's place type (`ExplorePlaceType.rawValue`) or its stored category ("Dinner").
+    public let category: String?
 
     public init(name: String, sortOrder: Int? = nil, timeMinutes: Int? = nil,
-                latitude: Double? = nil, longitude: Double? = nil) {
+                latitude: Double? = nil, longitude: Double? = nil, category: String? = nil) {
         self.name = name
         self.sortOrder = sortOrder
         self.timeMinutes = timeMinutes
         self.latitude = latitude
         self.longitude = longitude
+        self.category = category
     }
 
     public var coordinate: ExploreCoordinate? {
@@ -109,12 +112,19 @@ public struct ExploreStop: Equatable, Hashable {
     public let name: String
     public let coordinate: ExploreCoordinate
     public let timeMinutes: Int?
+    /// The stop's place type (`ExplorePlaceType.rawValue`), or a category it can be read from
+    /// ("Drinks", a MapKit point-of-interest category). Nil when unknown.
+    public let category: String?
 
-    public init(name: String, coordinate: ExploreCoordinate, timeMinutes: Int? = nil) {
+    public init(name: String, coordinate: ExploreCoordinate, timeMinutes: Int? = nil, category: String? = nil) {
         self.name = name
         self.coordinate = coordinate
         self.timeMinutes = timeMinutes
+        self.category = category
     }
+
+    /// The glyph's type.
+    public var placeType: ExplorePlaceType { ExplorePlaceType.from(category: category) }
 }
 
 public enum ExploreRouteKind: String, Equatable {
@@ -216,7 +226,7 @@ public enum ExploreRouteBuilder {
         for s in ordered(stops) {
             guard let c = s.coordinate else { continue }
             if let last = out.last, last.coordinate.distance(to: c) < samePlaceMeters { continue }
-            out.append(ExploreStop(name: s.name, coordinate: c, timeMinutes: s.timeMinutes))
+            out.append(ExploreStop(name: s.name, coordinate: c, timeMinutes: s.timeMinutes, category: s.category))
         }
         return out
     }
@@ -349,7 +359,7 @@ public struct ExplorePeekCopy: Equatable {
             case .weekend: title = "Your people's weekend"
             case .month: title = "Your people's month"
             }
-            return ExplorePeekCopy(title: title, subtitle: "Posted nights · tap a face to see one")
+            return ExplorePeekCopy(title: title, subtitle: "Posted nights · tap a glow to see them")
         }
         if picks > 0 {
             return ExplorePeekCopy(title: "Picks to start",
@@ -410,8 +420,15 @@ public func exploreCardByline(route: ExploreRoute, now: Date = Date(), calendar:
 /// "Try this night" goes straight to the share sheet with the route, so the group chat does the
 /// rest. It's an idea, not a plan. The text names the places, never the person whose night it
 /// was, so nothing about them leaves Lore.
-public func exploreTryThisNightText(route: ExploreRoute) -> String {
+/// With Explore v2 on (`LaunchFlags.exploreV2`, on in every build) it is the same "We should do
+/// this 🙌" text a night's ••• shares (`TryThisNight.shouldDoMessage`), still without the title (a
+/// friend's title can name them) and without a link.
+public func exploreTryThisNightText(route: ExploreRoute, shouldDo: Bool = LaunchFlags.exploreV2) -> String {
     let names = route.stopNames.isEmpty ? route.stops.map(\.name) : route.stopNames
+    if shouldDo {
+        return TryThisNight.shouldDoMessage(title: "", stops: names, nightLink: nil, isPublic: false,
+                                            note: route.kind == .pick ? route.note : nil).text
+    }
     var lines = ["Try this night: " + names.joined(separator: " → ")]
     if route.kind == .pick, let note = route.note { lines.append(note) }
     lines.append("Found on Lore")

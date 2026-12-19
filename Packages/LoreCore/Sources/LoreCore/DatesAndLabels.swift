@@ -103,6 +103,22 @@ public func nightTimelineKey(_ minutes: Int) -> Int {
     minutes < nightAfterMidnightEndHour * 60 ? minutes + 24 * 60 : minutes
 }
 
+/// The time a new stop starts at, given how many the night already has: 7 PM, 8:30, 10, 11:30,
+/// 1 AM, 2:30, 4, 5:30, then 5 minutes apart up to 6:59 AM, the last minute that still sorts
+/// as tonight (`nightTimelineKey`). Always a time of day (0..<1440) and never earlier in the
+/// night than the stop before. (90 minutes apart all the way put the 9th stop of a big night at
+/// 7:00 AM, which sorts before 7 PM: stops 9 and on jumped to the top of the route, labelled
+/// with morning times, and were ranked and saved as the first stops of the night.)
+public func defaultStopTime(_ existingCount: Int) -> Int {
+    let base = 19 * 60                                         // 7:00 PM
+    let day = 24 * 60
+    let lastOfNight = day + nightAfterMidnightEndHour * 60 - 1 // 6:59 AM, as a timeline key
+    let wideSteps = 7                                          // 7 PM + 7 × 90 min = 5:30 AM
+    let n = max(0, existingCount)
+    let key = n <= wideSteps ? base + n * 90 : min(base + wideSteps * 90 + (n - wideSteps) * 5, lastOfNight)
+    return key % day
+}
+
 // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
 private let statDayFormatter = storedDayFormatter(timeZone: .gmt)
 
@@ -152,4 +168,26 @@ public func yesterdayNightDate(now: Date = Date(), calendar: Calendar = .current
     gregorian.timeZone = calendar.timeZone
     let c = gregorian.dateComponents([.year, .month, .day], from: yesterday)
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+}
+
+/// Until this hour (5 PM), New night out opens on last night while last night isn't logged:
+/// the morning and afternoon after are when people log the night before.
+public let logLastNightUntilHour = 17
+
+/// The night New night out opens on at `now` (yyyy-MM-dd, Gregorian, in `calendar`'s time zone):
+/// the night you most likely mean, not just today's date.
+/// - Before 7 AM (`nightAfterMidnightEndHour`): last night, which is still going.
+/// - 7 AM to 5 PM (`logLastNightUntilHour`): last night, if it isn't in `loggedNightDates` yet;
+///   otherwise today.
+/// - From 5 PM: today (tonight).
+/// A date a prompt or a draft brings (`AuthModel.prefillNightDate`) still wins over this.
+public func defaultLogNightDate(now: Date = Date(), calendar: Calendar = .current,
+                                loggedNightDates: Set<String>) -> String {
+    let today = todayLabel(now: now, timeZone: calendar.timeZone)
+    let night = currentNightDate(now: now, calendar: calendar)
+    // Before 7 AM the night it is now is last night.
+    guard night == today else { return night }
+    let lastNight = yesterdayNightDate(now: now, calendar: calendar)
+    let morningAfter = calendar.component(.hour, from: now) < logLastNightUntilHour
+    return morningAfter && !loggedNightDates.contains(lastNight) ? lastNight : today
 }

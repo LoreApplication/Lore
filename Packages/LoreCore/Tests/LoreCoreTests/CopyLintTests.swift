@@ -64,6 +64,10 @@ final class CopyLintTests: XCTestCase {
         Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",
                   literal: "Only you see its name",
                   reason: "Privacy reassurance about a private place, not a comparison with others."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/PeopleList.swift", phrase: "only you",
+                  literal: "Only you see this",
+                  reason: "Privacy reassurance on the People tab's \"Not on Lore yet\" names (typed or "
+                      + "invited, never shown to anyone else), not a comparison with others."),
         // "Only you see their number" (WhoWasTherePeople.swift) had an entry tagged pendingPR 205.
         // That line left the app on Dec 13 (91d528ff, one search on Who was there), so with #205
         // merged the entry matched nothing and would fail testAllowlistEntriesAreUsedAndExplained.
@@ -135,12 +139,14 @@ final class CopyLintTests: XCTestCase {
                       + violations.joined(separator: "\n"))
     }
 
-    /// Ben's Dec 14 call (docs/emotion-guardrails.md): the friend leaderboard, the "Top x% in NYC"
-    /// rank and profile streaks are allowed. The banned list must never block that copy, and
+    /// Ben's Dec 14 call (docs/emotion-guardrails.md): the friend leaderboard and the "Top x% in
+    /// NYC" rank are allowed. Streak copy is allowed on the profile, the reveal, the weekly recap
+    /// and Year in Review (Ben, Dec 17 2026). The banned list must never block that copy, and
     /// the guardrail doc must keep saying so.
     func testLeaderboardRankAndStreakCopyIsAllowed() throws {
         let allowed = ["Friend leaderboard", "Top 12% in NYC", "You're in the top 5% of nights out in NYC",
-                       "3-week streak", "Week streak", "Most nights in a month"]
+                       "3-week streak", "Week streak", "Longest weekly streak", "Weeks in a row",
+                       "Most nights in a month"]
         for line in allowed {
             let text = Self.normalized(line)
             for phrase in Self.bannedPhrases {

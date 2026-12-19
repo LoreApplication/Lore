@@ -31,7 +31,7 @@ SIZES="${SIZES:-large accessibility-extra-large}"
 # Every harness screen, in an order that works: log-reopen puts back the draft log-draft saved.
 DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-reopen log-empty
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
-who-contacts who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
+who-contacts who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 overlap-settings overlap-settings-failed
 login-failed signup-after-failed-login age-gate-signup age-gate-ask-again age-gate-confirm
@@ -42,14 +42,28 @@ whats-new whats-new-dark whats-new-end
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
+nav-feed nav-activity lists lists-all lists-empty lists-bars-only
+profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
+shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-friend-dark
+people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
+friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
+friend-extras-top friend-extras-top-dark friend-extras-none
+people-web-follows
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
+explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
+explore-sheet-up explore-new-here explore-new-here-dark explore-first-run
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark
 signed-photos-nights signed-photos-sharecard
 import-card-open import-card-open-dark import-card-end import-card-open-end import-card-photos
 import-card-photos-off import-card-search import-sources import-sources-end
-forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired"
+forgot-password forgot-password-sent new-password new-password-link-retry new-password-link-expired
+feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profile-gallery-solo
+empty-activity empty-contacts-none empty-contacts-off
+share-end share-end-dark profile-v2-nights-untagged night-page-solo
+added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
+stop-search-map stop-search-map-dark"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -100,6 +114,7 @@ wait_for() {
     explore*|settings-*) echo 6 ;;
     # Map tiles come over the network.
     import-*) echo 8 ;;
+    stop-search-map*) echo 6 ;;
     # feed-own*-night scrolls to your night 1 s after the feed lays out.
     feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.

@@ -76,15 +76,74 @@ final class LogRankerTests: XCTestCase {
         XCTAssertTrue(r.isDone, "seed \(seed) finishes")
     }
 
-    private func assertCaps(_ r: LogRanker, maxTotal: Int, _ message: String) {
-        XCTAssertLessThanOrEqual(r.taps, maxTotal, message)
-        XCTAssertLessThanOrEqual(r.taps, r.caps.perLog, message)
+    /// The caps: 10 taps before the night (gut takes, showdowns, stop face-offs), one history
+    /// face-off per stop, and the night always placed.
+    private func assertCaps(_ r: LogRanker, _ message: String) {
+        XCTAssertLessThanOrEqual(r.taps - r.nightTaps, r.caps.perLog, message)
         for s in r.stops {
             XCTAssertLessThanOrEqual(r.stopTaps[s.id] ?? 0, r.caps.perStop, "\(message): \(s.id)")
         }
-        XCTAssertLessThanOrEqual(r.nightTaps, r.caps.perNight, message)
+        XCTAssertTrue(r.placements.allSatisfy { $0.faceOffs <= 1 }, message)
         XCTAssertEqual(r.placements.count, r.stops.count, message)
         XCTAssertNotNil(r.night, message)
+    }
+
+    /// Plays a log from a ground-truth order (best first): stops' gut takes from `bands`, the
+    /// night's band changed to `nightBand` if the stops suggested another one (with no stops,
+    /// its gut take), and every face-off answered from `truth`.
+    @discardableResult
+    private func playToTruth(_ r: inout LogRanker, bands: [String: Bucket] = [:], nightBand: Bucket,
+                             truth: [String]) -> LogRanker {
+        func better(_ a: String, _ b: String) -> Bool {
+            (truth.firstIndex(of: a) ?? Int.max) < (truth.firstIndex(of: b) ?? Int.max)
+        }
+        var guardSteps = 0
+        while !r.isDone && guardSteps < 200 {
+            guardSteps += 1
+            switch r.step {
+            case .gut(let i): r.gut(bands[r.stops[i].id] ?? .loved)
+            case .nightGut: r.gut(nightBand)
+            case .showdown(let newId, let opp): r.choose(newIsBetter: better(newId, opp))
+            case .compare(let i, let opp): r.choose(newIsBetter: better(r.stops[i].id, opp))
+            case .night(let opp):
+                if r.nightBand != nightBand {
+                    r.changeNightBand(nightBand)
+                } else {
+                    r.choose(newIsBetter: better(r.nightId, opp))
+                }
+            case .done: break
+            }
+        }
+        XCTAssertTrue(r.isDone, "the flow finishes")
+        return r
+    }
+
+    /// `n` nights, best first: the better half (rounded up) Great, the rest Good.
+    private func nightsList(_ n: Int) -> [RankedItem] {
+        let great = (n + 1) / 2
+        return (0..<n).map { RankedItem(id: "n\($0)", bucket: $0 < great ? .loved : .fine) }
+    }
+
+    private static let fiveLists: [LoreCore.Category] = [.dinner, .drinks, .club, .activity, .coffee]
+
+    /// `k` stops, each in its own list of 10 Loved spots where it truly sits 6th, and `n` nights
+    /// (`nightsList`) where tonight truly sits at `slot`. Returns the finished log.
+    private func logStops(_ k: Int, nights n: Int, slot: Int) -> LogRanker {
+        let stops = (0..<k).map { LogRankStop(id: "s\($0)", category: Self.fiveLists[$0]) }
+        var lists: [LoreCore.Category: [RankedItem]] = [:]
+        var truth: [String] = []
+        for j in 0..<k {
+            let ids = (0..<10).map { "h\(j)_\($0)" }
+            lists[Self.fiveLists[j]] = items(ids, .loved)
+            truth += Array(ids[..<5]) + ["s\(j)"] + Array(ids[5...])
+        }
+        let nights = nightsList(n)
+        var nightOrder = nights.map(\.id)
+        nightOrder.insert("tonight", at: slot)
+        truth += nightOrder
+        var r = LogRanker(stops: stops, nightId: "tonight", lists: lists, nights: nights)
+        playToTruth(&r, nightBand: .loved, truth: truth)
+        return r
     }
 
     /// The README's example history, in one list so the tap counts are the README's:
@@ -100,9 +159,9 @@ final class LogRankerTests: XCTestCase {
             + items((0..<6).map { "meh\($0)" }, .meh)
     }
 
-    // MARK: The README example: 11 taps
+    // MARK: The README example: 10 taps
 
-    func testReadmeExampleTakesElevenTaps() {
+    func testReadmeExampleTakesTenTaps() {
         let stops = [LogRankStop(id: "lucien", category: LoreCore.Category.drinks),
                      LogRankStop(id: "dante", category: LoreCore.Category.drinks),
                      LogRankStop(id: "insa", category: LoreCore.Category.drinks)]
@@ -119,72 +178,116 @@ final class LogRankerTests: XCTestCase {
         r.choose(newIsBetter: true)
         XCTAssertEqual(r.showdowns, [ShowdownResult(above: "insa", below: "dante")])
 
-        // Lucien vs history among the 2 Good spots (2 taps): better than High Line, not Joe's.
+        // Lucien: one face-off among the 2 Good spots, better than High Line. Between Joe's and
+        // High Line is left open: estimated.
         XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "highline"))
         r.choose(newIsBetter: true)
-        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "joes"))
-        r.choose(newIsBetter: false)
         XCTAssertEqual(r.placement(of: "lucien")?.position, 5)
+        XCTAssertEqual(r.placement(of: "lucien")?.estimated, true)
 
-        // Dante among the 3 Loved spots (2 taps): beats Los Tacos, not Pisellino. Lands #2.
+        // Dante: one face-off among the 3 Loved spots, beats Los Tacos: ~#2.
         XCTAssertEqual(r.step, .compare(stop: 1, opponentId: "lostacos"))
         r.choose(newIsBetter: true)
-        XCTAssertEqual(r.step, .compare(stop: 1, opponentId: "pisellino"))
-        r.choose(newIsBetter: false)
         XCTAssertEqual(r.placement(of: "dante")?.position, 2)
-        XCTAssertFalse(r.placement(of: "dante")?.estimated ?? true)
+        XCTAssertEqual(r.placement(of: "dante")?.estimated, true)
 
-        // Insa: above Dante from the showdown, so only Pisellino is left (1 tap). New #1.
+        // Insa: above Dante from the showdown, so only Pisellino is left (1 tap). New #1, exact.
         XCTAssertEqual(r.step, .compare(stop: 2, opponentId: "pisellino"))
         r.choose(newIsBetter: true)
         let insa = r.placement(of: "insa")
         XCTAssertEqual(insa?.position, 1)
         XCTAssertEqual(insa?.isNewNumberOne, true)
-        XCTAssertEqual(r.taps, 9)
+        XCTAssertEqual(insa?.estimated, false)
+        XCTAssertEqual(r.taps, 7)
 
-        // The night: pre-filled Great night from the stops (0 taps), then 2 face-offs.
+        // The night: pre-filled Great night from the stops (0 taps), then halving among the 8
+        // Great nights until its exact place: after Great 2, above Great 3.
         XCTAssertEqual(r.suggestedNightBand, .loved)
         XCTAssertEqual(r.nightBand, .loved)
-        guard case .night(let first) = r.step else { return XCTFail("the night's face-off, got \(r.step)") }
-        XCTAssertNotEqual(first, "great0", "it starts at the slot the stops predict, not the top")
+        XCTAssertEqual(r.step, .night(opponentId: "great4"))
         r.choose(newIsBetter: true)
-        guard case .night = r.step else { return XCTFail("a second night face-off, got \(r.step)") }
+        XCTAssertEqual(r.step, .night(opponentId: "great2"))
+        r.choose(newIsBetter: false)
+        XCTAssertEqual(r.step, .night(opponentId: "great3"))
         r.choose(newIsBetter: true)
 
         XCTAssertTrue(r.isDone)
-        XCTAssertEqual(r.nightTaps, 2)
-        XCTAssertEqual(r.taps, 11, "README R3: 11 taps")
+        XCTAssertEqual(r.nightTaps, 3)
+        XCTAssertEqual(r.taps, 10)
+        XCTAssertEqual(r.night?.position, 4)
+        XCTAssertEqual(r.night?.estimated, false, "the night is always placed exactly")
         XCTAssertEqual(r.night?.bucket, .loved)
         XCTAssertEqual(r.night?.total, 25)
         XCTAssertEqual(r.lists[LoreCore.Category.drinks]?.map { $0.id },
                        ["insa", "pisellino", "dante", "lostacos", "smalls", "joes", "lucien", "highline", "nomwah"])
     }
 
-    // MARK: Caps
+    // MARK: The night lands exactly
 
-    func testOneStopNightTakesAtMostSixTaps() {
-        // Big lists, answers that never close a window: every cap is reached.
-        let dinners = items((0..<64).map { "d\($0)" }, .loved)
-        let nights = items((0..<30).map { "n\($0)" }, .loved)
-        var truth = (0..<32).map { "d\($0)" } + ["stop"] + (32..<64).map { "d\($0)" }
-        truth += (0..<15).map { "n\($0)" } + ["tonight"] + (15..<30).map { "n\($0)" }
-        var r = LogRanker(stops: [LogRankStop(id: "stop", category: LoreCore.Category.dinner)], nightId: "tonight",
-                          lists: [LoreCore.Category.dinner: dinners], nights: nights)
-        play(&r, bands: ["stop": .loved], truth: truth)
-        XCTAssertEqual(r.taps, 6, "1 gut take + 3 face-offs + 2 night face-offs")
-        XCTAssertEqual(r.stopTaps["stop"], 4)
-        XCTAssertEqual(r.nightTaps, 2)
-        assertCaps(r, maxTotal: 6, "one stop")
-
-        for seed in UInt64(0)..<150 {
-            var random = LogRanker(stops: [LogRankStop(id: "stop", category: LoreCore.Category.dinner)], nightId: "tonight",
-                                   lists: [LoreCore.Category.dinner: dinners], nights: nights)
-            playRandom(&random, seed: seed)
-            assertCaps(random, maxTotal: 6, "one stop, seed \(seed)")
+    /// For 0, 5, 10, 25, 50 and 100 nights and every slot tonight truly belongs in, the night
+    /// lands in exactly that slot, unestimated, in at most log2 of its band's size (rounded up).
+    func testTheNightLandsInItsExactSlot() {
+        for n in [0, 5, 10, 25, 50, 100] {
+            let nights = nightsList(n)
+            for slot in 0...n {
+                // Tonight's band is the band of the night just below it (the last one's at the bottom).
+                let band: Bucket = slot < n ? nights[slot].bucket : (nights.last?.bucket ?? .loved)
+                var truth = nights.map(\.id)
+                truth.insert("tonight", at: slot)
+                var r = LogRanker(stops: [], nightId: "tonight", lists: [:], nights: nights)
+                playToTruth(&r, nightBand: band, truth: truth)
+                let message = "\(n) nights, slot \(slot)"
+                XCTAssertEqual(r.night?.index, slot, message)
+                XCTAssertEqual(r.night?.estimated, false, message)
+                XCTAssertEqual(r.nights.map(\.id), truth, message)
+                let inBand = nights.filter { $0.bucket == band }.count
+                var bound = 0
+                while (1 << bound) < inBand + 1 { bound += 1 }
+                XCTAssertLessThanOrEqual(r.nightTaps - 1, bound, "\(message): halving, not a scan")
+            }
         }
     }
 
-    func testFiveStopNightStaysAtTwelveTaps() {
+    /// With stops too: past the 10-tap cap, the night still completes exactly.
+    func testTheNightCompletesExactlyPastTheCap() {
+        for (n, slot) in [(25, 4), (25, 12), (100, 0), (100, 37), (50, 25)] {
+            let r = logStops(5, nights: n, slot: slot)
+            XCTAssertEqual(r.taps - r.nightTaps, 10, "5 gut takes + 5 face-offs use the whole cap")
+            XCTAssertGreaterThan(r.taps, 10, "the night goes past the cap")
+            XCTAssertEqual(r.night?.index, slot, "\(n) nights, slot \(slot)")
+            XCTAssertEqual(r.night?.estimated, false)
+            assertCaps(r, "five stops, \(n) nights")
+        }
+    }
+
+    // MARK: Taps
+
+    /// One gut take and one face-off per stop, then halving for the night (25 nights, 13 Great,
+    /// tonight 5th): 4 night face-offs.
+    func testOneToFiveStopsTapCounts() {
+        let expected = [1: 6, 2: 8, 3: 10, 4: 12, 5: 14]
+        for k in 1...5 {
+            let r = logStops(k, nights: 25, slot: 4)
+            XCTAssertEqual(r.taps, expected[k], "\(k) stops")
+            XCTAssertEqual(r.taps - r.nightTaps, 2 * k, "\(k) stops: a gut take and a face-off each")
+            XCTAssertEqual(r.nightTaps, 4)
+            XCTAssertTrue(r.placements.allSatisfy { $0.faceOffs == 1 && $0.estimated }, "\(k) stops")
+            XCTAssertEqual(r.night?.index, 4)
+            assertCaps(r, "\(k) stops")
+        }
+    }
+
+    /// The proposal's examples: 3 stops at 25 nights = 10, 1 stop at 100 = 8, 2 stops at 5 = 6.
+    func testProposalExamples() {
+        XCTAssertEqual(logStops(3, nights: 25, slot: 4).taps, 10)
+        XCTAssertEqual(logStops(1, nights: 100, slot: 0).taps, 8)
+        XCTAssertEqual(logStops(2, nights: 5, slot: 0).taps, 6)
+    }
+
+    // MARK: Caps
+
+    func testCapHoldsForRandomAnswers() {
+        // Five stops, three of them in one list and band: showdowns count toward the cap too.
         let stops = [LogRankStop(id: "s1", category: LoreCore.Category.dinner),
                      LogRankStop(id: "s2", category: LoreCore.Category.drinks),
                      LogRankStop(id: "s3", category: LoreCore.Category.drinks),
@@ -203,15 +306,25 @@ final class LogRankerTests: XCTestCase {
 
         var r = LogRanker(stops: stops, nightId: "tonight", lists: lists, nights: nights)
         play(&r, bands: ["s1": .loved, "s2": .loved, "s3": .loved, "s4": .loved, "s5": .loved], truth: truth)
-        assertCaps(r, maxTotal: 12, "five stops")
-        XCTAssertEqual(r.taps, 12, "5 gut takes, then the budget runs out: 12 at most")
+        assertCaps(r, "five stops")
+        XCTAssertEqual(r.taps - r.nightTaps, 10, "5 gut takes, the showdowns, then the budget runs out")
         XCTAssertFalse(r.showdowns.isEmpty, "the budget goes to showdowns first")
-        XCTAssertTrue(r.anyEstimated, "past the cap, positions are estimated")
+        XCTAssertTrue(r.anyEstimated, "past the cap, stop positions are estimated")
+        XCTAssertEqual(r.night?.index, 15, "the night is still exact")
+        XCTAssertEqual(r.night?.estimated, false)
 
-        for seed in UInt64(0)..<150 {
+        for seed in UInt64(0)..<200 {
             var random = LogRanker(stops: stops, nightId: "tonight", lists: lists, nights: nights)
             playRandom(&random, seed: seed)
-            assertCaps(random, maxTotal: 12, "five stops, seed \(seed)")
+            assertCaps(random, "five stops, seed \(seed)")
+        }
+        for seed in UInt64(0)..<150 {
+            var random = LogRanker(stops: [LogRankStop(id: "stop", category: LoreCore.Category.dinner)],
+                                   nightId: "tonight", lists: [LoreCore.Category.dinner: lists[.dinner]!],
+                                   nights: nights)
+            playRandom(&random, seed: seed)
+            assertCaps(random, "one stop, seed \(seed)")
+            XCTAssertLessThanOrEqual(random.taps - random.nightTaps, 2, "one stop: a gut take and one face-off")
         }
     }
 
@@ -220,25 +333,21 @@ final class LogRankerTests: XCTestCase {
         var r = LogRanker(stops: [LogRankStop(id: "dante", category: LoreCore.Category.drinks)], nightId: "tonight",
                           lists: [LoreCore.Category.drinks: spots], nights: [])
         r.gut(.loved)
-        // Binary search: x30 (better), x15 (better), x7 (worse). The cap (3) leaves slots 8...15 open.
+        // One face-off: x30 (better). The cap leaves slots 0...30 open.
         XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "x30"))
+        XCTAssertEqual(r.liveRange, 0...61)
         r.choose(newIsBetter: true)
-        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "x15"))
-        XCTAssertEqual(r.liveRange, 0...30, "it beat x30: it can still land anywhere from #1 to #31")
         XCTAssertEqual(RankFunCopy.liveChip(name: "Dante", range: 0...30, listCount: 61), "Dante\(RankFunCopy.dot)top 31 so far")
-        r.choose(newIsBetter: true)
-        XCTAssertEqual(r.step, .compare(stop: 0, opponentId: "x7"))
-        r.choose(newIsBetter: false)
 
         let p = try? XCTUnwrap(r.placement(of: "dante"))
         XCTAssertEqual(p?.estimated, true)
-        XCTAssertEqual(p?.faceOffs, 3)
-        XCTAssertEqual(p?.index, 12, "the middle of slots 8...15")
+        XCTAssertEqual(p?.faceOffs, 1)
+        XCTAssertEqual(p?.index, 15, "the middle of slots 0...30")
         XCTAssertEqual(p?.total, 62)
-        XCTAssertEqual(r.stopTaps["dante"], 4, "1 gut take + 3 face-offs")
+        XCTAssertEqual(r.stopTaps["dante"], 2, "1 gut take + 1 face-off")
         if let p = p {
-            XCTAssertEqual(RankFunCopy.pill(p), "~#13")
-            XCTAssertEqual(RankFunCopy.placedLine(faceOffs: p.faceOffs), "Placed after 3 face-offs")
+            XCTAssertEqual(RankFunCopy.pill(p), "~#16")
+            XCTAssertEqual(RankFunCopy.placedLine(faceOffs: p.faceOffs), "Placed after 1 face-off")
         }
         XCTAssertTrue(r.anyEstimated)
         XCTAssertEqual(RankFunCopy.sharpen, "We'll sharpen this as you log more")
@@ -340,7 +449,7 @@ final class LogRankerTests: XCTestCase {
         let winner = list.firstIndex(of: "insa") ?? Int.max
         let loser = list.firstIndex(of: "dante") ?? -1
         XCTAssertLessThan(winner, loser, "the showdown's winner is placed above its loser")
-        XCTAssertLessThanOrEqual(r.placement(of: "insa")?.faceOffs ?? 99, 2, "its window is clipped above Dante")
+        XCTAssertLessThanOrEqual(r.placement(of: "insa")?.faceOffs ?? 99, 1, "its window is clipped above Dante")
     }
 
     func testShowdownWinnerFirstInRoutePushesTheLoserBelow() {
@@ -380,7 +489,8 @@ final class LogRankerTests: XCTestCase {
         // A lone Good spot scores the top of Good (6.7): a Good night, starting at Good's top.
         XCTAssertEqual(r.suggestedNightBand, .fine)
         XCTAssertEqual(r.nightBand, .fine)
-        XCTAssertEqual(r.step, .night(opponentId: "f0"))
+        // Halving inside Good (f0...f5) starts in its middle.
+        XCTAssertEqual(r.step, .night(opponentId: "f3"))
         XCTAssertEqual(r.taps, 1, "the pre-filled band costs no tap")
         r.changeNightBand(.fine)
         XCTAssertEqual(r.taps, 1, "picking the same band changes nothing")
@@ -388,7 +498,7 @@ final class LogRankerTests: XCTestCase {
         XCTAssertEqual(r.nightBand, .loved)
         XCTAssertEqual(r.nightTaps, 1)
         XCTAssertEqual(r.taps, 2)
-        XCTAssertEqual(r.step, .night(opponentId: "g5"), "Great is above the stops' prediction: start at its bottom")
+        XCTAssertEqual(r.step, .night(opponentId: "g3"), "halving starts again in the middle of Great")
     }
 
     func testNightWithNoStopsAsksItsGutTake() {

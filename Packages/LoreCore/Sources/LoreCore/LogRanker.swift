@@ -5,29 +5,25 @@ import Foundation
 // Order of play for a new night:
 // 1. A gut take per stop, in route order (Loved it / Good / Meh). One tap each.
 // 2. Tonight's showdown: tonight's stops that share a list (category) and a band face off,
-//    by binary insertion among themselves. Each answer counts toward both stops' caps.
-// 3. Each stop is placed in its list against your history, in route order. A showdown result
-//    is a constraint: the winner's window ends above the loser, and the other way round.
-// 4. The night: its band is pre-filled from the stops (no tap), and up to 2 face-offs start at
-//    the slot the stops predict, galloping out from there.
+//    by binary insertion among themselves. Each answer counts toward the log's cap.
+// 3. Each stop is placed in its list against your history, in route order, with at most one
+//    face-off. A showdown result is a constraint: the winner's window ends above the loser, and
+//    the other way round.
+// 4. The night: its band is pre-filled from the stops (no tap), then it is placed exactly among
+//    your nights by halving inside the band (about log2 of the nights in the band).
 //
-// Caps: at most 4 taps per stop (1 gut take + 3 face-offs), 4 for the night and 12 for the whole
-// log. Every answer is a tap (Skip and Too tough too; Undo is not). Past a cap the position is
-// estimated (the middle of the open window) and marked, so the UI can say "~#12" and "We'll
+// Caps: one gut take and one history face-off per stop, and 10 taps for the whole log (tonight's
+// showdowns count toward it). The night is never capped: its exact place always completes, even
+// past 10. Every answer is a tap (Skip and Too tough too; Undo is not). A stop placement left open
+// is estimated (the middle of the open window) and marked, so the UI can say "~#12" and "We'll
 // sharpen this as you log more".
 
 /// The tap caps of the log flow.
 public struct LogRankCaps: Equatable {
-    /// Gut take plus face-offs (showdowns and history) for one stop.
-    public var perStop: Int = 4
-    /// Face-offs against your other nights.
-    public var nightFaceOffs: Int = 2
-    /// Every tap the night takes: changing its pre-filled band plus its face-offs.
-    public var perNight: Int = 4
-    /// Every tap of the whole log.
-    public var perLog: Int = 12
-    /// Face-offs for a stop you called Meh: placing it exactly matters less.
-    public var mehFaceOffs: Int = 1
+    /// Gut take plus history face-offs for one stop (tonight's showdowns don't count here).
+    public var perStop: Int = 2
+    /// Every tap of the whole log before the night's placement, which always completes.
+    public var perLog: Int = 10
 
     public init() {}
     public static let standard = LogRankCaps()
@@ -140,7 +136,7 @@ public struct LogRanker {
 
     /// Every tap so far.
     public private(set) var taps = 0
-    /// Taps per stop: its gut take plus every showdown and face-off it was in.
+    /// Taps per stop: its gut take plus its face-offs against history.
     public private(set) var stopTaps: [String: Int] = [:]
     public private(set) var nightTaps = 0
     public private(set) var showdowns: [ShowdownResult] = []
@@ -151,7 +147,7 @@ public struct LogRanker {
     public private(set) var suggestedNightBand: Bucket?
     /// The night's band: the suggestion until changed.
     public private(set) var nightBand: Bucket?
-    /// The stops' average score, which predicts the night's slot.
+    /// The stops' average score, which suggests the night's band.
     public private(set) var stopAverageScore: Double?
 
     private var engine: RankingEngine?
@@ -202,11 +198,9 @@ public struct LogRanker {
         }
     }
 
-    /// Taps the remaining stop placements may still use, keeping the night's face-offs in reserve.
-    private var stopBudgetLeft: Int {
-        let reserve = nights.isEmpty ? 0 : min(caps.nightFaceOffs, caps.perNight)
-        return max(0, caps.perLog - reserve - taps)
-    }
+    /// Taps tonight's showdowns and stop placements may still use. The night needs none of it:
+    /// it is always placed exactly.
+    private var stopBudgetLeft: Int { max(0, caps.perLog - taps) }
 
     private func stopTapsLeft(_ id: String) -> Int { max(0, caps.perStop - (stopTaps[id] ?? 0)) }
 
@@ -252,7 +246,7 @@ public struct LogRanker {
         switch step {
         case .showdown(let newId, let opp):
             save()
-            countShowdownTap(newId, opp)
+            countShowdownTap()
             let mid = (sdLo + sdHi) / 2
             if newIsBetter {
                 showdowns.append(ShowdownResult(above: newId, below: opp))
@@ -286,9 +280,9 @@ public struct LogRanker {
 
     private mutating func pass(tooTough: Bool) {
         switch step {
-        case .showdown(let newId, let opp):
+        case .showdown:
             save()
-            countShowdownTap(newId, opp)
+            countShowdownTap()
             member += 1
             nextShowdown()
         case .compare, .night:
@@ -317,10 +311,9 @@ public struct LogRanker {
         undoStack.append(copy)
     }
 
-    private mutating func countShowdownTap(_ a: String, _ b: String) {
+    /// A showdown answer counts toward the log's cap, not either stop's.
+    private mutating func countShowdownTap() {
         taps += 1
-        stopTaps[a, default: 0] += 1
-        stopTaps[b, default: 0] += 1
     }
 
     private mutating func countEngineTap() {
@@ -370,7 +363,7 @@ public struct LogRanker {
                 sdHi = groupOrder.count
             }
             let opp = groupOrder[(sdLo + sdHi) / 2]
-            guard stopBudgetLeft > 0, stopTapsLeft(newId) > 0, stopTapsLeft(opp) > 0 else {
+            guard stopBudgetLeft > 0 else {
                 // No taps left for this one: it stays unordered against the rest of the group.
                 member += 1
                 step = .done
@@ -411,9 +404,7 @@ public struct LogRanker {
         var limits = InsertLimits(estimateWhenCapped: true)
         limits.below = placedTonight.filter { beat($0, stop.id) }
         limits.above = placedTonight.filter { beat(stop.id, $0) }
-        var allowed = min(stopTapsLeft(stop.id), stopBudgetLeft)
-        if bucket == .meh { allowed = min(allowed, caps.mehFaceOffs) }
-        limits.maxAnswers = allowed
+        limits.maxAnswers = min(stopTapsLeft(stop.id), stopBudgetLeft)
         var e = RankingEngine(items: list, config: config)
         let s = e.beginInsert(id: stop.id, bucket: bucket, limits: limits)
         engine = e
@@ -481,19 +472,11 @@ public struct LogRanker {
         startNight()
     }
 
-    /// Opens the night's face-offs in `nightBand`, starting at the slot the stops predict.
+    /// Opens the night's face-offs in `nightBand`: halving inside the band until its exact place
+    /// is found. No cap (not even `perLog`), so the night always lands exactly where it belongs.
     private mutating func startNight() {
         let band = nightBand ?? .fine
-        let (start, end) = RankingEngine.bucketRange(nights, band)
-        var predicted = start
-        if let avg = stopAverageScore {
-            let scores = RankingEngine.scores(items: nights, config: config)
-            predicted = start + (start..<end).filter { (scores[nights[$0].id] ?? 0) > avg }.count
-        }
-        let allowed = max(0, min(caps.nightFaceOffs, caps.perNight - nightTaps, caps.perLog - taps))
-        // With no stops there is no prediction: plain halving from the middle of the band.
-        let limits = InsertLimits(maxAnswers: allowed, startNear: stopAverageScore == nil ? nil : predicted,
-                                  estimateWhenCapped: true)
+        let limits = InsertLimits(maxAnswers: Int.max, estimateWhenCapped: true)
         var e = RankingEngine(items: nights, config: config)
         let s = e.beginInsert(id: nightId, bucket: band, limits: limits)
         engine = e

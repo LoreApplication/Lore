@@ -713,6 +713,8 @@ struct ChoiceCardView: View {
 struct RevealStepView: View {
     let result: RevealResult
     let onDone: () -> Void
+    /// False when the share card comes at the end of the flow anyway (A1): no "Share the card" here.
+    var offersShareLink: Bool = true
     @State private var showShareCard = false
     @State private var popped = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -906,9 +908,11 @@ struct RevealStepView: View {
         VStack(spacing: Theme.spaceSM) {
             PrimaryButton(title: "Done", action: onDone)
                 .accessibilityIdentifier("reveal.done")
-            Button { showShareCard = true } label: {
-                Text("Share the card").font(Theme.body).fontWeight(.medium).foregroundColor(Theme.textSecondary)
-                    .padding(.vertical, 8).frame(maxWidth: .infinity)
+            if offersShareLink {
+                Button { showShareCard = true } label: {
+                    Text("Share the card").font(Theme.body).fontWeight(.medium).foregroundColor(Theme.textSecondary)
+                        .padding(.vertical, 8).frame(maxWidth: .infinity)
+                }
             }
         }
     }
@@ -994,7 +998,8 @@ struct RevealStepView: View {
 
     /// The card for the night just logged. Its photos are the ones picked while logging, still
     /// on the phone (they may not have uploaded yet), each under a "local:" key with its stop.
-    static func shareData(for result: RevealResult) -> ShareCardData {
+    /// `person` is who was there when it changed after the reveal ("Who was there?", A1's card).
+    static func shareData(for result: RevealResult, person: String? = nil) -> ShareCardData {
         var keys: [String] = []
         var photoStops: [String: Int] = [:]
         var images: [String: UIImage] = [:]
@@ -1010,7 +1015,7 @@ struct RevealStepView: View {
         let starred = result.stops.indices.filter { result.stops[$0].highlight }.map(String.init)
         let cover = NightCover.cover(in: refs, chosen: nil, starredStopIds: starred)?.url
         return ShareCardData(
-            title: result.title, person: result.person,
+            title: result.title, person: person ?? result.person,
             // Hidden until night scores unlock; a nil score hides the number on the card.
             score: result.showNightScore ? result.nightScore : nil,
             // With the year, like every other share card (#140).

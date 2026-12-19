@@ -805,11 +805,15 @@ struct SBFollowRow: Codable {
 struct SBNightTagRow: Decodable {
     let nightId: String
     let stopId: String?
-    let tagged: SBFriend?
+    /// Who is tagged, always there. `tagged` (the `users` embed) is null for anyone but you:
+    /// `users` RLS returns only your own row, so the name comes from `public_profiles`.
+    var taggedUserId: String? = nil
+    var tagged: SBFriend?
     enum CodingKeys: String, CodingKey {
         case tagged
         case nightId = "night_id"
         case stopId = "stop_id"
+        case taggedUserId = "tagged_user_id"
     }
 }
 
@@ -918,6 +922,41 @@ struct SBWantToTry: Codable, Identifiable {
         case doneAt = "done_at"
     }
     var isDone: Bool { doneAt != nil }
+}
+
+/// One of the signed-in user's own lists (Lists v2, `lists` table).
+struct SBUserList: Codable, Identifiable, Equatable {
+    let id: String
+    let userId: String
+    let name: String
+    let createdAt: String
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case userId = "user_id"
+        case createdAt = "created_at"
+    }
+}
+
+/// One place (or whole night) on a list (Lists v2, `list_items` table).
+struct SBListItem: Codable, Identifiable, Equatable {
+    let id: String
+    let listId: String
+    let userId: String
+    let placeName: String
+    let placeId: String?
+    let lat: Double?
+    let lng: Double?
+    let sourceNightId: String?
+    let createdAt: String
+    enum CodingKeys: String, CodingKey {
+        case id, lat, lng
+        case listId = "list_id"
+        case userId = "user_id"
+        case placeName = "place_name"
+        case placeId = "place_id"
+        case sourceNightId = "source_night_id"
+        case createdAt = "created_at"
+    }
 }
 
 /// An error reply's text. PostgREST and Storage use `message` (Storage also `error`). Supabase
@@ -1236,6 +1275,8 @@ final class SupabaseAPI {
     func useSecretStore(_ store: SecretStore) {
         vault = SessionVault(store: store)
         resetVerifiers = ResetVerifierStore(store: store)
+        // Another session store: nothing remembered from the last one carries over.
+        contactMatchLock.withLock { contactMatchMemo.clear() }
     }
 
     var accessToken: String? { vault.tokens?.access }
@@ -1269,6 +1310,7 @@ final class SupabaseAPI {
         [kUsername, kInviteCode, SupabaseAPI.kBlocked]
             .forEach { UserDefaults.standard.removeObject(forKey: $0) }
         clearSignedURLCache()
+        contactMatchLock.withLock { contactMatchMemo.clear() }
     }
 
     /// The session log out has taken off this phone, held in memory only for the push-token
@@ -1634,6 +1676,22 @@ final class SupabaseAPI {
     /// which is single-use: a second swap with the same token would fail and sign the user out.
     private let refreshLock = NSLock()
     private var refreshTask: Task<RefreshOutcome, Never>?
+
+    /// What `match_contacts` said about each number lately (see `matchContacts`).
+    private let contactMatchLock = NSLock()
+    private var contactMatchMemo = ContactMatchMemo<SBProfile>()
+
+    #if DEBUG
+    /// Tests only: waits for a refresh an earlier test left out and forgets it, so a test's first
+    /// refresh is its own and never joins (and reads the outcome of) another test's.
+    func settleRefreshForTesting() async {
+        let running = refreshLock.withLock { refreshTask }
+        _ = await running?.value
+        refreshLock.withLock {
+            if refreshTask == running { refreshTask = nil }
+        }
+    }
+    #endif
 
     /// Asks iOS to keep the app running while a refresh is out, and returns the call that lets
     /// it go. A refresh started just before the app went to the background otherwise lost its
@@ -3250,10 +3308,28 @@ final class SupabaseAPI {
         await resolveSignedURLs(stored, bucket: nightCardBucket)
     }
 
-    /// How many sign calls have failed outright (no answer, a server error) since launch. A screen
-    /// that sees this change across its load tries again soon (`SignedLinkRefresh`).
+    /// How many sign calls have failed outright (no answer, a server error) since launch.
     var signFailureCount: Int { signedCacheLock.withLock { signFailures } }
     private var signFailures = 0
+
+    /// Sign calls that failed inside one `signingFailed(during:)`.
+    private final class SignFailureTally: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func add() { lock.withLock { count += 1 } }
+        var any: Bool { lock.withLock { count > 0 } }
+    }
+    @TaskLocal private static var signFailureTally: SignFailureTally?
+
+    /// Runs `body` and says whether a sign call it made (itself, or in a child task) failed
+    /// outright, so the screen tries again soon (`SignedLinkRefresh`). Only its own calls count:
+    /// another screen's sign call failing at the same time (one still open, or closing with a
+    /// request in flight) doesn't, as the global `signFailureCount` would.
+    func signingFailed(during body: () async -> Void) async -> Bool {
+        let tally = SignFailureTally()
+        await Self.$signFailureTally.withValue(tally) { await body() }
+        return tally.any
+    }
 
     /// A night photo or card on screen didn't load from `url`. If it is one of our signed links,
     /// it is dropped from the cache, so the next load signs that photo again instead of handing
@@ -3304,6 +3380,7 @@ final class SupabaseAPI {
                 // gets here, so it never gets an old link back.
                 for p in chunk { if let old = stillWorking[p] { signed[p] = old } }
                 signedCacheLock.withLock { signFailures += 1 }
+                Self.signFailureTally?.add()
                 continue
             }
             var fresh: [String: String] = [:]
@@ -3538,15 +3615,56 @@ final class SupabaseAPI {
         guard !ids.isEmpty else { return [:] }
         let data = try await call("/rest/v1/night_tags", params: [
             "night_id": "in.(\(ids.joined(separator: ",")))",
-            "select": "night_id,stop_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
+            "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
             "order": "created_at.asc"
         ])
+        var rows = try decode([SBNightTagRow].self, data)
+        // The `users` embed only names you (`users_select_own`), so everyone else tagged came
+        // back without a name and was dropped: a friend tagged from another phone, or someone
+        // who joined from your invite link, never showed on your night or in Your people.
+        let unnamed = Array(Set(rows.filter { $0.tagged == nil }.compactMap { $0.taggedUserId?.lowercased() }))
+        if !unnamed.isEmpty {
+            let profiles = await publicProfiles(ids: unnamed)
+            for i in rows.indices where rows[i].tagged == nil {
+                guard let p = rows[i].taggedUserId.flatMap({ profiles[$0.lowercased()] }) else { continue }
+                rows[i].tagged = SBFriend(id: p.id, username: p.username, displayName: p.displayName,
+                                          avatarUrl: p.avatarUrl)
+            }
+        }
         var out: [String: [NightTag]] = [:]
-        for row in try decode([SBNightTagRow].self, data) {
+        for row in rows {
             guard let friend = row.tagged, !isBlocked(friend.id) else { continue }
             out[row.nightId, default: []].append(NightTag(friend: friend, stopId: row.stopId))
         }
         return out
+    }
+
+    /// The nights you've been tagged on, newest tag first (at most 50), for "Noah added you to a
+    /// night" (`AddedNightPresenter`). Your own tags on your own nights come back too; the caller
+    /// skips them.
+    func fetchMyNightTags() async throws -> [AddedNightTag] {
+        guard isLoggedIn, let me = userId, SupabaseAPI.isUUID(me) else { return [] }
+        let data = try await call("/rest/v1/night_tags", params: [
+            "tagged_user_id": "eq.\(me)",
+            "select": "night_id,tagged_by",
+            "order": "created_at.desc",
+            "limit": "50"
+        ])
+        return try decode([AddedNightTag].self, data)
+    }
+
+    /// The photos the night's owner added (not friends' contributions), oldest first, signed.
+    func fetchOwnerNightPhotos(nightId: String, ownerId: String) async throws -> [String] {
+        guard SupabaseAPI.isUUID(nightId), SupabaseAPI.isUUID(ownerId) else { return [] }
+        let data = try await call("/rest/v1/night_photos", params: [
+            "night_id": "eq.\(nightId)", "user_id": "eq.\(ownerId)",
+            "select": "url", "order": "created_at.asc"
+        ])
+        struct UrlRow: Codable { let url: String }
+        let stored = try decode([UrlRow].self, data).map(\.url)
+        guard !stored.isEmpty else { return [] }
+        let resolved = await resolveNightPhotoURLs(stored)
+        return stored.compactMap { resolved[$0] }
     }
 
     /// Sets only who a night was with ("Who was there?"), leaving title and date as they are.
@@ -3940,6 +4058,80 @@ final class SupabaseAPI {
             "select": "*"
         ])
         return try decode([SBWantToTry].self, data)
+    }
+
+    // MARK: Lists v2 (behind LaunchFlags.listsV2; needs 20261217150000_lists.sql)
+
+    /// The signed-in user's lists, oldest first.
+    func fetchUserLists() async throws -> [SBUserList] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/lists", params: [
+            "user_id": "eq.\(uid)", "select": "*", "order": "created_at.asc"
+        ])
+        return try decode([SBUserList].self, data)
+    }
+
+    /// Every item on the signed-in user's lists, newest first.
+    func fetchUserListItems() async throws -> [SBListItem] {
+        guard let uid = userId else { return [] }
+        // Up to 50 lists of 500 places, and the server answers at most 1,000 rows a request
+        // (Supabase's default max rows): one unpaged request silently left the rest out, so counts,
+        // ticks and "Already on" were wrong. Pages in a stable order until a short one.
+        let page = UserLists.itemsPageSize
+        var out: [SBListItem] = []
+        while true {
+            let data = try await call("/rest/v1/list_items", params: [
+                "user_id": "eq.\(uid)", "select": "*", "order": "created_at.desc,id.asc",
+                "limit": "\(page)", "offset": "\(out.count)"
+            ])
+            let rows = try decode([SBListItem].self, data)
+            out += rows
+            guard UserLists.needsAnotherPage(lastPageCount: rows.count, loaded: out.count) else { break }
+        }
+        return out
+    }
+
+    /// Makes a list. `user_id` always comes from this session. The name should already have
+    /// passed `UserLists.checkNewName`.
+    func createUserList(name: String) async throws -> SBUserList {
+        guard let uid = userId else { throw Err.api("Sign in to make a list.") }
+        let data = try await call("/rest/v1/lists", method: "POST",
+                                  body: ["user_id": uid, "name": name], prefer: "return=representation")
+        guard let row = try decode([SBUserList].self, data).first else {
+            throw Err.api("The server didn't send the new list back.")
+        }
+        return row
+    }
+
+    func deleteUserList(id: String) async throws {
+        guard let uid = userId else { throw Err.api("Sign in to edit your lists.") }
+        _ = try await call("/rest/v1/lists", method: "DELETE",
+                           params: ["id": "eq.\(id)", "user_id": "eq.\(uid)"])
+    }
+
+    /// Puts a place (or a whole night, when `sourceNightId` is set) on a list.
+    func addToUserList(listId: String, placeName: String, placeId: String? = nil, lat: Double? = nil,
+                       lng: Double? = nil, sourceNightId: String? = nil) async throws -> SBListItem {
+        guard let uid = userId else { throw Err.api("Sign in to save places.") }
+        let name = UserLists.cleanName(placeName)
+        guard !name.isEmpty else { throw Err.api("Add a place name first.") }
+        var body: [String: Any] = ["list_id": listId, "user_id": uid, "place_name": name]
+        if let p = placeId { body["place_id"] = p }
+        if let la = lat { body["lat"] = la }
+        if let ln = lng { body["lng"] = ln }
+        if let n = UserLists.nightId(sourceNightId) { body["source_night_id"] = n }
+        let data = try await call("/rest/v1/list_items", method: "POST", body: body,
+                                  prefer: "return=representation")
+        guard let row = try decode([SBListItem].self, data).first else {
+            throw Err.api("The server didn't send the saved place back.")
+        }
+        return row
+    }
+
+    func removeFromUserList(itemId: String) async throws {
+        guard let uid = userId else { throw Err.api("Sign in to edit your lists.") }
+        _ = try await call("/rest/v1/list_items", method: "DELETE",
+                           params: ["id": "eq.\(itemId)", "user_id": "eq.\(uid)"])
     }
 
     // MARK: Profile
@@ -4698,18 +4890,33 @@ final class SupabaseAPI {
     /// matched_phone: the number from `phones` that matched, so the invite list can
     /// leave that contact out (nil on servers without the BB-16 migration).
     func matchContacts(phones: [String]) async throws -> [SBProfile] {
-        guard userId != nil, !phones.isEmpty else { return [] }
+        guard let me = userId, !phones.isEmpty else { return [] }
+        // match_contacts counts every number sent toward a daily cap, repeats included, and Feed
+        // re-checks the whole address book each time it appears. Numbers answered in the last
+        // few hours come from the memo (`ContactMatchMemo`), so the cap isn't spent on repeats.
+        let (known, unknown) = contactMatchLock.withLock {
+            contactMatchMemo.lookup(phones, owner: me, now: Date())
+        }
+        var found: [SBProfile] = []
+        var seen = Set<String>()
+        for user in SupabaseAPI.removingBlocked(known, blocked: blockedIds, id: { $0.id })
+        where seen.insert(user.id).inserted {
+            found.append(user)
+        }
         // match_contacts only reads the first 300 numbers. A long address book goes
         // in batches so a friend who is already on Lore is not left looking like
         // someone to invite.
         let batchSize = 300
-        var found: [SBProfile] = []
-        var seen = Set<String>()
-        for start in stride(from: 0, to: phones.count, by: batchSize) {
-            let batch = Array(phones[start..<min(start + batchSize, phones.count)])
+        for start in stride(from: 0, to: unknown.count, by: batchSize) {
+            let batch = Array(unknown[start..<min(start + batchSize, unknown.count)])
             let data = try await call("/rest/v1/rpc/match_contacts", method: "POST",
                                       body: ["phones": batch])
-            let batchUsers = SupabaseAPI.removingBlocked(try decode([SBProfile].self, data),
+            let answered = try decode([SBProfile].self, data)
+            contactMatchLock.withLock {
+                contactMatchMemo.record(asked: batch, found: answered.map { ($0.matchedPhone, $0) },
+                                        owner: me, now: Date())
+            }
+            let batchUsers = SupabaseAPI.removingBlocked(answered,
                                                          blocked: blockedIds, id: { $0.id })
             for user in batchUsers where seen.insert(user.id).inserted {
                 found.append(user)
@@ -6211,6 +6418,16 @@ struct SBNightClaim: Decodable, Equatable {
     }
 }
 
+/// One night `claim_pending_night_tags_by_phone` claimed.
+struct SBNightClaimedByPhone: Decodable, Equatable {
+    let nightId: String?
+    let nightTitle: String?
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case nightTitle = "night_title"
+    }
+}
+
 extension SupabaseAPI {
     /// Adds someone who isn't on Lore to one of your nights and returns their claim token. The
     /// server makes the token (the app can't choose one). `phoneHash` is `PhoneHash.sha256Hex`
@@ -6263,7 +6480,18 @@ extension SupabaseAPI {
         guard let t = Invite.normalizedClaimToken(token) else { return .refused }
         let data = try await call("/rest/v1/rpc/claim_pending_night_tag", method: "POST", body: ["token": t])
         guard let row = try decode([SBNightClaim].self, data).first else { return .refused }
-        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle)
+        return nightClaimStatus(status: row.status, nightTitle: row.nightTitle, nightId: row.nightId)
+    }
+
+    /// Claims every night this account was added to by phone number, when its number is verified
+    /// (`claim_pending_night_tags_by_phone`): the server reads the number itself, so nothing is
+    /// sent. One title per night claimed (nil when the night isn't public); empty for none.
+    /// Throws `Err.isMissingFunction` until the migration is applied.
+    func claimPendingNightTagsByPhone() async throws -> [String?] {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        let data = try await call("/rest/v1/rpc/claim_pending_night_tags_by_phone", method: "POST",
+                                  body: [String: String]())
+        return try decode([SBNightClaimedByPhone].self, data).map(\.nightTitle)
     }
 
     /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.
@@ -6293,6 +6521,55 @@ extension SupabaseAPI {
         } catch {
             return .failed
         }
+    }
+}
+
+// MARK: - A friend's profile: mutuals line and their Top x%
+// (supabase/migrations/20261217231500_profile_mutuals_friend_city_rank.sql)
+
+extension SupabaseAPI {
+    /// Someone else's "Top x% in NYC" (`friend_city_rank(p_user)`): the tier `my_city_rank()`
+    /// gives them. `.answered(nil)` when the server has none to show (they turned Anonymous trends
+    /// off, you can open fewer than its minimum of their NYC nights, they are private and not
+    /// followed, a block, or no tier), or when signed out. `.failed` when there was no answer
+    /// (offline, an error, the function not on the server yet, or a body that isn't its JSON).
+    func fetchFriendCityRank(userId id: String) async -> CityRankFetch {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return .answered(nil) }
+        do {
+            let data = try await call("/rest/v1/rpc/friend_city_rank", method: "POST", body: ["p_user": id])
+            return cityRankFetch(fromRPCBody: data)
+        } catch {
+            return .failed
+        }
+    }
+
+    /// "You and Ben both go out with Jake": `profile_mutuals(p_user, p_limit)`. The server names
+    /// only people you can see and counts only nights you can open. Nil when it returns null (your
+    /// own profile, or one you can't see) or something that isn't the answer. Throws when the
+    /// call fails (offline, or the function isn't on the server yet).
+    func fetchProfileMutuals(userId id: String, limit: Int = 3) async throws -> ProfileMutuals? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        if let me = userId, me.caseInsensitiveCompare(id) == .orderedSame { return nil }
+        let body: [String: Any] = ["p_user": id, "p_limit": min(max(limit, 1), 10)]
+        let data = try await call("/rest/v1/rpc/profile_mutuals", method: "POST", body: body)
+        guard let answer = profileMutuals(fromRPCBody: data) else { return nil }
+        // A block made on this phone may not have reached the server's answer yet.
+        return answer.shown(me: userId, owner: id, excluded: { self.isBlocked($0) })
+    }
+}
+
+// MARK: - Your own People (`own_people`; no view reads it yet)
+
+extension SupabaseAPI {
+    /// Everyone from your own nights (`own_people(p_user)` for yourself): people on Lore with
+    /// how many nights you share, and the names you typed or invited who aren't on Lore yet. Only
+    /// ever yours: the server returns null for anyone else. Nil when signed out or when the reply
+    /// isn't the answer. Throws when the call fails (offline, or the function isn't on the server).
+    func fetchOwnPeople() async throws -> OwnPeople? {
+        guard isLoggedIn, let me = userId, SupabaseAPI.isUUID(me) else { return nil }
+        let data = try await call("/rest/v1/rpc/own_people", method: "POST", body: ["p_user": me])
+        guard let people = ownPeople(fromRPCBody: data) else { return nil }
+        return people.normalized(me: me, excluded: { self.isBlocked($0) })
     }
 }
 
@@ -6339,5 +6616,125 @@ extension SupabaseAPI {
                            params: ["night_id": "eq.\(nightId)", "tagged_user_id": "eq.\(friendId)",
                                     "stop_id": "is.null"],
                            prefer: "return=minimal")
+    }
+}
+
+// MARK: - Profile v2 (behind `LaunchFlags.profileV2`)
+
+/// A night's id, owner, title and date: the rows a tap on a circle line lists, and the dates
+/// "You and Ben · 3 weekends in a row" counts. Row level security decides which come back.
+struct SBNightBrief: Decodable, Identifiable, Equatable {
+    let id: String
+    let userId: String?
+    let title: String
+    /// Stored "yyyy-MM-dd".
+    let date: String
+
+    init(id: String, userId: String?, title: String, date: String) {
+        self.id = id
+        self.userId = userId
+        self.title = title
+        self.date = date
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, date
+        case userId = "user_id"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        userId = (try? c.decodeIfPresent(String.self, forKey: .userId)) ?? nil
+        title = ((try? c.decodeIfPresent(String.self, forKey: .title)) ?? nil) ?? ""
+        date = ((try? c.decodeIfPresent(String.self, forKey: .date)) ?? nil) ?? ""
+    }
+}
+
+extension SupabaseAPI {
+    /// Someone's circle from `circle(p_user)`: the people shown (never more than 8, never them),
+    /// the lines between those people, and how many more keep their profile private. The server
+    /// applies every privacy rule. Nil when it returns null (the caller can't see that profile)
+    /// or something that isn't a circle. Throws while the function isn't on the server; the
+    /// People tab then just shows its empty state.
+    func fetchCircle(userId id: String) async throws -> CirclePayload? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id) else { return nil }
+        let data = try await call("/rest/v1/rpc/circle", method: "POST", body: ["p_user": id])
+        guard let payload = circlePayload(fromRPCBody: data) else { return nil }
+        // A block made on this phone may not have reached the server's answer yet.
+        let unblocked = payload.members.filter { !isBlocked($0.userId) }
+        return CirclePayload(userId: payload.userId, members: unblocked, edges: payload.edges,
+                             privateCount: payload.privateCount).normalized(owner: id)
+    }
+
+    /// The ids of the nights both people are on, newest first, from `nights_together(p_a, p_b)`:
+    /// only nights the caller can see.
+    func fetchNightsTogether(_ a: String, _ b: String) async throws -> [String] {
+        guard isLoggedIn, SupabaseAPI.isUUID(a), SupabaseAPI.isUUID(b) else { return [] }
+        let data = try await call("/rest/v1/rpc/nights_together", method: "POST", body: ["p_a": a, "p_b": b])
+        guard let ids = nightsTogetherIds(fromRPCBody: data) else {
+            throw Err.api("Couldn't load those nights. Try again.")
+        }
+        return ids
+    }
+
+    /// Title and date of each of these nights, in the order asked for. Nights the caller can't
+    /// read, and nights by someone they blocked, are left out.
+    func fetchNightBriefs(ids: [String]) async throws -> [SBNightBrief] {
+        let wanted = ids.filter(SupabaseAPI.isUUID)
+        guard isLoggedIn, !wanted.isEmpty else { return [] }
+        var out: [SBNightBrief] = []
+        for chunk in chunked(wanted) {
+            let data = try await call("/rest/v1/nights", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,user_id,title,date"
+            ])
+            out += try decode([SBNightBrief].self, data)
+        }
+        var place: [String: Int] = [:]
+        for (i, id) in wanted.enumerated() where place[id.lowercased()] == nil { place[id.lowercased()] = i }
+        return out.filter { !isBlocked($0.userId) }
+            .sorted { (place[$0.id.lowercased()] ?? .max) < (place[$1.id.lowercased()] ?? .max) }
+    }
+}
+
+// MARK: - Profile v2 shelf (your #1 night and Lately)
+
+extension SupabaseAPI {
+    /// Whether your #1 night shows on your profile (`users.show_top_night`). Nil while the column
+    /// isn't on the server (supabase/migrations/20261217160000_profile_shelf.sql not applied).
+    func fetchTopNightShown() async throws -> Bool? {
+        guard let uid = userId else { return nil }
+        do {
+            let data = try await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "show_top_night"])
+            struct Row: Decodable { let show_top_night: Bool? }
+            return try decode([Row].self, data).first?.show_top_night ?? true
+        } catch let error as Err where error.isMissingColumn {
+            return nil
+        }
+    }
+
+    /// Shows or hides your #1 night (`PATCH users?id=eq.<me>`; row level security lets it touch
+    /// only your own row). False when the server doesn't have the column yet: the phone keeps
+    /// the choice, and nobody else sees a #1 card until the migration is applied.
+    func setTopNightShown(_ shown: Bool) async throws -> Bool {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        do {
+            _ = try await call("/rest/v1/users", method: "PATCH", params: ["id": "eq.\(uid)"],
+                               body: ["show_top_night": shown], prefer: "return=minimal")
+            return true
+        } catch let error as Err where error.isMissingColumn {
+            return false
+        }
+    }
+
+    /// Someone's #1 night for their profile, from `profile_shelf(p_user)`: nil when they hide it,
+    /// you can't see it, the server has no such function yet, or the answer can't be read. A
+    /// friend's card only ever shows what the server vouched for.
+    func fetchProfileTopNight(userId id: String) async -> ShelfTopNight? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id), !isBlocked(id),
+              let data = try? await call("/rest/v1/rpc/profile_shelf", method: "POST", body: ["p_user": id])
+        else { return nil }
+        return shelfTopNight(fromRPCBody: data)
     }
 }

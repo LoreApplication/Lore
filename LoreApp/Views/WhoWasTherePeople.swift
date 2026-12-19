@@ -418,6 +418,10 @@ struct BatchInviteView: View {
     var askFriends: [String: SBFriend] = [:]
     /// Screenshots: the ask's share sheet already open.
     var initialAsk: ShareDraft? = nil
+    /// The night's title, date and stops, for the route in the text and the night on the invite
+    /// page. Its privacy is read from the server before the first text goes out
+    /// (`InvitePreviewLoader`); a private night shows nothing.
+    var preview: InviteNightPreview? = nil
 
     @State private var queue = BatchInviteQueue(names: [])
     @State private var code: String? = SupabaseAPI.shared.myInviteCode
@@ -430,6 +434,9 @@ struct BatchInviteView: View {
     /// Your display name, for the text's signature. Asked for on the first send.
     @State private var sender: String?
     @State private var askedSender = false
+    /// The preview with the night's privacy read, once the first text is on its way.
+    @State private var sentPreview: InviteNightPreview?
+    @State private var previewRead = false
     /// "Ask Sam for Theo’s number", on its way out. Not one of the night's invites.
     @State private var ask: ShareDraft?
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -572,12 +579,21 @@ struct BatchInviteView: View {
                 askedSender = true
                 sender = await InviteSender.displayName()
             }
+            if !previewRead {
+                previewRead = true
+                sentPreview = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
+            }
             let token = await tokenMaker.token(for: person)
-            switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle, claimToken: token) {
+            switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle,
+                                       preview: sentPreview, claimToken: token) {
             case .failed(let line):
                 note = line
                 running = false
             case .share(let message):
+                #if DEBUG
+                // Simulator tests: the text a friend would get (the simulator can't send it).
+                FakeServer.recordOutgoingText(message, to: person.phone)
+                #endif
                 if canText, let phone = person.phone {
                     compose = WhoInviteDraft(rowId: person.key, recipients: [phone], message: message, viaMessages: true)
                 } else {
@@ -608,6 +624,8 @@ struct BatchInviteView: View {
 struct PendingInvitesSection: View {
     let nightId: String
     var nightTitle: String = ""
+    /// The night's title, date and stops (see `BatchInviteView.preview`).
+    var preview: InviteNightPreview? = nil
 
     @State private var rows: [SBPendingNightTag] = []
     @State private var code: String? = SupabaseAPI.shared.myInviteCode
@@ -660,7 +678,9 @@ struct PendingInvitesSection: View {
                 askedSender = true
                 sender = await InviteSender.displayName()
             }
-            switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle, claimToken: row.token) {
+            let shown = await InvitePreviewLoader.resolved(preview, nightId: nightId)
+            switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle,
+                                       preview: shown, claimToken: row.token) {
             case .failed(let line):
                 note = WhoRowNote(rowId: row.token, text: line)
             case .share(let message):

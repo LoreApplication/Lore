@@ -22,6 +22,9 @@ struct TimelineSection: View {
     var photoBlockers: [String: String] = [:]
     /// "Set as cover" on a long press of a saved photo (Edit night, your own night).
     var cover: NightCoverControl? = nil
+    /// New night out's quieter cards: the time as a pill that opens the stepper on tap, and one
+    /// "Photos" link until a photo is picked.
+    var quiet: Bool = false
 
     /// Stop ids, sorted into night order (after-midnight hours last).
     private var orderedIds: [String] {
@@ -41,6 +44,7 @@ struct TimelineSection: View {
                     photosEnabled: photosEnabled,
                     photoBlocker: photoBlockers[id],
                     cover: cover,
+                    quiet: quiet,
                     onRemove: { removeStop(id: id) },
                     rankLabel: rerankable ? rankLabel(id) : nil,
                     onRerank: rerankable ? { onRerank(id) } : nil
@@ -81,6 +85,8 @@ struct TimelineStopCard: View {
     var photosEnabled: Bool = true
     var photoBlocker: String? = nil
     var cover: NightCoverControl? = nil
+    /// See `TimelineSection.quiet`.
+    var quiet: Bool = false
     let onRemove: () -> Void
     var rankLabel: String? = nil
     /// Nil hides the re-rank control and menu.
@@ -88,6 +94,8 @@ struct TimelineStopCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 1 at the default text size (the rail is as wide as its node).
     @ScaledMetric(relativeTo: .body) private var nodeScale: CGFloat = 1
+    /// Quiet cards: the time pill was tapped, so the stepper shows.
+    @State private var editingTime = false
 
     /// How far the ✕ target reaches past the card's content edge, into its 12 pt padding.
     static let trailingInset: CGFloat = 12
@@ -199,8 +207,13 @@ struct TimelineStopCard: View {
                 .contentShape(Rectangle())
                 .modifier(RerankMenu(onRerank: onRerank))
 
-                // Time control — tap − / + for 15-min steps, drag the pill to scrub.
-                TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name)
+                // Time control — tap − / + for 15-min steps, drag the pill to scrub. Quiet cards
+                // show the time as a pill first; a tap opens the stepper.
+                if quiet && !editingTime {
+                    TimePill(minutes: stop.timeMinutes, stopName: stop.name) { editingTime = true }
+                } else {
+                    TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name)
+                }
 
                 if !savedPhotos.isEmpty {
                     PhotoStrip(urls: savedPhotos, size: 56, cover: cover)
@@ -212,7 +225,7 @@ struct TimelineStopCard: View {
                             .foregroundColor(Theme.textSecondary)
                     } else {
                         NightPhotosSection(images: $stop.photos, maxCount: 6,
-                                           alreadySaved: savedPhotos.count, thumbSize: 56)
+                                           alreadySaved: savedPhotos.count, thumbSize: 56, compact: quiet)
                         if stop.photosInLibrary > 0 {
                             // Quiet: the stop took its 6, the rest are still on the phone.
                             Text(NightDraftText.moreInLibrary(stop.photosInLibrary))
@@ -245,6 +258,32 @@ private struct RerankMenu: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// A quiet card's time: "7:00 PM" in a pill. A tap opens the `TimeStepper` in its place.
+struct TimePill: View {
+    let minutes: Int
+    var stopName: String = ""
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            Text(fullClockLabel(minutes))
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.accent)
+                .monospacedDigit()
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(Theme.accentWash)
+                .clipShape(Capsule())
+                // A 44 pt target around the pill (Apple HIG).
+                .frame(minHeight: Theme.minTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(timeAdjustLabel(stopName: stopName))
+        .accessibilityValue(fullClockLabel(minutes))
+        .accessibilityHint("Shows the time controls")
     }
 }
 

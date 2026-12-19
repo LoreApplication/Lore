@@ -17,7 +17,7 @@ struct MorningDebriefView: View {
     /// set, the debrief shows the draft (or, with nothing to offer, the plain prompt) instead of
     /// a recap.
     var draft: AutoDraftModel? = nil
-    /// "Review and post": New night out, filled in from the draft.
+    /// "Rank it →" (the flow opens on ranking) or "Edit details" (New night out, filled in).
     var onOpenDraft: (FlowState) -> Void = { _ in }
 
     private var recentNight: Evening? {
@@ -56,7 +56,6 @@ struct MorningDebriefView: View {
                         NightDraftCard(draft: draft,
                                        onReview: { flow in isPresented = false; onOpenDraft(flow) },
                                        onNotANightOut: { isPresented = false },
-                                       onLogMyself: { isPresented = false; onStartNight() },
                                        fallback: { prompt })
                     } else if let night = recentNight {
                         recap(night)
@@ -554,7 +553,7 @@ final class AutoDraftModel: ObservableObject {
     @Published private(set) var stops: [ReviewStop]
     @Published private(set) var photoAccess: DraftPhotoAccess
     @Published private(set) var thumbnails: [String: UIImage]
-    /// True while "Review and post" loads the photos for the log flow.
+    /// True while "Rank it" or "Edit details" loads the photos for the log flow.
     @Published private(set) var opening = false
     private(set) var fromVisits = false
     private(set) var fromPhotos = false
@@ -927,13 +926,14 @@ final class ResumeOnce: @unchecked Sendable {
 }
 
 /// The morning draft in the debrief: drafting, then the route to check ("Change", "Were you
-/// here?"), the night's photos, the in-context photo ask, and Review and post. With nothing
+/// here?"), the night's photos, the in-context photo ask, then "Rank it →" (straight to ranking,
+/// so the rank is part of the post) or "Edit details" (New night out, filled in). With nothing
 /// to offer it shows `fallback`, the plain "Log last night" prompt.
 struct NightDraftCard<Fallback: View>: View {
     @ObservedObject var draft: AutoDraftModel
+    /// Opens the add flow on the draft's night (`opened`).
     let onReview: (FlowState) -> Void
     let onNotANightOut: () -> Void
-    let onLogMyself: () -> Void
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -942,8 +942,10 @@ struct NightDraftCard<Fallback: View>: View {
     static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
     static var photoAskTitle: String { "Add last night's photos?" }
     static var photoAskBody: String { "Lore matches them to these stops on your phone. Limited access works too." }
-    static var reviewAction: String { "Review and post" }
-    /// The gap between "Not a night out" and "Log it myself" when they stack at accessibility
+    /// A non-breaking space, so at XL the arrow never wraps onto a line of its own.
+    static var rankAction: String { "Rank it\u{00A0}→" }
+    static var editAction: String { "Edit details" }
+    /// The gap between "Not a night out" and "Edit details" when they stack at accessibility
     /// sizes (it was 0, and the two read as one block).
     static var stackedActionSpacing: CGFloat { Theme.spaceMD }
 
@@ -1002,9 +1004,9 @@ struct NightDraftCard<Fallback: View>: View {
         if draft.photoAccess == .notAsked { photoAsk.padding(.top, Theme.spaceLG) }
 
         VStack(spacing: Theme.spaceXS) {
-            PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.reviewAction,
+            PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.rankAction,
                           disabled: draft.includedStops.isEmpty || draft.opening) {
-                Task { if let flow = await draft.makeFlow() { onReview(flow) } }
+                open(onRanking: true)
             }
             secondaryActions
         }
@@ -1025,8 +1027,28 @@ struct NightDraftCard<Fallback: View>: View {
             : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return layout {
             secondary("Not a night out", action: onNotANightOut)
-            secondary("Log it myself", action: onLogMyself)
+            secondary(Self.editAction, action: { open(onRanking: false) })
         }
+    }
+
+    /// The add flow for the draft: on ranking ("Rank it →"), or on its filled-in details ("Edit
+    /// details"; the night's date alone when every stop was taken off).
+    private func open(onRanking: Bool) {
+        guard !draft.opening else { return }
+        Task {
+            let made = await draft.makeFlow()
+            if onRanking, made == nil { return }
+            var flow = made ?? FlowState()
+            if made == nil { flow.date = draft.nightDate }
+            onReview(Self.opened(flow, onRanking: onRanking))
+        }
+    }
+
+    /// The draft's flow as the add flow opens it: on ranking, or on its details.
+    static func opened(_ flow: FlowState, onRanking: Bool) -> FlowState {
+        var opened = flow
+        opened.phase = onRanking ? "rank" : "log"
+        return opened
     }
 
     private func secondary(_ title: String, action: @escaping () -> Void) -> some View {
@@ -1384,7 +1406,7 @@ enum AutoDraftShots {
                        sources: FixtureNightDraftSources(photoAccess: .denied))
     }
 
-    /// New night out, filled in from the draft ("Review and post"), as `makeFlow` builds it.
+    /// New night out, filled in from the draft ("Edit details"), as `makeFlow` builds it.
     static var flow: FlowState {
         var flow = FlowState()
         flow.date = nightDate

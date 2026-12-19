@@ -78,6 +78,16 @@ struct ProfileView: View {
     @ObservedObject private var covers = NightCoverStore.shared
     /// Likes and comments by night id (lowercased).
     @State private var social: [String: NightSocialCounts] = [:]
+    /// Profile v2: the people you follow, from "Following" under your name.
+    @State private var showFollowing = false
+    /// Profile v2: "Share profile" is getting your invite code.
+    @State private var preparingInvite = false
+    @State private var inviteError: String? = nil
+    @State private var inviteShare: IdentifiableStr? = nil
+
+    /// Profile v2 (`LaunchFlags.profileV2`, or a v2 screenshot fixture): the header, then
+    /// People · Nights · Gallery.
+    private var usesV2: Bool { LaunchFlags.profileV2 || fixture?.v2 != nil }
 
     /// Ranked nights, best first.
     private var ranked: [Evening] { model.db.eveningRank.compactMap { model.db.evenings[$0] } }
@@ -105,6 +115,10 @@ struct ProfileView: View {
             && getStartedCardVisible(steps, following: following, libraryLoaded: model.libraryLoaded,
                                      dismissed: getStartedDismissed))
         let photos = coverPhotos()
+        Group {
+        if usesV2 {
+            v2Page(st: st, photos: photos, nights: nights, unlocks: unlocks)
+        } else {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -147,6 +161,8 @@ struct ProfileView: View {
                 }
                 scrollRequest = nil
             }
+        }
+        }
         }
         // Once every step is done the card is gone for good, even if a count drops later.
         .onChange(of: stepsDone, initial: true) { _, done in
@@ -239,6 +255,84 @@ struct ProfileView: View {
         // A tagged friend's profile, opened from a night here, shows their nights with numbers
         // once your own scores unlock, like the feed does.
         .environment(\.nightScoresVisible, model.nightScoresVisible)
+    }
+
+    // MARK: Profile v2
+
+    /// The id your circle is loaded for.
+    private var myId: String { fixture?.v2?.myId ?? SupabaseAPI.shared.userId ?? "" }
+
+    private func v2Page(st: NightStats, photos: [String: [String]], nights: [StatNight],
+                        unlocks: ProfileUnlocks) -> some View {
+        ProfileV2OwnPage(model: model, header: AnyView(v2Header(st, nights: nights, unlocks: unlocks)),
+                         me: CircleOwner(id: myId, firstName: profileFirstName(shownName),
+                                         initial: avatarInitial, avatarURL: shownAvatarURL),
+                         photosByNight: photos, coverControls: coverControls,
+                         social: fixture?.social ?? social, scrollRequest: $scrollRequest,
+                         fixture: fixture?.v2, visit: visit, onLogNight: onLogLastNight)
+            .sheet(isPresented: $showFollowing) {
+                FollowingListSheet(isPresented: $showFollowing)
+            }
+            .sheet(item: $inviteShare) { share in
+                ShareSheet(items: [share.value])
+            }
+    }
+
+    /// Avatar, name, @handle and "42 nights"; your bio; "Top 5% in NYC" and your streak (on your
+    /// profile only); Following (no counts, ever); Edit profile and Share profile.
+    private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            ProfileV2Identity(avatar: AnyView(simpleAvatarButton), name: shownName, username: handle,
+                              nightsLine: nightTotal > 0 ? countWord(nightTotal, "night") : nil)
+            // A photo change that didn't save: the old photo is back. Clears after a few seconds.
+            if let message = profile.avatarChangeError {
+                Text(message)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !bio.isEmpty {
+                Text(bio)
+                    .font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ProfileV2Highlights(cityRank: cityRank, streakWeeks: fixture?.currentStreak ?? st.currentStreak)
+            // Year in review (and its longest-streak tile) once earned. Its only way in was the
+            // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
+            if unlocks.yearInReview,
+               yearInReviewEntry(profileV2: true, tabsShown: ProfileFlags.showsTabs) == .profileHeader {
+                yearCard(nights)
+            }
+            Button { showFollowing = true } label: {
+                Text("Following")
+                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
+                    .frame(minHeight: Theme.minTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Lists the people you follow")
+            ProfileV2PillRow {
+                ProfileV2Pill(title: "Edit profile") { showEdit = true }
+                ProfileV2Pill(title: "Share profile", busy: preparingInvite) { Task { await shareProfile() } }
+            }
+            if let inviteError {
+                Text(inviteError)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Shares your invite link (signup needs its code), as Feed's Invite does.
+    private func shareProfile() async {
+        guard fixture == nil, !preparingInvite else { return }
+        preparingInvite = true
+        inviteError = nil
+        let code = await SupabaseAPI.shared.fetchMyInviteCode()
+        preparingInvite = false
+        switch inviteShareAction(code: code ?? SupabaseAPI.shared.myInviteCode) {
+        case .share(let message): inviteShare = IdentifiableStr(value: message)
+        case .failed(let text): inviteError = text
+        }
     }
 
     // MARK: Simplified page (round 3)
@@ -815,6 +909,9 @@ struct ProfileFixture {
     var followRequests: Int = 0
     /// Your profile photo.
     var avatarURL: String? = nil
+    /// Profile v2 screenshot screens: your circle and the tab to open on. Draws v2 whatever
+    /// `LaunchFlags.profileV2` says.
+    var v2: ProfileV2Fixture? = nil
 }
 
 /// Your avatar's full-screen viewer and photo picker, and the short line when a photo change

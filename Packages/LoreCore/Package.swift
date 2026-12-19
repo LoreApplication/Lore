@@ -16,7 +16,8 @@ let package = Package(
         .library(name: "LoreCore", targets: ["LoreCore"]),
     ],
     targets: [
-        .target(name: "LoreCore"),
+        // Resources: bundled data files, read with `Bundle.module` (nyc-recommendations.json).
+        .target(name: "LoreCore", resources: [.process("Resources")]),
         .testTarget(name: "LoreCoreTests", dependencies: ["LoreCore"]),
     ],
     swiftLanguageVersions: [.v5]

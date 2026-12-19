@@ -1,0 +1,37 @@
+# Universal Links and deferred invite links
+
+## What opens the app
+
+The site file `https://loreapplication.github.io/.well-known/apple-app-site-association` (a copy is in `docs/password-reset-site/apple-app-site-association`) sends two kinds of address to Lore, once the app has the entitlement `applinks:loreapplication.github.io` (already in `LoreApp/LoreApp.entitlements`, from #173):
+
+| Address | What the app does |
+| --- | --- |
+| `/Lore/reset-password.html?code=…` | Password reset (`PasswordResetLink`, docs/password-reset.md) |
+| `/Lore/invite.html?code=CODE&t=TOKEN` | Fills the sign-up invite code; keeps the claim token for the night they were added to (`PendingClaimStore`) |
+| `/Lore/invite.html?night=ID` (with or without `code`) | Opens the night (`NightLink`) |
+
+The component `/Lore/invite*` also covers `/Lore/invite` and `/Lore/invite/`, which Pages serves as the same page.
+
+`LoreApp` sends both `onContinueUserActivity(NSUserActivityTypeBrowsingWeb)` and `onOpenURL` to `openIncoming` (`IncomingLinks`), which drops the same link arriving twice (a reset code works once) and ignores web addresses that aren't the invite page (`InviteLink.parse`, LoreCore). Everything after that is the invite flow that `lore://invite/CODE?t=TOKEN` already used.
+
+## When they don't have Lore yet (deferred invite)
+
+A Universal Link opens the web page when Lore isn't installed. The invite page's **Copy invite and get Lore** button (gh-pages, `invite.html`) copies the invite address (`…/invite.html?code=CODE&t=TOKEN`, no night details) and opens the App Store.
+
+On the first launch after installing, signed out, Lore checks the pasteboard once (`IncomingLinks.deferredInvite`, `DeferredInvite` in LoreCore):
+
+1. `UIPasteboard.detectPatterns(.probableWebURL)` first. That shows no paste prompt. Nothing that isn't a web address is ever read.
+2. Only then is the text read (iOS asks "Allow Paste"), and only Lore's own invite page with a code counts (`InviteLink.parse(pasted:)`).
+3. The invite is kept for a week (so closing Lore before signing up doesn't lose it) and cleared at sign-up or log-in. The check never runs again on that install, and never for someone already signed in (an update).
+
+Simulator tests, UI tests and screenshot runs never look at the pasteboard.
+
+The manual way still works: pasting the whole invite address (or a friend's whole text) into **Invite code** on the sign-up form keeps just the code and the claim token.
+
+## Not done: a server-side claim
+
+A short-lived server record (for example, keyed by a one-time nonce the page makes) would avoid the paste prompt, but needs a new table or function, so a live database migration. Left as a follow-up.
+
+## Testing on a phone
+
+See "Testing on a phone" in docs/password-reset.md: Universal Links need a signed build on a device, and Apple caches the site file. For the deferred invite: delete Lore, open an invite link in Safari, tap **Copy invite and get Lore**, install the build, open it: the paste prompt shows once and sign-up has the code filled in.

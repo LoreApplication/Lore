@@ -307,18 +307,19 @@ public func pendingInviteTitle(_ name: String) -> String {
 
 /// What `claim_pending_night_tag` answered.
 public enum NightClaimStatus: Equatable {
-    case claimed(nightTitle: String?)
+    /// `nightId` is the night's id, for "Noah added you to a night" (nil when the server didn't say).
+    case claimed(nightTitle: String?, nightId: String? = nil)
     /// Unknown, someone else's, expired, your own link, or a block: nothing to show.
     case refused
 }
 
-public func nightClaimStatus(status: String, nightTitle: String?) -> NightClaimStatus {
-    status == "claimed" ? .claimed(nightTitle: nightTitle) : .refused
+public func nightClaimStatus(status: String, nightTitle: String?, nightId: String? = nil) -> NightClaimStatus {
+    status == "claimed" ? .claimed(nightTitle: nightTitle, nightId: nightId) : .refused
 }
 
 /// The line shown once a link's night is yours: "You were added to Friday at Trick Dog".
 public func nightClaimNotice(_ status: NightClaimStatus) -> String? {
-    guard case .claimed(let title) = status else { return nil }
+    guard case .claimed(let title, _) = status else { return nil }
     let t = whoSpaced(title ?? "")
     return t.isEmpty ? "You were added to a night" : "You were added to \(t)"
 }

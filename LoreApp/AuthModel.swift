@@ -37,6 +37,8 @@ final class AuthModel: ObservableObject {
     @Published var currentUsername: String = ""
     /// Set when the app is opened via an invite link, so the signup form can prefill.
     @Published var pendingInviteCode: String = ""
+    /// The night an invite link carries after its `#` ("Noah added you to …"), for sign-up.
+    @Published var pendingInviteNight: InvitedNight? = nil
     /// The night a link asked for, until RootView can open it: after signing in when the link
     /// arrived signed out, or once whatever is on screen closes.
     @Published var pendingNightId: String? = nil
@@ -45,10 +47,17 @@ final class AuthModel: ObservableObject {
     /// Set when a stored session turned out to have no profile (a sign-up that stopped
     /// partway). LoginView shows it on the sign-up form, once.
     @Published var signUpNotice: String? = nil
-    /// "You were added to Friday at Trick Dog": an invite link's night was just claimed.
+    /// "You were added to Friday at Trick Dog": an invite link's night was just claimed. Shown
+    /// only when "Noah added you to a night" can't load the night (`AddedNightPresenter`).
     @Published var claimedNightNotice: String? = nil
+    /// The night an invite link just claimed: "Noah added you to a night" opens on it.
+    @Published var claimedNightId: String? = nil
     /// True while `claimPendingNight` runs, so it runs once at a time.
     private var claimingNight = false
+    /// Set when `claimPendingNight` is asked again while it runs (an invite link that lands
+    /// while the launch claim is still waiting on the phone claim): the run goes once more
+    /// instead of dropping the new link's claim until the next launch.
+    private var claimAgain = false
 
     /// The app started before the phone's first unlock after a restart (iOS can launch it in the
     /// background then), so the session couldn't be read. "Not signed in" is then a guess, and
@@ -60,6 +69,9 @@ final class AuthModel: ObservableObject {
         isLoggedIn = SupabaseAPI.shared.isLoggedIn
         currentUsername = SupabaseAPI.shared.storedUsername ?? ""
         sessionUnreadAtLaunch = !isLoggedIn && !SupabaseAPI.shared.vault.isReadable
+        // Signed in from before this was kept: the next time this phone is signed out, it
+        // opens on Log in.
+        if isLoggedIn { AccountOnThisPhone().remember() }
         // A refresh the server refused (not an offline one) ends the session cleanly.
         rejectedSessionObserver = NotificationCenter.default.addObserver(
             forName: .loreSessionRejected, object: nil, queue: .main) { [weak self] _ in
@@ -116,6 +128,9 @@ final class AuthModel: ObservableObject {
         isLoggedIn = true
         PushManager.shared.sessionDidStart()
         LocationManager.shared.sessionDidStart()
+        // The launch claim ran while this looked signed out and did nothing: a night an invite
+        // link held waits for this.
+        Task { await self.claimPendingNight() }
     }
 
     /// A phone restored from a backup still has the last account's id and data, but not its
@@ -131,8 +146,31 @@ final class AuthModel: ObservableObject {
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an
     /// invite code too.
     func holdLink(_ url: URL) {
-        if let code = Invite.code(from: url) { pendingInviteCode = code }
+        // An invite is for whoever is signing up: signed in, its code and night card mean nothing
+        // and would sit on the login screen after a log out.
+        if !isLoggedIn {
+            if let code = Invite.code(from: url) { pendingInviteCode = code }
+            // A newer invite replaces the last one's card, even with no night to show: the
+            // card must name the night that sign-up will claim (the newest token).
+            if Invite.code(from: url) != nil || Invite.claimToken(from: url) != nil {
+                pendingInviteNight = InvitedNight.from(url: url)
+            }
+        }
         if let night = NightLink.nightId(from: url) { pendingNightId = night }
+    }
+
+    /// Signed in, or signed out: the last invite's code and card are used up, and a claim notice
+    /// belongs to the account it was for.
+    @MainActor
+    private func forgetInviteState(includingNightLink: Bool) {
+        pendingInviteCode = ""
+        pendingInviteNight = nil
+        if includingNightLink {
+            pendingNightId = nil
+            prefillNightDate = nil
+            claimedNightNotice = nil
+            claimedNightId = nil
+        }
     }
 
     @MainActor
@@ -148,6 +186,7 @@ final class AuthModel: ObservableObject {
             // A sign-up that found an already complete account signs in to it, under its own name.
             currentUsername = SupabaseAPI.shared.storedUsername ?? username
             isLoggedIn = true
+            AccountOnThisPhone().remember()
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             // Asks for location if the phone hasn't been asked, and starts visit detection when
@@ -155,6 +194,9 @@ final class AuthModel: ObservableObject {
             LocationManager.shared.sessionDidStart()
             // A night someone added them to before they joined (the link's claim token).
             Task { await self.claimPendingNight() }
+            // The invite that came through the App Store install has done its job.
+            DeferredInvite().clear()
+            forgetInviteState(includingNightLink: false)
             return nil
         } catch {
             // A cancelled sign-up is not a success either: no sign-out stops a signed-out screen's
@@ -169,17 +211,48 @@ final class AuthModel: ObservableObject {
     /// sign-in, and nothing is shown.
     @MainActor
     func claimPendingNight(store: PendingClaimStore = PendingClaimStore(),
-                           claim: NightClaimRunner.Claim? = nil) async {
-        guard isLoggedIn, !claimingNight else { return }
+                           claim: NightClaimRunner.Claim? = nil,
+                           claimByPhone: NightClaimRunner.ClaimByPhone? = nil) async {
+        guard isLoggedIn else { return }
+        // A link that arrives while a claim is out (a cold launch from the link: the launch
+        // claim starts first, with nothing stored yet) is claimed straight after it, not dropped.
+        if claimingNight { claimAgain = true; return }
         claimingNight = true
         defer { claimingNight = false }
+        repeat {
+            claimAgain = false
+            await claimPendingNightOnce(store: store, claim: claim, claimByPhone: claimByPhone)
+        } while claimAgain && isLoggedIn
+    }
+
+    @MainActor
+    private func claimPendingNightOnce(store: PendingClaimStore, claim: NightClaimRunner.Claim?,
+                                       claimByPhone: NightClaimRunner.ClaimByPhone?) async {
+        // The account the claim is for: a log out (and someone else's sign-in) during the network
+        // calls must not hand this account's night notice to the next one.
+        let account = SupabaseAPI.shared.userId
         let result: NightClaimRunner.Outcome
         if let claim {
             result = await NightClaimRunner.run(store: store, claim: claim)
         } else {
             result = await NightClaimRunner.run(store: store)
         }
-        if case .claimed(let notice) = result { claimedNightNotice = notice }
+        // Then anything added by this account's verified number (no link needed). The link's
+        // line wins when both claimed something: one alert at a time.
+        let byPhone: NightClaimRunner.Outcome
+        if let claimByPhone {
+            byPhone = await NightClaimRunner.runByPhone(claim: claimByPhone)
+        } else {
+            byPhone = await NightClaimRunner.runByPhone()
+        }
+        guard isLoggedIn, account != nil, SupabaseAPI.shared.userId == account else { return }
+        if case .claimed(let notice, let nightId) = result {
+            claimedNightNotice = notice
+            claimedNightId = nightId
+        } else if case .claimed(let notice, let nightId) = byPhone {
+            claimedNightNotice = notice
+            claimedNightId = nightId
+        }
     }
 
     @MainActor
@@ -191,12 +264,15 @@ final class AuthModel: ObservableObject {
             clearDataLeftBy(lastUserId)
             currentUsername = SupabaseAPI.shared.storedUsername ?? ""
             isLoggedIn = true
+            AccountOnThisPhone().remember()
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             // Asks for location if the phone hasn't been asked, and starts visit detection when
             // it's allowed. Logging out or deleting the account stops it.
             LocationManager.shared.sessionDidStart()
             Task { await self.claimPendingNight() }
+            DeferredInvite().clear()
+            forgetInviteState(includingNightLink: false)
             return nil
         } catch {
             // A sign-in that fails after its session was stored also takes the last id with it.
@@ -359,6 +435,7 @@ final class AuthModel: ObservableObject {
             if !wasSignedIn { clearDataLeftBy(previousUserId) }
             currentUsername = api.storedUsername ?? ""
             isLoggedIn = true
+            AccountOnThisPhone().remember()
             if Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                     newUserId: api.userId) {
                 accountSwitches += 1
@@ -366,6 +443,11 @@ final class AuthModel: ObservableObject {
             ErrorReporter.shared.flush()
             PushManager.shared.sessionDidStart()
             LocationManager.shared.sessionDidStart()
+            // Signing in through a reset is a sign-in: claim the night an invite link held, and
+            // the App Store invite is used up, as after log in and sign-up.
+            Task { await self.claimPendingNight() }
+            DeferredInvite().clear()
+            forgetInviteState(includingNightLink: false)
             return nil
         } catch {
             if !wasSignedIn {
@@ -400,11 +482,15 @@ final class AuthModel: ObservableObject {
         signUpNotice = unfinishedSignUpNotice
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
+        let inviteCode = pendingInviteCode, inviteNight = pendingInviteNight
         // Log out also ends the session on the server, with its newest access token (renewed in
         // memory if the push-token delete or the server log out needed it; finding 8). It
         // returns nil only if it couldn't take the session: end this one here instead.
         let cleared = await logOut()
         if let claimToken { PendingClaimStore().save(claimToken) }
+        // Same person, back on the sign-up form: their link's code and night stay filled in.
+        pendingInviteCode = inviteCode
+        pendingInviteNight = inviteNight
         if cleared == nil { await SupabaseAPI.shared.revokeSession(token) }
     }
 
@@ -445,6 +531,13 @@ final class AuthModel: ObservableObject {
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
+        // A link opened while signed in is held here too (`holdLink`). Its claim token went with
+        // the rest above; its code and night must not prefill the next person's sign-up with
+        // "Sign up and get the night" for a night that was never theirs (delete account clears
+        // the same three).
+        pendingInviteCode = ""
+        pendingInviteNight = nil
+        pendingNightId = nil
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
@@ -453,6 +546,9 @@ final class AuthModel: ObservableObject {
         // screen stays usable, and writing, while they run. LoreApp shows sign-in on this.
         isLoggedIn = false
         currentUsername = ""
+        // The last account's invite code, night card and claim notice: the login screen must not
+        // open on a filled-in Sign up for the next person.
+        forgetInviteState(includingNightLink: true)
         loggingOut = false
         await PushManager.shared.sessionWillEnd(ending: ending)
         guard let taken else { return nil }
@@ -486,6 +582,8 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+        // The feed's night photos that Explore's cards lead with.
+        ExplorePhotoIndex.shared.clear()
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()
@@ -533,7 +631,12 @@ final class AuthModel: ObservableObject {
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
+        // Except the once-per-install pasteboard check: wiping it made the next signed-out launch
+        // look at the pasteboard again, and bring up iOS's paste prompt over a web address that
+        // has nothing to do with Lore. This isn't a new install.
+        UserDefaults.standard.set(true, forKey: DeferredInvite.checkedKey)
         pendingInviteCode = ""
+        pendingInviteNight = nil
         pendingNightId = nil
         prefillNightDate = nil
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory

@@ -15,10 +15,13 @@
 --   2. Column grants: authenticated may select and update it. Row level security is not
 --      changed: users_select_own and users_update_own already limit both to your own row (the
 --      guard below stops the file if that is no longer true).
---   3. public.profile_shelf(p_user uuid): whether p_user shows their #1, and that night (id,
---      title, date, stop count, first area) when the caller may read it. SECURITY DEFINER
---      (other people's users rows are not readable directly), STABLE, search_path ''.
+--   3. public.profile_shelf(p_user uuid): p_user's #1 night (id, title, date, stop count, first
+--      area) when they show it and the caller may read it. SECURITY DEFINER (other people's
+--      users rows are not readable directly), STABLE, search_path ''.
 --      - No row when the caller isn't signed in, or either has blocked the other.
+--      - The show_top_night column is the owner's own setting, so only the owner gets it. For
+--        everyone else it is null, always: a visitor can't tell a hidden #1 from one they can't
+--        read or from no ranked night at all.
 --      - The #1 is the owner's best night by rank_index (ties by created_at, then id).
 --      - It comes back only if show_top_night is on AND the caller may read that night
 --        (lore_private.caller_can_read_night: the same rules as row level security on nights,
@@ -138,7 +141,8 @@ as $$
   shown as (
     select b.id from best b where lore_private.caller_can_read_night(b.id)
   )
-  select o.show_top_night,
+  -- The flag goes to the owner only; null for every visitor, so hiding stays silent.
+  select case when o.id = (select me.uid from me) then o.show_top_night end,
          s.id,
          n.title::text,
          n.date::text,
@@ -155,11 +159,11 @@ as $$
 $$;
 
 comment on function public.profile_shelf(uuid) is
-  'Profile v2 shelf: whether p_user shows their #1 night, and that night when the caller may read it. '
-  'No row when signed out or blocked either way. See 20261217160000_profile_shelf.sql.';
+  'Profile v2 shelf: p_user''s #1 night when they show it and the caller may read it. show_top_night is '
+  'null for everyone but p_user. No row when signed out or blocked either way. '
+  'See 20261217160000_profile_shelf.sql.';
 
-revoke all on function public.profile_shelf(uuid) from public;
-revoke all on function public.profile_shelf(uuid) from anon;
+revoke all on function public.profile_shelf(uuid) from public, anon, authenticated;
 grant execute on function public.profile_shelf(uuid) to authenticated, service_role;
 
 commit;

@@ -189,7 +189,9 @@ public func shelfTopNight(fromRPCBody data: Data) -> ShelfTopNight? {
     } else {
         row = nil
     }
-    guard let row, row.show_top_night == true, let id = row.top_night_id, !id.isEmpty else { return nil }
+    // show_top_night is the owner's own setting: the server sends null to everyone else, and a
+    // night only when it may be shown. So null is fine; only an explicit false means no card.
+    guard let row, row.show_top_night != false, let id = row.top_night_id, !id.isEmpty else { return nil }
     return ShelfTopNight(id: id, title: row.top_night_title ?? "", day: row.top_night_date ?? "",
                          stops: max(0, row.top_night_stops ?? 0), area: row.top_night_area)
 }

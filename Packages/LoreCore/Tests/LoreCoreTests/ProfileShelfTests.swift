@@ -96,6 +96,20 @@ final class ProfileShelfTests: XCTestCase {
         XCTAssertEqual(shelfTopNight(fromRPCBody: one), ShelfTopNight(id: "d002", title: "", day: "", stops: 0, area: nil))
     }
 
+    /// A visitor's answer: the owner's show_top_night setting is null (it's private to the owner),
+    /// and the night alone decides whether there is a card.
+    func testAVisitorsAnswerHasNoFlag() {
+        let shown = Data("""
+        [{"show_top_night": null, "top_night_id": "d001", "top_night_title": "Employees Only till close",
+          "top_night_date": "2026-06-20", "top_night_stops": 2, "top_night_area": "West Village"}]
+        """.utf8)
+        XCTAssertEqual(shelfTopNight(fromRPCBody: shown),
+                       ShelfTopNight(id: "d001", title: "Employees Only till close", day: "2026-06-20",
+                                     stops: 2, area: "West Village"))
+        // Hidden, private or nothing ranked all look the same: no flag and no night.
+        XCTAssertNil(shelfTopNight(fromRPCBody: Data(#"[{"show_top_night": null, "top_night_id": null}]"#.utf8)))
+    }
+
     func testNoCardWhenHiddenUnseenOrUnreadable() {
         // Hidden: no card, even if a night came back.
         XCTAssertNil(shelfTopNight(fromRPCBody: Data(#"[{"show_top_night": false, "top_night_id": "d001"}]"#.utf8)))

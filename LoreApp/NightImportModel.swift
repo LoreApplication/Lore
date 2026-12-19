@@ -175,6 +175,30 @@ struct SkippedNightStore {
     func clear() { defaults.removeObject(forKey: key) }
 }
 
+/// The places picked over Lore's guess (`PlaceCorrection`), per account on this phone, for both
+/// photo flows: "Add past nights" and the morning draft. Each is where the stop was (rounded to
+/// about 11 m) and the place picked. Never uploaded; someone's place is never kept.
+struct PlaceCorrectionStore {
+    var defaults: UserDefaults = .standard
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+
+    private var key: String { "lore.placeGuess.corrections.\(userId() ?? "")" }
+
+    var all: [PlaceCorrection] {
+        guard let data = defaults.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([PlaceCorrection].self, from: data)) ?? []
+    }
+
+    /// The stop at `latitude`, `longitude` was `place`.
+    func remember(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double, now: Date = Date()) {
+        let next = PlaceHistory.remembering(place, atLatitude: latitude, longitude: longitude, in: all, now: now)
+        guard let data = try? JSONEncoder().encode(next) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    func clear() { defaults.removeObject(forKey: key) }
+}
+
 /// Brings "Add past nights" back after a trip to iOS Settings. iOS closes an app when its
 /// calendar or photo access changes there, so the next launch would land on the feed.
 /// Per account, and only for a short while.
@@ -342,6 +366,11 @@ final class NightImportModel: ObservableObject {
     private let timeZone: TimeZone
     /// Nights already logged. Read each time, so a library that loads late still counts.
     var loggedDates: () -> Set<String> = { [] }
+    /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
+    var loggedPlaces: () -> [KnownPlace] = { [] }
+    /// Where a stop's place changed by hand is remembered, so the next guess near there gets it
+    /// right. Nil: nothing is remembered (tests that don't ask).
+    var corrections: PlaceCorrectionStore?
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
@@ -477,10 +506,17 @@ final class NightImportModel: ObservableObject {
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
     func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
     /// To one of the stop's alternatives, or a place found with Search.
+    /// The guess was wrong, so the pick is remembered where the photos were (`corrections`).
     func change(_ id: String, to place: ImportPlace) {
+        var spot: ImportSpot?
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
+            spot = card.stops[i].photoSpot
             card.stops[i].choose(place)
+        }
+        if let spot, let corrections {
+            corrections.remember(KnownPlace(place, subtype: place.subtype, area: place.area),
+                                 atLatitude: spot.latitude, longitude: spot.longitude, now: now())
         }
     }
 
@@ -525,6 +561,7 @@ final class NightImportModel: ObservableObject {
     }
 
     private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
+        let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
         var found: [MatchedStop] = []
         for stop in night.stops {
             var candidates: [ImportPlace] = []
@@ -532,9 +569,10 @@ final class NightImportModel: ObservableObject {
                 candidates += try await places.places(named: hint, city: stop.city, near: stop.near)
             }
             if stop.photoCount > 0, let lat = stop.latitude, let lng = stop.longitude {
-                candidates += try await places.places(nearLatitude: lat, longitude: lng)
+                candidates += try await places.places(nearLatitude: lat, longitude: lng,
+                                                      radius: photoStopRadius(accuracy: stop.accuracy))
             }
-            if let m = matchStop(stop, candidates: candidates) { found.append(m) }
+            if let m = matchStop(stop, candidates: candidates, history: history) { found.append(m) }
         }
         return mergingSamePlace(found)
     }

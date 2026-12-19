@@ -60,6 +60,9 @@ struct ImportNightsView: View {
                 LastNightReminderScheduler.loggedNightDates(model?.db.evenings.values.map { $0 } ?? [],
                                                             calendar: .current)
             }
+            // Guesses prefer your own places, and remember the ones you pick instead.
+            imports.loggedPlaces = { [weak model] in model.map { PlaceHistory.loggedPlaces($0.db) } ?? [] }
+            if imports.corrections == nil { imports.corrections = PlaceCorrectionStore() }
         }
         // Back from iOS Settings, where access may have been turned on.
         .onChange(of: scenePhase) { _, phase in
@@ -619,7 +622,11 @@ struct ImportCardView: View {
             if !open && typeSize.isAccessibilitySize {
                 notHereButton(stop)
             }
-            if open { changeStop(stop) }
+            if open {
+                changeStop(stop)
+            } else {
+                quickFixes(stop)
+            }
         }
         .padding(Theme.spaceMD)
         .background(Theme.surface)
@@ -639,6 +646,26 @@ struct ImportCardView: View {
         }
         .accessibilityLabel("Not at \(stop.place.name)?")
         .accessibilityHint("Change or remove this stop")
+    }
+
+    /// The next likeliest places for a stop guessed from photos, as pills on the closed card:
+    /// one tap fixes a wrong guess. The rest, Search and Someone's place stay under "Not here?".
+    static let quickAlternativeCount = 2
+
+    static func quickAlternatives(_ stop: MatchedStop) -> [ImportPlace] {
+        stop.photoCount > 0 ? Array(stop.alternatives.prefix(quickAlternativeCount)) : []
+    }
+
+    @ViewBuilder
+    private func quickFixes(_ stop: MatchedStop) -> some View {
+        let quick = Self.quickAlternatives(stop)
+        if !quick.isEmpty {
+            WrapHStack(spacing: Theme.spaceSM) {
+                ForEach(Array(quick.enumerated()), id: \.offset) { _, place in
+                    ImportPill(title: place.name, label: "Change to \(place.name)") { pick(place, for: stop) }
+                }
+            }
+        }
     }
 
     /// A pill or a search result: the stop takes the place, and its card closes.

@@ -481,6 +481,9 @@ protocol NightDraftSources: AnyObject {
     func requestPhotoAccess() async -> DraftPhotoAccess
     /// Places around a stop (`nearbyPlaces`).
     func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate]
+    /// The same within `radius` meters (`NightDraftRules.lookupRadius`: wider for a vague photo
+    /// stop). A requirement, so a call through the protocol reaches the device's own version.
+    func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate]
     /// A street name for a stop no place matched ("W 13th St"), or nil.
     func streetName(near latitude: Double, _ longitude: Double) async -> String?
     /// A small square of the photo for the card.
@@ -498,6 +501,10 @@ protocol NightDraftSources: AnyObject {
 
 extension NightDraftSources {
     func events(in window: DateInterval) -> [ImportEvent] { [] }
+    /// Stand-ins answer the same whatever the radius.
+    func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
+        await places(near: latitude, longitude)
+    }
     /// `events(in:)` without blocking the caller. The device reads the calendar on a background
     /// thread; stand-ins just answer.
     func loadEvents(in window: DateInterval) async -> [ImportEvent] { events(in: window) }
@@ -541,6 +548,9 @@ final class AutoDraftModel: ObservableObject {
         /// The title of the calendar event that named this stop, or nil: the night's title if
         /// this stop is kept.
         var eventTitle: String? = nil
+        /// Where the phone was (the visit or the photos), not the place: what a Change is
+        /// remembered by (`PlaceCorrectionStore`). Stays on the phone.
+        var stopSpot: ImportSpot? = nil
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -563,13 +573,21 @@ final class AutoDraftModel: ObservableObject {
     private let calendar: Calendar
     private let now: () -> Date
     private var built = false
+    /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
+    private let loggedPlaces: () -> [KnownPlace]
+    /// Where a Change is remembered, so the next guess near there gets it right. Nil: nothing is
+    /// remembered.
+    private let corrections: PlaceCorrectionStore?
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () -> [KnownPlace] = { [] },
+         corrections: PlaceCorrectionStore? = nil) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
         self.now = now
+        self.loggedPlaces = loggedPlaces
+        self.corrections = corrections
         phase = .drafting
         stops = []
         photoAccess = sources.photoAccess
@@ -583,6 +601,8 @@ final class AutoDraftModel: ObservableObject {
         self.sources = sources
         self.calendar = calendar
         now = Date.init
+        loggedPlaces = { [] }
+        corrections = nil
         phase = readyStops.isEmpty ? .nothing : .ready
         stops = readyStops
         photoAccess = sources.photoAccess
@@ -645,10 +665,13 @@ final class AutoDraftModel: ObservableObject {
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
         let candidates = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
+        let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
         var matches: [DraftVenueMatch?] = []
         for stop in candidates {
-            let places = await sources.places(near: stop.latitude, stop.longitude)
-            matches.append(NightDraftRules.pickVenue(for: stop, candidates: places))
+            let places = await sources.places(near: stop.latitude, stop.longitude,
+                                              radius: NightDraftRules.lookupRadius(for: stop))
+            matches.append(NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
+                                                     history: history))
         }
         let assessment = NightDraftRules.assess(candidates, matches: matches)
         guard assessment.offers else {
@@ -670,7 +693,8 @@ final class AutoDraftModel: ObservableObject {
                                      fromVisit: stop.source == .visit, photoIds: stop.photoIds,
                                      isSure: assessed.isSure,
                                      alternatives: assessed.match?.alternatives ?? [],
-                                     eventTitle: stop.eventTitle))
+                                     eventTitle: stop.eventTitle,
+                                     stopSpot: ImportSpot(latitude: stop.latitude, longitude: stop.longitude)))
         }
         stops = review
         fromVisits = review.contains { $0.fromVisit }
@@ -747,6 +771,11 @@ final class AutoDraftModel: ObservableObject {
         stops[i].longitude = place.longitude
         stops[i].isPrivatePlace = false
         stops[i].confirmed = true
+        // The guess was wrong: remembered where the phone was, for next time.
+        if let spot = stops[i].stopSpot, let corrections {
+            corrections.remember(KnownPlace(place, area: place.area), atLatitude: spot.latitude,
+                                 longitude: spot.longitude, now: now())
+        }
     }
 
     func remove(_ id: String) {
@@ -867,7 +896,8 @@ final class DeviceNightDraftSources: NightDraftSources {
             guard let taken = asset.creationDate else { return }
             let coordinate = asset.location?.coordinate
             photos.append(DraftPhoto(id: asset.localIdentifier, takenAt: taken,
-                                     latitude: coordinate?.latitude, longitude: coordinate?.longitude))
+                                     latitude: coordinate?.latitude, longitude: coordinate?.longitude,
+                                     accuracy: asset.location?.horizontalAccuracy))
         }
         return photos
     }
@@ -878,6 +908,10 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
         await nearbyPlaces(latitude: latitude, longitude: longitude)
+    }
+
+    func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
+        await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius)
     }
 
     func streetName(near latitude: Double, _ longitude: Double) async -> String? {

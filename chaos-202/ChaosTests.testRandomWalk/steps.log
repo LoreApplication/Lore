@@ -1,0 +1,131 @@
+    1.1s start ChaosTests.testRandomWalk cell=chaos-202
+    1.1s chaos seed=202 minutes=10.0 scenario=private
+   49.6s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   51.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   56.1s 1: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+   65.1s 2: swipe up
+   73.2s 3: tap 43 "More" id=ellipsis @356,725
+   79.0s 4: back (swipe down)
+   84.9s 5: tap 9 "Invite friends to Lore" id= @201,5
+   95.9s 6: tap 43 "Love" id=heart @36,657
+  103.5s STALL at step 7 (recovered): UI answered in 0.7 s, then 0.1 s; watchdog: 2026-12-19T01:37:55.700Z main thread blocked 7.1 s; after: tap "Love" id=heart
+  104.8s 7: swipe down (dismiss)
+  108.9s 8: tap 43 "person" id=person @354,785
+  113.2s 9: tap 43 "More" id=ellipsis @126,450
+  120.7s 10: tap 75 "" id= @229,399
+  125.1s 11: tap 43 "" id= @308,466
+  129.2s 12: swipe up
+  132.8s 13: tap 43 "the highlight" id=star.fill @167,592
+  147.6s 14: tap 9 "City Museum, 10 PM · Museum · Upper East Side, NY" id= @201,545
+  147.6s 15: left the app, coming back
+  157.8s STALL at step 15 (recovered): UI answered in 0.1 s, then 0.2 s; watchdog: 2026-12-19T01:38:46.529Z main thread blocked 6.5 s; after: tap "City Museum, 10 PM · Museum · Upper East Side, NY" id=
+  162.2s 15: swipe down
+  166.1s 16: tap 9 "Cover photo" id= @201,281
+  170.7s 17: swipe up
+  174.0s 18: tap 43 "" id= @201,451
+  178.0s 19: tap 9 "Close" id=xmark @368,88
+  183.0s 20: tap 9 "Cover photo" id= @201,281
+  190.9s 21: tap 43 "" id= @201,451
+  194.0s 22: swipe up
+  197.7s 23: tap 9 "Close" id=xmark @368,88
+  203.9s 24: tap 9 "More" id= @364,100
+  212.0s 25: tap 9 "Edit details" id=pencil @269,227
+  220.8s 26: swipe up
+  226.3s 27: tap 9 "Add" id=photos.add @98,573
+  237.6s 28: tap 9 "Sort and Filter" id=Sort and Filter @52,822
+  243.1s 29: back (swipe down)
+  247.6s 30: tap 9 "Remove Ramen House" id=xmark @362,408
+  252.4s 31: swipe up
+  258.7s 32: swipe down
+  264.5s 33: tap 43 "Sort" id=arrow.up.arrow.down @302,474
+  269.2s 34: tap 9 "Not great" id=rank.bucket.meh @201,554
+  273.8s 35: tap 9 "Wine Bar, Dumplings and a movie" id=rank.compare.other @201,425
+  278.7s 36: swipe up
+  284.5s 37: swipe up
+  289.7s 38: tap 9 "Re-rank" id= @328,711
+  293.9s 39: swipe down
+  298.5s 40: back (Close/Cancel/Done)
+  302.4s 41: swipe up
+  306.7s 42: swipe down
+  310.6s 43: swipe down
+  315.3s 44: tap 43 "Add" id=plus @98,855
+  326.4s 45: swipe down (dismiss)
+  332.1s 46: swipe up
+  336.6s 47: swipe up
+  342.4s 48: swipe down (dismiss)
+  347.7s 49: tap 9 "Remove Wine Bar" id=xmark @362,699
+  352.8s 50: swipe down (dismiss)
+  356.9s 51: tap 43 "" id= @201,281
+  360.8s 52: tap 9 "Close" id=xmark @368,88
+  364.7s 53: tap 9 "City Museum, 10 PM · Museum · Upper East Side, NY" id= @201,782
+  369.8s 54: swipe down
+  374.2s 55: tap 43 "" id= @201,412
+  378.2s 56: tap 43 "" id= @201,412
+  381.6s 57: swipe left
+  385.8s 58: tap 9 "Take photo 1 off the card" id=xmark.circle.fill @82,813
+  390.6s 59: tap 9 "Done" id= @52,110
+  394.7s 60: tap 9 "Cover photo" id= @201,281
+  398.4s 61: tap 75 "" id= @201,451
+  401.6s 62: swipe down (dismiss)
+  405.6s 63: tap 9 "Close" id=xmark @368,88
+  410.7s 64: tap 9 "Cover photo" id= @201,281
+  414.6s 65: tap 75 "" id= @201,451
+  418.1s 66: tap 75 "" id= @201,451
+  421.5s 67: tap 75 "" id= @201,451
+  424.8s 68: tap 75 "" id= @201,451
+  428.3s 69: swipe left
+  432.3s 70: swipe down
+  436.6s 71: tap 43 "" id= @201,451
+  440.1s 72: swipe down
+  444.1s 73: swipe down
+  447.2s 74: swipe up
+  450.8s 75: back (Close/Cancel/Done)
+  455.5s 76: back (Close)
+  459.2s 77: back (swipe down)
+  462.7s 78: tap 9 "Show your #1 night on your profile" id= @237,617
+  467.1s 79: tap 43 "Lock" id=lock @296,810
+  470.9s 80: swipe up
+  474.2s 81: swipe up
+  477.5s 82: swipe left
+  480.8s 83: tap 43 "Numbered List" id=list.number @274,785
+  484.0s 84: tap 9 "Top clubs. 1 club. 1, Disco Basement, 10.0. See all 1" id= @379,394
+  487.5s 85: tap 9 "Best night of the year" id= @110,187
+  491.5s 86: swipe down (dismiss)
+  495.3s 87: tap 9 "Bushwick, NY" id= @87,171
+  500.1s 88: tap 9 "Done" id= @52,110
+  503.8s 89: tap 9 "Bushwick, NY" id= @87,171
+  507.7s 90: swipe up
+  512.3s 91: tap 9 "Done" id= @52,110
+  516.0s 92: tap 9 "Bushwick, NY" id= @87,171
+  520.3s 93: back (Done)
+  523.9s 94: tap 9 "Best night of the year" id= @110,187
+  527.6s 95: swipe down
+  532.5s 96: tap 9 "Done" id= @52,110
+  537.7s 97: tap 9 "Best night of the year" id= @110,187
+  541.9s 98: swipe up
+  546.2s 99: tap 9 "Open in Maps" id= @71,246
+  561.4s STALL at step 100 (recovered): UI answered in 8.9 s, then 0.2 s; watchdog: 2026-12-19T01:45:35.634Z main thread blocked 8.8 s; after: tap "Open in Maps" id=
+  568.1s 100: tap 9 "Done" id= @52,110
+  571.8s 101: swipe left
+  576.2s 102: tap 9 "Bushwick, NY" id= @87,171
+  580.8s 103: swipe down (dismiss)
+  584.7s 104: tap 9 "Best night of the year" id= @110,187
+  588.8s 105: tap 9 "Open in Maps" id= @71,246
+  596.6s 106: tap 9 "Open in Maps" id= @71,246
+  606.0s 107: tap 9 "Oysters and a ferry ride, Dec 4 · with Sam, Score 6.7, It was fine" id= @201,488
+  611.1s 108: tap 9 "Taco Spot, 7 PM · Restaurant · Chelsea, NY" id= @201,372
+  622.8s 109: tap 9 "Disco Basement, the highlight, 8:30 PM · Club · Bushwick, NY" id= @201,428
+  629.0s 110: tap 43 "Share" id=square.and.arrow.up @174,806
+  634.2s 111: tap 9 "Done" id= @52,110
+  638.5s 112: tap 9 "Close" id=chevron.left @38,110
+  643.4s 113: tap 9 "Best night of the year, Dec 16, Score 10.0, Loved it" id= @201,416
+  648.1s 114: swipe up
+  652.1s 115: tap 43 "Add" id=plus @39,316
+  654.6s chaos finished: 115 steps, no crash, hang or blank screen
+  654.7s probe chaos-end: 37 elements, snapshot 0.1 s
+  655.1s screenshot 01-chaos-end
+  655.1s app_errors reported by the app: 19
+  655.1s hangs: 2026-12-19T01:37:55.700Z main thread blocked 7.1 s
+2026-12-19T01:38:46.529Z main thread blocked 6.5 s
+2026-12-19T01:45:35.634Z main thread blocked 8.8 s
+

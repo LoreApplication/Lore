@@ -1,0 +1,102 @@
+    1.5s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15promax-light-ax-xl
+   90.7s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+   93.0s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   97.2s tap + Log a night
+  105.9s tap field Name the night
+  107.8s type "West Village crawl"
+  112.5s tap field Search a place
+  115.2s type "Dante"
+  119.6s tap add stop Dante
+  124.5s tap field Search a place
+  126.5s type "Bar Pisellino"
+  130.7s tap add stop Bar Pisellino
+  132.1s probe noah-night: 124 elements, snapshot 0.2 s
+  132.7s screenshot 01-noah-night
+  150.5s slow: 16.0 s found Button (First Match)
+  198.8s revealed "Rank this night →" Button after 1 swipes
+  198.8s slow: 48.2 s scrolling to "Rank this night →" Button
+  203.1s tap Rank this night
+  208.5s tap gut take rank.bucket.loved
+  213.3s tap gut take rank.bucket.loved
+  218.0s tap compare rank.compare.new
+  224.5s tap compare rank.compare.new
+  233.9s tap compare rank.compare.new
+  234.2s ranking done after 5 answers
+  235.6s reveal: #1, of your nights, Great night
+  239.6s revealed "reveal.done" Button after 1 swipes
+  260.1s tap Done
+  268.2s tap field Search people
+  270.1s type "Sam"
+  274.4s revealed Sam Okafor from Your contacts after 1 swipes of the list
+  275.8s tap Sam Okafor from Your contacts
+  277.3s probe noah-who-was-there: 53 elements, snapshot 0.1 s
+  277.7s screenshot 02-noah-who-was-there
+  279.6s tap Save
+  280.7s probe noah-send-the-night: 27 elements, snapshot 0.0 s
+  281.0s screenshot 03-noah-send-the-night
+  284.0s tap Send the night to Sam
+  284.1s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=e65cd353e1b80f4181631f0561a50f76#from=Noah&title=West%20Village%20crawl&when=2026-12-18
+  284.1s invite link: code NOAHFAKE9, token e65cd3…
+  295.8s screen (share sheet without Copy):
+  2 id= "Lore" @0,0
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  296.5s share sheet: swipe down
+  358.2s slow: 24.1 s scrolling to "Skip" Button
+  359.1s tap Skip the rest
+  360.4s probe noah-after-sending: 75 elements, snapshot 0.1 s
+  361.1s screenshot 04-noah-after-sending
+  385.4s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  395.3s open lore://invite/NOAHFAKE9?t=e65cd353e1b80f…
+  404.4s probe sam-sign-up-from-link: 43 elements, snapshot 0.1 s
+  405.3s screenshot 05-sam-sign-up-from-link
+  412.2s tap field you@email.com
+  414.4s type "sam.okafor@fake.lore"
+  453.5s slow: 36.5 s scrolling to "yourname" TextView
+  455.0s tap field yourname
+  456.9s type "samokafor"
+  461.0s tap field Password
+  463.7s type "lorefake1"
+  468.3s tap Sign up
+  471.5s tap I'm 18 or older
+  475.7s probe sam-first-run: 39 elements, snapshot 0.1 s
+  476.0s screenshot 06-sam-first-run
+  481.8s revealed "Log last night →" Button after 1 swipes
+  483.0s tap the intro's Log last night
+  492.2s tap Close (New night out)
+  501.4s tap Close (first-run step)
+  505.5s probe sam-night-claimed: 29 elements, snapshot 0.1 s
+  505.9s screenshot 07-sam-night-claimed
+  508.2s tap Later
+  512.4s claim shown: Noah added you to a night (sheet)
+  514.2s tap tab feed
+  516.7s probe sam-feed-tagged: 103 elements, snapshot 0.2 s
+  517.0s screenshot 08-sam-feed-tagged
+  519.6s tap add the night (+ Add to my night)
+  524.1s probe sam-after-add: 27 elements, snapshot 0.1 s
+  524.3s screenshot 09-sam-after-add
+  529.3s tap gut take rank.bucket.loved
+  534.1s tap gut take rank.bucket.loved
+  539.6s tap compare rank.compare.new
+  541.3s ranking done after 3 answers
+  541.8s probe sam-reveal: 45 elements, snapshot 0.5 s
+  542.1s screenshot 10-sam-reveal
+  547.3s revealed "reveal.done" Button after 1 swipes
+  548.3s tap Done
+  550.3s tap tab profile
+  551.6s probe sam-nights: 104 elements, snapshot 0.2 s
+  551.9s screenshot 11-sam-nights
+  563.1s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+  570.4s tap tab profile
+  571.8s probe noah-your-people: 117 elements, snapshot 0.2 s
+  572.2s screenshot 12-noah-your-people
+  592.9s revealed "Nights" Button after 1 swipes
+  593.7s tap Profile's Nights tab
+  596.6s tap West Village crawl on Profile's Nights
+  598.7s probe noah-night-with-sam: 54 elements, snapshot 0.2 s
+  599.0s screenshot 13-noah-night-with-sam
+  599.1s app_errors reported by the app: 30
+  599.1s hangs: 2026-12-19T02:52:51.164Z main thread blocked 10.0 s
+2026-12-19T02:54:34.216Z main thread blocked 19.6 s
+2026-12-19T02:57:12.543Z main thread blocked 5.2 s
+

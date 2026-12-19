@@ -1,0 +1,85 @@
+    1.0s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-light-default
+   17.7s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   18.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   22.3s tap + Log a night
+   36.8s tap field Name the night
+   39.4s type "West Village crawl"
+   44.7s tap field Search a place
+   46.4s type "Dante"
+   52.9s tap add stop Dante
+   60.2s tap field Search a place
+   62.2s type "Bar Pisellino"
+   66.5s tap add stop Bar Pisellino
+   67.9s probe noah-night: 123 elements, snapshot 0.1 s
+   68.1s screenshot 01-noah-night
+   72.4s tap Rank this night
+   81.5s tap gut take rank.bucket.loved
+   86.5s tap gut take rank.bucket.loved
+   92.8s tap compare rank.compare.new
+   98.0s tap compare rank.compare.new
+  107.9s tap compare rank.compare.new
+  108.2s ranking done after 5 answers
+  109.5s reveal: #1, of your nights, Great night
+  111.9s tap Done
+  117.4s tap field Search people
+  119.4s type "Sam"
+  123.8s tap Sam Okafor from Your contacts
+  126.2s probe noah-who-was-there: 53 elements, snapshot 0.2 s
+  126.5s screenshot 02-noah-who-was-there
+  128.4s tap Save
+  129.6s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  129.9s screenshot 03-noah-send-the-night
+  131.5s tap Send the night to Sam
+  134.7s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=7d2ccd3f7b5835cb908ea37f2b6f1a9d#from=Noah&title=West%20Village%20crawl&when=2026-12-18
+  134.7s invite link: code NOAHFAKE9, token 7d2ccd…
+  148.9s share sheet: Copy
+  151.5s probe noah-after-sending: 42 elements, snapshot 0.1 s
+  151.7s screenshot 04-noah-after-sending
+  160.0s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  168.4s open lore://invite/NOAHFAKE9?t=7d2ccd3f7b5835…
+  172.7s probe sam-sign-up-from-link: 31 elements, snapshot 0.0 s
+  172.9s screenshot 05-sam-sign-up-from-link
+  176.8s tap field you@email.com
+  178.7s type "sam.okafor@fake.lore"
+  181.8s tap field yourname
+  183.4s type "samokafor"
+  187.3s revealed "Password" SecureTextField after 1 swipes
+  188.2s tap field Password
+  189.8s type "lorefake1"
+  192.9s tap Sign up
+  195.5s tap I'm 18 or older
+  198.7s probe sam-first-run: 39 elements, snapshot 0.1 s
+  198.9s screenshot 06-sam-first-run
+  200.9s tap the intro's Log last night
+  205.9s tap Close (New night out)
+  212.3s tap Close (first-run step)
+  216.0s probe sam-night-claimed: 29 elements, snapshot 0.1 s
+  216.3s screenshot 07-sam-night-claimed
+  218.4s tap Later
+  222.2s claim shown: Noah added you to a night (sheet)
+  223.7s tap tab feed
+  226.0s probe sam-feed-tagged: 103 elements, snapshot 0.1 s
+  226.2s screenshot 08-sam-feed-tagged
+  228.4s tap add the night (+ Add to my night)
+  232.3s probe sam-after-add: 31 elements, snapshot 0.1 s
+  232.5s screenshot 09-sam-after-add
+  236.3s tap gut take rank.bucket.loved
+  240.5s tap gut take rank.bucket.loved
+  246.8s tap compare rank.compare.new
+  247.0s ranking done after 3 answers
+  247.2s probe sam-reveal: 48 elements, snapshot 0.2 s
+  247.4s screenshot 10-sam-reveal
+  249.3s tap Done
+  251.2s tap tab profile
+  252.3s probe sam-nights: 104 elements, snapshot 0.1 s
+  252.5s screenshot 11-sam-nights
+  259.4s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+  266.0s tap tab profile
+  267.2s probe noah-your-people: 111 elements, snapshot 0.1 s
+  267.4s screenshot 12-noah-your-people
+  271.4s tap Profile's Nights tab
+  275.2s revealed "Dec 18, 2026: West Village crawl" Button after 1 swipes
+  277.0s tap West Village crawl on Profile's Nights
+  278.3s probe noah-night-with-sam: 54 elements, snapshot 0.1 s
+  278.4s screenshot 13-noah-night-with-sam
+  278.5s app_errors reported by the app: 30

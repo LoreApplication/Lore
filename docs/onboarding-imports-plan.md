@@ -82,8 +82,10 @@ All of this is in `NightImport.swift` in `LoreCore`. The numbers are in `NightIm
 1. Drop photos outside night hours, or with accuracy worse than 200 m.
 2. Group by night.
 3. Find likely homes: a spot (150 m) with photos on at least 5 nights and at least 20% of all photo nights. Drop those photos.
-4. Walk each night in time order. A photo within 120 m of the current group joins it; otherwise it starts a new group.
-5. A group needs 2 photos to be a stop. Groups at the same spot become one stop. At most 6 stops a night, the ones with the most photos.
+4. Set aside photos taken on the way: walking or riding between the photos before and after, or a lone one blocks away from where you were minutes before and after (`PhotoMotion`). They make no stop, but stay with one they were taken beside.
+5. Walk each night in time order. A photo within 120 m of the current group joins it; otherwise it starts a new group.
+6. Cut a group where the photos moved next door: at least 40 m, and twice how vague the locations are, with 3 minutes or more without a photo and 2 photos or more on each side.
+7. A group needs 2 photos to be a stop. Groups at the same spot become one stop, unless 3 hours passed between them: then it's another visit, guessed for its own hour. At most 6 stops a night, the ones with the most photos.
 
 **Calendar into stops.** Each event that passes the filters is a stop at its start time. If it has coordinates within 150 m of a photo stop on that night, the two become one.
 

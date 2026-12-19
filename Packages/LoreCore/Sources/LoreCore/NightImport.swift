@@ -25,6 +25,7 @@ public struct ImportPhoto: Equatable, Sendable {
     }
 
     var spot: ImportSpot { ImportSpot(latitude: latitude, longitude: longitude) }
+    var fix: LocationFix { LocationFix(latitude: latitude, longitude: longitude, accuracy: accuracy) }
 }
 
 /// A calendar event. Cancelled and declined events are left out before this.
@@ -125,6 +126,14 @@ public struct NightImportConfig: Equatable, Sendable {
     public var sameStopMeters = 120.0
     /// A stop needs this many photos. One could be taken walking past.
     public var minPhotosPerStop = 2
+    /// Two places side by side: photos move at least this far, and twice how vague they are, after
+    /// at least this long without one.
+    public var minNeighborMeters = 40.0
+    public var neighborGapMinutes = 3.0
+    /// Photos at a spot this long after the last ones there are another visit.
+    public var newVisitHours = 3.0
+    /// A photo taken on the way stays with a stop it was taken beside, this long before or after.
+    public var besideStopMinutes = 15.0
     /// Photos with a vaguer location than this can't be matched to a place.
     public var maxPhotoAccuracyMeters = 200.0
     /// An event and a photo stop this close are the same stop.
@@ -408,29 +417,31 @@ private func isNightHour(_ date: Date, calendar: Calendar, config: NightImportCo
     return hour >= config.eveningStartHour || hour < nightAfterMidnightEndHour
 }
 
-/// Photos taken around one spot.
+/// Photos taken around one spot, in the order they were taken.
 private struct PhotoGroup {
-    let firstId: String
-    let start: Date
-    /// In the order they were taken.
-    var ids: [String] = []
-    var fixes: [LocationFix] = []
+    private(set) var photos: [ImportPhoto]
     /// The middle of the group, the better fixes counting for more (`PlaceGuess.center`).
     private(set) var latitude = 0.0
     private(set) var longitude = 0.0
     /// Meters: how vague the middle is. Nil when no photo said.
     private(set) var accuracy: Double?
-    var count: Int { ids.count }
+    var count: Int { photos.count }
+    var start: Date { photos[0].takenAt }
+    var end: Date { photos[photos.count - 1].takenAt }
 
-    init(_ p: ImportPhoto) {
-        firstId = p.id
-        start = p.takenAt
-        add([p.id], [LocationFix(latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy)])
+    /// `photos` in order, at least one.
+    init(_ photos: [ImportPhoto]) {
+        self.photos = photos
+        findMiddle()
     }
 
-    mutating func add(_ more: [String], _ moreFixes: [LocationFix]) {
-        ids += more
-        fixes += moreFixes
+    mutating func add(_ more: [ImportPhoto]) {
+        photos = (photos + more).sorted(by: takenInOrder)
+        findMiddle()
+    }
+
+    private mutating func findMiddle() {
+        let fixes = photos.map(\.fix)
         if let c = PlaceGuess.center(fixes) {
             latitude = c.latitude
             longitude = c.longitude
@@ -441,43 +452,113 @@ private struct PhotoGroup {
         }
     }
 
+    func meters(to p: ImportPhoto) -> Double { distanceMeters(latitude, longitude, p.latitude, p.longitude) }
+    func meters(to other: PhotoGroup) -> Double {
+        distanceMeters(latitude, longitude, other.latitude, other.longitude)
+    }
+
     /// A photo joins the group when it's within `sameStopMeters` of the middle, or within its own
     /// stated accuracy: a vague fix from inside the room can land across the street.
     func takes(_ p: ImportPhoto, config: NightImportConfig) -> Bool {
-        let reach = max(config.sameStopMeters, min(p.accuracy ?? 0, config.maxPhotoAccuracyMeters))
-        return distanceMeters(latitude, longitude, p.latitude, p.longitude) <= reach
+        guard p.takenAt.timeIntervalSince(end) < config.newVisitHours * 3600 else { return false }
+        return meters(to: p) <= max(config.sameStopMeters, min(p.accuracy ?? 0, config.maxPhotoAccuracyMeters))
+    }
+
+    /// Two places side by side rather than one: each with enough photos to be a stop, further
+    /// apart than their locations are vague. Never when the photos don't say how vague they are.
+    func isNeighbor(of other: PhotoGroup, config: NightImportConfig) -> Bool {
+        guard count >= config.minPhotosPerStop, other.count >= config.minPhotosPerStop,
+              let a = accuracy, let b = other.accuracy else { return false }
+        return meters(to: other) > max(config.minNeighborMeters, 2 * (a * a + b * b).squareRoot())
+    }
+
+    /// The group cut each time the photos moved next door, or just itself. The next
+    /// `neighborGapMinutes` of photos decide, so one bad location can't. Every photo has to be
+    /// nearer its own side's middle than the other's.
+    func splitAtNeighbors(config: NightImportConfig) -> [PhotoGroup] {
+        let enough = config.neighborGapMinutes * 60
+        var out: [PhotoGroup] = []
+        var current = [photos[0]]
+        var i = 1
+        while i < photos.count {
+            let began = photos[i].takenAt
+            if began.timeIntervalSince(photos[i - 1].takenAt) >= enough,
+               let end = photos[i...].firstIndex(where: { $0.takenAt.timeIntervalSince(began) >= enough }) {
+                let before = PhotoGroup(current), after = PhotoGroup(Array(photos[i...end]))
+                if before.end.timeIntervalSince(before.start) >= enough, before.isNeighbor(of: after, config: config),
+                   before.photos.allSatisfy({ before.meters(to: $0) < after.meters(to: $0) }),
+                   after.photos.allSatisfy({ after.meters(to: $0) < before.meters(to: $0) }) {
+                    out.append(before)
+                    current = after.photos
+                    i = end + 1
+                    continue
+                }
+            }
+            current.append(photos[i])
+            i += 1
+        }
+        return out + [PhotoGroup(current)]
     }
 }
 
-/// One night's photos as stops, in time order. Photos near the current group join it, going
-/// somewhere else starts a new one, and coming back to a spot adds to its first stop.
+private func takenInOrder(_ a: ImportPhoto, _ b: ImportPhoto) -> Bool { (a.takenAt, a.id) < (b.takenAt, b.id) }
+
+/// One night's photos as stops, in time order. Photos near the current group join it, and going
+/// somewhere else, next door included, starts a new one. Coming back to a spot adds to its first
+/// stop, unless hours have passed: then it's another visit. Photos taken on the way
+/// (`PhotoMotion`) make no stop. They stay with a stop they were taken beside.
 func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) -> [SuggestedStop] {
-    let ordered = photos.sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
+    let ordered = photos.sorted(by: takenInOrder)
+    let moving = PhotoMotion.unsettled(ordered.map { ($0.takenAt, $0.fix) })
     var runs: [PhotoGroup] = []
-    for p in ordered {
+    for (i, p) in ordered.enumerated() where !moving.contains(i) {
         if let last = runs.last, last.takes(p, config: config) {
-            runs[runs.count - 1].add([p.id], [LocationFix(latitude: p.latitude, longitude: p.longitude,
-                                                          accuracy: p.accuracy)])
+            runs[runs.count - 1].add([p])
         } else {
-            runs.append(PhotoGroup(p))
+            runs.append(PhotoGroup([p]))
         }
     }
+
     var spots: [PhotoGroup] = []
-    for run in runs {
-        if let i = spots.firstIndex(where: {
-            distanceMeters($0.latitude, $0.longitude, run.latitude, run.longitude) <= config.sameStopMeters
-        }) {
-            spots[i].add(run.ids, run.fixes)
+    /// The closest spot to `group` that's the same place.
+    func spot(for group: PhotoGroup, where fits: (PhotoGroup) -> Bool) -> Int? {
+        spots.indices.filter { spots[$0].meters(to: group) <= config.sameStopMeters && fits(spots[$0]) }
+            .min { spots[$0].meters(to: group) < spots[$1].meters(to: group) }
+    }
+    for run in runs.flatMap({ $0.splitAtNeighbors(config: config) }) {
+        let reopens = { (s: PhotoGroup) in
+            run.start.timeIntervalSince(s.end) < config.newVisitHours * 3600 && !s.isNeighbor(of: run, config: config)
+        }
+        if let i = spot(for: run, where: reopens) {
+            spots[i].add(run.photos)
         } else {
             spots.append(run)
         }
     }
-    return spots.filter { $0.count >= config.minPhotosPerStop }.map {
-        SuggestedStop(id: "photo-\($0.firstId)", arrivedAt: $0.start, photoCount: $0.count, photoIds: $0.ids,
-                      latitude: $0.latitude, longitude: $0.longitude,
-                      timeZone: localTimeZone(latitude: $0.latitude, longitude: $0.longitude),
-                      accuracy: $0.accuracy)
+    // Too few photos for a visit of their own go with one at the same spot, whenever it was.
+    let few = spots.filter { $0.count < config.minPhotosPerStop }
+    spots.removeAll { $0.count < config.minPhotosPerStop }
+    for group in few {
+        if let i = spot(for: group, where: { _ in true }) { spots[i].add(group.photos) }
     }
+
+    var beside: [Int: [ImportPhoto]] = [:]
+    for i in moving.sorted() {
+        let p = ordered[i]
+        let near = spot(for: PhotoGroup([p])) { s in
+            p.takenAt >= s.start.addingTimeInterval(-config.besideStopMinutes * 60)
+                && p.takenAt <= s.end.addingTimeInterval(config.besideStopMinutes * 60)
+        }
+        if let near { beside[near, default: []].append(p) }
+    }
+    return spots.enumerated().map { i, s in
+        let all = (s.photos + (beside[i] ?? [])).sorted(by: takenInOrder)
+        return SuggestedStop(id: "photo-\(s.photos[0].id)", arrivedAt: s.start, photoCount: all.count,
+                             photoIds: all.map(\.id), latitude: s.latitude, longitude: s.longitude,
+                             timeZone: localTimeZone(latitude: s.latitude, longitude: s.longitude),
+                             accuracy: s.accuracy)
+    }
+    .sorted { $0.arrivedAt < $1.arrivedAt }
 }
 
 /// Spots that look like home: photos there on many nights, and on a good share of all of them.
@@ -570,14 +651,16 @@ private func isPrivateOrTravel(_ text: String) -> Bool {
 }
 
 /// Adds an event's stop to its night. One at a photo stop joins it: the event says what the place
-/// is called and when the night got there.
+/// is called and when the night got there. With two photo stops next door to each other, it's the
+/// one closest in time.
 private func adding(_ event: SuggestedStop, to stops: [SuggestedStop], config: NightImportConfig) -> [SuggestedStop] {
     var next = stops
     if let lat = event.latitude, let lon = event.longitude,
-       let i = next.firstIndex(where: { s in
-           guard s.placeHint == nil, let sLat = s.latitude, let sLon = s.longitude else { return false }
+       let i = next.indices.filter({ i in
+           guard next[i].placeHint == nil, let sLat = next[i].latitude, let sLon = next[i].longitude else { return false }
            return distanceMeters(lat, lon, sLat, sLon) <= config.sameEventMeters
-       }) {
+       }).min(by: { abs(next[$0].arrivedAt.timeIntervalSince(event.arrivedAt))
+           < abs(next[$1].arrivedAt.timeIntervalSince(event.arrivedAt)) }) {
         next[i].arrivedAt = event.arrivedAt
         next[i].placeHint = event.placeHint
         next[i].city = event.city

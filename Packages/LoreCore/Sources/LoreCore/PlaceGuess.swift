@@ -208,7 +208,7 @@ public enum PlaceGuess {
     public static let photoTextBoost = 2.5
 
     static func meters(_ accuracy: Double?) -> Double {
-        guard let accuracy, accuracy > 0 else { return unknownAccuracy }
+        guard let accuracy, accuracy > 0, accuracy.isFinite else { return unknownAccuracy }
         return accuracy
     }
 

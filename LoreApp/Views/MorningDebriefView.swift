@@ -903,7 +903,8 @@ final class DeviceNightDraftSources: NightDraftSources {
             let coordinate = asset.location?.coordinate
             photos.append(DraftPhoto(id: asset.localIdentifier, takenAt: taken,
                                      latitude: coordinate?.latitude, longitude: coordinate?.longitude,
-                                     accuracy: asset.location?.horizontalAccuracy))
+                                     accuracy: asset.location?.horizontalAccuracy,
+                                     isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot)))
         }
         return photos
     }

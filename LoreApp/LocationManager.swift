@@ -186,10 +186,12 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     /// Adds a visit Core Location reported (or updates it: it reports arrival, then departure)
     /// to the log the morning draft reads (`NightVisitLog`). Only while someone is signed in,
     /// like the detected visit. `departure` is nil while the phone is still there.
-    func logVisit(latitude: Double, longitude: Double, arrival: Date, departure: Date?) {
+    /// `accuracy` is in meters; negative when Core Location doesn't know.
+    func logVisit(latitude: Double, longitude: Double, arrival: Date, departure: Date?, accuracy: Double? = nil) {
         // Core Location gives distantPast when it doesn't know when the visit began.
         guard isSignedIn(), arrival != Date.distantPast else { return }
-        let visit = DraftVisit(arrival: arrival, departure: departure, latitude: latitude, longitude: longitude)
+        let visit = DraftVisit(arrival: arrival, departure: departure, latitude: latitude, longitude: longitude,
+                               accuracy: accuracy)
         visitLog = NightVisitLog.upsert(visit, into: visitLog, now: now())
         if let data = try? JSONEncoder().encode(visitLog) {
             UserDefaults.standard.set(data, forKey: visitLogKey)
@@ -214,13 +216,14 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
             ? Date().timeIntervalSince(visit.arrivalDate)
             : visit.departureDate.timeIntervalSince(visit.arrivalDate)
         let coord = visit.coordinate
+        let accuracy = visit.horizontalAccuracy
         let arrival = visit.arrivalDate
         // Core Location's arrival report has no departure yet (distantFuture).
         let departure: Date? = visit.departureDate == Date.distantFuture ? nil : visit.departureDate
         Task { @MainActor in
             // Every visit goes in the draft's log, short ones too ("Were you here?").
             self.logVisit(latitude: coord.latitude, longitude: coord.longitude,
-                          arrival: arrival, departure: departure)
+                          arrival: arrival, departure: departure, accuracy: accuracy)
             await self.visitDetected(coord: coord, arrival: arrival, dwell: dwell)
         }
     }

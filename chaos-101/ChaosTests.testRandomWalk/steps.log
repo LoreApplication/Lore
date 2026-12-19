@@ -1,0 +1,121 @@
+    1.0s start ChaosTests.testRandomWalk cell=chaos-101
+    1.0s chaos seed=101 minutes=10.0 scenario=power
+   18.8s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   20.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   21.8s 1: swipe up
+   23.0s 2: swipe down
+   27.4s 3: tap 9 "M, maya" id= @63,733
+   32.0s 4: back (Done)
+   38.2s 5: tap 43 "Safari" id=safari @127,785
+   48.1s 6: tap 9 "Chinatown. Lively. Shows its nights." id= @80,269
+   53.3s 7: tap 43 "person" id=person @354,785
+   58.9s 8: back (swipe down)
+   65.1s 9: tap 9 "Edit profile" id= @109,462
+  105.3s STALL at step 10 (recovered): UI answered in 21.0 s, then 0.1 s; watchdog: 2026-12-19T18:56:54.574Z main thread blocked 20.7 s; after: tap "Edit profile" id=
+  107.9s 10: tap 9 "Cocktail bars" id= @68,727
+  112.1s 11: swipe left
+  117.5s 12: back (Cancel)
+  123.5s 13: tap 9 "Options for your top night" id= @126,540
+  132.2s 14: swipe up
+  138.5s 15: tap 75 "" id= @229,489
+  143.9s 16: swipe up
+  148.4s 17: tap 9 "Dec 9, Museum, then martinis, 2 stops" id= @308,78
+  153.4s 18: tap 43 "Clear Night" id=moon.stars @308,41
+  157.8s 19: swipe up
+  161.7s 20: tap 43 "person.fill" id=person.fill @354,785
+  165.2s 21: tap 9 "Maya, not on Lore yet, invite" id= @314,531
+  168.7s 22: tap 9 "Show your #1 night on your profile" id= @237,82
+  173.1s 23: back (swipe down)
+  177.7s 24: tap 9 "Lately, Dec 15: Best night of the year" id= @76,594
+  182.8s 25: tap 9 "Share this night" id= @201,806
+  189.1s 26: tap 43 "" id= @62,834
+  194.6s 27: tap 43 "" id= @201,412
+  200.7s 28: back (Done)
+  205.4s 29: tap 9 "Dumpling House, 7 PM · Restaurant · Chinatown, NY" id= @201,703
+  233.2s 30: tap 9 "Share this night" id= @201,806
+  239.7s 31: swipe down
+  245.9s 32: tap 43 "" id= @62,834
+  251.0s 33: tap 43 "" id= @200,430
+  256.1s 34: swipe up
+  264.5s 35: tap 9 "Share" id= @201,762
+  276.1s STALL at step 36 (recovered): UI answered in 5.7 s, then 0.3 s; watchdog: ; after: tap "Share" id=
+  279.1s 36: close iOS share sheet
+  285.3s 37: back (Done)
+  290.0s 38: tap 9 "Cover photo" id= @201,281
+  295.5s 39: swipe down
+  299.3s 40: swipe up
+  303.1s 41: swipe down (dismiss)
+  307.6s 42: back (Close/Cancel/Done)
+  317.0s 43: tap 9 "Close" id=chevron.left @38,100
+  339.1s 44: tap 9 "Dec 9, Museum, then martinis, 2 stops" id= @308,594
+  345.2s STALL at step 45 (recovered): UI answered in 0.6 s, then 0.1 s; watchdog: 2026-12-19T19:01:08.272Z main thread blocked 9.6 s; after: tap "Dec 9, Museum, then martinis, 2 stops" id=
+  347.6s 45: tap 9 "Close" id=chevron.left @38,100
+  352.1s 46: back (swipe down)
+  355.8s 47: tap 43 "person.fill" id=person.fill @354,785
+  366.8s 48: tap 9 "Log a night" id=tab.add @201,772
+  372.7s STALL at step 49 (recovered): UI answered in 0.4 s, then 0.1 s; watchdog: 2026-12-19T19:01:39.423Z main thread blocked 6.2 s; after: tap "Log a night" id=tab.add
+  374.7s 49: tap 43 "party.popper" id=party.popper @27,356
+  379.0s 50: swipe up
+  383.4s 51: swipe up
+  391.3s 52: back (Close/Cancel/Done)
+  399.3s 53: swipe down
+  403.2s 54: swipe down (dismiss)
+  407.2s 55: tap 9 "Keep editing" id= @201,529
+  411.2s 56: tap 9 "Rank this night →" id= @201,796
+  414.9s 57: tap 9 "Good" id=rank.bucket.fine @201,687
+  418.6s 58: tap 43 "Undo" id=arrow.uturn.backward @196,590
+  422.1s 59: tap 43 "More" id=ellipsis.circle @201,411
+  426.2s 60: back (swipe down)
+  429.6s 61: tap 9 "Good" id=rank.bucket.fine @201,687
+  433.2s 62: tap 9 "Undo" id= @221,590
+  436.7s 63: tap 9 "Loved it" id=rank.bucket.loved @201,625
+  440.7s 64: back (Close/Cancel/Done)
+  444.9s 65: tap 9 "Great night. Change" id= @63,269
+  451.6s 66: tap 9 "Great night" id= @143,286
+  454.9s 67: swipe left
+  458.6s 68: tap 9 "Jules' Saturday night, Tonight · 1 stop" id=rank.compare.new @106,450
+  462.5s 69: swipe up
+  466.6s 70: tap 9 "Too tough" id= @56,631
+  470.5s 71: tap 43 "Flame" id=flame @36,287
+  474.4s 72: back (Close/Cancel/Done)
+  478.1s 73: tap 9 "Add from Contacts" id= @201,367
+  482.3s 74: back (Close/Cancel/Done)
+  488.5s 75: tap 9 "Leo, not on Lore yet, add" id= @194,295
+  495.7s 76: swipe left
+  500.5s 77: tap 43 "selected" id=checkmark.circle.fill @29,411
+  504.7s 78: tap 9 "Contact photo for John Appleseed" id= @78,313
+  509.2s 79: tap 43 "circle" id=circle @29,667
+  513.7s 80: tap 43 "" id= @78,313
+  518.0s 81: back (Back)
+  522.1s 82: swipe up
+  526.4s 83: swipe down
+  530.2s 84: tap 75 "All Contacts" id= @201,203
+  534.3s 85: tap 43 "" id= @78,765
+  537.8s 86: tap 43 "" id= @78,313
+  541.8s 87: swipe down
+  546.0s 88: swipe down
+  550.5s 89: tap 75 "a" id= @201,264
+  554.5s 90: swipe up
+  559.2s 91: tap 9 "Lists" id=BackButton @38,110
+  564.2s 92: tap 43 "Forward" id=chevron.forward @362,313
+  568.3s 93: swipe up
+  572.5s 94: swipe up
+  577.6s 95: tap 43 "" id= @78,563
+  582.8s 96: tap 43 "" id= @201,473
+  587.3s 97: tap 9 "Contact photo for Daniel Higgins Jr." id= @78,563
+  591.0s 98: swipe up
+  596.1s 99: tap 43 "circle" id=circle @29,563
+  599.7s 100: swipe left
+  603.7s 101: swipe up
+  608.0s 102: tap 75 "h" id= @201,454
+  612.1s 103: tap 75 "John Appleseed" id= @194,307
+  615.9s 104: swipe up
+  620.3s 105: tap 9 "Contact photo for Kate Bell" id= @78,405
+  622.8s chaos finished: 105 steps, no crash, hang or blank screen
+  623.0s probe chaos-end: 143 elements, snapshot 0.2 s
+  623.9s screenshot 01-chaos-end
+  623.9s app_errors reported by the app: 23
+  623.9s hangs: 2026-12-19T18:56:54.574Z main thread blocked 20.7 s
+2026-12-19T19:01:08.272Z main thread blocked 9.6 s
+2026-12-19T19:01:39.423Z main thread blocked 6.2 s
+

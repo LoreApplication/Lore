@@ -1,0 +1,31 @@
+  474.6s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15promax-light-ax-xl
+  485.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  490.7s tap + Log a night
+  496.7s tap field Name the night
+  498.5s type "Four stop Friday"
+  502.5s tap field Search a place
+  504.2s type "Ramen House"
+  508.4s tap add stop Ramen House
+  513.4s tap field Search a place
+  515.1s type "Corner Bar"
+  519.3s tap add stop Corner Bar
+  523.8s tap field Search a place
+  525.8s type "Jazz Cellar"
+  530.1s tap add stop Jazz Cellar
+  534.9s tap field Search a place
+  536.7s type "Bagel Place"
+  541.1s tap add stop Bagel Place
+  542.5s probe four-stops: 146 elements, snapshot 0.1 s
+  542.7s screenshot 01-four-stops
+  578.0s slow: 33.0 s scrolling to "photos.add" Button
+  578.9s tap photos for stop 1
+  597.1s picked photo 1
+  600.9s picked photo 2
+  602.4s probe photo-picker: 115 elements, snapshot 1.1 s
+  603.1s screenshot 02-photo-picker
+  608.4s tap picker Done
+  614.4s tap photos for stop 2
+  624.3s picked photo 1
+  626.1s probe photo-picker: 115 elements, snapshot 1.2 s
+  626.4s screenshot 03-photo-picker
+  632.9s tap picker Done

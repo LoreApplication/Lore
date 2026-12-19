@@ -1,0 +1,3 @@
+STALL at step 5 (recovered): UI answered in 0.8 s, then 0.1 s; watchdog: 2026-12-19T19:30:05.015Z main thread blocked 36.7 s; after: tap "Like night" id=
+STALL at step 12 (recovered): UI answered in 13.0 s, then 1.3 s; watchdog: ; after: tap "Profile photo" id=
+STALL at step 18 (recovered): UI answered in 6.3 s, then 0.2 s; watchdog: 2026-12-19T19:33:25.707Z main thread blocked 10.4 s; 2026-12-19T19:33:42.891Z main thread blocked 5.5 s; after: tap "Search people, places, nights" id=

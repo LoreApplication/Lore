@@ -1,0 +1,43 @@
+ 1293.0s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-dark-ax-xl
+ 1298.3s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1301.7s probe feed: 80 elements, snapshot 0.1 s
+ 1301.9s screenshot 01-feed
+ 1306.6s revealed "Like night" Button after 1 swipes
+ 1307.5s tap Like on the top night
+ 1325.0s scrolled the feed
+ 1325.1s probe feed-scrolled: 121 elements, snapshot 0.1 s
+ 1325.3s screenshot 02-feed-scrolled
+ 1327.2s tap tab profile
+ 1330.2s probe profile: 174 elements, snapshot 0.3 s
+ 1330.4s screenshot 03-profile
+ 1349.0s revealed "Nights" Button after 2 swipes
+ 1349.0s slow: 7.2 s scrolling to "Nights" Button
+ 1349.8s tap Profile's Nights tab
+ 1358.7s probe nights-list: 176 elements, snapshot 0.2 s
+ 1358.9s screenshot 04-nights-list
+ 1359.0s probe nights-list size: 176 elements, snapshot 0.1 s
+ 1368.5s tap Profile's Nights tab
+ 1397.4s slow: 27.6 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 1401.2s screenshot failure
+ 1401.2s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @340,-33
+  48 id= "New night out" @18,21
+  48 id= "When" @18,113
+  9 id= "When" @18,160
+  43 id=calendar "Calendar" @35,174
+  48 id= "Dec 19, 2026" @18,160
+  48 id= "Stops" @18,239
+  49 id=log.stopSearch "Search a place" @30,298
+  9 id= "Add someone's place, like a house party" @18,366
+  43 id=party.popper "party.popper" @21,369
+  48 id= "Someone's place" @18,366
+  48 id= "Search each place the night took you." @18,420
+  48 id= "Name (optional)" @18,513
+  49 id=night.name "Name the night" @30,572
+  1 id= "Horizontal scroll bar, 1 page" @30,593
+  9 id= "Rank this night →" @18,720
+  1 id= "Vertical scroll bar, 2 pages" @351,100
+  1 id= "Vertical scroll bar, 2 pages" @351,100
+ 1401.2s FAILED
+ 1401.2s app_errors reported by the app: 11

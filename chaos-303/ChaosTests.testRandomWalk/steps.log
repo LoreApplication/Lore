@@ -1,0 +1,138 @@
+    1.0s start ChaosTests.testRandomWalk cell=chaos-303
+    1.0s chaos seed=303 minutes=10.0 scenario=empty
+   19.6s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   21.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   25.4s 1: swipe up
+   28.9s 2: tap 43 "Love" id=heart @36,123
+   33.5s 3: back (swipe down)
+   73.6s 4: tap 9 "Like night" id= @46,657
+   79.8s STALL at step 5 (recovered): UI answered in 0.8 s, then 0.1 s; watchdog: 2026-12-19T19:30:05.015Z main thread blocked 36.7 s; after: tap "Like night" id=
+   82.6s 5: swipe up
+   87.8s 6: swipe down
+   97.4s 7: tap 9 "Invite friends to Lore" id= @201,161
+  111.0s 8: close iOS share sheet
+  115.3s 9: tap 43 "person" id=person @354,785
+  120.4s 10: tap 9 "Profile photo" id= @60,182
+  130.8s 11: swipe left
+  150.3s STALL at step 12 (recovered): UI answered in 13.0 s, then 1.3 s; watchdog: ; after: tap "Profile photo" id=
+  177.2s 12: swipe left
+  186.3s 13: tap 43 "Photo, March 13, 2011, 12:17 AM" id=PXGGridLayout-Info @201,647
+  193.0s 14: tap 43 "Safari" id=safari @127,785
+  206.0s 15: tap 42 "Legal" id= @92,531
+  230.2s 16: tap 9 "Lower East Side. Lively. Shows its nights." id= @109,256
+  251.6s 17: tap 9 "Search people, places, nights" id= @201,93
+  270.8s STALL at step 18 (recovered): UI answered in 6.3 s, then 0.2 s; watchdog: 2026-12-19T19:33:25.707Z main thread blocked 10.4 s; 2026-12-19T19:33:42.891Z main thread blocked 5.5 s; after: tap "Search people, places, nights" id=
+  271.8s 18: swipe up
+  276.2s 19: tap 9 "Try this night" id= @318,251
+  283.6s 20: swipe up
+  288.3s 21: swipe left
+  291.2s 22: tap 43 "person" id=person @354,785
+  294.4s 23: swipe left
+  298.3s 24: close iOS share sheet
+  301.9s 25: swipe down
+  305.2s 26: back (Close/Cancel/Done)
+  309.8s 27: tap 9 "Log a night" id=tab.add @201,772
+  313.9s 28: back (Close/Cancel/Done)
+  317.6s 29: tap 43 "person" id=person @354,785
+  321.0s 30: swipe left
+  324.8s 31: back (swipe down)
+  327.9s 32: tap 43 "person.3" id=person.3 @72,396
+  331.8s 33: tap 9 "Profile photo" id= @60,182
+  337.0s 34: tap 43 "" id= @201,437
+  340.4s 35: tap 9 "Close" id=xmark @368,92
+  343.7s 36: swipe left
+  347.7s 37: tap 43 "newspaper" id=newspaper @47,785
+  352.3s 38: tap 9 "Comments" id= @107,657
+  356.4s 39: swipe up
+  359.9s 40: tap 9 "dana,  · 45m" id= @51,209
+  363.3s 41: tap 9 "Gallery" id= @329,510
+  367.0s 42: tap 9 "Photo from Bar trivia, Dec 5, 2026" id= @335,639
+  370.7s 43: swipe down (dismiss)
+  374.8s 44: swipe up
+  379.4s 45: tap 9 "More options for @dana" id= @358,110
+  384.1s 46: tap 43 "flag" id=flag @184,116
+  388.0s 47: swipe up
+  392.0s 48: tap 49 "" id= @201,326
+  396.3s 49: tap 9 "Emoji" id= @42,840
+  399.9s 50: type "tacos"
+  404.1s 51: tap 9 "Emoji" id= @42,840
+  407.6s 52: tap 9 "Harassment" id= @127,196
+  410.6s 53: type "late night"
+  414.7s 54: back (Cancel)
+  418.5s 55: tap 43 "" id= @66,479
+  421.7s 56: swipe left
+  426.2s 57: tap 9 "Done" id= @349,110
+  430.0s 58: tap 9 "Dec 5, Bar trivia, 3 stops" id= @308,240
+  433.5s 59: tap 43 "Trailers" id=ticket @30,279
+  437.7s 60: tap 9 "Done" id= @349,110
+  441.5s 61: tap 43 "" id= @76,212
+  445.8s 62: tap 9 "Done" id= @349,110
+  449.5s 63: tap 9 "Done" id= @290,110
+  453.1s 64: tap 9 "leo,  · 57m" id= @45,151
+  456.6s 65: swipe down
+  460.3s 66: tap 9 "Lately, Dec 16: Quiet wine night" id= @76,410
+  464.2s 67: tap 9 "More options for this account" id= @367,177
+  468.1s 68: swipe up
+  471.7s 69: tap 43 "wineglass" id=wineglass @30,343
+  475.1s 70: tap 43 "wineglass" id=wineglass @30,280
+  478.6s 71: swipe down (dismiss)
+  482.3s 72: tap 43 "Clear Night" id=moon.stars @192,372
+  486.0s 73: swipe down
+  490.5s 74: tap 43 "More" id=ellipsis @367,177
+  495.1s 75: tap 43 "More" id=ellipsis @367,177
+  499.0s 76: swipe up
+  502.5s 77: tap 43 "Food" id=fork.knife @30,342
+  506.3s 78: swipe up
+  509.8s 79: tap 43 "cup.and.saucer" id=cup.and.saucer @30,279
+  514.1s 80: back (Done)
+  517.7s 81: swipe down (dismiss)
+  521.2s 82: tap 9 "leo,  · 58m" id= @45,151
+  524.9s 83: back (Done)
+  528.3s 84: tap 9 "More options for @leo" id= @367,161
+  532.7s 85: back (swipe down)
+  535.7s 86: tap 9 "Lists" id=tab.lists @274,794
+  536.5s 87: tap 9 "Explore" id=tab.explore @127,794
+  539.6s 88: tap 43 "" id= @336,721
+  542.6s 89: tap 43 "Numbered List" id=list.number @274,785
+  543.6s 90: tap 9 "Want to try" id= @201,486
+  547.6s 91: tap 9 "Name" id= @164,307
+  551.1s 92: tap 9 "Done" id= @349,100
+  553.8s 93: tap 43 "person" id=person @354,785
+  554.5s 94: tap 9 "Gallery" id= @329,407
+  557.2s 95: swipe left
+  558.3s 96: swipe up
+  561.1s 97: tap 9 "Feed" id=tab.feed @47,794
+  561.9s 98: tap 43 "Safari" id=safari @127,785
+  564.8s 99: tap 9 "Lower East Side. Lively. Shows its nights." id= @109,249
+  566.1s 100: swipe up
+  568.9s 101: tap 43 "Safari" id=safari @127,785
+  569.7s 102: swipe up
+  572.7s 103: tap 43 "Numbered List" id=list.number @274,785
+  573.8s 104: swipe down (dismiss)
+  576.4s 105: tap 9 "Feed" id=tab.feed @47,794
+  578.7s 106: tap 43 "Get Mail" id=envelope.fill @52,163
+  582.0s 107: close iOS share sheet
+  584.8s 108: tap 43 "person" id=person @354,785
+  585.6s 109: swipe left
+  588.2s 110: tap 9 "Nights" id= @201,407
+  589.4s 111: swipe up
+  592.1s 112: tap 43 "newspaper" id=newspaper @47,785
+  593.4s 113: swipe down
+  596.4s 114: tap 9 "Explore" id=tab.explore @127,794
+  598.0s 115: swipe up
+  601.1s 116: swipe down
+  604.1s 117: tap 9 "Bushwick. Lively. Shows its nights." id= @321,198
+  607.3s 118: swipe up
+  610.4s 119: swipe down (dismiss)
+  614.0s 120: swipe down (dismiss)
+  616.9s 121: tap 9 "Log a night" id=tab.add @201,772
+  618.4s 122: swipe up
+  621.5s 123: tap 43 "Calendar" id=calendar @256,223
+  623.9s chaos finished: 123 steps, no crash, hang or blank screen
+  624.0s probe chaos-end: 202 elements, snapshot 0.1 s
+  624.3s screenshot 01-chaos-end
+  624.3s app_errors reported by the app: 31
+  624.3s hangs: 2026-12-19T19:30:05.015Z main thread blocked 36.7 s
+2026-12-19T19:33:25.707Z main thread blocked 10.4 s
+2026-12-19T19:33:42.891Z main thread blocked 5.5 s
+

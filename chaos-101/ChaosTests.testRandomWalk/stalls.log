@@ -1,0 +1,4 @@
+STALL at step 10 (recovered): UI answered in 21.0 s, then 0.1 s; watchdog: 2026-12-19T18:56:54.574Z main thread blocked 20.7 s; after: tap "Edit profile" id=
+STALL at step 36 (recovered): UI answered in 5.7 s, then 0.3 s; watchdog: ; after: tap "Share" id=
+STALL at step 45 (recovered): UI answered in 0.6 s, then 0.1 s; watchdog: 2026-12-19T19:01:08.272Z main thread blocked 9.6 s; after: tap "Dec 9, Museum, then martinis, 2 stops" id=
+STALL at step 49 (recovered): UI answered in 0.4 s, then 0.1 s; watchdog: 2026-12-19T19:01:39.423Z main thread blocked 6.2 s; after: tap "Log a night" id=tab.add

@@ -2,7 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// Reading a friend's profile reads as the server sends them: `profile_mutuals` and
-/// `friend_city_rank` (supabase/migrations/20261217230000_profile_mutuals_friend_city_rank.sql).
+/// `friend_city_rank` (supabase/migrations/20261217231500_profile_mutuals_friend_city_rank.sql).
 /// Offline: JSON only.
 final class ProfileMutualsReadsTests: XCTestCase {
 

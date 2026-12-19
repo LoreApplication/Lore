@@ -3,7 +3,7 @@ import LoreCore
 @testable import LoreApp
 
 /// The app's calls for a friend's profile: `profile_mutuals` and `friend_city_rank`
-/// (supabase/migrations/20261217230000_profile_mutuals_friend_city_rank.sql). Network calls go
+/// (supabase/migrations/20261217231500_profile_mutuals_friend_city_rank.sql). Network calls go
 /// to `StubNetwork` (SessionExpiryTests.swift); nothing leaves the test.
 @MainActor
 final class ProfileMutualsReadsAPITests: XCTestCase {

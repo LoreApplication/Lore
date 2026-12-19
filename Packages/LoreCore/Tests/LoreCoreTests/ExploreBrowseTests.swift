@@ -64,6 +64,18 @@ final class ExploreBrowseTests: XCTestCase {
         XCTAssertNil(ExploreBrowse.position(of: "z", in: ["a", "b"]))
     }
 
+    /// A night the list filled in from another window (Tonight empty) is drawn when it is opened.
+    func testTheOpenNightFromAnotherWindowIsOnTheMap() {
+        let tonight = [route("a", at: nil)]
+        let listed = [route("a", at: nil), route("lastWeek", at: nil)]
+        XCTAssertEqual(ExploreBrowse.withSelected(tonight, from: listed, selectedId: "lastWeek").map(\.id),
+                       ["a", "lastWeek"])
+        XCTAssertEqual(ExploreBrowse.withSelected(tonight, from: listed, selectedId: "a").map(\.id), ["a"],
+                       "a night already in the window isn't drawn twice")
+        XCTAssertEqual(ExploreBrowse.withSelected(tonight, from: listed, selectedId: nil).map(\.id), ["a"])
+        XCTAssertEqual(ExploreBrowse.withSelected([], from: listed, selectedId: "nope").map(\.id), [])
+    }
+
     func testNearMeRegionIsTightAndHoldsYou() throws {
         let r = try XCTUnwrap(ExploreBrowse.nearMe(soho))
         XCTAssertLessThan(r.latitudeDelta, 0.06)

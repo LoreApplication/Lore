@@ -1,7 +1,7 @@
 import Foundation
 
 // MARK: - Server reads for a friend's profile (supabase/migrations/
-// 20261217230000_profile_mutuals_friend_city_rank.sql). Models and parser only; the views are
+// 20261217231500_profile_mutuals_friend_city_rank.sql). Models and parser only; the views are
 // ProfileMutualsLine.swift and FriendTopPercent.swift, the words ProfileMutuals.swift.
 
 // MARK: `profile_mutuals(p_user, p_limit)`

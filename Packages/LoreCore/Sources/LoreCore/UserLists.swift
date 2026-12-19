@@ -61,9 +61,9 @@ public enum UserLists {
     public static func checkNewName(_ raw: String, existingNames: [String]) -> ListNameCheck {
         let name = cleanName(raw)
         if name.isEmpty { return .empty }
-        // Postgres's char_length counts code points, not what Swift calls characters: a flag is
-        // one Character but two code points. Count the server's way so the app never accepts a
-        // name the table's check then refuses with a bare "Try again."
+        // The server's check is char_length, which counts code points: a flag is one character
+        // but two code points. Counting characters let a 31-flag name through, and the server
+        // then refused it every time with only "Try again."
         if name.unicodeScalars.count > maxNameLength { return .tooLong }
         if existingNames.count >= maxLists { return .limitReached }
         let k = key(name)
@@ -89,6 +89,45 @@ public enum UserLists {
         Set(entries.map(\.listId)).filter {
             isOnList($0, placeName: placeName, sourceNightId: sourceNightId, entries: entries)
         }
+    }
+
+    /// What the "Your lists" rows and "Save to a list" show.
+    public enum Shown: Equatable, Sendable {
+        /// The first load hasn't answered yet: a spinner, never the "make a list" invitation.
+        case loading
+        /// The load failed and nothing is known: the line and Try again, never the invitation
+        /// (someone with five lists would otherwise be told to make their first).
+        case failed(String)
+        /// The lists (empty means a real "no lists yet").
+        case lists
+    }
+
+    /// Lists already on screen stay up through a later failed refresh.
+    public static func shown(loaded: Bool, loadError: String?, listCount: Int) -> Shown {
+        if listCount > 0 { return .lists }
+        if !loaded { return .loading }
+        if let loadError { return .failed(loadError) }
+        return .lists
+    }
+
+    /// Creating a list or saving a place is refused only while the lists are known: a check
+    /// against lists that never loaded can't catch a duplicate name or a place already saved.
+    public static func canEdit(loaded: Bool, loadError: String?, listCount: Int) -> Bool {
+        shown(loaded: loaded, loadError: loadError, listCount: listCount) == .lists
+    }
+
+    /// The line for a save the server refused as a duplicate (23505): the place is on the list
+    /// (an earlier tap, or another phone, saved it), so it says so rather than "Try again."
+    public static func duplicateSaveLine(listName: String) -> String { alreadyOnLine(listName: listName) }
+
+    /// Items asked for per request. The server answers at most 1,000 rows (Supabase's default
+    /// max rows), and a person can have up to `maxLists` × `maxItemsPerList` = 25,000.
+    public static let itemsPageSize = 1000
+
+    /// Whether to ask for another page of items: the last page was full, and there could still
+    /// be more (never past the most a person can have, so a misbehaving server can't loop).
+    public static func needsAnotherPage(lastPageCount: Int, loaded: Int) -> Bool {
+        lastPageCount >= itemsPageSize && loaded < maxLists * maxItemsPerList
     }
 
     /// True when the list can take one more item.

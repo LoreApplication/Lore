@@ -94,8 +94,14 @@ final class OwnPeopleModel: ObservableObject {
             people = own
         } else {
             // `own_people` isn't on the server yet, or failed: your circle's Lore users.
-            let circle = (try? await fetchCircle(userId)) ?? .empty
-            people = Self.fromCircle(circle)
+            do {
+                people = Self.fromCircle(try await fetchCircle(userId) ?? .empty)
+            } catch {
+                // Both failed (offline): keep what is on screen. Replacing it with nothing turned
+                // your people into "Your people show up here" every time Profile came back offline.
+                if loaded { return }
+                people = Self.fromCircle(.empty)
+            }
         }
         // Who you follow: they show up even before you log a night with them. Offline: nobody.
         let followed = (try? await fetchFollows()) ?? []

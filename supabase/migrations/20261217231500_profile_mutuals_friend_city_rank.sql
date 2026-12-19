@@ -1,4 +1,4 @@
--- 20261217230000_profile_mutuals_friend_city_rank.sql
+-- 20261217231500_profile_mutuals_friend_city_rank.sql
 --
 -- The two server reads #318 (friend profile: mutuals line and Top %) calls. Read-only RPCs plus
 -- two private helpers and one algo_params row. Creates functions only: no table, policy, index or
@@ -272,7 +272,7 @@ end
 $$;
 
 comment on function public.profile_mutuals(uuid, integer) is
-  'The "You and Ben both go out with Jake" line: people the caller and p_user both go out with, counting only nights the caller can open and naming only people the caller can see; null when blocked, private and not followed, or your own. See 20261217230000_profile_mutuals_friend_city_rank.sql.';
+  'The "You and Ben both go out with Jake" line: people the caller and p_user both go out with, counting only nights the caller can open and naming only people the caller can see; null when blocked, private and not followed, or your own. See 20261217231500_profile_mutuals_friend_city_rank.sql.';
 
 revoke all on function public.profile_mutuals(uuid, integer) from public, anon;
 grant execute on function public.profile_mutuals(uuid, integer) to authenticated;
@@ -334,7 +334,7 @@ end
 $$;
 
 comment on function public.friend_city_rank(uuid) is
-  'Someone''s "Top x% in NYC" tier as my_city_rank() gives it to them, or no row (blocked, private and not followed, Anonymous trends off, fewer than friend_city_rank_min_nights of their public NYC nights readable by the caller, or no tier). See 20261217230000_profile_mutuals_friend_city_rank.sql.';
+  'Someone''s "Top x% in NYC" tier as my_city_rank() gives it to them, or no row (blocked, private and not followed, Anonymous trends off, fewer than friend_city_rank_min_nights of their public NYC nights readable by the caller, or no tier). See 20261217231500_profile_mutuals_friend_city_rank.sql.';
 
 revoke all on function public.friend_city_rank(uuid) from public, anon;
 grant execute on function public.friend_city_rank(uuid) to authenticated;

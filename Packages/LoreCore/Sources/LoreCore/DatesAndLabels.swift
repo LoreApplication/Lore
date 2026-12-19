@@ -103,6 +103,22 @@ public func nightTimelineKey(_ minutes: Int) -> Int {
     minutes < nightAfterMidnightEndHour * 60 ? minutes + 24 * 60 : minutes
 }
 
+/// The time a new stop starts at, given how many the night already has: 7 PM, 8:30, 10, 11:30,
+/// 1 AM, 2:30, 4, 5:30, then 5 minutes apart up to 6:59 AM, the last minute that still sorts
+/// as tonight (`nightTimelineKey`). Always a time of day (0..<1440) and never earlier in the
+/// night than the stop before. (90 minutes apart all the way put the 9th stop of a big night at
+/// 7:00 AM, which sorts before 7 PM: stops 9 and on jumped to the top of the route, labelled
+/// with morning times, and were ranked and saved as the first stops of the night.)
+public func defaultStopTime(_ existingCount: Int) -> Int {
+    let base = 19 * 60                                         // 7:00 PM
+    let day = 24 * 60
+    let lastOfNight = day + nightAfterMidnightEndHour * 60 - 1 // 6:59 AM, as a timeline key
+    let wideSteps = 7                                          // 7 PM + 7 × 90 min = 5:30 AM
+    let n = max(0, existingCount)
+    let key = n <= wideSteps ? base + n * 90 : min(base + wideSteps * 90 + (n - wideSteps) * 5, lastOfNight)
+    return key % day
+}
+
 // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
 private let statDayFormatter = storedDayFormatter(timeZone: .gmt)
 

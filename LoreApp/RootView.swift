@@ -2179,6 +2179,10 @@ struct RootView: View {
     private func openAddFlow(loggingWith friend: LogNightWithRouter.Request) {
         var flow = FlowState()
         flow.person = friend.name
+        // The same night "+" opens on (last night, the morning after, until it's logged): a
+        // prefill skips AddFlow's own default, so this one dated a 1:30 AM log a day late.
+        flow.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
+            model.db.evenings.values, calendar: .current))
         addPrefill = flow
         showAddFlow = true
     }

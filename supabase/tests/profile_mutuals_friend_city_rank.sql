@@ -1,6 +1,6 @@
 -- supabase/tests/profile_mutuals_friend_city_rank.sql
 --
--- pgTAP tests for supabase/migrations/20261217230000_profile_mutuals_friend_city_rank.sql:
+-- pgTAP tests for supabase/migrations/20261217231500_profile_mutuals_friend_city_rank.sql:
 -- public.profile_mutuals (the "You and Ben both go out with Jake" line) and
 -- public.friend_city_rank (a friend's "Top x% in NYC"). Ported from 9427411d's
 -- supabase/tests/profile_reads.sql, plus the privacy-audit cases (left nights and their copies,

@@ -117,7 +117,7 @@ struct ProfileView: View {
         let photos = coverPhotos()
         Group {
         if usesV2 {
-            v2Page(st: st, photos: photos)
+            v2Page(st: st, photos: photos, nights: nights, unlocks: unlocks)
         } else {
         ScrollViewReader { proxy in
             ScrollView {
@@ -262,8 +262,9 @@ struct ProfileView: View {
     /// The id your circle is loaded for.
     private var myId: String { fixture?.v2?.myId ?? SupabaseAPI.shared.userId ?? "" }
 
-    private func v2Page(st: NightStats, photos: [String: [String]]) -> some View {
-        ProfileV2OwnPage(model: model, header: AnyView(v2Header(st)),
+    private func v2Page(st: NightStats, photos: [String: [String]], nights: [StatNight],
+                        unlocks: ProfileUnlocks) -> some View {
+        ProfileV2OwnPage(model: model, header: AnyView(v2Header(st, nights: nights, unlocks: unlocks)),
                          me: CircleOwner(id: myId, firstName: profileFirstName(shownName),
                                          initial: avatarInitial, avatarURL: shownAvatarURL),
                          photosByNight: photos, coverControls: coverControls,
@@ -279,7 +280,7 @@ struct ProfileView: View {
 
     /// Avatar, name, @handle and "42 nights"; your bio; "Top 5% in NYC" and your streak (on your
     /// profile only); Following (no counts, ever); Edit profile and Share profile.
-    private func v2Header(_ st: NightStats) -> some View {
+    private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             ProfileV2Identity(avatar: AnyView(simpleAvatarButton), name: shownName, username: handle,
                               nightsLine: nightTotal > 0 ? countWord(nightTotal, "night") : nil)
@@ -295,6 +296,12 @@ struct ProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ProfileV2Highlights(cityRank: cityRank, streakWeeks: fixture?.currentStreak ?? st.currentStreak)
+            // Year in review (and its longest-streak tile) once earned. Its only way in was the
+            // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
+            if unlocks.yearInReview,
+               yearInReviewEntry(profileV2: true, tabsShown: ProfileFlags.showsTabs) == .profileHeader {
+                yearCard(nights)
+            }
             Button { showFollowing = true } label: {
                 Text("Following")
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)

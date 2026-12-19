@@ -53,6 +53,9 @@
 --   Nobody gets any row unless they are signed in and are the owner or have a
 --   tag on the night that isn't hidden by a block; a private night gives rows
 --   to its owner only. See 20261209230000 for the full rules.
+--   Privacy audit (Dec 17, also in 20261217230000_privacy_audit_fixes.sql): a
+--   tagged person who doesn't follow a private-account owner gets no rows at all
+--   (before, they got every row but the owner's).
 --
 -- Tests: supabase/tests/compare_night_tagged.sql, pgTAP. Run it with
 -- pg_prove or psql on a local stack or a branch DB, never live.
@@ -116,10 +119,16 @@ as $$
     where caller.uid is not null
       and (
         base.user_id = caller.uid
-        or exists (
-          select 1 from public.night_tags t
-          where t.night_id = base.id and t.tagged_user_id = caller.uid
-            and not lore_private.block_between(t.tagged_user_id, t.tagged_by)
+        or (
+          exists (
+            select 1 from public.night_tags t
+            where t.night_id = base.id and t.tagged_user_id = caller.uid
+              and not lore_private.block_between(t.tagged_user_id, t.tagged_by)
+          )
+          -- Privacy audit (Dec 17, 20261217230000_privacy_audit_fixes.sql): a private
+          -- account's night is unreadable to a non-follower (private_accounts_hide_nights),
+          -- tagged or not, so they get no rows at all.
+          and public.friend_profiles_can_view(base.user_id)
         )
       )
   ),

@@ -304,6 +304,9 @@ struct ImportSourcesView: View {
     /// Why the button is off, and that leaving is fine.
     static let eitherNote = "Turn on either one to start. You can also do this later from Settings in your profile."
 
+    /// The button on a source that's off (denied or restricted): iOS won't ask again.
+    static let deniedAction = "Open Settings"
+
     /// A source's line, by what Lore can read of it.
     static func sourceLine(_ detail: String, access: ImportAccess) -> String {
         switch access {
@@ -335,7 +338,7 @@ struct ImportSourcesView: View {
             case .notAsked:
                 pill("Allow", label: "Allow \(title)", action: ask)
             case .denied:
-                pill("Settings", label: "Open Settings to allow \(title)", action: openSettings)
+                pill(Self.deniedAction, label: "Open Settings to allow \(title)", action: openSettings)
             case .limited:
                 pill("Settings", label: "Open Settings to share more photos", action: openSettings)
             }

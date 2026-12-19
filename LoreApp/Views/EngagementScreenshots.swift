@@ -125,19 +125,22 @@ enum EngagementShots {
                      stop("Employees Only", .drinks, 24 * 60 + 15)]
         let rows: [(String, String, String, Double, [FeedStop], String)] = [
             ("sam", "WV Holiday Bar Crawl", "Maya", 9.2, crawl, lastNight),
-            ("nia", "Late one after work", "", 6.2, [stop("Corner Bar", .drinks, 21 * 60 + 40), stop("Noodle Window", .dinner, 23 * 60)], lastNight),
+            ("nia", "Noodles before bed", "", 6.2, [stop("Corner Bar", .drinks, 21 * 60 + 40), stop("Noodle Window", .dinner, 23 * 60)], lastNight),
             ("jess", "Wine on the corner", "Lena", 7.4, [stop("Little Wine Bar", .drinks, 19 * 60, star: true)], lastNight),
             ("theo", "Jazz downstairs", "Ben", 7.8, [stop("Basement Jazz", .activity, 21 * 60, star: true), stop("Late Pizza", .dinner, 23 * 60 + 30)], "2026-12-10"),
             ("maya", "Dumplings, then dancing", "Leo", 8.9, [stop("Dumpling House", .dinner, 19 * 60), stop("Disco Basement", .activity, 23 * 60, star: true)], "2026-12-11"),
         ]
         // How long ago each was posted, as `timeAgo` says it: the morning after its night.
         let ages = ["8h", "9h", "11h", "2d", "Yesterday"]
+        // The ids these people have on the other sample screens, so each keeps one face colour.
+        let owners = ["sam": ProfileShots.samId, "nia": ProfileShots.niaId, "jess": ProfileShots.jessId,
+                      "maya": ProfileShots.mayaId]
         return rows.enumerated().map { i, r in
             let id = "0de00000-0000-4000-8000-00000000010\(i)"
             return FeedPost(id: id, who: r.0, initials: String(r.0.prefix(1)).uppercased(),
                             when: ages[i], dateLabel: formatDateLabel(r.5), title: r.1, person: r.2,
                             score: r.3, stops: r.4, rankContext: r.3 >= 9 ? "a standout night" : "a great night",
-                            comments: i % 3, ownerId: "0de00000-0000-4000-8000-0000000000a\(i)",
+                            comments: i % 3, ownerId: owners[r.0] ?? "0de00000-0000-4000-8000-0000000000a\(i)",
                             nightDate: r.5, nightId: id, likes: 2 + i)
         }
     }()

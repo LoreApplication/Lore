@@ -81,10 +81,12 @@ signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sen
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
 lists-bars-only@2 engage-stayed-in@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
 explore-half@2 explore-neighbourhood-focus@2
-profile-v2-people@3 profile-v2-gallery@3 people-web-8@3 people-web-40@3 people-web-follows@3
+profile-v2-people@3 profile-v2-people@4 profile-v2-people@5 profile-v2-nights@4 profile-v2-nights@5
+profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 people-web-8@5 people-web-40@4
+people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people-list@4
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
-empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 night-page-solo@2 night-page-solo@3"
+empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3"
 if [[ -n "${SCREENS:-}" ]]; then
   XL_SCREENS=""
 else
@@ -137,11 +139,13 @@ wait_for() {
     log-*@*|explore*@*|import-*@*) echo 10 ;;
     rank-*@*) echo 8 ;;
     *@*) echo 7 ;;
+    # The form opens, fills in and closes again.
+    log-*-close) echo 11 ;;
     log-*) echo 8 ;;
     # Map tiles; and Settings screens that push one or two screens after they appear.
     explore*|settings-*) echo 6 ;;
     # Map tiles come over the network.
-    import-*) echo 8 ;;
+    import-*|place-callout*) echo 8 ;;
     stop-search-map*) echo 6 ;;
     # feed-own*-night scrolls to your night 1 s after the feed lays out.
     feed-own*) echo 6 ;;
@@ -157,6 +161,13 @@ shoot() {
   xcrun simctl launch "$UDID" "$BUNDLE_ID" -LoreShotScreen "$screen" >/dev/null
   sleep "$(wait_for "$screen")"
   xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
+  # A slow simulator sometimes hasn't drawn the app yet. A blank picture is about 76 KB and the
+  # emptiest real screen about 118 KB, so anything under 100 KB gets one more, longer, look.
+  if [[ "$(stat -f %z "$file")" -lt 100000 ]]; then
+    echo "  $screen looks blank; taking it again"
+    sleep 8
+    xcrun simctl io "$UDID" screenshot --type=png "$file" >/dev/null
+  fi
 }
 
 # A first launch on a new simulator is slow; warm up so the first real shot isn't blank.

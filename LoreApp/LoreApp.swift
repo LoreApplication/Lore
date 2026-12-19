@@ -790,7 +790,7 @@ struct ScreenshotHarness: View {
                              repeatCount: 1, timeMinutes: 20 * 60 + 30),
                  ],
                  rankContext: "a great night", comments: 0,
-                 ownerId: "0de00000-0000-4000-8000-0000000000a2",
+                 ownerId: "0de00000-0000-4000-8000-0000000000d5",
                  nightId: "0de00000-0000-4000-8000-000000000002", likes: 3),
         FeedPost(id: "0de00000-0000-4000-8000-000000000001", who: "maya", initials: "M",
                  when: "Yesterday", dateLabel: "Dec 11", title: "Dumplings, then dancing", person: "Leo",
@@ -804,7 +804,7 @@ struct ScreenshotHarness: View {
                              repeatCount: 1, timeMinutes: 23 * 60),
                  ],
                  rankContext: "a standout night", comments: 2,
-                 ownerId: "0de00000-0000-4000-8000-0000000000a1",
+                 ownerId: "0de00000-0000-4000-8000-0000000000d3",
                  nightId: "0de00000-0000-4000-8000-000000000001", likes: 5, likedByMe: true),
     ]
 
@@ -852,9 +852,9 @@ struct ScreenshotHarness: View {
                          ownerDisplayName: owner.name, title: title, score: score, nightDate: date, stops: stops,
                          withLine: with)
         }
-        let sam = (id: "0de00000-0000-4000-8000-0000000000e1", user: "samokafor", name: "Sam Okafor")
-        let nia = (id: "0de00000-0000-4000-8000-0000000000e2", user: "niabrooks", name: "Nia Brooks")
-        let jess = (id: "0de00000-0000-4000-8000-0000000000e3", user: "jessr", name: "Jess Rivera")
+        let sam = (id: "0de00000-0000-4000-8000-0000000000b1", user: "samokafor", name: "Sam Okafor")
+        let nia = (id: "0de00000-0000-4000-8000-0000000000d5", user: "niabrooks", name: "Nia Brooks")
+        let jess = (id: "0de00000-0000-4000-8000-0000000000b3", user: "jessr", name: "Jess Rivera")
         return [
             night("0de00000-0000-4000-8000-0000000000f1", sam, "WV Holiday Bar Crawl", 9.4, with: "Maya", [
                 stop("Dante", 40.7296, -74.0006, .cocktailBar), stop("Bar Pisellino", 40.7330, -74.0034, .wineBar),
@@ -2122,17 +2122,17 @@ struct RankShotScreen: View {
         let board = LeaderboardModel()
         let people = [
             LeaderboardPerson(id: me, username: "morganv", displayName: "Morgan Vale", isMe: true),
-            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f1", username: "jordanlee", displayName: "Jordan Lee"),
-            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f2", username: "samokafor", displayName: "Sam Okafor"),
-            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f3", username: "mayaf", displayName: "Maya Fields"),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000d2", username: "jordanlee", displayName: "Jordan Lee"),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000b1", username: "samokafor", displayName: "Sam Okafor"),
+            LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000d3", username: "mayaf", displayName: "Maya Fields"),
             LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f4", username: "leopark"),
             LeaderboardPerson(id: "0de00000-0000-4000-8000-0000000000f5", username: "danacruz", displayName: "Dana Cruz"),
         ]
         let tallies: [String: LeaderboardTally] = [
             me: LeaderboardTally(nights: 19, scoredNights: 19, scoreSum: 19 * 7.4),
-            "0de00000-0000-4000-8000-0000000000f1": LeaderboardTally(nights: 27, scoredNights: 25, scoreSum: 25 * 7.1),
-            "0de00000-0000-4000-8000-0000000000f2": LeaderboardTally(nights: 14, scoredNights: 14, scoreSum: 14 * 8.2),
-            "0de00000-0000-4000-8000-0000000000f3": LeaderboardTally(nights: 22, scoredNights: 20, scoreSum: 20 * 6.8),
+            "0de00000-0000-4000-8000-0000000000d2": LeaderboardTally(nights: 27, scoredNights: 25, scoreSum: 25 * 7.1),
+            "0de00000-0000-4000-8000-0000000000b1": LeaderboardTally(nights: 14, scoredNights: 14, scoreSum: 14 * 8.2),
+            "0de00000-0000-4000-8000-0000000000d3": LeaderboardTally(nights: 22, scoredNights: 20, scoreSum: 20 * 6.8),
             "0de00000-0000-4000-8000-0000000000f4": LeaderboardTally(nights: 9, scoredNights: 6, scoreSum: 6 * 7.9),
             "0de00000-0000-4000-8000-0000000000f5": LeaderboardTally(nights: 3, scoredNights: 0, scoreSum: 0),
         ]

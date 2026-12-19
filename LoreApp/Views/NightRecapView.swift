@@ -1007,7 +1007,7 @@ enum NightPageShots {
                                          ("Joe's Pizza", .dinner, "Greenwich Village", 2 * 60 + 30, false)],
                                  tags: [sam, ben, maya]))
             case 5:
-                out.append(Night(id: soloId, title: "Late one after work", person: "", date: "2026-12-10",
+                out.append(Night(id: soloId, title: "Just me and the bar", person: "", date: "2026-12-10",
                                  bucket: .loved,
                                  stops: [("Dante", .drinks, "West Village", 21 * 60 + 40, true),
                                          ("Los Tacos No. 1", .dinner, "Chelsea Market", 23 * 60, false)]))

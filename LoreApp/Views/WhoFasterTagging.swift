@@ -297,11 +297,11 @@ struct WhoNotOnLoreRow: View {
 /// Lore and the people you follow are handed in, so nothing is matched or fetched). Jess is
 /// tagged; Jake and Maya are one tap away; Dev has a number to text; Leo's invite went out.
 struct FasterTaggingShot: View {
-    static let jess = SBFriend(id: "0de00000-0000-4000-8000-0000000000f1", username: "jessr",
+    static let jess = SBFriend(id: "0de00000-0000-4000-8000-0000000000b3", username: "jessr",
                                displayName: "Jess Rivera", avatarUrl: nil)
     static let jake = SBFriend(id: "0de00000-0000-4000-8000-0000000000f2", username: "jake",
                                displayName: "Jake", avatarUrl: nil)
-    static let maya = SBFriend(id: "0de00000-0000-4000-8000-0000000000f3", username: "mayaf",
+    static let maya = SBFriend(id: "0de00000-0000-4000-8000-0000000000d3", username: "mayaf",
                                displayName: "Maya Fields", avatarUrl: nil)
     static let pending = [PendingPerson(name: "Dev", phone: "(555) 201-0102"),
                           PendingPerson(name: "Leo", phone: "(555) 201-0103", invited: true)]

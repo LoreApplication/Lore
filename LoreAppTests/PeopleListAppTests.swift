@@ -22,7 +22,7 @@ final class PeopleListAppTests: XCTestCase {
     func testLoadsOwnPeople() async {
         var circleCalls = 0
         let model = OwnPeopleModel(userId: me, fetchOwn: { self.own },
-                                   fetchCircle: { _ in circleCalls += 1; return nil })
+                                   fetchCircle: { _ in circleCalls += 1; return nil }, fetchFollows: { [] })
         XCTAssertFalse(model.loaded)
         await model.load()
         XCTAssertTrue(model.loaded)
@@ -40,7 +40,7 @@ final class PeopleListAppTests: XCTestCase {
                          nightsTogether: 4, weight: 6),
         ], edges: [], privateCount: 1)
         let model = OwnPeopleModel(userId: me, fetchOwn: { throw Missing() },
-                                   fetchCircle: { id in asked.append(id); return circle })
+                                   fetchCircle: { id in asked.append(id); return circle }, fetchFollows: { [] })
         await model.load()
         XCTAssertEqual(asked, [me])
         XCTAssertTrue(model.loaded)
@@ -51,7 +51,8 @@ final class PeopleListAppTests: XCTestCase {
     /// Both calls fail: an empty list (the "Log a night" state), never an error.
     func testNothingLoadsIsEmptyNotAnError() async {
         struct Offline: Error {}
-        let model = OwnPeopleModel(userId: me, fetchOwn: { throw Offline() }, fetchCircle: { _ in throw Offline() })
+        let model = OwnPeopleModel(userId: me, fetchOwn: { throw Offline() }, fetchCircle: { _ in throw Offline() },
+                                   fetchFollows: { throw Offline() })
         await model.load()
         XCTAssertTrue(model.loaded)
         XCTAssertTrue(model.sections.isEmpty)
@@ -63,11 +64,13 @@ final class PeopleListAppTests: XCTestCase {
         var online = true
         let model = OwnPeopleModel(userId: me,
                                    fetchOwn: { if online { return self.own }; throw Offline() },
-                                   fetchCircle: { _ in throw Offline() })
+                                   fetchCircle: { _ in throw Offline() },
+                                   fetchFollows: { if online { return [self.follow(1, "Dana")] }; throw Offline() })
         await model.load()
         XCTAssertEqual(model.sections.onLore.map(\.name), ["Ben", "Jake"])
         online = false
         await model.load()
+        XCTAssertEqual(model.shown.followed.map(\.name), ["Dana"], "and the people you follow")
         XCTAssertEqual(model.sections.onLore.map(\.name), ["Ben", "Jake"], "still your people, not the empty state")
         XCTAssertEqual(model.sections.notOnLore.map(\.name), ["Leo"])
     }
@@ -75,11 +78,92 @@ final class PeopleListAppTests: XCTestCase {
     func testFixtureNeverLoads() async {
         var calls = 0
         let model = OwnPeopleModel(userId: me, fixture: own,
-                                   fetchOwn: { calls += 1; return nil }, fetchCircle: { _ in calls += 1; return nil })
+                                   fetchOwn: { calls += 1; return nil }, fetchCircle: { _ in calls += 1; return nil },
+                                   fetchFollows: { calls += 1; return [] })
         XCTAssertTrue(model.loaded)
         await model.load()
         XCTAssertEqual(calls, 0)
         XCTAssertEqual(model.sections.onLore.count, 2)
+    }
+
+    // MARK: - People you follow
+
+    private func follow(_ n: Int, _ name: String, isPrivate: Bool = false) -> OwnLorePerson {
+        OwnLorePerson(userId: "0de00000-0000-4000-8000-0000000000b\(n)", username: name.lowercased(),
+                      displayName: name, nightsTogether: 0, isPrivate: isPrivate, iFollow: true)
+    }
+
+    /// Noah's phone: `own_people` not on the server, the circle has one person you share a public
+    /// night with, and you follow three people. The web has all of them; the follows come after
+    /// Sam with no nights; Profile's "has people from nights" still counts only Sam.
+    func testFallbackPathPlusFollows() async {
+        struct Missing: Error {}
+        let sam = "0de00000-0000-4000-8000-0000000000a3"
+        let circle = CirclePayload(userId: me, members: [
+            CircleMember(userId: sam, username: "sam", displayName: "Sam", nightsTogether: 1, weight: 1),
+        ], edges: [], privateCount: 0)
+        var followCalls = 0
+        let model = OwnPeopleModel(userId: me, fetchOwn: { throw Missing() }, fetchCircle: { _ in circle },
+                                   fetchFollows: {
+                                       followCalls += 1
+                                       return [self.follow(1, "Zoe"), self.follow(2, "Dana", isPrivate: true),
+                                               OwnLorePerson(userId: sam, username: "sam", displayName: "Sam",
+                                                             nightsTogether: 0, iFollow: true)]
+                                   })
+        await model.load()
+        XCTAssertEqual(followCalls, 1)
+        XCTAssertTrue(model.loaded)
+        XCTAssertEqual(model.sections.onLore.map(\.name), ["Sam"], "follows stay out of the nights sections")
+        XCTAssertTrue(model.hasNightPeople)
+        XCTAssertEqual(model.shown.lore.map(\.name), ["Sam", "Dana", "Zoe"])
+        XCTAssertEqual(model.shown.lore.first?.nightsTogether, 1, "Sam keeps his night")
+        XCTAssertEqual(model.shown.followed.map(\.kind), [.lore, .lore], "you follow Dana: no lock")
+        XCTAssertEqual(PeopleWeb.layout(people: model.shown.all, width: 353).nodes.count, 3)
+    }
+
+    /// Only follows, no nights: the web shows them, but Profile still opens on Nights.
+    func testOnlyFollowsShowButDontCountAsNightPeople() async {
+        let model = OwnPeopleModel(userId: me, fetchOwn: { nil }, fetchCircle: { _ in nil },
+                                   fetchFollows: { [self.follow(1, "Dana"), self.follow(2, "Omar"), self.follow(3, "Zoe")] })
+        await model.load()
+        XCTAssertTrue(model.sections.isEmpty)
+        XCTAssertFalse(model.hasNightPeople)
+        XCTAssertFalse(model.shown.isEmpty)
+        XCTAssertEqual(model.shown.all.map(\.name), ["Dana", "Omar", "Zoe"])
+        XCTAssertEqual(model.shown.all.map { PeopleListCopy.detail($0) }, Array(repeating: "No nights yet", count: 3))
+    }
+
+    /// Nobody at all (no nights, no follows): loaded and empty, which draws the web with just you
+    /// and "Your people show up here", never an error.
+    func testNobodyAtAll() async {
+        let model = OwnPeopleModel(userId: me, fetchOwn: { nil }, fetchCircle: { _ in nil }, fetchFollows: { [] })
+        await model.load()
+        XCTAssertTrue(model.loaded)
+        XCTAssertTrue(model.shown.isEmpty)
+        XCTAssertFalse(model.hasNightPeople)
+        XCTAssertTrue(PeopleWeb.layout(people: model.shown.all, width: 353).nodes.isEmpty)
+    }
+
+    /// The follows call failing never hides your people from nights.
+    func testFollowsFailingKeepsYourPeople() async {
+        struct Offline: Error {}
+        let model = OwnPeopleModel(userId: me, fetchOwn: { self.own }, fetchCircle: { _ in nil },
+                                   fetchFollows: { throw Offline() })
+        await model.load()
+        XCTAssertEqual(model.shown.all.map(\.name), ["Ben", "Jake", "Leo"])
+        XCTAssertTrue(model.shown.followed.isEmpty)
+    }
+
+    /// A screenshot's follows show without loading anything.
+    func testFixtureFollows() async {
+        var calls = 0
+        let model = OwnPeopleModel(userId: me, fixture: .empty, fixtureFollows: [follow(1, "Dana")],
+                                   fetchOwn: { calls += 1; return nil }, fetchCircle: { _ in calls += 1; return nil },
+                                   fetchFollows: { calls += 1; return [] })
+        await model.load()
+        XCTAssertEqual(calls, 0)
+        XCTAssertEqual(model.shown.followed.map(\.name), ["Dana"])
+        XCTAssertFalse(model.hasNightPeople)
     }
 
     func testCircleBecomesLoreUsersOnly() {

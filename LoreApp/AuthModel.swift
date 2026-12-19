@@ -570,6 +570,8 @@ final class AuthModel: ObservableObject {
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
+        // The feed's night photos that Explore's cards lead with.
+        ExplorePhotoIndex.shared.clear()
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()

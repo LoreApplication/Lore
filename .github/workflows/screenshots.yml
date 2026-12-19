@@ -104,7 +104,9 @@ jobs:
     runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSHOTS != 'false' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)) && '["self-hosted","macOS","noah-mac"]' || '"macos-latest"') }}
     permissions:
       contents: read
-    timeout-minutes: 45
+    # 45 on main. The combined launch branch (#335) draws every launch PR's screens, 145 at
+    # each text size, which takes about 37 minutes after an 8-minute build.
+    timeout-minutes: 70
     env:
       # A simulator only this job uses (never one of the Mac owner's own). ci-screenshots.sh reuses
       # it by name or creates it on the newest installed iOS runtime; it's erased before and after.

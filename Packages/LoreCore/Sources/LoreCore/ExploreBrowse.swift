@@ -66,9 +66,9 @@ public enum ExploreBrowse {
         return "\(i + 1) of \(ids.count)"
     }
 
-    /// The routes the map draws for your people: the window's, plus the open night when the list
+    /// The nights the map's focus is built from: the window's, plus the open night when the list
     /// filled it in from another window (`ExploreListOrder.filled`). The map draws only what it is
-    /// handed, so without this the open night had no line, pins or faces.
+    /// handed, so without this the open night's places were missing.
     public static func withSelected(_ inWindow: [ExploreRoute], from listed: [ExploreRoute],
                                     selectedId: String?) -> [ExploreRoute] {
         guard let selectedId, !inWindow.contains(where: { $0.id == selectedId }),

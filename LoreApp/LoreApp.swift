@@ -309,6 +309,10 @@ struct LoreApp: App {
 /// - `report-…`: the Report sheet: the form, sending, a failed send, "Report sent", the "Block
 ///   @…?" question, and a failed block (`ReportShots.screens`, ReportBlock.swift).
 ///
+/// - `stop-search-map` (`-dark`): New night out's stop search with "Dante" typed: three places
+///   called Dante as numbered pins on the map and rows with their addresses and distances, pin 2
+///   picked (its row highlighted, its callout with Add). Made-up places, no MapKit search.
+///
 /// simctl can't tap, so the X, Keep editing, Discard and the avatar taps are triggered by
 /// DEBUG-only notifications that run the same code the buttons run.
 struct ScreenshotHarness: View {
@@ -377,6 +381,10 @@ struct ScreenshotHarness: View {
     @StateObject private var profile = ProfileModel()
     @StateObject private var accountPrivacy = AccountPrivacyModel()
     @StateObject private var explore = ExploreModel(window: .weekend, modules: ScreenshotHarness.demoExploreModules)
+    /// Explore v3's screens: made-up posted nights from last night, and someone new (no nights).
+    @StateObject private var exploreNights = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
+                                                          window: .tonight, modules: ScreenshotHarness.demoExploreModules)
+    @StateObject private var exploreNew = ExploreModel(window: .tonight, modules: .none)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
@@ -570,6 +578,8 @@ struct ScreenshotHarness: View {
                 AutoDraftShotScreen(name: name)
             case "feed-cards":
                 FeedCardsShot(posts: Self.demoFeedWithCovers)
+            case "stop-search-map", "stop-search-map-dark":
+                StopSearchMapShot()
             case let name where name.hasPrefix("rank-"):
                 RankShotScreen(name: name, auth: auth)
             case "name-only-search", "name-only-first":
@@ -637,6 +647,14 @@ struct ScreenshotHarness: View {
             case "explore", "explore-half":
                 ExploreView(model: model, explore: explore, loads: false,
                             detent: screen == "explore-half" ? .half : .peek, firstRunNote: false)
+            case let name where Self.exploreV3Screens.contains(name):
+                // Explore v3 (Dec 18): the city's glows on made-up posted nights, an area open,
+                // the sheet up, and someone new's shelves.
+                let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
+                ExploreView(model: model, explore: base == "explore-new-here" ? exploreNew : exploreNights, loads: false,
+                            area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
+                            detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .peek,
+                            firstRunNote: base == "explore-first-run")
             // 18+ at sign up (#246): the filled form, Lore's two cards after Apple's sheet, and
             // the under-18 line. Apple's sheet itself is system UI and can't be shown here.
             case "age-gate-signup":
@@ -786,6 +804,49 @@ struct ScreenshotHarness: View {
     }
 
     /// Explore's v2 layers around the map's New York centre: made-up places, no people.
+    /// `explore-highlights` (the city: glows, lights, names and faces), `explore-neighbourhood-focus`
+    /// (West Village open: its nights' pager, the route and the type badges), `explore-sheet-up`
+    /// (the photo rows), `explore-new-here` (no nights: the recommendation shelves) and
+    /// `explore-first-run` (the privacy line in the peek). Each also with `-dark`.
+    static let exploreV3Screens: Set<String> = {
+        let base = ["explore-highlights", "explore-neighbourhood-focus", "explore-sheet-up", "explore-new-here",
+                    "explore-first-run"]
+        return Set(base + base.map { $0 + "-dark" })
+    }()
+
+    /// Made-up posted nights from last night (so they're in Tonight whenever the shots run):
+    /// the West Village, the East Village and Williamsburg.
+    static var demoExploreNights: [ExploreRoute] {
+        let lastNight = Calendar.current.date(byAdding: .day, value: -1,
+                                              to: ExploreTimeWindow.currentNight(now: Date())) ?? Date()
+        let date = storedDayString(lastNight)
+        func stop(_ name: String, _ lat: Double, _ lng: Double, _ type: ExplorePlaceType) -> ExploreStop {
+            ExploreStop(name: name, coordinate: ExploreCoordinate(latitude: lat, longitude: lng), category: type.rawValue)
+        }
+        func night(_ id: String, _ owner: (id: String, user: String, name: String), _ title: String, _ score: Double,
+                   with: String? = nil, _ stops: [ExploreStop]) -> ExploreRoute {
+            ExploreRoute(id: "friend:" + id, kind: .friend, nightId: id, ownerId: owner.id, ownerUsername: owner.user,
+                         ownerDisplayName: owner.name, title: title, score: score, nightDate: date, stops: stops,
+                         withLine: with)
+        }
+        let sam = (id: "0de00000-0000-4000-8000-0000000000e1", user: "samokafor", name: "Sam Okafor")
+        let nia = (id: "0de00000-0000-4000-8000-0000000000e2", user: "niabrooks", name: "Nia Brooks")
+        let jess = (id: "0de00000-0000-4000-8000-0000000000e3", user: "jessrivera", name: "Jess Rivera")
+        return [
+            night("0de00000-0000-4000-8000-0000000000f1", sam, "WV Holiday Bar Crawl", 9.4, with: "Kemi", [
+                stop("Dante", 40.7296, -74.0006, .cocktailBar), stop("Bar Pisellino", 40.7330, -74.0034, .wineBar),
+                stop("Employees Only", 40.7334, -74.0061, .cocktailBar)]),
+            night("0de00000-0000-4000-8000-0000000000f2", jess, "Jazz, then a late slice", 8.9, [
+                stop("Smalls", 40.7346, -74.0027, .club), stop("Joe's Pizza", 40.7305, -74.0021, .lateNight)]),
+            night("0de00000-0000-4000-8000-0000000000f3", nia, "Karaoke for Kemi", 9.2, with: "Kemi", [
+                stop("Noodle Bar", 40.7290, -73.9846, .restaurant), stop("Song Room", 40.7262, -73.9897, .club)]),
+            night("0de00000-0000-4000-8000-0000000000f4", sam, "Rooftop till sunrise", 8.8, [
+                stop("Westlight", 40.7221, -73.9573, .rooftop), stop("Union Pool", 40.7151, -73.9516, .club)]),
+            night("0de00000-0000-4000-8000-0000000000f5", nia, "Wrong bar, best night", 8.4, [
+                stop("Death & Co", 40.7259, -73.9846, .cocktailBar), stop("Veselka", 40.7290, -73.9871, .lateNight)]),
+        ]
+    }
+
     private static var demoExploreModules: ExploreServerModules {
         let c = ExploreRegion.newYork.center
         func at(_ dLat: Double, _ dLng: Double) -> ExploreCoordinate {
@@ -957,6 +1018,49 @@ struct ScreenshotHarness: View {
                                        y: (size.height - glyph.size.height) / 2))
             }
         }
+    }
+}
+
+/// `stop-search-map`: stop search with three made-up places called Dante, pin 2 picked, and you a
+/// few blocks away. The results come from a fixed list, never MapKit's search.
+struct StopSearchMapShot: View {
+    @State private var stops: [StopDraft] = []
+
+    static let you = CLLocationCoordinate2D(latitude: 40.7336, longitude: -74.0027)
+    static let dantes: [PlaceResult] = [
+        dante(street: "79 MacDougal St", neighborhood: "Greenwich Village", lat: 40.7302, lng: -74.0005),
+        dante(street: "551 Hudson St", neighborhood: "West Village", lat: 40.7367, lng: -74.0061),
+        dante(street: "212 E 10th St", neighborhood: "East Village", lat: 40.7290, lng: -73.9868),
+    ]
+
+    private static func dante(street: String, neighborhood: String, lat: Double, lng: Double) -> PlaceResult {
+        PlaceResult(name: "Dante", category: .drinks, tag: "Bar", area: "New York, NY", price: nil,
+                    completion: nil, latitude: lat, longitude: lng, lat: lat, lng: lng, resolved: true,
+                    street: street, neighborhood: neighborhood)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FieldLabel(label: "Stops")
+                StopSearchField(stops: $stops, query: "Dante",
+                                searcher: VenueSearcher(completer: FakePlaceCompleter(),
+                                                        spotFinder: FixedSpotFinder(places: Self.dantes),
+                                                        spotDebounce: 0),
+                                user: Self.you, pickedPin: 1)
+            }
+            .padding(AddFlowView.edgePadding)
+        }
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// Screenshots and tests: the map search's answer, fixed.
+@MainActor
+struct FixedSpotFinder: PlaceSpotFinding {
+    let places: [PlaceResult]
+    func spots(for query: String, nearLatitude: Double?, longitude: Double?, limit: Int) async -> [PlaceResult] {
+        Array(places.prefix(limit))
     }
 }
 

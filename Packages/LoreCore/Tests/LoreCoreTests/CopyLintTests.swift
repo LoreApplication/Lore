@@ -143,10 +143,14 @@ final class CopyLintTests: XCTestCase {
     }
 
     /// #335 finding 63: private accounts are always on, so nothing in the app says they aren't
-    /// ("Private accounts aren't switched on yet.").
+    /// ("Private accounts aren't switched on yet."). What they do or don't show up in is fine to say.
     func testNothingSaysPrivateAccountsAreOff() {
-        let off = #"\bprivate accounts? (aren't|isn't|are not|is not|not)\b"#
-        XCTAssertNotNil("private accounts aren't switched on yet.".range(of: off, options: .regularExpression))
+        let off = #"\bprivate accounts? (aren't|isn't|are not|is not|not) ((switched|turned) )?(on|available|supported|enabled|ready|live|here)\b"#
+        for line in ["private accounts aren't switched on yet.", "private accounts aren't available yet.",
+                     "private account isn't turned on."] {
+            XCTAssertNotNil(line.range(of: off, options: .regularExpression), line)
+        }
+        XCTAssertNil("private accounts aren't listed.".range(of: off, options: .regularExpression))
         var violations: [String] = []
         for file in Self.copyFiles {
             for literal in file.literals

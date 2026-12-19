@@ -3301,10 +3301,28 @@ final class SupabaseAPI {
         await resolveSignedURLs(stored, bucket: nightCardBucket)
     }
 
-    /// How many sign calls have failed outright (no answer, a server error) since launch. A screen
-    /// that sees this change across its load tries again soon (`SignedLinkRefresh`).
+    /// How many sign calls have failed outright (no answer, a server error) since launch.
     var signFailureCount: Int { signedCacheLock.withLock { signFailures } }
     private var signFailures = 0
+
+    /// Sign calls that failed inside one `signingFailed(during:)`.
+    private final class SignFailureTally: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func add() { lock.withLock { count += 1 } }
+        var any: Bool { lock.withLock { count > 0 } }
+    }
+    @TaskLocal private static var signFailureTally: SignFailureTally?
+
+    /// Runs `body` and says whether a sign call it made (itself, or in a child task) failed
+    /// outright, so the screen tries again soon (`SignedLinkRefresh`). Only its own calls count:
+    /// another screen's sign call failing at the same time (one still open, or closing with a
+    /// request in flight) doesn't, as the global `signFailureCount` would.
+    func signingFailed(during body: () async -> Void) async -> Bool {
+        let tally = SignFailureTally()
+        await Self.$signFailureTally.withValue(tally) { await body() }
+        return tally.any
+    }
 
     /// A night photo or card on screen didn't load from `url`. If it is one of our signed links,
     /// it is dropped from the cache, so the next load signs that photo again instead of handing
@@ -3355,6 +3373,7 @@ final class SupabaseAPI {
                 // gets here, so it never gets an old link back.
                 for p in chunk { if let old = stillWorking[p] { signed[p] = old } }
                 signedCacheLock.withLock { signFailures += 1 }
+                Self.signFailureTally?.add()
                 continue
             }
             var fresh: [String: String] = [:]

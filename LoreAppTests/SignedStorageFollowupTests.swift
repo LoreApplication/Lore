@@ -154,6 +154,35 @@ final class SignedStorageFollowupTests: XCTestCase {
         XCTAssertEqual(working.n, 1, "Signing worked, so the next load waits for the timer.")
     }
 
+    /// Regression (flaky `testAnOpenScreenTriesAgainSoonAfterSigningFailed`): the screen read the
+    /// app-wide failure count, so another screen's sign call failing while this one loaded (the
+    /// first half's screen closing with a request in flight, or a screen of the app itself) made
+    /// it retry as if its own signing had failed.
+    func testAnotherScreensFailedSignCallDoesNotBringTheReloadForward() async throws {
+        let p = "\(uid)/\(nightId)/a.jpg"
+        let card = "\(uid)/\(nightId)/card_a.jpg"
+        StubNetwork.start { rq in
+            switch rq.url?.path {
+            case "/storage/v1/object/sign/night-photos": return (200, Self.signReply(rq, bucket: "night-photos"))
+            case "/storage/v1/object/sign/night-cards": return (503, #"{"message":"storage down"}"#)
+            default: return (404, "{}")
+            }
+        }
+        let loads = Counter()
+        try await onScreen(Color.clear.signedPhotoReload(id: 0, every: 600, retry: 0.05, inFront: { true }) {
+            loads.n += 1
+            _ = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
+            // Another screen's load (its own task, not this one's) fails to sign while this load
+            // is still running.
+            await Task.detached { _ = await SupabaseAPI.shared.resolveNightCardURLs([card]) }.value
+        }) {
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        XCTAssertEqual(requests("POST", "/storage/v1/object/sign/night-cards").count, loads.n,
+                       "The other screen's sign call did fail during each load.")
+        XCTAssertEqual(loads.n, 1, "This screen's own signing worked, so it waits for the timer.")
+    }
+
     /// A photo on screen that didn't load (`SignedPhotoFailure`) reloads the screen's links at
     /// once, but not again within the gap, and only for our own photo links.
     func testAPhotoThatDidNotLoadReloadsTheOpenScreen() async throws {

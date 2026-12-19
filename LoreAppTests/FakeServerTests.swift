@@ -177,4 +177,61 @@ final class FakeServerTests: XCTestCase {
             with: get("/rest/v1/follow_requests?or=(requester_id.eq.\(uid),target_id.eq.\(uid))&select=requester_id").body) as? [Any]
         XCTAssertEqual(requests?.count, 1)
     }
+
+    // MARK: own_people (Profile v2's People tab)
+
+    /// Profile v2's People tab reads `own_people`. The fake had no such function, so in the
+    /// simulator People was always empty and Profile never opened on it (sim-full on the launch
+    /// build: Sam, tagged on Noah's night, never showed in Noah's People). Regression for that.
+    func testOwnPeopleListsTheAccountsAndNamesFromYourNights() async throws {
+        let store = start("regular")
+        let me = try XCTUnwrap(FakeSeed.make("regular").signedInUserId)
+        let own = try await SupabaseAPI.shared.fetchOwnPeople()
+        let people = try XCTUnwrap(own, "own_people answers for the signed-in person")
+        // Maya's headline night tags you and Leo: both are on Lore, and in your People.
+        let usernames = Set(people.lore.map(\.username))
+        XCTAssertTrue(usernames.isSuperset(of: ["maya", "leo"]), "On Lore: \(usernames)")
+        XCTAssertFalse(people.lore.contains { $0.userId.lowercased() == me.lowercased() }, "Never you")
+        let maya = try XCTUnwrap(people.lore.first { $0.username == "maya" })
+        XCTAssertEqual(maya.nightsTogether, 1)
+        XCTAssertEqual(maya.displayName, "Maya Chen")
+
+        // The names typed on your own nights ("with Maya"), each once: no account is tagged on
+        // them, so none is taken out.
+        let typed = Set(store.rows("nights").filter { fakeText($0["user_id"]) == me }
+            .flatMap { personNames(fakeText($0["person"]) ?? "") })
+        XCTAssertFalse(typed.isEmpty, "The regular scenario types names on some of its nights")
+        XCTAssertEqual(Set(people.notOnLore.map(\.name)), typed)
+
+        // A night logged "with Grandma Rose" adds her, with that night's date.
+        let stop = SyncStop(id: UUID().uuidString.lowercased(), name: "Corner Bar", category: .drinks,
+                            subtype: "Bar", area: "Lower East Side, NY", highlight: true, bucket: .loved,
+                            categoryRank: 0, timeMinutes: 21 * 60, latitude: 40.72, longitude: -73.98)
+        try await SupabaseAPI.shared.syncNight(id: UUID().uuidString.lowercased(), title: "Sunday supper",
+                                               person: "Grandma Rose", date: "2026-12-06", score: 7.5,
+                                               bucket: .loved, rankIndex: 0, stops: [stop])
+        let again = try await SupabaseAPI.shared.fetchOwnPeople()
+        let rose = try XCTUnwrap(again?.notOnLore.first { $0.name == "Grandma Rose" })
+        XCTAssertEqual(rose.nightsTogether, 1)
+        XCTAssertEqual(rose.lastNightAt, "2026-12-06")
+        XCTAssertFalse(rose.canResend, "No invite was sent")
+    }
+
+    /// Only ever yours: anyone else's id (or nobody signed in) reads null, as on the server.
+    func testOwnPeopleIsNullForSomeoneElse() throws {
+        let store = FakeServer.install(scenario: "regular")
+        let seed = FakeSeed.make("regular")
+        let uid = try XCTUnwrap(seed.signedInUserId)
+        let maya = try XCTUnwrap((seed.tables["users"] ?? []).first { fakeText($0["username"]) == "maya" }
+            .flatMap { fakeText($0["id"]) })
+        func ownPeople(_ user: String, signedIn: Bool = true) -> Data {
+            let headers = signedIn ? ["Authorization": "Bearer \(FakeStore.accessToken(uid))"] : [:]
+            let body = try? JSONSerialization.data(withJSONObject: ["p_user": user])
+            return store.handle(method: "POST", url: URL(string: FakeServer.baseURL + "/rest/v1/rpc/own_people")!,
+                                headers: headers, body: body ?? Data()).body
+        }
+        XCTAssertEqual(String(decoding: ownPeople(maya), as: UTF8.self), "null")
+        XCTAssertEqual(String(decoding: ownPeople(uid, signedIn: false), as: UTF8.self), "null")
+        XCTAssertNotNil(LoreCore.ownPeople(fromRPCBody: ownPeople(uid)))
+    }
 }

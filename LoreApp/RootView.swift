@@ -2297,6 +2297,15 @@ struct RootView: View {
         }
     }
 
+    /// The morning draft for `night`, on the phone's own sources. Its guesses prefer your logged
+    /// places and remember the ones you pick instead (`PlaceCorrectionStore`).
+    @MainActor
+    private func makeDraft(_ night: String) -> AutoDraftModel {
+        AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared,
+                       loggedPlaces: { [weak model] in model.map { PlaceHistory.loggedPlaces($0.db) } ?? [] },
+                       corrections: PlaceCorrectionStore())
+    }
+
     /// Log last night, from anywhere: when the phone has something to draft last night from
     /// (visits, photos or calendar), the draft comes up to review and post instead of an empty
     /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
@@ -2312,7 +2321,7 @@ struct RootView: View {
               await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
         else { return false }
         LastNightReminderScheduler.debriefAsked(nightDate: night)
-        debriefDraft = AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared)
+        debriefDraft = makeDraft(night)
         showDebrief = true
         return true
     }
@@ -2409,7 +2418,7 @@ struct RootView: View {
     private func presentDebrief() {
         if let night = autoDraftNight() {
             LastNightReminderScheduler.debriefAsked(nightDate: night)
-            debriefDraft = AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared)
+            debriefDraft = makeDraft(night)
         } else {
             debriefDraft = nil
         }

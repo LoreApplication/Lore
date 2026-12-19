@@ -42,15 +42,23 @@ public struct DraftPhoto: Equatable {
     public let takenAt: Date
     public let latitude: Double?
     public let longitude: Double?
+    /// Meters (`CLLocation.horizontalAccuracy`). Nil or negative when the camera didn't say.
+    public let accuracy: Double?
 
-    public init(id: String, takenAt: Date, latitude: Double? = nil, longitude: Double? = nil) {
+    public init(id: String, takenAt: Date, latitude: Double? = nil, longitude: Double? = nil,
+                accuracy: Double? = nil) {
         self.id = id
         self.takenAt = takenAt
         self.latitude = latitude
         self.longitude = longitude
+        self.accuracy = accuracy
     }
 
-    var hasLocation: Bool { latitude != nil && longitude != nil }
+    /// Located, and well enough to place: a fix vaguer than `PlaceGuess.maxAccuracy` goes by its
+    /// time only, like a photo with no location.
+    var hasLocation: Bool {
+        latitude != nil && longitude != nil && (accuracy ?? 0) <= PlaceGuess.maxAccuracy
+    }
 }
 
 /// One stop in a draft, before a place is chosen for it.
@@ -78,9 +86,14 @@ public struct DraftStop: Equatable {
     /// That event's own title ("WV Holiday Bar Crawl"), or nil. It names the night only if this
     /// stop is kept: a "Were you here?" answered No doesn't title the night after the plan.
     public var eventTitle: String?
+    /// Meters: how vague the stop's location is, for a photo stop whose photos said
+    /// (`PlaceGuess.center`). Nil for a visit or an event.
+    public var accuracy: Double? = nil
 
     public init(source: Source, arrival: Date, departure: Date, latitude: Double, longitude: Double,
-                photoIds: [String] = [], eventName: String? = nil, eventTitle: String? = nil) {
+                photoIds: [String] = [], eventName: String? = nil, eventTitle: String? = nil,
+                accuracy: Double? = nil) {
+        self.accuracy = accuracy
         self.source = source
         self.arrival = arrival
         self.departure = departure
@@ -452,7 +465,10 @@ public enum NightDraftRules {
             if let last = groups.last, let tail = last.last,
                photo.takenAt.timeIntervalSince(tail.takenAt) <= photoClusterGap {
                 let c = center(last)
-                if draftDistanceMeters(c.lat, c.lon, lat, lon) <= photoClusterMeters {
+                // A vague fix from inside the room can land across the street: within its own
+                // accuracy of the group, it's still the group.
+                let reach = max(photoClusterMeters, min(photo.accuracy ?? 0, PlaceGuess.maxAccuracy))
+                if draftDistanceMeters(c.lat, c.lon, lat, lon) <= reach {
                     groups[groups.count - 1].append(photo)
                     continue
                 }
@@ -462,18 +478,22 @@ public enum NightDraftRules {
         return groups.filter { $0.count >= minPhotosForPhotoStop }.map { group in
             let c = center(group)
             return DraftStop(source: .photos, arrival: group.first!.takenAt, departure: group.last!.takenAt,
-                             latitude: c.lat, longitude: c.lon, photoIds: group.map(\.id))
+                             latitude: c.lat, longitude: c.lon, photoIds: group.map(\.id), accuracy: c.accuracy)
         }
     }
 
-    private static func center(_ photos: [DraftPhoto]) -> (lat: Double, lon: Double) {
-        let located = photos.compactMap { p -> (Double, Double)? in
+    /// The photos' middle, the better fixes counting for more (`PlaceGuess.center`). Its accuracy
+    /// is nil when no photo said.
+    private static func center(_ photos: [DraftPhoto]) -> (lat: Double, lon: Double, accuracy: Double?) {
+        let fixes = photos.compactMap { p -> LocationFix? in
             guard let lat = p.latitude, let lon = p.longitude else { return nil }
-            return (lat, lon)
+            return LocationFix(latitude: lat, longitude: lon, accuracy: p.accuracy)
         }
-        guard !located.isEmpty else { return (0, 0) }
-        let n = Double(located.count)
-        return (located.reduce(0.0) { $0 + $1.0 } / n, located.reduce(0.0) { $0 + $1.1 } / n)
+        guard let c = PlaceGuess.center(fixes) else {
+            guard let first = fixes.first else { return (0, 0, nil) }
+            return (first.latitude, first.longitude, nil)
+        }
+        return (c.latitude, c.longitude, fixes.contains { ($0.accuracy ?? -1) > 0 } ? c.accuracy : nil)
     }
 
     /// True when the phone has something worth drafting the night from: a visit stop long
@@ -552,34 +572,25 @@ public enum NightDraftRules {
 
     // MARK: Places
 
-    /// How much a category is preferred for a stop on a night out, in meters taken off its
-    /// distance: bars and clubs most, then dinner and things to do; a coffee shop barely; an
-    /// unknown kind of place is pushed back.
-    static func categoryBonus(_ category: Category) -> Double {
-        switch category {
-        case .drinks, .club: return 40
-        case .dinner: return 30
-        case .activity: return 20
-        case .coffee: return 5
-        case .other: return -30
+    /// The place for `stop` from `candidates` (a nearby-places lookup around it) and your own
+    /// places (`history`), within `maxMatchMeters`: the best by `PlaceGuess.rank`, which weighs
+    /// distance against how vague the stop's location is, the kind of place for the hour the stop
+    /// started (in `calendar`; nil: a night out in general), and places you've logged or picked
+    /// here before. The place a calendar event names wins over all of them. Strong when it's
+    /// within `strongMatchMeters`, or when you picked it from near here before. Nil when nothing
+    /// is close enough.
+    public static func pickVenue(for stop: DraftStop, candidates: [DraftPlaceCandidate],
+                                 calendar: Calendar? = nil, history: PlaceHistory = .empty) -> DraftVenueMatch? {
+        let fix = StopFix(latitude: stop.latitude, longitude: stop.longitude,
+                          accuracy: stop.accuracy ?? PlaceGuess.unknownAccuracy)
+        let hour = calendar.map { $0.component(.hour, from: stop.arrival) }
+        var scored = PlaceGuess.rank(candidates, at: fix, hour: hour, history: history,
+                                     radius: maxMatchMeters, allowsOther: true)
+        // The place the calendar named wins over anything nearer.
+        if let eventKey = stop.eventName.map(placeKey), !eventKey.isEmpty,
+           let i = scored.firstIndex(where: { samePlace(placeKey($0.place.name), eventKey) }) {
+            scored.insert(scored.remove(at: i), at: 0)
         }
-    }
-
-    /// The place for `stop` from `candidates` (a nearby-places lookup around it): the closest,
-    /// after `categoryBonus`, of those within `maxMatchMeters`. Strong when it's within
-    /// `strongMatchMeters`. Nil when nothing is close enough.
-    public static func pickVenue(for stop: DraftStop, candidates: [DraftPlaceCandidate]) -> DraftVenueMatch? {
-        let eventKey = stop.eventName.map(placeKey)
-        let scored = candidates.compactMap { place -> (place: DraftPlaceCandidate, distance: Double, score: Double)? in
-            let d = draftDistanceMeters(stop.latitude, stop.longitude, place.latitude, place.longitude)
-            guard d <= maxMatchMeters, !place.name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-            // The place the calendar named wins over anything nearer.
-            if let eventKey, !eventKey.isEmpty, samePlace(placeKey(place.name), eventKey) {
-                return (place, d, -10_000 + d)
-            }
-            return (place, d, d - categoryBonus(place.category))
-        }
-        .sorted { $0.score != $1.score ? $0.score < $1.score : $0.place.name < $1.place.name }
         guard let best = scored.first else { return nil }
         var seen: Set<String> = [best.place.name.lowercased()]
         var alternatives: [DraftPlaceCandidate] = []
@@ -587,8 +598,18 @@ public enum NightDraftRules {
             guard seen.insert(s.place.name.lowercased()).inserted else { continue }
             alternatives.append(s.place)
         }
+        let picked = history.corrections.contains {
+            draftDistanceMeters($0.latitude, $0.longitude, stop.latitude, stop.longitude) <= PlaceGuess.correctionMeters
+                && PlaceGuess.same(best.place, $0.place)
+        }
         return DraftVenueMatch(place: best.place, distance: best.distance,
-                               isStrong: best.distance <= strongMatchMeters, alternatives: alternatives)
+                               isStrong: best.distance <= strongMatchMeters || picked, alternatives: alternatives)
+    }
+
+    /// How far around a stop to ask Apple Maps for places: 150 m, or further for a vague photo
+    /// stop, up to `maxMatchMeters`.
+    public static func lookupRadius(for stop: DraftStop) -> Double {
+        PlaceGuess.radius(base: 150, accuracy: stop.accuracy ?? PlaceGuess.unknownAccuracy, cap: maxMatchMeters)
     }
 
     // MARK: Confidence

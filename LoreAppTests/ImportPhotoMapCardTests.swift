@@ -173,9 +173,41 @@ final class ImportPhotoMapCardTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(link.accessibilityFrame.width, 44, "\(name) at \(size)")
                 }
                 XCTAssertNil(ScreenElements.button("Remove Dante", in: elements), "only an open card can remove")
-                XCTAssertNil(ScreenElements.button("Change to Via Carota", in: elements))
+                XCTAssertNil(ScreenElements.button("Search for another place", in: elements), "Search is under Not here?")
             }
         }
+    }
+
+    // MARK: One-tap fixes on the closed card
+
+    /// A photo guess shows its next likeliest places on the closed card, so a wrong guess is one
+    /// tap to fix (it used to be two: "Not here?", then the pill). Search, Someone's place and the
+    /// rest stay under "Not here?".
+    func testTheNextLikeliestPlacesAreOneTapOnTheClosedCard() throws {
+        var card = night
+        card.stops[1].alternatives = [viaCarota, employeesOnly, dante]
+        var changed: [(String, ImportPlace)] = []
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            try ScreenElements.read(view(card, onChange: { changed.append(($0, $1)) }), size: size,
+                                    height: 3_000) { elements in
+                let labels = ScreenElements.labels(elements)
+                let pill = try XCTUnwrap(ScreenElements.button("Change to Via Carota", in: elements), "\(labels)")
+                XCTAssertGreaterThanOrEqual(pill.accessibilityFrame.height, 44, "\(size)")
+                XCTAssertNotNil(ScreenElements.button("Change to Employees Only", in: elements), "\(labels)")
+                XCTAssertNil(ScreenElements.button("Change to Dante", in: elements), "two, not every place nearby")
+                XCTAssertNil(ScreenElements.button("Search for another place", in: elements))
+                XCTAssertTrue(pill.accessibilityActivate())
+            }
+        }
+        XCTAssertEqual(changed.map(\.0), ["2", "2"])
+        XCTAssertEqual(changed.map(\.1), [viaCarota, viaCarota])
+        XCTAssertEqual(ImportCardView.quickAlternatives(card.stops[1]), [viaCarota, employeesOnly])
+    }
+
+    func testAStopFromTheCalendarAloneHasNoOneTapPlaces() {
+        let fromCalendar = stop("4", dante, 19, alternatives: [viaCarota])
+        XCTAssertEqual(ImportCardView.quickAlternatives(fromCalendar), [], "no photos: nothing was guessed")
+        XCTAssertEqual(ImportCardView.quickAlternatives(stop("1", dante, 21, ids: ["d1", "d2"])), [])
     }
 
     // MARK: Inside "Not here?"

@@ -183,6 +183,8 @@ public struct SuggestedStop: Equatable, Identifiable, Sendable {
     public var near: ImportSpot?
     /// The local time the stop is read in.
     public var timeZone: TimeZone
+    /// Meters: how vague the photos' location is (`PlaceGuess.center`). Nil when they didn't say.
+    public var accuracy: Double? = nil
 }
 
 public struct SuggestedNight: Equatable, Identifiable, Sendable {
@@ -412,22 +414,38 @@ private struct PhotoGroup {
     let start: Date
     /// In the order they were taken.
     var ids: [String] = []
-    var latitude = 0.0
-    var longitude = 0.0
+    var fixes: [LocationFix] = []
+    /// The middle of the group, the better fixes counting for more (`PlaceGuess.center`).
+    private(set) var latitude = 0.0
+    private(set) var longitude = 0.0
+    /// Meters: how vague the middle is. Nil when no photo said.
+    private(set) var accuracy: Double?
     var count: Int { ids.count }
 
     init(_ p: ImportPhoto) {
         firstId = p.id
         start = p.takenAt
-        add([p.id], latitude: p.latitude, longitude: p.longitude)
+        add([p.id], [LocationFix(latitude: p.latitude, longitude: p.longitude, accuracy: p.accuracy)])
     }
 
-    /// Keeps the running middle of the group.
-    mutating func add(_ more: [String], latitude lat: Double, longitude lon: Double) {
-        let total = Double(count + more.count)
-        latitude = (latitude * Double(count) + lat * Double(more.count)) / total
-        longitude = (longitude * Double(count) + lon * Double(more.count)) / total
+    mutating func add(_ more: [String], _ moreFixes: [LocationFix]) {
         ids += more
+        fixes += moreFixes
+        if let c = PlaceGuess.center(fixes) {
+            latitude = c.latitude
+            longitude = c.longitude
+            accuracy = fixes.contains { ($0.accuracy ?? -1) > 0 } ? c.accuracy : nil
+        } else if let f = fixes.first {
+            latitude = f.latitude
+            longitude = f.longitude
+        }
+    }
+
+    /// A photo joins the group when it's within `sameStopMeters` of the middle, or within its own
+    /// stated accuracy: a vague fix from inside the room can land across the street.
+    func takes(_ p: ImportPhoto, config: NightImportConfig) -> Bool {
+        let reach = max(config.sameStopMeters, min(p.accuracy ?? 0, config.maxPhotoAccuracyMeters))
+        return distanceMeters(latitude, longitude, p.latitude, p.longitude) <= reach
     }
 }
 
@@ -437,9 +455,9 @@ func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) 
     let ordered = photos.sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
     var runs: [PhotoGroup] = []
     for p in ordered {
-        if let last = runs.last,
-           distanceMeters(last.latitude, last.longitude, p.latitude, p.longitude) <= config.sameStopMeters {
-            runs[runs.count - 1].add([p.id], latitude: p.latitude, longitude: p.longitude)
+        if let last = runs.last, last.takes(p, config: config) {
+            runs[runs.count - 1].add([p.id], [LocationFix(latitude: p.latitude, longitude: p.longitude,
+                                                          accuracy: p.accuracy)])
         } else {
             runs.append(PhotoGroup(p))
         }
@@ -449,7 +467,7 @@ func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) 
         if let i = spots.firstIndex(where: {
             distanceMeters($0.latitude, $0.longitude, run.latitude, run.longitude) <= config.sameStopMeters
         }) {
-            spots[i].add(run.ids, latitude: run.latitude, longitude: run.longitude)
+            spots[i].add(run.ids, run.fixes)
         } else {
             spots.append(run)
         }
@@ -457,7 +475,8 @@ func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) 
     return spots.filter { $0.count >= config.minPhotosPerStop }.map {
         SuggestedStop(id: "photo-\($0.firstId)", arrivedAt: $0.start, photoCount: $0.count, photoIds: $0.ids,
                       latitude: $0.latitude, longitude: $0.longitude,
-                      timeZone: localTimeZone(latitude: $0.latitude, longitude: $0.longitude))
+                      timeZone: localTimeZone(latitude: $0.latitude, longitude: $0.longitude),
+                      accuracy: $0.accuracy)
     }
 }
 
@@ -586,11 +605,16 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     public var eventTitle: String?
     /// The local time `timeMinutes` is in.
     public let timeZone: TimeZone
+    /// Where the stop's photos were taken, when it has any: what a correction is remembered by
+    /// (`PlaceHistory.remembering`). Never uploaded or saved with the night.
+    public var photoSpot: ImportSpot?
 
     /// `timeZone` is the place's own unless the stop was read in another one.
     public init(id: String, place: ImportPlace, alternatives: [ImportPlace], arrivedAt: Date,
-                photoCount: Int, eventTitle: String?, timeZone: TimeZone? = nil, photoIds: [String] = []) {
+                photoCount: Int, eventTitle: String?, timeZone: TimeZone? = nil, photoIds: [String] = [],
+                photoSpot: ImportSpot? = nil) {
         self.id = id
+        self.photoSpot = photoSpot
         self.place = place
         self.alternatives = alternatives
         self.arrivedAt = arrivedAt
@@ -631,43 +655,45 @@ public func suggestedNightName(_ stops: [MatchedStop]) -> String? {
 }
 
 /// The place for a stop from what Apple Maps returned, or nil when nothing fits. The place an
-/// event names wins; photos fall back to what is nearby.
-public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace],
+/// event names wins; photos fall back to what is nearby, weighed by how vague their location is,
+/// the hour, and your own places (`PlaceGuess.rank`).
+public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history: PlaceHistory = .empty,
                       config: NightImportConfig = .standard) -> MatchedStop? {
     var ranked: [ImportPlace] = []
     if let hint = stop.placeHint {
         ranked = placesNamed(hint, for: stop, in: candidates, config: config)
     }
+    var photoSpot: ImportSpot?
     if stop.photoCount > 0, let lat = stop.latitude, let lon = stop.longitude {
-        let nearby = placesNear(latitude: lat, longitude: lon, in: candidates, config: config)
+        photoSpot = ImportSpot(latitude: lat, longitude: lon)
+        let hour = storedDayCalendar(timeZone: stop.timeZone).component(.hour, from: stop.arrivedAt)
+        let nearby = placesNear(latitude: lat, longitude: lon, in: candidates, accuracy: stop.accuracy,
+                                hour: hour, history: history, config: config)
         ranked += nearby.filter { !ranked.contains($0) }
     }
     guard let best = ranked.first else { return nil }
     return MatchedStop(id: stop.id, place: best,
                        alternatives: Array(ranked.dropFirst().prefix(config.maxAlternatives)),
                        arrivedAt: stop.arrivedAt, photoCount: stop.photoCount, eventTitle: stop.eventTitle,
-                       timeZone: stop.timeZone, photoIds: stop.photoIds)
+                       timeZone: stop.timeZone, photoIds: stop.photoIds, photoSpot: photoSpot)
 }
 
-/// Places within reach of a photo stop, likeliest first: close, and somewhere people go at night.
-/// `Other` (shops, banks, hotels) is never guessed from a photo.
-func placesNear(latitude: Double, longitude: Double, in candidates: [ImportPlace],
+/// How far around a photo stop to look for places: `maxPlaceMeters`, or further when the photos'
+/// location is vague (up to 200 m). Apple Maps is asked for this radius too.
+public func photoStopRadius(accuracy: Double?, config: NightImportConfig = .standard) -> Double {
+    PlaceGuess.radius(base: config.maxPlaceMeters, accuracy: accuracy, cap: config.maxPhotoAccuracyMeters)
+}
+
+/// Places within reach of a photo stop, likeliest first (`PlaceGuess.rank`): close for how vague
+/// the photos' location is, the kind of place for the `hour`, and your own places.
+/// `Other` (shops, banks, hotels) is never guessed from a photo, unless it's one of your places.
+func placesNear(latitude: Double, longitude: Double, in candidates: [ImportPlace], accuracy: Double? = nil,
+                hour: Int? = nil, history: PlaceHistory = .empty,
                 config: NightImportConfig = .standard) -> [ImportPlace] {
-    func penalty(_ c: Category) -> Double {
-        switch c {
-        case .dinner, .drinks, .club: return 0
-        case .activity: return 20
-        case .coffee: return 50
-        case .other: return .infinity
-        }
-    }
-    return candidates.compactMap { place -> (place: ImportPlace, cost: Double)? in
-        let d = distanceMeters(latitude, longitude, place.latitude, place.longitude)
-        guard d <= config.maxPlaceMeters, place.category != .other else { return nil }
-        return (place, d + penalty(place.category))
-    }
-    .sorted { ($0.cost, $0.place.name) < ($1.cost, $1.place.name) }
-    .map(\.place)
+    let fix = StopFix(latitude: latitude, longitude: longitude, accuracy: accuracy ?? PlaceGuess.unknownAccuracy)
+    return PlaceGuess.rank(candidates, at: fix, hour: hour, history: history,
+                           radius: photoStopRadius(accuracy: accuracy, config: config), allowsOther: false)
+        .map(\.place)
 }
 
 /// Places with the event's name, where the event was. With coordinates, the closest to them.

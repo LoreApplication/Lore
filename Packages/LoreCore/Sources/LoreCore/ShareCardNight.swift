@@ -240,6 +240,42 @@ public enum ShareCardScore: Equatable {
     }
 }
 
+// MARK: - The ticket's party
+
+/// How many people were out, you included, from the card's "with" text: "" is 1, "Sam" 2,
+/// "Sam and Maya" 3, "Ben, Jake & Sam" 4. People counted but not named add up too: "Sam, Nia and
+/// 2 more" and "Sam, Nia +2" are 5. "You" and "just me" are you, so they add nobody. Names aren't
+/// compared: two friends called Sam are two people.
+public func sharePartySize(person: String) -> Int {
+    let joiners = #"\s+and\s+|[&+;/\n]"#
+    let text = (" " + person + " ").replacingOccurrences(of: joiners, with: " , ",
+                                                         options: [.regularExpression, .caseInsensitive])
+    let onlyYou: Set<String> = ["you", "me", "myself", "just me", "solo", "alone", "no one", "nobody"]
+    var others = 0
+    for part in text.split(separator: ",") {
+        let name = part.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !onlyYou.contains(name.lowercased()) else { continue }
+        others += unnamedPeople(name) ?? 1
+    }
+    return 1 + others
+}
+
+/// 2 for "2", "2 more", "2 others" and "2 friends"; nil for a name ("Sam", "50 Cent").
+private func unnamedPeople(_ part: String) -> Int? {
+    let pattern = #"^[0-9]{1,3}(\s+(more|others?|friends?|people))?$"#
+    guard part.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
+    return Int(part.prefix(while: { "0123456789".contains($0) }))
+}
+
+/// The ticket's line for a party of `partySize`, you included: "Admit one" on your own, "Admit
+/// three" for you and two friends, and a number past twelve ("Admit 13").
+public func shareAdmitLine(partySize: Int) -> String {
+    let words = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                 "eleven", "twelve"]
+    let size = max(1, partySize)
+    return "Admit " + (size <= words.count ? words[size - 1] : "\(size)")
+}
+
 // MARK: - The 0-photo receipt
 
 /// The paper receipt a card with no photos shows: the stops with their times, how many, who

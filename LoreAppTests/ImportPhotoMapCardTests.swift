@@ -134,7 +134,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
 
     func testTheMapIsHiddenFromVoiceOverAndShrinksAtXL() throws {
         XCTAssertEqual(ImportCardView.mapHeight, 236)
-        XCTAssertEqual(ImportCardView.mapHeightXL, 160)
+        XCTAssertEqual(ImportCardView.mapHeightXL, 200, "shorter, but tall enough to tell the pins apart")
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(view(night), size: size, height: 3_000) { elements in
                 let labels = ScreenElements.labels(elements)

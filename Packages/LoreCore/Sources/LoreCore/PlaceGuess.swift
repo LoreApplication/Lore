@@ -14,6 +14,8 @@ import Foundation
 //    place you picked over Lore's guess near here before (`PlaceHistory.corrections`).
 // 4. What the stop's photos say (`StopClues.photoText`, PlaceText.swift): a sign or a menu with
 //    the place's name on it.
+// 5. The stop's other hints, when there are any: calendar plans, Lore's crowd, friends who were
+//    there, how high up the photos were. All of it is weighed in one place, Deepvision.swift.
 //
 // The score is in one unit: a place one "accuracy" away loses 0.5, a bar at 11 PM gains 1, a
 // place you've logged gains 1.5, a place whose name is in the photos gains 2.5, and a place you
@@ -217,8 +219,15 @@ public enum PlaceGuess {
     /// The stop's centre from its photos: each fix weighted by how good it is (1 / accuracy²),
     /// leaving out fixes over `maxAccuracy` and fixes `dropFactor` times vaguer than the best.
     /// Its accuracy is the median of the fixes used. Nil with no usable fix.
-    public static func center(_ fixes: [LocationFix]) -> StopFix? {
-        let usable = fixes.filter {
+    ///
+    /// Two things from `PhotoMetadataSignals`: a fix that doesn't say how good it is sits out when
+    /// a sharp one is there (`trusted`), and with `arrivalFirst` (the fixes are in the order they
+    /// were taken) a sharp fix among the first few counts for more: the photo from the door, taken
+    /// outside under open sky, before the phone went indoors.
+    public static func center(_ fixes: [LocationFix], arrivalFirst: Bool = false) -> StopFix? {
+        let trusted = PhotoMetadataSignals.trusted(fixes)
+        let arrival = arrivalFirst ? PhotoMetadataSignals.arrivalFixes(trusted) : []
+        let usable = trusted.filter {
             ImportSpot(latitude: $0.latitude, longitude: $0.longitude).isReal && meters($0.accuracy) <= maxAccuracy
         }
         guard let best = usable.map({ meters($0.accuracy) }).min() else { return nil }
@@ -227,7 +236,7 @@ public enum PlaceGuess {
         var total = 0.0, lat = 0.0, lon = 0.0
         for f in kept {
             let a = max(meters(f.accuracy), 5)
-            let w = 1 / (a * a)
+            let w = (arrival.contains(f) ? PhotoMetadataSignals.arrivalWeight : 1) / (a * a)
             total += w
             lat += f.latitude * w
             lon += f.longitude * w
@@ -304,50 +313,16 @@ public enum PlaceGuess {
     /// within `radius`, or when you corrected Lore to it from a stop near here. `.other` (shops,
     /// banks, hotels) only when `allowsOther`, or when it's one of your own places. `clues` favor
     /// places that are already in the running; they never add one.
+    ///
+    /// The scoring is Deepvision's (`Deepvision.rank`, Deepvision.swift), which also weighs the
+    /// stop's other hints in `clues`: calendar plans, the crowd, friends, height. This is the same
+    /// ranking without the reasons.
     public static func rank<P: GuessablePlace>(_ candidates: [P], at fix: StopFix, hour: Int?,
                                                history: PlaceHistory = .empty, clues: StopClues = .none,
                                                radius: Double, allowsOther: Bool) -> [ScoredGuess<P>] {
-        let width = spread(fix.accuracy)
-        let photoText = clues.photoText.map(PlaceText.Photo.init)
-        func away(_ lat: Double, _ lon: Double) -> Double {
-            distanceMeters(fix.latitude, fix.longitude, lat, lon)
-        }
-        let corrections = history.corrections
-            .filter { away($0.latitude, $0.longitude) <= correctionMeters }
-            .sorted { $0.pickedAt > $1.pickedAt }
-        let logged = history.logged.filter { away($0.latitude, $0.longitude) <= radius }
-
-        // Your own places join what Apple found, once each.
-        var pool = candidates
-        for known in corrections.map(\.place) + logged where !pool.contains(where: { same($0, known) }) {
-            pool.append(P(known: known))
-        }
-
-        var seen: [P] = []
-        var out: [ScoredGuess<P>] = []
-        for place in pool where !seen.contains(place) {
-            seen.append(place)
-            guard !place.name.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            let d = away(place.latitude, place.longitude)
-            // The newest correction near here for this place, measured from where it was made.
-            let corrected = corrections.first { same(place, $0.place) }
-            let known = logged.first { same(place, $0) }
-            if corrected == nil {
-                guard d <= radius else { continue }
-                guard place.category != .other || allowsOther || known != nil else { continue }
-            } else if d > max(radius, 400) {
-                continue
-            }
-            let reach = corrected.map { away($0.latitude, $0.longitude) } ?? d
-            var score = -0.5 * (reach / width) * (reach / width) + timeFit(place.category, hour: hour)
-            if corrected != nil { score += correctionBoost }
-            if let known {
-                score += min(loggedMaxBoost, loggedBoost + loggedRepeatBoost * Double(max(0, known.count - 1)))
-            }
-            score += photoTextBoost * PlaceText.strength(of: place.name, in: photoText)
-            out.append(ScoredGuess(place: place, distance: d, score: score))
-        }
-        return out.sorted { $0.score != $1.score ? $0.score > $1.score : $0.place.name < $1.place.name }
+        Deepvision.rank(candidates, at: fix, hour: hour, history: history, signals: clues, radius: radius,
+                        allowsOther: allowsOther)
+            .guesses.map { ScoredGuess(place: $0.place, distance: $0.distance, score: $0.score) }
     }
 
     /// The same place: the same name (`sameName`), within 60 m.

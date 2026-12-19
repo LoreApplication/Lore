@@ -14,18 +14,8 @@ import Foundation
 // - A one-word name has to have a line to itself ("DANTE", "Dante NYC"). Inside a longer line it
 //   counts for half.
 
-/// What else is known about a stop when its place is guessed. `none` changes nothing.
-public struct StopClues: Equatable, Sendable {
-    /// The text read in the stop's photos: for each photo, its lines from the top down. Used for
-    /// the guess and dropped: never stored, logged or sent anywhere.
-    public var photoText: [[String]]
-
-    public static let none = StopClues()
-
-    public init(photoText: [[String]] = []) {
-        self.photoText = photoText
-    }
-}
+// The words ride along with a stop's other hints in `StopClues` (`DeepvisionSignals.photoText`,
+// Deepvision.swift).
 
 public enum PlaceText {
     /// Words left out of names and text alike.

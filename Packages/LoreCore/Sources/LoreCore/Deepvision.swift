@@ -1,0 +1,426 @@
+import Foundation
+
+// MARK: - Deepvision
+//
+// Deepvision is Lore's one place for deciding where a stop was. Every hint about a stop goes
+// through the same scorer (`Deepvision.rank`), so the hints can back each other up or disagree:
+//
+//   Photos     where they were taken and how good that fix was (PlaceGuess.swift,
+//              PhotoMetadataSignals.swift), the words on a sign or a menu (PlaceText.swift), how high
+//              up they were, and the faces in them (FaceGroupSuggest.swift).
+//   Calendar   the evening's plans around the stop's time and place (CalendarVenueMatch.swift).
+//   The phone  how long it stayed and how it was moving (VisitMotionFilter.swift), and your own
+//              places and corrections (`PlaceHistory`).
+//   Lore       what the crowd and your friends logged on that block, and friends who were there at
+//              the same time (DeepvisionCrowd.swift, one batched RPC).
+//
+// How the score works. Each place nearby gets a score in one unit, a log likelihood: being one
+// "accuracy" away costs 0.5, and each hint adds its weight. Adding scores is multiplying odds, so
+// hints that agree multiply. The scores become a share of belief for each place (`probability`),
+// against each other and against "none of these". Then the cross-signal rules (`verdict`):
+//
+//   * Agreement. Each further hint that names the same place halves the doubt that's left.
+//   * The lock. A calendar plan for a place, and photos or a visit there at that time: locked.
+//   * The crowd fills in. A place Lore's crowd logged on the block joins the candidates, so a sign
+//     can name a place Apple Maps didn't return.
+//   * Friends share. The venue friends at the stop logged counts for more when one of them clearly
+//     chose it (their best vote), so one clean match helps the whole group.
+//   * Disagreement. A sign, a plan or friends naming a different place than the one picked caps the
+//     confidence, and the morning draft asks "Were you here?".
+//
+// Both photo flows call this through `matchStop` (NightImport.swift) and
+// `NightDraftRules.pickVenue` (NightDraft.swift), and so does the Deepvision test harness
+// (DeepvisionNight.swift). With no hints beyond the location, a guess is what it always was.
+//
+// Everything here runs on the phone. The only thing that can leave it is the crowd question
+// (`DeepvisionCrowdQuery`), and only when the app asks it.
+
+/// A kind of hint Deepvision weighs.
+public enum DeepvisionSignal: String, CaseIterable, Codable, Sendable {
+    /// Where the phone was, against how vague that is.
+    case gps
+    /// The kind of place for the hour.
+    case hour
+    /// Your own places: logged before, or picked over a guess near here.
+    case yourPlaces
+    /// The words in the stop's photos.
+    case ocr
+    /// A calendar plan at the stop's time and place.
+    case calendar
+    /// What Lore's crowd and your friends logged on this block.
+    case crowd
+    /// Friends at the same place at the same time, and the venue they logged.
+    case colocation
+    /// A visit the phone stayed still for.
+    case motion
+    /// How high up the photos were.
+    case altitude
+
+    /// "Calendar match", for a report.
+    public var label: String {
+        switch self {
+        case .gps: return "GPS"
+        case .hour: return "Hour"
+        case .yourPlaces: return "Your places"
+        case .ocr: return "OCR text"
+        case .calendar: return "Calendar match"
+        case .crowd: return "Crowd/Friends"
+        case .colocation: return "Co-location"
+        case .motion: return "Motion/Visit"
+        case .altitude: return "Altitude"
+        }
+    }
+
+    /// The hints that name one place, so two of them can agree or disagree.
+    static let naming: [DeepvisionSignal] = [.ocr, .calendar, .colocation]
+}
+
+/// Everything known about one stop besides where it was. `none` changes nothing.
+public struct DeepvisionSignals: Equatable, Sendable {
+    /// The text read in the stop's photos: for each photo, its lines from the top down. Used for
+    /// the guess and dropped: never stored, logged or sent anywhere.
+    public var photoText: [[String]]
+    /// The calendar's plans around the stop's time and place (`CalendarVenueMatch.plans`).
+    public var plans: [PlannedVenue]
+    /// The phone was there: the stop has photos or a visit. A plan alone isn't proof.
+    /// `matchStop` and `pickVenue` set this themselves.
+    public var witnessed: Bool
+    /// What Lore knows about the block and who was there (`DeepvisionCrowd`).
+    public var crowd: DeepvisionCrowd?
+    /// How high up the stop's photos were (`PhotoMetadataSignals.level`).
+    public var level: StopLevel?
+    /// What the stop's visit turned out to be (`VisitMotionFilter.read`).
+    public var visit: VisitReading?
+    /// How many people show up in at least two of the stop's photos (`FaceGroupSuggest.companions`).
+    public var companions: Int
+
+    public static let none = DeepvisionSignals()
+
+    public init(photoText: [[String]] = [], plans: [PlannedVenue] = [], witnessed: Bool = false,
+                crowd: DeepvisionCrowd? = nil, level: StopLevel? = nil, visit: VisitReading? = nil,
+                companions: Int = 0) {
+        self.photoText = photoText
+        self.plans = plans
+        self.witnessed = witnessed
+        self.crowd = crowd
+        self.level = level
+        self.visit = visit
+        self.companions = companions
+    }
+}
+
+/// The name the two photo flows already pass a stop's hints by.
+public typealias StopClues = DeepvisionSignals
+
+/// A candidate with its score and what each hint added, best first.
+public struct DeepvisionGuess<P: GuessablePlace> {
+    public let place: P
+    /// Meters from the stop.
+    public let distance: Double
+    public let score: Double
+    /// What each hint added to the score. A hint that said nothing about the place isn't here.
+    public let parts: [DeepvisionSignal: Double]
+    /// 0 to 1: this place's share of belief, among the candidates and "none of these".
+    public let probability: Double
+
+    /// The hints that name this place (`DeepvisionSignal.naming`, and a crowd or a correction
+    /// behind it): what "agreement" counts.
+    var agreeing: [DeepvisionSignal] {
+        var out = DeepvisionSignal.naming.filter { (parts[$0] ?? 0) > 0 }
+        if (parts[.crowd] ?? 0) >= Deepvision.crowdAgreesFrom { out.append(.crowd) }
+        if (parts[.yourPlaces] ?? 0) >= PlaceGuess.correctionBoost { out.append(.yourPlaces) }
+        return out
+    }
+}
+
+/// How sure Deepvision is of the place picked for a stop, and why.
+public struct DeepvisionVerdict: Equatable, Sendable {
+    public enum Decision: String, Codable, Sendable {
+        /// A plan and the phone agree: as sure as it gets without asking.
+        case locked
+        case confident
+        case likely
+        /// Not sure enough, or the hints disagree: worth a "Were you here?".
+        case ask
+    }
+
+    /// 0 to 1.
+    public let confidence: Double
+    public let decision: Decision
+    /// The hints behind the pick, in `DeepvisionSignal.allCases` order.
+    public let fired: [DeepvisionSignal]
+    /// The hints that name a different place.
+    public let conflicts: [DeepvisionSignal]
+    /// How many of `fired` name the place itself (a sign, a plan, friends, the crowd, a correction).
+    public let agreeing: Int
+
+    public init(confidence: Double, decision: Decision, fired: [DeepvisionSignal],
+                conflicts: [DeepvisionSignal] = [], agreeing: Int = 0) {
+        self.confidence = min(1, max(0, confidence))
+        self.decision = decision
+        self.fired = DeepvisionSignal.allCases.filter(fired.contains)
+        self.conflicts = DeepvisionSignal.allCases.filter(conflicts.contains)
+        self.agreeing = agreeing
+    }
+
+    /// Sure enough to show without asking, on more than the location: locked, or confident with
+    /// two hints naming the place.
+    public var upgrades: Bool {
+        conflicts.isEmpty && (decision == .locked || (decision == .confident && agreeing >= 2))
+    }
+
+    /// A place only the calendar names, with nothing nearby to weigh it against. With photos or
+    /// a visit at that time it's locked; a plan alone is likely, and asked about.
+    public static func planned(witnessed: Bool) -> DeepvisionVerdict {
+        witnessed
+            ? DeepvisionVerdict(confidence: Deepvision.lockedConfidence, decision: .locked, fired: [.gps, .calendar], agreeing: 1)
+            : DeepvisionVerdict(confidence: Deepvision.planOnlyConfidence, decision: .likely, fired: [.calendar], agreeing: 1)
+    }
+}
+
+/// The candidates for one stop, best first, and the verdict on the best.
+public struct DeepvisionRanking<P: GuessablePlace> {
+    public let guesses: [DeepvisionGuess<P>]
+    let signals: DeepvisionSignals
+
+    /// Nil when nothing nearby fits.
+    public var verdict: DeepvisionVerdict? { guesses.first.map { verdict(at: 0, namedByCalendar: false, of: $0) } }
+
+    /// The verdict if `place` is the pick, whatever its rank: the two flows put a place the
+    /// calendar's location names first (`namedByCalendar`). Nil when `place` isn't a candidate.
+    public func verdict(picking place: P, namedByCalendar: Bool = false) -> DeepvisionVerdict? {
+        guard let i = guesses.firstIndex(where: { $0.place == place }) else { return nil }
+        return verdict(at: i, namedByCalendar: namedByCalendar, of: guesses[i])
+    }
+
+    private func verdict(at index: Int, namedByCalendar: Bool, of pick: DeepvisionGuess<P>) -> DeepvisionVerdict {
+        var agreeing = pick.agreeing
+        if namedByCalendar, !agreeing.contains(.calendar) { agreeing.append(.calendar) }
+
+        // A hint that names some other place, and not this one.
+        var conflicts: [DeepvisionSignal] = []
+        for signal in DeepvisionSignal.naming where !agreeing.contains(signal) {
+            let floor = signal == .ocr ? PlaceGuess.photoTextBoost * PlaceText.wholeName : 0.000_001
+            if guesses.indices.contains(where: { $0 != index && (guesses[$0].parts[signal] ?? 0) >= floor }) {
+                conflicts.append(signal)
+            }
+        }
+
+        var fired = DeepvisionSignal.allCases.filter { (pick.parts[$0] ?? 0) > 0 }
+        // The location backs a place that's about as close as the fix is vague.
+        if (pick.parts[.gps] ?? -.infinity) >= Deepvision.gpsFiresFrom { fired.append(.gps) }
+        if namedByCalendar { fired.append(.calendar) }
+        if let visit = signals.visit, visit.verdict == .stopped, visit.confidence != .low { fired.append(.motion) }
+
+        // Each further hint that names the place halves the doubt that's left.
+        var confidence = namedByCalendar ? max(pick.probability, Deepvision.planOnlyConfidence) : pick.probability
+        if agreeing.count >= 2 {
+            confidence = 1 - (1 - confidence) * pow(Deepvision.doubtLeft, Double(agreeing.count - 1))
+        }
+        let decision: DeepvisionVerdict.Decision
+        if !conflicts.isEmpty {
+            confidence = min(confidence, Deepvision.conflictCap)
+            decision = .ask
+        } else if agreeing.contains(.calendar), signals.witnessed {
+            confidence = max(confidence, Deepvision.lockedConfidence)
+            decision = .locked
+        } else if confidence >= Deepvision.confidentFrom {
+            decision = .confident
+        } else {
+            decision = confidence >= Deepvision.likelyFrom ? .likely : .ask
+        }
+        return DeepvisionVerdict(confidence: confidence, decision: decision, fired: fired, conflicts: conflicts,
+                                 agreeing: agreeing.count)
+    }
+}
+
+public enum Deepvision {
+    // MARK: The numbers
+
+    /// "None of these" scores this: about a place one and a half accuracies away at a so-so hour.
+    static let noneOfThese = -1.0
+    /// The share of doubt left by each further hint that names the same place.
+    static let doubtLeft = 0.5
+    /// Confidence from here is "confident", and from `likelyFrom` "likely". Below that, ask.
+    public static let confidentFrom = 0.75
+    public static let likelyFrom = 0.5
+    /// Confidence is at most this when a sign, a plan or friends name another place.
+    public static let conflictCap = 0.45
+    /// A plan and the phone agreeing is at least this sure.
+    public static let lockedConfidence = 0.95
+    /// A plan with nothing from the phone.
+    public static let planOnlyConfidence = 0.6
+    /// The location counts as backing a place up to 1.5 accuracies away (-0.5 × 1.5²).
+    static let gpsFiresFrom = -1.125
+
+    /// Score for a place Lore's crowd logged on this block, by how busy (`CrowdVenue.strength`).
+    public static let crowdBoost = [0.4, 0.7, 1.0]
+    /// More for a place your friends have logged: one friend, then two or more.
+    public static let friendsBeenBoost = [0.5, 0.8]
+    /// The crowd counts as naming a place from here: busy, or a friend's place.
+    static let crowdAgreesFrom = 0.7
+    /// Score for the venue friends at the stop logged: one friend, a confident group, and more when
+    /// one of them clearly chose it (`VenueConsensus.strongVote`).
+    public static let colocationBoost = 1.0
+    public static let confidentColocationBoost = 2.0
+    public static let strongVoteBoost = 1.0
+    /// A crowd place's pin is rounded to about 100 m, so it's the same place as a candidate of the
+    /// same name this close, and its own pin is this vague.
+    static let crowdSameMeters = 150.0
+    static let crowdPinMeters = 75.0
+
+    // MARK: The scorer
+
+    /// `candidates`, your own places and the crowd's places near `fix`, best first, each with what
+    /// every hint added and its share of belief. A place is considered when it's within `radius`,
+    /// or when you corrected Lore to it from a stop near here. `.other` (shops, banks, hotels) only
+    /// when `allowsOther`, or when it's one of your own places. A sign, a plan and friends favor
+    /// places that are in the running; they never add one.
+    public static func rank<P: GuessablePlace>(_ candidates: [P], at fix: StopFix, hour: Int?,
+                                               history: PlaceHistory = .empty, signals: DeepvisionSignals = .none,
+                                               radius: Double, allowsOther: Bool) -> DeepvisionRanking<P> {
+        let width = PlaceGuess.spread(fix.accuracy)
+        let crowdWidth = (fix.accuracy * fix.accuracy + crowdPinMeters * crowdPinMeters).squareRoot()
+        let photoText = signals.photoText.map(PlaceText.Photo.init)
+        func away(_ lat: Double, _ lon: Double) -> Double {
+            distanceMeters(fix.latitude, fix.longitude, lat, lon)
+        }
+        let corrections = history.corrections
+            .filter { away($0.latitude, $0.longitude) <= PlaceGuess.correctionMeters }
+            .sorted { $0.pickedAt > $1.pickedAt }
+        let logged = history.logged.filter { away($0.latitude, $0.longitude) <= radius }
+        let crowd = (signals.crowd?.venues ?? []).filter { away($0.latitude, $0.longitude) <= radius + crowdPinMeters }
+        func crowdVenue(for place: P) -> CrowdVenue? {
+            crowd.first { $0.isSame(name: place.name, latitude: place.latitude, longitude: place.longitude) }
+        }
+
+        // Your own places join what Apple found, once each. Then the crowd's.
+        var pool = candidates
+        for known in corrections.map(\.place) + logged where !pool.contains(where: { PlaceGuess.same($0, known) }) {
+            pool.append(P(known: known))
+        }
+        var fromCrowd: [P] = []
+        for venue in crowd where !pool.contains(where: { venue.isSame(name: $0.name, latitude: $0.latitude, longitude: $0.longitude) }) {
+            let place = P(known: venue.known)
+            pool.append(place)
+            fromCrowd.append(place)
+        }
+
+        var seen: [P] = []
+        var scored: [(place: P, distance: Double, score: Double, parts: [DeepvisionSignal: Double])] = []
+        for place in pool where !seen.contains(place) {
+            seen.append(place)
+            guard !place.name.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+            let d = away(place.latitude, place.longitude)
+            // The newest correction near here for this place, measured from where it was made.
+            let corrected = corrections.first { PlaceGuess.same(place, $0.place) }
+            let known = logged.first { PlaceGuess.same(place, $0) }
+            let crowdOnly = fromCrowd.contains(place)
+            if corrected == nil {
+                guard d <= radius + (crowdOnly ? crowdPinMeters : 0) else { continue }
+                guard place.category != .other || allowsOther || known != nil else { continue }
+            } else if d > max(radius, 400) {
+                continue
+            }
+            let reach = corrected.map { away($0.latitude, $0.longitude) } ?? d
+            let spread = crowdOnly ? crowdWidth : width
+            var parts: [DeepvisionSignal: Double] = [
+                .gps: -0.5 * (reach / spread) * (reach / spread),
+                .hour: PlaceGuess.timeFit(place.category, hour: hour),
+            ]
+            var own = corrected != nil ? PlaceGuess.correctionBoost : 0
+            if let known {
+                own += min(PlaceGuess.loggedMaxBoost,
+                           PlaceGuess.loggedBoost + PlaceGuess.loggedRepeatBoost * Double(max(0, known.count - 1)))
+            }
+            parts[.yourPlaces] = own
+            parts[.ocr] = PlaceGuess.photoTextBoost * PlaceText.strength(of: place.name, in: photoText)
+            if signals.plans.contains(where: { $0.names(place) }) { parts[.calendar] = CalendarVenueMatch.plannedBoost }
+            if let venue = crowdVenue(for: place) { parts[.crowd] = venue.boost }
+            if let friends = signals.crowd?.consensus, PlaceGuess.sameName(friends.name, place.name) {
+                parts[.colocation] = friends.boost
+            }
+            if let level = signals.level { parts[.altitude] = PhotoMetadataSignals.boost(name: place.name, at: level) }
+            parts = parts.filter { $0.value != 0 || $0.key == .gps }
+            // Summed in a fixed order, so the same hints always give the same score.
+            let score = DeepvisionSignal.allCases.reduce(0.0) { $0 + (parts[$1] ?? 0) }
+            scored.append((place, d, score, parts))
+        }
+        scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.place.name < $1.place.name }
+
+        // Shares of belief: each place against the others and "none of these".
+        let top = max(scored.first?.score ?? noneOfThese, noneOfThese)
+        let total = scored.reduce(exp(noneOfThese - top)) { $0 + exp($1.score - top) }
+        let guesses = scored.map {
+            DeepvisionGuess(place: $0.place, distance: $0.distance, score: $0.score, parts: $0.parts,
+                            probability: exp($0.score - top) / total)
+        }
+        return DeepvisionRanking(guesses: guesses, signals: signals)
+    }
+
+    // MARK: One stop's hints
+
+    /// The hints for a stop from `arrival` to `departure` at `latitude`, `longitude`, gathered from
+    /// what the app (or the harness) read. Anything left out is a hint that isn't there.
+    /// - `events`: the calendar around the stop. Only plans at its time and place are kept.
+    /// - `altitudes`: the night's photos that say how high up they were, the stop's own among them.
+    public static func signals(arrival: Date, departure: Date? = nil, latitude: Double, longitude: Double,
+                               timeZone: TimeZone, photoIds: [String] = [], photoText: [[String]] = [],
+                               events: [ImportEvent] = [], crowd: DeepvisionCrowd? = nil,
+                               altitudes: [LocatedAltitude] = [], visit: VisitReading? = nil,
+                               companions: Int = 0) -> DeepvisionSignals {
+        let plans = events.isEmpty ? [] : CalendarVenueMatch.plans(
+            events, arrival: arrival, departure: departure, latitude: latitude, longitude: longitude,
+            calendar: storedDayCalendar(timeZone: timeZone))
+        let level = altitudes.isEmpty ? nil : PhotoMetadataSignals.level(
+            photoIds: photoIds, latitude: latitude, longitude: longitude, among: altitudes)
+        return DeepvisionSignals(photoText: photoText, plans: plans, witnessed: !photoIds.isEmpty || visit?.isStop == true,
+                                 crowd: crowd, level: level, visit: visit, companions: companions)
+    }
+
+    // MARK: Who was there
+
+    /// A friend to offer as a tag for a stop, and how likely.
+    public struct TagSuggestion: Equatable, Sendable {
+        public let friend: ColocatedFriend
+        /// They logged the same venue, and the stop's photos show company. Otherwise a maybe.
+        public let isLikely: Bool
+    }
+
+    /// The friends to offer as tags once the stop's place is `place`: the ones Lore found there
+    /// (`DeepvisionCrowd.suggestedTags`), likelier when they logged the same venue and the photos
+    /// have the same faces in more than one (`companions`). Suggestions only: nothing is tagged
+    /// until the person taps.
+    public static func tagSuggestions(_ signals: DeepvisionSignals, place: String?,
+                                      alreadyTagged: Set<String> = []) -> [TagSuggestion] {
+        guard let crowd = signals.crowd else { return [] }
+        return crowd.suggestedTags(place: place, alreadyTagged: alreadyTagged).map {
+            TagSuggestion(friend: $0, isLikely: $0.atVenue && signals.companions > 0)
+        }
+    }
+
+    // MARK: A group's best answer
+
+    /// One person's own answer for a stop they shared: the place and how sure their phone was.
+    public struct MemberAnswer: Equatable, Sendable {
+        public let userId: String
+        public let venue: String
+        public let verdict: DeepvisionVerdict
+
+        public init(userId: String, venue: String, verdict: DeepvisionVerdict) {
+            self.userId = userId
+            self.venue = venue
+            self.verdict = verdict
+        }
+    }
+
+    /// The answer a group at one stop should share: the surest member's place, when it's locked or
+    /// confident and nobody as sure says otherwise. One clean match (a plan, a sign) then names the
+    /// stop for everyone. Nil when nobody is sure, or the sure ones disagree.
+    public static func groupAnswer(_ members: [MemberAnswer]) -> MemberAnswer? {
+        let sure = members.filter { $0.verdict.decision == .locked || $0.verdict.decision == .confident }
+            .sorted { ($0.verdict.confidence, $1.userId) > ($1.verdict.confidence, $0.userId) }
+        guard let best = sure.first else { return nil }
+        return sure.allSatisfy({ PlaceGuess.sameName($0.venue, best.venue) }) ? best : nil
+    }
+}

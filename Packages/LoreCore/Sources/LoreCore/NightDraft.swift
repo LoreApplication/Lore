@@ -51,10 +51,13 @@ public struct DraftPhoto: Equatable {
     public let accuracy: Double?
     /// A screenshot: where the phone was, but not a photo of the night. Never in a draft.
     public let isScreenshot: Bool
+    /// How high up it was (`PhotoMetadataSignals`). Nil when the camera didn't say.
+    public var altitude: PhotoAltitude?
 
     public init(id: String, takenAt: Date, latitude: Double? = nil, longitude: Double? = nil,
-                accuracy: Double? = nil, isScreenshot: Bool = false) {
+                accuracy: Double? = nil, isScreenshot: Bool = false, altitude: PhotoAltitude? = nil) {
         self.isScreenshot = isScreenshot
+        self.altitude = altitude
         self.id = id
         self.takenAt = takenAt
         self.latitude = latitude
@@ -147,12 +150,19 @@ public struct DraftVenueMatch: Equatable {
     public let isStrong: Bool
     /// The next best places, best first (at most `NightDraftRules.maxAlternatives`).
     public let alternatives: [DraftPlaceCandidate]
+    /// How sure Deepvision is of `place`, and which hints were behind it. Nil for a match that was
+    /// never guessed (a test's).
+    public let verdict: DeepvisionVerdict?
+    /// Friends Lore found at the stop, to offer as tags. Empty unless the app asked the server.
+    public var friendTags: [Deepvision.TagSuggestion] = []
 
-    public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate]) {
+    public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate],
+                verdict: DeepvisionVerdict? = nil) {
         self.place = place
         self.distance = distance
         self.isStrong = isStrong
         self.alternatives = alternatives
+        self.verdict = verdict
     }
 }
 
@@ -510,7 +520,7 @@ public enum NightDraftRules {
     /// is nil when no photo said.
     private static func center(_ photos: [DraftPhoto]) -> (lat: Double, lon: Double, accuracy: Double?) {
         let fixes = photos.compactMap(\.fix)
-        guard let c = PlaceGuess.center(fixes) else {
+        guard let c = PlaceGuess.center(fixes, arrivalFirst: true) else {
             guard let first = fixes.first else { return (0, 0, nil) }
             return (first.latitude, first.longitude, nil)
         }
@@ -608,14 +618,21 @@ public enum NightDraftRules {
         let fix = StopFix(latitude: stop.latitude, longitude: stop.longitude,
                           accuracy: min(accuracy, PlaceGuess.maxAccuracy))
         let hour = calendar.map { $0.component(.hour, from: stop.arrival) }
-        var scored = PlaceGuess.rank(candidates, at: fix, hour: hour, history: history, clues: clues,
-                                     radius: maxMatchMeters, allowsOther: true)
+        var signals = clues
+        // The phone was there: a visit, or photos. A calendar stop is only a plan.
+        signals.witnessed = stop.source != .calendar
+        let ranking = Deepvision.rank(candidates, at: fix, hour: hour, history: history, signals: signals,
+                                      radius: maxMatchMeters, allowsOther: true)
+        var scored = ranking.guesses
         // The place the calendar named wins over anything nearer.
+        var namedByCalendar = false
         if let eventKey = stop.eventName.map(placeKey), !eventKey.isEmpty,
            let i = scored.firstIndex(where: { samePlace(placeKey($0.place.name), eventKey) }) {
             scored.insert(scored.remove(at: i), at: 0)
+            namedByCalendar = true
         }
         guard let best = scored.first else { return nil }
+        let verdict = ranking.verdict(picking: best.place, namedByCalendar: namedByCalendar)
         var seen: Set<String> = [best.place.name.lowercased()]
         var alternatives: [DraftPlaceCandidate] = []
         for s in scored.dropFirst() where alternatives.count < maxAlternatives {
@@ -627,8 +644,15 @@ public enum NightDraftRules {
                 && PlaceGuess.same(best.place, $0.place)
         }
         let isClose = best.distance <= strongMatchMeters && accuracy <= PlaceGuess.maxAccuracy
-        return DraftVenueMatch(place: best.place, distance: best.distance, isStrong: isClose || picked,
-                               alternatives: alternatives)
+        // Deepvision's say: two hints naming the place (or a plan the phone kept) make it strong
+        // from further away, and hints that name another place make it one to ask about.
+        let agreed = verdict?.upgrades ?? false
+        let disputed = !(verdict?.conflicts.isEmpty ?? true)
+        var match = DraftVenueMatch(place: best.place, distance: best.distance,
+                                    isStrong: (isClose || picked || agreed) && !disputed,
+                                    alternatives: alternatives, verdict: verdict)
+        match.friendTags = Deepvision.tagSuggestions(signals, place: best.place.name)
+        return match
     }
 
     /// How far around a stop to ask Apple Maps for places: 150 m, or further for a vague
@@ -642,14 +666,23 @@ public enum NightDraftRules {
     /// Whether the draft is sure of a stop. A visit: at least `sureDwell` long and a strong place
     /// match. A photo stop: a strong match (it already has `minPhotosForPhotoStop` photos).
     /// Anything else is "Were you here?".
+    ///
+    /// Deepvision can make a shorter visit sure (`DraftVenueMatch.verdict`): a calendar plan the
+    /// phone kept (locked), or a visit the phone stayed still for (`motionSureDwell`).
     public static func isSure(_ stop: DraftStop, match: DraftVenueMatch?) -> Bool {
         guard let match, match.isStrong else { return false }
         switch stop.source {
-        case .visit: return stop.dwell >= sureDwell
+        case .visit:
+            if stop.dwell >= sureDwell || match.verdict?.decision == .locked { return true }
+            return stop.dwell >= motionSureDwell && (match.verdict?.fired.contains(.motion) ?? false)
         case .photos: return stop.photoIds.count >= minPhotosForPhotoStop
         case .calendar: return false
         }
     }
+
+    /// A visit this long is sure when Core Motion says the phone stayed still for it
+    /// (`VisitMotionFilter`): standing at a bar isn't waiting at a light.
+    public static let motionSureDwell: TimeInterval = 15 * 60
 
     /// A place name for matching: lowercased, letters and digits only, without a leading "the".
     static func placeKey(_ name: String) -> String {

@@ -15,13 +15,17 @@ public struct ImportPhoto: Equatable, Sendable {
     public let longitude: Double
     /// Meters. Nil or negative when the phone didn't say.
     public let accuracy: Double?
+    /// How high up it was (`PhotoMetadataSignals`). Nil when the phone didn't say.
+    public var altitude: PhotoAltitude?
 
-    public init(id: String, takenAt: Date, latitude: Double, longitude: Double, accuracy: Double? = nil) {
+    public init(id: String, takenAt: Date, latitude: Double, longitude: Double, accuracy: Double? = nil,
+                altitude: PhotoAltitude? = nil) {
         self.id = id
         self.takenAt = takenAt
         self.latitude = latitude
         self.longitude = longitude
         self.accuracy = accuracy
+        self.altitude = altitude
     }
 
     var spot: ImportSpot { ImportSpot(latitude: latitude, longitude: longitude) }
@@ -39,9 +43,13 @@ public struct ImportEvent: Equatable, Sendable {
     public let location: String
     public let latitude: Double?
     public let longitude: Double?
+    /// The event's notes, which often name the place. Read on the phone only (`CalendarVenueMatch`).
+    public var notes: String?
+    public var status: CalendarEventStatus
 
     public init(id: String, title: String, startsAt: Date, endsAt: Date, isAllDay: Bool = false,
-                location: String, latitude: Double? = nil, longitude: Double? = nil) {
+                location: String, latitude: Double? = nil, longitude: Double? = nil, notes: String? = nil,
+                status: CalendarEventStatus = .going) {
         self.id = id
         self.title = title
         self.startsAt = startsAt
@@ -50,6 +58,8 @@ public struct ImportEvent: Equatable, Sendable {
         self.location = location
         self.latitude = latitude
         self.longitude = longitude
+        self.notes = notes
+        self.status = status
     }
 
     var spot: ImportSpot? {
@@ -442,7 +452,7 @@ private struct PhotoGroup {
 
     private mutating func findMiddle() {
         let fixes = photos.map(\.fix)
-        if let c = PlaceGuess.center(fixes) {
+        if let c = PlaceGuess.center(fixes, arrivalFirst: true) {
             latitude = c.latitude
             longitude = c.longitude
             accuracy = fixes.contains { ($0.accuracy ?? -1) > 0 } ? c.accuracy : nil
@@ -624,7 +634,7 @@ func placeCity(inLocation location: String) -> String? {
 
 /// "79-81 MacDougal St", but not "230 Fifth" (a rooftop bar) or "11 Howard" (a hotel). Where the
 /// street comes first, the number is often last: "Via Roma 12".
-private func isStreetAddress(_ words: [String]) -> Bool {
+func isStreetAddress(_ words: [String]) -> Bool {
     let startsWithNumber = words.first?.first?.isNumber == true
     let endsWithNumber = words.last?.first?.isNumber == true
     let abroad: Set<String> = ["rue", "via", "calle", "carrer", "rua", "avenida", "viale", "platz", "strasse"]
@@ -640,7 +650,7 @@ private func isStreetAddress(_ words: [String]) -> Bool {
 
 /// Appointments and travel that shouldn't come back as a night out. "Terminal" isn't here:
 /// Terminal 5 is a music venue.
-private func isPrivateOrTravel(_ text: String) -> Bool {
+func isPrivateOrTravel(_ text: String) -> Bool {
     let out: Set<String> = ["dentist", "doctor", "dr", "therapy", "therapist", "appointment", "appt", "medical",
                             "hospital", "clinic", "surgery", "funeral", "shiva", "flight", "airport", "jfk",
                             "lga", "ewr", "amtrak", "airbnb", "checkin", "checkout"]
@@ -691,13 +701,20 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     /// Where the stop's photos were taken, when it has any: what a correction is remembered by
     /// (`PlaceHistory.remembering`). Never uploaded or saved with the night.
     public var photoSpot: ImportSpot?
+    /// How sure Deepvision is of `place`, and which hints were behind it. Nil for a stop that was
+    /// never guessed (a test's). It's about the guess: a place the person picks keeps it.
+    public var verdict: DeepvisionVerdict?
+    /// Friends Lore found at the stop, to offer as tags (`Deepvision.tagSuggestions`). Suggestions
+    /// only, and empty unless the app asked the server.
+    public var friendTags: [Deepvision.TagSuggestion] = []
 
     /// `timeZone` is the place's own unless the stop was read in another one.
     public init(id: String, place: ImportPlace, alternatives: [ImportPlace], arrivedAt: Date,
                 photoCount: Int, eventTitle: String?, timeZone: TimeZone? = nil, photoIds: [String] = [],
-                photoSpot: ImportSpot? = nil) {
+                photoSpot: ImportSpot? = nil, verdict: DeepvisionVerdict? = nil) {
         self.id = id
         self.photoSpot = photoSpot
+        self.verdict = verdict
         self.place = place
         self.alternatives = alternatives
         self.arrivedAt = arrivedAt
@@ -738,27 +755,42 @@ public func suggestedNightName(_ stops: [MatchedStop]) -> String? {
 }
 
 /// The place for a stop from what Apple Maps returned, or nil when nothing fits. The place an
-/// event names wins; photos fall back to what is nearby, weighed by how vague their location is,
-/// the hour, your own places, and `clues` like the text in the photos (`PlaceGuess.rank`).
+/// event's location names wins; photos fall back to what is nearby, weighed by Deepvision
+/// (`Deepvision.rank`): how vague their location is, the hour, your own places, and the stop's
+/// other hints in `clues` (the text in the photos, calendar plans, the crowd, friends, height).
+/// The match carries Deepvision's verdict: how sure, and why.
 public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history: PlaceHistory = .empty,
                       clues: StopClues = .none, config: NightImportConfig = .standard) -> MatchedStop? {
     var ranked: [ImportPlace] = []
     if let hint = stop.placeHint {
         ranked = placesNamed(hint, for: stop, in: candidates, config: config)
     }
+    let named = ranked.first
+    var signals = clues
+    signals.witnessed = stop.photoCount > 0
+    var verdict = named.map { _ in DeepvisionVerdict.planned(witnessed: signals.witnessed) }
     var photoSpot: ImportSpot?
     if stop.photoCount > 0, let lat = stop.latitude, let lon = stop.longitude {
         photoSpot = ImportSpot(latitude: lat, longitude: lon)
         let hour = storedDayCalendar(timeZone: stop.timeZone).component(.hour, from: stop.arrivedAt)
-        let nearby = placesNear(latitude: lat, longitude: lon, in: candidates, accuracy: stop.accuracy,
-                                hour: hour, history: history, clues: clues, config: config)
-        ranked += nearby.filter { !ranked.contains($0) }
+        let fix = StopFix(latitude: lat, longitude: lon, accuracy: stop.accuracy ?? PlaceGuess.unknownAccuracy)
+        let ranking = Deepvision.rank(candidates, at: fix, hour: hour, history: history, signals: signals,
+                                      radius: photoStopRadius(accuracy: stop.accuracy, config: config),
+                                      allowsOther: false)
+        if let named {
+            verdict = ranking.verdict(picking: named, namedByCalendar: true) ?? verdict
+        } else {
+            verdict = ranking.verdict
+        }
+        ranked += ranking.guesses.map(\.place).filter { !ranked.contains($0) }
     }
     guard let best = ranked.first else { return nil }
-    return MatchedStop(id: stop.id, place: best,
-                       alternatives: Array(ranked.dropFirst().prefix(config.maxAlternatives)),
-                       arrivedAt: stop.arrivedAt, photoCount: stop.photoCount, eventTitle: stop.eventTitle,
-                       timeZone: stop.timeZone, photoIds: stop.photoIds, photoSpot: photoSpot)
+    var match = MatchedStop(id: stop.id, place: best,
+                            alternatives: Array(ranked.dropFirst().prefix(config.maxAlternatives)),
+                            arrivedAt: stop.arrivedAt, photoCount: stop.photoCount, eventTitle: stop.eventTitle,
+                            timeZone: stop.timeZone, photoIds: stop.photoIds, photoSpot: photoSpot, verdict: verdict)
+    match.friendTags = Deepvision.tagSuggestions(signals, place: best.name)
+    return match
 }
 
 /// How far around a photo stop to look for places: `maxPlaceMeters`, or further when the photos'
@@ -854,6 +886,10 @@ public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig =
             out[i].photoCount += s.photoCount
             out[i].photoIds += s.photoIds
             out[i].eventTitle = out[i].eventTitle ?? s.eventTitle
+            // The surer of the two guesses speaks for the place.
+            if (s.verdict?.confidence ?? 0) > (out[i].verdict?.confidence ?? 0) { out[i].verdict = s.verdict }
+            let offered = Set(out[i].friendTags.map(\.friend.userId))
+            out[i].friendTags += s.friendTags.filter { !offered.contains($0.friend.userId) }
         } else {
             out.append(s)
         }

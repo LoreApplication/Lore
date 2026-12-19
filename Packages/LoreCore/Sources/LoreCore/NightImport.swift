@@ -416,7 +416,7 @@ private func groupedSpots(_ spotsByNight: [String: [ImportSpot]],
 // MARK: - Photos into stops
 
 /// Has a location, and one good enough to match.
-private func isPlaced(_ p: ImportPhoto, config: NightImportConfig) -> Bool {
+func isPlaced(_ p: ImportPhoto, config: NightImportConfig) -> Bool {
     if let accuracy = p.accuracy, accuracy > config.maxPhotoAccuracyMeters { return false }
     return p.spot.isReal
 }
@@ -663,7 +663,7 @@ func isPrivateOrTravel(_ text: String) -> Bool {
 /// Adds an event's stop to its night. One at a photo stop joins it: the event says what the place
 /// is called and when the night got there. With two photo stops next door to each other, it's the
 /// one closest in time.
-private func adding(_ event: SuggestedStop, to stops: [SuggestedStop], config: NightImportConfig) -> [SuggestedStop] {
+func adding(_ event: SuggestedStop, to stops: [SuggestedStop], config: NightImportConfig) -> [SuggestedStop] {
     var next = stops
     if let lat = event.latitude, let lon = event.longitude,
        let i = next.indices.filter({ i in

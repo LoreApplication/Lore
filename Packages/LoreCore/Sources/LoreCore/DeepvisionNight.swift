@@ -1,0 +1,274 @@
+import Foundation
+
+// MARK: - A whole night through Deepvision
+//
+// The steps "Add past nights" takes for one night, in one place, with nothing from a device: photos
+// (when and where) become stops, the calendar and the phone's visits join them, and each stop gets
+// its place from the same scorer the app uses (`matchStop`, which is `Deepvision.rank`).
+//
+// The Deepvision test harness (Sources/DeepvisionHarness) runs a folder of real photos through
+// this, and the LoreCore tests run fixtures through it. Reading the photos' words and faces, and
+// looking up the places nearby, are the caller's: here they come in as plain values.
+
+/// A place a stop could be: from Apple Maps, or from a fixture standing in for it.
+public struct DeepvisionVenue: Equatable, Codable, Sendable {
+    public var name: String
+    /// "Drinks", "Dinner": a `Category`'s name. Anything else, or none, is Other.
+    public var category: String?
+    public var latitude: Double
+    public var longitude: Double
+    /// "79-81 MacDougal St, New York". Shown in a report; never used to guess.
+    public var address: String?
+    /// "New York, NY".
+    public var area: String?
+
+    public init(name: String, category: String? = nil, latitude: Double, longitude: Double, address: String? = nil,
+                area: String? = nil) {
+        self.name = name
+        self.category = category
+        self.latitude = latitude
+        self.longitude = longitude
+        self.address = address
+        self.area = area
+    }
+
+    var place: ImportPlace {
+        ImportPlace(name: name, category: Category(rawValue: category ?? "") ?? .other, area: area, latitude: latitude,
+                    longitude: longitude)
+    }
+
+    init(_ place: ImportPlace, address: String? = nil) {
+        self.init(name: place.name, category: place.category.rawValue, latitude: place.latitude,
+                  longitude: place.longitude, address: address, area: place.area)
+    }
+}
+
+public enum DeepvisionNight {
+    /// One stop of the night, before it has a place.
+    public struct Stop: Equatable, Sendable {
+        public let id: String
+        public var arrival: Date
+        public var departure: Date
+        public let latitude: Double?
+        public let longitude: Double?
+        /// Meters: how vague the photos' location is. Nil when they didn't say, and for an event.
+        public let accuracy: Double?
+        /// In the order they were taken.
+        public var photoIds: [String]
+        public let eventTitle: String?
+        /// The place a calendar event's location names, to look up by name.
+        public let placeHint: String?
+        public let city: String?
+        public let timeZone: TimeZone
+        /// What the phone's visit at this stop turned out to be, when there was one.
+        public var visit: VisitReading?
+        let suggested: SuggestedStop
+    }
+
+    /// A visit and a stop this close, overlapping in time, are the same stop.
+    static let visitMeters = 150.0
+    static let visitSlack: TimeInterval = 15 * 60
+
+    // MARK: Stops
+
+    /// The night's stops, in the order they happened:
+    /// - photos taken on a ride are left out (`VisitMotionFilter.leavingOutRides`), and so are ones
+    ///   taken on the way (`PhotoMotion`), so transit never makes a stop;
+    /// - the rest group into stops by place and time (`photoStops`), next-door places apart;
+    /// - an evening event with a place joins the photo stop it was at, or becomes a stop of its own;
+    /// - a visit at a stop gives it its real arrival and departure, and a stop whose visit the phone
+    ///   rode or walked through is dropped.
+    /// `timeZone` reads events that don't say where they were.
+    public static func stops(photos: [ImportPhoto], events: [ImportEvent] = [], visits: [DraftVisit] = [],
+                             motion: [MotionSample] = [], timeZone: TimeZone = .current,
+                             config: NightImportConfig = .standard) -> [Stop] {
+        let placed = VisitMotionFilter.leavingOutRides(photos.filter { isPlaced($0, config: config) }, samples: motion)
+        let takenAt = Dictionary(photos.map { ($0.id, $0.takenAt) }, uniquingKeysWith: { first, _ in first })
+        var found = photoStops(placed, config: config)
+
+        let around = found.first.flatMap { s in
+            s.latitude.flatMap { lat in s.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
+        }
+        var eventEnds: [String: Date] = [:]
+        for e in events.sorted(by: { $0.startsAt < $1.startsAt }) where e.status.counts {
+            let zone = e.spot.map { localTimeZone(latitude: $0.latitude, longitude: $0.longitude) } ?? timeZone
+            guard let hint = venueHint(for: e, calendar: storedDayCalendar(timeZone: zone), config: config) else { continue }
+            let stop = SuggestedStop(id: "event-\(e.id)", arrivedAt: e.startsAt, photoCount: 0, placeHint: hint,
+                                     city: placeCity(inLocation: e.location), eventTitle: e.title,
+                                     latitude: e.spot?.latitude, longitude: e.spot?.longitude,
+                                     near: e.spot ?? around, timeZone: zone)
+            found = adding(stop, to: found, config: config)
+            // Its own stop, or the photo stop it joined (which took its name and start).
+            if let its = found.first(where: { $0.placeHint == hint && $0.arrivedAt == e.startsAt }) {
+                eventEnds[its.id] = e.endsAt
+            }
+        }
+
+        var out: [Stop] = []
+        for s in found {
+            let times = s.photoIds.compactMap { takenAt[$0] }
+            var stop = Stop(id: s.id, arrival: s.arrivedAt,
+                            departure: max(times.max() ?? s.arrivedAt, eventEnds[s.id] ?? s.arrivedAt, s.arrivedAt),
+                            latitude: s.latitude, longitude: s.longitude, accuracy: s.accuracy, photoIds: s.photoIds,
+                            eventTitle: s.eventTitle, placeHint: s.placeHint, city: s.city, timeZone: s.timeZone,
+                            visit: nil, suggested: s)
+            if let visit = visit(at: stop, in: visits), let left = visit.departure {
+                let reading = VisitMotionFilter.read(arrival: visit.arrival, departure: left, samples: motion)
+                // The phone rode or walked through: not a stop, whatever was photographed.
+                if reading.verdict == .rodePast || reading.verdict == .walkedPast { continue }
+                stop.visit = reading
+                stop.arrival = min(stop.arrival, visit.arrival)
+                stop.departure = max(stop.departure, left)
+            }
+            out.append(stop)
+        }
+        return out.sorted { ($0.arrival, $0.id) < ($1.arrival, $1.id) }
+    }
+
+    /// The visit the phone made at `stop`: close by and overlapping it, the longest overlap first.
+    private static func visit(at stop: Stop, in visits: [DraftVisit]) -> DraftVisit? {
+        guard let lat = stop.latitude, let lon = stop.longitude else { return nil }
+        func overlap(_ v: DraftVisit) -> TimeInterval {
+            guard let left = v.departure else { return -1 }
+            return min(left, stop.departure.addingTimeInterval(visitSlack))
+                .timeIntervalSince(max(v.arrival, stop.arrival.addingTimeInterval(-visitSlack)))
+        }
+        return visits
+            .filter { distanceMeters(lat, lon, $0.latitude, $0.longitude) <= visitMeters && overlap($0) >= 0 }
+            .max { overlap($0) < overlap($1) }
+    }
+
+    // MARK: Places
+
+    /// A stop with the place Deepvision picked for it.
+    public struct Resolved: Equatable, Sendable {
+        public var stop: Stop
+        /// Nil when nothing nearby fits.
+        public let venue: DeepvisionVenue?
+        /// Other places it could have been, best first.
+        public let alternatives: [DeepvisionVenue]
+        public var verdict: DeepvisionVerdict
+        /// The hints the scorer was given.
+        public let signals: DeepvisionSignals
+        public var friendTags: [Deepvision.TagSuggestion]
+    }
+
+    /// The place for `stop` among `candidates` (what a lookup around it, and by its event's name,
+    /// returned), through `matchStop`: the app's own path into `Deepvision.rank`.
+    /// - `events`: the night's calendar, for plans at the stop's time and place.
+    /// - `altitudes`: the night's photos that say how high up they were.
+    /// - `photoText`, `crowd`, `companions`: what was read for this stop. Left out, that hint is absent.
+    public static func resolve(_ stop: Stop, candidates: [DeepvisionVenue], events: [ImportEvent] = [],
+                               altitudes: [LocatedAltitude] = [], photoText: [[String]] = [],
+                               crowd: DeepvisionCrowd? = nil, companions: Int = 0, history: PlaceHistory = .empty,
+                               config: NightImportConfig = .standard) -> Resolved {
+        var signals = DeepvisionSignals(photoText: photoText, crowd: crowd, visit: stop.visit, companions: companions)
+        if let lat = stop.latitude, let lon = stop.longitude {
+            signals = Deepvision.signals(arrival: stop.arrival, departure: stop.departure, latitude: lat, longitude: lon,
+                                         timeZone: stop.timeZone, photoIds: stop.photoIds, photoText: photoText,
+                                         events: events, crowd: crowd, altitudes: altitudes, visit: stop.visit,
+                                         companions: companions)
+        }
+        func venue(_ place: ImportPlace) -> DeepvisionVenue {
+            candidates.first { $0.place == place } ?? DeepvisionVenue(place)
+        }
+        guard let match = matchStop(stop.suggested, candidates: candidates.map(\.place), history: history,
+                                    clues: signals, config: config) else {
+            return Resolved(stop: stop, venue: nil, alternatives: [],
+                            verdict: DeepvisionVerdict(confidence: 0, decision: .ask, fired: []), signals: signals,
+                            friendTags: Deepvision.tagSuggestions(signals, place: nil))
+        }
+        return Resolved(stop: stop, venue: venue(match.place), alternatives: match.alternatives.map(venue),
+                        verdict: match.verdict ?? DeepvisionVerdict(confidence: 0, decision: .ask, fired: []),
+                        signals: signals, friendTags: match.friendTags)
+    }
+
+    /// How far around a stop to look for places (meters), as the app asks Apple Maps.
+    public static func lookupRadius(for stop: Stop, config: NightImportConfig = .standard) -> Double {
+        photoStopRadius(accuracy: stop.accuracy, config: config)
+    }
+
+    /// Stops that turned out to be the same place become one (`mergingSamePlace`): the earlier
+    /// arrival, the later departure, every photo, and the surer verdict. In time order.
+    public static func merging(_ stops: [Resolved], config: NightImportConfig = .standard) -> [Resolved] {
+        var out: [Resolved] = []
+        for s in stops.sorted(by: { ($0.stop.arrival, $0.stop.id) < ($1.stop.arrival, $1.stop.id) }) {
+            guard let venue = s.venue, let i = out.firstIndex(where: {
+                guard let other = $0.venue else { return false }
+                return other.name == venue.name
+                    && distanceMeters(other.latitude, other.longitude, venue.latitude, venue.longitude) <= config.sameEventMeters
+            }) else {
+                out.append(s)
+                continue
+            }
+            out[i].stop.departure = max(out[i].stop.departure, s.stop.departure)
+            out[i].stop.photoIds += s.stop.photoIds
+            out[i].stop.visit = out[i].stop.visit ?? s.stop.visit
+            if s.verdict.confidence > out[i].verdict.confidence { out[i].verdict = s.verdict }
+            let offered = Set(out[i].friendTags.map(\.friend.userId))
+            out[i].friendTags += s.friendTags.filter { !offered.contains($0.friend.userId) }
+        }
+        return out
+    }
+
+    /// The local time zone at a spot, for reading a photo's clock time.
+    public static func timeZone(latitude: Double, longitude: Double) -> TimeZone {
+        localTimeZone(latitude: latitude, longitude: longitude)
+    }
+}
+
+// MARK: - Which photos to read
+
+/// How sharp a photo is, and which of a stop's photos are worth reading for words. Reading text is
+/// the slow part of a guess, so only the sharpest one or two of a stop's photos are read, at the
+/// same time: a blurry photo of a sign reads as nothing and costs just as long.
+public enum PhotoSharpness {
+    /// The most photos read for words per stop.
+    public static let maxTextPhotos = 2
+    /// The most photos measured to find them: the stop's first, its last and two between. Signs are
+    /// mostly photographed on the way in or out, and menus in the middle.
+    public static let maxMeasured = 4
+
+    /// How sharp a grayscale picture is: the variance of its Laplacian (each pixel against its four
+    /// neighbours). Edges, like letters, make it high; blur makes it low. `gray` is row by row,
+    /// `width` × `height`. 0 for a picture too small to say.
+    public static func score(gray: [UInt8], width: Int, height: Int) -> Double {
+        guard width >= 3, height >= 3, gray.count >= width * height else { return 0 }
+        var sum = 0.0, squares = 0.0
+        for y in 1..<(height - 1) {
+            let row = y * width
+            for x in 1..<(width - 1) {
+                let i = row + x
+                let v = Double(Int(gray[i - width]) + Int(gray[i + width]) + Int(gray[i - 1]) + Int(gray[i + 1])
+                               - 4 * Int(gray[i]))
+                sum += v
+                squares += v * v
+            }
+        }
+        let n = Double((width - 2) * (height - 2))
+        let mean = sum / n
+        return max(0, squares / n - mean * mean)
+    }
+
+    /// The photos of a stop to measure: up to `maxMeasured`, spread across the stay.
+    public static func toMeasure(_ photoIds: [String]) -> [String] {
+        NightDraftRules.pickPhotos(photoIds, max: maxMeasured)
+    }
+
+    /// The `count` sharpest of `scored`, in the order given. A photo that couldn't be measured
+    /// (nil) comes after any that could, and among those the first and last come first.
+    public static func sharpest(_ scored: [(id: String, sharpness: Double?)], count: Int = maxTextPhotos) -> [String] {
+        guard scored.count > count else { return scored.map(\.id) }
+        // Without a measurement: the ends before the middle.
+        func fallback(_ i: Int) -> Int { i == 0 ? 0 : (i == scored.count - 1 ? 1 : 2 + i) }
+        let best = scored.indices.sorted { a, b in
+            switch (scored[a].sharpness, scored[b].sharpness) {
+            case let (x?, y?): return x != y ? x > y : a < b
+            case (_?, nil): return true
+            case (nil, _?): return false
+            case (nil, nil): return fallback(a) < fallback(b)
+            }
+        }
+        return best.prefix(max(0, count)).sorted().map { scored[$0].id }
+    }
+}

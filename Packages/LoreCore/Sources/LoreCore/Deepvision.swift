@@ -265,7 +265,7 @@ public enum Deepvision {
     public static let confidentColocationBoost = 2.0
     public static let strongVoteBoost = 1.0
     /// A crowd place's pin is rounded to about 100 m, so it's the same place as a candidate of the
-    /// same name this close, and its own pin is this vague.
+    /// same name this close, and its own pin is off by up to about this much.
     static let crowdSameMeters = 150.0
     static let crowdPinMeters = 75.0
 
@@ -280,7 +280,6 @@ public enum Deepvision {
                                                history: PlaceHistory = .empty, signals: DeepvisionSignals = .none,
                                                radius: Double, allowsOther: Bool) -> DeepvisionRanking<P> {
         let width = PlaceGuess.spread(fix.accuracy)
-        let crowdWidth = (fix.accuracy * fix.accuracy + crowdPinMeters * crowdPinMeters).squareRoot()
         let photoText = signals.photoText.map(PlaceText.Photo.init)
         func away(_ lat: Double, _ lon: Double) -> Double {
             distanceMeters(fix.latitude, fix.longitude, lat, lon)
@@ -322,10 +321,11 @@ public enum Deepvision {
             } else if d > max(radius, 400) {
                 continue
             }
-            let reach = corrected.map { away($0.latitude, $0.longitude) } ?? d
-            let spread = crowdOnly ? crowdWidth : width
+            // A crowd place's pin is rounded, so it may be further than it looks: counted as half
+            // the rounding further away, never nearer.
+            let reach = corrected.map { away($0.latitude, $0.longitude) } ?? (crowdOnly ? d + crowdPinMeters / 2 : d)
             var parts: [DeepvisionSignal: Double] = [
-                .gps: -0.5 * (reach / spread) * (reach / spread),
+                .gps: -0.5 * (reach / width) * (reach / width),
                 .hour: PlaceGuess.timeFit(place.category, hour: hour),
             ]
             var own = corrected != nil ? PlaceGuess.correctionBoost : 0

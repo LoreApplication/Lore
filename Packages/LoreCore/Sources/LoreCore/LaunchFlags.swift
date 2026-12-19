@@ -40,4 +40,21 @@ public enum LaunchFlags {
     /// launch (Noah, Dec 17), on in every build. "Posting tonight's plans" is not built: it would
     /// store plans on the server (a new data type), so it needs Ben and Noah's call first.
     public static let exploreV2 = true
+
+    /// Deepvision's crowd and friends hints: the app asks `deepvision_signals` what Lore's crowd
+    /// and your friends logged around each stop of a night it's guessing, and the guess uses it
+    /// (`DeepvisionCrowd`). Off in every build, Debug and Release, until Ben and Noah decide, for
+    /// two reasons. It needs supabase/migrations/20261219140000_deepvision_signals.sql applied
+    /// first. And it sends where an unsaved stop was (rounded to about 11 m, from a visit or a
+    /// photo) to Lore's server, which docs/privacy-policy.md says today never happens: the policy
+    /// and the App Store label have to change before this does. Off, nothing is sent and the
+    /// guess goes on without those hints.
+    public static let deepvisionCrowd = false
+
+    /// Deepvision's motion hint on the morning draft: the phone's own record of when it was
+    /// still, on foot or riding (Core Motion), so a visit the phone rode through isn't offered as
+    /// a stop and a photo from the cab doesn't make one. Off in every build until Ben decides:
+    /// turned on, iOS asks for Motion & Fitness the first time a draft is built, and there's no
+    /// screen yet that explains it first. Read on the phone only; never sent or kept.
+    public static let deepvisionMotion = false
 }

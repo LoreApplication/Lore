@@ -6352,6 +6352,18 @@ extension SupabaseAPI {
                                          trends: await trends)
     }
 
+    /// Deepvision's crowd and friends hints for a night's stops, by each stop's key: one call to
+    /// `deepvision_signals` (supabase/migrations/20261219140000_deepvision_signals.sql) for the
+    /// whole night. Nothing, without asking, unless `LaunchFlags.deepvisionCrowd` is on: the
+    /// question carries where each stop was. Any failure (offline, slow, the function not on the
+    /// server yet) is the same as no hints, so a guess never waits on it for long or fails for it.
+    func fetchDeepvisionSignals(_ query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
+        guard LaunchFlags.deepvisionCrowd, isLoggedIn, !query.stops.isEmpty else { return [:] }
+        guard let data = try? await call("/rest/v1/rpc/deepvision_signals", method: "POST", body: query.body,
+                                         timeout: 2) else { return [:] }
+        return DeepvisionCrowd.decodingBatch(data)
+    }
+
     /// One read-only RPC's rows, or none on any failure.
     private func rpcRows<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async -> [T] {
         guard let data = try? await call("/rest/v1/rpc/\(name)", method: "POST", body: body) else { return [] }

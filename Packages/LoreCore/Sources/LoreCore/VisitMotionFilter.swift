@@ -35,6 +35,29 @@ public struct MotionSample: Equatable, Sendable {
         self.confidence = confidence
     }
 
+    /// From Core Motion's own flags for one activity (CMMotionActivity) and its confidence (0 low,
+    /// 1 medium, 2 high, as CMMotionActivityConfidence). More than one flag can be set: a car at a
+    /// red light is both riding and still. The ride wins, then being on foot, then still, so a
+    /// pause in traffic stays part of the ride.
+    public init(startsAt: Date, stationary: Bool, walking: Bool, running: Bool, cycling: Bool, automotive: Bool,
+                confidence: Int) {
+        let kind: Kind
+        if automotive {
+            kind = .automotive
+        } else if cycling {
+            kind = .cycling
+        } else if running {
+            kind = .running
+        } else if walking {
+            kind = .walking
+        } else if stationary {
+            kind = .stationary
+        } else {
+            kind = .unknown
+        }
+        self.init(startsAt: startsAt, kind: kind, confidence: Confidence(rawValue: confidence) ?? .low)
+    }
+
     /// Says something: not unknown, and not a guess.
     var counts: Bool { kind != .unknown && confidence > .low }
     var isRide: Bool { counts && (kind == .automotive || kind == .cycling) }

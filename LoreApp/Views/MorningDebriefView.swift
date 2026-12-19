@@ -499,9 +499,18 @@ protocol NightDraftSources: AnyObject {
     /// method) so calls through `NightDraftSources` reach the device's background read: as an
     /// extension-only method it dispatched statically to the default and read on the main thread.
     func loadEvents(in window: DateInterval) async -> [ImportEvent]
+    /// How the phone was moving in `window` (Core Motion), oldest first, or nothing: not asked
+    /// (`LaunchFlags.deepvisionMotion`), not allowed, or a phone that doesn't keep it. Read on the
+    /// phone only. A requirement, so a call through the protocol reaches the device's own version.
+    func motion(in window: DateInterval) async -> [MotionSample]
+    /// What Lore's crowd and your friends logged around the draft's stops (`deepvision_signals`),
+    /// by each stop's key, or nothing when it isn't asked (`LaunchFlags.deepvisionCrowd`).
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd]
 }
 
 extension NightDraftSources {
+    func motion(in window: DateInterval) async -> [MotionSample] { [] }
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] { [:] }
     func text(inPhotos photoIds: [String]) async -> [[String]] { [] }
     func events(in window: DateInterval) -> [ImportEvent] { [] }
     /// Stand-ins answer the same whatever the radius.
@@ -658,26 +667,41 @@ final class AutoDraftModel: ObservableObject {
             phase = .nothing
             return
         }
-        let visits = sources.visits()
-        let photos = sources.photos(in: window)
+        // How the phone was moving, when that's read: a visit it rode or walked through isn't a
+        // stop, and a photo from the cab has no place of its own. With nothing to go by, the
+        // visits and photos are as they were.
+        let motion = await sources.motion(in: window)
+        let visits = VisitMotionFilter.leavingOutPassing(sources.visits(), samples: motion)
+        let photos = VisitMotionFilter.unplacingRides(sources.photos(in: window), samples: motion)
         // The evening's calendar: an event names the stop at its time and place, or becomes a
         // "Were you here?" stop of its own.
-        let events = NightDraftRules.nightEvents(await sources.loadEvents(in: window), nightDate: nightDate,
-                                                 calendar: calendar)
+        let calendarEvents = await sources.loadEvents(in: window)
+        let events = NightDraftRules.nightEvents(calendarEvents, nightDate: nightDate, calendar: calendar)
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
         let candidates = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
         let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
+        // Every hint about a stop goes into the one scorer (`Deepvision.rank`, through
+        // `pickVenue`): the words in its photos, the calendar's plans at its time and place, how
+        // high up its photos were, how the phone was moving and, when asked, what Lore's crowd and
+        // your friends logged there (one call for the whole night).
+        let heights = photos.compactMap { LocatedAltitude($0) }
+        let query = NightDraftRules.crowdQuery(for: candidates, calendar: calendar)
+        var answers: [String: DeepvisionCrowd] = [:]
+        if !query.stops.isEmpty { answers = await sources.crowd(for: query) }
         var matches: [DraftVenueMatch?] = []
         let reader = sources
-        for stop in candidates {
+        for (i, stop) in candidates.enumerated() {
             // Read while the places are looked up, so the draft comes up no later.
             async let text = reader.text(inPhotos: stop.photoIds)
             let places = await sources.places(near: stop.latitude, stop.longitude,
                                               radius: NightDraftRules.lookupRadius(for: stop))
+            let clues = NightDraftRules.signals(for: stop, photoText: await text, events: calendarEvents,
+                                                altitudes: heights, crowd: answers[String(i)], motion: motion,
+                                                calendar: calendar)
             matches.append(NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
-                                                     history: history, clues: StopClues(photoText: await text)))
+                                                     history: history, clues: clues))
         }
         let assessment = NightDraftRules.assess(candidates, matches: matches)
         guard assessment.offers else {
@@ -901,12 +925,23 @@ final class DeviceNightDraftSources: NightDraftSources {
         PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
             guard let taken = asset.creationDate else { return }
             let coordinate = asset.location?.coordinate
+            // How high up, too: it can tell a rooftop bar from the one below it.
+            let height = asset.location.map { PhotoAltitude(meters: $0.altitude, accuracy: $0.verticalAccuracy) }
             photos.append(DraftPhoto(id: asset.localIdentifier, takenAt: taken,
                                      latitude: coordinate?.latitude, longitude: coordinate?.longitude,
                                      accuracy: asset.location?.horizontalAccuracy,
-                                     isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot)))
+                                     isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
+                                     altitude: height))
         }
         return photos
+    }
+
+    func motion(in window: DateInterval) async -> [MotionSample] {
+        await MotionActivityReader.samples(in: window)
+    }
+
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
+        await SupabaseAPI.shared.fetchDeepvisionSignals(query)
     }
 
     func requestPhotoAccess() async -> DraftPhotoAccess {
@@ -1302,6 +1337,12 @@ final class FixtureNightDraftSources: NightDraftSources {
     var photoTexts: [String: [String]] = [:]
     /// The evening's calendar events (none unless a test sets them).
     var eventList: [ImportEvent] = []
+    /// How the phone was moving (nothing unless a test sets it).
+    var motionSamples: [MotionSample] = []
+    /// What Lore's server says about the draft's stops, by key (nothing unless a test sets it).
+    var crowdAnswers: [String: DeepvisionCrowd] = [:]
+    /// What the server was asked, so a test can see what would leave the phone.
+    private(set) var crowdQueries: [DeepvisionCrowdQuery] = []
     private(set) var photoAsks = 0
     /// How many times the calendar was read the blocking way (`events(in:)`) and the off-main
     /// way (`loadEvents(in:)`), so a test can tell which one a caller used.
@@ -1342,6 +1383,11 @@ final class FixtureNightDraftSources: NightDraftSources {
     func thumbnail(for photoId: String) async -> UIImage? { images[photoId] }
     func image(for photoId: String) async -> UIImage? { images[photoId] }
     func text(inPhotos photoIds: [String]) async -> [[String]] { photoIds.compactMap { photoTexts[$0] } }
+    func motion(in window: DateInterval) async -> [MotionSample] { motionSamples }
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
+        crowdQueries.append(query)
+        return crowdAnswers
+    }
 }
 
 /// The made-up Saturday from the mockup (Dec 12): The Standard Grill for 18 minutes ("Were you

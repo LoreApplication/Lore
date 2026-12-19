@@ -59,8 +59,16 @@ struct CalendarEventReader: ImportEventReading {
         await Task.detached(priority: .userInitiated) { Self.readEvents(from: start, to: end) }.value
     }
 
-    /// The events between `start` and `end` that have a place, read on the phone. Empty without
-    /// full calendar access (it never asks). Synchronous: a night's window is a quick read.
+    /// The most of an event's notes kept: a booking's place is near the top, and the rest is
+    /// boilerplate.
+    static let maxNotes = 600
+
+    /// The events between `start` and `end`, read on the phone. Empty without full calendar access
+    /// (it never asks). Synchronous: a night's window is a quick read.
+    /// Only an event with a place in its location can become a stop (`venueHint`,
+    /// `NightDraftRules.nightEvents`). One that names its place only in its title or notes
+    /// ("Resy: Dante", a Partiful invite) is kept as a plan Deepvision can line up with a stop the
+    /// phone was at (`CalendarVenueMatch`). Titles and notes stay on the phone.
     static func readEvents(from start: Date, to end: Date) -> [ImportEvent] {
         guard access(EKEventStore.authorizationStatus(for: .event)) == .allowed else { return [] }
         do {
@@ -71,13 +79,17 @@ struct CalendarEventReader: ImportEventReading {
             return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: calendars))
                 .filter(Self.went)
                 .compactMap { e in
-                    guard let location = e.location, !location.isEmpty else { return nil }
+                    let location = e.location ?? ""
+                    let title = e.title ?? ""
+                    let notes = e.notes.map { String($0.prefix(Self.maxNotes)) }
+                    // Nothing that could name a place: not a plan.
+                    guard !location.isEmpty || !title.isEmpty else { return nil }
                     let spot = e.structuredLocation?.geoLocation?.coordinate
                     // A repeating event shares one identifier, so its start keeps each one apart.
                     return ImportEvent(id: "\(e.eventIdentifier ?? "event")-\(Int(e.startDate.timeIntervalSince1970))",
-                                       title: e.title ?? "", startsAt: e.startDate, endsAt: e.endDate,
+                                       title: title, startsAt: e.startDate, endsAt: e.endDate,
                                        isAllDay: e.isAllDay, location: location,
-                                       latitude: spot?.latitude, longitude: spot?.longitude)
+                                       latitude: spot?.latitude, longitude: spot?.longitude, notes: notes)
                 }
         }
     }
@@ -116,9 +128,11 @@ struct PhotoLibraryReader: ImportPhotoReading {
             PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
                 guard !asset.mediaSubtypes.contains(.photoScreenshot),
                       let taken = asset.creationDate, let spot = asset.location else { return }
+                // How high up, too: it can tell a rooftop bar from the one below it.
                 found.append(ImportPhoto(id: asset.localIdentifier, takenAt: taken,
                                          latitude: spot.coordinate.latitude, longitude: spot.coordinate.longitude,
-                                         accuracy: spot.horizontalAccuracy))
+                                         accuracy: spot.horizontalAccuracy,
+                                         altitude: PhotoAltitude(meters: spot.altitude, accuracy: spot.verticalAccuracy)))
             }
             return found
         }.value
@@ -374,6 +388,14 @@ final class NightImportModel: ObservableObject {
     /// Reads the signs in a stop's photos, for the guess. Nil: the photos aren't opened (tests
     /// that don't ask).
     var photoText: PhotoTextReading?
+    /// Asks Lore's server what the crowd and your friends logged around a night's stops
+    /// (`deepvision_signals`). Nil: not asked, and nothing about the night leaves the phone
+    /// before it's kept. Only set behind `LaunchFlags.deepvisionCrowd`.
+    var crowd: ((DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd])?
+    /// The calendar as last scanned, for plans at a stop's time and place (`Deepvision.signals`).
+    private var scannedEvents: [ImportEvent] = []
+    /// The scanned photos that say how high up they were, for telling floors apart.
+    private var altitudes: [LocatedAltitude] = []
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
@@ -437,6 +459,8 @@ final class NightImportModel: ObservableObject {
             .date(byAdding: DateComponents(month: -months, day: -1), to: end) ?? end
         let events = calendarAccess.canRead ? await calendar.events(from: start, to: end) : []
         let taken = photoAccess.canRead ? await photos.photos(from: start, to: end) : []
+        scannedEvents = events
+        altitudes = taken.compactMap { LocatedAltitude($0) }
         let excluded = loggedDates().union(skipped.dates)
         let zone = timeZone
         lookback = await Task.detached(priority: .userInitiated) {
@@ -566,6 +590,16 @@ final class NightImportModel: ObservableObject {
     private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
         let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = photoText
+        // Every hint about a stop goes into the one scorer (`Deepvision.rank`, through
+        // `matchStop`): the words in its photos, the calendar's plans at its time and place, how
+        // high up its photos were and, when asked, what Lore's crowd and your friends logged there.
+        let events = scannedEvents
+        let heights = altitudes
+        var answers: [String: DeepvisionCrowd] = [:]
+        if let crowd {
+            let query = Deepvision.crowdQuery(for: night.stops)
+            if !query.stops.isEmpty { answers = await crowd(query) }
+        }
         var found: [MatchedStop] = []
         for stop in night.stops {
             // Read while Apple Maps looks, so the card comes up no later.
@@ -578,7 +612,8 @@ final class NightImportModel: ObservableObject {
                 candidates += try await places.places(nearLatitude: lat, longitude: lng,
                                                       radius: photoStopRadius(accuracy: stop.accuracy))
             }
-            let clues = StopClues(photoText: await text)
+            let clues = Deepvision.signals(for: stop, photoText: await text, events: events, altitudes: heights,
+                                           crowd: answers[stop.id])
             if let m = matchStop(stop, candidates: candidates, history: history, clues: clues) { found.append(m) }
         }
         return mergingSamePlace(found)

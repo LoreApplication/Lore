@@ -22,44 +22,92 @@ final class PhotoTextReaderTests: XCTestCase {
         var ranOnMain: Bool { lock.lock(); defer { lock.unlock() }; return onMain }
     }
 
-    func testOnlyThreePhotosOfAStopAreReadOffTheMainThread() async {
+    /// Nine photos: four are measured (the first, the last and two between), and the two sharpest
+    /// of those are read.
+    func testOnlyTheTwoSharpestPhotosOfAStopAreReadOffTheMainThread() async {
+        let measured = Log()
         let log = Log()
-        let reader = PhotoTextReader(budget: 30) { id, _ in
+        let sharp: [String: Double] = ["p0": 1, "p3": 9, "p5": 2, "p8": 5]
+        let reader = PhotoTextReader(budget: 30, measure: { id in
+            measured.add(id)
+            return sharp[id]
+        }, read: { id, _ in
             log.add(id)
-            return id == "p0" ? [] : [id]
-        }
+            return id == "p3" ? [] : [id]
+        })
         let text = await reader.text(in: (0..<9).map { "p\($0)" })
-        XCTAssertEqual(log.ids, ["p0", "p4", "p8"], "the first, the last and one between")
-        XCTAssertEqual(text, [["p4"], ["p8"]], "a photo without words is left out")
+        XCTAssertEqual(measured.ids.sorted(), ["p0", "p3", "p5", "p8"], "the first, the last and two between")
+        XCTAssertEqual(log.ids.sorted(), ["p3", "p8"], "the two sharpest")
+        XCTAssertEqual(text, [["p8"]], "a photo without words is left out")
         XCTAssertFalse(log.ranOnMain)
+        XCTAssertFalse(measured.ranOnMain)
+    }
+
+    /// With no more photos than are read, there's nothing to choose: none is measured, and the
+    /// words come back in the order the photos were taken, whichever finished first.
+    func testAStopWithTwoPhotosReadsBothInOrderWithoutMeasuring() async {
+        let measured = Log()
+        let reader = PhotoTextReader(budget: 30, measure: { id in
+            measured.add(id)
+            return 1
+        }, read: { id, _ in
+            if id == "first" { usleep(50_000) }
+            return [id]
+        })
+        let text = await reader.text(in: ["first", "second"])
+        XCTAssertEqual(text, [["first"], ["second"]])
+        XCTAssertEqual(measured.ids, [])
+    }
+
+    /// A photo that can't be measured (gone, or only in iCloud) comes after any that can.
+    func testAPhotoThatCannotBeMeasuredIsNotPickedOverOnesThatCan() async {
+        let log = Log()
+        let scores: [String: Double] = ["a": 3, "c": 7]
+        let reader = PhotoTextReader(budget: 30, measure: { id in scores[id] }, read: { id, _ in
+            log.add(id)
+            return [id]
+        })
+        let text = await reader.text(in: ["a", "b", "c"])
+        XCTAssertEqual(text, [["a"], ["c"]])
+        XCTAssertEqual(log.ids.sorted(), ["a", "c"])
     }
 
     func testNoPhotosReadsNothing() async {
         let log = Log()
-        let text = await PhotoTextReader(budget: 30) { id, _ in log.add(id); return [id] }.text(in: [])
+        let reader = PhotoTextReader(budget: 30, read: { id, _ in
+            log.add(id)
+            return [id]
+        })
+        let text = await reader.text(in: [])
         XCTAssertEqual(text, [])
         XCTAssertEqual(log.ids, [])
     }
 
-    /// The second photo never finishes by itself: the stop still gets its answer, with the first.
+    func testAStopIsGivenUnderASecondAndTwoPhotos() {
+        XCTAssertLessThanOrEqual(PhotoTextReader().budget, 0.8)
+        XCTAssertEqual(PhotoTextReader.maxPhotos, 2)
+    }
+
+    /// One photo never finishes by itself: the stop still gets its answer, with the other.
     func testAStopGivesUpWhenItsTimeIsUp() async {
         let log = Log()
-        let reader = PhotoTextReader(budget: 1) { id, job in
+        let reader = PhotoTextReader(budget: 1, read: { id, job in
             log.add(id)
             guard id == "slow" else { return [id] }
             while !job.isStopped { usleep(5_000) }
             return ["too late"]
-        }
-        let text = await reader.text(in: ["fast", "slow", "never"])
+        })
+        let text = await reader.text(in: ["fast", "slow"])
         XCTAssertEqual(text, [["fast"]])
-        // The reader's thread is free again, and went no further.
-        let next = await PhotoTextReader(budget: 30) { id, _ in [id] }.text(in: ["next"])
+        // The reader is free again.
+        let next = await PhotoTextReader(budget: 30, read: { id, _ in [id] }).text(in: ["next"])
         XCTAssertEqual(next, [["next"]])
-        XCTAssertEqual(log.ids, ["fast", "slow"])
+        XCTAssertEqual(log.ids.sorted(), ["fast", "slow"])
     }
 
     func testAPhotoThatIsGoneReadsAsNothing() {
         XCTAssertEqual(PhotoTextReader.readPhoto("no-such-photo", job: PhotoTextJob()), [])
+        XCTAssertNil(PhotoTextReader.sharpness("no-such-photo"))
     }
 
     // MARK: Add past nights

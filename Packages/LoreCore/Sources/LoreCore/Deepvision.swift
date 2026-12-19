@@ -378,6 +378,32 @@ public enum Deepvision {
                                  crowd: crowd, level: level, visit: visit, companions: companions)
     }
 
+    /// The hints for a stop of a past night ("Add past nights"), from what the app read:
+    /// the words in its photos, the calendar around it, the night's photos that say how high up
+    /// they were, and what Lore's server said. A stop with no spot (an event with only a name) has
+    /// no plans or level to line up.
+    public static func signals(for stop: SuggestedStop, photoText: [[String]] = [], events: [ImportEvent] = [],
+                               altitudes: [LocatedAltitude] = [], crowd: DeepvisionCrowd? = nil,
+                               companions: Int = 0) -> DeepvisionSignals {
+        guard let latitude = stop.latitude, let longitude = stop.longitude else {
+            return DeepvisionSignals(photoText: photoText, witnessed: stop.photoCount > 0, crowd: crowd,
+                                     companions: companions)
+        }
+        return signals(arrival: stop.arrivedAt, latitude: latitude, longitude: longitude, timeZone: stop.timeZone,
+                       photoIds: stop.photoIds, photoText: photoText, events: events, crowd: crowd,
+                       altitudes: altitudes, companions: companions)
+    }
+
+    /// The question to ask Lore's server about a past night's stops (`deepvision_signals`): the
+    /// ones with a spot, each under its own id.
+    public static func crowdQuery(for stops: [SuggestedStop]) -> DeepvisionCrowdQuery {
+        DeepvisionCrowdQuery(stops.compactMap { stop in
+            guard let latitude = stop.latitude, let longitude = stop.longitude else { return nil }
+            return DeepvisionCrowdQuery.Stop(key: stop.id, latitude: latitude, longitude: longitude,
+                                             arrival: stop.arrivedAt, calendar: storedDayCalendar(timeZone: stop.timeZone))
+        })
+    }
+
     // MARK: Who was there
 
     /// A friend to offer as a tag for a stop, and how likely.

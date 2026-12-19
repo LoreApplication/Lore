@@ -43,7 +43,7 @@ The number 2 is `maxComparisonsPerImportedNight` in `RankingConfig`, next to the
 | | Calendar (EventKit) | Photos (PhotoKit) |
 |---|---|---|
 | Reads back | 24 months | 24 months |
-| Reads | Event name, start, end, location | When and where each photo was taken, and the words in up to 3 photos per stop (below). The card shows the night's photos on the phone; the checked ones are read at full size and uploaded only after Keep, like photos added in New night out (up to 6 a stop). |
+| Reads | Event name, start, end, location, and the start of its notes (a booking often names its place there) | When and where each photo was taken, and the words in up to 2 photos per stop, the sharpest (below), plus how high up each photo was. The card shows the night's photos on the phone; the checked ones are read at full size and uploaded only after Keep, like photos added in New night out (up to 6 a stop). |
 | Keeps | Events starting 5 PM to 4 AM with a place in the location field | Photos taken 5 PM to 7 AM, anywhere |
 | Leaves out | All-day, cancelled and declined events; birthday and subscribed calendars; video calls; street addresses (often someone's home); flights, hotel check-ins, medical and similar appointments | Screenshots, photos with no location or a vague one, and spots that look like home |
 
@@ -91,7 +91,7 @@ All of this is in `NightImport.swift` in `LoreCore`. The numbers are in `NightIm
 
 **Stops into places**
 - A photo stop takes the best place within 120 m, scored by distance plus how likely its category is at night (a bar or restaurant beats a cafe). In Manhattan several places fit, so the next four are offered under "Change place".
-- The name on a sign, awning or menu settles which neighbor it was. `PhotoTextReader` (app) reads up to 3 of a stop's photos, shrunk to 1280 px, for at most 1.5 seconds and only if they're on the phone already. `PlaceText` (`LoreCore`) compares the words with the names of the places nearby: ordinary words ("bar", "menu", "NYC") never match on their own. A place you picked there before still comes first.
+- The name on a sign, awning or menu settles which neighbor it was. `PhotoTextReader` (app) reads the sharpest 2 of a stop's photos (of up to 4 it measures), side by side, shrunk to 1280 px, for at most 0.8 seconds and only if they're on the phone already. The Vision call itself is `DeepvisionTextReader`, shared with the test harness (docs/deepvision-harness.md). `PlaceText` (`LoreCore`) compares the words with the names of the places nearby: ordinary words ("bar", "menu", "NYC") never match on their own. A place you picked there before still comes first.
 - A calendar stop must match a place by name, in the event's city or near where the person was. If it doesn't, it is dropped rather than guessed.
 - A place's area reads "Austin, TX" in the US and "Paris, France" elsewhere.
 - Two stops that resolve to the same place become one.

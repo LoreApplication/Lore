@@ -655,6 +655,31 @@ public enum NightDraftRules {
         return match
     }
 
+    /// Deepvision's hints for a draft stop, from what the phone read: the words in its photos,
+    /// the evening's calendar, the night's photos that say how high up they were, what Lore's
+    /// server said, and how the phone was moving (`motion`, which reads a visit as a stop or as
+    /// passing through). Anything left out is a hint that isn't there. `calendar` is the night's.
+    public static func signals(for stop: DraftStop, photoText: [[String]] = [], events: [ImportEvent] = [],
+                               altitudes: [LocatedAltitude] = [], crowd: DeepvisionCrowd? = nil,
+                               motion: [MotionSample] = [], companions: Int = 0,
+                               calendar: Calendar) -> DeepvisionSignals {
+        let visit = stop.source == .visit && !motion.isEmpty
+            ? VisitMotionFilter.read(arrival: stop.arrival, departure: stop.departure, samples: motion) : nil
+        return Deepvision.signals(arrival: stop.arrival, departure: stop.departure, latitude: stop.latitude,
+                                  longitude: stop.longitude, timeZone: calendar.timeZone, photoIds: stop.photoIds,
+                                  photoText: photoText, events: events, crowd: crowd, altitudes: altitudes,
+                                  visit: visit, companions: companions)
+    }
+
+    /// The question to ask Lore's server about a draft's stops (`deepvision_signals`), each under
+    /// its place in `stops` ("0", "1", …).
+    public static func crowdQuery(for stops: [DraftStop], calendar: Calendar) -> DeepvisionCrowdQuery {
+        DeepvisionCrowdQuery(stops.enumerated().compactMap { i, stop in
+            DeepvisionCrowdQuery.Stop(key: String(i), latitude: stop.latitude, longitude: stop.longitude,
+                                      arrival: stop.arrival, departure: stop.departure, calendar: calendar)
+        })
+    }
+
     /// How far around a stop to ask Apple Maps for places: 150 m, or further for a vague
     /// stop, up to `maxMatchMeters`.
     public static func lookupRadius(for stop: DraftStop) -> Double {

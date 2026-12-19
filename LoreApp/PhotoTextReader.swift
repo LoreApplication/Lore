@@ -2,10 +2,13 @@ import UIKit
 import Photos
 import Vision
 import LoreCore
+import DeepvisionVision
 
-// Reads the words in a few of a stop's photos, on the phone, so a sign or a menu can name the place
-// (`PlaceText` in LoreCore does the matching). Vision runs on the phone, only photos already on it
-// are read, and the words are used for the guess and dropped: never saved, logged or uploaded.
+// Reads the words in a stop's sharpest photos, on the phone, so a sign or a menu can name the place
+// (`PlaceText` in LoreCore does the matching, and Deepvision weighs it with the stop's other hints).
+// Vision runs on the phone (`DeepvisionTextReader`, the same code the Deepvision test harness
+// runs), only photos already on it are read, and the words are used for the guess and dropped:
+// never saved, logged or uploaded.
 
 /// The text in a stop's photos, or a test's fake.
 protocol PhotoTextReading: Sendable {
@@ -15,30 +18,32 @@ protocol PhotoTextReading: Sendable {
 }
 
 struct PhotoTextReader: PhotoTextReading {
-    /// A stop's first photo, its last and one between: signs are mostly photographed on the way in
-    /// or out, and menus in the middle.
-    static let maxPhotos = 3
-    /// The long side photos are shrunk to before reading. A sign's letters are often 2% of a
-    /// photo's height: about 25 pixels tall here, which reads well. At 400 pixels they'd be 8, too
-    /// small to read, and a full 12-megapixel photo has ten times the pixels to go through.
-    static let longSide: CGFloat = 1280
-    /// The smallest text to look for, as a share of the photo's height.
-    static let minTextHeight: Float = 0.02
-    /// Below this, Vision is guessing at the letters.
-    static let minConfidence: Float = 0.3
+    /// The sharpest one or two of a stop's photos are read, at the same time: reading is the slow
+    /// part of a guess, and a blurry photo of a sign reads as nothing and costs just as long.
+    static let maxPhotos = PhotoSharpness.maxTextPhotos
+    /// The long side photos are shrunk to before reading (`DeepvisionTextReader.longSide`).
+    static let longSide = CGFloat(DeepvisionTextReader.longSide)
+    /// The long side photos are shrunk to before their sharpness is measured.
+    static let measureSide = CGFloat(DeepvisionImage.sharpnessSide * 2)
 
     /// The longest a stop's photos may take, in seconds. Then the guess goes on with what was read.
-    var budget: TimeInterval = 1.5
-    /// Reads one photo, on `queue`.
+    var budget: TimeInterval = 0.8
+    /// How sharp a photo is, or nil when it can't say. Only asked when a stop has more photos
+    /// than are read.
+    var measure: @Sendable (String) -> Double? = PhotoTextReader.sharpness
+    /// Reads one photo.
     var read: @Sendable (String, PhotoTextJob) -> [String] = PhotoTextReader.readPhoto
 
-    /// One photo at a time, off the main thread, however many stops ask.
-    private static let queue = DispatchQueue(label: "lore.photo-text", qos: .userInitiated)
+    /// Off the main thread, a stop's photos side by side.
+    private static let queue = DispatchQueue(label: "lore.photo-text", qos: .userInitiated, attributes: .concurrent)
 
     func text(in photoIds: [String]) async -> [[String]] {
-        let picked = NightDraftRules.pickPhotos(photoIds, max: Self.maxPhotos)
-        guard !picked.isEmpty else { return [] }
+        // A few spread across the stay (its first, its last and some between): signs are mostly
+        // photographed on the way in or out, and menus in the middle.
+        let candidates = PhotoSharpness.toMeasure(photoIds)
+        guard !candidates.isEmpty else { return [] }
         let job = PhotoTextJob()
+        let measure = self.measure
         let read = self.read
         let budget = self.budget
         return await withTaskCancellationHandler {
@@ -49,8 +54,10 @@ struct PhotoTextReader: PhotoTextReading {
                     cont.resume(returning: job.stop())
                 }
                 Self.queue.async {
-                    for id in picked where !job.isStopped {
-                        autoreleasepool { job.add(read(id, job)) }
+                    let reading = Self.pick(candidates, job: job, measure: measure)
+                    DispatchQueue.concurrentPerform(iterations: reading.count) { i in
+                        guard !job.isStopped else { return }
+                        autoreleasepool { job.add(read(reading[i], job), at: i) }
                     }
                     finish()
                 }
@@ -62,26 +69,42 @@ struct PhotoTextReader: PhotoTextReading {
         }
     }
 
+    /// The photos to read: all of `candidates` when there are no more than `maxPhotos`, otherwise
+    /// the sharpest, measured side by side.
+    private static func pick(_ candidates: [String], job: PhotoTextJob,
+                             measure: @escaping @Sendable (String) -> Double?) -> [String] {
+        guard candidates.count > maxPhotos else { return candidates }
+        let scores = PhotoScores()
+        DispatchQueue.concurrentPerform(iterations: candidates.count) { i in
+            guard !job.isStopped else { return }
+            autoreleasepool { scores.set(measure(candidates[i]), for: candidates[i]) }
+        }
+        var scored: [(id: String, sharpness: Double?)] = []
+        for id in candidates {
+            scored.append((id: id, sharpness: scores.score(for: id)))
+        }
+        return PhotoSharpness.sharpest(scored, count: maxPhotos)
+    }
+
     // MARK: One photo
 
     @Sendable static func readPhoto(_ id: String, job: PhotoTextJob) -> [String] {
-        guard let image = smallImage(id), let picture = image.cgImage, !job.isStopped else { return [] }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        // It turns names into dictionary words.
-        request.usesLanguageCorrection = false
-        request.minimumTextHeight = minTextHeight
+        guard let image = smallImage(id, side: longSide), let picture = image.cgImage, !job.isStopped else { return [] }
+        let request = DeepvisionTextReader.request()
         job.perform(request, on: VNImageRequestHandler(cgImage: picture, orientation: .init(image.imageOrientation)))
-        return (request.results ?? [])
-            // Vision measures from the bottom up.
-            .sorted { $0.boundingBox.maxY > $1.boundingBox.maxY }
-            .compactMap { $0.topCandidates(1).first }
-            .filter { $0.confidence >= minConfidence }
-            .map(\.string)
+        return DeepvisionTextReader.lines(from: request)
     }
 
-    /// The photo at `longSide`. Nil when it's only in iCloud: a guess isn't worth a download.
-    private static func smallImage(_ id: String) -> UIImage? {
+    /// How sharp the photo is (`PhotoSharpness.score`), from a small copy. Nil when it's gone or
+    /// only in iCloud.
+    @Sendable static func sharpness(_ id: String) -> Double? {
+        guard let picture = smallImage(id, side: measureSide)?.cgImage else { return nil }
+        return DeepvisionImage.sharpness(picture)
+    }
+
+    /// The photo with its long side at `side`. Nil when it's only in iCloud: a guess isn't worth
+    /// a download.
+    private static func smallImage(_ id: String, side: CGFloat) -> UIImage? {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
         let options = PHImageRequestOptions()
         options.isSynchronous = true
@@ -89,18 +112,36 @@ struct PhotoTextReader: PhotoTextReading {
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .exact
         var found: UIImage?
-        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: longSide, height: longSide),
+        PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: side, height: side),
                                               contentMode: .aspectFit, options: options) { image, _ in found = image }
         return found
+    }
+}
+
+/// How sharp each of a stop's photos is, filled in from several threads.
+private final class PhotoScores: @unchecked Sendable {
+    private let lock = NSLock()
+    private var scores: [String: Double] = [:]
+
+    func set(_ score: Double?, for id: String) {
+        lock.lock(); defer { lock.unlock() }
+        scores[id] = score
+    }
+
+    func score(for id: String) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        return scores[id]
     }
 }
 
 /// One stop's reading: the lines so far, and a way to stop it from another thread.
 final class PhotoTextJob: @unchecked Sendable {
     private let lock = NSLock()
-    private var lines: [[String]] = []
+    /// By the photo's place among the ones read, so they come back in the order taken.
+    private var lines: [Int: [String]] = [:]
     private var stopped = false
-    private var current: VNRequest?
+    /// The photos being read right now.
+    private var current: [VNRequest] = []
 
     var isStopped: Bool {
         lock.lock(); defer { lock.unlock() }
@@ -108,30 +149,31 @@ final class PhotoTextJob: @unchecked Sendable {
     }
 
     /// Keeps a photo's lines, unless the reading has stopped.
-    func add(_ photo: [String]) {
+    func add(_ photo: [String], at index: Int = 0) {
         lock.lock(); defer { lock.unlock() }
-        if !stopped, !photo.isEmpty { lines.append(photo) }
+        if !stopped, !photo.isEmpty { lines[index] = photo }
     }
 
-    /// Ends the reading, cancelling the photo in progress. Returns the lines read until now.
+    /// Ends the reading, cancelling the photos in progress. Returns the lines read until now, in
+    /// the order the photos were taken.
     @discardableResult
     func stop() -> [[String]] {
         lock.lock(); defer { lock.unlock() }
         stopped = true
-        current?.cancel()
-        current = nil
-        return lines
+        for request in current { request.cancel() }
+        current = []
+        return lines.keys.sorted().compactMap { lines[$0] }
     }
 
     /// Runs `request` unless the reading has stopped. A photo Vision can't read has no results.
     func perform(_ request: VNRequest, on handler: VNImageRequestHandler) {
         lock.lock()
         guard !stopped else { lock.unlock(); return }
-        current = request
+        current.append(request)
         lock.unlock()
         try? handler.perform([request])
         lock.lock()
-        current = nil
+        current.removeAll { $0 === request }
         lock.unlock()
     }
 }

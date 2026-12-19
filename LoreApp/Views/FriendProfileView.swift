@@ -368,6 +368,9 @@ final class FriendProfileModel: ObservableObject {
     @Published private(set) var avatarURL: String?
     @Published private(set) var state: FollowState = .none
     @Published private(set) var requestedMe = false
+    /// How many people they follow, shown beside "Following" while you follow them. Nil until it
+    /// loads, or when the server doesn't say.
+    @Published private(set) var followingCount: Int?
     @Published private(set) var loading = true
     @Published private(set) var loadFailed = false
     /// The signed-in user has blocked this account. `friend_profile` hides a blocked account
@@ -405,6 +408,7 @@ final class FriendProfileModel: ObservableObject {
             requestedMe = fixture.profile.requestedMe
             loading = false
             if state == .following {
+                followingCount = fixture.followingCount
                 nights = fixture.nights
                 posts = fixture.nights.map { $0.toFeedPost() }
                 hasMore = fixture.moreToLoad
@@ -467,7 +471,9 @@ final class FriendProfileModel: ObservableObject {
             state = loaded.state
             requestedMe = loaded.requestedMe
             loading = false
+            async let count: Void = loadFollowingCount()
             if canSeeNights { await loadNights() }
+            await count
         } catch {
             // The block may have been made on another device, so this phone's list doesn't
             // have it yet. Check the server's list once before calling it a failure.
@@ -481,9 +487,17 @@ final class FriendProfileModel: ObservableObject {
         }
     }
 
+    /// The number beside "Following". Dropped if you stopped following them while it loaded.
+    private func loadFollowingCount() async {
+        guard state == .following else { return }
+        let count = await SupabaseAPI.shared.fetchFollowingCount(of: userId)
+        if state == .following { followingCount = count }
+    }
+
     private func showBlocked() {
         blocked = true
         profile = nil
+        followingCount = nil
         state = .none
         requestedMe = false
         posts = []
@@ -603,7 +617,11 @@ final class FriendProfileModel: ObservableObject {
     func follow() async {
         await act {
             self.state = try await SupabaseAPI.shared.follow(self.userId)
-            if self.state == .following { await self.loadNights() }
+            if self.state == .following {
+                async let count: Void = self.loadFollowingCount()
+                await self.loadNights()
+                await count
+            }
         }
     }
 
@@ -611,6 +629,7 @@ final class FriendProfileModel: ObservableObject {
         await act {
             try await SupabaseAPI.shared.unfollow(self.userId)
             self.state = .none
+            self.followingCount = nil
             self.posts = []
             self.nights = []
             self.hasMore = false
@@ -745,12 +764,28 @@ struct FriendProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !model.isMe && model.profile != nil {
-                FollowPill(state: model.state, busy: model.busy) { followTapped() }
+                v2FollowRow
             }
             if model.requestedMe { theirRequestCard }
             if let actionError = model.actionError {
                 Text(actionError)
                     .font(Theme.caption).foregroundColor(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// The follow pill and, once you follow them, how many people they follow: "Following" then
+    /// "12 following" (Ben, Dec 19). Under the pill at accessibility sizes.
+    private var v2FollowRow: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceMD))
+        return layout {
+            FollowPill(state: model.state, busy: model.busy) { followTapped() }
+            if model.state == .following, let following = followingCountLabel(model.followingCount) {
+                Text(following)
+                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

@@ -337,7 +337,8 @@ enum ProfileShots {
                                       score: 8.2 - Double(i) * 0.3,
                                       stops: [("Spot \(i)", "Drinks", "Brooklyn", 21 * 60, false, nil)]))
         }
-        return FriendProfileFixture(profile: profile(samId, "samokafor", "Sam Okafor", following: true), nights: nights)
+        return FriendProfileFixture(profile: profile(samId, "samokafor", "Sam Okafor", following: true), nights: nights,
+                                    followingCount: 12)
     }
 
     /// Sam with a profile photo, for `profile-avatar-viewer-friend`.
@@ -345,7 +346,8 @@ enum ProfileShots {
         let sam = samFixture
         return FriendProfileFixture(profile: profile(samId, "samokafor", "Sam Okafor", following: true,
                                                      avatarURL: avatars["sam"]),
-                                    nights: sam.nights, moreToLoad: sam.moreToLoad)
+                                    nights: sam.nights, moreToLoad: sam.moreToLoad,
+                                    followingCount: sam.followingCount)
     }
 
     static let jordanFixture = FriendProfileFixture(profile: profile(

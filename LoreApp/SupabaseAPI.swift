@@ -5251,6 +5251,16 @@ extension SupabaseAPI {
         }
     }
 
+    /// How many people this account follows, for someone who follows them
+    /// (supabase/migrations/20261219190000_friend_following_count.sql). Nil when the server
+    /// doesn't say: that migration isn't applied yet, you don't follow them, or no connection.
+    func fetchFollowingCount(of id: String) async -> Int? {
+        guard isLoggedIn, UUID(uuidString: id) != nil,
+              let data = try? await call("/rest/v1/rpc/friend_following_count", method: "POST",
+                                         body: ["p_user": id]) else { return nil }
+        return (try? decode(Int?.self, data)) ?? nil
+    }
+
     /// One page of someone's nights, newest first, shaped like a feed page. The server
     /// returns only the nights the signed-in user may see, so a private account they don't
     /// follow comes back empty.

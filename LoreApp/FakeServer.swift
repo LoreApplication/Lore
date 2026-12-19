@@ -1359,6 +1359,10 @@ final class FakeStore {
                 "requested_me": requests.contains { sameId(str($0["requester_id"]), id) && sameId(str($0["target_id"]), me) },
             ]
             return .json(200, [row])
+        case "friend_following_count":
+            guard let me, let id = str(args["p_user"]), follows(me, id),
+                  !blocked(by: id, of: me), !blocked(by: me, of: id) else { return .json(200, NSNull()) }
+            return .json(200, (tables["follows"] ?? []).filter { sameId(str($0["follower_id"]), id) }.count)
         case "night_social_summary":
             let ids = (args["p_night_ids"] as? [String]) ?? []
             let rows: [[String: Any]] = ids.compactMap { (id: String) -> [String: Any]? in

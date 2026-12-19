@@ -114,6 +114,9 @@ final class CopyLintTests: XCTestCase {
 
     /// Profile: self-expression, not a popularity contest. No follower or following count on
     /// any profile view: no literal says "follower(s)", and no literal interpolates a follow count.
+    /// The one exception is Ben's Dec 19 call: "12 following" beside "Following" on a friend's
+    /// profile. It has its own label (`followingCountLabel`, FollowingCount.swift), which this
+    /// check doesn't read; FollowingCountTests covers it.
     func testProfileViewsShowNoFollowerCount() {
         let profileFiles = Self.copyFiles.filter {
             ($0.path.hasPrefix("LoreApp/Views/") || $0.path.hasPrefix("Packages/LoreCore/Sources/"))

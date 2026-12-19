@@ -43,7 +43,7 @@ The number 2 is `maxComparisonsPerImportedNight` in `RankingConfig`, next to the
 | | Calendar (EventKit) | Photos (PhotoKit) |
 |---|---|---|
 | Reads back | 24 months | 24 months |
-| Reads | Event name, start, end, location | When and where each photo was taken. The card shows the night's photos on the phone; the checked ones are read at full size and uploaded only after Keep, like photos added in New night out (up to 6 a stop). |
+| Reads | Event name, start, end, location | When and where each photo was taken, and the words in up to 3 photos per stop (below). The card shows the night's photos on the phone; the checked ones are read at full size and uploaded only after Keep, like photos added in New night out (up to 6 a stop). |
 | Keeps | Events starting 5 PM to 4 AM with a place in the location field | Photos taken 5 PM to 7 AM, anywhere |
 | Leaves out | All-day, cancelled and declined events; birthday and subscribed calendars; video calls; street addresses (often someone's home); flights, hotel check-ins, medical and similar appointments | Screenshots, photos with no location or a vague one, and spots that look like home |
 
@@ -65,7 +65,7 @@ Only nights that get a card count as turned up. One whose places Apple Maps can'
 ## Permissions and privacy
 
 - **Ask in context.** No prompt at launch. Each source is asked for by its own button, next to what it's for. Saying no to one leaves the other working. A source that is off links to iOS Settings.
-- **Process on the device.** Filtering and clustering are plain Swift in `LoreCore`, with no network access.
+- **Process on the device.** Filtering and clustering are plain Swift in `LoreCore`, with no network access. Signs in photos are read with Apple's Vision on the phone, and the words are dropped after the guess.
 - **Nothing reaches Lore's server until the night is kept and ranked.** Then only what any logged night saves: name, date, stops and ranks. The name starts as the calendar event's, unless the person changes it. Photos and their locations are never saved or uploaded, and neither is any event that isn't kept.
 - **Apple Maps names the places.** This is the one thing that leaves the phone before a night is kept. For the card on screen only, Lore sends Apple the middle point of a group of photos, or the place and city named in the event. An event with no city is looked up around where the person was that day, or where they usually are. It doesn't send photos, times or event names, and it doesn't look ahead to later cards. The screen says so before asking for access. Place search and visit detection already use Apple Maps the same way.
 - **Event names become the night's name** if it's kept. The card says so under the name, since followers see it.
@@ -89,6 +89,7 @@ All of this is in `NightImport.swift` in `LoreCore`. The numbers are in `NightIm
 
 **Stops into places**
 - A photo stop takes the best place within 120 m, scored by distance plus how likely its category is at night (a bar or restaurant beats a cafe). In Manhattan several places fit, so the next four are offered under "Change place".
+- The name on a sign, awning or menu settles which neighbor it was. `PhotoTextReader` (app) reads up to 3 of a stop's photos, shrunk to 1280 px, for at most 1.5 seconds and only if they're on the phone already. `PlaceText` (`LoreCore`) compares the words with the names of the places nearby: ordinary words ("bar", "menu", "NYC") never match on their own. A place you picked there before still comes first.
 - A calendar stop must match a place by name, in the event's city or near where the person was. If it doesn't, it is dropped rather than guessed.
 - A place's area reads "Austin, TX" in the US and "Paris, France" elsewhere.
 - Two stops that resolve to the same place become one.

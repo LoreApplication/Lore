@@ -63,6 +63,8 @@ struct ImportNightsView: View {
             // Guesses prefer your own places, and remember the ones you pick instead.
             imports.loggedPlaces = { [weak model] in model.map { PlaceHistory.loggedPlaces($0.db) } ?? [] }
             if imports.corrections == nil { imports.corrections = PlaceCorrectionStore() }
+            // The name on a sign in the photos settles which of two neighbors it was.
+            if imports.photoText == nil { imports.photoText = PhotoTextReader() }
         }
         // Back from iOS Settings, where access may have been turned on.
         .onChange(of: scenePhase) { _, phase in
@@ -260,7 +262,7 @@ struct ImportNightsView: View {
 struct ImportSourcesView: View {
     static let title = "Add past nights"
     /// The card shows a night's photos, on the phone only.
-    static let photosDetail = "When and where you took photos at night. They stay on your phone."
+    static let photosDetail = "When and where you took photos at night, and any signs in them. They stay on your phone."
     static let subtitle = "Lore can suggest nights out from \(lookbackLabel(months: NightImportConfig.standard.lookbackStepMonths)), and further back if it finds only a few. You pick which ones to keep."
     static let privacyNote = "Lore looks through these on your phone. To name a place, it asks Apple Maps about that spot or the place in your calendar, one night at a time. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
 

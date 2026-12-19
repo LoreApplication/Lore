@@ -371,6 +371,9 @@ final class NightImportModel: ObservableObject {
     /// Where a stop's place changed by hand is remembered, so the next guess near there gets it
     /// right. Nil: nothing is remembered (tests that don't ask).
     var corrections: PlaceCorrectionStore?
+    /// Reads the signs in a stop's photos, for the guess. Nil: the photos aren't opened (tests
+    /// that don't ask).
+    var photoText: PhotoTextReading?
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
@@ -562,8 +565,11 @@ final class NightImportModel: ObservableObject {
 
     private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
         let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
+        let reader = photoText
         var found: [MatchedStop] = []
         for stop in night.stops {
+            // Read while Apple Maps looks, so the card comes up no later.
+            async let text = reader?.text(in: stop.photoIds) ?? []
             var candidates: [ImportPlace] = []
             if let hint = stop.placeHint {
                 candidates += try await places.places(named: hint, city: stop.city, near: stop.near)
@@ -572,7 +578,8 @@ final class NightImportModel: ObservableObject {
                 candidates += try await places.places(nearLatitude: lat, longitude: lng,
                                                       radius: photoStopRadius(accuracy: stop.accuracy))
             }
-            if let m = matchStop(stop, candidates: candidates, history: history) { found.append(m) }
+            let clues = StopClues(photoText: await text)
+            if let m = matchStop(stop, candidates: candidates, history: history, clues: clues) { found.append(m) }
         }
         return mergingSamePlace(found)
     }

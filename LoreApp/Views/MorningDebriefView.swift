@@ -490,6 +490,8 @@ protocol NightDraftSources: AnyObject {
     func thumbnail(for photoId: String) async -> UIImage?
     /// The photo, shrunk for upload, for the log flow.
     func image(for photoId: String) async -> UIImage?
+    /// The words in a few of a stop's photos (`PhotoTextReader`), read on the phone.
+    func text(inPhotos photoIds: [String]) async -> [[String]]
     /// The calendar events in `window` that have a place, or none without calendar access.
     /// Read on the phone only; never asks for access (Add past nights does that).
     func events(in window: DateInterval) -> [ImportEvent]
@@ -500,6 +502,7 @@ protocol NightDraftSources: AnyObject {
 }
 
 extension NightDraftSources {
+    func text(inPhotos photoIds: [String]) async -> [[String]] { [] }
     func events(in window: DateInterval) -> [ImportEvent] { [] }
     /// Stand-ins answer the same whatever the radius.
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
@@ -667,11 +670,14 @@ final class AutoDraftModel: ObservableObject {
         let candidates = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
         let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
         var matches: [DraftVenueMatch?] = []
+        let reader = sources
         for stop in candidates {
+            // Read while the places are looked up, so the draft comes up no later.
+            async let text = reader.text(inPhotos: stop.photoIds)
             let places = await sources.places(near: stop.latitude, stop.longitude,
                                               radius: NightDraftRules.lookupRadius(for: stop))
             matches.append(NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
-                                                     history: history))
+                                                     history: history, clues: StopClues(photoText: await text)))
         }
         let assessment = NightDraftRules.assess(candidates, matches: matches)
         guard assessment.offers else {
@@ -912,6 +918,11 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
         await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius)
+    }
+
+    func text(inPhotos photoIds: [String]) async -> [[String]] {
+        guard photoAccess == .allowed else { return [] }
+        return await PhotoTextReader().text(in: photoIds)
     }
 
     func streetName(near latitude: Double, _ longitude: Double) async -> String? {
@@ -1286,6 +1297,8 @@ final class FixtureNightDraftSources: NightDraftSources {
     /// Places by the stop they're near (any place within 250 m of the stop counts).
     var placeList: [DraftPlaceCandidate]
     var images: [String: UIImage]
+    /// What the photos say, by photo id (nothing unless a test sets it).
+    var photoTexts: [String: [String]] = [:]
     /// The evening's calendar events (none unless a test sets them).
     var eventList: [ImportEvent] = []
     private(set) var photoAsks = 0
@@ -1327,6 +1340,7 @@ final class FixtureNightDraftSources: NightDraftSources {
     func streetName(near latitude: Double, _ longitude: Double) async -> String? { "W 13th St" }
     func thumbnail(for photoId: String) async -> UIImage? { images[photoId] }
     func image(for photoId: String) async -> UIImage? { images[photoId] }
+    func text(inPhotos photoIds: [String]) async -> [[String]] { photoIds.compactMap { photoTexts[$0] } }
 }
 
 /// The made-up Saturday from the mockup (Dec 12): The Standard Grill for 18 minutes ("Were you

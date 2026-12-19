@@ -576,15 +576,16 @@ public enum NightDraftRules {
     /// places (`history`), within `maxMatchMeters`: the best by `PlaceGuess.rank`, which weighs
     /// distance against how vague the stop's location is, the kind of place for the hour the stop
     /// started (in `calendar`; nil: a night out in general), and places you've logged or picked
-    /// here before. The place a calendar event names wins over all of them. Strong when it's
-    /// within `strongMatchMeters`, or when you picked it from near here before. Nil when nothing
-    /// is close enough.
+    /// here before, and `clues` like the text in the stop's photos. The place a calendar event
+    /// names wins over all of them. Strong when it's within `strongMatchMeters`, or when you
+    /// picked it from near here before. Nil when nothing is close enough.
     public static func pickVenue(for stop: DraftStop, candidates: [DraftPlaceCandidate],
-                                 calendar: Calendar? = nil, history: PlaceHistory = .empty) -> DraftVenueMatch? {
+                                 calendar: Calendar? = nil, history: PlaceHistory = .empty,
+                                 clues: StopClues = .none) -> DraftVenueMatch? {
         let fix = StopFix(latitude: stop.latitude, longitude: stop.longitude,
                           accuracy: stop.accuracy ?? PlaceGuess.unknownAccuracy)
         let hour = calendar.map { $0.component(.hour, from: stop.arrival) }
-        var scored = PlaceGuess.rank(candidates, at: fix, hour: hour, history: history,
+        var scored = PlaceGuess.rank(candidates, at: fix, hour: hour, history: history, clues: clues,
                                      radius: maxMatchMeters, allowsOther: true)
         // The place the calendar named wins over anything nearer.
         if let eventKey = stop.eventName.map(placeKey), !eventKey.isEmpty,

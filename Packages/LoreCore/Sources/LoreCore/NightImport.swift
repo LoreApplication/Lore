@@ -656,9 +656,9 @@ public func suggestedNightName(_ stops: [MatchedStop]) -> String? {
 
 /// The place for a stop from what Apple Maps returned, or nil when nothing fits. The place an
 /// event names wins; photos fall back to what is nearby, weighed by how vague their location is,
-/// the hour, and your own places (`PlaceGuess.rank`).
+/// the hour, your own places, and `clues` like the text in the photos (`PlaceGuess.rank`).
 public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history: PlaceHistory = .empty,
-                      config: NightImportConfig = .standard) -> MatchedStop? {
+                      clues: StopClues = .none, config: NightImportConfig = .standard) -> MatchedStop? {
     var ranked: [ImportPlace] = []
     if let hint = stop.placeHint {
         ranked = placesNamed(hint, for: stop, in: candidates, config: config)
@@ -668,7 +668,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
         photoSpot = ImportSpot(latitude: lat, longitude: lon)
         let hour = storedDayCalendar(timeZone: stop.timeZone).component(.hour, from: stop.arrivedAt)
         let nearby = placesNear(latitude: lat, longitude: lon, in: candidates, accuracy: stop.accuracy,
-                                hour: hour, history: history, config: config)
+                                hour: hour, history: history, clues: clues, config: config)
         ranked += nearby.filter { !ranked.contains($0) }
     }
     guard let best = ranked.first else { return nil }
@@ -688,10 +688,10 @@ public func photoStopRadius(accuracy: Double?, config: NightImportConfig = .stan
 /// the photos' location is, the kind of place for the `hour`, and your own places.
 /// `Other` (shops, banks, hotels) is never guessed from a photo, unless it's one of your places.
 func placesNear(latitude: Double, longitude: Double, in candidates: [ImportPlace], accuracy: Double? = nil,
-                hour: Int? = nil, history: PlaceHistory = .empty,
+                hour: Int? = nil, history: PlaceHistory = .empty, clues: StopClues = .none,
                 config: NightImportConfig = .standard) -> [ImportPlace] {
     let fix = StopFix(latitude: latitude, longitude: longitude, accuracy: accuracy ?? PlaceGuess.unknownAccuracy)
-    return PlaceGuess.rank(candidates, at: fix, hour: hour, history: history,
+    return PlaceGuess.rank(candidates, at: fix, hour: hour, history: history, clues: clues,
                            radius: photoStopRadius(accuracy: accuracy, config: config), allowsOther: false)
         .map(\.place)
 }
@@ -751,7 +751,7 @@ private func tellingWords(_ name: String) -> Set<String> {
 }
 
 /// "Joe's Café" is ["joes", "cafe"].
-private func nameWords(_ s: String) -> [String] {
+func nameWords(_ s: String) -> [String] {
     s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
         .replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
         .split(whereSeparator: { !$0.isLetter && !$0.isNumber })

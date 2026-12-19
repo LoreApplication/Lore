@@ -12,9 +12,12 @@ import Foundation
 // 2. The kind of place for the hour (`timeFit`): dinner early, bars late, no coffee at 1 AM.
 // 3. Your own places: somewhere you've logged before (`PlaceHistory.logged`), and above all a
 //    place you picked over Lore's guess near here before (`PlaceHistory.corrections`).
+// 4. What the stop's photos say (`StopClues.photoText`, PlaceText.swift): a sign or a menu with
+//    the place's name on it.
 //
 // The score is in one unit: a place one "accuracy" away loses 0.5, a bar at 11 PM gains 1, a
-// place you've logged gains 1.5, and a place you corrected Lore to here gains 4.
+// place you've logged gains 1.5, a place whose name is in the photos gains 2.5, and a place you
+// corrected Lore to here gains 4.
 //
 // Everything stays on the phone. A correction keeps only where the stop was (rounded to about
 // 11 m) and the place picked. Someone's place (a friend's home) is never remembered.
@@ -199,6 +202,10 @@ public enum PlaceGuess {
     public static let loggedBoost = 1.5
     public static let loggedRepeatBoost = 0.25
     public static let loggedMaxBoost = 2.25
+    /// Score for a place whose name a photo of the stop says, times how sure the match is
+    /// (`PlaceText.strength`). More than a place you've logged, less than one you corrected Lore to:
+    /// a photo can have the sign across the street in it.
+    public static let photoTextBoost = 2.5
 
     static func meters(_ accuracy: Double?) -> Double {
         guard let accuracy, accuracy > 0 else { return unknownAccuracy }
@@ -295,11 +302,13 @@ public enum PlaceGuess {
 
     /// `candidates` and your own places near `fix`, best first. A place is considered when it's
     /// within `radius`, or when you corrected Lore to it from a stop near here. `.other` (shops,
-    /// banks, hotels) only when `allowsOther`, or when it's one of your own places.
+    /// banks, hotels) only when `allowsOther`, or when it's one of your own places. `clues` favor
+    /// places that are already in the running; they never add one.
     public static func rank<P: GuessablePlace>(_ candidates: [P], at fix: StopFix, hour: Int?,
-                                               history: PlaceHistory = .empty, radius: Double,
-                                               allowsOther: Bool) -> [ScoredGuess<P>] {
+                                               history: PlaceHistory = .empty, clues: StopClues = .none,
+                                               radius: Double, allowsOther: Bool) -> [ScoredGuess<P>] {
         let width = spread(fix.accuracy)
+        let photoText = clues.photoText.map(PlaceText.Photo.init)
         func away(_ lat: Double, _ lon: Double) -> Double {
             distanceMeters(fix.latitude, fix.longitude, lat, lon)
         }
@@ -335,6 +344,7 @@ public enum PlaceGuess {
             if let known {
                 score += min(loggedMaxBoost, loggedBoost + loggedRepeatBoost * Double(max(0, known.count - 1)))
             }
+            score += photoTextBoost * PlaceText.strength(of: place.name, in: photoText)
             out.append(ScoredGuess(place: place, distance: d, score: score))
         }
         return out.sorted { $0.score != $1.score ? $0.score > $1.score : $0.place.name < $1.place.name }

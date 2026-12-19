@@ -9,6 +9,9 @@ import Foundation
 //   only says "Private account".
 // - "Not on Lore yet" (only you see this): the names you typed or invited, each with its nights
 //   and Invite, which opens the night invite text.
+// - People you follow you haven't logged a night with yet: after everyone with nights,
+//   "Dana · No nights yet", on the web's outer ring at the smallest size. A tap opens their
+//   profile (a private account you follow isn't locked: you follow it).
 // - Nobody yet: "Your people show up here" and "Log a night".
 //
 // Someone else's profile (`circle`, unchanged): Lore users only, you as "You", and the private
@@ -74,20 +77,31 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
     public var initial: String { name.first.map { String($0).uppercased() } ?? "?" }
 }
 
-/// Your own People tab: friends on Lore, then the people not on Lore yet.
+/// Your own People tab: friends on Lore, the people you follow with no nights yet, then the
+/// people not on Lore yet.
 public struct OwnPeopleSections: Equatable, Sendable {
     public let onLore: [PeopleRow]
+    /// People you follow you haven't logged a night with: 0 nights, after `onLore`.
+    public let followed: [PeopleRow]
     public let notOnLore: [PeopleRow]
 
-    public init(onLore: [PeopleRow], notOnLore: [PeopleRow]) {
+    public init(onLore: [PeopleRow], followed: [PeopleRow] = [], notOnLore: [PeopleRow]) {
         self.onLore = onLore
+        self.followed = followed
         self.notOnLore = notOnLore
     }
 
-    public var isEmpty: Bool { onLore.isEmpty && notOnLore.isEmpty }
+    /// Nobody at all, nights or follows.
+    public var isEmpty: Bool { onLore.isEmpty && followed.isEmpty && notOnLore.isEmpty }
 
-    /// Everyone, for the web: friends on Lore, then the names.
-    public var all: [PeopleRow] { onLore + notOnLore }
+    /// Someone you logged a night with (follows don't count): what Profile's opening tab goes by.
+    public var hasNightPeople: Bool { !onLore.isEmpty || !notOnLore.isEmpty }
+
+    /// Friends on Lore, then the people you follow: the list's first section.
+    public var lore: [PeopleRow] { onLore + followed }
+
+    /// Everyone, for the web: friends on Lore, the people you follow, then the names.
+    public var all: [PeopleRow] { onLore + followed + notOnLore }
 }
 
 /// Someone else's People tab: Lore users, and how many more are private.
@@ -110,7 +124,7 @@ public enum PeopleList {
     /// "n:<name, lowercased>".
     public static func sections(own: OwnPeople, hidden: Set<String> = []) -> OwnPeopleSections {
         let hiddenKeys = Set(hidden.map { $0.lowercased() })
-        let hiddenAccounts = Set(hiddenKeys.filter { $0.hasPrefix("u:") }.map { String($0.dropFirst(2)) })
+        let hiddenAccounts = hiddenAccountIds(hidden)
         let hiddenNames = Set(hiddenKeys.filter { $0.hasPrefix("n:") }.map { whoKey(String($0.dropFirst(2))) })
         let accounts = own.lore.filter { !hiddenAccounts.contains($0.userId.lowercased()) }.map { p in
             PeopleRow(id: p.userId, userId: p.userId, username: p.username,
@@ -126,6 +140,34 @@ public enum PeopleList {
         return OwnPeopleSections(onLore: ranked(accounts), notOnLore: ranked(names))
     }
 
+    /// The account ids in `HiddenPeopleStore`'s ids ("u:<account id>"), lowercased.
+    private static func hiddenAccountIds(_ hidden: Set<String>) -> Set<String> {
+        Set(hidden.map { $0.lowercased() }.filter { $0.hasPrefix("u:") }.map { String($0.dropFirst(2)) })
+    }
+
+    /// Your list with the people you follow added: anyone not in it already (and not you) joins
+    /// as a Lore person with no nights together, after everyone with nights, by name. A private
+    /// account you follow isn't locked. Someone you hid (`hidden`, as in `sections`) stays out:
+    /// `sections` left them out, and without this following them brought them back.
+    public static func addingFollows(_ follows: [OwnLorePerson], to sections: OwnPeopleSections,
+                                     myId: String?, hidden: Set<String> = []) -> OwnPeopleSections {
+        var seen = Set(sections.onLore.compactMap { $0.userId?.lowercased() })
+        seen.formUnion(hiddenAccountIds(hidden))
+        if let me = myId?.lowercased() { seen.insert(me) }
+        let rows = follows.compactMap { p -> PeopleRow? in
+            let id = p.userId.lowercased()
+            guard !id.isEmpty, seen.insert(id).inserted else { return nil }
+            let name = p.shownName.isEmpty ? "Someone" : p.shownName
+            return PeopleRow(id: p.userId, userId: p.userId, username: p.username, name: name,
+                             avatarUrl: p.avatarUrl, kind: .lore, nightsTogether: 0)
+        }
+        let sorted = rows.sorted { a, b in
+            let na = a.name.lowercased(), nb = b.name.lowercased()
+            return na != nb ? na < nb : a.id < b.id
+        }
+        return OwnPeopleSections(onLore: sections.onLore, followed: sorted, notOnLore: sections.notOnLore)
+    }
+
     /// Someone's list from `circle`: Lore users only, you as "You".
     public static func friend(circle: CirclePayload, myId: String?) -> FriendPeopleList {
         let me = myId?.lowercased()
@@ -139,12 +181,12 @@ public enum PeopleList {
         return FriendPeopleList(rows: ranked(rows), privateCount: circle.privateCount)
     }
 
-    /// Most nights together first, then the latest night, then name. At least one night; each
-    /// person once.
-    public static func ranked(_ rows: [PeopleRow]) -> [PeopleRow] {
+    /// Most nights together first, then the latest night, then name. At least one night (unless
+    /// `keepsNoNights`: the web, where people you follow have none yet); each person once.
+    public static func ranked(_ rows: [PeopleRow], keepsNoNights: Bool = false) -> [PeopleRow] {
         var seen = Set<String>()
         return rows
-            .filter { $0.nightsTogether >= 1 && seen.insert($0.id.lowercased()).inserted }
+            .filter { (keepsNoNights || $0.nightsTogether >= 1) && seen.insert($0.id.lowercased()).inserted }
             .sorted { a, b in
                 if a.nightsTogether != b.nightsTogether { return a.nightsTogether > b.nightsTogether }
                 let la = a.lastNightAt ?? "", lb = b.lastNightAt ?? ""
@@ -187,11 +229,18 @@ public enum PeopleListCopy {
     /// "1 night", "12 nights": after the name ("Ben · 12 nights").
     public static func nights(_ n: Int) -> String { n == 1 ? "1 night" : "\(n) nights" }
 
-    /// What follows the name on a row: "12 nights", or "3 nights · invited" for someone not on
-    /// Lore whose invite is out.
+    /// What follows the name on a row: "12 nights", "3 nights · invited" for someone not on
+    /// Lore whose invite is out, or "No nights yet" for someone you follow.
     public static func detail(_ row: PeopleRow) -> String {
-        row.kind == .notOnLore && row.invited ? "\(nights(row.nightsTogether)) · invited" : nights(row.nightsTogether)
+        if row.kind == .lore && row.nightsTogether == 0 { return noNightsYet }
+        return row.kind == .notOnLore && row.invited ? "\(nights(row.nightsTogether)) · invited" : nights(row.nightsTogether)
     }
+
+    /// Someone you follow, on your list: "Dana · No nights yet".
+    public static let noNightsYet = "No nights yet"
+    /// Their card on the web.
+    public static let noNightsTogetherYet = "No nights together yet"
+
 
     /// What VoiceOver reads for a row: "Jake, 12 nights together", "Jake, private account",
     /// "Leo, not on Lore yet, invite", "You, 12 nights together", adding ", mutual" when it shows.
@@ -200,7 +249,9 @@ public enum PeopleListCopy {
         case .privateAccount: return "\(row.name), private account"
         case .notOnLore: return "\(row.name), not on Lore yet, invite"
         case .you: return "You, \(nightsTogether(row.nightsTogether))"
-        case .lore: return "\(row.name), \(nightsTogether(row.nightsTogether))" + (row.isMutual ? ", mutual" : "")
+        case .lore:
+            if row.nightsTogether == 0 { return "\(row.name), no nights together yet" }
+            return "\(row.name), \(nightsTogether(row.nightsTogether))" + (row.isMutual ? ", mutual" : "")
         }
     }
 

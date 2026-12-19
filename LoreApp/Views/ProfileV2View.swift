@@ -24,6 +24,8 @@ struct ProfileV2Fixture {
     var circle: CirclePayload
     /// Your own People (`own_people`). Nil: your circle's Lore users.
     var people: OwnPeople? = nil
+    /// The people you follow, on your own People tab with no nights yet.
+    var follows: [OwnLorePerson] = []
     /// The People tab opens on the web or the list, with this face's card open.
     var peopleMode: PeopleViewMode? = nil
     var peopleSelection: String? = nil
@@ -478,7 +480,8 @@ struct ProfileV2OwnPage: View {
         _tab = State(initialValue: fixture?.initialTab ?? .ownProfileOpening(
             hasPeople: UserDefaults.standard.bool(forKey: Self.hadPeopleKey(me.id))))
         _people = StateObject(wrappedValue: OwnPeopleModel(
-            userId: me.id, fixture: fixture.map { $0.people ?? OwnPeopleModel.fromCircle($0.circle) }))
+            userId: me.id, fixture: fixture.map { $0.people ?? OwnPeopleModel.fromCircle($0.circle) },
+            fixtureFollows: fixture?.follows ?? []))
     }
 
     /// Your nights, newest first.

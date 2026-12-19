@@ -32,6 +32,10 @@ extension PeopleRow {
         kind == .notOnLore ? .outer : PeopleRing.forNights(nightsTogether)
     }
 
+    /// Someone you follow you haven't logged a night with yet (your own web): the outer ring,
+    /// the smallest face, no See nights.
+    public var hasNoNights: Bool { kind == .lore && nightsTogether == 0 }
+
     /// A private account or someone not on Lore: a lock on their face.
     public var isLocked: Bool { kind == .privateAccount || kind == .notOnLore }
 
@@ -51,6 +55,8 @@ public enum PeopleWeb {
     public static let ringRadii: [Double] = [68, 112, 150]
     public static let minDiameter = 22.5
     public static let maxDiameter = 50.0
+    /// Someone you follow with no nights together yet: 20 + 2.5 × 0.
+    public static let noNightsDiameter = 20.0
     /// A dashed face (not on Lore): room for its initial.
     public static let notOnLoreDiameter = 28.0
     /// "+N" and "+3 private".
@@ -69,16 +75,17 @@ public enum PeopleWeb {
     public static let startAngles: [Double] = [-35, -100, -57]
 
     /// A face's diameter at the reference width: 20 + 2.5 per night, from 22.5 for one night to 50
-    /// at 12 or more. A dashed face (not on Lore) is 28.
+    /// at 12 or more; 20 for someone you follow with no nights yet. A dashed face (not on Lore) is 28.
     public static func diameter(nights: Int, kind: PeopleRowKind = .lore) -> Double {
         if kind == .notOnLore { return notOnLoreDiameter }
+        if nights <= 0 { return noNightsDiameter }
         return min(maxDiameter, max(minDiameter, 20 + 2.5 * Double(max(1, nights))))
     }
 
     /// The web's order: ring (inner first), then the list's order (nights, latest night, name),
-    /// with Lore before not on Lore. Each person once.
+    /// with Lore before not on Lore; people you follow with no nights last. Each person once.
     public static func ordered(_ people: [PeopleRow]) -> [PeopleRow] {
-        let ranked = PeopleList.ranked(people)
+        let ranked = PeopleList.ranked(people, keepsNoNights: true)
         let index = Dictionary(ranked.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
         return ranked.sorted { a, b in
             if a.ring != b.ring { return a.ring < b.ring }
@@ -238,6 +245,7 @@ public enum PeopleWebCopy {
     /// - Yours: "12 nights together · last: WV Holiday Bar Crawl" (or the date).
     /// - A private account: "Private account", nothing more.
     /// - Not on Lore: "Not on Lore yet · 3 nights", or "Not on Lore yet · invited".
+    /// - Someone you follow with no nights yet: "No nights together yet".
     /// - On a friend's web: "7 nights with Ben"; you: "12 nights together".
     public static func cardLine(_ p: PeopleRow, isOwn: Bool, ownerFirstName: String) -> String {
         switch p.kind {
@@ -248,6 +256,7 @@ public enum PeopleWebCopy {
         case .you:
             return PeopleListCopy.nightsTogether(p.nightsTogether)
         case .lore:
+            if p.nightsTogether == 0 { return PeopleListCopy.noNightsTogetherYet }
             guard isOwn else { return "\(PeopleListCopy.nights(p.nightsTogether)) with \(ownerFirstName)" }
             if let last = p.lastNightTitle ?? shortDate(p.lastNightAt) {
                 return "\(PeopleListCopy.nightsTogether(p.nightsTogether)) · last: \(last)"

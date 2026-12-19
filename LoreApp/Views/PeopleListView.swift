@@ -10,16 +10,24 @@ import LoreCore
 //   (only you see it): each name with its nights and Invite, which opens the night invite text
 //   ("Send the night to …", `BatchInviteView`). Nobody yet: "Your people show up here" and
 //   "Log a night".
+// - Then the people you follow you haven't logged a night with: "Dana · No nights yet", on the
+//   web's outer ring at the smallest size. Their card says "No nights together yet" and the name
+//   opens their profile. Nobody at all: the web with just you, and "Your people show up here".
 // - A friend's list: `circle` as it is, Lore users only, you as "You", and the private ones as
 //   one locked "+3 private" row.
 
 // MARK: - Loading your own people
 
 /// Your own People. `own_people` when the server has it; until then (or offline) your `circle`,
-/// so the tab keeps what it showed before. Never an error on screen.
+/// so the tab keeps what it showed before. Plus the people you follow, who join the web with no
+/// nights yet. Never an error on screen.
 @MainActor
 final class OwnPeopleModel: ObservableObject {
+    /// The people you logged nights with. Follows are not in here: Profile opens on Nights until
+    /// this has someone (`ownProfileOpening`).
     @Published private(set) var sections = OwnPeopleSections(onLore: [], notOnLore: [])
+    /// The people you follow (as `own_people` rows with no nights).
+    @Published private(set) var follows: [OwnLorePerson] = []
     @Published private(set) var loaded = false
 
     let userId: String
@@ -31,18 +39,25 @@ final class OwnPeopleModel: ObservableObject {
     private let hidden: () -> Set<String>
     /// The last people loaded, so an unhide in Settings shows without asking the server again.
     private var lastPeople: OwnPeople?
+    /// `hidden` as of the last load or change. Someone you hid but still follow stays out of the
+    /// follows too.
+    private var hiddenNow: Set<String> = []
+    private let fetchFollows: () async throws -> [OwnLorePerson]
 
-    init(userId: String, fixture: OwnPeople? = nil,
+    init(userId: String, fixture: OwnPeople? = nil, fixtureFollows: [OwnLorePerson] = [],
          fetchOwn: @escaping () async throws -> OwnPeople? = { try await SupabaseAPI.shared.fetchOwnPeople() },
          fetchCircle: @escaping (String) async throws -> CirclePayload? = { try await SupabaseAPI.shared.fetchCircle(userId: $0) },
+         fetchFollows: @escaping () async throws -> [OwnLorePerson] = { try await OwnPeopleModel.following() },
          hidden: (() -> Set<String>)? = nil) {
         self.userId = userId
         self.fetchOwn = fetchOwn
         self.fetchCircle = fetchCircle
+        self.fetchFollows = fetchFollows
         self.hidden = hidden ?? { HiddenPeopleStore(userId: userId).hidden() }
         isFixture = fixture != nil
         if let fixture {
             sections = PeopleList.sections(own: fixture)
+            follows = fixtureFollows
             loaded = true
         }
     }
@@ -50,7 +65,25 @@ final class OwnPeopleModel: ObservableObject {
     /// Someone was hidden or unhidden: the same people, filtered again.
     func hiddenChanged() {
         guard !isFixture, let lastPeople else { return }
-        sections = PeopleList.sections(own: lastPeople, hidden: hidden())
+        hiddenNow = hidden()
+        sections = PeopleList.sections(own: lastPeople, hidden: hiddenNow)
+    }
+
+    /// What the People tab shows: your people with nights, then the people you follow who aren't
+    /// in it yet (no nights), then "Not on Lore yet". Nobody you hid.
+    var shown: OwnPeopleSections {
+        PeopleList.addingFollows(follows, to: sections, myId: userId, hidden: hiddenNow)
+    }
+
+    /// Someone you logged a night with. Follows never count.
+    var hasNightPeople: Bool { sections.hasNightPeople }
+
+    /// The people you follow, as the Following screen loads them.
+    static func following() async throws -> [OwnLorePerson] {
+        try await SupabaseAPI.shared.fetchTaggableFriends().map {
+            OwnLorePerson(userId: $0.id, username: $0.username, displayName: $0.displayName,
+                          avatarUrl: $0.avatarUrl, nightsTogether: 0, iFollow: true)
+        }
     }
 
     /// Loads, or loads again (your Profile reloads each time you come back to it).
@@ -64,9 +97,13 @@ final class OwnPeopleModel: ObservableObject {
             let circle = (try? await fetchCircle(userId)) ?? .empty
             people = Self.fromCircle(circle)
         }
+        // Who you follow: they show up even before you log a night with them. Offline: nobody.
+        let followed = (try? await fetchFollows()) ?? []
         guard !Task.isCancelled else { return }
         lastPeople = people
-        sections = PeopleList.sections(own: people, hidden: hidden())
+        hiddenNow = hidden()
+        sections = PeopleList.sections(own: people, hidden: hiddenNow)
+        follows = followed
         loaded = true
     }
 
@@ -89,7 +126,8 @@ struct PeopleInvite: Identifiable {
 
 // MARK: - Your profile
 
-/// Your People tab: the web (or the list), "Not on Lore yet" with Invite, and the empty state.
+/// Your People tab: the web (or the list), "Not on Lore yet" with Invite, and, with nobody yet,
+/// the web with just you and "Your people show up here".
 struct OwnPeopleSection: View {
     @ObservedObject var model: OwnPeopleModel
     let me: CircleOwner
@@ -108,12 +146,10 @@ struct OwnPeopleSection: View {
         Group {
             if !model.loaded {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
-            } else if model.sections.isEmpty {
-                PeopleEmptyState(onLogNight: onLogNight)
             } else {
-                PeopleTabView(isOwn: true, owner: me, people: model.sections.all,
+                PeopleTabView(isOwn: true, owner: me, people: model.shown.all,
                               initialMode: initialMode, initialSelection: initialSelection,
-                              loadLastNightTitle: titleLoader,
+                              loadLastNightTitle: titleLoader, onLogNight: onLogNight,
                               onOpen: open, onSeeNights: seeNights, onInvite: { invite = inviteFor($0) }) {
                     list
                 }
@@ -137,17 +173,22 @@ struct OwnPeopleSection: View {
         return { row in await Self.lastNightTitle(me: myId, other: row.userId) }
     }
 
-    /// Friends on Lore, then "Not on Lore yet · Only you see this".
+    /// Friends on Lore, the people you follow ("No nights yet"), then "Not on Lore yet · Only you
+    /// see this". Nobody: "Your people show up here".
     private var list: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXL) {
-            if !model.sections.onLore.isEmpty {
-                PeopleRows(rows: model.sections.onLore, onTap: tap)
+        let shown = model.shown
+        return VStack(alignment: .leading, spacing: Theme.spaceXL) {
+            if shown.isEmpty {
+                PeopleEmptyState(onLogNight: onLogNight)
             }
-            if !model.sections.notOnLore.isEmpty {
+            if !shown.lore.isEmpty {
+                PeopleRows(rows: shown.lore, onTap: tap)
+            }
+            if !shown.notOnLore.isEmpty {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
                     PeopleSectionHeading(title: PeopleListCopy.notOnLoreHeading,
                                          note: PeopleListCopy.notOnLoreNote, showsLock: true)
-                    PeopleRows(rows: model.sections.notOnLore, onTap: tap)
+                    PeopleRows(rows: shown.notOnLore, onTap: tap)
                 }
             }
         }
@@ -168,7 +209,7 @@ struct OwnPeopleSection: View {
     }
 
     private func seeNights(_ row: PeopleRow) {
-        guard let id = row.userId else { return }
+        guard let id = row.userId, !row.hasNoNights else { return }
         pair = CirclePair(a: me.id, b: id, title: "You and \(row.firstName)")
     }
 
@@ -361,14 +402,18 @@ struct PeopleLockBadge: View {
     }
 }
 
-/// A brand-new account: one clear next step.
+/// A brand-new account: one clear next step. Under the web (just you in the middle), without the
+/// icon.
 struct PeopleEmptyState: View {
+    var showsIcon = true
     let onLogNight: () -> Void
 
     var body: some View {
         VStack(spacing: Theme.spaceMD) {
-            Image(systemName: "person.2").font(Theme.display).foregroundColor(Theme.accent)
-                .accessibilityHidden(true)
+            if showsIcon {
+                Image(systemName: "person.2").font(Theme.display).foregroundColor(Theme.accent)
+                    .accessibilityHidden(true)
+            }
             Text(PeopleListCopy.emptyTitle)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .multilineTextAlignment(.center)

@@ -23,6 +23,19 @@ struct PlaceResult {
     /// True once `MKLocalSearch` matched a real place. False for a bare suggestion, and for a
     /// lookup that failed, timed out, or found nothing (search down, no signal).
     var resolved: Bool = false
+    /// "79 MacDougal St", for telling same-name places apart in stop search. A bare suggestion
+    /// carries Apple's own address line here.
+    var street: String? = nil
+    /// "Greenwich Village".
+    var neighborhood: String? = nil
+}
+
+extension PlaceResult {
+    /// What stop search's map and its rows need (`StopSearchMapModel`).
+    var mapSpot: StopSearchMapModel.Spot {
+        StopSearchMapModel.Spot(name: name, street: street, neighborhood: neighborhood, area: area,
+                                latitude: latitude, longitude: longitude)
+    }
 }
 
 extension StopDraft {
@@ -105,8 +118,16 @@ private func mapItemToResult(_ item: MKMapItem, completion: MKLocalSearchComplet
         longitude: lng,
         lat: lat,
         lng: lng,
-        resolved: true
+        resolved: true,
+        street: streetLine(item.placemark),
+        neighborhood: item.placemark.subLocality
     )
+}
+
+/// "79 MacDougal St": the house number and the street, or whichever of them there is.
+private func streetLine(_ placemark: CLPlacemark) -> String? {
+    let line = [placemark.subThoroughfare, placemark.thoroughfare].compactMap { $0 }.joined(separator: " ")
+    return line.isEmpty ? nil : line
 }
 
 /// How long a lookup may run before the stop is added without it.
@@ -225,27 +246,98 @@ protocol PlaceCompleting: AnyObject {
 
 extension MKLocalSearchCompleter: PlaceCompleting {}
 
+/// Stop search's map: places for the typed text, each with its map spot and address. One search
+/// per query (the completer's suggestions have neither). Tests and screenshots pass a fake.
+@MainActor
+protocol PlaceSpotFinding {
+    /// Up to `limit` places, nearest the coordinate first when one is given. Empty when the
+    /// search fails, finds nothing or is cancelled.
+    func spots(for query: String, nearLatitude: Double?, longitude: Double?, limit: Int) async -> [PlaceResult]
+}
+
+/// Apple Maps: one `MKLocalSearch`, biased to your area when we know it.
+@MainActor
+struct AppleMapsSpotFinder: PlaceSpotFinding {
+    func spots(for query: String, nearLatitude: Double?, longitude: Double?, limit: Int) async -> [PlaceResult] {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        request.resultTypes = .pointOfInterest
+        if let nearLatitude, let longitude {
+            request.region = MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: nearLatitude, longitude: longitude),
+                                                latitudinalMeters: 20_000, longitudinalMeters: 20_000)
+        }
+        let search = MKLocalSearch(request: request)
+        let state = LookupState()
+        let items: [MKMapItem] = await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<[MKMapItem], Never>) in
+                search.start { response, _ in
+                    guard !state.finished else { return }
+                    state.finished = true
+                    cont.resume(returning: response?.mapItems ?? [])
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + placeLookupTimeout) {
+                    guard !state.finished else { return }
+                    state.finished = true
+                    search.cancel()
+                    cont.resume(returning: [])
+                }
+            }
+        } onCancel: {
+            // A newer query took over. MapKit's callback (with an error), or the timeout, then
+            // ends the wait.
+            Task { @MainActor in search.cancel() }
+        }
+        return items.prefix(limit).map { mapItemToResult($0) }.filter { !$0.name.isEmpty }
+    }
+}
+
 /// Drives the live autocomplete dropdown as the person types.
 @MainActor
 final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    /// What the list shows: places with a map spot once stop search's own search has found them
+    /// (`spotFinder`), else the completer's suggestions.
     @Published var results: [PlaceResult] = []
     @Published var isSearching = false
     @Published var hasError = false
 
+    /// Stop search's map: at most this many places.
+    static let spotLimit = 8
+
     private let completer: PlaceCompleting
+    /// Nil everywhere but stop search, which shows its results on a map.
+    private let spotFinder: PlaceSpotFinding?
+    /// Typing pauses this long (ns) before the map's search runs: 300 ms in the app.
+    private let spotDebounce: UInt64
     /// The text suggestions are wanted for. Empty once the field is cleared, so a late
     /// answer from MapKit can't reopen the list under an empty field.
     private var activeQuery = ""
+    /// The completer's latest answer.
+    private var suggestions: [PlaceResult] = []
+    /// The map search's latest answer for some recent text. Kept while the next one runs, so the
+    /// list doesn't flicker back to bare suggestions on every key.
+    private var spots: [PlaceResult] = []
+    private var spotTask: Task<Void, Never>?
+    /// Where you are, if Location is already allowed: biases the map search. Never asks.
+    var near: (latitude: Double, longitude: Double)?
 
     /// Tests pass a fake; the app uses `init()`, which makes the real MapKit completer.
-    init(completer: PlaceCompleting) {
+    init(completer: PlaceCompleting, spotFinder: PlaceSpotFinding? = nil,
+         spotDebounce: UInt64 = 300_000_000) {
         self.completer = completer
+        self.spotFinder = spotFinder
+        self.spotDebounce = spotDebounce
         super.init()
     }
 
     override convenience init() {
+        self.init(findsSpots: false)
+    }
+
+    /// `findsSpots`: also run stop search's map search (coordinates and addresses).
+    convenience init(findsSpots: Bool) {
         #if DEBUG
-        // Simulator tests: made-up places, no MapKit and no network (FakeServerSeed.swift).
+        // Simulator tests: made-up places, no MapKit and no network (FakeServerSeed.swift). The
+        // made-up places already have their map spots.
         if FakeServer.isActive {
             let fake = FakePlaceCompleter()
             self.init(completer: fake)
@@ -255,7 +347,7 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         #endif
         let mapKit = MKLocalSearchCompleter()
         mapKit.resultTypes = .pointOfInterest
-        self.init(completer: mapKit)
+        self.init(completer: mapKit, spotFinder: findsSpots ? AppleMapsSpotFinder() : nil)
         mapKit.delegate = self
     }
 
@@ -264,6 +356,10 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         guard q.count >= 2 else {
             activeQuery = ""
             completer.queryFragment = ""
+            spotTask?.cancel()
+            spotTask = nil
+            suggestions = []
+            spots = []
             results = []
             isSearching = false
             hasError = false
@@ -277,6 +373,34 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         isSearching = true
         hasError = false
         completer.queryFragment = q
+        findSpots(q)
+    }
+
+    /// One map search per pause in typing: the last one is cancelled when the text changes.
+    private func findSpots(_ q: String) {
+        guard let spotFinder else { return }
+        spotTask?.cancel()
+        let wait = spotDebounce
+        let near = self.near
+        spotTask = Task { [weak self] in
+            if wait > 0 { try? await Task.sleep(nanoseconds: wait) }
+            guard !Task.isCancelled else { return }
+            let found = await spotFinder.spots(for: q, nearLatitude: near?.latitude, longitude: near?.longitude,
+                                               limit: Self.spotLimit)
+            guard !Task.isCancelled, let self, self.activeQuery == q else { return }
+            self.showSpots(Array(found.prefix(Self.spotLimit)))
+        }
+    }
+
+    /// The map search answered for the current text. Internal so tests can play an answer.
+    func showSpots(_ places: [PlaceResult]) {
+        guard !activeQuery.isEmpty else { return }
+        spots = places
+        if !places.isEmpty {
+            isSearching = false
+            hasError = false
+        }
+        refresh()
     }
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
@@ -284,7 +408,8 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         Task { @MainActor in
             self.showSuggestions(items.prefix(6).map { c in
                 PlaceResult(name: c.title, category: .other, tag: c.subtitle.isEmpty ? nil : c.subtitle,
-                            area: nil, price: nil, completion: c)
+                            area: nil, price: nil, completion: c,
+                            street: c.subtitle.isEmpty ? nil : c.subtitle)
             })
         }
     }
@@ -292,21 +417,29 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     /// The completer answered. Internal, not private, so tests can play a MapKit answer.
     func showSuggestions(_ places: [PlaceResult]) {
         guard !activeQuery.isEmpty else { return }
-        results = places
+        suggestions = places
         isSearching = false
+        refresh()
+    }
+
+    private func refresh() {
+        results = spots.isEmpty ? suggestions : spots
     }
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
         ErrorReporter.shared.report(error, source: "place_search.complete")
         Task { @MainActor in
             guard !self.activeQuery.isEmpty else { return }
-            self.results = []
+            self.suggestions = []
             self.isSearching = false
-            self.hasError = true
+            self.refresh()
+            // The map search may still have places; only say search is down when nothing shows.
+            self.hasError = self.results.isEmpty
         }
     }
 
-    /// Resolve a tapped autocomplete suggestion into a full, tagged place.
+    /// Resolve a tapped autocomplete suggestion into a full, tagged place. A place from the map
+    /// search is already resolved and comes back as it is.
     func resolve(_ result: PlaceResult) async -> PlaceResult {
         guard let completion = result.completion else { return result }
         let request = MKLocalSearch.Request(completion: completion)

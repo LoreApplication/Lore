@@ -186,7 +186,7 @@ final class ExploreMapTests: XCTestCase {
             }
         }
         XCTAssertEqual(ExplorePeekCopy.make(window: .weekend, friendRoutes: 2, ownRoutes: 0, picks: 3),
-                       ExplorePeekCopy(title: "Your people's weekend", subtitle: "Posted nights · tap a face to see one"))
+                       ExplorePeekCopy(title: "Your people's weekend", subtitle: "Posted nights · tap a glow to see them"))
         XCTAssertEqual(ExplorePeekCopy.make(window: .tonight, friendRoutes: 2, ownRoutes: 0, picks: 3).title,
                        "Your people's latest nights")
         XCTAssertEqual(ExplorePeekCopy.make(window: .tonight, friendRoutes: 0, ownRoutes: 2, picks: 3),

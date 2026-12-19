@@ -1,4 +1,5 @@
 import SwiftUI
+import MapKit
 import LoreCore
 
 /// Logging a night: one screen (name + stops), ranking, the reveal, "Who was there?", then the
@@ -248,6 +249,9 @@ struct LogNightView: View {
     static let newYearsEveNote = "Same as any night. Stayed in counts too."
     static let newYearsEveName = "New Year's Eve"
 
+    /// The Stops section, which the form scrolls to the top while a stop is being searched.
+    static let stopsSectionID = "log.stopsSection"
+
     /// Under the stops once there are some (it said "Star the stop…", but there is no star).
     static let stopsHint = "Add them in the order you went."
 
@@ -266,59 +270,68 @@ struct LogNightView: View {
         // Standard text: the form scrolls above "Rank this night", which sits in a bar with a
         // hairline, so it never covers a stop or a photo. Accessibility text: the button follows
         // the form inside the scroll view, so the helper text is never cut by a pinned bar.
-        ScreenWithActions {
-            VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                StepHeader(title: isNYE ? NewYearsEvePromptCard.title : "New night out",
-                           sub: subtitle,
-                           onClose: closeTapped)
+        // While typing a stop, the form scrolls the search box up to the top, so the box, the map
+        // and the results sit above the keyboard; the Rank bar steps aside until it goes down.
+        ScrollViewReader { scroller in
+            ScreenWithActions(hidesActionsWithKeyboard: true) {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    StepHeader(title: isNYE ? NewYearsEvePromptCard.title : "New night out",
+                               sub: subtitle,
+                               onClose: closeTapped)
 
-                dateRow
+                    dateRow
 
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    FieldLabel(label: "Stops")
-                    StopSearchField(stops: $flow.stops)
-                    if flow.stops.isEmpty {
-                        Text("Search each place the night took you.")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if isNYE {
-                            TextLinkButton(title: StopDraft.stayedInName) { flow.stops.append(.stayedIn()) }
-                                .accessibilityHint("Adds it as the night's stop")
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        FieldLabel(label: "Stops")
+                        StopSearchField(stops: $flow.stops, onSearchActive: {
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                scroller.scrollTo(Self.stopsSectionID, anchor: .top)
+                            }
+                        })
+                        if flow.stops.isEmpty {
+                            Text("Search each place the night took you.")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if isNYE {
+                                TextLinkButton(title: StopDraft.stayedInName) { flow.stops.append(.stayedIn()) }
+                                    .accessibilityHint("Adds it as the night's stop")
+                            }
+                        } else {
+                            Text(Self.stopsHint)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            TimelineSection(stops: $flow.stops, quiet: true)
                         }
-                    } else {
-                        Text(Self.stopsHint)
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        TimelineSection(stops: $flow.stops, quiet: true)
+                    }
+                    .id(Self.stopsSectionID)
+
+                    // Optional, so under the stops. Left empty, the night is saved as the name shown.
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        FieldLabel(label: "Name (optional)")
+                        AppTextField(placeholder: namePlaceholder, text: $flow.title, wraps: true,
+                                     label: "Name the night")
+                            // Simulator tests find the field by this, not its example (LoreAppUITests).
+                            .accessibilityIdentifier("night.name")
+                    }
+
+                    // Nothing entered yet: a quiet way to say you stayed in instead.
+                    if FeatureFlags.current.stayedIn, flow.stops.isEmpty, flow.title.isEmpty,
+                       flow.taggedFromNightId == nil {
+                        StayedInLastNightLink()
                     }
                 }
-
-                // Optional, so under the stops. Left empty, the night is saved as the name shown.
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    FieldLabel(label: "Name (optional)")
-                    AppTextField(placeholder: namePlaceholder, text: $flow.title, wraps: true,
-                                 label: "Name the night")
-                        // Simulator tests find the field by this, not its example (LoreAppUITests).
-                        .accessibilityIdentifier("night.name")
+                .padding(.bottom, Theme.spaceLG)
+            } actions: {
+                // A non-breaking space, so at XL the arrow never wraps onto a line of its own.
+                PrimaryButton(title: "Rank this night\u{00A0}→", disabled: !ready) {
+                    // A night name is one line: no newline is ever saved (see `singleLineText`).
+                    flow.title = singleLineText(flow.title)
+                    if flow.title.isEmpty {
+                        flow.title = isNYE ? Self.newYearsEveName
+                            : autoTitle(date: flow.date, username: auth.currentUsername)
+                    }
+                    flow.phase = "rank"
                 }
-
-                // Nothing entered yet: a quiet way to say you stayed in instead.
-                if FeatureFlags.current.stayedIn, flow.stops.isEmpty, flow.title.isEmpty,
-                   flow.taggedFromNightId == nil {
-                    StayedInLastNightLink()
-                }
-            }
-            .padding(.bottom, Theme.spaceLG)
-        } actions: {
-            // A non-breaking space, so at XL the arrow never wraps onto a line of its own.
-            PrimaryButton(title: "Rank this night\u{00A0}→", disabled: !ready) {
-                // A night name is one line: no newline is ever saved (see `singleLineText`).
-                flow.title = singleLineText(flow.title)
-                if flow.title.isEmpty {
-                    flow.title = isNYE ? Self.newYearsEveName
-                        : autoTitle(date: flow.date, username: auth.currentUsername)
-                }
-                flow.phase = "rank"
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -1207,17 +1220,66 @@ func isoString(_ d: Date) -> String { storedDayString(d) }
 
 /// The search box on the logging screen. A picked result or a typed name becomes a stop
 /// right away; search fills in the details. The category menu is for typed names only.
+/// Results show as numbered pins on a small map over the list, with each row's address and
+/// distance, so places with the same name ("Dante", "Dante", "Dante") can be told apart.
 struct StopSearchField: View {
     /// The field's placeholder, and what VoiceOver calls it.
     static let label = "Search a place"
+    /// The map over the results.
+    static let mapHeight: CGFloat = 150
     @Binding var stops: [StopDraft]
-    @State private var name = ""
+    /// Called when the search gets text or results, so the form can scroll the box up to the top
+    /// (above the keyboard, with the map and results under it).
+    var onSearchActive: () -> Void = {}
+    @State private var name: String
     @State private var cat: Category = .dinner
-    @StateObject private var searcher = VenueSearcher()
+    @StateObject private var searcher: VenueSearcher
     /// A failed bookmark save from a suggestion row. Shown here because the row
     /// is gone once the suggestions clear (picking one, tapping +).
     @State private var bookmarkError: String? = nil
     @FocusState private var searchFocused: Bool
+    /// The pins, their numbers and the picked one (`StopSearchMapModel`, LoreCore).
+    @State private var mapModel = StopSearchMapModel()
+    @State private var mapPosition: MapCameraPosition = .automatic
+    /// Where you are, only if Location is already allowed. This screen never asks.
+    @State private var user: CLLocationCoordinate2D?
+    /// Screenshots: the pin to pick once the results are in.
+    @State private var pendingPin: Int?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    init(stops: Binding<[StopDraft]>, onSearchActive: @escaping () -> Void = {}) {
+        self.init(stops: stops, onSearchActive: onSearchActive, query: "",
+                  searcher: VenueSearcher(findsSpots: true), user: nil, pickedPin: nil)
+    }
+
+    /// Screenshots and tests: text already typed, a searcher with made-up places, where you are,
+    /// and a pin already picked.
+    init(stops: Binding<[StopDraft]>, onSearchActive: @escaping () -> Void = {}, query: String,
+         searcher: @autoclosure @escaping () -> VenueSearcher, user: CLLocationCoordinate2D?, pickedPin: Int?) {
+        _stops = stops
+        self.onSearchActive = onSearchActive
+        _name = State(initialValue: query)
+        _searcher = StateObject(wrappedValue: searcher())
+        _user = State(initialValue: user)
+        _pendingPin = State(initialValue: pickedPin)
+    }
+
+    /// Your last known spot if Location is already allowed; nil otherwise. Never asks.
+    static func knownLocation() -> CLLocationCoordinate2D? {
+        let manager = CLLocationManager()
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            guard let c = manager.location?.coordinate, CLLocationCoordinate2DIsValid(c) else { return nil }
+            return c
+        default:
+            return nil
+        }
+    }
+
+    private var showsMap: Bool {
+        mapModel.showsMap(accessibilitySize: typeSize.isAccessibilitySize, voiceOver: voiceOver)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -1240,7 +1302,13 @@ struct StopSearchField: View {
                         .padding(Theme.spaceMD).padding(.trailing, searcher.isSearching ? 24 : 0)
                         .background(Theme.surface).cornerRadius(Theme.radiusMD)
                         .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
-                        .onChange(of: name) { _, newVal in searcher.update(query: newVal) }
+                        .onChange(of: name) { oldVal, newVal in
+                            searcher.update(query: newVal)
+                            if oldVal.trimmingCharacters(in: .whitespaces).isEmpty,
+                               !newVal.trimmingCharacters(in: .whitespaces).isEmpty {
+                                onSearchActive()
+                            }
+                        }
                     if searcher.isSearching {
                         ProgressView().scaleEffect(0.7).padding(.trailing, 10)
                     }
@@ -1279,34 +1347,10 @@ struct StopSearchField: View {
             .accessibilityHint("Saved without an address or map spot")
 
             if !searcher.results.isEmpty {
+                if showsMap { resultsMap }
                 VStack(spacing: 0) {
-                    ForEach(Array(searcher.results.enumerated()), id: \.offset) { _, r in
-                        HStack(spacing: 0) {
-                            Button(action: { pickSuggestion(r) }) {
-                                HStack(spacing: Theme.spaceMD) {
-                                    Image(systemName: r.category.icon).foregroundColor(Theme.accent)
-                                        .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(r.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                                            .multilineTextAlignment(.leading)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                        PlaceMeta(area: r.area, price: r.price)
-                                    }
-                                    Spacer()
-                                    Image(systemName: "plus").foregroundColor(Theme.textSecondary).accessibilityHidden(true)
-                                }
-                                .padding(.leading, Theme.spaceMD).padding(.trailing, Theme.spaceXS).padding(.vertical, 10)
-                            }
-                            // Save for later: adds the venue to the want-to-try list,
-                            // not to tonight's stops. Resolves it first for coordinates.
-                            SaveToListButton(key: r.name, onFailure: { bookmarkError = $0 }) {
-                                let full = await searcher.resolve(r)
-                                return .place(full, name: r.name)
-                            }
-                            .padding(.trailing, Theme.spaceSM)
-                        }
-                        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+                    ForEach(Array(searcher.results.enumerated()), id: \.offset) { index, r in
+                        resultRow(r, index: index)
                     }
                 }
                 .background(Theme.surface).cornerRadius(Theme.radiusMD)
@@ -1316,6 +1360,17 @@ struct StopSearchField: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
+        .onAppear {
+            if user == nil { user = Self.knownLocation() }
+            searcher.near = user.map { (latitude: $0.latitude, longitude: $0.longitude) }
+            // Screenshots start with text typed (the app starts empty, so this does nothing there).
+            if !name.isEmpty { searcher.update(query: name) }
+            resultsChanged()
+        }
+        .onChange(of: searcher.results.map(\.mapSpot)) { _, _ in
+            resultsChanged()
+            if !searcher.results.isEmpty { onSearchActive() }
+        }
         .alert("Couldn't save", isPresented: Binding(
             get: { bookmarkError != nil },
             set: { if !$0 { bookmarkError = nil } }
@@ -1324,6 +1379,134 @@ struct StopSearchField: View {
         } message: {
             Text(bookmarkError ?? "")
         }
+    }
+
+    /// New results: new pins, the map framed on them (and you, when you're near), no pick.
+    private func resultsChanged() {
+        mapModel.update(searcher.results.map(\.mapSpot))
+        if let pin = pendingPin, !mapModel.pins.isEmpty {
+            mapModel.tapPin(pin)
+            pendingPin = nil
+        }
+        guard let r = mapModel.region(userLatitude: user?.latitude, userLongitude: user?.longitude) else { return }
+        mapPosition = .region(MKCoordinateRegion(
+            center: CLLocationCoordinate2D(latitude: r.centerLatitude, longitude: r.centerLongitude),
+            span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta)))
+    }
+
+    // MARK: The map
+
+    private var resultsMap: some View {
+        Map(position: $mapPosition, interactionModes: [.pan, .zoom]) {
+            if let user {
+                Annotation("", coordinate: user) {
+                    StopSearchYouDot()
+                }
+                .annotationTitles(.hidden)
+            }
+            ForEach(mapModel.pins, id: \.index) { pin in
+                Annotation("", coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)) {
+                    Button {
+                        searchFocused = false
+                        withAnimation(.easeOut(duration: 0.15)) { mapModel.tapPin(pin.index) }
+                    } label: {
+                        StopSearchPin(number: pin.number, selected: mapModel.isHighlighted(pin.index))
+                            .frame(width: Theme.minTarget, height: Theme.minTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        // A tap anywhere on the map puts the keyboard away, so the whole map can be used.
+        .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
+        .frame(height: Self.mapHeight)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+        // At the top: Apple's logo and Legal link sit along the bottom edge.
+        .overlay(alignment: .top) {
+            if let index = mapModel.selected, searcher.results.indices.contains(index) {
+                callout(searcher.results[index], spot: mapModel.spots[index])
+                    .padding(Theme.spaceSM)
+                    .transition(.opacity)
+            }
+        }
+        // The list under it reads the same places with their addresses; VoiceOver hides the map.
+        .accessibilityHidden(true)
+    }
+
+    private func callout(_ r: PlaceResult, spot: StopSearchMapModel.Spot) -> some View {
+        HStack(spacing: Theme.spaceSM) {
+            Text(StopSearchMapModel.calloutLine(spot))
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                .lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 0)
+            Button(action: { pickSuggestion(r) }) {
+                Text("Add")
+                    .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
+                    .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                    .background(Capsule().fill(Theme.accent))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add \(StopSearchMapModel.calloutLine(spot).replacingOccurrences(of: " · ", with: " at "))")
+            .accessibilityIdentifier("log.stopSearch.mapAdd")
+        }
+        .padding(.leading, Theme.spaceMD).padding(.trailing, Theme.spaceXS).padding(.vertical, Theme.spaceXS)
+        .background(Theme.surface).cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+    }
+
+    // MARK: A result row
+
+    private func resultRow(_ r: PlaceResult, index: Int) -> some View {
+        let number = mapModel.spots.indices.contains(index) ? mapModel.number(at: index) : nil
+        let detail = StopSearchMapModel.detailLine(r.mapSpot, userLatitude: user?.latitude,
+                                                   userLongitude: user?.longitude)
+        return HStack(spacing: 0) {
+            Button(action: { pickSuggestion(r) }) {
+                HStack(spacing: Theme.spaceMD) {
+                    Group {
+                        if let number {
+                            StopSearchPin(number: number, selected: mapModel.isHighlighted(index))
+                        } else {
+                            Image(systemName: r.category.icon).foregroundColor(Theme.accent)
+                                .frame(width: 28, height: 28).background(Theme.accentWash).cornerRadius(Theme.radiusSM)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(r.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if !detail.isEmpty {
+                            Text(detail)
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: "plus").foregroundColor(Theme.textSecondary).accessibilityHidden(true)
+                }
+                .padding(.leading, Theme.spaceMD).padding(.trailing, Theme.spaceXS).padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // "2, Dante, 79 MacDougal St, Greenwich Village, 0.2 mi".
+            .accessibilityLabel(StopSearchMapModel.accessibilityLabel(number: number, name: r.name, detail: detail))
+            .accessibilityHint("Adds it as a stop")
+            // Save for later: adds the venue to the want-to-try list,
+            // not to tonight's stops. Resolves it first for coordinates.
+            SaveToListButton(key: r.name, onFailure: { bookmarkError = $0 }) {
+                let full = await searcher.resolve(r)
+                return .place(full, name: r.name)
+            }
+            .padding(.trailing, Theme.spaceSM)
+        }
+        .background(mapModel.isHighlighted(index) ? Theme.accentWash : Color.clear)
+        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
     /// "Someone's place": the typed name (or "House party"), no lookup, no map spot.
@@ -1364,6 +1547,31 @@ struct StopSearchField: View {
                 stops[idx].apply(full, chosen: chosen, chosenSubtype: nil, typed: false)
             }
         }
+    }
+}
+
+/// A stop search result's number, on its map pin and on its row: outlined, or filled once picked.
+struct StopSearchPin: View {
+    let number: Int
+    var selected = false
+    @ScaledMetric(relativeTo: .caption) private var side: CGFloat = 24
+
+    var body: some View {
+        Text("\(number)")
+            .scaledFont(size: 12, weight: .bold)
+            .foregroundColor(selected ? Theme.onAccent : Theme.accent)
+            .frame(width: selected ? side + 4 : side, height: selected ? side + 4 : side)
+            .background(Circle().fill(selected ? Theme.accent : Theme.surface))
+            .overlay(Circle().stroke(selected ? Theme.background : Theme.accent, lineWidth: 2))
+    }
+}
+
+/// You, on stop search's map (only when Location is already allowed).
+struct StopSearchYouDot: View {
+    var body: some View {
+        Circle().fill(Theme.text)
+            .frame(width: 12, height: 12)
+            .overlay(Circle().stroke(Theme.background, lineWidth: 3))
     }
 }
 

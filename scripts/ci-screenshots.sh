@@ -48,7 +48,10 @@ shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-frie
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
 friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
 friend-extras-top friend-extras-top-dark friend-extras-none
+people-web-follows
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
+explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
+explore-sheet-up explore-new-here explore-new-here-dark explore-first-run
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark
@@ -59,7 +62,8 @@ forgot-password forgot-password-sent new-password new-password-link-retry new-pa
 feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profile-gallery-solo
 empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark profile-v2-nights-untagged night-page-solo
-added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark"
+added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
+stop-search-map stop-search-map-dark"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -110,6 +114,7 @@ wait_for() {
     explore*|settings-*) echo 6 ;;
     # Map tiles come over the network.
     import-*) echo 8 ;;
+    stop-search-map*) echo 6 ;;
     # feed-own*-night scrolls to your night 1 s after the feed lays out.
     feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.

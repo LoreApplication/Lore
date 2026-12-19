@@ -181,6 +181,8 @@ struct FeedView: View {
         .task { await loadFirstPage() }
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
+        // Explore's cards lead with these nights' photos (ExplorePhotos.swift): no second fetch.
+        .onChange(of: posts.allPhotoURLs, initial: true) { _, _ in ExplorePhotoIndex.shared.record(posts) }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the

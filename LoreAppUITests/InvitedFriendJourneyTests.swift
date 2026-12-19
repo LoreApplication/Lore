@@ -45,7 +45,8 @@ final class InvitedFriendJourneyTests: SimTestCase {
         type("Sam", into: field("Search people"))
         let contactRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@",
                                                           "\(Self.contactName), in your contacts")).firstMatch
-        tap(contactRow, "\(Self.contactName) from Your contacts")
+        // Keyboard up: on a small phone at large text the row is under it (tapWhoResult).
+        tapWhoResult(contactRow, "\(Self.contactName) from Your contacts")
         // Matched by number (match_contacts): not on Lore, so on the night by name, with the number.
         waitWhile(text(containing: "Checking who's on Lore"), "matching the contact", timeout: 20)
         dismissKeyboard()
@@ -88,7 +89,16 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let signUp = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
                                                       "Sign up", "Sign up and")).firstMatch
         tap(signUp, "Sign up")
-        tap(button("I'm 18 or older"), "I'm 18 or older")
+        // On a slow runner the password box can lose its keys (run 50276132696: Sign up stayed put
+        // under "Use at least 6 characters for your password."). Type it again once and sign up.
+        let adult = button("I'm 18 or older")
+        if !exists(adult, within: 8), exists(text(containing: "Use at least 6 characters for your password"), within: 1) {
+            log("the password box lost its keys: typing it again")
+            type(Seed.password, into: field("Password"), clearing: true)
+            dismissKeyboard()
+            tap(signUp, "Sign up")
+        }
+        tap(adult, "I'm 18 or older")
         let claimLine = settleNewAccount()
         if let claimLine {
             log("claim shown: \(claimLine)")
@@ -153,10 +163,13 @@ final class InvitedFriendJourneyTests: SimTestCase {
         shot("sam-reveal")
         tap(button("reveal.done"), "Done")
         goToTab("profile")
-        // His only night, so his #1: the card at the top of Profile (or a row, if he has more).
+        // His only night, so his #1: the card at the top of Profile. With one night its label is
+        // "#1 night. West Village crawl, with noah. …" (no "of N", heroChipTotal), else a row.
+        // Profile v2: the top-night shelf above People · Nights · Gallery, "#1 all time, Dec
+        // 2026: West Village crawl" (ProfileShelf.swift).
         let samsNight = app.buttons.matching(NSPredicate(
-            format: "(label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
-            "#1 night of", "Number ", Self.nightTitle)).firstMatch
+            format: "(label BEGINSWITH %@ OR label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@",
+            "#1 night", "Number ", "#1 all time, ", Self.nightTitle)).firstMatch
         guard samsNight.waitForExistence(timeout: 30) else {
             describeScreen("Sam's profile")
             return "\(Self.nightTitle) isn't in Sam's Nights after ranking it"
@@ -236,8 +249,14 @@ final class InvitedFriendJourneyTests: SimTestCase {
         wait(button("tab.profile"), "the add flow to close")
     }
 
-    /// On screen and tappable (isHittable alone fails the test when the element isn't there).
-    private func isUsable(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
+    /// There, with its middle on the screen. Not `isHittable`: XCTest fails the test outright
+    /// when it can't work out an element's activation point (a button on another tab, say: the
+    /// new account's empty Profile has its own "Log last night →").
+    private func isUsable(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let f = element.frame
+        return !f.isEmpty && app.frame.contains(CGPoint(x: f.midX, y: f.midY))
+    }
 
     /// Waits until `element` is gone (a spinner).
     private func waitWhile(_ element: XCUIElement, _ what: String, timeout: TimeInterval) {
@@ -252,6 +271,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
     private func settleNewAccount(timeout: TimeInterval = 150) -> String? {
         var claimLine: String?
         var steps = 0
+        var coverLogged = false
         let deadline = Date().addingTimeInterval(timeout)
         func noteClaim(_ alert: XCUIElement) -> Bool {
             let label = alert.label
@@ -274,25 +294,36 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 continue
             }
             // #323's sheet in place of the alert: "Noah added you to a night", Add yours / Later.
+            // At large text the sheet's buttons and the intro's can be below the fold: they count
+            // when their own screen is up (its text is there), and `tap` scrolls to them. Else
+            // the tabs looked usable under the cover, and every tap after this missed.
             let later = button("Later")
-            if later.exists && later.isHittable {
+            if isUsable(later) || (later.exists && text(containing: "added you to a night").exists) {
                 if claimLine == nil { claimLine = "Noah added you to a night (sheet)"; shot("sam-night-claimed") }
                 tap(later, "Later")
                 continue
             }
+            // The first-run intro (a full-screen cover), known by its own rows.
             let logLastNight = button("Log last night →")
-            if logLastNight.exists && logLastNight.isHittable && !isUsable(button("tab.feed")) {
+            if text(containing: "Rank it, don't rate it").exists && logLastNight.exists {
                 shot("sam-first-run")
                 tap(logLastNight, "the intro's Log last night")
                 continue
             }
             let close = button("Close")
-            if close.exists && close.isHittable {
+            if isUsable(close) {
                 tap(close, "Close (\(text(containing: "New night out").exists ? "New night out" : "first-run step"))")
                 Thread.sleep(forTimeInterval: 1)
                 continue
             }
             if isUsable(button("tab.feed")) {
+                // Under a cover or a sheet the tab bar is still on screen, but can't be tapped:
+                // say what covers it (steps.log) and keep answering.
+                if !button("tab.feed").isHittable {
+                    if !coverLogged { describeScreen("tabs covered after sign-up"); coverLogged = true }
+                    Thread.sleep(forTimeInterval: 1)
+                    continue
+                }
                 // The claim can land a moment after the tabs come up.
                 let late = app.alerts.firstMatch
                 if claimLine == nil, late.waitForExistence(timeout: 10) { continue }
@@ -305,11 +336,22 @@ final class InvitedFriendJourneyTests: SimTestCase {
         return claimLine
     }
 
-    /// From Profile, the night's own page: the #1 card, or its row in Your nights.
+    /// From Profile, the night's own page: the #1 card, or its row in Your nights. Profile v2
+    /// (People · Nights · Gallery) has neither: its Nights tab's calendar day ("Dec 17, 2026: West
+    /// Village crawl") opens the night, as the top-night shelf above the tabs does.
     private func openNightFromProfile(_ title: String) {
+        let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
+        if exists(gallery, within: 3) {
+            for _ in 0..<8 where !isUsable(gallery) { app.swipeDown(velocity: .fast) }
+            tap(button("Nights"), "Profile's Nights tab")
+            let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                       ": ", title)).firstMatch
+            tap(day, "\(title) on Profile's Nights")
+            return
+        }
         let hero = profileHeroCard(title)
         if exists(hero, within: 5) {
-            for _ in 0..<12 where !hero.isHittable { app.swipeDown(velocity: .fast) }
+            for _ in 0..<12 where !isUsable(hero) { app.swipeDown(velocity: .fast) }
             tap(hero, "the #1 night's card (\(title))")
             return
         }

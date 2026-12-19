@@ -66,7 +66,8 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(PeopleWeb.diameter(nights: 7), 37.5)
         XCTAssertEqual(PeopleWeb.diameter(nights: 12), 50)
         XCTAssertEqual(PeopleWeb.diameter(nights: 80), 50)
-        XCTAssertEqual(PeopleWeb.diameter(nights: 0), 22.5)
+        // No nights: someone you follow you haven't logged a night with, 20 + 2.5 × 0.
+        XCTAssertEqual(PeopleWeb.diameter(nights: 0), 20)
         var last = 0.0
         for n in 1...30 {
             let d = PeopleWeb.diameter(nights: n)

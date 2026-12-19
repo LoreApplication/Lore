@@ -1,0 +1,45 @@
+ 1850.4s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15-dark-ax-xl
+ 1859.8s launch scenario=private args=-LoreFakeServer private -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1867.2s tap tab profile
+ 1870.9s tap Settings
+ 1879.4s probe private-on: 106 elements, snapshot 0.2 s
+ 1879.6s screenshot 01-private-on
+ 1884.7s tap Follow requests
+ 1886.4s probe requests: 58 elements, snapshot 0.1 s
+ 1886.7s screenshot 02-requests
+ 1889.2s tap Accept
+ 1889.6s probe request-accepted: 48 elements, snapshot 0.1 s
+ 1889.8s screenshot 03-request-accepted
+ 1892.4s tap Done on Follow requests
+ 1899.8s flip Private account from 1
+ 1911.8s screenshot failure
+ 1912.2s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Settings "" @0,78
+  48 id= "Settings" @160,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  9 id= "Add past nights" @16,14
+  43 id=clock.arrow.circlepath "clock.arrow.circlepath" @31,32
+  48 id= "Add past nights" @32,78
+  43 id=chevron.right "Forward" @350,63
+  43 id=AdditionalDimmingOverlay "" @-120,-58
+  48 id= "Get suggestions from your calendar and photos. Nothing is added until you keep a night." @16,141
+  48 id= "Display" @16,355
+  43 id=circle.lefthalf.filled "circle.lefthalf.filled" @35,441
+  48 id= "Appearance" @32,488
+  9 id= "Appearance, Dark" @32,441
+  48 id= "Dark" @44,547
+  48 id= "Privacy" @16,634
+  43 id=lock "Lock" @37,719
+  48 id= "Private account" @32,764
+  40 id= "Private account" @16,702
+  9 id= "Follow requests, 1" @16,864
+  43 id=person.badge.plus "person.badge.plus" @37,881
+  48 id= "Follow requests" @32,933
+  48 id= "1" @313,935
+  43 id=chevron.right "Forward" @350,940
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+  1 id= "Vertical scroll bar, 4 pages" @369,132
+ 1912.2s FAILED
+ 1912.2s app_errors reported by the app: 11

@@ -1,0 +1,41 @@
+ 1367.6s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-ax-xl
+ 1377.0s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1381.4s probe feed: 80 elements, snapshot 0.1 s
+ 1381.6s screenshot 01-feed
+ 1387.6s revealed "Like night" Button after 1 swipes
+ 1388.9s tap Like on the top night
+ 1406.9s scrolled the feed
+ 1407.0s probe feed-scrolled: 121 elements, snapshot 0.1 s
+ 1407.2s screenshot 02-feed-scrolled
+ 1409.6s tap tab profile
+ 1412.9s probe profile: 169 elements, snapshot 0.5 s
+ 1413.1s screenshot 03-profile
+ 1433.9s revealed "Nights" Button after 2 swipes
+ 1433.9s slow: 7.4 s scrolling to "Nights" Button
+ 1434.7s tap Profile's Nights tab
+ 1444.6s probe nights-list: 197 elements, snapshot 0.3 s
+ 1444.8s screenshot 04-nights-list
+ 1445.0s probe nights-list size: 197 elements, snapshot 0.2 s
+ 1455.8s tap Profile's Nights tab
+ 1510.2s slow: 53.1 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 1512.0s tap Best night of the year on the Nights calendar
+ 1517.5s tap •••
+ 1522.2s tap Edit details on Best night of the year
+ 1528.1s tap field e.g. WV Holiday Bar Crawl
+ 1534.4s type "Best night, edited"
+ 1540.6s tap Re-rank night
+ 1542.1s probe rerank: 31 elements, snapshot 0.2 s
+ 1542.3s screenshot 05-rerank
+ 1547.4s tap gut take rank.bucket.loved
+ 1552.8s tap compare rank.compare.new
+ 1557.7s tap compare rank.compare.new
+ 1562.7s tap compare rank.compare.new
+ 1568.0s tap compare rank.compare.new
+ 1573.3s tap compare rank.compare.new
+ 1577.3s ranking done after 6 answers
+ 1591.6s revealed "Save changes" Button after 3 swipes
+ 1591.6s slow: 12.3 s scrolling to "Save changes" Button
+ 1593.3s tap Save changes
+ 1595.0s probe nights-after-edit: 63 elements, snapshot 0.2 s
+ 1595.2s screenshot 06-nights-after-edit
+ 1595.2s app_errors reported by the app: 12

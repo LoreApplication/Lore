@@ -1,0 +1,27 @@
+    3.3s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-light-ax-xl
+  110.5s screenshot failure
+  130.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,85
+  9 id=bell "Activity" @334,81
+  9 id= "Invite friends to Lore" @24,144
+  43 id=envelope.fill "Get Mail" @45,213
+  48 id= "Invite friends to Lore" @105,158
+  43 id=square.and.arrow.up "Share" @322,206
+  36 id= "In progress" @179,378
+  1 id= "Vertical scroll bar, 1 page" @369,136
+  1 id= "Vertical scroll bar, 1 page" @369,136
+  9 id=tab.feed "Feed" @8,766
+  43 id=newspaper.fill "newspaper.fill" @36,774
+  48 id= "Feed" @30,798
+  9 id=tab.explore "Explore" @88,767
+  43 id=safari "Safari" @118,774
+  48 id= "Explore" @102,797
+  9 id=tab.lists "Lists" @235,769
+  43 id=list.number "Numbered List" @264,776
+  48 id= "Lists" @258,796
+  9 id=tab.profile "Profile" @315,768
+  43 id=person "person" @346,775
+  48 id= "Profile" @332,797
+  9 id=tab.add "Log a night" @175,746
+  130.5s FAILED

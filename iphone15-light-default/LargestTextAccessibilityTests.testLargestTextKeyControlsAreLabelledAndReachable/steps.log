@@ -1,0 +1,32 @@
+  282.1s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=iphone15-light-default
+  288.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  300.3s revealed "Like night" Button after 1 swipes
+  300.5s probe feed-largest: 82 elements, snapshot 0.1 s
+  300.8s screenshot 01-feed-largest
+  303.8s tap tab profile
+  306.1s probe profile-largest: 149 elements, snapshot 0.2 s
+  306.3s screenshot 02-profile-largest
+  308.5s tap + Log a night
+  317.3s tap field Search a place
+  319.3s type "Taco Spot"
+  323.9s tap add stop Taco Spot
+  331.6s revealed "Rank this night →" Button after 1 swipes
+  331.7s probe log-largest: 44 elements, snapshot 0.1 s
+  331.9s screenshot 03-log-largest
+  336.0s tap Rank this night
+  339.9s tap gut take rank.bucket.loved
+  343.9s tap compare rank.compare.new
+  351.3s tap compare rank.compare.new
+  355.2s tap compare rank.compare.new
+  355.3s ranking done after 4 answers
+  356.5s reveal: #1, of your nights, Great night
+  364.9s revealed "reveal.done" Button after 2 swipes
+  364.9s slow: 7.1 s scrolling to "reveal.done" Button
+  364.9s probe reveal-largest: 44 elements, snapshot 0.1 s
+  365.1s screenshot 04-reveal-largest
+  366.8s tap Done
+  368.5s tap Skip
+  369.7s probe share-card-largest: 43 elements, snapshot 0.1 s
+  369.9s screenshot 05-share-card-largest
+  373.0s tap Not now on the share card
+  373.0s app_errors reported by the app: 11

@@ -1,0 +1,163 @@
+    0.8s start ChaosTests.testRandomWalk cell=chaos-202
+    0.8s chaos seed=202 minutes=10.0 scenario=private
+   17.5s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   18.9s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   20.2s 1: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+   23.4s 2: swipe up
+   28.3s 3: tap 43 "More" id=ellipsis @356,763
+   31.9s 4: back (swipe down)
+   35.0s 5: tap 43 "Flame" id=flame.fill @30,273
+   41.5s 6: tap 9 "Following" id= @58,316
+   45.4s 7: swipe down (dismiss)
+   48.7s 8: tap 43 "square.grid.3x3" id=square.grid.3x3 @329,628
+   66.9s 9: tap 9 "Photo from Museum, then martinis, Dec 9, 2026" id= @201,769
+   76.0s STALL at step 10 (recovered): UI answered in 3.5 s, then 0.0 s; watchdog: 2026-12-18T22:29:28.713Z main thread blocked 15.2 s; after: tap "Photo from Museum, then martinis, Dec 9, 2026" id=
+   94.5s 10: tap 43 "Calendar" id=calendar @256,223
+  103.3s STALL at step 11 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-18T22:29:54.060Z main thread blocked 17.3 s; after: tap "Calendar" id=calendar
+  106.3s 11: tap 9 "Friday, December 11" id= @304,647
+  110.3s 12: swipe up
+  114.2s 13: tap 9 "Show year picker" id=DatePicker.Show @95,176
+  117.4s 14: tap 9 "Month" id= @201,176
+  122.5s 15: swipe down
+  125.7s 16: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  129.5s 17: swipe up
+  133.3s 18: tap 9 "Done" id= @349,110
+  136.2s 19: tap 9 "Close" id=xmark @362,102
+  137.1s 20: tap 9 "Keep editing" id= @201,529
+  140.0s 21: tap 43 "Calendar" id=calendar @259,223
+  142.5s 22: swipe up
+  146.2s 23: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  149.8s 24: tap 9 "Saturday, July 11" id= @363,308
+  156.2s 25: tap 9 "Month" id= @201,176
+  162.9s 26: swipe up
+  167.0s 27: tap 9 "Tuesday, July 14" id= @147,362
+  171.7s 28: tap 9 "Show year picker" id=DatePicker.Show @71,176
+  175.5s 29: back (Done)
+  178.5s 30: tap 9 "Close" id=xmark @362,102
+  181.4s 31: swipe up
+  182.5s 32: swipe down
+  185.4s 33: tap 9 "Keep editing" id= @201,529
+  186.3s 34: tap 9 "Add someone's place, like a house party" id= @81,356
+  189.2s 35: tap 9 "Close" id=xmark @362,102
+  190.0s 36: swipe up
+  192.9s 37: swipe up
+  193.7s 38: tap 9 "Keep editing" id= @201,529
+  196.9s 39: swipe down
+  199.8s 40: back (Close/Cancel/Done)
+  200.6s 41: swipe up
+  203.9s 42: swipe down
+  207.8s 43: swipe down
+  210.7s 44: tap 9 "Discard" id= @201,471
+  215.0s 45: swipe down (dismiss)
+  218.3s 46: swipe up
+  221.6s 47: swipe up
+  224.9s 48: swipe down (dismiss)
+  227.8s 49: tap 9 "Nights" id= @201,639
+  229.2s 50: swipe down (dismiss)
+  232.4s 51: tap 9 "Edit profile" id= @109,372
+  236.2s 52: tap 9 "Omakase" id= @245,657
+  240.7s 53: tap 9 "Change photo" id=camera.fill @232,235
+  246.0s 54: swipe down
+  260.8s screenshot no-elements-step-0055
+  261.2s screen (no elements at step 55):
+  2 id= "Lore" @0,0
+  261.2s 55: no accessibility elements but the screen shows content (spread 255); going back
+  263.9s 55: back (swipe down)
+  265.4s 55: tap 9 "Tasting menus" id= @72,798
+  268.9s 56: tap 9 "Outdoors" id= @57,763
+  272.0s 57: swipe left
+  275.3s 58: tap 9 "Museums" id= @143,763
+  278.5s 59: tap 9 "Cocktail bars" id= @68,727
+  281.8s 60: tap 9 "Dive bars" id= @160,657
+  287.2s 61: tap 9 "Cancel" id= @58,100
+  291.0s 62: swipe down (dismiss)
+  294.7s 63: tap 43 "Clear Night" id=moon.stars @225,466
+  299.4s 64: tap 9 "Add a comment" id= @80,527
+  303.7s 65: tap 9 "Done" id= @349,110
+  307.3s 66: tap 9 "Add a comment" id= @80,527
+  311.5s 67: tap 9 "Done" id= @349,110
+  315.3s 68: tap 9 "Add a comment" id= @80,527
+  318.4s 69: swipe left
+  321.9s 70: swipe down
+  325.4s 71: tap 43 "Message" id=message @201,198
+  328.9s 72: swipe down
+  332.4s 73: swipe down
+  336.2s 74: swipe up
+  340.5s 75: back (Done)
+  344.6s 76: back (Close)
+  348.2s 77: back (swipe down)
+  351.3s 78: tap 9 "Dec 5, 2026: Karaoke till close" id= @352,780
+  355.8s 79: tap 9 "Explore" id=tab.explore @127,794
+  362.4s 80: swipe up
+  365.5s 81: swipe up
+  368.4s 82: swipe left
+  369.5s 83: tap 9 "Feed" id=tab.feed @47,794
+  372.9s 84: tap 9 "" id= @356,657
+  378.8s 85: tap 9 "Block @maya" id=hand.raised @253,648
+  382.1s 86: swipe down (dismiss)
+  385.1s 87: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+  386.2s 88: tap 9 "Lists" id=tab.lists @274,794
+  389.1s 89: tap 43 "Add" id=plus @46,546
+  390.3s 90: swipe up
+  395.3s 91: tap 49 "" id= @201,165
+  398.3s 92: type "rooftop"
+  400.2s 93: back (Cancel)
+  404.5s 94: tap 9 "Top bars" id= @73,160
+  407.9s 95: swipe down
+  412.6s 96: tap 9 "Score 10.0, Loved it" id= @354,168
+  416.1s 97: tap 9 "Museum, then martinis, Dec 9 · with Maya, Score 10.0, Loved it" id= @201,416
+  420.3s 98: swipe up
+  424.9s 99: tap 9 "Close" id=chevron.left @38,110
+  428.6s 100: tap 9 "Museum, then martinis, Dec 9 · with Maya, Score 10.0, Loved it" id= @201,416
+  432.0s 101: swipe left
+  435.7s 102: tap 75 "" id= @201,451
+  438.8s 103: swipe down (dismiss)
+  442.2s 104: tap 43 "" id= @201,451
+  445.8s 105: tap 43 "" id= @201,451
+  449.4s 106: tap 43 "" id= @201,451
+  453.0s 107: tap 75 "" id= @201,451
+  456.6s 108: tap 75 "" id= @201,451
+  460.1s 109: tap 43 "" id= @201,451
+  464.2s 110: tap 9 "Close" id=xmark @368,88
+  468.1s 111: tap 43 "" id= @201,291
+  471.6s 112: tap 75 "" id= @201,451
+  475.1s 113: tap 43 "" id= @201,451
+  478.4s 114: swipe up
+  481.9s 115: tap 75 "" id= @201,451
+  485.9s 116: tap 9 "Close" id=xmark @368,88
+  489.6s 117: swipe down (dismiss)
+  493.1s 118: tap 9 "Jazz in a basement, Nov 29 · with Dana, Score 3.4, It was fine" id= @201,488
+  497.1s 119: swipe up
+  501.3s 120: swipe up
+  504.9s 121: tap 9 "Corner Bar, 8:30 PM · Bar · Lower East Side, NY" id= @201,428
+  529.3s 122: tap 9 "Corner Bar, 8:30 PM · Bar · Lower East Side, NY" id= @201,428
+  539.1s STALL at step 123 (recovered): UI answered in 1.7 s, then 0.1 s; watchdog: 2026-12-18T22:37:05.345Z main thread blocked 9.1 s; after: tap "Corner Bar, 8:30 PM · Bar · Lower East Side, NY" id=
+  543.2s 123: tap 9 "Share this night" id= @201,806
+  548.6s 124: tap 9 "Done" id= @52,110
+  552.2s 125: tap 9 "Bagel Place, the highlight, 10 PM · Cafe · Williamsburg, NY" id= @201,484
+  560.0s 126: swipe up
+  564.1s 127: swipe up
+  568.4s 128: back (Close)
+  572.5s 129: back (Done)
+  575.8s 130: swipe down
+  578.7s 131: swipe left
+  580.3s 132: swipe up
+  584.1s 133: tap 9 "Done" id= @349,100
+  587.1s 134: tap 9 "Top restaurants, 5 restaurants, 1, Noodle Bar, 10.0, 2, Slice Shop, 9.2, 3, Dumpling House, 8.4, See all 5" id= @379,397
+  589.3s 135: tap 9 "Best night of the year" id= @110,260
+  593.1s 136: swipe up
+  596.4s 137: tap 43 "Food" id=fork.knife @38,182
+  600.3s 138: swipe up
+  604.4s 139: back (Done)
+  608.4s 140: tap 9 "Noodle Bar, Restaurant" id= @129,152
+  612.5s 141: tap 9 "Done" id= @52,110
+  616.1s 142: swipe down
+  619.6s 143: tap 9 "Best night of the year" id= @110,260
+  621.9s chaos finished: 143 steps, no crash, hang or blank screen
+  622.0s probe chaos-end: 50 elements, snapshot 0.1 s
+  622.2s screenshot 01-chaos-end
+  622.3s app_errors reported by the app: 23
+  622.3s hangs: 2026-12-18T22:29:28.713Z main thread blocked 15.2 s
+2026-12-18T22:29:54.060Z main thread blocked 17.3 s
+2026-12-18T22:37:05.345Z main thread blocked 9.1 s
+

@@ -1,0 +1,3 @@
+STALL at step 3 (recovered): UI answered in 0.3 s, then 0.3 s; watchdog: 2026-12-18T22:56:06.766Z main thread blocked 8.5 s; after: tap "Love" id=heart
+STALL at step 17 (recovered): UI answered in 0.4 s, then 0.2 s; watchdog: 2026-12-18T22:57:52.620Z main thread blocked 15.4 s; after: tap "Chinatown. Lively. Shows its nights." id=
+STALL at step 18 (recovered): UI answered in 7.6 s, then 0.3 s; watchdog: ; after: tap "Search people, places, nights" id=

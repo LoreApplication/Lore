@@ -1,0 +1,47 @@
+ 1110.0s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=iphone15promax-dark-ax-xl
+ 1123.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1129.2s tap + Log a night
+ 1136.4s tap field Name the night
+ 1138.6s type "Offline night"
+ 1144.0s tap field Search a place
+ 1145.8s type "Wine Bar"
+ 1150.6s tap add stop Wine Bar
+ 1151.9s network: OFFLINE
+ 1156.2s tap field Search a place
+ 1158.3s type "Slice Shop"
+ 1163.0s tap add stop Slice Shop
+ 1164.6s probe logging-offline: 128 elements, snapshot 0.3 s
+ 1164.9s screenshot 01-logging-offline
+ 1169.6s revealed "Rank this night →" Button after 1 swipes
+ 1171.6s tap Rank this night
+ 1176.0s tap gut take rank.bucket.loved
+ 1180.3s tap gut take rank.bucket.loved
+ 1185.9s tap compare rank.compare.new
+ 1193.2s tap compare rank.compare.new
+ 1201.4s tap compare rank.compare.new
+ 1206.4s tap compare rank.compare.new
+ 1206.6s ranking done after 6 answers
+ 1208.0s reveal: #1, of your nights, Great night
+ 1212.0s revealed "reveal.done" Button after 1 swipes
+ 1212.8s tap Done
+ 1216.9s tap Skip on Who was there?
+ 1220.2s tap Not now on the share card
+ 1223.2s probe offline-banner: 163 elements, snapshot 0.2 s
+ 1223.4s screenshot 02-offline-banner
+ 1223.4s network: online
+ 1225.0s tap dismiss the banner
+ 1226.9s tap tab feed
+ 1230.0s tap Like, back online
+ 1233.5s probe back-online: 107 elements, snapshot 0.1 s
+ 1233.8s screenshot 03-back-online
+ 1235.5s tap tab profile
+ 1243.8s tap Profile's Nights tab
+ 1291.0s slow: 45.9 s scrolling to "#1 all time, Dec 2026: Offline night" Button
+ 1293.4s tap Offline night on the Nights calendar
+ 1298.6s tap •••
+ 1303.6s tap Edit details on Offline night
+ 1320.2s offline night reached the server after reconnecting
+ 1320.5s probe offline-night-after-reconnect: 117 elements, snapshot 0.3 s
+ 1320.9s screenshot 04-offline-night-after-reconnect
+ 1324.3s tap Cancel
+ 1324.4s app_errors reported by the app: 12

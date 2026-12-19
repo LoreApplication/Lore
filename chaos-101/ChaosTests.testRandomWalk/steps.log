@@ -1,0 +1,113 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-101
+    1.4s chaos seed=101 minutes=10.0 scenario=power
+   38.5s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   40.0s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   41.6s 1: swipe up
+   45.7s 2: swipe down
+   49.8s 3: tap 9 "M, maya" id= @63,733
+   55.1s 4: back (Done)
+   60.1s 5: tap 43 "Safari" id=safari @127,785
+   71.3s 6: tap 9 "Lower East Side. Lively. Shows its nights." id= @109,256
+   76.0s 7: tap 43 "person" id=person @354,785
+   80.7s 8: back (swipe down)
+   84.8s 9: tap 43 "Clear Night" id=moon.stars @341,466
+  102.2s 10: tap 9 "More" id= @364,100
+  111.6s STALL at step 11 (recovered): UI answered in 3.8 s, then 0.4 s; watchdog: 2026-12-18T22:14:51.032Z main thread blocked 11.9 s; after: tap "More" id=
+  115.4s 11: swipe left
+  130.9s STALL at step 12 (recovered): UI answered in 8.1 s, then 1.2 s; watchdog: 2026-12-18T22:15:21.233Z main thread blocked 6.5 s; after: tap "More" id=
+  152.9s 12: back (Close)
+  158.4s STALL at step 13 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-18T22:15:34.507Z main thread blocked 7.0 s; after: back (Close)
+  194.1s 13: tap 43 "person.fill" id=person.fill @354,785
+  200.3s 14: swipe up
+  205.8s 15: tap 9 "Dec 8, Museum, then martinis, 2 stops" id= @341,12
+  210.9s 16: swipe up
+  219.5s 17: tap 43 "person.fill" id=person.fill @354,785
+  222.8s 18: tap 9 "#1 all time · Dec 2026, Best night of the year, 2 stops · Chinatown, NY" id= @86,20
+  226.7s 19: swipe up
+  229.8s 20: tap 9 "Sam, not on Lore yet, invite" id= @282,305
+  233.8s 21: tap 43 "Lock" id=lock @363,467
+  237.6s 22: tap 9 "#1 all time, Dec 2026: Best night of the year" id= @86,20
+  241.8s 23: back (swipe down)
+  252.8s 24: tap 43 "Numbered List" id=list.number @274,785
+  258.5s STALL at step 25 (recovered): UI answered in 0.4 s, then 0.1 s; watchdog: 2026-12-18T22:17:26.916Z main thread blocked 7.3 s; after: tap "Numbered List" id=list.number
+  261.4s 25: tap 43 "Bookmark" id=bookmark @46,639
+  264.9s 26: tap 43 "Sort" id=arrow.up.arrow.down @26,307
+  268.2s 27: tap 9 "Date added" id= @85,307
+  272.1s 28: back (Done)
+  275.2s 29: tap 42 "Legal" id= @108,255
+  297.7s 30: tap 9 "New list, Make a list for your next night out" id= @201,546
+  303.2s STALL at step 31 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-18T22:18:02.910Z main thread blocked 12.5 s; after: tap "New list, Make a list for your next night out" id=
+  305.8s 31: swipe down
+  310.2s 32: tap 49 "" id= @201,165
+  317.8s 33: tap 49 "" id= @201,165
+  321.3s 34: swipe up
+  324.5s 35: type "rooftop"
+  329.7s 36: type "late night"
+  334.1s 37: tap 9 "Dictate" id=dictation @359,839
+  335.7s system alert "Enable Dictation?": tapped Not Now
+  337.8s 38: swipe down
+  341.1s 39: swipe up
+  344.5s 40: hide keyboard
+  348.4s 41: back (Cancel)
+  351.9s 42: tap 9 "Top bars, 3 bars, 1, Corner Bar, 10.0, 2, Rooftop Lounge, 9.7, 3, Wine Bar, 8.1, See all 3" id= @139,397
+  356.0s 43: tap 9 "West Village, NY" id= @96,317
+  361.0s 44: tap 9 "Done" id= @52,110
+  365.3s 45: back (Done)
+  369.1s 46: tap 9 "Top restaurants, 5 restaurants, 1, Ramen House, 10.0, 2, Dumpling House, 9.8, 3, Slice Shop, 9.6, See all 5" id= @379,397
+  373.2s 47: tap 9 "Noodle Bar, Restaurant" id= @129,371
+  377.8s 48: tap 43 "Food" id=fork.knife @37,182
+  382.0s 49: swipe up
+  386.3s 50: swipe up
+  391.1s 51: back (Done)
+  394.7s 52: swipe down
+  398.3s 53: swipe down (dismiss)
+  401.7s 54: tap 9 "Top bars" id= @73,160
+  405.2s 55: tap 9 "Score 8.1, Loved it" id= @362,314
+  409.6s 56: tap 9 "Comedy night 2, Sep 3 · with Sam, Score 6.0, It was fine" id= @201,774
+  417.1s 57: tap 9 "More" id= @364,110
+  424.5s 58: tap 75 "" id= @269,111
+  430.3s 59: back (Cancel)
+  435.5s 60: tap 9 "Close" id=chevron.left @38,110
+  439.6s 61: tap 9 "Wine bar hop 2, Sep 7 · with Dana, Score 6.7, It was fine" id= @201,703
+  445.4s 62: tap 9 "Cover photo" id= @201,291
+  450.2s 63: back (Close/Cancel/Done)
+  454.9s 64: tap 9 "Share this night" id= @201,806
+  461.5s 65: tap 9 "Done" id= @52,110
+  465.5s 66: swipe left
+  470.0s 67: tap 9 "Close" id=xmark @368,88
+  474.4s 68: swipe up
+  480.0s 69: tap 9 "Close" id=chevron.left @38,110
+  484.4s 70: tap 43 "Remove Map Pin" id=mappin.and.ellipse @25,246
+  502.3s 71: back (Done)
+  502.3s 72: left the app, coming back
+  512.2s 72: tap 9 "Oysters and a ferry ride 2, Sep 19 · with Leo, Score 5.2, It was fine" id= @201,631
+  517.3s 73: back (Close)
+  521.3s 74: tap 9 "Comedy night 2, Sep 3 · with Sam, Score 6.0, It was fine" id= @201,774
+  525.7s 75: swipe left
+  538.4s 76: tap 43 "Share" id=square.and.arrow.up @174,806
+  544.0s 77: tap 9 "Done" id= @52,110
+  550.9s 78: tap 9 "More" id= @364,110
+  559.4s 79: tap 75 "" id= @269,153
+  566.3s 80: back (Cancel)
+  570.6s 81: swipe up
+  574.7s 82: swipe down
+  579.9s 83: tap 9 "Ramen House, 8:30 PM · Restaurant · East Village, NY" id= @201,428
+  588.6s 84: tap 9 "Disco Basement, 7 PM · Club · Bushwick, NY" id= @201,372
+  599.0s 85: tap 9 "Wine Bar, 10 PM · Bar · West Village, NY" id= @201,484
+  609.1s 86: swipe down
+  613.4s 87: swipe down
+  619.3s 88: tap 9 "More" id= @364,110
+  623.8s 89: swipe up
+  629.3s 90: tap 9 "More" id= @364,110
+  635.3s 91: tap 75 "" id= @269,236
+  642.8s 92: swipe up
+  645.5s chaos finished: 92 steps, no crash, hang or blank screen
+  645.8s probe chaos-end: 175 elements, snapshot 0.3 s
+  646.3s screenshot 01-chaos-end
+  646.3s app_errors reported by the app: 25
+  646.3s hangs: 2026-12-18T22:14:51.032Z main thread blocked 11.9 s
+2026-12-18T22:15:21.233Z main thread blocked 6.5 s
+2026-12-18T22:15:34.507Z main thread blocked 7.0 s
+2026-12-18T22:17:26.916Z main thread blocked 7.3 s
+2026-12-18T22:18:02.910Z main thread blocked 12.5 s
+

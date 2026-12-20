@@ -651,6 +651,19 @@ struct WrappingPlaceholder: ViewModifier {
 /// (`LoreWordmark` in Assets.xcassets), so it takes `Theme.text` in light and dark mode. It
 /// replaces the "Lore" title that was set in `Theme.display` on the header and on login.
 struct LoreWordmark: View {
+    /// How big it's drawn: the header's mark, or the Feed's title (the facelift's "lore." in place
+    /// of the word "Feed", 58 pt tall as in the Orbit nav mockup).
+    enum Size: Equatable {
+        case header, feedTitle
+
+        /// Height at the default text size.
+        var baseHeight: CGFloat { self == .header ? LoreWordmark.baseHeight : LoreWordmark.feedTitleBaseHeight }
+        /// The most it grows with large text sizes.
+        var maxHeight: CGFloat { self == .header ? LoreWordmark.maxHeight : LoreWordmark.feedTitleMaxHeight }
+        /// The drawn height for `scaled`, the base height scaled for the text size.
+        func height(scaled: CGFloat) -> CGFloat { min(scaled, maxHeight) }
+    }
+
     /// The asset's name.
     static let imageName = "LoreWordmark"
     /// What VoiceOver reads.
@@ -660,16 +673,22 @@ struct LoreWordmark: View {
     static let baseHeight: CGFloat = 26
     /// The most it grows with large text sizes: it's a logo, not text to read.
     static let maxHeight: CGFloat = 36
+    /// The Feed's title: 58 pt at the default size (the mockup's), growing a little at most.
+    static let feedTitleBaseHeight: CGFloat = 58
+    static let feedTitleMaxHeight: CGFloat = 64
 
     /// The drawn height for `scaled`, the base height scaled for the text size.
     static func height(scaled: CGFloat) -> CGFloat { min(scaled, maxHeight) }
 
     /// Marks it as the screen's heading, as the "Lore" title was.
     let isHeader: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var scaledHeight: CGFloat = LoreWordmark.baseHeight
+    let size: Size
+    /// How much the text size scales it (1 at the default size).
+    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
 
-    init(isHeader: Bool = false) {
+    init(isHeader: Bool = false, size: Size = .header) {
         self.isHeader = isHeader
+        self.size = size
     }
 
     var body: some View {
@@ -677,7 +696,7 @@ struct LoreWordmark: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .frame(height: Self.height(scaled: scaledHeight))
+            .frame(height: size.height(scaled: size.baseHeight * scale))
             .foregroundStyle(Theme.text)
             .accessibilityLabel(Text(Self.accessibilityLabel))
             // Read as the name it is ("Lore, heading"), not as a picture.

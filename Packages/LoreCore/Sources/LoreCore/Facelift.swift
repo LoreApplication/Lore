@@ -82,6 +82,22 @@ public enum FaceliftPalette {
         GradientStop(0xD4578E, at: 0), GradientStop(0xD9773A, at: 0.52), GradientStop(0x8B62D6, at: 1),
     ]
 
+    // The bottom nav (the Orbit pick, nav round 2: `--bar`, `--on`, `--off`).
+    /// A planet that isn't the tab you're on.
+    public static let navBar = ColorPair(light: 0xF2EFEB, dark: 0x22201E)       // --bar
+    /// The tab you're on: its planet's fill and its label.
+    public static let navOn = ColorPair(light: 0x1A1614, dark: 0xF6F1EA)        // --on
+    /// The other tabs' icons and labels. The mockup's light value, 0x7A716A, was 4.17:1 on the
+    /// planet's fill; this is `textSecondary`'s light value, 5.1:1 there and 5.9:1 on white.
+    /// Dark is the mockup's.
+    public static let navOff = ColorPair(light: 0x6B635C, dark: 0x958C84)       // --off, deepened
+    /// A planet's 1 pt edge (`--barline`).
+    public static let navBarLine = TranslucentPair(light: 0x1A1614, lightOpacity: 0.08,
+                                                   dark: 0xFFFFFF, darkOpacity: 0.07)
+    /// A planet's shadow (`--barsh`).
+    public static let navShadow = TranslucentPair(light: 0x3C2828, lightOpacity: 0.18,
+                                                  dark: 0x000000, darkOpacity: 0.5)
+
     /// The initial on a matte face (`.fc` color).
     public static let faceInk: UInt32 = 0xFFF8F1
     /// Matte face tones, warm and muted, for a person without a profile photo. The mockups' eight

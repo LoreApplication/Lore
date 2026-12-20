@@ -5,7 +5,7 @@ import UIKit
 
 /// Plays the facelift's named haptics (`FaceliftHapticMoment`): `FaceliftHaptics.play(.tab)`.
 /// The patterns come from LoreCore's `FaceliftHapticPlan`, where they are tested; this only maps
-/// each step to UIKit's feedback generators. Nothing calls it yet.
+/// each step to UIKit's feedback generators. The Orbit nav plays `.tab` and `.logTap`.
 ///
 /// Off means silent: with System Haptics off in Settings > Sounds & Haptics, UIKit's generators
 /// play nothing; on a device without a Taptic Engine nothing is played either; and when the

@@ -320,10 +320,14 @@ public enum ProfileV2Copy {
     }
 
     /// On a friend's profile: "You and Ben · 3 weekends in a row" (2 or more weekends), else
-    /// "You and Ben · 4 nights together" (1 or more nights), else nothing at all.
+    /// "You and Ben · 4 nights together" (1 or more nights), else nothing at all. A no-break space
+    /// keeps the number with its word, so big text never wraps as "3" / "weekends in a row".
     public static func youAnd(name: String, weekendStreak: Int, nightsTogether: Int) -> String? {
-        if weekendStreak >= 2 { return "You and \(name) · \(weekendStreak) weekends in a row" }
-        if nightsTogether >= 1 { return "You and \(name) · \(nightsTogether == 1 ? "1 night" : "\(nightsTogether) nights") together" }
+        if weekendStreak >= 2 { return "You and \(name) · \(weekendStreak)\u{00A0}weekends in a row" }
+        if nightsTogether >= 1 {
+            let nights = nightsTogether == 1 ? "1\u{00A0}night" : "\(nightsTogether)\u{00A0}nights"
+            return "You and \(name) · \(nights) together"
+        }
         return nil
     }
 

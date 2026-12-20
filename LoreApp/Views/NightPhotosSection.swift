@@ -407,7 +407,8 @@ struct PhotoPagerView: View {
                 Text("\(index + 1) of \(count)")
                     .font(.subheadline)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    // Plain white, like the close X: secondary grey was dim on the black.
+                    .foregroundStyle(.white)
                 Spacer(minLength: Theme.spaceSM)
                 Button { dismiss() } label: {
                     Image(systemName: "xmark")

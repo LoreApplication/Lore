@@ -241,6 +241,40 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.summary, "Le Bain 11 PM → Pacha 1:10 AM")
     }
 
+    /// #335 finding 75: nothing said photo access was off. The note's button opens Settings, and
+    /// photos turned on there join the draft.
+    func testPhotosTurnedOnInSettingsJoinTheDraft() async {
+        let src = sources(photoAccess: .denied)
+        let draft = model(src)
+        await draft.build()
+        XCTAssertEqual(draft.photoAccess, .denied, "the card shows the note")
+        XCTAssertEqual(NightDraftCard<EmptyView>.photosOffTitle, "Photo access is off")
+        XCTAssertEqual(NightDraftCard<EmptyView>.photosOffAction, "Open Settings")
+
+        await draft.refreshPhotoAccess()
+        XCTAssertEqual(draft.photoIds, [], "still off: nothing changes")
+
+        src.photoAccess = .allowed
+        await draft.refreshPhotoAccess()
+        XCTAssertEqual(draft.photoAccess, .allowed)
+        XCTAssertEqual(draft.photoIds.count, 12)
+        XCTAssertEqual(src.photoAsks, 0, "iOS's prompt never comes up")
+    }
+
+    /// The note adds to the card, with a draft and over the plain prompt.
+    func testTheCardSaysPhotoAccessIsOff() {
+        func height(_ draft: AutoDraftModel) -> CGFloat {
+            let card = VStack(alignment: .leading, spacing: 0) {
+                NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {}, fallback: { Text("Prompt") })
+            }
+            return UIHostingController(rootView: card)
+                .sizeThatFits(in: CGSize(width: 345, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        XCTAssertGreaterThan(height(AutoDraftShots.draft(photoAccess: .denied, withPhotos: false)),
+                             height(AutoDraftShots.draft(photoAccess: .allowed, withPhotos: false)) + 60)
+        XCTAssertGreaterThan(height(AutoDraftShots.fallback()), 60, "the plain prompt and the note")
+    }
+
     func testPhotoLibraryStatusMapping() {
         XCTAssertEqual(DeviceNightDraftSources.access(.notDetermined), .notAsked)
         XCTAssertEqual(DeviceNightDraftSources.access(.authorized), .allowed)
@@ -381,7 +415,8 @@ final class AutoDraftTests: XCTestCase {
     func testTheDraftCardFitsTheScreenWidth() {
         let column: CGFloat = 393 - 2 * Theme.spaceXL
         for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5] {
-            for draft in [AutoDraftShots.draft(), AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false)] {
+            for draft in [AutoDraftShots.draft(), AutoDraftShots.draft(photoAccess: .notAsked, withPhotos: false),
+                          AutoDraftShots.draft(photoAccess: .denied, withPhotos: false)] {
                 let card = VStack(alignment: .leading, spacing: 0) {
                     NightDraftCard(draft: draft, onReview: { _ in }, onNotANightOut: {},
                                    fallback: { EmptyView() })

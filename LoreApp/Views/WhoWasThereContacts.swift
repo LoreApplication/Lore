@@ -232,6 +232,11 @@ struct ContactPickRow: View {
     /// Grows with the text, capped so the name keeps most of the row: the same size as a search
     /// result's circle (36 pt, at most 64), so at XL the initial isn't a dot beside huge text.
     @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 36
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// At standard sizes the 44 pt tap area is much taller than its pill or text, so it reaches
+    /// into the card's bottom padding: the space under the button matches the space above the name.
+    private var tapOverflow: CGFloat { typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceXS) {
@@ -315,6 +320,7 @@ struct ContactPickRow: View {
                     .minTapTarget(alignment: .leading)
                 }
                 .buttonStyle(.plain)
+                .padding(.bottom, tapOverflow)
                 .disabled(followBusy)
                 .accessibilityLabel("Follow \(title)")
             } else {
@@ -326,6 +332,7 @@ struct ContactPickRow: View {
                 ProgressView().minTapTarget(alignment: .leading)
             } else if !invited {
                 TextLinkButton(title: contactInviteTitle(name), action: onInvite)
+                    .padding(.bottom, tapOverflow)
             }
         }
     }

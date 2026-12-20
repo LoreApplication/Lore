@@ -64,6 +64,14 @@ final class WhoFasterTaggingTests: XCTestCase {
         XCTAssertEqual(whoTextButtonLabel(name: "Sam"), "Text Sam an invite")
     }
 
+    /// #335 audit, 76: beside "Invite sent", the button still said "Text".
+    func testTextButtonSaysAgainOnceTheInviteWentOut() {
+        XCTAssertEqual(whoTextButtonTitle(invited: false), "Text")
+        XCTAssertEqual(whoTextButtonTitle(invited: true), "Text again")
+        XCTAssertEqual(whoTextButtonLabel(name: "Leo", invited: false), "Text Leo an invite")
+        XCTAssertEqual(whoTextButtonLabel(name: "Leo", invited: true), "Text Leo an invite again")
+    }
+
     func testByNumberLineIsHiddenUntilPhonesAreVerified() {
         // No account has a verified number yet, so nothing is claimed by number: the line stays off.
         XCTAssertFalse(whoShowsByNumberLine)

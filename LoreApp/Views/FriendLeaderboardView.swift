@@ -268,7 +268,7 @@ struct LeaderboardRow: View {
         // Capped so it doesn't crowd the row at the largest sizes.
         AvatarView(url: entry.person.avatarUrl,
                    initial: String(entry.person.username.prefix(1)).uppercased(),
-                   size: min(avatarSize, 56))
+                   size: min(avatarSize, 56), bg: personFaceColor(entry.person.id))
     }
 
     /// Name, the "you" tag, and @username. `wraps` false: one line each, used only where that

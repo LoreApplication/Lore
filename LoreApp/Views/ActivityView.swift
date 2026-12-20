@@ -32,6 +32,9 @@ struct ActivityView: View {
     @State private var followBusy: Set<String> = []
     @State private var failure: String?
     @ObservedObject private var blocks = BlockList.shared
+    /// The same size as a follow request's (`FollowRequestRow`), so the names above and below line up.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 44
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -56,7 +59,11 @@ struct ActivityView: View {
                     Spacer()
                     Button(action: { showSearch = true }) {
                         Image(systemName: "magnifyingglass")
-                            .font(Theme.title).foregroundColor(Theme.text)
+                            .font(Theme.title)
+                            // As the back button: the glyph stops growing at XL, so it stays in its
+                            // tap area and inside the margin.
+                            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                            .foregroundColor(Theme.text)
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -95,7 +102,7 @@ struct ActivityView: View {
                     }
                 }
             }
-            .padding(.bottom, 32)
+            .padding(.bottom, TabBarClearance.bottom)
         }
         .refreshable { await activity.refresh() }
         .background(Theme.background)
@@ -139,7 +146,7 @@ struct ActivityView: View {
 
     /// One warm line and Invite friends (LoreCore `EmptyStates.activity`).
     private var empty: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+        VStack(alignment: .leading, spacing: Theme.spaceXL) {
             Text(EmptyStates.activity.line)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -151,41 +158,49 @@ struct ActivityView: View {
     // MARK: Rows
 
     private func rowView(_ row: ActivityRow) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        // At accessibility sizes Follow back goes under the words: beside them it left room for two
+        // or three letters a line.
+        let large = typeSize.isAccessibilitySize
+        let rowLayout = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return HStack(alignment: large ? .top : .center, spacing: 12) {
             ProfileLink(ref: ref(row.lead)) {
                 AvatarView(url: row.lead.actorAvatarURL,
                            initial: String(row.lead.actorShortName.first.map(String.init) ?? "?").uppercased(),
-                           size: 44, bg: Color(uiColor: ExploreInk.face(for: row.lead.actorId)))
+                           size: min(avatarSize, 56), bg: personFaceColor(row.lead.actorId))
             }
-            Button(action: { open(row) }) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        words(row)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .multilineTextAlignment(.leading)
+            rowLayout {
+                Button(action: { open(row) }) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            words(row)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading)
+                            if row.kind == .followRequest {
+                                Text(ActivityInbox.requestsLine(row))
+                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
                         if row.kind == .followRequest {
-                            Text(ActivityInbox.requestsLine(row))
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
                         }
                     }
-                    Spacer(minLength: 0)
-                    if row.kind == .followRequest {
-                        Image(systemName: "chevron.right").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    }
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if row.offersFollowBack && !following.contains(row.lead.actorId) {
-                Button(action: { followBack(row.lead) }) {
-                    Text("Follow back")
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
-                        .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(Theme.surface, in: Capsule())
-                        .fixedSize()
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(followBusy.contains(row.lead.actorId))
+                if row.offersFollowBack && !following.contains(row.lead.actorId) {
+                    Button(action: { followBack(row.lead) }) {
+                        Text("Follow back")
+                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(Theme.surface, in: Capsule())
+                            .fixedSize()
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(followBusy.contains(row.lead.actorId))
+                }
             }
         }
         .padding(.horizontal, 24).padding(.vertical, 9)

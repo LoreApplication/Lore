@@ -330,6 +330,8 @@ struct WhoSuggestionsView: View {
     @StateObject private var sender = PersonalInviteSender()
     @State private var pickingContacts = false
     @State private var matching = false
+    /// 04-share: the card full size, from a tap on the mini card.
+    @State private var showingCard = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -361,11 +363,12 @@ struct WhoSuggestionsView: View {
         .background(ContactPicker(isPresented: $pickingContacts) { picks in
             Task { await addPicked(picks) }
         })
-        .sheet(item: $sharer.compose) { draft in
+        // While the full card is up, it presents the share sheets itself.
+        .sheet(item: Binding(get: { showingCard ? nil : sharer.compose }, set: { sharer.compose = $0 })) { draft in
             MessageComposer(recipients: draft.recipients, message: draft.message) { _ in sharer.compose = nil }
                 .ignoresSafeArea()
         }
-        .sheet(item: $sharer.shareItems) { shared in
+        .sheet(item: Binding(get: { showingCard ? nil : sharer.shareItems }, set: { sharer.shareItems = $0 })) { shared in
             ShareSheet(items: shared.items) { _ in sharer.shareItems = nil }
                 .presentationDetents([.medium, .large])
         }
@@ -382,8 +385,12 @@ struct WhoSuggestionsView: View {
                 if done, let name = draft.inviteeName { sender.markSent(whoKey(name)) }
             }
         }
-        .overlay(alignment: .bottom) { hintBanner }
+        .overlay(alignment: .bottom) { if !showingCard { hintBanner } }
         .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: sharer.hint)
+        .fullScreenCover(isPresented: $showingCard) {
+            NightCardShareView(card: card, withNames: withNames, sharer: sharer, photo: header.photo,
+                               onClose: { showingCard = false })
+        }
     }
 
     // MARK: Pieces
@@ -514,13 +521,16 @@ struct WhoSuggestionsView: View {
         let size = big ? WhoLook.bigMiniCard : WhoLook.miniCard
         return WhoOptionCard(selected: false) {
             HStack(alignment: .top, spacing: 12) {
-                NightInviteCard(data: card, withNames: withNames)
-                    .scaleEffect(size.width / NightInviteCard.size.width, anchor: .topLeading)
-                    .frame(width: size.width, height: size.height, alignment: .topLeading)
-                    .clipShape(RoundedRectangle(cornerRadius: big ? 12 : 9, style: .continuous))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(.isImage)
-                    .accessibilityLabel(NightInviteCard.label(card, withNames: withNames))
+                Button { showingCard = true } label: {
+                    NightInviteCard(data: card, withNames: withNames)
+                        .scaleEffect(size.width / NightInviteCard.size.width, anchor: .topLeading)
+                        .frame(width: size.width, height: size.height, alignment: .topLeading)
+                        .clipShape(RoundedRectangle(cornerRadius: big ? 12 : 9, style: .continuous))
+                }
+                .buttonStyle(WhoPressStyle(scale: 0.96))
+                .accessibilityLabel(NightInviteCard.label(card, withNames: withNames))
+                .accessibilityHint("Shows the card full size")
+                .accessibilityIdentifier("who.card")
                 VStack(alignment: .leading, spacing: big ? 8 : 5) {
                     Text(layout.shareTitle)
                         .font(big ? WhoFont.upright(19, relativeTo: .title3) : .system(size: 16, weight: .semibold))
@@ -706,30 +716,12 @@ struct WhoSuggestionsView: View {
         }
     }
 
-    /// #note: the one hint, on glass, with the link in a circle.
+    /// #note: the one hint, 116 pt off the bottom of the phone.
     @ViewBuilder private var hintBanner: some View {
         if let hint = sharer.hint {
-            HStack(alignment: .top, spacing: 11) {
-                Image(systemName: "link").font(.system(size: 14, weight: .semibold))
-                    .foregroundColor(Facelift.Colors.text)
-                    .frame(width: 30, height: 30).background(Circle().fill(Facelift.Colors.fill))
-                    .padding(.top, 1)
-                    .accessibilityHidden(true)
-                (Text("Link copied.").fontWeight(.bold) + Text(String(hint.dropFirst("Link copied.".count))))
-                    .font(.system(size: 14, weight: .medium)).lineSpacing(2)
-                    .foregroundColor(Facelift.Colors.text)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.leading, 14).padding(.trailing, 16).padding(.top, 12).padding(.bottom, 13)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .background(Facelift.Colors.glass, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Facelift.Colors.glassLine, lineWidth: 1))
-            .shadow(color: .black.opacity(0.45), radius: 15, y: 10)
-            .padding(.horizontal, 20).padding(.bottom, 116 - 34)
-            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            .accessibilityElement(children: .combine)
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: hint) }
+            WhoHint(text: hint)
+                .padding(.horizontal, 20).padding(.bottom, 116 - 34)
+                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
     }
 
@@ -927,6 +919,117 @@ struct NightInviteCard: View {
         let renderer = ImageRenderer(content: NightInviteCard(data: data, withNames: withNames))
         renderer.scale = 3
         return renderer.uiImage
+    }
+}
+
+// MARK: - The card, full size (04-share)
+
+/// The night card on its own: ✕, "share · wv holiday bar crawl", ••• (the share sheet), the card
+/// as big as fits, and Add to your story beside Messages at the bottom.
+struct NightCardShareView: View {
+    let card: ShareCardData
+    let withNames: [String]
+    @ObservedObject var sharer: NightSharer
+    let photo: UIImage?
+    let onClose: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                circle("xmark", label: "Close", action: onClose)
+                Spacer()
+                Text("share · \(card.title.lowercased())").font(Facelift.Fonts.mono(12.5, relativeTo: .caption))
+                    .foregroundColor(Facelift.Colors.textSecondary).lineLimit(1)
+                Spacer()
+                circle("ellipsis", label: "More ways to share") {
+                    Task { await sharer.more(card: NightInviteCard.render(data: card, withNames: withNames)) }
+                }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 52)
+            GeometryReader { geo in
+                let scale = min(geo.size.width / NightInviteCard.size.width, geo.size.height / NightInviteCard.size.height)
+                NightInviteCard(data: card, withNames: withNames)
+                    .scaleEffect(scale)
+                    .frame(width: NightInviteCard.size.width * scale, height: NightInviteCard.size.height * scale)
+                    .shadow(color: .black.opacity(0.45), radius: 25, y: 18)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityLabel(NightInviteCard.label(card, withNames: withNames))
+            }
+            .padding(.horizontal, 40).padding(.vertical, 12)
+            WhoShareRow(spacing: 8) {
+                if sharer.storyOffered {
+                    WhoShareButton(kind: .story, title: StoryShare.buttonTitle) {
+                        FaceliftHaptics.play(.open)
+                        Task { await sharer.story(card: NightInviteCard.render(data: card, withNames: withNames), photo: photo) }
+                    }
+                    .layoutValue(key: WhoFlex.self, value: 1.35)
+                }
+                WhoShareButton(kind: .messages, title: "Messages") {
+                    FaceliftHaptics.play(.open)
+                    Task { await sharer.messages(card: NightInviteCard.render(data: card, withNames: withNames)) }
+                }
+                .layoutValue(key: WhoFlex.self, value: 1)
+            }
+            .padding(.horizontal, Facelift.Space.pageEdge).padding(.bottom, 10)
+        }
+        .background(Facelift.Colors.background.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .overlay(alignment: .bottom) {
+            if let hint = sharer.hint {
+                WhoHint(text: hint).padding(.horizontal, 20).padding(.bottom, 82)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: sharer.hint)
+        .sheet(item: $sharer.compose) { draft in
+            MessageComposer(recipients: draft.recipients, message: draft.message) { _ in sharer.compose = nil }
+                .ignoresSafeArea()
+        }
+        .sheet(item: $sharer.shareItems) { shared in
+            ShareSheet(items: shared.items) { _ in sharer.shareItems = nil }
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    private func circle(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+                .foregroundColor(Facelift.Colors.text)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Facelift.Colors.fill))
+        }
+        .buttonStyle(WhoPressStyle(scale: 0.92))
+        .accessibilityLabel(label)
+    }
+}
+
+/// #note: "Link copied. Add it as a link sticker…" on glass, the link in a circle.
+struct WhoHint: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: "link").font(.system(size: 14, weight: .semibold))
+                .foregroundColor(Facelift.Colors.text)
+                .frame(width: 30, height: 30).background(Circle().fill(Facelift.Colors.fill))
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+            (Text("Link copied.").fontWeight(.bold) + Text(String(text.dropFirst("Link copied.".count))))
+                .font(.system(size: 14, weight: .medium)).lineSpacing(2)
+                .foregroundColor(Facelift.Colors.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 14).padding(.trailing, 16).padding(.top, 12).padding(.bottom, 13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Facelift.Colors.glass, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Facelift.Colors.glassLine, lineWidth: 1))
+        .shadow(color: .black.opacity(0.45), radius: 15, y: 10)
+        .accessibilityElement(children: .combine)
+        .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 }
 
@@ -1255,7 +1358,7 @@ private struct WhoRise: ViewModifier {
 
 enum InviteWhoShots {
     static let screens = ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new",
-                          "invite-who-new-picked", "invite-who-new-dark", "invite-who-story-hint"]
+                          "invite-who-new-picked", "invite-who-new-dark", "invite-who-story-hint", "invite-card"]
 
     static let sam = WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-12")
     static let ava = WhoPastPerson(name: "Ava Brooks", friend: SBFriend(id: "0de00000-0000-4000-8000-0000000000a2",
@@ -1296,8 +1399,17 @@ struct InviteWhoShotScreen: View {
     }
 
     var body: some View {
+        if name == "invite-card" {
+            NightCardShareView(card: InviteWhoShots.card, withNames: ["Sam", "Ava", "Jake"], sharer: sharer,
+                               photo: nil, onClose: {})
+        } else {
+            who
+        }
+    }
+
+    private var who: some View {
         let isNew = name.hasPrefix("invite-who-new")
-        WhoSuggestionsView(
+        return WhoSuggestionsView(
             person: $person, tagged: $tagged,
             header: WhoNightHeader(title: "WV Holiday Bar Crawl", date: "2026-12-19", score: 9.1,
                                    photo: ShareEndShotScreen.result.photos.first?.image),

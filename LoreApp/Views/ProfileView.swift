@@ -282,8 +282,20 @@ struct ProfileView: View {
     /// profile only); Following (no counts, ever); Edit profile and Share profile.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            ProfileV2Identity(avatar: AnyView(simpleAvatarButton), name: shownName, username: handle,
-                              nightsLine: nightTotal > 0 ? countWord(nightTotal, "night") : nil)
+            // The facelift (facelift-v2 profile): the pastel header with your face, your name in
+            // big Gelasio italic and your @handle, then your numbers in mono. No follower counts.
+            FaceliftProfileHeader(avatar: AnyView(faceliftAvatarButton), name: shownName, username: handle)
+                .padding(.horizontal, -Theme.pageEdge)
+                .padding(.top, -Theme.spaceLG)
+            FaceliftProfileStats(stats: FaceliftProfileStat.own(
+                nights: nightTotal, spots: st.spotCount,
+                streakWeeks: fixture?.currentStreak ?? st.currentStreak))
+                .padding(.top, Theme.spaceSM)
+            if let cityRank {
+                Text(cityRankLine(cityRank))
+                    .font(FaceliftProfileStats.rankFont).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             // A photo change that didn't save: the old photo is back. Clears after a few seconds.
             if let message = profile.avatarChangeError {
                 Text(message)
@@ -295,7 +307,6 @@ struct ProfileView: View {
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ProfileV2Highlights(cityRank: cityRank, streakWeeks: fixture?.currentStreak ?? st.currentStreak)
             // Year in review (and its longest-streak tile) once earned. Its only way in was the
             // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
             if unlocks.yearInReview,
@@ -456,6 +467,29 @@ struct ProfileView: View {
 
     /// Your avatar, 72 pt with no ring: opens your photo (with Change photo and Edit profile),
     /// or the picker when there's none yet.
+    /// Your face on the facelift's header (`#hAv`): 64 pt, your photo or your initial in Gelasio
+    /// italic on a dark disc. The same taps as `simpleAvatarButton`.
+    private var faceliftAvatarButton: some View {
+        let action = avatarAction
+        return Button(action: tapAvatar) {
+            Group {
+                if let pending = profile.pendingAvatar {
+                    Image(uiImage: pending).resizable().scaledToFill()
+                        .frame(width: 64, height: 64)
+                        .clipShape(Circle())
+                } else {
+                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 64,
+                               bg: Facelift.Colors.headerFace,
+                               initialFont: Facelift.Fonts.serif(30, relativeTo: .title, semibold: true))
+                }
+            }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
+        .accessibilityHint(action.accessibilityHint ?? "")
+    }
+
     private var simpleAvatarButton: some View {
         let action = avatarAction
         return Button(action: tapAvatar) {

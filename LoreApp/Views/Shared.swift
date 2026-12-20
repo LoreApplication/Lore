@@ -141,19 +141,20 @@ struct Chip: View {
     let icon: String
     let highlight: Bool
     var body: some View {
+        // The facelift: a highlighted chip is ink on the pastel gradient, the others a `fill` chip.
         HStack(spacing: Theme.spaceXS) {
             Image(systemName: icon).font(Theme.caption)
-                .foregroundColor(highlight ? Theme.accent : Theme.textSecondary)
+                .foregroundColor(highlight ? Facelift.Colors.ink : Theme.textSecondary)
             Text(name).font(Theme.caption)
                 .fixedSize(horizontal: false, vertical: true)
             if highlight {
-                Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent)
+                Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Facelift.Colors.ink)
             }
         }
-        .foregroundColor(Theme.text)
+        .foregroundColor(highlight ? Facelift.Colors.ink : Theme.text)
         .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
-        .background(highlight ? Theme.accentWash : Theme.background)
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(highlight ? Theme.accent : Theme.border, lineWidth: 1))
+        .background { FaceliftAccentGround(shape: RoundedRectangle(cornerRadius: 14), on: highlight,
+                                           off: Facelift.Colors.fill) }
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
@@ -184,16 +185,17 @@ struct PrimaryButton: View {
         Button(action: action) {
             HStack(spacing: Theme.spaceSM) {
                 if busy {
-                    ProgressView().tint(disabled ? Theme.textSecondary : Theme.onAccent)
+                    ProgressView().tint(disabled ? Theme.textSecondary : Facelift.Colors.ink)
                 }
                 Text(title)
             }
             .font(Theme.body).fontWeight(.semibold)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 15)
-            .background(disabled ? Theme.border : Theme.accent)
-            .foregroundColor(disabled ? Theme.textSecondary : Theme.onAccent)
-            .cornerRadius(Theme.radiusLG)
+            // The facelift's one accent: ink on the pastel gradient pill (was white on crimson).
+            .background { FaceliftAccentGround(shape: Capsule(), on: !disabled, off: Theme.border) }
+            .foregroundColor(disabled ? Theme.textSecondary : Facelift.Colors.ink)
+            .contentShape(Capsule())
         }
         .disabled(disabled)
     }
@@ -883,9 +885,17 @@ extension View {
     /// night just logged). Light grey on the white page, warm card on dark paper.
     func spruceNightCard(fresh: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(SpruceCard.radius), style: .continuous)
+        // The facelift: the card's edge is the 1 pt glass hairline; a night just logged gets
+        // the pastel gradient, 2 pt.
         return background(Theme.surface)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
+            .overlay {
+                if fresh {
+                    shape.strokeBorder(Facelift.Gradients.pastel, lineWidth: 2)
+                } else {
+                    shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1)
+                }
+            }
     }
 
     /// Lets a night card in a container padded `containerEdge` from the screen's edge reach to

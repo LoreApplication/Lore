@@ -31,8 +31,10 @@ final class FaceliftGroundworkTests: XCTestCase {
             XCTAssertTrue(Facelift.FontName.isAvailable(name), "\(name) isn't registered")
         }
         let listed = Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") as? [String] ?? []
+        // The facelift's screens added Gelasio SemiBold (upright) and Syne ExtraBold.
         XCTAssertEqual(Set(listed), ["Gelasio-Italic.ttf", "Gelasio-SemiBoldItalic.ttf",
-                                     "DMMono-Regular.ttf", "DMMono-Medium.ttf"])
+                                     "DMMono-Regular.ttf", "DMMono-Medium.ttf",
+                                     "Gelasio-SemiBold.ttf", "Syne-ExtraBold.ttf"])
         for file in listed {
             XCTAssertNotNil(Bundle.main.url(forResource: file, withExtension: nil), "\(file) isn't in the bundle")
         }
@@ -40,7 +42,7 @@ final class FaceliftGroundworkTests: XCTestCase {
 
     /// The fonts' OFL licenses ship with them.
     func testFontLicensesShip() {
-        for file in ["Gelasio-OFL", "DMMono-OFL"] {
+        for file in ["Gelasio-OFL", "DMMono-OFL", "Syne-OFL"] {
             let url = Bundle.main.url(forResource: file, withExtension: "txt")
             XCTAssertNotNil(url, "\(file).txt isn't in the bundle")
             let text = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""

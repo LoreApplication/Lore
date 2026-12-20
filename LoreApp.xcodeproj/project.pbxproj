@@ -132,6 +132,10 @@
 		FACE11F7000000000000B007 /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A007 /* DMMono-Medium.ttf */; };
 		FACE11F7000000000000B008 /* Gelasio-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A008 /* Gelasio-OFL.txt */; };
 		FACE11F7000000000000B009 /* DMMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A009 /* DMMono-OFL.txt */; };
+		FACEA771000000000000B101 /* Gelasio-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A101 /* Gelasio-SemiBold.ttf */; };
+		FACEA771000000000000B102 /* Syne-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A102 /* Syne-ExtraBold.ttf */; };
+		FACEA771000000000000B103 /* Syne-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A103 /* Syne-OFL.txt */; };
+		FACEA771000000000000B104 /* FaceliftScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A104 /* FaceliftScreens.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -280,6 +284,10 @@
 		FACE11F7000000000000A007 /* DMMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DMMono-Medium.ttf; sourceTree = "<group>"; };
 		FACE11F7000000000000A008 /* Gelasio-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Gelasio-OFL.txt; sourceTree = "<group>"; };
 		FACE11F7000000000000A009 /* DMMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = DMMono-OFL.txt; sourceTree = "<group>"; };
+		FACEA771000000000000A101 /* Gelasio-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Gelasio-SemiBold.ttf; sourceTree = "<group>"; };
+		FACEA771000000000000A102 /* Syne-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Syne-ExtraBold.ttf; sourceTree = "<group>"; };
+		FACEA771000000000000A103 /* Syne-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Syne-OFL.txt; sourceTree = "<group>"; };
+		FACEA771000000000000A104 /* FaceliftScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftScreens.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -489,6 +497,7 @@
 				FACE11F7000000000000A001 /* FaceliftTheme.swift */,
 				FACE11F7000000000000A002 /* FaceliftHaptics.swift */,
 				FACE11F7000000000000A003 /* FaceliftPieces.swift */,
+				FACEA771000000000000A104 /* FaceliftScreens.swift */,
 				FACE11F7000000000000C002 /* Fonts */,
 			);
 			path = Facelift;
@@ -503,6 +512,9 @@
 				FACE11F7000000000000A007 /* DMMono-Medium.ttf */,
 				FACE11F7000000000000A008 /* Gelasio-OFL.txt */,
 				FACE11F7000000000000A009 /* DMMono-OFL.txt */,
+				FACEA771000000000000A101 /* Gelasio-SemiBold.ttf */,
+				FACEA771000000000000A102 /* Syne-ExtraBold.ttf */,
+				FACEA771000000000000A103 /* Syne-OFL.txt */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -632,6 +644,9 @@
 				FACE11F7000000000000B007 /* DMMono-Medium.ttf in Resources */,
 				FACE11F7000000000000B008 /* Gelasio-OFL.txt in Resources */,
 				FACE11F7000000000000B009 /* DMMono-OFL.txt in Resources */,
+				FACEA771000000000000B101 /* Gelasio-SemiBold.ttf in Resources */,
+				FACEA771000000000000B102 /* Syne-ExtraBold.ttf in Resources */,
+				FACEA771000000000000B103 /* Syne-OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -668,6 +683,7 @@
 				FACE11F7000000000000B001 /* FaceliftTheme.swift in Sources */,
 				FACE11F7000000000000B002 /* FaceliftHaptics.swift in Sources */,
 				FACE11F7000000000000B003 /* FaceliftPieces.swift in Sources */,
+				FACEA771000000000000B104 /* FaceliftScreens.swift in Sources */,
 				A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */,
 				E375F21564E44EEF0A5A5D24 /* RecommendationPlaces.swift in Sources */,
 				1A9B7C3E5D2F4A6880C1E3A1 /* NightImportModel.swift in Sources */,

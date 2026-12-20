@@ -395,6 +395,7 @@ struct FeedCardsShot: View {
             }
             TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
         }
+        .background(Theme.background.ignoresSafeArea())
     }
 }
 

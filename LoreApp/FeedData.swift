@@ -66,6 +66,10 @@ struct FeedPost: Identifiable {
     /// The night's cover photo (`NightCover`): the one its owner chose, else the starred stop's
     /// first photo, else the first photo. Nil with no photos.
     var coverURL: String? = nil
+    /// Where the night sits among its owner's nights (1 is their best), when known. The cover's
+    /// chip shows "#1 · 9.6" for 1 to 3 (`FeedCoverChips`), and only the score otherwise or
+    /// when it isn't known. The server's feed doesn't send it yet, so it's nil there.
+    var ownerRank: Int? = nil
 
     /// A night that exists on the server, so likes and comments can be saved against it.
     var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }

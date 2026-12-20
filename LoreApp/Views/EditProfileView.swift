@@ -197,7 +197,11 @@ struct AvatarView: View {
     let url: String?
     let initial: String
     var size: CGFloat = 56
-    var bg: Color = Theme.accent
+    /// The facelift's default face: the pastel pink (was the crimson accent).
+    var bg: Color = Facelift.Colors.pastelFace(key: "")
+    /// The initial's font, when not the display serif.
+    var initialFont: Font? = nil
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -221,11 +225,12 @@ struct AvatarView: View {
         ZStack {
             bg
             Text(initial)
-                .font(Theme.display)
+                .font(initialFont ?? Theme.display)
                 .minimumScaleFactor(0.3)
                 .lineLimit(1)
                 .padding(size * 0.2)
-                .foregroundColor(Self.ink(on: bg))
+                // Ink on the pastel faces, light ink on a dark one (4.5:1 either way).
+                .foregroundColor(faceInitialInk(on: bg, scheme: colorScheme))
         }
     }
 

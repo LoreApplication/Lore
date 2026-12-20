@@ -41,12 +41,19 @@ final class PaletteContrastTests: XCTestCase {
         assertReadable(Palette.accent, on: Palette.background, "accent on background")
     }
 
-    /// Main's light-mode switch (#184): a white page, light grey cards, neutral hairline and
-    /// white on accent. Pinned here as well as in the app's `LightModePaletteTests`.
-    func testLightGroundsAreWhiteAndLightGrey() {
+    /// The facelift (facelift-v2 mockups): the page, cards and hairline are the mockups'
+    /// values in both modes, a white page in light, with white on the light accent. (Main's
+    /// #184 light grey cards F5F5F7 and hairline DCDCE0 became the mockups' warm F6F4F1 and
+    /// E4E0DC.) Pinned here as well as in the app's `LightModePaletteTests`.
+    func testGroundsAreTheFaceliftOnes() {
+        XCTAssertEqual(Palette.background, FaceliftPalette.background)
+        XCTAssertEqual(Palette.surface, FaceliftPalette.card)
+        XCTAssertEqual(Palette.border, FaceliftPalette.line)
+        XCTAssertEqual(Palette.textSecondary, FaceliftPalette.textSecondary)
         XCTAssertEqual(Palette.background.light, 0xFFFFFF)
-        XCTAssertEqual(Palette.surface.light, 0xF5F5F7)
-        XCTAssertEqual(Palette.border.light, 0xDCDCE0)
+        XCTAssertEqual(Palette.surface.light, 0xF6F4F1)
+        XCTAssertEqual(Palette.background.dark, 0x141312)
+        XCTAssertEqual(Palette.surface.dark, 0x1F1D1B)
         XCTAssertEqual(Palette.onAccent.light, 0xFFFFFF)
     }
 
@@ -114,9 +121,11 @@ final class PaletteContrastTests: XCTestCase {
         assertReadable(Palette.onPin, on: Palette.pinMeh, "onPin on pinMeh")
     }
 
-    /// Dark mode already passed, so its values are the ones the app used before.
+    /// Dark mode already passed, so its values are the ones the app used before, except the
+    /// accent: the facelift's pastel pink, the gradient's first stop (was F2A8B4).
     func testDarkValuesUnchanged() {
-        XCTAssertEqual(Palette.accent.dark, 0xF2A8B4)
+        XCTAssertEqual(Palette.accent.dark, FaceliftPalette.pastel[0].hex)
+        XCTAssertEqual(Palette.accent.dark, 0xF9A8C9)
         XCTAssertEqual(Palette.danger.dark, 0xFF453A)    // system red, dark
         XCTAssertEqual(Palette.warning.dark, 0xFF9F0A)   // system orange, dark
         XCTAssertEqual(Palette.pinLoved.dark, 0xFF453A)

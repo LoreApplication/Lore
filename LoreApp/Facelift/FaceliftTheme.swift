@@ -203,8 +203,12 @@ extension Facelift {
         static let serifSemiBoldItalic = "Gelasio-SemiBoldItalic"
         static let mono = "DMMono-Regular"
         static let monoMedium = "DMMono-Medium"
+        /// Gelasio SemiBold, upright: card titles and numbers (`.serif` in the mockups).
+        static let serifSemiBold = "Gelasio-SemiBold"
+        /// Syne ExtraBold: the night page's big title (`.wide` in the mockups).
+        static let wide = "Syne-ExtraBold"
 
-        static let all = [serifItalic, serifSemiBoldItalic, mono, monoMedium]
+        static let all = [serifItalic, serifSemiBoldItalic, mono, monoMedium, serifSemiBold, wide]
 
         /// Whether `name` is registered with the app.
         static func isAvailable(_ name: String) -> Bool { UIFont(name: name, size: 12) != nil }
@@ -229,6 +233,24 @@ extension Facelift {
                 return Font.system(style, design: .monospaced, weight: medium ? .medium : .regular)
             }
             return Font.custom(name, size: size, relativeTo: style)
+        }
+
+        /// Gelasio SemiBold upright, for card titles and numbers ("WV Holiday Bar Crawl", "9.8"),
+        /// or the system serif if the font isn't in the bundle.
+        static func card(_ size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
+            guard FontName.isAvailable(FontName.serifSemiBold) else {
+                return Font.system(style, design: .serif, weight: .semibold)
+            }
+            return Font.custom(FontName.serifSemiBold, size: size, relativeTo: style)
+        }
+
+        /// Syne ExtraBold, the night page's big title, or the system's heavy sans if the font
+        /// isn't in the bundle.
+        static func wide(_ size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
+            guard FontName.isAvailable(FontName.wide) else {
+                return Font.system(style, weight: .heavy)
+            }
+            return Font.custom(FontName.wide, size: size, relativeTo: style)
         }
 
         // Titles: Gelasio semibold italic.

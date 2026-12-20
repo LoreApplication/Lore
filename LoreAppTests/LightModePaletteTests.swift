@@ -30,25 +30,27 @@ final class LightModePaletteTests: XCTestCase {
 
     // MARK: Values
 
-    /// The light page is pure white and cards are #F5F5F7. The cream-tuned hairline and the
-    /// warm white on accent moved to neutral values with them.
+    /// The light page is pure white; cards and the hairline are the facelift mockups' warm
+    /// F6F4F1 and E4E0DC (were F5F5F7 and DCDCE0); white on the light accent.
     func testLightGroundsAreWhiteAndLightGrey() {
         XCTAssertEqual(hex(Theme.background, .light), 0xFFFFFF)
-        XCTAssertEqual(hex(Theme.surface, .light), 0xF5F5F7)
-        XCTAssertEqual(hex(Theme.border, .light), 0xDCDCE0)
+        XCTAssertEqual(hex(Theme.surface, .light), 0xF6F4F1)
+        XCTAssertEqual(hex(Theme.border, .light), 0xE4E0DC)
         XCTAssertEqual(hex(Theme.onAccent, .light), 0xFFFFFF)
     }
 
-    /// Dark mode is unchanged by the light-mode switch.
+    /// Dark mode's values: the facelift mockups' grounds, hairline, secondary text and pastel
+    /// pink accent (were 12100E, 1C1916, 322C28, A69C92 and F2A8B4; the field outline went
+    /// from 6A645F to 726C66 to keep 3:1 on the lighter card). The rest is unchanged.
     func testDarkModeKeepsItsValues() {
         let expected: [(String, Color, UInt32)] = [
-            ("background", Theme.background, 0x12100E),
-            ("surface", Theme.surface, 0x1C1916),
+            ("background", Theme.background, 0x141312),
+            ("surface", Theme.surface, 0x1F1D1B),
             ("text", Theme.text, 0xF3EEE6),
-            ("textSecondary", Theme.textSecondary, 0xA69C92),
-            ("border", Theme.border, 0x322C28),
-            ("fieldBorder", Theme.fieldBorder, 0x6A645F),
-            ("accent", Theme.accent, 0xF2A8B4),
+            ("textSecondary", Theme.textSecondary, 0x9E968E),
+            ("border", Theme.border, 0x2D2A27),
+            ("fieldBorder", Theme.fieldBorder, 0x726C66),
+            ("accent", Theme.accent, 0xF9A8C9),
             ("onAccent", Theme.onAccent, 0x1A1614),
             ("accentWash", Theme.accentWash, 0x3C242A),
             ("destructive", Theme.destructive, 0xFF6B61),

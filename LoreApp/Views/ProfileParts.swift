@@ -1257,14 +1257,15 @@ func profilePeopleAvatars(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [St
     return out
 }
 
-/// A face's colour: one of five muted inks, picked from the person's id so it never changes
-/// (LoreCore's `FaceColor`). Every screen uses this one, so a person looks the same everywhere.
+/// A face's colour: one of the facelift's five pastels (`PastelFace`, the mockups' five), the
+/// initial in ink, picked from the person's id so it never changes. Every screen uses this one, so
+/// a person looks the same everywhere: "u:<id>" and a bare id, in either case, give the same face.
 func personFaceColor(_ id: String) -> Color {
     Color(uiColor: personFaceUIColor(id))
 }
 
 func personFaceUIColor(_ id: String) -> UIColor {
-    let hex = FaceColor.ink(for: id)
+    let hex = PastelFace.tone(key: id)
     return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
                    blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
 }

@@ -25,9 +25,8 @@ struct ActivityRequestsSection: View {
         if !requests.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
-                    Text("Follow requests")
-                        .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                        .accessibilityAddTraits(.isHeader)
+                    // The facelift: a mono section label, the requests on a dark card.
+                    FaceliftSectionLabel(title: "Follow requests")
                     Spacer()
                     if let title = Self.seeAllTitle(requests.count) {
                         Button(action: onSeeAll) {
@@ -44,16 +43,21 @@ struct ActivityRequestsSection: View {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                ForEach(Self.visible(requests)) { request in
-                    FollowRequestRow(request: request, actions: HStack(spacing: Theme.spaceSM) {
-                        RequestPill(title: "Accept", filled: true, disabled: busy.contains(request.id)) {
-                            answer(request) { try await SupabaseAPI.shared.acceptFollowRequest(from: request.id) }
-                        }
-                        RequestPill(title: "Decline", disabled: busy.contains(request.id)) {
-                            answer(request) { try await SupabaseAPI.shared.declineFollowRequest(from: request.id) }
-                        }
-                    })
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Self.visible(requests)) { request in
+                        FollowRequestRow(request: request, actions: HStack(spacing: Theme.spaceSM) {
+                            RequestPill(title: "Accept", filled: true, disabled: busy.contains(request.id)) {
+                                answer(request) { try await SupabaseAPI.shared.acceptFollowRequest(from: request.id) }
+                            }
+                            RequestPill(title: "Decline", disabled: busy.contains(request.id)) {
+                                answer(request) { try await SupabaseAPI.shared.declineFollowRequest(from: request.id) }
+                            }
+                        })
+                    }
                 }
+                .padding(.horizontal, 14).padding(.vertical, 4)
+                .faceliftCard(radius: Facelift.Radius.card)
+                .padding(.horizontal, -8)
             }
             .padding(.horizontal, 24).padding(.top, 4)
         }

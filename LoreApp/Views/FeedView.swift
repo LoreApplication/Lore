@@ -280,10 +280,9 @@ struct FeedView: View {
                     Image(systemName: "square.and.arrow.up").font(Theme.body)
                 }
             }
-            .foregroundColor(Theme.onAccent)
+            .foregroundColor(Facelift.Colors.ink)
             .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
-            .background(Theme.accent)
-            .cornerRadius(Theme.radiusLG)
+            .background { FaceliftAccentGround(shape: Capsule()) }
         }
         inviteErrorLine
 
@@ -883,16 +882,18 @@ struct FeedPostCard: View {
             headerRow {
                 // The avatar and the byline open the author's profile.
                 ProfileLink(ref: authorRef) {
-                    HStack(spacing: Theme.spaceSM) {
-                        AvatarView(url: post.avatarURL, initial: post.initials, size: min(avatarSize, 44),
-                                   bg: personFaceColor(post.ownerId ?? post.who))
+                    // The facelift (`.post .by`): a 32 pt pastel face, the name 15 pt semibold and
+                    // "with …" in text2, in a 48 pt row. The face grows with the name, up to 44 pt.
+                    HStack(spacing: 10) {
+                        PastelFaceView(key: post.ownerId ?? post.who, name: post.who,
+                                       photoURL: post.avatarURL, size: min(avatarSize * 32 / 28, 44))
                         (Text(post.who).fontWeight(.semibold).foregroundColor(Theme.text) +
                          Text(withLine(post.person).map { " \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                            .font(Theme.body)
+                            .font(Self.bylineFont)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 48)
                 }
                 // All the width the date leaves. A Spacer here took half of it, so "with Sam and
                 // Maya" wrapped early.
@@ -900,23 +901,34 @@ struct FeedPostCard: View {
                 // Main's #231: the night's date too ("Dec 19, 2025 · 10h"), since a past night
                 // added later can be a year old. Just "10h" for a night posted the day it happened.
                 ChoiceCardView.MetaLine(line: post.dateLine)
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .font(Self.metaFont).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
                     .layoutPriority(1)
             }
             .padding(.horizontal, textInset).padding(.vertical, Theme.spaceXS)
 
             if let cover = photos.first {
+                // The facelift's photo-led card (`.cover`): the cover big, a soft shade at its top
+                // and bottom, "#1 · 9.6" at the top left and the photo count at the top right.
                 Button { showPhotos = true } label: {
                     Color.clear
                         .aspectRatio(4.0 / 3.0, contentMode: .fit)
                         .overlay(ProfilePhoto(url: cover))
+                        .overlay(Self.coverShade)
                         .clipShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous))
                         .contentShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
                 .accessibilityHint("Opens the photos")
+                .overlay(alignment: .topLeading) {
+                    FeedRankChip(rank: post.ownerRank, scoreText: scoreText, scoresVisible: showScore)
+                        .padding(12).allowsHitTesting(false)
+                }
+                .overlay(alignment: .topTrailing) {
+                    FeedPhotoCountChip(count: photos.count)
+                        .padding(12).allowsHitTesting(false)
+                }
                 .padding(.top, Theme.spaceXS)
             }
 
@@ -926,27 +938,32 @@ struct FeedPostCard: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
             titleRow {
+                // Gelasio SemiBold (`.post .tt h3`): 22 pt under a cover, whose chip carries the
+                // score; 20 pt with the score beside it on a card with no photos.
                 Text(post.title)
-                    .font(Theme.title)
+                    .font(photos.isEmpty ? Self.titleFontNoCover : Self.titleFont)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(showScore ? String(format: "%.1f", post.score) : bandForScore(post.score).label)
-                    .font(showScore ? Theme.rowScore : Theme.meta)
-                    .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
-                    .lineLimit(1).fixedSize()
-                    .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
-                                                  : bandForScore(post.score).label)
+                if photos.isEmpty {
+                    Text(scoreText)
+                        .font(showScore ? Self.scoreFont : Theme.meta)
+                        .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
+                        .lineLimit(1).fixedSize()
+                        .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
+                                                      : bandForScore(post.score).label)
+                }
             }
-            .padding(.top, Theme.spaceLG)
+            .padding(.top, photos.isEmpty ? Theme.spaceLG : Theme.spaceMD)
             .padding(.horizontal, textInset)
 
             let route = Self.routeText(post.stops.map(\.name), large: typeSize.isAccessibilitySize)
             if !route.isEmpty {
+                // DM Mono 12.5 (`.post .route`).
                 Text(route)
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .font(Self.routeFont).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.spaceXS)
+                    .padding(.top, 3)
                     .padding(.horizontal, textInset)
             }
 
@@ -1059,6 +1076,25 @@ struct FeedPostCard: View {
     }
 
     private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
+
+    /// The score as the card shows it: "9.6", or the band's words while scores are hidden.
+    private var scoreText: String {
+        FeedCoverChips.score(post.score, scoresVisible: showScore, band: bandForScore(post.score).label)
+    }
+
+    // The facelift's type on the card (facelift-v2 `.post`).
+    static let bylineFont = Facelift.Fonts.meta
+    static let metaFont = Facelift.Fonts.label
+    static let titleFont = Facelift.Fonts.card(22, relativeTo: .title2)
+    static let titleFontNoCover = Facelift.Fonts.card(20, relativeTo: .title3)
+    static let scoreFont = Facelift.Fonts.card(20, relativeTo: .title3)
+    static let routeFont = Facelift.Fonts.mono(12.5, relativeTo: .caption)
+
+    /// `.cover::after`: black at 0.18 at the top and bottom, clear between.
+    static let coverShade = LinearGradient(stops: [
+        .init(color: .black.opacity(0.18), location: 0), .init(color: .clear, location: 0.3),
+        .init(color: .clear, location: 0.7), .init(color: .black.opacity(0.18), location: 1),
+    ], startPoint: .top, endPoint: .bottom)
 
     /// The card for a feed night: each stop's photos in stop order, then the night's others, with
     /// the night's cover first so the card opens with it as Main.
@@ -1620,12 +1656,12 @@ private struct SuggestedFollowPill: View {
     var body: some View {
         Text(state == .following ? "Following" : (state == .requested ? "Requested" : "Follow"))
             .font(Theme.caption).fontWeight(.semibold)
-            .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
+            // The facelift: Follow is ink on the pastel gradient.
+            .foregroundColor(state == .none ? Facelift.Colors.ink : Theme.textSecondary)
             .lineLimit(1).minimumScaleFactor(large ? 1 : 0.8)
             .fixedSize(horizontal: large, vertical: false)
             .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
-            .background(state == .none ? Theme.accent : Theme.border)
-            .cornerRadius(Theme.radiusLG)
+            .background { FaceliftAccentGround(shape: Capsule(), on: state == .none, off: Theme.border) }
     }
 }
 
@@ -1772,10 +1808,9 @@ struct FeedFirstRunCard: View {
                 sub: "Matched from your contacts, privately", action: onSync) {
                 Text("Sync")
                     .font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.onAccent)
+                    .foregroundColor(Facelift.Colors.ink)
                     .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
-                    .background(Theme.accent)
-                    .clipShape(Capsule())
+                    .background { FaceliftAccentGround(shape: Capsule()) }
             }
             row(icon: "magnifyingglass", title: "Search by username",
                 sub: "If you know their handle", action: onSearch) {

@@ -28,7 +28,7 @@ struct LoreApp: App {
         #if DEBUG
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
-        // "-dark" screens are taken in Dark mode, every other screen as the phone is.
+        // "-dark" screens are taken in Dark mode, every other screen in Light.
         if let screen = ScreenshotHarness.screen { ScreenshotHarness.setAppearance(for: screen) }
         RankShotScreen.prepareAppearance()
         ScreenshotHarness.prepareNightAppearance()
@@ -589,7 +589,7 @@ struct ScreenshotHarness: View {
                 nightShot(Self.nightScreen(name) ?? "")
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
-            case "feed-cards":
+            case "feed-cards", "feed-cards-dark":
                 FeedCardsShot(posts: Self.demoFeedWithCovers)
             case "stop-search-map", "stop-search-map-dark":
                 StopSearchMapShot()
@@ -625,7 +625,7 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
-            case "activity-requests", "activity-requests-many", "activity-search":
+            case "activity-requests", "activity-requests-many", "activity-search", "activity-requests-dark":
                 ActivityShotScreen(screen: screen)
             case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
                  "feed-own-first-run", "feed-own-first-run-night", "feed-quiet", "feed-quiet-own":
@@ -792,6 +792,8 @@ struct ScreenshotHarness: View {
         zip(demoFeed, ["neon", "karaoke"]).map { post, look in
             var post = post
             post.photoURLs = [ProfileShots.photos[look]].compactMap { $0 }
+            // Maya's is her #1 ("#1 · 9.2" on the cover); Nia's shows its score only.
+            post.ownerRank = post.who == "maya" ? 1 : nil
             return post
         }
     }
@@ -1039,11 +1041,10 @@ struct ScreenshotHarness: View {
     /// Dark mode for a `-dark` screen; otherwise back to following the phone, so one dark run
     /// doesn't carry over to the next screen.
     static func setAppearance(for screen: String) {
-        if screen.hasSuffix("-dark") {
-            UserDefaults.standard.set(AppearancePreference.dark.rawValue, forKey: AppearancePreference.storageKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: AppearancePreference.storageKey)
-        }
+        // Every other screen in Light, as the simulator was before the default became Dark, so
+        // each screen still has a light shot beside its `-dark` one.
+        let appearance: AppearancePreference = screen.hasSuffix("-dark") ? .dark : .light
+        UserDefaults.standard.set(appearance.rawValue, forKey: AppearancePreference.storageKey)
     }
 
     fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
@@ -1668,15 +1669,21 @@ private struct ShotXLFollowup: View {
     private static let suggested = [people[0], people[2], profile(5, "niabrooks", "Nia Brooks")]
 
     /// Jordan's night, on the server, so the card has its likes and comments row. No rank line: the
-    /// empty "✦" line that ran into the stop line at XL is hidden.
-    private static let feedPost = FeedPost(
-        id: "0de00000-0000-4000-8000-0000000000e1", who: "Jordan Lee", initials: "JL", when: "2h", dateLabel: "Dec 12",
-        title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
-        stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 0),
-                FeedStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", highlight: false, repeatCount: 0),
-                FeedStop(name: "Employees Only", category: .drinks, subtype: nil, highlight: false, repeatCount: 0)],
-        rankContext: "", comments: 3, ownerId: people[1].id,
-        nightId: "0de00000-0000-4000-8000-0000000000e1", likes: 4)
+    /// empty "✦" line that ran into the stop line at XL is hidden. The facelift's feed is
+    /// photo-led, so the card has its photos (the cover first) and is Jordan's #1, for the
+    /// cover's "#1 · 9.6" chip.
+    private static let feedPost: FeedPost = {
+        var post = FeedPost(
+            id: "0de00000-0000-4000-8000-0000000000e1", who: "Jordan Lee", initials: "JL", when: "2h", dateLabel: "Dec 12",
+            title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 9.6,
+            stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 0),
+                    FeedStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", highlight: false, repeatCount: 0),
+                    FeedStop(name: "Employees Only", category: .drinks, subtype: nil, highlight: false, repeatCount: 0)],
+            photoURLs: ShotXLFollowup.photoURLs, rankContext: "", comments: 3, ownerId: people[1].id,
+            nightId: "0de00000-0000-4000-8000-0000000000e1", likes: 4)
+        post.ownerRank = 1
+        return post
+    }()
 
     private static var pin: PlacePin {
         let night = SBNight(id: "0de00000-0000-4000-8000-0000000000e1", userId: "0de00000-0000-4000-8000-0000000000d2",

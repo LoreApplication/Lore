@@ -826,7 +826,7 @@ struct HiddenPeopleView: View {
     private func row(_ person: HiddenPersonRow) -> some View {
         HStack(spacing: Theme.spaceMD) {
             Text(person.initial)
-                .font(Theme.body.weight(.semibold)).foregroundColor(.white)
+                .font(Theme.body.weight(.semibold)).foregroundColor(Facelift.Colors.ink)
                 .frame(width: 38, height: 38)
                 .background(Circle().fill(personFaceColor(person.id)))
                 .accessibilityHidden(true)

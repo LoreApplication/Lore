@@ -26,7 +26,8 @@ public struct ExploreShelf: Identifiable, Equatable {
     public var title: String {
         switch kind {
         case .collection(let c): return c.title
-        case .bestIn(let area): return "Best in \(area)"
+        // "the Lower East Side", "the Upper West Side": a Side takes its article in a sentence.
+        case .bestIn(let area): return area.hasSuffix(" Side") ? "Best in the \(area)" : "Best in \(area)"
         }
     }
 

@@ -170,7 +170,7 @@ public enum BlockCopy {
 
     /// The question's title and message. At accessibility text sizes a long handle in the big
     /// title breaks mid-word ("@alexandra.-" / "montgomery?"), so there the title is just
-    /// "Block?" and the message, in smaller type, carries the name (as `unfollowDialogText` does).
+    /// "Block?" and the message, in smaller type, carries the name.
     /// A word follows the handle there, not "?": a long handle fills the line, and the "?" would
     /// wrap onto a line of its own.
     public static func questionText(handle: String, accessibility: Bool) -> (title: String, message: String) {

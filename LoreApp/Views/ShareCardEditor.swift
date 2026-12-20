@@ -119,6 +119,12 @@ struct ShareCardEditor: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Share card")
             .navigationBarTitleDisplayMode(.inline)
+            // Solid, so the photos scrolling under it never show behind the title, Done or the clock.
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            // The title and the clock stay the bar's own ink. Left to itself the bar went by the dark
+            // card scrolling under it, and drew both in white on the light bar.
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     // The accent, like Done on the app's other sheets.
@@ -206,7 +212,11 @@ struct ShareCardEditor: View {
             .monospacedDigit()
     }
 
-    /// "Pick up to 4. The ★ main photo is the big one…", with the stars and "main" in the accent.
+    /// "Main" as it follows a star in a sentence. The space never breaks, so the star stays with
+    /// its word at large text sizes.
+    static let mainAfterStar = "\u{00A0}Main"
+
+    /// "Pick up to 4. The ★ Main photo is the big one…", with the stars and "Main" in the accent.
     private var photoHelp: Text {
         if skyMoment != nil {
             // C1 draws the Main photo only.
@@ -220,10 +230,10 @@ struct ShareCardEditor: View {
         }
         return Text("Pick up to \(picks.cap). The ")
             + Text(Image(systemName: "star.fill")).foregroundColor(Theme.accent)
-            + Text(" main").fontWeight(.semibold).foregroundColor(Theme.accent)
+            + Text(Self.mainAfterStar).fontWeight(.semibold).foregroundColor(Theme.accent)
             + Text(" photo is the big one, and the background takes its colors from it. Tap ")
             + Text(Image(systemName: "star")).foregroundColor(Theme.accent)
-            + Text(" Main").fontWeight(.semibold).foregroundColor(Theme.accent)
+            + Text(Self.mainAfterStar).fontWeight(.semibold).foregroundColor(Theme.accent)
             + Text(" on another to swap it in. Use the arrows to change the order.")
     }
 
@@ -297,7 +307,7 @@ struct ShareCardEditor: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay {
                     if isMain {
-                        RoundedRectangle(cornerRadius: 10).stroke(Theme.accent, lineWidth: 3)
+                        RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: 3)
                     }
                 }
                 .overlay(alignment: .topLeading) {
@@ -364,10 +374,22 @@ struct ShareCardEditor: View {
     /// The arrow buttons grow with the text size, and the empty slot's spacer grows with them.
     @ScaledMetric(relativeTo: .caption) private var moveButtonSize: CGFloat = 28
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
 
-    /// The largest an arrow button gets: the 44 pt tap target. Its chevron is a fixed 12 pt, and
-    /// uncapped the circle reached about 70 pt at AX3 and 93 at AX5, so two under a photo were
-    /// wider than a slot even two across.
+    /// How much the chevrons and the badges grow with the text size (1 at the standard size).
+    @ScaledMetric(relativeTo: .caption) private var markScale: CGFloat = 1
+
+    /// An arrow's chevron: 12 pt at the standard size, at most 20 inside its 44 pt circle.
+    static func chevronSize(scale: CGFloat) -> CGFloat { min(12 * max(scale, 1), 20) }
+
+    /// A star or number badge on a photo: 20 pt across at the standard size, at most 30 so it
+    /// covers a corner of the 76 pt tile and not the photo.
+    static func badgeSize(scale: CGFloat) -> CGFloat { min(20 * max(scale, 1), 30) }
+
+    private var badgeSize: CGFloat { Self.badgeSize(scale: markScale) }
+
+    /// The largest an arrow button gets: the 44 pt tap target. Uncapped the circle reached about
+    /// 70 pt at AX3 and 93 at AX5, so two under a photo were wider than a slot even two across.
     static let maxMoveButtonSize: CGFloat = 44
 
     /// An arrow button's side: the scaled size, capped at `maxMoveButtonSize`.
@@ -392,7 +414,7 @@ struct ShareCardEditor: View {
             action()
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: Self.chevronSize(scale: markScale), weight: .bold))
                 .foregroundColor(Theme.accent)
                 .frame(width: arrowSize, height: arrowSize)
                 .background(Theme.accentWash)
@@ -450,24 +472,31 @@ struct ShareCardEditor: View {
     /// The star that marks the main photo, where other photos show their number.
     private var mainBadge: some View {
         Image(systemName: "star.fill")
-            .font(.system(size: 10, weight: .bold))
+            .font(.system(size: badgeSize * 0.5, weight: .bold))
             .foregroundColor(Theme.onAccent)
-            .frame(width: 20, height: 20)
-            .background(Circle().fill(Theme.accent))
+            .frame(width: badgeSize, height: badgeSize)
+            .background(badgeDisc)
     }
 
     private func orderBadge(_ n: Int) -> some View {
         Text("\(n)")
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(size: badgeSize * 0.55, weight: .bold))
             // `onAccent`, not white: white on the dark-mode accent is 1.9:1.
             .foregroundColor(Theme.onAccent)
-            .frame(width: 20, height: 20)
-            .background(Circle().fill(Theme.accent))
+            .frame(width: badgeSize, height: badgeSize)
+            .background(badgeDisc)
+    }
+
+    /// The badge's disc, ringed so it stands out on a photo as red as the accent.
+    private var badgeDisc: some View {
+        Circle().fill(Theme.accent)
+            .overlay(Circle().strokeBorder(Theme.onAccent, lineWidth: 1.5))
     }
 
     /// Photos already on the night, each captioned with its stop when it has one.
     private var nightPhotoStrip: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let stopNames = nightURLs.compactMap { stopName(of: $0) }
+        return VStack(alignment: .leading, spacing: 6) {
             stripTitle("From this night")
             if nightURLs.isEmpty {
                 Text("No photos on this night yet.")
@@ -477,7 +506,7 @@ struct ShareCardEditor: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 8) {
                         ForEach(nightURLs, id: \.self) { url in
-                            photoTile(url, caption: stopName(of: url))
+                            photoTile(url, caption: stopName(of: url), captions: stopNames)
                         }
                     }
                 }
@@ -526,21 +555,36 @@ struct ShareCardEditor: View {
                 .font(Theme.caption).fontWeight(.semibold)
                 .fixedSize()
         }
-        .foregroundColor(Theme.accent)
+        // Off reads as off (grey on the plain surface) and stays readable: half see-through, "Full"
+        // all but disappeared.
+        .foregroundColor(addTileIsOff ? Theme.textSecondary : Theme.accent)
         .padding(8)
         .frame(minWidth: Self.tileSize, minHeight: Self.tileSize)
-        .background(Theme.accentWash)
+        .background(addTileIsOff ? Theme.surface : Theme.accentWash)
         .clipShape(RoundedRectangle(cornerRadius: 10))
-        .opacity(picks.isFull || importing ? 0.5 : 1)
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(addTileIsOff ? Theme.border : Color.clear, lineWidth: 1)
+        }
     }
+
+    private var addTileIsOff: Bool { picks.isFull || importing }
 
     /// The largest text size a photo tile's stop caption grows to. The tile stays 76 pt wide,
     /// so past this a stop name would be a few letters a line.
     static let tileCaptionTypeSizeLimit: DynamicTypeSize = .accessibility1
 
     /// A photo tile's stop name, under the photo (`TileCaption`).
-    static func tileCaption(_ caption: String) -> some View {
-        TileCaption(text: caption)
+    /// `others` are the captions in the same strip, so one long word doesn't leave the captions at
+    /// different sizes.
+    static func tileCaption(_ caption: String, beside others: [String] = []) -> some View {
+        TileCaption(text: caption, others: others)
+    }
+
+    /// One size for every caption in a strip: the smallest any of them needs.
+    static func tileCaptionPointSize(_ caption: String, beside others: [String],
+                                     at typeSize: DynamicTypeSize) -> CGFloat {
+        ([caption] + others).map { tileCaptionPointSize($0, at: typeSize) }.min() ?? 10.5
     }
 
     /// The tile caption's point size at `typeSize`: 10.5 pt at the standard size as before,
@@ -556,8 +600,9 @@ struct ShareCardEditor: View {
     }
 
     /// One photo that can go on the card. A tap puts it on or takes it off; the badge is its frame.
-    /// `caption` is the stop for a night photo, nil for a library photo.
-    private func photoTile(_ key: String, caption: String?) -> some View {
+    /// `caption` is the stop for a night photo, nil for a library photo. `captions` are the whole
+    /// strip's, so they're all set at one size.
+    private func photoTile(_ key: String, caption: String?, captions: [String] = []) -> some View {
         let position = picks.position(of: key)
         let image = images[key]
         let broken = failedURLs.contains(key)
@@ -585,8 +630,9 @@ struct ShareCardEditor: View {
                 .frame(width: Self.tileSize, height: Self.tileSize)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .overlay {
+                    // Inside the tile: the strip's scroll view clips anything drawn past it.
                     RoundedRectangle(cornerRadius: 10)
-                        .stroke(position == nil ? Color.clear : Theme.accent, lineWidth: 3)
+                        .strokeBorder(position == nil ? Color.clear : Theme.accent, lineWidth: 3)
                 }
                 .overlay(alignment: .topTrailing) {
                     if let position {
@@ -600,7 +646,7 @@ struct ShareCardEditor: View {
                 .opacity(position == nil && (picks.isFull || image == nil) ? 0.45 : 1)
 
                 if let caption {
-                    Self.tileCaption(caption)
+                    Self.tileCaption(caption, beside: captions)
                 }
             }
         }
@@ -804,7 +850,8 @@ struct ShareCardEditor: View {
                 }
                 .buttonStyle(.plain)
             }
-            (Text("Or tap ") + Text(Image(systemName: "star")) + Text(" Main on another photo to use that one."))
+            (Text("Or tap ") + Text(Image(systemName: "star")) + Text(Self.mainAfterStar)
+                + Text(" on another photo to use that one."))
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -1034,11 +1081,14 @@ struct CardPicks: Equatable {
 /// `ShareCardEditor.tileCaptionPointSize`.
 struct TileCaption: View {
     let text: String
+    /// The strip's other captions: they all share one size.
+    var others: [String] = []
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Text(text)
-            .font(.system(size: ShareCardEditor.tileCaptionPointSize(text, at: typeSize), weight: .medium))
+            .font(.system(size: ShareCardEditor.tileCaptionPointSize(text, beside: others, at: typeSize),
+                          weight: .medium))
             .foregroundColor(Theme.textSecondary)
             .lineLimit(2)
             .allowsTightening(true)

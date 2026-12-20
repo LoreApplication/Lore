@@ -351,7 +351,7 @@ struct TopNightCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: Theme.spaceXS) {
                             Image(systemName: "star.fill").font(Theme.caption).accessibilityHidden(true)
-                            Text(ProfileShelf.cardLabel(day: night.day))
+                            Text(fitted(ProfileShelf.cardLabel(day: night.day)))
                                 .font(Theme.caption.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -360,12 +360,13 @@ struct TopNightCard: View {
                             .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         if let detail = night.detail {
-                            Text(detail)
+                            Text(fitted(detail))
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .multilineTextAlignment(.leading)
                 }
                 .frame(minHeight: Theme.minTarget)
                 .contentShape(Rectangle())
@@ -383,6 +384,11 @@ struct TopNightCard: View {
         .background(Theme.surface)
         .cornerRadius(Theme.radiusMD)
     }
+
+    /// One line at standard sizes; each part on its own line at accessibility sizes.
+    private func fitted(_ line: String) -> String {
+        typeSize.isAccessibilitySize ? ProfileShelf.stacked(line) : line
+    }
 }
 
 /// One night in the row: a picture tile, then its date line, title and detail.
@@ -393,23 +399,31 @@ private struct ShelfTile: View {
     let menu: ShelfMenu?
     let onOpen: (String) -> Void
 
+    /// "#1 all time" over "Aug 2026" on the #1; "Dec 12" on a Lately night.
+    private var dateLine: String {
+        isTop ? ProfileShelf.stacked(ProfileShelf.cardLabel(day: night.day)) : (ProfileShelf.shortDay(night.day) ?? "")
+    }
+
     var body: some View {
         Button { onOpen(night.id) } label: {
             VStack(alignment: .leading, spacing: Theme.spaceXS + 2) {
                 ShelfThumb(night: night, size: CGSize(width: width, height: 76), badge: isTop)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(isTop ? ProfileShelf.cardLabel(day: night.day) : (ProfileShelf.shortDay(night.day) ?? ""))
+                    Text(dateLine)
                         .font(Theme.caption.weight(isTop ? .semibold : .regular))
                         .foregroundColor(isTop ? Theme.accent : Theme.textSecondary)
                         .lineLimit(2)
+                        .multilineTextAlignment(.leading)
                     Text(night.title)
                         .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
                     if let detail = night.detail {
-                        Text(detail)
+                        // "4 stops" over "Chelsea Market": the two don't fit on one line here.
+                        Text(ProfileShelf.stacked(detail))
                             .font(Theme.caption).foregroundColor(night.withYou ? Theme.accent : Theme.textSecondary)
-                            .lineLimit(1)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
                     }
                 }
             }
@@ -431,7 +445,8 @@ private struct ShelfTile: View {
     }
 }
 
-/// A Lately night at accessibility sizes: one full-width row.
+/// A Lately night at accessibility sizes: one full-width row with its photo, like the #1's card
+/// above it. The list's heading already says "Lately", so the row starts with the date.
 private struct ShelfListRow: View {
     let night: ShelfNight
     let onOpen: (String) -> Void
@@ -439,9 +454,13 @@ private struct ShelfListRow: View {
     var body: some View {
         Button { onOpen(night.id) } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(["Lately", ProfileShelf.shortDay(night.day)].compactMap { $0 }.joined(separator: " · "))
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                ShelfThumb(night: night, size: CGSize(width: 52, height: 52), badge: false)
+                    .padding(.bottom, Theme.spaceXS)
+                if let day = ProfileShelf.shortDay(night.day) {
+                    Text(day)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Text(night.title)
                     .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -451,6 +470,7 @@ private struct ShelfListRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
             .padding(Theme.spaceSM)
             .background(Theme.surface)

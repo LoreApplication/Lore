@@ -248,13 +248,13 @@ struct FriendChip: View {
     }
 }
 
-/// A friend's avatar, or their initial on plain gray.
+/// A friend's avatar, or their initial on their own colour.
 struct FriendAvatar: View {
     let friend: SBFriend
     var size: CGFloat = 20
 
     var body: some View {
         AvatarView(url: friend.avatarUrl, initial: friend.initial, size: size,
-                   bg: Color(uiColor: .systemGray3))
+                   bg: personFaceColor(friend.id))
     }
 }

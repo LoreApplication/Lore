@@ -194,7 +194,7 @@ struct SearchField: View {
                 if query.isEmpty {
                     Text(SearchCopy.placeholder)
                         .font(Theme.body)
-                        .foregroundColor(Color(uiColor: .placeholderText))
+                        .foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityHidden(true)

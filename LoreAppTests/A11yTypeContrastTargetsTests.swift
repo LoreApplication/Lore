@@ -59,7 +59,7 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
             XCTAssertFalse(SpotDetailView.statsStack(at: size))
             XCTAssertEqual(SpotDetailView.rowLineLimit(at: size), 1)
             XCTAssertFalse(PlacesMapView.legendStacks(at: size))
-            XCTAssertEqual(PlaceCallout.lineLimit(at: size), 1)
+            XCTAssertEqual(PlaceCallout.lineLimit(at: size), 2)
         }
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             XCTAssertTrue(SpotDetailView.statsStack(at: size))

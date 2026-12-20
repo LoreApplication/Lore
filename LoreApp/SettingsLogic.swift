@@ -136,6 +136,13 @@ enum SettingsInfo {
         return c.url
     }
 
+    /// Whether there's an email or a username to show in Account. Without one the row is left out:
+    /// "Logged in as —" names no one.
+    static func hasAccountLine(email: String?, username: String) -> Bool {
+        let known = (email ?? "") + username
+        return !known.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// The signed-in line in Account: the email, else the @username, else a dash.
     static func accountLine(email: String?, username: String) -> String {
         if let e = email?.trimmingCharacters(in: .whitespacesAndNewlines), !e.isEmpty { return e }

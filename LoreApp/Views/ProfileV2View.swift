@@ -282,6 +282,9 @@ struct ProfileTileStat: Identifiable, Equatable {
     let value: String
     let label: String
     var id: String { label }
+    /// What VoiceOver reads: "60 nights", "3 weeks in a row", "Top 5% in NYC" (one phrase, not
+    /// "60, nights").
+    var spoken: String { "\(value) \(label)" }
 }
 
 /// The profile header as the mockups draw it (`.phead`): the pastel gradient with a grain and two
@@ -362,9 +365,11 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
                     if index < stats.count - 1 {
                         Rectangle().fill(Facelift.Colors.ink.opacity(0.14)).frame(width: 1)
                             .padding(.horizontal, 16)
+                            .accessibilityHidden(true)
                     }
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text(stat.spoken))
             }
         }
     }

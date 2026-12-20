@@ -583,7 +583,9 @@ class SimTestCase: XCTestCase {
 
     /// "Search for someone" on "Who was there?": the full search (people you follow, past
     /// nights, contacts). Its Save or Skip comes back to "Who was there?".
+    /// Already on the search (a second person added in a row, #366's helpers): nothing to open.
     func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
+        if exists(fieldIfThere("Search people"), within: 2) { return }
         let search = wait(button("who.search"), "Search for someone", timeout: 20, file: file, line: line)
         reveal(search, file: file, line: line)
         tap(search, "Search for someone", file: file, line: line)

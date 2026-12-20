@@ -28,4 +28,12 @@ final class Launch11CombinedTests: XCTestCase {
         XCTAssertEqual(settingsButtonLabel(followRequests: 2), "Settings, 2 follow requests")
         XCTAssertTrue(showsFollowRequestDot(1))
     }
+
+    /// The profile tile's numbers read as one phrase each ("60 nights", not "60, nights"), which
+    /// VoiceOver and the PowerUser journey read.
+    func testTileStatsReadAsOnePhrase() {
+        XCTAssertEqual(ProfileTileStat(value: "60", label: "nights").spoken, "60 nights")
+        XCTAssertEqual(ProfileTileStat(value: "3", label: "weeks in a row").spoken, "3 weeks in a row")
+        XCTAssertEqual(ProfileTileStat(value: "Top 5%", label: "in NYC").spoken, "Top 5% in NYC")
+    }
 }

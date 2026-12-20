@@ -330,16 +330,12 @@ struct ProfileView: View {
                    yearInReviewEntry(profileV2: true, tabsShown: ProfileFlags.showsTabs) == .profileHeader {
                     yearCard(nights)
                 }
-                Button { showFollowing = true } label: {
-                    Text("Following")
-                        .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Facelift.Colors.text)
-                        .padding(.horizontal, 15)
-                        .frame(minHeight: Facelift.minTarget)
-                        .background(Capsule().fill(Facelift.Colors.fill))
-                        .contentShape(Capsule())
+                // Following, and Edit profile beside it (#365's pill). Edit profile has a way in
+                // without a photo too: the avatar opens the photo picker when there's none.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { followingPill; editProfilePill }
+                    VStack(alignment: .leading, spacing: 10) { followingPill; editProfilePill }
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Lists the people you follow")
                 if let inviteError {
                     Text(inviteError)
                         .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
@@ -351,6 +347,29 @@ struct ProfileView: View {
     }
 
     /// "32 nights", "4 weeks in a row" (from 2: one week is never a streak) and "Top 8% in NYC".
+    /// A capsule under the profile tile ("Following", "Edit profile"), 44 pt tall.
+    private func tilePill(_ title: String, hint: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Facelift.Colors.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 15)
+                .frame(minHeight: Facelift.minTarget)
+                .background(Capsule().fill(Facelift.Colors.fill))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(hint)
+    }
+
+    private var followingPill: some View {
+        tilePill("Following", hint: "Lists the people you follow") { showFollowing = true }
+    }
+
+    private var editProfilePill: some View {
+        tilePill("Edit profile", hint: "Your name, username, photo and bio") { showEdit = true }
+    }
+
     private func tileStats(_ st: NightStats) -> [ProfileTileStat] {
         var out: [ProfileTileStat] = []
         if nightTotal > 0 { out.append(ProfileTileStat(value: "\(nightTotal)", label: nightTotal == 1 ? "night" : "nights")) }

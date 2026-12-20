@@ -15,7 +15,7 @@ import Foundation
 //   4. "Add to your story" hands a 9:16 card to Instagram Stories, behind the Meta app ID.
 //
 // Everything here is pure (Foundation only). The app draws it; the server keeps the rules too
-// (supabase/migrations/20261219200000_night_asks.sql).
+// (supabase/migrations/20261219200100_night_asks.sql).
 
 // MARK: - Names
 

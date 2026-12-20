@@ -6978,7 +6978,7 @@ extension SupabaseAPI {
             try await likeNight(nightId)
         }
 // MARK: - The invite loop: share tokens and asks
-// (supabase/migrations/20261219200000_night_asks.sql, not applied yet: until it is, every call
+// (supabase/migrations/20261219200100_night_asks.sql, not applied yet: until it is, every call
 // below throws `Err.isMissingFunction` and its caller falls back, as each says.)
 
 extension SupabaseAPI {

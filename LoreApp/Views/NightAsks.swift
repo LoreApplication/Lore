@@ -5,7 +5,7 @@ import LoreCore
 // the owner's own share link and wasn't tagged can only ask, once per night. Nothing about them
 // shows on the night, in anyone's takes or on the People web until the owner taps Add. The owner
 // gets one quiet Activity row with Add and Ignore; Ignore is silent and the asker is never told.
-// Asks expire after 7 days (`NightAskRules`). Server: supabase/migrations/20261219200000_night_asks.sql.
+// Asks expire after 7 days (`NightAskRules`). Server: supabase/migrations/20261219200100_night_asks.sql.
 
 // MARK: - The service
 

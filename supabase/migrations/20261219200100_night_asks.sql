@@ -1,4 +1,4 @@
--- 20261219200000_night_asks.sql
+-- 20261219200100_night_asks.sql (was 20261219200000; renamed in Launch 1.1 so it no longer shares a version with 20261219200000_hall_of_fame_reactions.sql)
 --
 -- The invite loop's claim rules (Noah, Dec 19): the share link carries the night, and anyone
 -- who opened the owner's own share link can ask to be added, once per night. Nothing about

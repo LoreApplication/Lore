@@ -2,7 +2,7 @@
 --
 -- pgTAP tests for the invite loop's claim rules: public.night_share_links, public.night_asks,
 -- night_share_token, ask_to_join_night, my_night_asks and answer_night_ask, as defined by
--- supabase/migrations/20261219200000_night_asks.sql.
+-- supabase/migrations/20261219200100_night_asks.sql.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in
 -- supabase/migrations is applied there:

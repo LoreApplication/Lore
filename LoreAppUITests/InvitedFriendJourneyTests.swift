@@ -8,7 +8,8 @@ import XCTest
 ///    "Send the night to Sam". The simulator can't text, so the test reads the text Lore built
 ///    (`outbox.jsonl`): it has the invite link with Noah's code and Sam's own claim token.
 /// 2. A fresh install (every launch wipes the phone) opens that link as `lore://invite/CODE?t=TOKEN`,
-///    which is what the invite page's "Open in Lore" opens. Sign up comes up with the code filled in.
+///    which is what the invite page's "Open in Lore" opens. Sign up comes up holding the night
+///    (open sign-up: no code box; the link's code is sent with the sign-up).
 /// 3. Sam signs up and answers the 18+ check. The night is claimed: he's tagged on it, by Noah.
 /// 4. Sam sees the night in his feed as one he was at, adds it, and finds it in his Nights.
 /// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
@@ -76,9 +77,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         app.open(deepLink)
         log("open \(deepLink.absoluteString.prefix(40))…")
         handleSystemAlerts(force: true)
-        wait(text(containing: "Filled in from your invite link"), "the code filled in from the link", timeout: 30)
-        let codeBox = app.textFields.matching(NSPredicate(format: "value == %@", invite.code)).firstMatch
-        XCTAssertTrue(codeBox.waitForExistence(timeout: 5), "The invite code box holds Noah's code (\(invite.code))")
+        // Open sign-up: no code box. The link's code goes with the sign-up (Noah is credited), and
+        // the spot it holds turns the button into "Sign up and get the night".
+        wait(button("Sign up and get the night"), "sign-up holding Sam's spot from the link", timeout: 30)
         shot("sam-sign-up-from-link")
 
         // 3. Sign up, 18+, and the night is claimed.

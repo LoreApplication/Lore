@@ -172,7 +172,8 @@ public struct NightImportConfig: Equatable, Sendable {
     public var maxPhotoAccuracyMeters = 200.0
     /// An event and a photo stop this close are the same stop.
     public var sameEventMeters = 150.0
-    /// A photo stop is matched only to places this close.
+    /// How far around a spot a lookup that isn't told how vague the spot is reaches. A photo stop
+    /// says how vague it is, and is looked up within `photoStopRadius`.
     public var maxPlaceMeters = 120.0
     /// A calendar event with coordinates is matched only to places this close to them.
     public var maxEventPlaceMeters = 400.0
@@ -1068,7 +1069,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
         let hour = storedDayCalendar(timeZone: stop.timeZone).component(.hour, from: stop.arrivedAt)
         let fix = StopFix(latitude: lat, longitude: lon, accuracy: stop.accuracy ?? PlaceGuess.unknownAccuracy)
         let ranking = Deepvision.rank(candidates, at: fix, hour: hour, history: history, signals: signals,
-                                      radius: photoStopRadius(accuracy: stop.accuracy, config: config),
+                                      radius: photoStopReach(accuracy: stop.accuracy, config: config),
                                       allowsOther: false)
         if let named {
             verdict = ranking.verdict(picking: named, namedByCalendar: true) ?? verdict
@@ -1099,10 +1100,18 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
     return match
 }
 
-/// How far around a photo stop to look for places: `maxPlaceMeters`, or further when the photos'
-/// location is vague (up to 200 m). Apple Maps is asked for this radius too.
+/// How far around a photo stop Apple Maps is asked for places (`PlaceGuess.radius`): one and a
+/// half times how vague the photos' location is, from 50 m (a sharp fix on a dense block), plus
+/// 30 m for the block-sized places, up to 200 m.
 public func photoStopRadius(accuracy: Double?, config: NightImportConfig = .standard) -> Double {
-    PlaceGuess.radius(base: config.maxPlaceMeters, accuracy: accuracy, cap: config.maxPhotoAccuracyMeters)
+    PlaceGuess.radius(accuracy: accuracy, cap: config.maxPhotoAccuracyMeters)
+}
+
+/// How far from a photo stop an ordinary place can be and still be its guess (`PlaceGuess.reach`):
+/// one and a half times how vague the photos' location is, from 50 m up to 200 m. A landmark or a
+/// place of worship may be a little further (`PlaceKind.extraReachMeters`).
+public func photoStopReach(accuracy: Double?, config: NightImportConfig = .standard) -> Double {
+    PlaceGuess.reach(accuracy: accuracy, cap: config.maxPhotoAccuracyMeters)
 }
 
 /// Places within reach of a photo stop, likeliest first (`PlaceGuess.rank`): close for how vague
@@ -1114,7 +1123,7 @@ func placesNear(latitude: Double, longitude: Double, in candidates: [ImportPlace
                 config: NightImportConfig = .standard) -> [ImportPlace] {
     let fix = StopFix(latitude: latitude, longitude: longitude, accuracy: accuracy ?? PlaceGuess.unknownAccuracy)
     return PlaceGuess.rank(candidates, at: fix, hour: hour, history: history, clues: clues,
-                           radius: photoStopRadius(accuracy: accuracy, config: config), allowsOther: false)
+                           radius: photoStopReach(accuracy: accuracy, config: config), allowsOther: false)
         .map(\.place)
 }
 

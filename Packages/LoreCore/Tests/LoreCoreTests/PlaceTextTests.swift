@@ -102,6 +102,147 @@ final class PlaceTextTests: XCTestCase {
         XCTAssertEqual(PlaceText.strength(of: "Dante", in: photos), 1)
     }
 
+    // MARK: What any sign says
+
+    func testBoilerplateWordsSayNothingAboutWhichPlace() {
+        // The checklist's own list, then what else is on every door, menu and receipt.
+        for word in ["bar", "menu", "nyc", "open", "exit", "street", "restroom", "welcome", "kitchen", "drinks",
+                     "cocktails", "wine", "beer", "food",
+                     "wifi", "cash", "visa", "friday", "www", "the", "21", "5pm", "10:30AM", "", "—"] {
+            XCTAssertTrue(PlaceText.isBoilerplate(word), word)
+        }
+        XCTAssertTrue(PlaceText.isBoilerplate("EXIT!"), "however it's printed")
+        XCTAssertTrue(PlaceText.isBoilerplate("Café"))
+        for word in ["Dante", "Pisellino", "carota", "Attaboy", "230fifth"] {
+            XCTAssertFalse(PlaceText.isBoilerplate(word), word)
+        }
+    }
+
+    func testAWallOfBoilerplateNamesNoPlace() {
+        let wall = ["BAR", "MENU", "NYC", "OPEN", "EXIT", "STREET", "RESTROOM", "WELCOME", "KITCHEN", "DRINKS",
+                    "COCKTAILS", "WINE", "BEER", "FOOD", "WIFI PASSWORD", "CASH ONLY ATM", "MON - FRI 5PM"]
+        let photo = [PlaceText.Photo(wall)]
+        for name in ["Dante", "Wine Bar", "The Kitchen", "Exit Bar", "Beer Street", "Open Kitchen NYC",
+                     "Welcome Food & Drinks", "Cocktails", "Bar Pisellino", "Friday Bar"] {
+            XCTAssertEqual(PlaceText.strength(of: name, in: photo), 0, name)
+        }
+        XCTAssertEqual(PlaceText.matches(names: ["Dante", "Wine Bar", "The Kitchen"], in: [wall]), [])
+        XCTAssertEqual(PlaceText.tellingWords(in: [wall]), [])
+    }
+
+    func testANameMadeOfMenuWordsIsStillReadWhole() {
+        XCTAssertEqual(strength("The Rum House", "THE RUM HOUSE"), 1)
+        XCTAssertEqual(strength("The Rum House", "RUM", "HOUSE"), 1, "over two lines")
+        XCTAssertEqual(strength("The Rum House", "RUM"), 0, "that's a menu")
+        XCTAssertEqual(strength("The Rum House", "dark rum 14", "house red 12"), 0)
+        XCTAssertEqual(strength("Friday Social", "FRIDAY"), 0, "that's the opening hours")
+    }
+
+    func testTellingWordsAreTheOnesThatCouldNameAPlace() {
+        let text = [["DANTE", "Cocktails & Wine", "OPEN"], ["Welcome", "Restroom", "est. 1915", "dante"], [],
+                    ["Café Pisellino"]]
+        XCTAssertEqual(PlaceText.tellingWords(in: text), ["dante", "pisellino"], "each once, in the order read")
+        XCTAssertEqual(PlaceText.tellingWords(in: []), [])
+        XCTAssertEqual(PlaceText.tellingWords(in: [[], ["", "  "]]), [])
+        XCTAssertEqual(PlaceText.tellingWords(in: [["BAR", "OPEN"], ["NYC"]]), [])
+        // What a real night's lift had on its wall, read off the mirror and then the right way
+        // round: the backwards letters aren't words, and the notice is on every lift.
+        let lift = [["ROTAVIA", "ST", "ЗЯН НО ЗГАО ИІ", "223 JиU ZяIAT? 32U"],
+                    ["IN CASE OF FIRE", "USE STAIRS UNLESS", "OTHERWISE INSTRUCTED", "12"]]
+        XCTAssertEqual(PlaceText.tellingWords(in: lift), ["rotavia", "32u"])
+        XCTAssertEqual(PlaceText.tellingWords(in: [["IN CASE OF FIRE", "USE STAIRS UNLESS", "OTHERWISE INSTRUCTED"]]), [])
+        XCTAssertEqual(PlaceText.tellingWords(in: [["Mu", "to", "we", "Dante"]]), ["dante"],
+                       "no name is matched on two letters")
+        // A known limit: a real sign in that alphabet is left out of this list too (it can't be
+        // told from a mirror's letters). The list is for a report; matching still reads the sign.
+        XCTAssertEqual(PlaceText.tellingWords(in: [["ДАНТЕ"]]), [])
+        XCTAssertEqual(strength("Данте", "ДАНТЕ"), 1)
+        XCTAssertEqual(PlaceText.tellingWords(in: [["東京酒場", "Dante"]]), ["東京酒場", "dante"], "other alphabets are words")
+    }
+
+    func testANameWithANoticeWordInItIsReadWhole() {
+        XCTAssertEqual(strength("Fire & Oak", "FIRE & OAK"), 1)
+        XCTAssertEqual(strength("Fire & Oak", "IN CASE OF FIRE"), 0)
+        XCTAssertEqual(strength("The Elevator Lounge", "ELEVATOR"), 0)
+        XCTAssertEqual(strength("The Elevator Lounge", "THE ELEVATOR LOUNGE"), 1)
+        XCTAssertEqual(strength("Dante", "IN CASE OF FIRE", "USE STAIRS UNLESS", "OTHERWISE INSTRUCTED"), 0)
+    }
+
+    // MARK: Handles, listings and first words
+
+    func testAHandleOrAWebAddressIsTheName() {
+        XCTAssertEqual(strength("Dante", "@dantenyc"), 1)
+        XCTAssertEqual(strength("Dante", "#thedantebar"), 1)
+        XCTAssertEqual(strength("Via Carota", "www.viacarota.com"), 1)
+        XCTAssertEqual(strength("Via Carota", "follow @viacarota on instagram"), 1)
+        XCTAssertEqual(strength("The Dead Rabbit", "#thedeadrabbitnyc"), 1)
+        XCTAssertEqual(strength("Dante", "follow us @dante"), PlaceText.mentioned,
+                       "a one-word name among other words is still only a mention")
+        // What must not: a longer word that only starts the same.
+        XCTAssertEqual(strength("Dante", "dantesque"), 0)
+        XCTAssertEqual(strength("Inter", "INTERCOM"), 0)
+        XCTAssertEqual(strength("Harmo", "HARMONY"), 0)
+        XCTAssertEqual(strength("Cru", "@crunyc"), 0, "too short to trust run together")
+    }
+
+    func testALongListingIsReadByWhatItsSignSays() {
+        XCTAssertEqual(strength("The Halcyon, a Grand Hotel, New York", "HALCYON"), 1)
+        XCTAssertEqual(strength("The Halcyon, a Grand Hotel, New York", "THE HALCYON"), 1)
+        XCTAssertEqual(strength("Joe's Pizza - Greenwich Village", "JOE'S PIZZA"), 1)
+        XCTAssertEqual(strength("Marlow (Rooftop)", "MARLOW"), 1)
+        XCTAssertEqual(PlaceText.head(of: "The Halcyon, a Grand Hotel, New York"), "The Halcyon")
+        XCTAssertEqual(PlaceText.head(of: "Joe's Pizza - Greenwich Village"), "Joe's Pizza")
+        XCTAssertNil(PlaceText.head(of: "Dante"))
+        XCTAssertNil(PlaceText.head(of: ", New York"), "nothing before the comma")
+        // The description on its own names nothing.
+        XCTAssertEqual(strength("Joe's Pizza - Greenwich Village", "GREENWICH VILLAGE"), 0)
+        XCTAssertEqual(strength("The Halcyon, a Grand Hotel, New York", "GRAND HOTEL", "NEW YORK"), 0)
+        // And the listing in full still does.
+        XCTAssertEqual(strength("Joe's Pizza - Greenwich Village", "joe's pizza greenwich village"), 1)
+    }
+
+    func testTheFirstWordOfALongerNameCountsForHalf() {
+        XCTAssertEqual(strength("Marlow Supper Club", "MARLOW"), PlaceText.leadWord)
+        XCTAssertEqual(PlaceText.leadWord, 0.5)
+        XCTAssertLessThan(PlaceText.leadWord, PlaceText.partOfName)
+        XCTAssertEqual(strength("Marlow Supper Club", "MARLOW SUPPER"), 1, "the rest only says what it is")
+        XCTAssertEqual(strength("Marlow Supper Club", "meet me at marlow"), 0, "not inside a line")
+        XCTAssertEqual(strength("Marlow Supper Club", "SUPPER"), 0, "not a later word")
+        XCTAssertEqual(strength("Oscar Wilde", "OSCAR"), 0, "a short first word could be anything")
+        XCTAssertEqual(strength("Bowery Ballroom", "BOWERY"), 0, "never a street")
+    }
+
+    func testMatchesSayWhichPlacesHowAndOnWhichLine() {
+        let names = ["Corner Tap", "Marlow Supper Club", "Dante", "Dante", "Via Carota", "Dead Rabbit", "Oscar"]
+        let text = [["MARLOW", "EXIT"], ["@dantenyc", "CAROTA"], ["DEAD", "RABBIT"], ["thanks from Oscar"]]
+        let found = PlaceText.matches(names: names, in: text)
+        XCTAssertEqual(found, [
+            PlaceText.Match(name: "Dante", strength: 1, kind: .handle, line: "@dantenyc"),
+            PlaceText.Match(name: "Dead Rabbit", strength: 1, kind: .wholeName, line: nil),
+            PlaceText.Match(name: "Via Carota", strength: PlaceText.partOfName, kind: .partOfName, line: "CAROTA"),
+            PlaceText.Match(name: "Marlow Supper Club", strength: PlaceText.leadWord, kind: .leadWord, line: "MARLOW"),
+            PlaceText.Match(name: "Oscar", strength: PlaceText.mentioned, kind: .mentioned, line: "thanks from Oscar"),
+        ], "surest first, each place once, equally sure ones in the order given")
+        XCTAssertEqual(PlaceText.matches(names: ["Dante"], in: [["DANTE"]]).first?.kind, .wholeName)
+    }
+
+    func testNoWordsFindNoMatches() {
+        XCTAssertEqual(PlaceText.matches(names: ["Dante", "Via Carota"], in: []), [])
+        XCTAssertEqual(PlaceText.matches(names: ["Dante", "Via Carota"], in: [[], ["", "  "]]), [])
+        XCTAssertEqual(PlaceText.matches(names: [], in: [["DANTE"]]), [])
+        XCTAssertEqual(PlaceText.matches(names: ["", "!!!"], in: [["DANTE"]]), [])
+    }
+
+    func testWordsOffAMirrorAreSpotted() {
+        // A lift's mirror on a real night read as "ROTAVIA" and letters from another alphabet.
+        XCTAssertTrue(PlaceText.looksMirrored(["ROTAVIA", "ЗЯН"]))
+        XCTAssertTrue(PlaceText.looksMirrored(["Я", "TS", "И"]), "across lines")
+        XCTAssertFalse(PlaceText.looksMirrored(["DANTE", "COCKTAILS"]))
+        XCTAssertFalse(PlaceText.looksMirrored(["DANTЯ"]), "one could be a smudge")
+        XCTAssertFalse(PlaceText.looksMirrored(["CAFÉ NOISETTE", "東京"]), "other alphabets aren't a mirror")
+        XCTAssertFalse(PlaceText.looksMirrored([]))
+    }
+
     // MARK: In a guess
 
     private typealias Spot = (lat: Double, lon: Double)
@@ -150,6 +291,63 @@ final class PlaceTextTests: XCTestCase {
                                               in: [], now: Date(timeIntervalSince1970: 0))
         XCTAssertEqual(matchStop(stop(), candidates: [sign, here], history: PlaceHistory(corrections: picked),
                                  clues: StopClues(photoText: [["DANTE"]]))?.place, here)
+    }
+
+    // MARK: Breaking a tie on a dense block
+
+    /// Six bars inside 30 m of a stop accurate to 20 m: the location can't tell them apart.
+    private var dense: [ImportPlace] {
+        [place("Corner Tap", east: 6), place("Night Owl", east: -8), place("Marlow Supper Club", east: 12),
+         place("Bar Goto", east: -14), place("Dante", east: 18), place("The Rum House", east: -22)]
+    }
+
+    func testASignBreaksTheTieOnADenseBlock() throws {
+        let plain = try XCTUnwrap(matchStop(stop(), candidates: dense))
+        XCTAssertEqual(plain.place.name, "Corner Tap", "the nearest, and not by much")
+        XCTAssertEqual(plain.verdict?.isUnsure, true, "six bars this close: worth asking")
+        XCTAssertEqual(plain.verdict?.fired.contains(.ocr), false)
+        for (sign, name) in [("DANTE", "Dante"), ("the rum house", "The Rum House"), ("@bargotonyc", "Bar Goto"),
+                             ("NIGHT OWL", "Night Owl")] {
+            let m = try XCTUnwrap(matchStop(stop(), candidates: dense, clues: StopClues(photoText: [["EXIT"], [sign]])))
+            XCTAssertEqual(m.place.name, name, sign)
+            XCTAssertEqual(m.verdict?.fired.contains(.ocr), true, sign)
+            XCTAssertEqual(m.verdict?.conflicts.contains(.ocr), false, sign)
+            XCTAssertGreaterThan(try XCTUnwrap(m.verdict?.confidence), try XCTUnwrap(plain.verdict?.confidence), sign)
+            XCTAssertTrue(m.alternatives.contains(plain.place), "the nearest is still one tap away")
+        }
+    }
+
+    func testHalfAMatchBreaksATieButNeverOverrulesTheLocation() throws {
+        // Two bars as close as each other: the first word of one's name settles it.
+        let pair = [place("Corner Tap", east: 10), place("Marlow Supper Club", east: -10)]
+        XCTAssertEqual(matchStop(stop(), candidates: pair)?.place.name, "Corner Tap")
+        let tied = try XCTUnwrap(matchStop(stop(), candidates: pair, clues: StopClues(photoText: [["MARLOW"]])))
+        XCTAssertEqual(tied.place.name, "Marlow Supper Club")
+        // Right at the door of one bar, with the other 45 m off: half a match isn't enough to
+        // move the pick, and it isn't a sign that disagrees with it either.
+        let apart = [place("Corner Tap", east: 0), place("Marlow Supper Club", east: 45)]
+        let kept = try XCTUnwrap(matchStop(stop(accuracy: 10), candidates: apart, clues: StopClues(photoText: [["MARLOW"]])))
+        XCTAssertEqual(kept.place.name, "Corner Tap")
+        XCTAssertEqual(kept.verdict?.conflicts.contains(.ocr), false, "half a match never disputes the pick")
+        // The whole name does move it.
+        let named = try XCTUnwrap(matchStop(stop(accuracy: 10), candidates: apart,
+                                            clues: StopClues(photoText: [["MARLOW SUPPER CLUB"]])))
+        XCTAssertEqual(named.place.name, "Marlow Supper Club")
+    }
+
+    func testTheOcrBoostIsTheSignsStrengthTimesTheBoost() {
+        let fix = StopFix(latitude: door.lat, longitude: door.lon, accuracy: 20)
+        func ocr(_ lines: [String]) -> [String: Double] {
+            let ranking = Deepvision.rank(dense, at: fix, hour: 22, signals: DeepvisionSignals(photoText: [lines]),
+                                          radius: 50, allowsOther: false)
+            return Dictionary(uniqueKeysWithValues: ranking.guesses.map { ($0.place.name, $0.parts[.ocr] ?? 0) })
+        }
+        XCTAssertEqual(ocr(["DANTE"])["Dante"], PlaceGuess.photoTextBoost)
+        XCTAssertEqual(ocr(["MARLOW"])["Marlow Supper Club"], PlaceGuess.photoTextBoost * PlaceText.leadWord)
+        XCTAssertEqual(ocr(["thanks from Dante"])["Dante"], PlaceGuess.photoTextBoost * PlaceText.mentioned)
+        XCTAssertEqual(ocr(["DANTE"])["Corner Tap"], 0, "nobody else gets it")
+        XCTAssertTrue(ocr(["BAR", "MENU", "OPEN"]).values.allSatisfy { $0 == 0 })
+        XCTAssertTrue(ocr([]).values.allSatisfy { $0 == 0 })
     }
 
     func testTheMorningDraftReadsSignsToo() {

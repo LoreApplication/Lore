@@ -18,23 +18,39 @@
 //
 //   POST { "candidates": [{ "name": text, "lat": number, "lng": number }] }   1 to 3
 //   200  { "results": [{ "index", "name", "lat", "lng", "cached", "found",
-//                        "place_id", "primary_type", "open_hours": { "spans":
-//                        [{ "weekday": 1..7 or null, "opens", "closes" }] } or null,
-//                        "rating", "user_rating_count" }],
+//                        "place_id", "open_hours": { "spans":
+//                        [{ "weekday": 1..7 or null, "opens", "closes" }] } or null }],
 //          "capped": boolean, "fallback": boolean, "reason": text or null }
+//        ("name", "lat" and "lng" are the app's own, sent back as they came.)
 //   401  not signed in        400  no candidates, more than 3, or malformed
 //
 // Three things keep it from being spammed, and from ever costing money:
 //   1. Signed-in accounts only. The JWT is checked with Supabase Auth here, so
 //      the anon key alone gets a 401.
 //   2. The cache (public.deepvision_place_cache). A place already asked about
-//      in the last 30 days is answered from it: no Google call, no budget.
+//      in the last 23 hours is answered from it: no Google call, no budget.
 //   3. The budget (public.deepvision_consume_api_quota), taken BEFORE each
 //      Google call, atomically: 900 calls a month for everyone together (Google
 //      gives 1,000 Text Search Enterprise calls a month free) and 10 a day for
 //      one account. Over either, Google is not called and the answer says
 //      "capped". If the budget can't be read at all, Google is not called.
 // With no key set, Google is not called either ("missing_key").
+//
+// Google Maps Platform's terms: a place ID may be stored for good; anything
+// else Google lists may only be cached for a short while, to make things
+// faster. So:
+//   - Google is asked for three fields only: the place's ID, its name and its
+//     opening hours. No rating, no type, no address, no pin.
+//   - The name is only compared with the name asked about, in memory. It is
+//     never stored, logged or sent to the app.
+//   - The cache keeps the place ID and the hour windows worked out from the
+//     listing (which days, from when to when), under Lore's own key (the name
+//     and pin the app sent). Nothing else of Google's.
+//   - A row is served for 23 hours and deleted within 24 of when it was
+//     fetched: every request sweeps the expired ones
+//     (public.deepvision_purge_place_cache), a database schedule does the same
+//     hourly, and the table itself refuses a row that asks for more than 24
+//     hours. The app keeps an answer in memory for its session, never on disk.
 //
 // What leaves Lore: for a place not in the cache, Google gets its name and its
 // pin (both from Apple Maps or Lore's own data, not from the phone's location)
@@ -81,7 +97,7 @@ Deno.serve((req) =>
     readCache: async (keys, nowIso) => {
       const { data, error } = await supabase
         .from("deepvision_place_cache")
-        .select("*")
+        .select("provider, cache_key, place_id, open_hours, fetched_at, expires_at")
         .eq("provider", PROVIDER)
         .in("cache_key", keys)
         .gt("expires_at", nowIso);
@@ -93,6 +109,10 @@ Deno.serve((req) =>
         .from("deepvision_place_cache")
         .upsert(rows, { onConflict: "provider,cache_key" });
       if (error) throw new Error(`deepvision_place_cache: ${error.message}`);
+    },
+    purgeCache: async () => {
+      const { error } = await supabase.rpc("deepvision_purge_place_cache");
+      if (error) throw new Error(`deepvision_purge_place_cache: ${error.message}`);
     },
     consumeQuota: async (userId) => {
       const { data, error } = await supabase.rpc("deepvision_consume_api_quota", {

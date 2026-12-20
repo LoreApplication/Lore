@@ -10,6 +10,8 @@ final class NightImportTests: XCTestCase {
     // Two spots about 1.6 km apart, and one 60 m from the first.
     private let dante = (lat: 40.7288, lon: -74.0018)
     private let nearDante = (lat: 40.72934, lon: -74.0018)
+    /// About 44 m from the first: next door, inside the 50 m a sharp fix looks around itself.
+    private let nextToDante = (lat: 40.7292, lon: -74.0018)
     private let westlight = (lat: 40.7222, lon: -73.9569)
 
     /// New York time.
@@ -240,12 +242,29 @@ final class NightImportTests: XCTestCase {
     }
 
     func testAPhotoStopTakesTheClosestPlace() {
+        // Changed on purpose (the Deepvision checklist): the place next door is now 44 m away, not
+        // 60 m. A stop accurate to 10 m looks 50 m around itself (1.5 x its accuracy, 50 m floor),
+        // where it used to look 120 m whatever the fix said.
         let here = place("Dante", .drinks, dante)
-        let next = place("Caffe Reggio", .dinner, nearDante)
+        let next = place("Caffe Reggio", .dinner, nextToDante)
         let far = place("Westlight", .drinks, westlight)
         let m = matchStop(photoStop(dante), candidates: [far, next, here])
         XCTAssertEqual(m?.place, here)
         XCTAssertEqual(m?.alternatives, [next], "a place across the river is never offered")
+    }
+
+    func testASharpFixWeighsTheBlockAndAVagueOneLooksFurther() {
+        let here = place("Dante", .drinks, dante)
+        let down = place("Caffe Reggio", .dinner, nearDante)   // 60 m
+        let sharp = photoStops([photo("a", at(12, 5, 21), dante, accuracy: 10),
+                                photo("b", at(12, 5, 21, 5), dante, accuracy: 10)])[0]
+        XCTAssertEqual(matchStop(sharp, candidates: [here, down])?.alternatives, [],
+                       "60 m is down the block from a fix good to 10 m")
+        let vague = photoStops([photo("a", at(12, 5, 21), dante, accuracy: 60),
+                                photo("b", at(12, 5, 21, 5), dante, accuracy: 60)])[0]
+        XCTAssertEqual(vague.accuracy, 60)
+        XCTAssertEqual(matchStop(vague, candidates: [here, down])?.alternatives, [down],
+                       "a fix good to 60 m could be either")
     }
 
     func testABarBeatsACafeThatIsALittleCloser() {
@@ -283,7 +302,9 @@ final class NightImportTests: XCTestCase {
     func testPhotosAtAnEventFallBackToWhatIsNearby() {
         let night = suggest(photos(2, from: at(12, 5, 20), dante, prefix: "d"),
                             [event(at(12, 5, 19), location: "Somewhere Closed", spot: dante)])[0]
-        let nearby = place("Caffe Reggio", .dinner, nearDante)
+        // Changed on purpose (the Deepvision checklist): 44 m away, not 60 m. See
+        // `testAPhotoStopTakesTheClosestPlace`.
+        let nearby = place("Caffe Reggio", .dinner, nextToDante)
         XCTAssertEqual(matchStop(night.stops[0], candidates: [nearby])?.place, nearby)
     }
 

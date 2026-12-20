@@ -223,9 +223,13 @@ public enum PlaceGuess {
 
     // MARK: Where the stop was
 
-    /// The stop's centre from its photos: each fix weighted by how good it is (1 / accuracy²),
-    /// leaving out fixes over `maxAccuracy` and fixes `dropFactor` times vaguer than the best.
-    /// Its accuracy is the median of the fixes used. Nil with no usable fix.
+    /// The stop's centre from its photos: the accuracy-weighted median of their fixes, north-south
+    /// and east-west each on its own. Every fix weighs 1 / accuracy², so the sharp ones decide,
+    /// and it's a median, so one photo whose fix landed across the street can't drag the middle
+    /// toward it however sure it claims to be: a mean moves with every outlier, a median only
+    /// when most of the weight does. Fixes over `maxAccuracy`, and fixes `dropFactor` times
+    /// vaguer than the best, are left out first. Its accuracy is the median of the fixes used.
+    /// Nil with no usable fix.
     ///
     /// Two things from `PhotoMetadataSignals`: a fix that doesn't say how good it is sits out when
     /// a sharp one is there (`trusted`), and with `arrivalFirst` (the fixes are in the order they
@@ -240,23 +244,60 @@ public enum PlaceGuess {
         guard let best = usable.map({ meters($0.accuracy) }).min() else { return nil }
         let cutoff = max(best * dropFactor, unknownAccuracy)
         let kept = usable.filter { meters($0.accuracy) <= cutoff }
-        var total = 0.0, lat = 0.0, lon = 0.0
-        for f in kept {
+        let weights = kept.map { f -> Double in
             let a = max(meters(f.accuracy), 5)
-            let w = (arrival.contains(f) ? PhotoMetadataSignals.arrivalWeight : 1) / (a * a)
-            total += w
-            lat += f.latitude * w
-            lon += f.longitude * w
+            return (arrival.contains(f) ? PhotoMetadataSignals.arrivalWeight : 1) / (a * a)
         }
         let sorted = kept.map { meters($0.accuracy) }.sorted()
-        return StopFix(latitude: lat / total, longitude: lon / total, accuracy: sorted[(sorted.count - 1) / 2])
+        return StopFix(latitude: weightedMedian(kept.map(\.latitude), weights: weights),
+                       longitude: weightedMedian(kept.map(\.longitude), weights: weights),
+                       accuracy: sorted[(sorted.count - 1) / 2])
     }
 
-    /// How far around a stop to look: `base`, or further for a vague fix (twice its spread), up
-    /// to `cap`.
-    public static func radius(base: Double, accuracy: Double?, cap: Double) -> Double {
-        max(base, min(2 * spread(accuracy), cap))
+    /// The value with half of the weight on each side of it. When the halfway point falls exactly
+    /// between two values (two equally good fixes), it's the middle of the two. `values` and
+    /// `weights` line up, there is at least one value, and every weight is above zero.
+    static func weightedMedian(_ values: [Double], weights: [Double]) -> Double {
+        let order = values.indices.sorted { values[$0] < values[$1] }
+        let half = weights.reduce(0, +) / 2
+        var running = 0.0
+        for (rank, i) in order.enumerated() {
+            running += weights[i]
+            // Half the weight is at or below this value. Exactly half: the median is between it
+            // and the next one up.
+            if abs(running - half) <= half * 1e-9, rank + 1 < order.count {
+                return (values[i] + values[order[rank + 1]]) / 2
+            }
+            if running > half { return values[i] }
+        }
+        return values[order[order.count - 1]]
     }
+
+    /// How far from a stop an ordinary place can be and still be a candidate (meters):
+    /// `lookupFactor` times how vague the stop's location is, never less than `floor` and never
+    /// more than `cap`. A sharp fix on a dense block weighs the block, not the neighbourhood; a
+    /// noisy indoor fix reaches as far out as it could be off. A stop that doesn't say how vague
+    /// it is counts as a phone indoors (`unknownAccuracy`).
+    public static func reach(accuracy: Double?, floor: Double = lookupFloor, cap: Double) -> Double {
+        min(max(floor, lookupFactor * meters(accuracy)), max(floor, cap))
+    }
+
+    /// How far around a stop to ask Apple Maps for places (meters): `reach`, and a little further
+    /// (`PlaceKind.widestExtraReachMeters`) so a landmark or a cathedral, whose pin sits in the
+    /// middle of a block-sized building, is still found. Never more than `cap`, unless the floor
+    /// itself is. The scorer only admits an ordinary place within `reach` (`Deepvision.rank`).
+    public static func radius(accuracy: Double?, floor: Double = lookupFloor, cap: Double) -> Double {
+        let wide = floor + PlaceKind.widestExtraReachMeters
+        return min(max(reach(accuracy: accuracy, floor: floor, cap: cap) + PlaceKind.widestExtraReachMeters, wide),
+                   max(wide, cap))
+    }
+
+    /// The location backs a place up to this many accuracies away (`Deepvision.gpsFiresFrom`), so
+    /// that is how far out it's worth asking.
+    public static let lookupFactor = 1.5
+    /// The least a lookup reaches (meters): a place's pin and the fix can each be off by a
+    /// storefront or two however sharp the fix says it is.
+    public static let lookupFloor = 50.0
 
     /// How far off the stop's location and a place's pin may be, together (meters).
     static func spread(_ accuracy: Double?, pin: Double = placePinMeters) -> Double {

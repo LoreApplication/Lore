@@ -376,8 +376,10 @@ struct HarnessRun {
         // guess can't call; a harness run never does). The steps are the app's all the same.
         let enricher: PlaceEnrichmentProvider = DeepvisionPlaceEnricher()
         var resolved: [DeepvisionNight.Resolved] = []
+        // The closer read: how many stops got one, how many photos, how long, and what it found.
+        var closerStops = 0, closerPhotos = 0, closerNewWords = 0, closerSeconds = 0.0
         for (index, stop) in stops.enumerated() {
-            let text = stop.photoIds.compactMap { words[$0] }.filter { !$0.isEmpty }
+            var text = stop.photoIds.compactMap { words[$0] }.filter { !$0.isEmpty }
             let prints = stop.photoIds.flatMap { faces[$0] ?? [] }
             let nearby = candidates[stop.id] ?? []
             let ask = DeepvisionNight.enrichmentRequest(for: stop, candidates: nearby)
@@ -393,14 +395,47 @@ struct HarnessRun {
             }
             let usual = await enricher.enrichments(for: ask.places, during: ask.stay)
             var guess = resolve(usual)
+            // A stop the first read left unsure gets one closer read of the same photos, on the
+            // Mac as on the phone: bigger, for smaller letters, and mirrored when the words look
+            // it. Before anything is asked of a server, so a sign that settles it saves the ask.
+            if options.useText, trouble["text"] == nil, DeepvisionNight.isWorthACloserRead(guess) {
+                let readStarted = Date()
+                let ids = PhotoSharpness.sharpest(PhotoSharpness.toMeasure(stop.photoIds).map { (id: $0, sharpness: sharpness[$0]) },
+                                                  count: DeepvisionCloserRead.maxPhotos)
+                let more = await closerRead(ids, videoIds: videoIds, urls: urlOf, alreadyRead: words)
+                closerSeconds += seconds(since: readStarted)
+                closerStops += 1
+                closerPhotos += ids.count
+                let fuller = DeepvisionCloserRead.adding(more, to: text)
+                if fuller != text {
+                    closerNewWords += 1
+                    text = fuller
+                    guess = resolve(usual)
+                }
+                guess.readCloser = true
+            }
             let closer = DeepvisionNight.closerLookAsk(for: guess)
             let listed = closer.isWorthAsking ? await enricher.closerLook(closer) : []
-            if !listed.isEmpty { guess = resolve(listed + usual) }
+            if !listed.isEmpty {
+                let read = guess.readCloser
+                guess = resolve(listed + usual)
+                guess.readCloser = read
+            }
             resolved.append(guess)
         }
         resolved = DeepvisionNight.merging(resolved, outcomes: &outcomes)
-        latency.fusionSeconds += seconds(since: fusionStarted)
+        // The closer read is Vision's time, not the scorer's.
+        latency.visionSeconds += closerSeconds
+        latency.fusionSeconds += max(0, seconds(since: fusionStarted) - closerSeconds)
         latency.totalSeconds = seconds(since: started)
+        if closerStops > 0 {
+            let matched = resolved.filter { $0.readCloser && !$0.textMatches.isEmpty }.count
+            notes.append("Closer read: \(closerStops) " + (closerStops == 1 ? "stop was" : "stops were")
+                         + " still unsure after the first read, so " + (closerStops == 1 ? "its" : "their")
+                         + " sharpest photos were read again, bigger (\(closerPhotos) "
+                         + (closerPhotos == 1 ? "photo" : "photos") + String(format: " in %.2f s", closerSeconds)
+                         + "). New words at \(closerNewWords); a place named at \(matched).")
+        }
 
         if truth == nil { quiet.append("No ground truth: nothing to grade against.") }
         // Every file, and what became of it.
@@ -419,6 +454,34 @@ struct HarnessRun {
         }
         return DeepvisionReport(resolved, photoCount: photos.count, truth: truth, latency: latency, notes: notes + quiet,
                                 media: media, scene: sceneStatus)
+    }
+
+    /// The closer read of a stop's sharpest photos and clips (`DeepvisionTextReader.closerLines`):
+    /// each still loaded bigger, each clip's sharpest frames taken bigger, side by side. One list
+    /// of lines for each photo that had any. A photo that can't be read is left out.
+    private func closerRead(_ ids: [String], videoIds: Set<String>, urls: [String: URL],
+                            alreadyRead: Shelf<[String]>) async -> [[String]] {
+        let side = DeepvisionTextReader.longSide(.closer)
+        var frames: [String: [CGImage]] = [:]
+        for id in ids where videoIds.contains(id) {
+            guard let clip = urls[id] else { continue }
+            frames[id] = await DeepvisionVideo.keyframes(clip, longSide: side).map(\.image)
+        }
+        let framesOf = frames
+        let read = Shelf<[String]>()
+        await Self.concurrently(ids.count) { i in
+            let id = ids[i]
+            let looks: [CGImage] = videoIds.contains(id)
+                ? (framesOf[id] ?? [])
+                : [urls[id].flatMap { DeepvisionImage.load($0, longSide: side) }].compactMap { $0 }
+            var lines: [String] = []
+            for look in looks {
+                let found = (try? DeepvisionTextReader.closerLines(in: look, alreadyRead: alreadyRead[id] ?? [])) ?? []
+                lines += found.filter { !lines.contains($0) }
+            }
+            read.put(lines, for: id)
+        }
+        return ids.compactMap { read[$0] }.filter { !$0.isEmpty }
     }
 
     /// A small plain picture, to start Vision up on.

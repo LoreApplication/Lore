@@ -110,11 +110,53 @@ final class PhotoTextReaderTests: XCTestCase {
         XCTAssertNil(PhotoTextReader.sharpness("no-such-photo"))
     }
 
+    // MARK: The closer read
+
+    /// A stop the first guess left unsure: the same one or two photos, read once more, with what
+    /// the first read found handed along.
+    func testTheCloserReadIsBoundedAndKnowsWhatWasAlreadyRead() async {
+        let log = Log()
+        let reader = PhotoTextReader(budget: 30, read: { _, _ in ["first"] }, closerBudget: 30,
+                                     readCloser: { id, already, _ in
+            log.add(id)
+            return ["closer \(id)"] + already
+        })
+        let text = await reader.closerText(in: ["a", "b"], alreadyRead: [["EXIT"], ["BAR"]])
+        XCTAssertEqual(text, [["closer a", "EXIT", "BAR"], ["closer b", "EXIT", "BAR"]])
+        XCTAssertEqual(log.ids.sorted(), ["a", "b"])
+        XCTAssertFalse(log.ranOnMain)
+        let none = await reader.closerText(in: [], alreadyRead: [["EXIT"]])
+        XCTAssertEqual(none, [])
+        XCTAssertLessThanOrEqual(PhotoTextReader().closerBudget, 1.5)
+        XCTAssertEqual(PhotoTextReader.closerLongSide, 2 * PhotoTextReader.longSide)
+    }
+
+    func testACloserReadOfAPhotoThatIsGoneReadsAsNothing() {
+        XCTAssertEqual(PhotoTextReader.readPhotoCloser("no-such-photo", alreadyRead: ["EXIT"], job: PhotoTextJob()), [])
+    }
+
     // MARK: Add past nights
 
     private struct Words: PhotoTextReading {
         let byPhoto: [String: [String]]
         func text(in photoIds: [String]) async -> [[String]] { photoIds.compactMap { byPhoto[$0] } }
+    }
+    /// Reads `first` the first time, and `closer` when asked to look closer. `asked`: the photos
+    /// of each closer read.
+    private struct CloserWords: PhotoTextReading {
+        let first: [String: [String]]
+        let closer: [String: [String]]
+        let asked: Log
+        init(first: [String: [String]] = [:], closer: [String: [String]] = [:]) {
+            self.first = first
+            self.closer = closer
+            asked = Log()
+        }
+        func text(in photoIds: [String]) async -> [[String]] { photoIds.compactMap { first[$0] } }
+        func closerText(in photoIds: [String], alreadyRead: [[String]]) async -> [[String]] {
+            asked.add(photoIds.joined(separator: ","))
+            return photoIds.compactMap { closer[$0] }
+        }
     }
     private struct Photos: ImportPhotoReading {
         let found: [ImportPhoto]
@@ -175,6 +217,27 @@ final class PhotoTextReaderTests: XCTestCase {
         XCTAssertEqual(wordless.stops, plain.stops, "no words, no change")
     }
 
+    func testACloserReadNamesThePlaceWhenTheFirstReadCouldNot() async throws {
+        let plain = try await card(reading: nil)
+        XCTAssertEqual(plain.stops.map(\.place.name), ["Corner Tap"])
+        // Two bars 33 m apart and no sign: the stop's photos are read once more, closer.
+        let words = CloserWords(closer: ["p1": ["DANTE"]])
+        let read = try await card(reading: words)
+        XCTAssertEqual(read.stops.map(\.place.name), ["Dante"])
+        XCTAssertEqual(read.stops[0].alternatives, [nearest])
+        XCTAssertEqual(Set(words.asked.ids), ["p0,p1,p2"], "the stop's own photos, and no others")
+        // A sign in the first read: nothing more to read.
+        let signed = CloserWords(first: ["p1": ["DANTE"]], closer: ["p0": ["CORNER TAP"]])
+        let sure = try await card(reading: signed)
+        XCTAssertEqual(sure.stops.map(\.place.name), ["Dante"])
+        XCTAssertEqual(signed.asked.ids, [], "the first read settled it")
+        // A closer read that finds nothing changes nothing.
+        let blank = CloserWords()
+        let same = try await card(reading: blank)
+        XCTAssertEqual(same.stops, plain.stops)
+        XCTAssertFalse(blank.asked.ids.isEmpty)
+    }
+
     // MARK: The morning draft
 
     private func draftedPlace(_ words: [String: [String]]) async -> [String] {
@@ -197,5 +260,34 @@ final class PhotoTextReaderTests: XCTestCase {
         XCTAssertEqual(plain, ["Corner Tap"])
         let signed = await draftedPlace(["p": ["Dante NYC"]])
         XCTAssertEqual(signed, ["Dante"])
+    }
+
+    func testACloserReadNamesThePlaceOnTheMorningDraft() async {
+        func drafted(first: [String: [String]], closer: [String: [String]]) async -> (names: [String], asks: [[String]]) {
+            let sources = FixtureNightDraftSources(
+                visits: [DraftVisit(arrival: at(12, 22), departure: at(13, 0, 30), latitude: nearest.latitude,
+                                    longitude: nearest.longitude)],
+                photos: [DraftPhoto(id: "p", takenAt: at(12, 23), latitude: nil, longitude: nil)],
+                places: [nearest, nextDoor].map { DraftPlaceCandidate(known: KnownPlace($0)) })
+            sources.photoTexts = first
+            sources.closerPhotoTexts = closer
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = newYork
+            let now = at(13, 10)
+            let m = AutoDraftModel(nightDate: "2026-12-12", sources: sources, calendar: calendar, now: { now })
+            await m.build()
+            return (m.stops.map(\.name), sources.closerTextAsks)
+        }
+        // No sign in the first read: the photo is read once more, closer, and that names the place.
+        let read = await drafted(first: [:], closer: ["p": ["Dante NYC"]])
+        XCTAssertEqual(read.names, ["Dante"])
+        XCTAssertEqual(read.asks.first, ["p"])
+        // A sign in the first read: no closer read.
+        let signed = await drafted(first: ["p": ["Dante NYC"]], closer: ["p": ["CORNER TAP"]])
+        XCTAssertEqual(signed.names, ["Dante"])
+        XCTAssertEqual(signed.asks, [])
+        // Nothing more to read: the first guess stands.
+        let blank = await drafted(first: [:], closer: [:])
+        XCTAssertEqual(blank.names, ["Corner Tap"])
     }
 }

@@ -158,6 +158,116 @@ final class DeepvisionVisionTests: XCTestCase {
         XCTAssertEqual(request.minimumTextHeight, DeepvisionTextReader.minTextHeight)
     }
 
+    func testTheCloserReadLooksForSmallerLettersInABiggerPicture() {
+        let closer = DeepvisionTextReader.request(.closer)
+        XCTAssertEqual(closer.recognitionLevel, .accurate)
+        XCTAssertFalse(closer.usesLanguageCorrection)
+        XCTAssertEqual(closer.minimumTextHeight, DeepvisionTextReader.closerMinTextHeight)
+        XCTAssertLessThan(DeepvisionTextReader.closerMinTextHeight, DeepvisionTextReader.minTextHeight)
+        XCTAssertEqual(DeepvisionTextReader.request(.standard).minimumTextHeight, DeepvisionTextReader.minTextHeight)
+        XCTAssertEqual(DeepvisionTextReader.longSide(.standard), DeepvisionTextReader.longSide)
+        XCTAssertEqual(DeepvisionTextReader.longSide(.closer), DeepvisionTextReader.closerLongSide)
+        XCTAssertEqual(DeepvisionTextReader.closerLongSide, 2 * DeepvisionTextReader.longSide)
+        // Bounded: a couple of photos per stop, and only for a stop that's still unsure.
+        XCTAssertLessThanOrEqual(DeepvisionCloserRead.maxPhotos, 2)
+    }
+
+    func testEveryOrientationHasAMirrorImage() {
+        let all: [CGImagePropertyOrientation] = [.up, .upMirrored, .down, .downMirrored, .left, .leftMirrored,
+                                                 .right, .rightMirrored]
+        for orientation in all {
+            let flipped = DeepvisionTextReader.mirrored(orientation)
+            XCTAssertNotEqual(flipped, orientation)
+            XCTAssertEqual(DeepvisionTextReader.mirrored(flipped), orientation, "twice is where it started")
+        }
+        XCTAssertEqual(Set(all.map { DeepvisionTextReader.mirrored($0).rawValue }).count, 8)
+        XCTAssertEqual(DeepvisionTextReader.mirrored(.up), .upMirrored)
+        // A phone held upright (EXIF 6) flipped left to right is EXIF 5.
+        XCTAssertEqual(DeepvisionTextReader.mirrored(.right), .leftMirrored)
+        XCTAssertEqual(DeepvisionTextReader.mirrored(.left), .rightMirrored)
+    }
+
+    /// `image` as a mirror shows it: flipped left to right.
+    private func inAMirror(_ image: CGImage) throws -> CGImage {
+        let c = try context(image.width, image.height)
+        c.translateBy(x: CGFloat(image.width), y: 0)
+        c.scaleBy(x: -1, y: 1)
+        c.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return try XCTUnwrap(c.makeImage())
+    }
+
+    func testASignInAMirrorIsReadTheOtherWayRound() throws {
+        let mirror = try inAMirror(try sign(["DANTE", "COCKTAILS"]))
+        let plain: [String], closer: [String], told: [String]
+        do {
+            plain = try DeepvisionTextReader.lines(in: mirror)
+            // Read as a mirror outright: the same words as the sign itself.
+            told = try DeepvisionTextReader.lines(in: mirror, orientation: .upMirrored, depth: .closer)
+            // The closer read, once the first read's letters look mirrored.
+            closer = try DeepvisionTextReader.closerLines(in: mirror, alreadyRead: ["ЭТИАД", "ƧJIATʞƆOƆ"])
+        } catch {
+            throw XCTSkip("Vision can't read text on this machine: \(error)")
+        }
+        XCTAssertFalse(plain.map { $0.uppercased() }.contains("DANTE"), "backwards, it isn't the name")
+        XCTAssertEqual(told.map { $0.uppercased() }, ["DANTE", "COCKTAILS"])
+        XCTAssertTrue(closer.map { $0.uppercased() }.contains("DANTE"), "\(closer)")
+        XCTAssertEqual(Set(closer).count, closer.count, "each line once")
+        // And that names the place.
+        XCTAssertEqual(PlaceText.matches(names: ["Corner Tap", "Dante"], in: [closer]).first?.name, "Dante")
+    }
+
+    func testACloserReadOfAnOrdinarySignIsNotFlipped() throws {
+        let image = try sign(["DANTE", "COCKTAILS"])
+        let lines: [String]
+        do {
+            lines = try DeepvisionTextReader.closerLines(in: image, alreadyRead: ["DANTE", "COCKTAILS"])
+        } catch {
+            throw XCTSkip("Vision can't read text on this machine: \(error)")
+        }
+        XCTAssertEqual(lines.map { $0.uppercased() }, ["DANTE", "COCKTAILS"], "nothing looked mirrored: one read")
+        XCTAssertEqual(DeepvisionCloserRead.adding([lines], to: [lines]), [lines], "and nothing new to add")
+    }
+
+    func testTheCloserReadFindsSmallLettersTheFirstReadSkips() throws {
+        // A big picture with the name in letters about 1.2% of its height: under what the standard
+        // read looks for (2%), over what the closer one does (0.8%).
+        let width = 2560, height = 1920
+        let c = try context(width, height)
+        c.setFillColor(red: 0.08, green: 0.08, blue: 0.1, alpha: 1)
+        c.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let attributes: [NSAttributedString.Key: Any] = [
+            NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName("Helvetica-Bold" as CFString, 32, nil),
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 1, green: 1, blue: 0.9, alpha: 1),
+        ]
+        c.textPosition = CGPoint(x: 400, y: 900)
+        CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: "PISELLINO", attributes: attributes)), c)
+        let image = try XCTUnwrap(c.makeImage())
+        let closer: [String]
+        do {
+            closer = try DeepvisionTextReader.closerLines(in: image)
+        } catch {
+            throw XCTSkip("Vision can't read text on this machine: \(error)")
+        }
+        XCTAssertEqual(closer.map { $0.uppercased() }, ["PISELLINO"])
+        XCTAssertEqual(PlaceText.matches(names: ["Bar Pisellino"], in: [closer]).first?.strength, 1)
+    }
+
+    func testACloserReadOfAPictureWithoutWordsIsEmpty() throws {
+        let c = try context(640, 480)
+        c.setFillColor(red: 0.2, green: 0.1, blue: 0.3, alpha: 1)
+        c.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+        let image = try XCTUnwrap(c.makeImage())
+        let lines: [String]
+        do {
+            lines = try DeepvisionTextReader.closerLines(in: image, alreadyRead: ["ЗЯН"])
+        } catch {
+            throw XCTSkip("Vision can't read text on this machine: \(error)")
+        }
+        XCTAssertEqual(lines, [], "nothing either way round")
+        XCTAssertEqual(DeepvisionCloserRead.adding([lines], to: []), [])
+        XCTAssertEqual(PlaceText.matches(names: ["Dante"], in: [lines]), [])
+    }
+
     // MARK: Faces
 
     func testAPictureWithNoFacesHasNoPrints() throws {

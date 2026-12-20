@@ -11,7 +11,8 @@ import DeepvisionVision
 // (`PlaceText` in LoreCore does the matching, and Deepvision weighs it with the stop's other hints).
 // Vision runs on the phone (`DeepvisionTextReader`, the same code the Deepvision test harness
 // runs), only photos already on it are read, and the words are used for the guess and dropped:
-// never saved, logged or uploaded.
+// never saved, logged or uploaded. A stop the first guess leaves unsure gets one closer read of
+// the same photos (`closerText`, `DeepvisionCloserRead`), also on the phone and also free.
 //
 // The same goes for what they show (`PhotoSceneReader`, further down: plates, glasses, a crowd, a
 // hotel room, the inside of a cab), and for video: a clip is read in its sharpest frames, and a
@@ -23,6 +24,16 @@ protocol PhotoTextReading: Sendable {
     /// For each photo read, its lines from the top down. Photos that can't be read, or that there
     /// was no time for, are left out.
     func text(in photoIds: [String]) async -> [[String]]
+    /// A closer read of the same photos, for a stop the first guess left unsure
+    /// (`DeepvisionCloserRead`): bigger, for smaller letters, and once more the other way round
+    /// when the words look mirrored. `alreadyRead` is what `text(in:)` found. For each photo read,
+    /// its lines. A requirement, so a call through the protocol reaches the phone's own version.
+    func closerText(in photoIds: [String], alreadyRead: [[String]]) async -> [[String]]
+}
+
+extension PhotoTextReading {
+    /// Stand-ins have nothing more to say.
+    func closerText(in photoIds: [String], alreadyRead: [[String]]) async -> [[String]] { [] }
 }
 
 struct PhotoTextReader: PhotoTextReading {
@@ -41,19 +52,37 @@ struct PhotoTextReader: PhotoTextReading {
     var measure: @Sendable (String) -> Double? = PhotoTextReader.sharpness
     /// Reads one photo.
     var read: @Sendable (String, PhotoTextJob) -> [String] = PhotoTextReader.readPhoto
+    /// The longest the closer read of a stop's photos may take, in seconds. Only a stop the first
+    /// guess left unsure pays it, and a photo with no words in it is done in a fraction of that.
+    var closerBudget: TimeInterval = 1.5
+    /// Reads one photo closer. Its second value is what the first read of the stop found.
+    var readCloser: @Sendable (String, [String], PhotoTextJob) -> [String] = PhotoTextReader.readPhotoCloser
+
+    /// The long side photos are shrunk to for the closer read (`DeepvisionTextReader.closerLongSide`).
+    static let closerLongSide = CGFloat(DeepvisionTextReader.closerLongSide)
 
     /// Off the main thread, a stop's photos side by side.
     private static let queue = DispatchQueue(label: "lore.photo-text", qos: .userInitiated, attributes: .concurrent)
 
     func text(in photoIds: [String]) async -> [[String]] {
+        await run(photoIds, budget: budget, read: read)
+    }
+
+    func closerText(in photoIds: [String], alreadyRead: [[String]]) async -> [[String]] {
+        let readCloser = self.readCloser
+        let known = alreadyRead.flatMap { $0 }
+        return await run(photoIds, budget: closerBudget) { id, job in readCloser(id, known, job) }
+    }
+
+    /// Reads a stop's sharpest photos with `read`, side by side, for `budget` seconds at most.
+    private func run(_ photoIds: [String], budget: TimeInterval,
+                     read: @escaping @Sendable (String, PhotoTextJob) -> [String]) async -> [[String]] {
         // A few spread across the stay (its first, its last and some between): signs are mostly
         // photographed on the way in or out, and menus in the middle.
         let candidates = PhotoSharpness.toMeasure(photoIds)
         guard !candidates.isEmpty else { return [] }
         let job = PhotoTextJob()
         let measure = self.measure
-        let read = self.read
-        let budget = self.budget
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<[[String]], Never>) in
                 let once = ResumeOnce()
@@ -120,6 +149,36 @@ struct PhotoTextReader: PhotoTextReading {
         if frames.isEmpty, asset.mediaType == .video, let image = smallImage(asset, side: longSide),
            let picture = image.cgImage {
             read(picture, .init(image.imageOrientation))
+        }
+        return lines
+    }
+
+    /// The closer read of one photo or clip (`DeepvisionTextReader.Depth.closer`): a photo's still,
+    /// bigger and for smaller letters; a clip in the frames already found for it. When the words
+    /// (`alreadyRead`, and what this read finds) look mirrored (`PlaceText.looksMirrored`: a selfie
+    /// in a lift's mirror), each picture is read once more the other way round. What's read the
+    /// first way is kept as soon as it's read, so running out of time loses only the second.
+    @Sendable static func readPhotoCloser(_ id: String, alreadyRead: [String], job: PhotoTextJob) -> [String] {
+        guard let asset = PhotoFrames.asset(id), !job.isStopped else { return [] }
+        var lines: [String] = []
+        func read(_ picture: CGImage, _ orientation: CGImagePropertyOrientation) {
+            guard !job.isStopped else { return }
+            let request = DeepvisionTextReader.request(.closer)
+            job.perform(request, on: VNImageRequestHandler(cgImage: picture, orientation: orientation))
+            for line in DeepvisionTextReader.lines(from: request) where !lines.contains(line) { lines.append(line) }
+        }
+        var pictures: [(picture: CGImage, orientation: CGImagePropertyOrientation)] = []
+        if asset.mediaType != .video, let image = smallImage(asset, side: closerLongSide), let picture = image.cgImage {
+            pictures.append((picture, CGImagePropertyOrientation(image.imageOrientation)))
+        } else if asset.mediaType == .video {
+            for frame in PhotoFrames.keyframes(of: asset, giveUp: { job.isStopped }) {
+                pictures.append((frame, CGImagePropertyOrientation.up))
+            }
+        }
+        for look in pictures { read(look.picture, look.orientation) }
+        job.add(lines, for: id)
+        if PlaceText.looksMirrored(alreadyRead + lines) {
+            for look in pictures { read(look.picture, DeepvisionTextReader.mirrored(look.orientation)) }
         }
         return lines
     }

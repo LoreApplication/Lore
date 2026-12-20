@@ -173,6 +173,37 @@ been, for example `Scene: Dining 82%, Bar 40% · Stay: at least 64 min (photos)`
 phone's own record of the stay; "photos": at least as long as the photos span). The sample night's
 pictures are drawn, so they show no scene.
 
+Then where the stop was and what was read there:
+
+```
+   Location: accurate to 20 m · looked 80 m around: 21 places
+   Words read (with a closer read): "IN CASE OF FIRE", "USE STAIRS UNLESS"
+   Telling words: none (only what any sign says)
+   Sign match: Dante (whole name, 100%, "DANTE")
+```
+
+- **Location**: how vague the stop's location is (the median of its photos' accuracies; the stop's
+  centre is their accuracy-weighted median, so one stray fix can't drag it), how far around it
+  places were looked for, and how many came back. An ordinary place has to be within 1.5 times the
+  accuracy, never less than 50 m; Apple Maps is asked 30 m further so a landmark or a cathedral,
+  whose pin is in the middle of its block, is still found; never more than 200 m.
+- **Words read**: the lines Vision read in the stop's sharpest photos, each once (the first 12 are
+  shown, 40 are kept in the JSON as `textRead`). "With a closer read" means the first guess was
+  unsure, so the same photos were read once more, bigger and for smaller letters, and the other
+  way round when the first read looked mirrored (a selfie in a lift's mirror). "None, even with a
+  closer read" means both reads came back empty.
+- **Telling words** (`textWords`): the words that could tell a place apart, with what is on every
+  door, menu and receipt left out ("bar", "menu", "NYC", "open", "exit", "restroom", "welcome",
+  "kitchen", "drinks", "cocktails", "wine", "beer", "food", street words, days, times and numbers).
+- **Sign match** (`textMatches`): each nearby place the words name, surest first, how (the whole
+  name, a handle or web address, part of the name, the first word of the name, or a mention in a
+  line), how sure, and the line that says it. "Not the pick" marks a place the words name that the
+  stop wasn't given to. A whole name adds 2.5 to that place's score; half a match adds half of
+  it, enough to break a tie between neighbours and never enough to dispute the pick.
+
+The words stay in the report on the Mac. The app reads them the same way and never keeps, logs or
+sends them.
+
 Under each stop, its **top options**: the three likeliest places, best first, each with its
 category or kind, address, distance from the photos and share of belief. When the stop's decision is
 `ask` or `likely` the line reads "Not sure. Top 3 options (offered as one-tap choices)": those are
@@ -191,8 +222,14 @@ much. `--json` writes the same report with every field (`stops`, `accuracy`, `la
 ## What runs on the Mac
 
 - **Words (OCR)** and **faces** use Apple's Vision, on the Mac, offline. Only the sharpest two
-  photos of each stop are read for words, all at once. If Vision can't run, the report says so and
-  goes on without that hint. `--no-ocr` and `--no-faces` turn them off.
+  photos of each stop are read for words, all at once (`VNRecognizeTextRequest`, the accurate
+  recognizer, no language correction, shrunk to 1280 pixels). A stop that is still unsure after
+  that, with no sign read, gets one closer read of the same two (2560 pixels, letters from under
+  1% of the picture's height, and mirrored when the words look it). A stop that's sure, or already
+  has a sign, never does, so the closer read costs a second or two a night. It comes before the
+  app's closer look at listed hours: a sign that settles the stop means no server is asked. If
+  Vision can't run, the report says so and goes on without that hint. `--no-ocr` and `--no-faces`
+  turn them off.
 - **The scene** uses Vision's picture classifier, on the Mac, offline, on up to four photos or
   clips per stop. A photo that would be a stop all by itself and is mostly faces is looked at again
   in halves, for the seat or dashboard behind a cab selfie. `--no-scene` turns it off.

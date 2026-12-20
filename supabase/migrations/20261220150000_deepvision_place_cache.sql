@@ -4,19 +4,40 @@
 -- (supabase/functions/deepvision-place-enrich) needs on the database. When Deepvision can't
 -- tell which of a stop's top places it was, the app asks that function for their listed opening
 -- hours, and the function asks Google Places API (New). This file is the three tables and the
--- one function that keep that cheap and inside Google's free monthly count:
+-- two functions that keep that cheap, inside Google's free monthly count, and inside Google
+-- Maps Platform's terms:
 --
---   public.deepvision_place_cache        what was learned about a place, shared by everyone, so
---                                        a place is asked about once a month at most
+--   public.deepvision_place_cache        a place's Google ID and the hours it is open, shared
+--                                        by everyone, for 23 hours: a short-lived cache, so the
+--                                        same place isn't asked about twice in a night
+--   public.deepvision_purge_place_cache  deletes every cached row past its time
 --   public.deepvision_api_usage          how many Google calls were made this month, in all
 --   public.deepvision_user_daily_usage   how many one account caused today
 --   public.deepvision_consume_api_quota  takes one call out of both budgets, or says no
 --
 -- NOT APPLIED. Ben applies migrations by hand in the Supabase SQL editor, as postgres, after his
--- OK. Nothing in the app or CI sends this file to the live project. One transaction, safe to
--- re-run. It adds three tables and one function and changes no existing table, column, policy
--- or function, and depends on no earlier file here (only on Supabase's own auth.users and
--- roles, which the guard checks).
+-- OK. Nothing in the app or CI sends this file to the live project. One transaction, then the
+-- hourly sweep is scheduled (section 6). Safe to re-run. It adds three tables and two functions
+-- and changes no existing table, column, policy or function, and depends on no earlier file
+-- here (only on Supabase's own auth.users and roles, which the guard checks).
+--
+-- Google Maps Platform's terms. A place ID may be stored for good. Anything else Google lists
+-- for a place may only be cached for a short while, to make things faster: not kept. So the
+-- cache is built to be unable to keep it:
+--   * It has no column for a place's name, type, rating, address or pin as Google lists them.
+--     The Edge Function doesn't ask Google for a rating, a type, an address or a pin at all,
+--     and the name it does get is only compared with the name asked about, in memory.
+--   * What it holds from Google is the place ID and open_hours: the hour windows worked out
+--     from the listing (which days, from when to when), in the app's own shape. cache_key is
+--     Lore's own: the name and pin the app sent, which come from Apple Maps or Lore's data.
+--   * No row lives past 24 hours. The Edge Function gives every row 23; a check on the table
+--     refuses a row whose expiry is more than 24 hours after it was fetched, whoever writes it;
+--     public.deepvision_purge_place_cache deletes every row past its time, and it runs on every
+--     request to the Edge Function and hourly from pg_cron (section 6). Reads skip an expired
+--     row whether or not it has been deleted yet.
+-- An earlier draft of this file (never applied to the live project) kept a place for 30 days
+-- with Google's name, type and rating. Section 1 turns a database that has that draft into this
+-- shape: the columns are dropped and the rows deleted.
 --
 -- Until it is applied (and the function deployed with GOOGLE_PLACES_API_KEY set), the app's call
 -- fails or answers "fallback", and the guess goes on with the hours a kind of place usually
@@ -28,8 +49,8 @@
 --     p_user_id         the signed-in account the call is for (the function reads it from the
 --                       verified JWT, never from the request body)
 --     p_tier            'enterprise' or 'pro': which of Google's price tiers the call counts in.
---                       The function's field mask asks for opening hours and ratings, which is
---                       Text Search Enterprise.
+--                       The function's field mask asks for opening hours, which is Text Search
+--                       Enterprise.
 --     p_max_monthly     calls allowed in a month, everyone together, in that tier. 900 leaves
 --                       room under Google's 1,000 free Enterprise calls a month.
 --     p_max_user_daily  calls one account may cause in a day
@@ -58,20 +79,26 @@
 -- A call is counted before it is made, and stays counted if Google then fails: the counters can
 -- say more than Google billed, never less.
 --
+--   public.deepvision_purge_place_cache() -> integer
+--     Deletes every row of the cache that has expired, or was fetched 24 hours ago or more, and
+--     returns how many went. No arguments, nothing to get wrong; it never touches the counters.
+--
 -- Privacy.
---   * The cache is about places, not people: a place's name (lowercased) with its pin rounded to
---     a ~100 m grid, and what Google lists for it (its id, type, opening hours, rating). No
+--   * The cache is about places, not people: a place's name as the app sent it (lowercased)
+--     with its pin rounded to a ~100 m grid, Google's ID for it, and the hours it is open. No
 --     account, no night, no time anyone was there. It is shared: one person's lookup answers the
---     next person's.
+--     next person's, for the rest of the day.
 --   * deepvision_user_daily_usage is the one table here about an account: its id, a day and a
 --     count. Nothing about which places. An account's older days are deleted on its next call,
 --     and deleting the account deletes its rows (foreign key to auth.users, on delete cascade).
 --   * No client access to any of the three. Row level security is on with no policies, and every
 --     privilege is revoked from PUBLIC, anon and authenticated: only the Edge Function, with the
---     service role, reads or writes them. The function is EXECUTE for service_role only.
+--     service role, reads or writes them. Both functions are EXECUTE for service_role only.
 --
 -- Cost: one primary-key upsert and one locked primary-key read on each of two tiny tables, one
--- delete of the account's older days, two primary-key updates. A few a night at most.
+-- delete of the account's older days, two primary-key updates. A few a night at most. The sweep
+-- is one indexed delete on a table that never holds more than a day of lookups (900 a month at
+-- the very most).
 --
 -- Tests: supabase/tests/deepvision_place_cache.sql (pgTAP). CI: db-tests.yml. Never live.
 
@@ -96,31 +123,79 @@ end $$;
 -- 1. The cache --------------------------------------------------------------------------------
 -- One row per place asked about, by who was asked (provider, 'google') and the place's key: its
 -- name lowercased and trimmed, with its pin rounded to 3 decimals (about 100 m), as the Edge
--- Function builds it. A row with no place_id means "asked, and nothing by that name is there":
--- that is remembered too, so it isn't asked again every night.
+-- Function builds it from what the app sent. A row with no place_id means "asked, and nothing by
+-- that name is there": that is remembered too, for the same short while, so it isn't asked again
+-- the same night.
+--
+-- From Google it holds two things: place_id (which Google's terms let anyone keep) and
+-- open_hours, the hour windows worked out from the listing:
+--   { "spans": [{ "weekday": 1..7 or null, "opens": minutes, "closes": minutes }] }
+-- There is no column for anything else Google lists, on purpose.
 create table if not exists public.deepvision_place_cache (
-  provider          text not null check (char_length(provider) between 1 and 40),
-  cache_key         text not null check (char_length(cache_key) between 1 and 500),
-  place_id          text,
-  name              text,
-  lat               double precision,
-  lng               double precision,
-  primary_type      text,
-  types             text[],
-  open_hours        jsonb,
-  rating            double precision,
-  user_rating_count integer,
-  fetched_at        timestamptz not null default now(),
-  expires_at        timestamptz not null,
-  primary key (provider, cache_key)
+  provider   text not null check (char_length(provider) between 1 and 40),
+  cache_key  text not null check (char_length(cache_key) between 1 and 500),
+  place_id   text check (place_id is null or char_length(place_id) between 1 and 300),
+  open_hours jsonb,
+  fetched_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  primary key (provider, cache_key),
+  -- A short-lived cache, whoever writes the row: never more than a day.
+  constraint deepvision_place_cache_short_lived
+    check (expires_at > fetched_at and expires_at - fetched_at <= interval '24 hours'),
+  -- Hours are a place's hours: "nothing there" has none.
+  constraint deepvision_place_cache_hours_have_a_place
+    check (open_hours is null or place_id is not null)
 );
+
+-- A database that has the earlier draft of this table (30 days, with Google's name, type and
+-- rating): the same shape as above. Nothing here does anything on a new database.
+alter table public.deepvision_place_cache
+  drop column if exists name,
+  drop column if exists lat,
+  drop column if exists lng,
+  drop column if exists primary_type,
+  drop column if exists types,
+  drop column if exists rating,
+  drop column if exists user_rating_count;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint k
+                 where k.conrelid = 'public.deepvision_place_cache'::regclass
+                   and k.conname = 'deepvision_place_cache_short_lived') then
+    -- Only rows the earlier draft wrote can be here, and they were to be kept for 30 days.
+    delete from public.deepvision_place_cache;
+    alter table public.deepvision_place_cache
+      add constraint deepvision_place_cache_short_lived
+        check (expires_at > fetched_at and expires_at - fetched_at <= interval '24 hours');
+  end if;
+  if not exists (select 1 from pg_constraint k
+                 where k.conrelid = 'public.deepvision_place_cache'::regclass
+                   and k.conname = 'deepvision_place_cache_hours_have_a_place') then
+    alter table public.deepvision_place_cache
+      add constraint deepvision_place_cache_hours_have_a_place
+        check (open_hours is null or place_id is not null);
+  end if;
+end $$;
+
+-- For the sweep: the rows past their time, without reading the rest.
+create index if not exists deepvision_place_cache_expires_at_idx
+  on public.deepvision_place_cache (expires_at);
 
 alter table public.deepvision_place_cache enable row level security;
 revoke all on table public.deepvision_place_cache from public, anon, authenticated;
 grant select, insert, update, delete on table public.deepvision_place_cache to service_role;
 
 comment on table public.deepvision_place_cache is
-  'Deepvision: what a place provider (Google Places) listed for a place, shared by everyone, kept until expires_at. Edge Function (service role) only: row level security on, no policies, no client privileges.';
+  'Deepvision: a short-lived cache of a place''s Google place ID and the hours it is open, shared by everyone. No row lives past 24 hours (check constraint, and deepvision_purge_place_cache deletes expired rows), and nothing else Google lists is stored. Edge Function (service role) only: row level security on, no policies, no client privileges.';
+comment on column public.deepvision_place_cache.cache_key is
+  'Lore''s own key: the place''s name as the app sent it (lowercased) and its pin rounded to 3 decimals. Not from Google.';
+comment on column public.deepvision_place_cache.place_id is
+  'Google''s place ID. Null: asked, and Google lists nothing by that name there.';
+comment on column public.deepvision_place_cache.open_hours is
+  'The hour windows worked out from Google''s listing: {"spans": [{"weekday": 1..7 or null, "opens": minutes, "closes": minutes}]}. Null when Google lists none.';
+comment on column public.deepvision_place_cache.expires_at is
+  'When the row stops being served and is deleted: at most 24 hours after fetched_at.';
 
 
 -- 2. The month's count --------------------------------------------------------------------------
@@ -240,4 +315,51 @@ grant execute on function public.deepvision_consume_api_quota(uuid, text, intege
 comment on function public.deepvision_consume_api_quota(uuid, text, integer, integer) is
   'Deepvision: takes one place-provider call out of the month''s budget and the account''s day, atomically, or answers allowed false and counts nothing. service_role only (the deepvision-place-enrich Edge Function).';
 
+
+-- 5. Sweeping the cache --------------------------------------------------------------------------
+-- Deletes every cached row past its time, and any row fetched 24 hours ago or more whatever its
+-- expiry says (the check above makes those the same rows; this is the second lock on the door).
+-- Returns how many went.
+create or replace function public.deepvision_purge_place_cache()
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_gone integer;
+begin
+  delete from public.deepvision_place_cache c
+  where c.expires_at <= now() or c.fetched_at <= now() - interval '24 hours';
+  get diagnostics v_gone = row_count;
+  return v_gone;
+end
+$function$;
+
+revoke all on function public.deepvision_purge_place_cache() from public, anon, authenticated;
+grant execute on function public.deepvision_purge_place_cache() to service_role;
+
+comment on function public.deepvision_purge_place_cache() is
+  'Deepvision: deletes every row of deepvision_place_cache that has expired or was fetched 24 hours ago or more, and returns how many. service_role only (the deepvision-place-enrich Edge Function, on every request); also run hourly by pg_cron as deepvision-place-cache-purge.';
+
 commit;
+
+
+-- 6. The hourly sweep ------------------------------------------------------------------------------
+-- After the commit, so a pg_cron problem doesn't undo the rest. The Edge Function already sweeps
+-- on every request; this is for the hours when nobody asks, so a row is deleted within an hour
+-- of expiring (23 hours after it was fetched) and never sits in the table past 24. Minute 17, so
+-- it doesn't start with the other hourly jobs. Scheduling it again replaces the job.
+-- Without pg_cron the cache is still correct (an expired row is never read) and still swept on
+-- every request; to unschedule: select cron.unschedule('deepvision-place-cache-purge');
+do $$
+begin
+  if exists (select 1 from pg_available_extensions e where e.name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    execute 'select cron.schedule($1, $2, $3)'
+      using 'deepvision-place-cache-purge', '17 * * * *', 'select public.deepvision_purge_place_cache()';
+  else
+    raise notice 'pg_cron is not offered by this server; deepvision-place-cache-purge is not scheduled. Expired rows are still never read, and the deepvision-place-enrich Edge Function deletes them on every request.';
+  end if;
+end $$;

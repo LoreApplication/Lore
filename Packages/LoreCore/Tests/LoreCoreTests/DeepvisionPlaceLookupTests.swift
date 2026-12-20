@@ -102,9 +102,8 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
             let (from, to) = open[i]!
             return """
             {"index": \(i), "name": "ignored", "lat": 0, "lng": 0, "cached": false, "found": true,
-             "place_id": "place-\(i)", "primary_type": "bar",
-             "open_hours": {"spans": [{"weekday": null, "opens": \(from * 60), "closes": \(to * 60)}]},
-             "rating": 4.4, "user_rating_count": 312}
+             "place_id": "place-\(i)",
+             "open_hours": {"spans": [{"weekday": null, "opens": \(from * 60), "closes": \(to * 60)}]}}
             """
         }
         return """
@@ -263,15 +262,18 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
 
     func testAnAnswerBecomesListedHoursUnderEachPlacesOwnName() throws {
         let query = PlaceEnrichmentQuery([cornerBar, secondBar, thirdBar].map { PlaceEnrichmentRequest($0) })
+        // The server's answer: a place's Google ID and its hour windows, nothing else of
+        // Google's (no type, no rating). The first row has more, as an earlier draft of the
+        // server sent it: whatever else is there is ignored, never read or kept.
         let json = """
         {"results": [
           {"index": 0, "name": "Corner Bar", "lat": 1, "lng": 2, "cached": true, "found": true, "place_id": "p0",
            "primary_type": "bar", "rating": 4.4, "user_rating_count": 312,
            "open_hours": {"spans": [{"weekday": 7, "opens": 1020, "closes": 1560}, {"weekday": null, "opens": 600, "closes": 900}]}},
           {"index": 1, "name": "Second Bar", "lat": 1, "lng": 2, "cached": false, "found": false, "place_id": null,
-           "primary_type": null, "open_hours": null, "rating": null, "user_rating_count": null},
+           "open_hours": null},
           {"index": 2, "name": "Third Bar", "lat": 1, "lng": 2, "cached": false, "found": true, "place_id": "p2",
-           "primary_type": "bar", "open_hours": null, "rating": 4.0, "user_rating_count": 12},
+           "open_hours": null},
           {"index": 7, "name": "Out Of Range", "found": true, "open_hours": {"spans": [{"weekday": 1, "opens": 0, "closes": 60}]}},
           {"index": 0, "name": "Twice", "found": true, "open_hours": {"spans": [{"weekday": 1, "opens": 0, "closes": 60}]}}
         ], "capped": false, "fallback": false, "reason": null}

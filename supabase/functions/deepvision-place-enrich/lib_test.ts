@@ -8,13 +8,18 @@ import { strict as assert } from "node:assert";
 import {
   BIAS_RADIUS_METERS,
   buildSearchRequest,
+  CACHE_HOURS,
   cacheKey,
+  cacheRow,
   type CacheRow,
   type Candidate,
   type Deps,
   FIELD_MASK,
-  gridded,
   handleRequest,
+  isFresh,
+  MAX_CACHE_HOURS,
+  MAX_MONTHLY,
+  MAX_USER_DAILY,
   namesAgree,
   normalizeName,
   parseCandidates,
@@ -30,7 +35,8 @@ import {
 const FAKE_KEY = "test-places-key-0123456789"; // fake, test-only
 const USER_ID = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
 const NOW = Date.parse("2026-12-20T15:00:00Z");
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 const cornerBar: Candidate = { name: "Corner Bar", lat: 40.73328, lng: -74.0037 };
 const sideBar: Candidate = { name: "Side Street Bar", lat: 40.7328, lng: -74.0037 };
@@ -58,16 +64,9 @@ function cached(candidate: Candidate, extra: Partial<CacheRow> = {}): CacheRow {
     provider: "google",
     cache_key: cacheKey(candidate),
     place_id: "place-cached",
-    name: candidate.name,
-    lat: gridded(candidate.lat),
-    lng: gridded(candidate.lng),
-    primary_type: "bar",
-    types: null,
     open_hours: { spans: [{ weekday: 6, opens: 1020, closes: 1560 }] },
-    rating: 4.1,
-    user_rating_count: 87,
-    fetched_at: new Date(NOW - DAY_MS).toISOString(),
-    expires_at: new Date(NOW + 29 * DAY_MS).toISOString(),
+    fetched_at: new Date(NOW - 2 * HOUR_MS).toISOString(),
+    expires_at: new Date(NOW + 21 * HOUR_MS).toISOString(),
     ...extra,
   };
 }
@@ -78,6 +77,8 @@ type World = {
   rows: CacheRow[];
   cacheReads: string[][];
   written: CacheRow[];
+  /** How many times the expired rows were swept. */
+  purges: number;
   quotaAsks: string[];
   searches: SearchRequest[];
   logs: string[];
@@ -91,11 +92,13 @@ function world(options: {
   google?: (request: SearchRequest) => SearchResponse | Promise<SearchResponse>;
   readFails?: boolean;
   writeFails?: boolean;
+  purgeFails?: boolean;
 } = {}): World {
   const w: World = {
     rows: options.rows ?? [],
     cacheReads: [],
     written: [],
+    purges: 0,
     quotaAsks: [],
     searches: [],
     logs: [],
@@ -115,6 +118,13 @@ function world(options: {
     writeCache: (rows) => {
       if (options.writeFails) return Promise.reject(new Error("write failed"));
       w.written.push(...rows);
+      return Promise.resolve();
+    },
+    purgeCache: () => {
+      w.purges += 1;
+      if (options.purgeFails) return Promise.reject(new Error("function does not exist"));
+      // As the database does it: every row past its time goes.
+      w.rows = w.rows.filter((r) => Date.parse(r.expires_at) > NOW);
       return Promise.resolve();
     },
     consumeQuota: (userId) => {
@@ -157,7 +167,7 @@ Deno.test("only POST", async () => {
   const res = await handleRequest(post(null, "GET"), w.deps);
   assert.equal(res.status, 405);
   assert.equal(res.headers.get("allow"), "POST");
-  assert.equal(w.cacheReads.length + w.quotaAsks.length + w.searches.length, 0);
+  assert.equal(w.cacheReads.length + w.quotaAsks.length + w.searches.length + w.purges, 0);
 });
 
 Deno.test("nobody signed in: 401, and nothing is read, counted or asked", async () => {
@@ -237,13 +247,21 @@ Deno.test("everything cached: no budget is touched and Google is not called", as
     [1, "Side Street Bar", true, true],
   ]);
   assert.deepEqual(reply.results[0].open_hours, { spans: [{ weekday: 6, opens: 1020, closes: 1560 }] });
-  assert.equal(reply.results[0].rating, 4.1);
-  assert.equal(reply.results[0].user_rating_count, 87);
+  assert.deepEqual(Object.keys(reply.results[0]).sort(), [
+    "cached",
+    "found",
+    "index",
+    "lat",
+    "lng",
+    "name",
+    "open_hours",
+    "place_id",
+  ], "the app's own name and pin, Google's place ID, and the hour windows: nothing else");
   assert.deepEqual([reply.capped, reply.fallback, reply.reason], [false, false, null]);
 });
 
 Deno.test("a cached 'nothing there' is a hit too, and says so", async () => {
-  const w = world({ rows: [cached(cornerBar, { place_id: null, name: null, open_hours: null, rating: null })] });
+  const w = world({ rows: [cached(cornerBar, { place_id: null, open_hours: null })] });
   const { reply } = await ask(w, [cornerBar]);
   assert.equal(w.quotaAsks.length + w.searches.length, 0);
   assert.equal(reply.results[0].found, false);
@@ -257,6 +275,141 @@ Deno.test("an expired row is a miss", async () => {
   assert.equal(w.quotaAsks.length, 1);
   assert.equal(w.searches.length, 1);
   assert.equal(reply.results[0].cached, false);
+});
+
+// --- Google's terms: a short-lived cache ---
+
+Deno.test("a cached answer is served for 23 hours and can never be kept past 24", () => {
+  assert.equal(CACHE_HOURS, 23);
+  assert.equal(MAX_CACHE_HOURS, 24);
+  assert.ok(CACHE_HOURS < MAX_CACHE_HOURS, "an hour of room for the hourly sweep");
+  for (const place of [{ id: "place-corner-bar", name: "Corner Bar", hours: null }, null]) {
+    const row = cacheRow(cornerBar, place, NOW);
+    const kept = Date.parse(row.expires_at) - Date.parse(row.fetched_at);
+    assert.equal(row.fetched_at, new Date(NOW).toISOString());
+    assert.equal(kept, 23 * HOUR_MS, "found or not, the same short while");
+    assert.ok(kept <= 24 * HOUR_MS);
+  }
+});
+
+Deno.test("only the place ID and the hour windows are kept: never Google's name, type, rating or pin", async () => {
+  const w = world({
+    google: () => ({
+      status: 200,
+      // Even if Google sent more than was asked for.
+      body: googlePlace("Corner Bar", {
+        primaryType: "bar",
+        types: ["bar", "point_of_interest"],
+        rating: 4.4,
+        userRatingCount: 312,
+        formattedAddress: "1 Made Up St, New York",
+        location: { latitude: 40.733281, longitude: -74.003702 },
+        nationalPhoneNumber: "(212) 555-0100",
+        websiteUri: "https://cornerbar.example",
+        editorialSummary: { text: "A made-up bar on a made-up corner." },
+      }),
+    }),
+  });
+  const { reply, text } = await ask(w, [{ ...cornerBar, name: "corner bar" }]);
+  assert.equal(w.written.length, 1);
+  const row = w.written[0];
+  assert.deepEqual(Object.keys(row).sort(), [
+    "cache_key",
+    "expires_at",
+    "fetched_at",
+    "open_hours",
+    "place_id",
+    "provider",
+  ]);
+  assert.deepEqual(row, {
+    provider: "google",
+    cache_key: "corner bar|40.733|-74.004",
+    place_id: "place-corner-bar",
+    open_hours: { spans: [{ weekday: 6, opens: 1020, closes: 1560 }] },
+    fetched_at: new Date(NOW).toISOString(),
+    expires_at: new Date(NOW + 23 * HOUR_MS).toISOString(),
+  });
+  // Google's own spelling of the name ("Corner Bar") is nowhere: the key and the
+  // answer carry the app's ("corner bar").
+  for (const kept of [JSON.stringify(row), text]) {
+    for (const raw of ["Corner Bar", "4.4", "312", "Made Up St", "555-0100", "cornerbar.example", "made-up corner", "point_of_interest", "40.733281"]) {
+      assert.ok(!kept.includes(raw), `${raw} was kept`);
+    }
+  }
+  assert.equal(reply.results[0].name, "corner bar");
+  assert.deepEqual(reply.results[0].open_hours, { spans: [{ weekday: 6, opens: 1020, closes: 1560 }] });
+});
+
+Deno.test("Google is never asked for a rating, a type, an address or a pin", () => {
+  const fields = FIELD_MASK.split(",");
+  assert.deepEqual(fields, ["places.id", "places.displayName", "places.regularOpeningHours"]);
+  for (const field of ["rating", "userRatingCount", "primaryType", "types", "formattedAddress", "location", "photos", "reviews"]) {
+    assert.ok(!FIELD_MASK.includes(field), field);
+  }
+});
+
+Deno.test("a row is never served a day after it was fetched, whatever its expiry says", async () => {
+  // Fresh: fetched 22 hours ago, an hour left.
+  const fresh = cached(cornerBar, {
+    fetched_at: new Date(NOW - 22 * HOUR_MS).toISOString(),
+    expires_at: new Date(NOW + HOUR_MS).toISOString(),
+  });
+  assert.ok(isFresh(fresh, NOW));
+  // A row from an older, longer-lived cache: 3 days old, with 27 days "left".
+  const stale = cached(cornerBar, {
+    fetched_at: new Date(NOW - 3 * DAY_MS).toISOString(),
+    expires_at: new Date(NOW + 27 * DAY_MS).toISOString(),
+  });
+  assert.ok(!isFresh(stale, NOW));
+  assert.ok(!isFresh(cached(cornerBar, { fetched_at: new Date(NOW - 24 * HOUR_MS).toISOString() }), NOW), "24 hours on the dot");
+  assert.ok(!isFresh(cached(cornerBar, { expires_at: new Date(NOW).toISOString() }), NOW), "expired on the dot");
+  assert.ok(!isFresh(cached(cornerBar, { fetched_at: "not a date" }), NOW));
+  assert.ok(!isFresh(cached(cornerBar, { expires_at: "" }), NOW));
+
+  const w = world({ rows: [stale] });
+  // The database would have swept it; say the sweep failed, and the read handed it over anyway.
+  w.deps.purgeCache = () => Promise.reject(new Error("sweep failed"));
+  w.deps.readCache = () => Promise.resolve([stale]);
+  const { reply } = await ask(w, [cornerBar]);
+  assert.equal(w.searches.length, 1, "asked afresh");
+  assert.equal(reply.results[0].cached, false);
+  assert.equal(w.written[0].expires_at, new Date(NOW + 23 * HOUR_MS).toISOString(), "and the new row is short-lived");
+});
+
+Deno.test("every request sweeps the expired rows out of the cache", async () => {
+  const old = cached(sideBar, {
+    fetched_at: new Date(NOW - 23 * HOUR_MS - 1000).toISOString(),
+    expires_at: new Date(NOW - 1000).toISOString(),
+  });
+  const w = world({ rows: [cached(cornerBar), old] });
+  const { reply } = await ask(w, [cornerBar]);
+  assert.equal(w.purges, 1, "even when everything asked about is cached");
+  assert.deepEqual(w.rows.map((r) => r.cache_key), [cacheKey(cornerBar)], "the expired row is gone, not just ignored");
+  assert.equal(reply.results[0].cached, true);
+  assert.equal(w.searches.length, 0);
+  await ask(w, [lateRoom]);
+  assert.equal(w.purges, 2);
+});
+
+Deno.test("a sweep that fails doesn't fail the request", async () => {
+  const w = world({ purgeFails: true, rows: [cached(cornerBar)] });
+  const { status, reply } = await ask(w, [cornerBar, sideBar]);
+  assert.equal(status, 200);
+  assert.equal(w.purges, 1);
+  assert.deepEqual(reply.results.map((r) => [r.name, r.cached]), [["Corner Bar", true], ["Side Street Bar", false]]);
+  assert.deepEqual([reply.capped, reply.fallback, reply.reason], [false, false, null]);
+
+  // Nor does one that throws outright.
+  const thrown = world();
+  thrown.deps.purgeCache = () => {
+    throw new Error("not even a promise");
+  };
+  assert.equal((await ask(thrown, [cornerBar])).status, 200);
+});
+
+Deno.test("the caps are what they were: 900 Google calls a month for everyone, 10 a day for one account", () => {
+  assert.equal(MAX_MONTHLY, 900);
+  assert.equal(MAX_USER_DAILY, 10);
 });
 
 // --- No key ---
@@ -363,7 +516,7 @@ Deno.test("a miss asks Google's Text Search for one result near the pin, with th
   assert.equal(request.url, SEARCH_URL);
   assert.equal(
     request.headers["x-goog-fieldmask"],
-    "places.id,places.displayName,places.primaryType,places.regularOpeningHours,places.rating,places.userRatingCount",
+    "places.id,places.displayName,places.regularOpeningHours",
   );
   assert.equal(request.headers["x-goog-fieldmask"], FIELD_MASK);
   assert.equal(request.headers["x-goog-api-key"], FAKE_KEY);
@@ -385,10 +538,7 @@ Deno.test("a miss asks Google's Text Search for one result near the pin, with th
       cached: false,
       found: true,
       place_id: "place-corner-bar",
-      primary_type: "bar",
       open_hours: { spans: [{ weekday: 6, opens: 1020, closes: 1560 }] },
-      rating: 4.4,
-      user_rating_count: 312,
     }],
     capped: false,
     fallback: false,
@@ -396,7 +546,10 @@ Deno.test("a miss asks Google's Text Search for one result near the pin, with th
   });
 });
 
-Deno.test("what Google said is cached for 30 days, by place and not by person", async () => {
+// Changed on purpose (Google Maps Platform's terms): this said 30 days, and the row
+// carried Google's name for the place. A cached answer now lasts 23 hours and holds
+// the place ID and the hour windows only.
+Deno.test("what Google said is cached for 23 hours, by place and not by person", async () => {
   const w = world();
   await ask(w, [cornerBar]);
   assert.equal(w.written.length, 1);
@@ -404,10 +557,9 @@ Deno.test("what Google said is cached for 30 days, by place and not by person", 
   assert.equal(row.provider, "google");
   assert.equal(row.cache_key, "corner bar|40.733|-74.004");
   assert.equal(row.place_id, "place-corner-bar");
-  assert.equal(row.name, "Corner Bar");
-  assert.deepEqual([row.lat, row.lng], [40.733, -74.004], "the grid square, not a finer pin");
+  assert.deepEqual(row.open_hours, { spans: [{ weekday: 6, opens: 1020, closes: 1560 }] });
   assert.equal(row.fetched_at, new Date(NOW).toISOString());
-  assert.equal(row.expires_at, new Date(NOW + 30 * DAY_MS).toISOString());
+  assert.equal(row.expires_at, new Date(NOW + 23 * HOUR_MS).toISOString());
   assert.ok(!JSON.stringify(row).includes(USER_ID), "no account in the cache");
 
   // The next request for it is a hit.
@@ -438,14 +590,17 @@ Deno.test("the key is never echoed or logged", async () => {
   }
 });
 
-Deno.test("Google has nothing by that name: remembered for a week, so it isn't asked every night", async () => {
+// Changed on purpose (Google Maps Platform's terms): this said a week. Every row in the
+// cache now has the same short life, and the table refuses a longer one.
+Deno.test("Google has nothing by that name: remembered for 23 hours, so it isn't asked again the same night", async () => {
   const w = world({ google: () => ({ status: 200, body: {} }) });
   const { reply } = await ask(w, [cornerBar]);
   assert.equal(reply.results[0].found, false);
   assert.equal(reply.results[0].open_hours, null);
   assert.deepEqual([reply.capped, reply.fallback], [false, false]);
   assert.equal(w.written[0].place_id, null);
-  assert.equal(w.written[0].expires_at, new Date(NOW + 7 * DAY_MS).toISOString());
+  assert.equal(w.written[0].open_hours, null);
+  assert.equal(w.written[0].expires_at, new Date(NOW + 23 * HOUR_MS).toISOString());
 });
 
 Deno.test("Google's best match is some other place: its hours are not used", async () => {
@@ -526,20 +681,19 @@ Deno.test("hours that make no sense are left out", () => {
 
 Deno.test("readPlace takes the first place, and only what's used", () => {
   const place = readPlace(googlePlace("Corner Bar"));
+  // Changed on purpose: the type and the rating used to be read too. They are no
+  // longer asked for, and dropped here if Google sends them anyway.
   assert.deepEqual(place, {
     id: "place-corner-bar",
     name: "Corner Bar",
-    primaryType: "bar",
     hours: { spans: [{ weekday: 6, opens: 1020, closes: 1560 }] },
-    rating: 4.4,
-    userRatingCount: 312,
   });
   assert.equal(readPlace({}), null);
   assert.equal(readPlace({ places: [] }), null);
   assert.equal(readPlace({ places: [{ displayName: { text: "No Id" } }] }), null);
   assert.equal(readPlace(null), null);
   const bare = readPlace({ places: [{ id: "p1", displayName: { text: "Bare Place" }, rating: 11, userRatingCount: -3 }] });
-  assert.deepEqual(bare, { id: "p1", name: "Bare Place", primaryType: null, hours: null, rating: null, userRatingCount: null });
+  assert.deepEqual(bare, { id: "p1", name: "Bare Place", hours: null });
 });
 
 Deno.test("names agree when one's words are all in the other", () => {

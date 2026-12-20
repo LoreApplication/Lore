@@ -179,6 +179,8 @@ final class DeepvisionReportTests: XCTestCase {
     func testTheReportAsText() {
         // Deepvision v2 changed this on purpose: every stop's "Signals" line now also names the
         // three new hints (Scene, Sequence/Dwell, Open hours), fired or not. Nothing else moved.
+        // Changed on purpose again (the OCR checklist): a stop whose photos had words now shows
+        // them ("Words read") and which of them could tell a place apart ("Telling words").
         let report = DeepvisionReport(
             night, photoCount: 14, truth: [DeepvisionTruth(venue: "dante nyc"), DeepvisionTruth(venue: "Attaboy"),
                                            DeepvisionTruth(venue: "Katz's"), DeepvisionTruth(venue: "Home")],
@@ -192,6 +194,8 @@ final class DeepvisionReportTests: XCTestCase {
            79-81 MacDougal St, New York
            9:30 PM – 10:45 PM · confidence 97% (locked) · 3 photos
            Signals: GPS: yes · OCR text: yes · Calendar match: yes · Crowd/Friends: no · Co-location: no · Motion/Visit: no · Altitude: no · Scene: no · Sequence/Dwell: no · Open hours: no
+           Words read: "DANTE"
+           Telling words: dante
            Could also be: Corner Tap, Bar Goto
            Faces: 1 person in two or more photos
            Friends to offer as tags: @mia (likely), @kai
@@ -201,6 +205,8 @@ final class DeepvisionReportTests: XCTestCase {
            79-81 MacDougal St, New York
            11:40 PM – 12:50 AM · confidence 41% (ask) · 1 photo
            Signals: GPS: yes · OCR text: text found, no match · Calendar match: no · Crowd/Friends: no · Co-location: disagrees · Motion/Visit: no · Altitude: no · Scene: no · Sequence/Dwell: no · Open hours: no
+           Words read: "EXIT"
+           Telling words: none (only what any sign says)
            Ground truth: Attaboy: WRONG
 
         3. Unknown place

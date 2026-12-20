@@ -365,7 +365,40 @@ public struct DeepvisionReport: Codable, Equatable {
         public var dwellFrom: String?
         /// The stop may have been a moment on a ride: kept, and asked about.
         public var transitDoubt: Bool?
+        /// Meters: how vague the stop's location is (the median of its photos' fixes). Nil when
+        /// they didn't say.
+        public var accuracyMeters: Int?
+        /// Meters: how far around the stop places were looked for (`photoStopRadius`).
+        public var lookupRadiusMeters: Int?
+        /// How many places the lookup returned.
+        public var candidateCount: Int?
+        /// The lines read in the stop's photos and clips, each once, in the order read (the first
+        /// `maxTextLines`). On the Mac only: the app never keeps, logs or sends a photo's words.
+        public var textRead: [String]?
+        /// The words among them that could tell a place apart (`PlaceText.tellingWords`): no
+        /// "bar", "menu", "exit" or "nyc".
+        public var textWords: [String]?
+        /// The places nearby those words name, surest first. Empty or nil: none.
+        public var textMatches: [TextMatchLine]?
+        /// The photos were read a second time, closer, because the first guess was unsure.
+        public var closerRead: Bool?
     }
+
+    /// A place the words in a stop's photos name.
+    public struct TextMatchLine: Codable, Equatable {
+        public let name: String
+        /// 0 to 1: how sure the match is (`PlaceText.Match.strength`).
+        public let strength: Double
+        /// "wholeName", "handle", "partOfName", "leadWord" or "mentioned".
+        public let kind: String
+        /// The line that says it, as read. Nil when the name ran over several.
+        public let line: String?
+        /// The place is the stop's pick.
+        public let isPick: Bool
+    }
+
+    /// The most lines of a stop's photos a report lists.
+    public static let maxTextLines = 40
 
     /// One of a stop's top options.
     public struct OptionLine: Codable, Equatable {
@@ -569,7 +602,17 @@ public struct DeepvisionReport: Codable, Equatable {
                      scene: r.signals.scene?.summary, sceneKind: r.signals.scene?.dominant?.rawValue,
                      dwellMinutes: r.signals.stay.flatMap { $0.measure == .moment ? nil : Int(($0.dwell / 60).rounded()) },
                      dwellFrom: r.signals.stay?.measure.rawValue,
-                     transitDoubt: r.verdict.transitDoubt ? true : nil)
+                     transitDoubt: r.verdict.transitDoubt ? true : nil,
+                     accuracyMeters: r.stop.accuracy.flatMap { $0 > 0 && $0.isFinite ? Int($0.rounded()) : nil },
+                     lookupRadiusMeters: r.lookupRadius.map { Int($0.rounded()) },
+                     candidateCount: r.candidateCount,
+                     textRead: Self.textRead(r.signals.photoText),
+                     textWords: Self.textRead(r.signals.photoText).map { _ in PlaceText.tellingWords(in: r.signals.photoText) },
+                     textMatches: r.textMatches.isEmpty ? nil : r.textMatches.map {
+                         TextMatchLine(name: $0.name, strength: $0.strength, kind: $0.kind.rawValue, line: $0.line,
+                                       isPick: $0.name == r.venue?.name)
+                     },
+                     closerRead: r.readCloser ? true : nil)
         }
         if self.scene != nil {
             self.scene?.stopsWithScene = resolved.filter { $0.signals.scene != nil }.count
@@ -587,6 +630,15 @@ public struct DeepvisionReport: Codable, Equatable {
         videoCount = media.filter { $0.isVideo && $0.takenAt != nil && $0.outcome.reason != .noLocation
             && $0.outcome.reason != .unreadable && $0.outcome.reason != .livePhoto }.count
         if let truth, !truth.isEmpty { grade(truth) }
+    }
+
+    /// The lines of a stop's photos, each once, without the blank ones. Nil when there are none.
+    static func textRead(_ photoText: [[String]]) -> [String]? {
+        var seen = Set<String>()
+        let lines = photoText.flatMap { $0 }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+        return lines.isEmpty ? nil : Array(lines.prefix(maxTextLines))
     }
 
     private mutating func grade(_ truth: [DeepvisionTruth]) {
@@ -647,6 +699,21 @@ public struct DeepvisionReport: Codable, Equatable {
         return "\(o.rank). " + parts.joined(separator: " · ")
     }
 
+    /// The most lines and words of a stop's photos the printed report shows. The JSON has more.
+    static let shownTextLines = 12
+
+    /// "whole name", for `PlaceText.MatchKind`.
+    static func matchLabel(_ kind: String) -> String {
+        switch PlaceText.MatchKind(rawValue: kind) {
+        case .wholeName: return "whole name"
+        case .handle: return "handle or web address"
+        case .partOfName: return "part of the name"
+        case .leadWord: return "first word of the name"
+        case .mentioned: return "mentioned in a line"
+        case nil: return kind
+        }
+    }
+
     static func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
     static func seconds(_ s: Double) -> String { String(format: "%.2f s", s) }
 
@@ -686,6 +753,27 @@ public struct DeepvisionReport: Codable, Equatable {
             if !looks.isEmpty { lines.append("   " + looks.joined(separator: " · ")) }
             if s.transitDoubt == true {
                 lines.append("   May have been taken on a ride: kept, and asked about.")
+            }
+            var placed: [String] = []
+            if let meters = s.accuracyMeters { placed.append("accurate to \(meters) m") }
+            if let radius = s.lookupRadiusMeters, let count = s.candidateCount {
+                placed.append("looked \(radius) m around: \(count) " + (count == 1 ? "place" : "places"))
+            }
+            if !placed.isEmpty { lines.append("   Location: " + placed.joined(separator: " · ")) }
+            if let read = s.textRead {
+                let shown = read.prefix(Self.shownTextLines).map { "\"\($0)\"" }.joined(separator: ", ")
+                let more = read.count - min(read.count, Self.shownTextLines)
+                lines.append("   Words read" + (s.closerRead == true ? " (with a closer read)" : "") + ": " + shown
+                             + (more > 0 ? ", and \(more) more" : ""))
+                let telling = s.textWords ?? []
+                lines.append("   Telling words: " + (telling.isEmpty ? "none (only what any sign says)"
+                                                     : telling.prefix(Self.shownTextLines).joined(separator: ", ")))
+            } else if s.closerRead == true {
+                lines.append("   Words read: none, even with a closer read")
+            }
+            for match in s.textMatches ?? [] {
+                lines.append("   Sign match: \(match.name) (\(Self.matchLabel(match.kind)), \(Self.percent(match.strength))"
+                             + (match.line.map { ", \"\($0)\"" } ?? "") + ")" + (match.isPick ? "" : ": not the pick"))
             }
             if !s.topOptions.isEmpty {
                 let count = s.topOptions.count

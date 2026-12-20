@@ -14,21 +14,35 @@ export const MAX_CANDIDATES = 3;
 export const MAX_MONTHLY = 900;
 /** Google calls one account may cause in a day. Cache hits don't count. */
 export const MAX_USER_DAILY = 10;
-/** The field mask below asks for opening hours and ratings: Text Search Enterprise. */
+/** The field mask below asks for opening hours: Text Search Enterprise. */
 export const TIER = "enterprise";
-/** How long what Google listed for a place is kept. */
-export const CACHE_DAYS = 30;
-/** How long "nothing by that name there" is kept: a new place gets listed sooner than it changes. */
-export const NOT_FOUND_CACHE_DAYS = 7;
+/**
+ * The most a cached answer may ever be kept, fetched to deleted. Google Maps
+ * Platform's terms let a place ID be stored for good, and anything else Google
+ * lists only be cached for a short while to make things faster. A day is the
+ * line drawn here, and the database refuses a row that asks for more
+ * (public.deepvision_place_cache's check).
+ */
+export const MAX_CACHE_HOURS = 24;
+/**
+ * How long an answer is served from the cache: 23 hours. An hour short of the
+ * line, because expired rows are swept hourly (and on every request), so the
+ * last of a row is gone within 24 hours of when it was fetched.
+ */
+export const CACHE_HOURS = 23;
 export const SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
-/** Only what's used. Each field asked for can raise the price tier. */
-export const FIELD_MASK = "places.id,places.displayName,places.primaryType," +
-  "places.regularOpeningHours,places.rating,places.userRatingCount";
+/**
+ * Only what's used, and nothing that is only kept: the place's ID, its name
+ * (to check Google answered about the place asked for; never stored, never
+ * sent on) and its opening hours. No rating, no type, no address, no pin.
+ * Each field asked for can also raise the price tier.
+ */
+export const FIELD_MASK = "places.id,places.displayName,places.regularOpeningHours";
 /** How far around the candidate's pin Google is told to prefer. */
 export const BIAS_RADIUS_METERS = 150;
 export const MAX_NAME_LENGTH = 120;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
 
 // --- Shapes ---
 
@@ -43,19 +57,18 @@ export type Candidate = { name: string; lat: number; lng: number };
 export type Span = { weekday: number | null; opens: number; closes: number };
 export type OpenHours = { spans: Span[] };
 
-/** A row of public.deepvision_place_cache. `place_id` null: asked, and nothing was there. */
+/**
+ * A row of public.deepvision_place_cache, all of it. `place_id` null: asked,
+ * and nothing was there. `cache_key` is Lore's own (the name and pin the app
+ * sent). From Google there is only the place's ID and `open_hours`, the hour
+ * windows worked out from its listing; never its name, type, rating, address
+ * or pin. Gone within `MAX_CACHE_HOURS` of `fetched_at`.
+ */
 export type CacheRow = {
   provider: string;
   cache_key: string;
   place_id: string | null;
-  name: string | null;
-  lat: number | null;
-  lng: number | null;
-  primary_type: string | null;
-  types: string[] | null;
   open_hours: OpenHours | null;
-  rating: number | null;
-  user_rating_count: number | null;
   fetched_at: string;
   expires_at: string;
 };
@@ -71,10 +84,7 @@ export type Result = {
   /** Google lists a place by this name here. False: it doesn't, and the rest is null. */
   found: boolean;
   place_id: string | null;
-  primary_type: string | null;
   open_hours: OpenHours | null;
-  rating: number | null;
-  user_rating_count: number | null;
 };
 
 /**
@@ -115,6 +125,8 @@ export type Deps = {
   /** The cache's rows for these keys that haven't expired at `nowIso`. */
   readCache: (keys: string[], nowIso: string) => Promise<CacheRow[]>;
   writeCache: (rows: CacheRow[]) => Promise<void>;
+  /** Deletes every cached row past its time (public.deepvision_purge_place_cache). */
+  purgeCache: () => Promise<void>;
   /** Takes one Google call out of the month's budget and the account's day, or says no. */
   consumeQuota: (userId: string) => Promise<Quota>;
   /** The one call to Google. */
@@ -212,13 +224,11 @@ export function buildSearchRequest(candidate: Candidate, apiKey: string): Search
   };
 }
 
-type GooglePlace = {
+/** `name` is only ever compared with the name asked about (`namesAgree`): it is never stored. */
+export type GooglePlace = {
   id: string;
   name: string;
-  primaryType: string | null;
   hours: OpenHours | null;
-  rating: number | null;
-  userRatingCount: number | null;
 };
 
 /** The first place in Google's answer, or null when there isn't one. */
@@ -234,22 +244,8 @@ export function readPlace(body: unknown): GooglePlace | null {
   if (typeof p.id !== "string" || p.id === "" || name === "") return null;
   const hours = p.regularOpeningHours as Record<string, unknown> | undefined;
   const spans = spansFromPeriods(hours?.periods);
-  const rating = typeof p.rating === "number" && Number.isFinite(p.rating) && p.rating >= 0 &&
-      p.rating <= 5
-    ? p.rating
-    : null;
-  const count = typeof p.userRatingCount === "number" && Number.isInteger(p.userRatingCount) &&
-      p.userRatingCount >= 0
-    ? p.userRatingCount
-    : null;
-  return {
-    id: p.id,
-    name,
-    primaryType: typeof p.primaryType === "string" && p.primaryType !== "" ? p.primaryType : null,
-    hours: spans.length > 0 ? { spans } : null,
-    rating,
-    userRatingCount: count,
-  };
+  // Whatever else Google sent is dropped here: nothing below ever sees it.
+  return { id: p.id, name, hours: spans.length > 0 ? { spans } : null };
 }
 
 type Point = { day: number; minute: number };
@@ -330,24 +326,32 @@ export function namesAgree(asked: string, listed: string): boolean {
 
 // --- Rows and results ---
 
-function cacheRow(candidate: Candidate, place: GooglePlace | null, now: number): CacheRow {
-  const days = place ? CACHE_DAYS : NOT_FOUND_CACHE_DAYS;
+/**
+ * What is kept about one answer, for `CACHE_HOURS`: the key the app's own name
+ * and pin make, Google's place ID, and the hour windows worked out from its
+ * listing. "Nothing by that name there" is kept the same short while.
+ */
+export function cacheRow(candidate: Candidate, place: GooglePlace | null, now: number): CacheRow {
   return {
     provider: PROVIDER,
     cache_key: cacheKey(candidate),
     place_id: place?.id ?? null,
-    name: place?.name ?? null,
-    // The square the key names, not Google's own pin (which isn't asked for).
-    lat: gridded(candidate.lat),
-    lng: gridded(candidate.lng),
-    primary_type: place?.primaryType ?? null,
-    types: null,
     open_hours: place?.hours ?? null,
-    rating: place?.rating ?? null,
-    user_rating_count: place?.userRatingCount ?? null,
     fetched_at: new Date(now).toISOString(),
-    expires_at: new Date(now + days * DAY_MS).toISOString(),
+    expires_at: new Date(now + CACHE_HOURS * HOUR_MS).toISOString(),
   };
+}
+
+/**
+ * A cached row may still be served at `now`: it hasn't expired, and it was
+ * fetched less than `MAX_CACHE_HOURS` ago whatever its expiry says (a row
+ * with dates that make no sense is never served).
+ */
+export function isFresh(row: CacheRow, now: number): boolean {
+  const fetched = Date.parse(row.fetched_at);
+  const expires = Date.parse(row.expires_at);
+  return Number.isFinite(fetched) && Number.isFinite(expires) && expires > now &&
+    now - fetched < MAX_CACHE_HOURS * HOUR_MS;
 }
 
 function readHours(value: unknown): OpenHours | null {
@@ -373,10 +377,7 @@ function result(index: number, candidate: Candidate, row: CacheRow, cached: bool
     cached,
     found,
     place_id: found ? row.place_id : null,
-    primary_type: found ? row.primary_type ?? null : null,
     open_hours: found ? readHours(row.open_hours) : null,
-    rating: found ? row.rating ?? null : null,
-    user_rating_count: found ? row.user_rating_count ?? null : null,
   };
 }
 
@@ -411,20 +412,24 @@ export async function handleRequest(req: Request, deps: Deps): Promise<Response>
   const keys = candidates.map(cacheKey);
   const now = deps.now();
 
+  // 0. The sweep: every cached row past its time is deleted, on every request,
+  // so nothing Google listed outlives its day (a schedule in the database does
+  // the same hourly when nobody asks). It runs alongside the read below; if it
+  // fails, the read still never serves an old row.
+  const swept = Promise.resolve().then(() => deps.purgeCache()).catch(() => undefined);
+
   // 1. The cache. A hit costs nothing and counts against nobody.
   const known = new Map<string, { row: CacheRow; cached: boolean }>();
   try {
     for (const row of await deps.readCache([...new Set(keys)], new Date(now).toISOString())) {
-      if (
-        row.provider === PROVIDER && keys.includes(row.cache_key) &&
-        Date.parse(row.expires_at) > now
-      ) {
+      if (row.provider === PROVIDER && keys.includes(row.cache_key) && isFresh(row, now)) {
         known.set(row.cache_key, { row, cached: true });
       }
     }
   } catch {
     // Unreadable is the same as empty: the budget below still holds.
   }
+  await swept;
   const hits = known.size;
 
   // The places still unknown, each key once.

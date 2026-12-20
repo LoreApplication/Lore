@@ -494,6 +494,11 @@ protocol NightDraftSources: AnyObject {
     func image(for photoId: String) async -> UIImage?
     /// The words in a few of a stop's photos and clips (`PhotoTextReader`), read on the phone.
     func text(inPhotos photoIds: [String]) async -> [[String]]
+    /// A closer read of the same photos, for a stop the first guess left unsure
+    /// (`PhotoTextReader.closerText`, `DeepvisionCloserRead`): on the phone too. `alreadyRead` is
+    /// what `text(inPhotos:)` found. A requirement, so a call through the protocol reaches the
+    /// device's own version.
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]]
     /// What a few of a stop's photos and clips show (`PhotoSceneReader`), looked at on the phone.
     /// `alone`: they might be a stop all by themselves, so they're looked at past the faces in
     /// them. A requirement, so a call through the protocol reaches the device's own version.
@@ -526,6 +531,7 @@ extension NightDraftSources {
     func motion(in window: DateInterval) async -> [MotionSample] { [] }
     func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] { [:] }
     func text(inPhotos photoIds: [String]) async -> [[String]] { [] }
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]] { [] }
     func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene] { [] }
     func enrich(_ places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment] {
         await DeepvisionPlaceEnricher().enrichments(for: places, during: stay)
@@ -771,6 +777,19 @@ final class AutoDraftModel: ObservableObject {
                                                 calendar: calendar)
             var match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
                                                   history: history, clues: clues)
+            // A stop the first read left unsure gets one closer read of the same photos, on the
+            // phone: bigger, for smaller letters, and mirrored when the words look it
+            // (`DeepvisionCloserRead`). Before the closer look below, so a sign that settles the
+            // stop means nothing is asked of the server at all.
+            if let first = match, DeepvisionCloserRead.isWorthIt(verdict: first.verdict, photoCount: media.count) {
+                let more = await reader.closerText(inPhotos: media, alreadyRead: clues.photoText)
+                let fuller = DeepvisionCloserRead.adding(more, to: clues.photoText)
+                if fuller != clues.photoText {
+                    clues.photoText = fuller
+                    match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
+                                                      history: history, clues: clues) ?? first
+                }
+            }
             // A stop the guess can't call gets one closer look: the listed hours of its top three
             // places. Never for a stop it's sure of (the ask is empty), and once per stop at most.
             // Whatever comes back goes ahead of the phone's own guess at usual hours; nothing
@@ -1138,6 +1157,11 @@ final class DeviceNightDraftSources: NightDraftSources {
     func text(inPhotos photoIds: [String]) async -> [[String]] {
         guard photoAccess == .allowed else { return [] }
         return await PhotoTextReader().text(in: photoIds)
+    }
+
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]] {
+        guard photoAccess == .allowed else { return [] }
+        return await PhotoTextReader().closerText(in: photoIds, alreadyRead: alreadyRead)
     }
 
     func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene] {
@@ -1586,6 +1610,10 @@ final class FixtureNightDraftSources: NightDraftSources {
     var images: [String: UIImage]
     /// What the photos say, by photo id (nothing unless a test sets it).
     var photoTexts: [String: [String]] = [:]
+    /// What a closer read of the photos adds, by photo id (nothing unless a test sets it).
+    var closerPhotoTexts: [String: [String]] = [:]
+    /// The ids each closer read asked about, so a test can see which stops got one.
+    private(set) var closerTextAsks: [[String]] = []
     /// What the photos and clips show, by id (nothing unless a test sets it).
     var photoScenes: [String: PhotoScene] = [:]
     /// What a provider says about the places nearby. Nil: the phone's own guess at usual hours.
@@ -1644,6 +1672,10 @@ final class FixtureNightDraftSources: NightDraftSources {
     func thumbnail(for photoId: String) async -> UIImage? { images[photoId] }
     func image(for photoId: String) async -> UIImage? { images[photoId] }
     func text(inPhotos photoIds: [String]) async -> [[String]] { photoIds.compactMap { photoTexts[$0] } }
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]] {
+        closerTextAsks.append(photoIds)
+        return photoIds.compactMap { closerPhotoTexts[$0] }
+    }
     func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene] {
         sceneAsks.append(mediaIds)
         return mediaIds.compactMap { photoScenes[$0] }

@@ -7,7 +7,9 @@ import LoreCore
 // Deepvision (LoreCore) is the one scorer every hint about a stop feeds. Most of its hints already
 // have a reader in the app: when and where photos and clips were taken and how high up
 // (PhotoLibraryReader, DeviceNightDraftSources), the words in them and what they show
-// (PhotoTextReader, PhotoSceneReader), the calendar (CalendarEventReader), the phone's visits
+// (PhotoTextReader, PhotoSceneReader; a stop the first read leaves unsure gets one closer read of
+// the same photos, `PhotoTextReader.closerText`, before anything is asked of a server), the
+// calendar (CalendarEventReader), the phone's visits
 // (LocationManager) and Lore's server (SupabaseAPI.fetchDeepvisionSignals). This file has the
 // three that had nowhere else to live: Core Motion, the app's one closer look at a stop's places
 // (`DeepvisionPlaces`), and the answers people give when Deepvision asks
@@ -51,7 +53,9 @@ enum MotionActivityReader {
 
 /// The app's one closer look at the places a stop could be (`SupabasePlaceEnrichmentProvider`):
 /// the listed opening hours of an unsure stop's top three places, from Lore's server, which asks
-/// Google Places for what it hasn't cached. Both photo flows use this one instance ("Add past
+/// Google Places for what it hasn't cached (it keeps a place's hours for a day at most). It
+/// comes after the closer read of the stop's own photos, which is free and stays on the phone:
+/// a sign that settles the stop means nothing is asked. Both photo flows use this one instance ("Add past
 /// nights" through `NightImportModel.enricher`, the morning draft through
 /// `DeviceNightDraftSources.closerLook`), so it is the session: a stop asked about once is never
 /// asked about again while the app runs, however often a screen is drawn or a night is read

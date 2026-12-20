@@ -413,8 +413,9 @@ public enum Deepvision {
     // MARK: The scorer
 
     /// `candidates`, your own places and the crowd's places near `fix`, best first, each with what
-    /// every hint added and its share of belief. A place is considered when it's within `radius`,
-    /// or when you corrected Lore to it from a stop near here. `.other` (shops, banks) only when
+    /// every hint added and its share of belief. A place is considered when it's within `radius`
+    /// (a block-sized one a little further: `PlaceKind.extraReachMeters`), or when you corrected
+    /// Lore to it from a stop near here. `.other` (shops, banks) only when
     /// `allowsOther`, when it's one of your own places, or when it's somewhere people visit (a
     /// hotel, a landmark, a place of worship: `PlaceKind.isVisitable`). A sign, a plan and friends
     /// favor places that are in the running; they never add one.
@@ -458,7 +459,8 @@ public enum Deepvision {
             let crowdOnly = fromCrowd.contains(place)
             let kind = place.kind
             if corrected == nil {
-                guard d <= radius + (crowdOnly ? crowdPinMeters : 0) else { continue }
+                // A block-sized place (a landmark, a cathedral) may be further from its pin.
+                guard d <= radius + kind.extraReachMeters + (crowdOnly ? crowdPinMeters : 0) else { continue }
                 guard place.category != .other || allowsOther || known != nil || kind.isVisitable else { continue }
             } else if d > max(radius, 400) {
                 continue

@@ -400,7 +400,8 @@ final class NightImportModel: ObservableObject {
     /// Where a stop's place changed by hand is remembered, so the next guess near there gets it
     /// right. Nil: nothing is remembered (tests that don't ask).
     var corrections: PlaceCorrectionStore?
-    /// Reads the signs in a stop's photos, for the guess. Nil: the photos aren't opened (tests
+    /// Reads the signs in a stop's photos, for the guess, and reads them once more, closer, when
+    /// the guess is still unsure (`DeepvisionCloserRead`). Nil: the photos aren't opened (tests
     /// that don't ask).
     var photoText: PhotoTextReading?
     /// Asks Lore's server what the crowd and your friends logged around a night's stops
@@ -706,6 +707,19 @@ final class NightImportModel: ObservableObject {
                                            position: (index, stops.count), earlier: earlier,
                                            enrichments: enrichments, transit: readings[stop.id] ?? .venue)
             var guess = matchStop(stop, candidates: candidates, history: history, clues: clues)
+            // A stop the first read left unsure gets one closer read of the same photos, on the
+            // phone: bigger, for smaller letters, and mirrored when the words look it
+            // (`DeepvisionCloserRead`). It comes before the closer look below, so a sign that
+            // settles the stop means nothing is asked of the server at all.
+            if let reader, let first = guess,
+               DeepvisionCloserRead.isWorthIt(verdict: first.verdict, photoCount: stop.photoIds.count) {
+                let more = await reader.closerText(in: stop.photoIds, alreadyRead: clues.photoText)
+                let fuller = DeepvisionCloserRead.adding(more, to: clues.photoText)
+                if fuller != clues.photoText {
+                    clues.photoText = fuller
+                    guess = matchStop(stop, candidates: candidates, history: history, clues: clues) ?? first
+                }
+            }
             // A stop the guess can't call gets one closer look: the listed hours of its top three
             // places. Never for a stop it's sure of (the ask is empty), and once per stop at most
             // (`SupabasePlaceEnrichmentProvider`). Whatever comes back goes ahead of the phone's

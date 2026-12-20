@@ -760,10 +760,11 @@ public enum NightDraftRules {
         })
     }
 
-    /// How far around a stop to ask Apple Maps for places: 150 m, or further for a vague
-    /// stop, up to `maxMatchMeters`.
+    /// How far around a stop to ask Apple Maps for places (`PlaceGuess.radius`): one and a half
+    /// times how vague its location is (its photos' fixes, or its visit's), from 50 m, plus 30 m
+    /// for the block-sized places, up to `maxMatchMeters`.
     public static func lookupRadius(for stop: DraftStop) -> Double {
-        PlaceGuess.radius(base: 150, accuracy: stop.accuracy ?? PlaceGuess.unknownAccuracy, cap: maxMatchMeters)
+        PlaceGuess.radius(accuracy: stop.accuracy, cap: maxMatchMeters)
     }
 
     // MARK: Confidence

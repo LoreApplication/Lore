@@ -3,13 +3,16 @@
 -- pgTAP tests for supabase/migrations/20261220150000_deepvision_place_cache.sql: the shared
 -- place cache (public.deepvision_place_cache), the two counters (public.deepvision_api_usage,
 -- public.deepvision_user_daily_usage) and public.deepvision_consume_api_quota, which takes one
--- Google Places call out of the month's budget and an account's day, or says no.
+-- Google Places call out of the month's budget and an account's day, or says no. Section 6 is
+-- Google Maps Platform's terms: the cache holds a place ID and hour windows only, no row can
+-- be kept past 24 hours, and public.deepvision_purge_place_cache deletes the expired ones.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in
 -- supabase/migrations is applied there:
 --     pg_prove -d "$DB_URL" supabase/tests/deepvision_place_cache.sql
 -- One transaction ending in ROLLBACK: nothing it inserts or deletes survives. It empties the two
--- counters for itself first (inside that transaction), so it counts from zero whatever was there.
+-- counters and the cache for itself first (inside that transaction), so it counts from zero
+-- whatever was there.
 --
 -- Accounts (...-a000-000000000cXX), in auth.users only: the counters don't need a profile.
 --   c01 Ana, c02 Mia, c03 Tom. c09 is nobody: never inserted.
@@ -20,7 +23,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(74);
+select plan(108);
 
 -- Accounts ---------------------------------------------------------------------------------------
 create function pg_temp.u(p text) returns uuid language sql immutable as $$
@@ -32,6 +35,7 @@ from unnest(array['c01','c02','c03']) x;
 
 delete from public.deepvision_user_daily_usage;
 delete from public.deepvision_api_usage;
+delete from public.deepvision_place_cache;
 
 -- The keys the function files a call under: Google's billing month (Pacific time), the UTC day.
 create function pg_temp.month_key() returns text language sql stable as $$
@@ -99,12 +103,11 @@ select is((select jsonb_object_agg(a.attname, format_type(a.atttypid, a.atttypmo
                                               || case when a.attnotnull then ' not null' else '' end)
            from pg_attribute a
            where a.attrelid = 'public.deepvision_place_cache'::regclass and a.attnum > 0 and not a.attisdropped),
-          '{"provider": "text not null", "cache_key": "text not null", "place_id": "text", "name": "text",
-            "lat": "double precision", "lng": "double precision", "primary_type": "text", "types": "text[]",
-            "open_hours": "jsonb", "rating": "double precision", "user_rating_count": "integer",
+          '{"provider": "text not null", "cache_key": "text not null", "place_id": "text",
+            "open_hours": "jsonb",
             "fetched_at": "timestamp with time zone not null",
             "expires_at": "timestamp with time zone not null"}'::jsonb,
-          '1: the cache has the place, what is listed for it, and when it was fetched and expires');
+          '1: the cache has the place''s key and Google ID, its hours, and when it was fetched and expires: nothing else');
 select is((select jsonb_object_agg(a.attname, format_type(a.atttypid, a.atttypmod)
                                               || case when a.attnotnull then ' not null' else '' end)
            from pg_attribute a
@@ -161,12 +164,12 @@ select is(pg_temp.state_as('authenticated', 'select count(*) from public.deepvis
 
 -- Writing.
 select is(pg_temp.state_as('anon', $q$insert into public.deepvision_place_cache (provider, cache_key, expires_at)
-                                     values ('google', 'made up bar|40.733|-74.004', now() + interval '30 days')$q$),
+                                     values ('google', 'made up bar|40.733|-74.004', now() + interval '23 hours')$q$),
           '42501', '1: anon cannot write to the cache');
 select is(pg_temp.state_as('authenticated', $q$insert into public.deepvision_place_cache (provider, cache_key, expires_at)
-                                              values ('google', 'made up bar|40.733|-74.004', now() + interval '30 days')$q$),
+                                              values ('google', 'made up bar|40.733|-74.004', now() + interval '23 hours')$q$),
           '42501', '1: a signed-in person cannot write to the cache');
-select is(pg_temp.state_as('authenticated', $q$update public.deepvision_place_cache set rating = 5$q$), '42501',
+select is(pg_temp.state_as('authenticated', $q$update public.deepvision_place_cache set open_hours = null$q$), '42501',
           '1: ... or change it');
 select is(pg_temp.state_as('authenticated', $q$delete from public.deepvision_place_cache$q$), '42501',
           '1: ... or empty it');
@@ -302,6 +305,162 @@ select is(pg_temp.consume('c03'), pg_temp.answer(true, 1, 3), '4: a new month st
 delete from auth.users where id = pg_temp.u('c03');
 select ok(not exists (select 1 from public.deepvision_user_daily_usage d where d.user_id = pg_temp.u('c03')),
           '5: deleting an account deletes its daily counts');
+
+
+
+-- 6. Google's terms: a place ID and hours, for a day at most ------------------------------------------
+-- The purge as the Edge Function calls it: as service_role.
+create function pg_temp.purge() returns integer language plpgsql as $$
+declare
+  v_me  text := current_user;
+  v_out integer;
+begin
+  set local role service_role;
+  v_out := public.deepvision_purge_place_cache();
+  execute format('set local role %I', v_me);
+  return v_out;
+end $$;
+
+-- Nothing of Google's but the ID and the hours has anywhere to go.
+select ok(not exists (select 1 from pg_attribute a
+                      where a.attrelid = 'public.deepvision_place_cache'::regclass and a.attnum > 0 and not a.attisdropped
+                        and a.attname in ('name', 'display_name', 'lat', 'lng', 'latitude', 'longitude', 'primary_type',
+                                          'types', 'rating', 'user_rating_count', 'address', 'formatted_address',
+                                          'phone', 'website', 'photos', 'reviews', 'raw', 'payload')),
+          '6: the cache has no column for a place''s name, pin, type, rating or address as Google lists them');
+select ok(exists (select 1 from pg_constraint k
+                  where k.conrelid = 'public.deepvision_place_cache'::regclass and k.contype = 'c'
+                    and k.conname = 'deepvision_place_cache_short_lived'),
+          '6: a check on the table keeps every row short-lived');
+select ok(exists (select 1 from pg_constraint k
+                  where k.conrelid = 'public.deepvision_place_cache'::regclass and k.contype = 'c'
+                    and k.conname = 'deepvision_place_cache_hours_have_a_place'),
+          '6: ... and another keeps hours with the place they belong to');
+select has_index('public', 'deepvision_place_cache', 'deepvision_place_cache_expires_at_idx',
+                 '6: the sweep finds expired rows by an index');
+
+-- What the Edge Function writes: 23 hours. As the service role, the only role that can write.
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, open_hours, fetched_at, expires_at)
+            values ('google', 'made up bar|40.733|-74.004', 'made-up-place-id',
+                    '{"spans": [{"weekday": 6, "opens": 1020, "closes": 1560}]}'::jsonb, now(), now() + interval '23 hours')$q$),
+          'no error', '6: the service role can cache a place for 23 hours');
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, fetched_at, expires_at)
+            values ('google', 'nothing there|40.733|-74.004', now(), now() + interval '23 hours')$q$),
+          'no error', '6: ... and that nothing by a name is there');
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, fetched_at, expires_at)
+            values ('google', 'a whole day|40.733|-74.004', 'made-up-place-id-2', now(), now() + interval '24 hours')$q$),
+          'no error', '6: 24 hours on the dot is the most a row can ask for');
+
+-- Anything longer is refused, whoever asks and however.
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, fetched_at, expires_at)
+            values ('google', 'too long|40.733|-74.004', 'made-up-place-id-3', now(), now() + interval '24 hours 1 second')$q$),
+          '23514', '6: a second past 24 hours is refused');
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, fetched_at, expires_at)
+            values ('google', 'a month|40.733|-74.004', 'made-up-place-id-4', now(), now() + interval '30 days')$q$),
+          '23514', '6: 30 days is refused: raw Google data is never kept for a month');
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, expires_at)
+            values ('google', 'a week|40.733|-74.004', 'made-up-place-id-5', now() + interval '7 days')$q$),
+          '23514', '6: ... and so is a week, with fetched_at left to its default');
+select is(pg_temp.state_as(current_user::text, $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, fetched_at, expires_at)
+            values ('google', 'by hand|40.733|-74.004', 'made-up-place-id-6', now(), now() + interval '2 days')$q$),
+          '23514', '6: ... even by hand, as the role running these tests');
+select is(pg_temp.state_as('service_role', $q$
+            update public.deepvision_place_cache set expires_at = now() + interval '30 days'
+            where cache_key = 'made up bar|40.733|-74.004'$q$),
+          '23514', '6: a cached row''s life cannot be stretched afterwards');
+select is(pg_temp.state_as('service_role', $q$
+            update public.deepvision_place_cache set fetched_at = now() - interval '30 days'
+            where cache_key = 'made up bar|40.733|-74.004'$q$),
+          '23514', '6: ... nor by winding back when it was fetched');
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, fetched_at, expires_at)
+            values ('google', 'backwards|40.733|-74.004', 'made-up-place-id-7', now(), now())$q$),
+          '23514', '6: a row must expire after it was fetched');
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, open_hours, fetched_at, expires_at)
+            values ('google', 'hours of nowhere|40.733|-74.004', '{"spans": []}'::jsonb, now(), now() + interval '23 hours')$q$),
+          '23514', '6: hours with no place are refused');
+select is((select count(*)::integer from public.deepvision_place_cache), 3,
+          '6: only the three short-lived rows went in');
+
+-- The Edge Function's upsert: asked again, the row starts a new 23 hours. Never two rows.
+select is(pg_temp.state_as('service_role', $q$
+            insert into public.deepvision_place_cache (provider, cache_key, place_id, open_hours, fetched_at, expires_at)
+            values ('google', 'made up bar|40.733|-74.004', 'made-up-place-id', null, now(), now() + interval '23 hours')
+            on conflict (provider, cache_key) do update
+              set place_id = excluded.place_id, open_hours = excluded.open_hours,
+                  fetched_at = excluded.fetched_at, expires_at = excluded.expires_at$q$),
+          'no error', '6: asking about a cached place again replaces its row');
+select is((select count(*)::integer from public.deepvision_place_cache
+           where cache_key = 'made up bar|40.733|-74.004' and open_hours is null), 1,
+          '6: ... with what was just learned');
+
+-- The purge: who can call it.
+select has_function('public', 'deepvision_purge_place_cache', array[]::name[], '6: the purge exists');
+select function_returns('public', 'deepvision_purge_place_cache', array[]::name[], 'integer',
+                        '6: it answers with how many rows went');
+select ok(has_function_privilege('service_role', 'public.deepvision_purge_place_cache()', 'EXECUTE'),
+          '6: the service role can execute it');
+select ok(not has_function_privilege('anon', 'public.deepvision_purge_place_cache()', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'public.deepvision_purge_place_cache()', 'EXECUTE'),
+          '6: anon and authenticated cannot');
+select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+                      where p.oid = 'public.deepvision_purge_place_cache()'::regprocedure
+                        and a.grantee = 0 and a.privilege_type = 'EXECUTE'),
+          '6: PUBLIC cannot execute it');
+select ok((select p.prosecdef and p.provolatile = 'v'
+                  and exists (select 1 from unnest(coalesce(p.proconfig, '{}'::text[])) c(setting)
+                              where replace(c.setting, ' ', '') in ('search_path=public,pg_temp', 'search_path="public","pg_temp"'))
+           from pg_proc p where p.oid = 'public.deepvision_purge_place_cache()'::regprocedure),
+          '6: it is SECURITY DEFINER with search_path pinned to public, pg_temp');
+select is(pg_temp.state_as('anon', 'select public.deepvision_purge_place_cache()'), '42501',
+          '6: a call as anon is refused');
+select is(pg_temp.state_as('authenticated', 'select public.deepvision_purge_place_cache()'), '42501',
+          '6: a call as a signed-in person is refused');
+
+-- The purge: what it deletes. Nothing above has expired yet.
+select is(pg_temp.purge(), 0, '6: with nothing expired, nothing is deleted');
+select is((select count(*)::integer from public.deepvision_place_cache), 3, '6: ... and every row is still there');
+-- Two rows whose 23 hours are up: one half an hour ago, one this instant. (fetched_at is in the
+-- past here, which is how a row gets old; the check still holds for each.)
+insert into public.deepvision_place_cache (provider, cache_key, place_id, open_hours, fetched_at, expires_at)
+values ('google', 'old bar|40.733|-74.004', 'made-up-old-place', '{"spans": [{"weekday": null, "opens": 0, "closes": 1440}]}'::jsonb,
+        now() - interval '23 hours 30 minutes', now() - interval '30 minutes'),
+       ('google', 'just now|40.733|-74.004', null, null, now() - interval '23 hours', now()),
+       ('google', 'an hour left|40.733|-74.004', 'made-up-fresh-place', null, now() - interval '22 hours', now() + interval '1 hour');
+select is(pg_temp.purge(), 2, '6: the two expired rows are deleted');
+select is((select array_agg(c.cache_key order by c.cache_key collate "C") from public.deepvision_place_cache c),
+          array['a whole day|40.733|-74.004', 'an hour left|40.733|-74.004', 'made up bar|40.733|-74.004',
+                'nothing there|40.733|-74.004'],
+          '6: ... and only they: a row with time left stays, found or not');
+select ok(not exists (select 1 from public.deepvision_place_cache c
+                      where c.expires_at <= now() or c.fetched_at <= now() - interval '24 hours'),
+          '6: nothing older than a day is left in the cache');
+select is(pg_temp.purge(), 0, '6: purging again deletes nothing more');
+select is(pg_temp.monthly(), 1, '6: the purge never touches the month''s count');
+
+-- The hourly sweep, where the server has pg_cron (the migration schedules it only there).
+create function pg_temp.sweep_scheduled() returns boolean language plpgsql as $$
+declare
+  v_found boolean;
+begin
+  if to_regclass('cron.job') is null then
+    return true;
+  end if;
+  execute $q$select exists (select 1 from cron.job j
+                            where j.jobname = 'deepvision-place-cache-purge' and j.schedule = '17 * * * *'
+                              and j.command = 'select public.deepvision_purge_place_cache()')$q$
+    into v_found;
+  return v_found;
+end $$;
+select ok(pg_temp.sweep_scheduled(), '6: with pg_cron, the purge is scheduled hourly');
 
 select * from finish();
 rollback;

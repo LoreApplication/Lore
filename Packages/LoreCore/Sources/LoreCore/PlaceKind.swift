@@ -191,6 +191,16 @@ public enum PlaceKind: String, Equatable, Sendable {
         }
     }
 
+    /// How much further than an ordinary place this kind may be from a stop and still be a
+    /// candidate (meters): the part of its pin's slack a bar doesn't have. A cathedral's pin is in
+    /// the middle of its block, so a photo on its steps is further from the pin than the bar next
+    /// door is from its own.
+    public var extraReachMeters: Double { pinMeters - PlaceGuess.placePinMeters }
+
+    /// The most any kind adds (`extraReachMeters`): how much further out a lookup asks, so a
+    /// block-sized place isn't missed.
+    public static let widestExtraReachMeters = 30.0
+
     /// "Hotel", "Landmark", "Place of worship": what to call the kind next to a place's name. Nil
     /// for the kinds a category already names.
     public var label: String? {

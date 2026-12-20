@@ -278,6 +278,14 @@ public enum DeepvisionNight {
         /// The top places it could be, best first, the pick among them. Always listed, so a run can
         /// be graded on them; offered as one-tap choices when `isUnsure`.
         public var topOptions: [Option] = []
+        /// How many places the lookup around the stop returned, and how far out it asked (meters,
+        /// `lookupRadius`). Nil for a stop made by hand in a test.
+        public var candidateCount: Int? = nil
+        public var lookupRadius: Double? = nil
+        /// The places the words in the stop's photos name, surest first (`PlaceText.matches`).
+        public var textMatches: [PlaceText.Match] = []
+        /// The stop's photos were read a second time, closer (`DeepvisionCloserRead`).
+        public var readCloser = false
 
         /// Deepvision isn't sure of the pick (`DeepvisionVerdict.isUnsure`), or found no place.
         public var isUnsure: Bool { venue == nil || verdict.isUnsure }
@@ -325,18 +333,31 @@ public enum DeepvisionNight {
         func venue(_ place: ImportPlace) -> DeepvisionVenue {
             candidates.first { $0.place == place } ?? DeepvisionVenue(place)
         }
+        let radius = stop.latitude == nil ? nil : lookupRadius(for: stop, config: config)
+        let named = PlaceText.matches(names: candidates.map(\.name), in: photoText)
         guard let match = matchStop(stop.suggested, candidates: candidates.map(\.place), history: history,
                                     clues: signals, config: config) else {
             return Resolved(stop: stop, venue: nil, alternatives: [],
                             verdict: DeepvisionVerdict(confidence: 0, decision: .ask, fired: []), signals: signals,
-                            friendTags: Deepvision.tagSuggestions(signals, place: nil))
+                            friendTags: Deepvision.tagSuggestions(signals, place: nil),
+                            candidateCount: candidates.count, lookupRadius: radius, textMatches: named)
         }
         return Resolved(stop: stop, venue: venue(match.place), alternatives: match.alternatives.map(venue),
                         verdict: match.verdict ?? DeepvisionVerdict(confidence: 0, decision: .ask, fired: []),
                         signals: signals, friendTags: match.friendTags,
                         topOptions: match.topOptions.map {
                             Option(venue: venue($0.place), distance: $0.distance, score: $0.score, confidence: $0.confidence)
-                        })
+                        },
+                        candidateCount: candidates.count, lookupRadius: radius, textMatches: named)
+    }
+
+    /// Whether `resolved`, a first guess at a stop, is worth a closer read of its photos
+    /// (`DeepvisionCloserRead.isWorthIt`): unsure, with photos, and no sign read yet. The caller
+    /// reads them closer (`DeepvisionTextReader.Depth.closer`), adds what's new
+    /// (`DeepvisionCloserRead.adding`) and resolves the stop again.
+    public static func isWorthACloserRead(_ resolved: Resolved) -> Bool {
+        resolved.venue != nil
+            && DeepvisionCloserRead.isWorthIt(verdict: resolved.verdict, photoCount: resolved.stop.photoIds.count)
     }
 
     /// What the stops resolved so far turned out to be, for the next one's `earlier`.
@@ -403,6 +424,8 @@ public enum DeepvisionNight {
                 out[i].verdict = s.verdict
                 out[i].topOptions = s.topOptions
             }
+            out[i].textMatches += s.textMatches.filter { m in !out[i].textMatches.contains { $0.name == m.name } }
+            out[i].readCloser = out[i].readCloser || s.readCloser
             for o in outcomes.indices where outcomes[o].stopId == s.stop.id {
                 outcomes[o].stopId = out[i].stop.id
                 if outcomes[o].fate == .stop {

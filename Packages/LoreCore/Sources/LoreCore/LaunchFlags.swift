@@ -76,7 +76,7 @@ public enum LaunchFlags {
     /// Deepvision's closer look: for a stop the guess can't call (the top two places about as
     /// likely as each other, or one whose hours the phone can't guess), and only then, the app
     /// asks Lore's server for the listed opening hours of its top three places, and the server
-    /// asks Google Places for the ones it hasn't cached (`SupabasePlaceEnrichmentProvider`,
+    /// asks Google Places for the ones it hasn't cached in the last day (`SupabasePlaceEnrichmentProvider`,
     /// supabase/functions/deepvision-place-enrich). On in every build, Debug and Release, since
     /// Dec 20 (Ben asked for it wired in). It sends the names and pins of up to three public
     /// places near an unsaved stop to Lore's server, and from there to Google with nothing about

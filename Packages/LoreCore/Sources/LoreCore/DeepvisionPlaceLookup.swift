@@ -7,8 +7,12 @@ import Foundation
 // usually keeps (`DeepvisionPlaceEnricher`). That is free, private and good enough for most stops.
 // For the few it can't call (two bars side by side with nothing to tell them apart), the listed
 // hours can settle it: one of them was closed. Those come from the deepvision-place-enrich Edge
-// Function (supabase/functions/deepvision-place-enrich), which keeps a shared cache and asks
-// Google Places for what isn't in it.
+// Function (supabase/functions/deepvision-place-enrich), which keeps a shared, short-lived cache
+// and asks Google Places for what isn't in it. Google Maps Platform's terms only let a place's
+// ID be kept; what else Google lists may be cached for a short while and no longer. So the
+// server keeps a place's ID and its hour windows for a day at most, and nothing else of
+// Google's, and this file keeps an answer in memory for the session and never on disk
+// (`SupabasePlaceEnrichmentProvider.asked`).
 //
 // That costs money past Google's free count, and it sends the candidates' names and pins off
 // the phone, so everything here is about asking as little as possible:

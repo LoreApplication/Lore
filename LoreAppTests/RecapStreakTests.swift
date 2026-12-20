@@ -5,8 +5,8 @@ import LoreCore
 
 /// Streaks are back on the weekly recap (Ben, Dec 17 2026): the card on Nights, the recap sheet
 /// and its share image show "N-week streak" from 2 weeks on. The streak counts the recap's own
-/// Monday-to-Sunday weeks (BB-37), and a week kept by a Stayed in night keeps it going without
-/// adding to it, as on the reveal (#198). Each view test renders the real view and reads its labels.
+/// Monday-to-Sunday weeks (BB-37) and, as on the reveal, only nights out: "Stayed in" is gone
+/// (Noah, Dec 19 2026). Each view test renders the real view and reads its labels.
 @MainActor
 final class RecapStreakTests: XCTestCase {
 
@@ -29,34 +29,35 @@ final class RecapStreakTests: XCTestCase {
         let recap = try XCTUnwrap(m.lastWeekRecap(today: "2026-12-09"))
         XCTAssertEqual(recap.weekStart, "2026-11-30")
         XCTAssertEqual(recap.weekEnd, "2026-12-06")
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: []), 1)
+        XCTAssertEqual(m.recapStreak(for: recap), 1)
     }
 
     func testStreakCountsTheRecapsWeeksBack() throws {
         let m = model(["2026-11-16", "2026-11-29", "2026-12-01"])
         let recap = try XCTUnwrap(m.lastWeekRecap(today: "2026-12-09"))
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: []), 3)
+        XCTAssertEqual(m.recapStreak(for: recap), 3)
     }
 
-    /// A Stayed in night in the week of Nov 23 bridges the gap: the streak runs back to Nov 16
-    /// (2 weeks out), and the stayed-in week doesn't add one.
-    func testStayedInWeekKeepsTheStreakGoingWithoutAddingToIt() throws {
+    /// Regression (Stayed in removed, Dec 19 2026): the streak counts nights out only. A phone
+    /// that still holds a night marked "Stayed in" (the old `lore.nightsIn.<user>` store, for the
+    /// week of Nov 23) reads fine, and the night doesn't bridge the gap: out Nov 16 and Dec 1 is
+    /// a 1-week streak, counted exactly as the reveal counts it.
+    func testAStoredStayedInNightNeitherCountsNorCrashes() throws {
+        let legacy = [SupabaseAPI.shared.userId, "u1"].compactMap { $0 }.map { "lore.nightsIn.\($0.lowercased())" }
+        for key in legacy {
+            UserDefaults.standard.set(["2026-11-25": ["movie_tv", "takeout"], "not a date": ["?"]], forKey: key)
+        }
+        defer { legacy.forEach { UserDefaults.standard.removeObject(forKey: $0) } }
+
         let m = model(["2026-11-16", "2026-12-01"])
         let recap = try XCTUnwrap(m.lastWeekRecap(today: "2026-12-09"))
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: []), 1)
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: ["2026-11-25"]), 2)
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: ["2026-11-25"]),
-                       recapWeekStreak(nightDates: ["2026-11-16", "2026-12-01"], nightsInDates: ["2026-11-25"],
-                                       weekEnd: recap.weekEnd),
-                       "the recap must count Stayed in nights the way the reveal does")
-    }
-
-    /// Signed out there are no Stayed in nights on the phone, so the default counts nights out only.
-    func testDefaultStayedInNightsAreEmptyWhenSignedOut() throws {
-        let m = model(["2026-11-16", "2026-11-23", "2026-12-01"])
-        let recap = try XCTUnwrap(m.lastWeekRecap(today: "2026-12-09"))
-        XCTAssertEqual(NightsInStore.dates(userId: nil), [])
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: NightsInStore.dates(userId: nil)), 3)
+        XCTAssertEqual(m.recapStreak(for: recap), 1, "a stored Stayed in night must not keep the week")
+        XCTAssertEqual(m.recapStreak(for: recap),
+                       recapWeekStreak(nightDates: ["2026-11-16", "2026-12-01"], weekEnd: recap.weekEnd),
+                       "the recap must count the streak the way the reveal does")
+        // The week with a night out still counts.
+        let filled = model(["2026-11-16", "2026-11-23", "2026-12-01"])
+        XCTAssertEqual(filled.recapStreak(for: try XCTUnwrap(filled.lastWeekRecap(today: "2026-12-09"))), 3)
     }
 
     /// The profile's "Weeks in a row" is unchanged: the phone's weeks, counted up to now.
@@ -86,7 +87,7 @@ final class RecapStreakTests: XCTestCase {
         let m = model(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"])
         m.db.eveningRank = ["n4", "n2", "n0", "n1", "n3"]
         let recap = try XCTUnwrap(m.lastWeekRecap(today: "2026-12-09"))
-        XCTAssertEqual(m.recapStreak(for: recap, nightsInDates: []), 5)
+        XCTAssertEqual(m.recapStreak(for: recap), 5)
         return (m, recap)
     }
 

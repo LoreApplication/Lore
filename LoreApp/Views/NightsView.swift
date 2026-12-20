@@ -78,8 +78,8 @@ struct NightsView: View {
         // nights made 924 accessibility elements and a 20 s VoiceOver read (#230 sim tests).
         LazyVStack(alignment: .leading, spacing: Theme.spaceMD) {
             if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
-                // One streak for the card, the sheet and its share image (Stayed in nights keep it
-                // going, as on the reveal).
+                // One streak for the card, the sheet and its share image (nights out only, as on
+                // the reveal).
                 let streak = model.recapStreak(for: recap)
                 WeeklyRecapBanner(recap: recap, streak: streak,
                                   onOpen: { showWeekRecap = true },

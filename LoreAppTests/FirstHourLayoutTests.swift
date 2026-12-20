@@ -66,17 +66,17 @@ final class FirstHourLayoutTests: XCTestCase {
                              "a name longer than the page wraps")
     }
 
-    /// Regression: the log form's stop card broke "Stayed in" mid-word ("Staye / d in") at the
-    /// largest text, because the star and the X shared its line.
-    func testStayedInStaysOnOneLineAtLargeText() {
+    /// Regression: the log form's stop card broke a short two-word name mid-word ("Staye / d in",
+    /// back when New Year's Eve offered a "Stayed in" stop) at the largest text, because the star
+    /// and the X shared its line. A short name still stays on one line.
+    func testShortStopNameStaysOnOneLineAtLargeText() {
         let width = XLLayoutProbe.phone.width - 2 * XLLayoutProbe.pagePadding
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
             func height(_ name: String) -> CGFloat {
-                var stop = StopDraft.stayedIn()
-                stop.name = name
+                let stop = StopDraft(tmpId: "t1", name: name, category: .other, timeMinutes: 21 * 60)
                 return XLLayoutProbe.fittingSize(TimelineSection(stops: .constant([stop])), width: width, size: size).height
             }
-            XCTAssertEqual(height(StopDraft.stayedInName), height("A"), accuracy: 0.5, "\(size)")
+            XCTAssertEqual(height("Le Bain"), height("A"), accuracy: 0.5, "\(size)")
         }
     }
 

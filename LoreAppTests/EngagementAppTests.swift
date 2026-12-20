@@ -4,9 +4,8 @@ import LoreCore
 @testable import LoreApp
 
 /// The engagement features' app side: the feed falls back when the relevance feed is missing,
-/// suggestions fall back to contacts, decoding of the contract's rows, the phone's stores (nights
-/// in, hint dismissals, the trends setting) and the streak a night in keeps. Offline: a fake
-/// service and a throwaway UserDefaults suite.
+/// suggestions fall back to contacts, decoding of the contract's rows and the phone's stores (hint
+/// dismissals, the trends setting). Offline: a fake service and a throwaway UserDefaults suite.
 @MainActor
 final class EngagementAppTests: XCTestCase {
     private var suite = ""
@@ -447,30 +446,12 @@ final class EngagementAppTests: XCTestCase {
         XCTAssertEqual(on.inline.count, 2)
     }
 
-    func testStayedInIsKeptPerUserAndKeepsTheRevealStreak() throws {
-        NightsInStore.record(nightDate: "2026-12-04", kinds: [.movieTV, .takeout], userId: "u1", defaults: defaults)
-        NightsInStore.record(nightDate: "2026-12-04T00:00", kinds: [], userId: "u1", defaults: defaults)
-        XCTAssertEqual(NightsInStore.dates(userId: "u1", defaults: defaults), ["2026-12-04"])
-        XCTAssertTrue(NightsInStore.contains("2026-12-04", userId: "u1", defaults: defaults))
-        XCTAssertTrue(NightsInStore.dates(userId: "u2", defaults: defaults).isEmpty)
-        XCTAssertTrue(NightsInStore.dates(userId: nil, defaults: defaults).isEmpty)
-
-        // The streak shows on the reveal only (#241). Out the two weeks before; only a night in
-        // during the week of the night being ranked (Nov 30 to Dec 6), as RankSession counts it.
-        let out = ["2026-11-20", "2026-11-27"]
-        XCTAssertEqual(recapWeekStreak(nightDates: out, nightsInDates: [], weekEnd: "2026-12-06"), 0)
-        XCTAssertEqual(recapWeekStreak(nightDates: out,
-                                       nightsInDates: NightsInStore.dates(userId: "u1", defaults: defaults),
-                                       weekEnd: "2026-12-06"), 2)
-    }
-
-    func testStayedInSavesThroughTheServiceWithWhateverWasPicked() async throws {
+    func testWereYouOutAnswerSavesThroughTheService() async throws {
         let fake = FakeEngagementService()
         fake.writeError = nil
-        try await fake.saveNightIn(nightDate: "2026-12-11", kinds: [])
-        try await fake.answerWereYouOut(nightDate: "2026-12-11", answer: .stayedIn)
-        XCTAssertEqual(fake.nightsIn.first?.kinds, [])
-        XCTAssertEqual(fake.answers.first?.answer, .stayedIn)
+        try await fake.answerWereYouOut(nightDate: "2026-12-11", answer: .notThisTime)
+        XCTAssertEqual(fake.answers.first?.nightDate, "2026-12-11")
+        XCTAssertEqual(fake.answers.first?.answer, .notThisTime)
     }
 
     func testMorningPromptLogReadsTheDebriefsOwnKey() {
@@ -502,8 +483,9 @@ final class EngagementAppTests: XCTestCase {
     func testScreenshotScreensUseTheFakeService() {
         let demo = FakeEngagementService.demo
         XCTAssertNil(demo.writeError)
-        // 8: #198's engage-trends/engage-trends-off were dropped; settings-trends/-off shoot the switch.
-        XCTAssertEqual(EngagementShots.screens.count, 8)
+        // 6: #198's engage-trends/engage-trends-off were dropped (settings-trends/-off shoot the
+        // switch), and engage-stayed-in/engage-stayed-in-done went with Stayed in (Dec 19).
+        XCTAssertEqual(EngagementShots.screens.count, 6)
         XCTAssertTrue(EngagementShots.screens.allSatisfy { $0.hasPrefix("engage-") })
         let suggestions = EngagementShots.suggestions
         // Maya is a contact with no mutual friends: last.

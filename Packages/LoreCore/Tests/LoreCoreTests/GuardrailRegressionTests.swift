@@ -137,4 +137,23 @@ final class GuardrailRegressionTests: XCTestCase {
         XCTAssertTrue(doc.contains("A miss resets silently"), "a miss resets silently")
         XCTAssertTrue(doc.contains("No streak pushes, and no streak on the feed"), "no streak pushes or feed streaks")
     }
+
+    /// The Ranking section's tap caps match the code (`LogRankCaps.standard`). The doc said 4 per
+    /// stop and 12 per log after the code had moved to 2 and 10.
+    func testGuardrailDocTapCapsMatchLogRankCaps() throws {
+        let doc = try text("docs/emotion-guardrails.md")
+        let caps = LogRankCaps.standard
+        XCTAssertTrue(doc.contains("**\(caps.perStop) taps per stop**"), "the doc's per-stop cap should be \(caps.perStop)")
+        XCTAssertTrue(doc.contains("**\(caps.perLog) for the whole log**"), "the doc's per-log cap should be \(caps.perLog)")
+        XCTAssertTrue(doc.contains("`LogRankCaps`"), "the doc should name the code it follows")
+    }
+
+    /// Permissions are asked in onboarding now (Dec 2026), in a fixed order, each with Not now.
+    func testGuardrailDocAsksPermissionsInOnboarding() throws {
+        let doc = try text("docs/emotion-guardrails.md")
+        XCTAssertFalse(doc.contains("never at sign-up"), "the never-at-sign-up rule was overruled in Dec 2026")
+        XCTAssertTrue(doc.contains("**Contacts**, then location **While Using**, then **Always** right after it, then **notifications**"),
+                      "the doc should give the onboarding order")
+        XCTAssertTrue(doc.contains("**Not now**"), "each permission screen has a guilt-free Not now")
+    }
 }

@@ -1,0 +1,48 @@
+    1.3s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   16.5s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   17.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   24.4s tap field you@email.com
+   27.1s type "casey@fake.lore"
+   31.9s tap field From a friend
+   37.1s type "LOREFAKE"
+   43.8s tap field yourname
+   45.9s type "casey"
+   50.7s revealed "Password" SecureTextField after 2 swipes
+   51.8s tap field Password
+   53.4s type "lorefake1"
+   53.6s probe sign-up-filled: 86 elements, snapshot 0.2 s
+   54.0s screenshot 01-sign-up-filled
+   55.7s tap Sign up
+   57.6s tap I'm 18 or older
+   59.6s probe onboarding: 39 elements, snapshot 0.2 s
+   59.8s screenshot 02-onboarding
+   62.1s tap Log last night →
+   66.9s tap field Name the night
+   69.0s type "First night out"
+   73.8s tap field Search a place
+   76.2s type "Taco Spot"
+   85.5s tap add stop Taco Spot
+   91.8s tap field Search a place
+   94.0s type "Corner Bar"
+   98.7s tap add stop Corner Bar
+  100.1s probe first-night-filled: 127 elements, snapshot 0.2 s
+  100.3s screenshot 03-first-night-filled
+  104.6s tap Rank this night
+  109.6s tap gut take rank.bucket.loved
+  114.0s tap gut take rank.bucket.loved
+  114.4s ranking done after 2 answers
+  115.7s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  115.9s probe reveal: 46 elements, snapshot 0.1 s
+  116.2s screenshot 04-reveal
+  118.1s tap Done
+  123.0s tap field Search people
+  124.8s type "maya"
+  126.2s probe who-was-there-search: 111 elements, snapshot 0.1 s
+  126.5s screenshot 05-who-was-there-search
+  128.8s tap Skip
+  130.1s probe share-the-night: 39 elements, snapshot 0.1 s
+  130.4s screenshot 06-share-the-night
+  136.6s tap Not now
+  140.5s probe nights-after-first-night: 30 elements, snapshot 0.7 s
+  140.7s screenshot 07-nights-after-first-night
+  140.8s app_errors reported by the app: 9

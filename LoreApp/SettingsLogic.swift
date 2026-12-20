@@ -8,16 +8,17 @@ import UserNotifications
 // MARK: - Appearance
 
 /// Light, Dark, or Match system. Stored with `@AppStorage(AppearancePreference.storageKey)`
-/// and applied to the whole app at the root of the WindowGroup.
+/// and applied to the whole app at the root of the WindowGroup. The facelift is dark first:
+/// with nothing chosen the app is Dark (it was Match system); Light and Match system stay.
 enum AppearancePreference: String, CaseIterable, Identifiable {
     case light
     case dark
     case system
 
     static let storageKey = "settings.appearance"
-    static let defaultValue: AppearancePreference = .system
+    static let defaultValue: AppearancePreference = .dark
 
-    /// A missing or unknown stored value means Match system.
+    /// A missing or unknown stored value means the default, Dark.
     init(stored raw: String?) {
         self = raw.flatMap(AppearancePreference.init(rawValue:)) ?? .defaultValue
     }

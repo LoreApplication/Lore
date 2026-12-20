@@ -78,16 +78,20 @@ struct ActivityView: View {
                     }
                 } else {
                     ForEach(ActivityInbox.grouped(rows, now: now()), id: \.section) { group in
-                        Text(group.section.rawValue)
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(group.rows) { row in
-                            rowView(row)
-                                .onAppear {
-                                    if row.id == rows.last?.id { Task { await activity.loadMore() } }
-                                }
+                        // The facelift: a mono label over each group's dark card.
+                        FaceliftSectionLabel(title: group.section.rawValue)
+                            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(group.rows) { row in
+                                rowView(row)
+                                    .onAppear {
+                                        if row.id == rows.last?.id { Task { await activity.loadMore() } }
+                                    }
+                            }
                         }
+                        .padding(.vertical, 6)
+                        .faceliftCard(radius: Facelift.Radius.card)
+                        .padding(.horizontal, 16)
                     }
                 }
             }
@@ -151,7 +155,7 @@ struct ActivityView: View {
             ProfileLink(ref: ref(row.lead)) {
                 AvatarView(url: row.lead.actorAvatarURL,
                            initial: String(row.lead.actorShortName.first.map(String.init) ?? "?").uppercased(),
-                           size: 44, bg: Color(uiColor: ExploreInk.face(for: row.lead.actorId)))
+                           size: 44, bg: personFaceColor("u:" + row.lead.actorId.lowercased()))
             }
             Button(action: { open(row) }) {
                 HStack(spacing: 8) {
@@ -175,16 +179,16 @@ struct ActivityView: View {
             if row.offersFollowBack && !following.contains(row.lead.actorId) {
                 Button(action: { followBack(row.lead) }) {
                     Text("Follow back")
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Facelift.Colors.ink)
                         .padding(.horizontal, 14).padding(.vertical, 7)
-                        .background(Theme.surface, in: Capsule())
+                        .background { FaceliftAccentGround(shape: Capsule()) }
                         .fixedSize()
                 }
                 .buttonStyle(.plain)
                 .disabled(followBusy.contains(row.lead.actorId))
             }
         }
-        .padding(.horizontal, 24).padding(.vertical, 9)
+        .padding(.horizontal, 14).padding(.vertical, 9)
     }
 
     /// "Nia and 3 others liked **Birthday that ended on a ferry** 5h".

@@ -73,6 +73,10 @@ struct NightRecapView: View {
     private let sharedPreview: Bool
     /// "Share this night" from the profile's #1 card: the share card opens once the page is up.
     private let opensShareCard: Bool
+    /// The big title's frame on screen, for the top bar (`NightHeaderChrome`). Far below the bar
+    /// until it's measured, so the bar starts clear.
+    @State private var titleFrame = CGRect(x: 0, y: 10_000, width: 0, height: 0)
+    @Environment(\.colorScheme) private var colorScheme
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
@@ -171,51 +175,41 @@ struct NightRecapView: View {
                            rerankEnabled: model.rerankEnabled)
     }
 
-    /// Accessibility text sizes: Share follows the page instead of being pinned under it.
-    private var shareScrolls: Bool { ScreenWithActions<EmptyView, EmptyView>.actionsScroll(at: typeSize) }
+    /// The scroll view's coordinate space, for the title's frame.
+    static let scrollSpace = "night-page-scroll"
 
     var body: some View {
         NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    if let ev {
-                        page(ev)
-                    } else {
-                        Text("This night is no longer available.")
-                            .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(Theme.pageEdge)
+            // The facelift (facelift-v2 night page): the cover runs full bleed under the status
+            // bar, and back, share and ••• are glass circles over it in our own top bar, which
+            // gets its chrome before the big title reaches it (`NightHeaderChrome`).
+            GeometryReader { outer in
+                let barBottom = outer.safeAreaInsets.top + CGFloat(NightHeaderChrome.barHeight)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        if let ev {
+                            page(ev, barBottom: barBottom)
+                        } else {
+                            Text("This night is no longer available.")
+                                .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(Theme.pageEdge)
+                                .padding(.top, barBottom)
+                        }
+                    }
+                    .coordinateSpace(name: Self.scrollSpace)
+                    .ignoresSafeArea(edges: .top)
+                    .onPreferenceChange(NightTitleFrameKey.self) { titleFrame = $0 }
+                    .onAppear {
+                        guard let anchor = fixture?.scrollTo else { return }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(anchor, anchor: .top) }
                     }
                 }
-                .safeAreaInset(edge: .bottom) {
-                    if ev != nil && !shareScrolls {
-                        shareButton
-                            .padding(.horizontal, Theme.pageEdge)
-                            .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceSM)
-                            .background(Theme.background)
-                    }
-                }
-                .onAppear {
-                    guard let anchor = fixture?.scrollTo else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(anchor, anchor: .top) }
-                }
+                .overlay(alignment: .top) { topBar(barBottom: barBottom, safeTop: outer.safeAreaInsets.top,
+                                                   width: outer.size.width) }
             }
             .background(Theme.background.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button { isPresented = false } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.body.weight(.semibold))
-                            .foregroundColor(Theme.text)
-                    }
-                    .accessibilityLabel("Close")
-                    .disabled(deleting)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    if ev != nil { moreMenu }
-                }
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .interactiveDismissDisabled(deleting)
             .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
                       isPresented: $confirmDelete, onConfirm: deleteNight)
@@ -301,19 +295,17 @@ struct NightRecapView: View {
 
     // MARK: Page
 
-    private func page(_ ev: Evening) -> some View {
+    private func page(_ ev: Evening, barBottom: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let cover = photoURLs.first {
+            let cover = photoURLs.first
+            if let cover {
                 coverPhoto(cover)
-                    .padding(.bottom, Theme.spaceXL)
+                    .padding(.horizontal, -Self.cardEdge)
             }
+            // `#nHead`: 24 pt from the edges, its top 176 pt up into the cover's fade.
             header(ev)
-            let shownDetails = details
-            if !shownDetails.isEmpty {
-                NightDetailsBlock(rows: shownDetails)
-                    .padding(.top, Theme.spaceLG)
-                    .id(NightPageAnchor.details)
-            }
+                .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                .padding(.top, cover == nil ? barBottom + Theme.spaceMD : -CGFloat(NightHeaderChrome.titleOverlap))
             if let line = nudge.message {
                 ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                onMakePublic: { Task { await nudge.makePublic { id in
@@ -331,8 +323,11 @@ struct NightRecapView: View {
                 } : nil)
                     .padding(.top, Theme.spaceXL)
             } else if let line = people.line {
+                // `#nWho`: the faces and the names on a card, 22 pt under the header.
                 peopleLine(line)
-                    .padding(.top, Theme.spaceXL)
+                    .padding(.vertical, 12).padding(.horizontal, 14)
+                    .faceliftCard(radius: 24)
+                    .padding(.top, 22)
             }
             // E1: nobody on this night yet. One quiet row; it goes once anyone is added.
             if sharedDisplay == nil,
@@ -352,83 +347,191 @@ struct NightRecapView: View {
             }
             // Overlapping nights (flag on): when paths differ, the route with faces (friends'
             // stops too); otherwise the route as before.
+            // `#nMap`: the route on a map card, when the stops have places.
+            if NightRouteMapCard.hasPlaces(orderedStops) {
+                NightRouteMapCard(stops: orderedStops)
+                    .padding(.top, Theme.spaceMD)
+            }
             Group {
                 if let display = sharedDisplay, display.pathsDiffer {
                     SharedRouteList(display: display)
+                        .padding(.horizontal, Self.textEdge - Self.cardEdge)
                 } else {
                     route
                 }
             }
-            .padding(.top, Theme.spaceXXL)
-            .id(NightPageAnchor.route)
+            .padding(.top, Theme.spaceXL)
+            .background(alignment: .top) { scrollMarker(NightPageAnchor.route, barBottom: barBottom) }
+            // Layout spruce-up 3's "the details", kept, after the stops.
+            let shownDetails = details
+            if !shownDetails.isEmpty {
+                NightDetailsBlock(rows: shownDetails)
+                    .padding(.top, Theme.spaceMD)
+                    .background(alignment: .top) { scrollMarker(NightPageAnchor.details, barBottom: barBottom) }
+            }
             // One photo is the cover itself; the grid starts at two.
             if photoURLs.count > 1 {
                 photos
-                    .padding(.top, Theme.spaceXXL)
-                    .id(NightPageAnchor.photos)
+                    .padding(.top, Theme.spaceXL)
+                    .background(alignment: .top) { scrollMarker(NightPageAnchor.photos, barBottom: barBottom) }
             }
             if onServer {
                 commentsSection
-                    .padding(.top, Theme.spaceXXL)
-                    .id(NightPageAnchor.comments)
-            }
-            if shareScrolls {
-                shareButton.padding(.top, Theme.spaceXXL)
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    .padding(.top, Theme.spaceXL)
+                    .background(alignment: .top) { scrollMarker(NightPageAnchor.comments, barBottom: barBottom) }
             }
         }
-        .padding(.horizontal, Theme.pageEdge)
-        .padding(.top, Theme.spaceSM)
-        .padding(.bottom, Theme.spaceXXL)
+        .padding(.horizontal, Self.cardEdge)
+        .padding(.bottom, 120)
     }
 
-    /// The cover, big. A tap opens the photos on it.
+    /// Cards sit 16 pt from the screen's edge, text 24 (the mockups' `margin: 0 16px` and
+    /// `padding: 0 24px`).
+    static let cardEdge: CGFloat = 16
+    static let textEdge: CGFloat = 24
+
+    /// Where a screenshot scrolls to: a mark the bar's height above the section, so the section
+    /// lands just under the top bar instead of behind it.
+    private func scrollMarker(_ id: String, barBottom: CGFloat) -> some View {
+        // Its bottom on the section's top, so the whole mark sits above the section.
+        Color.clear
+            .frame(height: barBottom + Theme.spaceSM)
+            .alignmentGuide(.top) { $0[.bottom] }
+            .id(id)
+            .accessibilityHidden(true)
+    }
+
+    /// The bar over the page: back on the left, share and ••• on the right, glass circles; its
+    /// chrome fades in as the title comes up, and the title shows small in it once the big one
+    /// is under it.
+    private func topBar(barBottom: CGFloat, safeTop: CGFloat, width: CGFloat) -> some View {
+        let state = NightHeaderChrome.state(titleMinY: Double(titleFrame.minY), titleMaxY: Double(titleFrame.maxY),
+                                            barBottom: Double(barBottom))
+        return HStack(spacing: 10) {
+            Button { isPresented = false } label: { FaceliftCircle(symbol: "chevron.left", glass: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+                .disabled(deleting)
+            Spacer(minLength: 0)
+            if ev != nil {
+                Button { showShareCard = true } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Share this night")
+                moreMenu
+            }
+        }
+        .overlay {
+            Text(ev?.title ?? "")
+                .font(Facelift.Fonts.card(17, relativeTo: .headline))
+                .foregroundColor(Theme.text)
+                .lineLimit(1)
+                .frame(maxWidth: CGFloat(NightHeaderChrome.compactTitleWidth(screenWidth: Double(width))))
+                .opacity(state.showsCompactTitle ? 1 : 0)
+                .accessibilityHidden(!state.showsCompactTitle)
+        }
+        .padding(.horizontal, 16)
+        .frame(height: CGFloat(NightHeaderChrome.barHeight))
+        .frame(maxWidth: .infinity)
+        .background {
+            ZStack(alignment: .bottom) {
+                Rectangle().fill(.ultraThinMaterial)
+                Facelift.Colors.chrome
+                Rectangle().fill(Theme.border).frame(height: 0.5)
+            }
+            .opacity(state.barOpacity)
+            .ignoresSafeArea(edges: .top)
+        }
+        .animation(.easeOut(duration: 0.18), value: state.showsCompactTitle)
+    }
+
+    /// The cover, full bleed and 420 pt tall (`#nCover`), fading into the page. A tap opens the
+    /// photos on it.
     private func coverPhoto(_ url: String) -> some View {
         Button { pager = PhotoPage(index: 0) } label: {
             Color.clear
-                .aspectRatio(1.25, contentMode: .fit)
+                .frame(height: CGFloat(NightHeaderChrome.coverHeight))
                 .overlay(NightPagePhoto(url: url))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
+                .overlay(Self.coverFade(dark: colorScheme == .dark))
+                .clipped()
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Cover photo")
         .accessibilityHint("Opens the photos")
     }
 
-    /// The title in the serif, the score right-aligned once scores show, and one grey meta line.
+    /// `#nCover::after`: a shade under the status bar, then the photo, then the page color.
+    static func coverFade(dark: Bool) -> LinearGradient {
+        let stops: [Gradient.Stop] = dark
+            ? [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.26),
+               .init(color: .clear, location: 0.40), .init(color: Theme.background, location: 0.96)]
+            : [.init(color: .black.opacity(0.35), location: 0), .init(color: .clear, location: 0.22),
+               .init(color: .clear, location: 0.30), .init(color: Color.white.opacity(0.75), location: 0.56),
+               .init(color: Theme.background, location: 0.80)]
+        return LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+    }
+
+    // The night page's type (facelift-v2 `#nKicker`, `#nTitle`, `#nChip`, `#nMeta`).
+    static let kickerFont = Facelift.Fonts.mono(12.5, relativeTo: .caption)
+    static let titleFont = Facelift.Fonts.wide(36, relativeTo: .largeTitle)
+    static let chipFont = Font.system(.subheadline, weight: .bold)
+
+    /// The rank chip's words: the rank line with its "#1" in the gradient, then the score
+    /// ("your #1 of 24 · 10.0"), or the score (or Loved it while scores are hidden) alone.
+    private var chipText: Text? {
+        let pill = Self.pill(eveningId, model: model)
+        let score: String? = pill.score == nil ? nil : pill.text
+        let m = meta
+        if let rank = m.rank, let split = NightHeaderLines.splitRank(rank) {
+            return Text(split.lead) + Text(split.rank).foregroundStyle(Facelift.Gradients.pastel)
+                + Text(split.rest) + Text(score.map { nightMetaSeparator + $0 } ?? "")
+        }
+        if let rank = m.rank { return Text(rank) + Text(score.map { nightMetaSeparator + $0 } ?? "") }
+        return score.map { Text($0) }
+    }
+
+    /// The kicker (the night's day), the big title over the cover's foot, the rank chip and the
+    /// times and neighbourhood in mono.
     private func header(_ ev: Evening) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            // At accessibility sizes the score goes under the title, so the title never breaks
-            // mid-word ("Hal-" / "loween") to make room for it.
-            let titleLayout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
-            titleLayout {
-                Text(ev.title)
-                    .font(Theme.nameSerif).foregroundColor(Theme.text)
+        let rows = details
+        return VStack(alignment: .leading, spacing: 0) {
+            if let kicker = NightHeaderLines.kicker(rows) {
+                Text(kicker)
+                    .font(Self.kickerFont).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                    .layoutPriority(1)
-                if model.nightScoresVisible, let score = model.eveningScores[eveningId] {
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    Text(String(format: "%.1f", score))
-                        .font(Theme.rowScore).foregroundColor(Theme.text)
-                        .monospacedDigit()
-                        .fixedSize()
-                        .accessibilityLabel("Score \(String(format: "%.1f", score))")
-                }
             }
-            // The date and stops are in "the details" below now; the line keeps the rank. With
-            // no details to show, it's the whole line as before.
-            let m = meta
-            let lead = details.isEmpty ? m.lead : ""
-            if !lead.isEmpty || m.rank != nil {
-                (Text(lead).foregroundColor(Theme.textSecondary)
-                 + Text(m.rank == nil || lead.isEmpty ? "" : nightMetaSeparator).foregroundColor(Theme.textSecondary)
-                 + Text(m.rank ?? "").foregroundColor(m.isFirst ? Theme.accent : Theme.textSecondary)
-                    .fontWeight(m.isFirst ? .semibold : .regular))
-                    .font(Theme.meta)
+            Text(ev.title)
+                .font(Self.titleFont).kerning(-0.9)
+                .foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, 6)
+                .background {
+                    GeometryReader { g in
+                        Color.clear.preference(key: NightTitleFrameKey.self,
+                                               value: g.frame(in: .named(Self.scrollSpace)))
+                    }
+                }
+            if let chip = chipText {
+                // `#nChip`: a charcoal capsule, dark in light mode too.
+                chip
+                    .font(Self.chipFont)
+                    .foregroundColor(Facelift.Colors.rankChipText)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16).padding(.vertical, 9)
+                    .frame(minHeight: 38)
+                    .background(Facelift.Colors.rankChip, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+                    .padding(.top, 14)
+            }
+            let line = NightHeaderLines.timesAndPlace(rows) ?? (rows.isEmpty ? meta.lead : "")
+            if !line.isEmpty {
+                Text(line)
+                    .font(Self.kickerFont).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
             }
         }
     }
@@ -446,13 +549,18 @@ struct NightRecapView: View {
             NightFaces(people: people, tagged: tagged,
                        myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
                        myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me")
+            // `#nWho .t`: the names at 15 pt, then the verdict, or "who was there" in mono.
             VStack(alignment: .leading, spacing: 2) {
                 Text(line)
-                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
+                    .font(Theme.meta).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                 if let verdict {
                     Text(verdict)
                         .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("who was there")
+                        .font(Facelift.Fonts.label).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -471,24 +579,38 @@ struct NightRecapView: View {
 
     /// "The route": each stop with one grey line, the star on the highlight. A tap opens Maps.
     private var route: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            SimpleSectionHeading(title: "The route")
+        VStack(alignment: .leading, spacing: 10) {
+            // `.sec`: the mono label and the count, 24 pt from the edges.
+            FaceliftSectionLabel(title: "The route",
+                                 trailing: orderedStops.isEmpty ? nil : countWord(orderedStops.count, "stop"))
+                .padding(.horizontal, Self.textEdge - Self.cardEdge)
             if orderedStops.isEmpty {
                 Text("No stops on this night.")
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
             } else {
-                ForEach(orderedStops) { v in
-                    NightPageStopRow(venue: v, highlight: model.db.highlights.contains(v.id))
+                ForEach(Array(orderedStops.enumerated()), id: \.element.id) { i, v in
+                    NightPageStopRow(venue: v, highlight: model.db.highlights.contains(v.id),
+                                     number: i + 1, photoURL: stopPhoto(v.id))
                 }
             }
         }
+    }
+
+    /// The first photo taken at a stop, for its row's thumbnail.
+    private func stopPhoto(_ venueId: String) -> String? {
+        photoRefs.first { ref in
+            guard let stop = ref.stopId?.lowercased() else { return false }
+            return stop == venueId.lowercased() || venueForStop[stop] == venueId
+        }?.url
     }
 
     /// The photos, three across, cover first. A tap opens the pager on that photo.
     private var photos: some View {
         let urls = photoURLs
         return VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            SimpleSectionHeading(title: "Photos", count: urls.count)
+            FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
+                .padding(.horizontal, Self.textEdge - Self.cardEdge)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Theme.spaceSM), count: 3),
                       spacing: Theme.spaceSM) {
                 ForEach(Array(urls.enumerated()), id: \.offset) { i, url in
@@ -496,8 +618,8 @@ struct NightRecapView: View {
                         Color.clear
                             .aspectRatio(1, contentMode: .fit)
                             .overlay(NightPagePhoto(url: url))
-                            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusThumb, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
@@ -510,7 +632,7 @@ struct NightRecapView: View {
     private var commentsSection: some View {
         let shown = Array(comments.suffix(2))
         return VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            SimpleSectionHeading(title: "Comments", count: comments.isEmpty ? nil : comments.count)
+            FaceliftSectionLabel(title: "Comments", trailing: comments.isEmpty ? nil : "\(comments.count)")
             ForEach(shown) { c in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(c.username ?? "someone")
@@ -533,23 +655,6 @@ struct NightRecapView: View {
         }
     }
 
-    /// The one accent button.
-    private var shareButton: some View {
-        Button { showShareCard = true } label: {
-            HStack(spacing: Theme.spaceSM) {
-                Image(systemName: "square.and.arrow.up")
-                Text("Share")
-            }
-            .font(Theme.body.weight(.semibold))
-            .foregroundColor(Theme.onAccent)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.accent)
-            .clipShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Share this night")
-    }
-
     /// The night's one •••: everything secondary.
     private var moreMenu: some View {
         Menu {
@@ -568,9 +673,7 @@ struct NightRecapView: View {
                 Label("Delete night", systemImage: "trash")
             }
         } label: {
-            Image(systemName: "ellipsis")
-                .font(.body.weight(.semibold))
-                .foregroundColor(Theme.text)
+            FaceliftCircle(symbol: "ellipsis", glass: true)
         }
         .disabled(deleting)
         .accessibilityLabel("More")
@@ -801,32 +904,70 @@ private struct NightPagePhoto: View {
 struct NightPageStopRow: View {
     let venue: Venue
     let highlight: Bool
+    /// Its place on the night (1 is the first stop), in the small circle before the name.
+    var number: Int? = nil
+    /// A photo from the stop, for the thumbnail. No photo, no thumbnail.
+    var photoURL: String? = nil
+    /// `.srow`: 11 pt above and below, growing with the text.
+    @ScaledMetric(relativeTo: .body) private var vertical: CGFloat = 11
+    @ScaledMetric(relativeTo: .caption) private var numberSide: CGFloat = 22
+
+    static let nameFont = Facelift.Fonts.card(17, relativeTo: .body)
+    static let metaFont = Facelift.Fonts.mono(12, relativeTo: .caption)
 
     var body: some View {
         Link(destination: mapsURL(venue.name)) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.spaceXS) {
-                    Text(venue.name)
-                        .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if highlight {
-                        Image(systemName: "star.fill")
-                            .font(Theme.caption).foregroundColor(Theme.fine)
-                            .accessibilityLabel("the highlight")
-                    }
+            // The facelift's stop card (`.srow`): a 58 x 62 photo, the number, the name in
+            // Gelasio with the gradient star on the highlight, and the meta in mono.
+            HStack(spacing: 12) {
+                if let photoURL {
+                    Color.clear
+                        .frame(width: 58, height: 62)
+                        .overlay(NightPagePhoto(url: photoURL))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityHidden(true)
                 }
-                Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
-                                   subtype: venue.subtype, area: venue.area))
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        if let number {
+                            Text("\(number)")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(Theme.text)
+                                .frame(width: numberSide, height: numberSide)
+                                .background(Facelift.Colors.fill, in: Circle())
+                                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
+                                .accessibilityHidden(true)
+                        }
+                        Text(venue.name)
+                            .font(Self.nameFont).foregroundColor(Theme.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if highlight {
+                            Image(systemName: "star.fill")
+                                .font(Theme.caption).foregroundStyle(Facelift.Gradients.pastel)
+                                .accessibilityLabel("the highlight")
+                        }
+                    }
+                    Text(nightStopMeta(timeMinutes: venue.timeMinutes, category: venue.category,
+                                       subtype: venue.subtype, area: venue.area))
+                        .font(Self.metaFont).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, vertical)
+            .faceliftCard(radius: 24)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens in Maps")
     }
+}
+
+/// The big title's frame on the night page, in the scroll view's space (`NightHeaderChrome`).
+struct NightTitleFrameKey: PreferenceKey {
+    static let defaultValue = CGRect(x: 0, y: 10_000, width: 0, height: 0)
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
 }
 
 /// The faces before the people line, overlapping: you, the tagged friends (their photos), then
@@ -836,14 +977,15 @@ private struct NightFaces: View {
     let tagged: [SBFriend]
     let myInitial: String
     let myId: String
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 32
+    // `facesRow(…, 38)`: 38 pt faces, 8 pt overlap, a 2 pt ring in the card's color.
+    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 38
 
     var body: some View {
-        let side = min(size, 48)
-        HStack(spacing: -side * 0.25) {
+        let side = min(size, 56)
+        HStack(spacing: -8) {
             ForEach(Array(people.names.prefix(5).enumerated()), id: \.offset) { i, name in
                 face(index: i, name: name, side: side)
-                    .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                    .overlay(Circle().stroke(Theme.surface, lineWidth: 2))
             }
         }
         .accessibilityHidden(true)
@@ -1107,7 +1249,8 @@ enum NightPageShots {
             for (i, stop) in night.stops.enumerated() {
                 let vid = "\(night.id)-v\(i)"
                 db.items[vid] = Venue(id: vid, name: stop.name, category: stop.cat, eveningId: night.id,
-                                      bucket: night.bucket, area: stop.area, timeMinutes: stop.time)
+                                      bucket: night.bucket, area: stop.area, timeMinutes: stop.time,
+                                      latitude: places[stop.name]?.0, longitude: places[stop.name]?.1)
                 db.catRanks[stop.cat, default: []].append(vid)
                 if stop.star { db.highlights.insert(vid) }
                 stopIds.append(vid)
@@ -1121,10 +1264,19 @@ enum NightPageShots {
         return db
     }
 
-    private static func photos(_ looks: [String]) -> [NightPhotoRef] {
+    /// Where the made-up stops are, for the night page's map card.
+    private static let places: [String: (Double, Double)] = [
+        "Lucien": (40.7237, -73.9873), "Dante": (40.7300, -74.0009), "Insa": (40.6801, -73.9887),
+        "Joe's Pizza": (40.7305, -74.0021), "Bar Pisellino": (40.7334, -74.0035),
+    ]
+
+    /// Drawn photos; the first `atStops` are each taken at that stop of `nightId` (its row's
+    /// thumbnail on the night page).
+    private static func photos(_ looks: [String], nightId: String? = nil, atStops: Int = 0) -> [NightPhotoRef] {
         looks.enumerated().compactMap { i, look in
             ProfileShots.photos[look].map {
-                NightPhotoRef(id: String(format: "0de00000-0000-4000-8000-0000000f%04d", i), url: $0)
+                NightPhotoRef(id: String(format: "0de00000-0000-4000-8000-0000000f%04d", i), url: $0,
+                              stopId: nightId != nil && i < atStops ? "\(nightId!)-v\(i)" : nil)
             }
         }
     }
@@ -1136,6 +1288,8 @@ enum NightPageShots {
 
     /// The night a screen shows, and its made-up data.
     static func screen(_ name: String) -> (nightId: String, fixture: NightPageFixture) {
+        // `-dark` is the same screen in Dark mode.
+        let name = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
         switch name {
         case "night-page-tagged":
             return (taggedId, NightPageFixture(
@@ -1147,7 +1301,8 @@ enum NightPageShots {
             return (soloId, NightPageFixture(photos: photos(["neon"])))
         default:
             var fixture = NightPageFixture(
-                photos: photos(["karaoke", "neon", "lucien", "dante", "pisellino", "roof"]),
+                photos: photos(["karaoke", "neon", "lucien", "dante", "pisellino", "roof"],
+                               nightId: halloweenId, atStops: 4),
                 tagged: [sam, ben, maya],
                 sides: [CompareSide(name: "You", position: 1, bucket: .loved, isMe: true),
                         CompareSide(name: "Sam", position: 1, bucket: .loved, isMe: false),

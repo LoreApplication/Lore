@@ -241,8 +241,10 @@ struct RequestPill: View {
 
     /// The label ink. The quiet pill uses `text`, not `textSecondary`: on the `border` fill
     /// `textSecondary` is only about 4.1:1 in light mode and reads faint in dark.
-    static func foreground(filled: Bool) -> Color { filled ? Theme.onAccent : Theme.text }
-    static func fill(filled: Bool) -> Color { filled ? Theme.accent : Theme.border }
+    /// The facelift: a filled pill is ink on the pastel gradient. `fill` is the gradient's
+    /// pink stop, the one the ink's contrast is checked against.
+    static func foreground(filled: Bool) -> Color { filled ? Facelift.Colors.ink : Theme.text }
+    static func fill(filled: Bool) -> Color { filled ? faceliftRGB(FaceliftPalette.pastel[0].hex) : Theme.border }
 
     var body: some View {
         Button(action: action) {
@@ -250,8 +252,7 @@ struct RequestPill: View {
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(Self.foreground(filled: filled))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Self.fill(filled: filled))
-                .cornerRadius(Theme.radiusLG)
+                .background { FaceliftAccentGround(shape: Capsule(), on: filled, off: Self.fill(filled: false)) }
                 .fixedSize()
         }
         .disabled(disabled)

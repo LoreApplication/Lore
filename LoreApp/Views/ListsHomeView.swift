@@ -136,10 +136,9 @@ struct ListsHomeView: View {
         }
     }
 
+    /// The facelift's section label (`.sec .lbl`): DM Mono 13, lowercase, `text2`.
     private func sectionTitle(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-            .accessibilityAddTraits(.isHeader)
+        FaceliftSectionLabel(title: text)
     }
 
     @ViewBuilder
@@ -156,7 +155,8 @@ struct ListsHomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(shelves) { shelf in
-                        card(shelf, width: 230)
+                        // `.shelf`: 262 pt wide.
+                        card(shelf, width: 262)
                     }
                 }
                 .scrollTargetLayout()
@@ -235,26 +235,36 @@ struct ListShelfCard: View {
         }
     }
 
+    // The facelift's shelf card (facelift-v2 `.shelf`): the name in Gelasio 19 with its count in
+    // mono under it, then the top 3 as 38 pt rows (the #1's number on the pastel gradient), on a
+    // 28 pt card. No stickers.
+    static let titleFont = Facelift.Fonts.card(19, relativeTo: .title3)
+    static let countFont = Facelift.Fonts.mono(11.5, relativeTo: .caption2)
+    static let scoreFont = Facelift.Fonts.mono(12.5, relativeTo: .caption)
+    static let radius: CGFloat = 28
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 38
+    @ScaledMetric(relativeTo: .caption) private var numberSide: CGFloat = 24
+
     private var content: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 Text(shelf.kind.title)
-                    .font(Theme.title).foregroundColor(Theme.text)
+                    .font(Self.titleFont).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                if let badge = shelf.countBadge {
-                    Text(badge)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .accessibilityLabel(shelf.countSpoken)
+                if shelf.countBadge != nil {
+                    Text(shelf.countSpoken)
+                        .font(Self.countFont).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .padding(.bottom, 6)
             if shelf.isEmpty {
                 Text(shelf.kind.emptyLine)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(shelf.preview) { spot in row(spot) }
                 }
             }
@@ -262,13 +272,13 @@ struct ListShelfCard: View {
             if let seeAll = shelf.seeAllLabel {
                 Text(seeAll)
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                    .padding(.top, 6)
             }
         }
-        .padding(nightCardPadding)
+        .padding(.top, 14).padding(.horizontal, 16).padding(.bottom, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // Layout spruce-up 2: the night cards' rounder card and hairline.
-        .spruceNightCard()
-        .contentShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.radius), style: .continuous))
+        .faceliftCard(radius: Self.radius)
+        .contentShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
     }
 
     /// What the row's score says: the number once stop scores unlock, Loved it / It was fine /
@@ -282,31 +292,36 @@ struct ListShelfCard: View {
     @ViewBuilder
     private func row(_ spot: ListShelfSpot) -> some View {
         let p = pill(spot)
+        // `.li i`: the number on a 24 pt disc, the #1's on the pastel gradient.
         let rank = Text("\(spot.rank)")
-            .font(.system(.body, design: .serif)).foregroundColor(Theme.textSecondary)
-            .frame(minWidth: 14, alignment: .leading)
+            .font(.system(size: 11.5, weight: .bold))
+            .foregroundColor(spot.rank == 1 ? Facelift.Colors.ink : Theme.text)
+            .frame(width: numberSide, height: numberSide)
+            .background { FaceliftAccentGround(shape: Circle(), on: spot.rank == 1) }
         let name = Text(spot.name)
-            .font(Theme.body).foregroundColor(Theme.text)
+            .font(Theme.meta).foregroundColor(Theme.text)
         let score = p.map { content in
             Text(content.text)
-                .font(Theme.caption).fontWeight(.semibold).foregroundColor(content.band.color)
+                .font(Self.scoreFont).foregroundColor(Theme.textSecondary)
                 .lineLimit(1).fixedSize()
         }
         if typeSize.isAccessibilitySize {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 rank
                 VStack(alignment: .leading, spacing: 2) {
                     name.fixedSize(horizontal: false, vertical: true)
                     score
                 }
             }
+            .padding(.vertical, 6)
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 rank
                 name.lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 4)
                 score
             }
+            .frame(minHeight: rowHeight)
         }
     }
 
@@ -397,10 +412,10 @@ struct ListsPin: View {
     var body: some View {
         Text("\(number)")
             .font(.system(size: 11, weight: .bold))
-            .foregroundColor(Theme.onAccent)
+            .foregroundColor(Facelift.Colors.ink)
             .frame(width: 22, height: 22)
-            .background(Circle().fill(Theme.accent))
-            .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+            .background { FaceliftAccentGround(shape: Circle()) }
+            .overlay(Circle().stroke(Theme.surface, lineWidth: 2))
     }
 }
 

@@ -1257,11 +1257,10 @@ func profilePeopleAvatars(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [St
     return out
 }
 
-/// A face's colour: one of five muted inks, picked from the person's id so it never changes.
+/// A face's colour: one of five pastels, picked from the person's id so it never changes.
 func personFaceColor(_ id: String) -> Color {
-    let inks = ["5E4B7E", "7A5A2E", "3F6B5A", "7A3B4A", "3F5A7A"]
-    let sum = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-    return Color(hex: inks[sum % inks.count])
+    // The facelift's pastel faces (`PastelFace`, the mockups' five), the initial in ink.
+    Facelift.Colors.pastelFace(key: id)
 }
 
 /// Faces with "3 nights" under each, side by side. A tap shows your nights with them; a long

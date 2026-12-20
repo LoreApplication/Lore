@@ -10,9 +10,10 @@ final class SettingsTests: XCTestCase {
 
     // MARK: Appearance
 
-    func testDefaultIsMatchSystem() {
-        XCTAssertEqual(AppearancePreference.defaultValue, .system)
-        XCTAssertEqual(AppearancePreference(stored: nil), .system)
+    /// The facelift is dark first: nothing chosen means Dark (it was Match system).
+    func testDefaultIsDark() {
+        XCTAssertEqual(AppearancePreference.defaultValue, .dark)
+        XCTAssertEqual(AppearancePreference(stored: nil), .dark)
     }
 
     func testStoredRawValuesMap() {
@@ -29,10 +30,13 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(AppearancePreference.storageKey, "settings.appearance")
     }
 
-    func testUnknownStoredValueFallsBackToMatchSystem() {
-        XCTAssertEqual(AppearancePreference(stored: ""), .system)
-        XCTAssertEqual(AppearancePreference(stored: "Dark"), .system)
-        XCTAssertEqual(AppearancePreference(stored: "sepia"), .system)
+    func testUnknownStoredValueFallsBackToTheDefault() {
+        XCTAssertEqual(AppearancePreference(stored: ""), .dark)
+        XCTAssertEqual(AppearancePreference(stored: "Dark"), .dark)
+        XCTAssertEqual(AppearancePreference(stored: "sepia"), .dark)
+        // Someone who picked Match system or Light keeps it.
+        XCTAssertEqual(AppearancePreference(stored: "system"), .system)
+        XCTAssertEqual(AppearancePreference(stored: "light"), .light)
     }
 
     func testColorSchemeMapping() {

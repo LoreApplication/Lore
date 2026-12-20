@@ -14,29 +14,35 @@ public struct ColorPair: Equatable, Sendable {
 /// so these are the only place a value is written. They live here, Foundation only, so the
 /// WCAG contrast of every text pairing is checked by a plain unit test (`ColorMath`).
 public enum Palette {
-    // Page ground and the cards that sit on it. Light is a white page with Apple-style light
-    // grey cards (was cream F3EEE6 / FBF8F4); dark is unchanged.
-    public static let background = ColorPair(light: 0xFFFFFF, dark: 0x12100E)
-    public static let surface = ColorPair(light: 0xF5F5F7, dark: 0x1C1916)
+    // Page ground and the cards that sit on it: the facelift's (facelift-v2 mockups, Dec 19),
+    // the same values as `FaceliftPalette.background` and `.card`. Dark is warm paper 141312
+    // with 1F1D1B cards (was 12100E / 1C1916); light is a white page with warm F6F4F1 cards
+    // (was F5F5F7).
+    public static let background = FaceliftPalette.background
+    public static let surface = FaceliftPalette.card
 
     // Type.
     public static let text = ColorPair(light: 0x1A1614, dark: 0xF3EEE6)
-    public static let textSecondary = ColorPair(light: 0x6F675F, dark: 0xA69C92)
+    /// The facelift's `--text2` (was 6F675F / A69C92): 5.4:1 on the light card, 5.8:1 on the
+    /// dark card.
+    public static let textSecondary = FaceliftPalette.textSecondary
 
-    // Hairlines. Light is a neutral grey (was beige E3DBD1, tuned to the cream page) at about
-    // the same strength: 1.26:1 on `surface`, 1.37:1 on `background`.
-    public static let border = ColorPair(light: 0xDCDCE0, dark: 0x322C28)
-    /// Text-field outline: passes 3:1 (WCAG 1.4.11) against `surface` and `background`.
-    public static let fieldBorder = ColorPair(light: 0x8F8882, dark: 0x6A645F)
+    // Hairlines: the facelift's `--line` (was DCDCE0 / 322C28).
+    public static let border = FaceliftPalette.line
+    /// Text-field outline: passes 3:1 (WCAG 1.4.11) against `surface` and `background`. Dark
+    /// went from 6A645F to 726C66 with the lighter facelift card (6A645F was 2.9:1 on 1F1D1B).
+    public static let fieldBorder = ColorPair(light: 0x8F8882, dark: 0x726C66)
 
-    /// The action hue. Light was 0xC23B56, which made caption text on the old cream page
-    /// (F3EEE6) 4.49:1; 0xBE3753 is 4.71:1 there and looks the same. On the white page it is
-    /// 5.4:1 on `background` and 5.0:1 on `surface`. Dark is unchanged.
-    public static let accent = ColorPair(light: 0xBE3753, dark: 0xF2A8B4)
+    /// The action hue as text and small marks: the facelift's pastel gradient is the accent now
+    /// (fills use `FaceliftPalette.pastel` under `ink`), and this is its pink as a solid color.
+    /// Dark is the gradient's first stop, F9A8C9 (was F2A8B4): 10.1:1 on the page. Light is a
+    /// deeper rose of the same hue, B8386F (was crimson BE3753), so links and labels read at
+    /// 5.5:1 on the white page and 5.0:1 on the warm card.
+    public static let accent = ColorPair(light: 0xB8386F, dark: 0xF9A8C9)
     /// Light is plain white to match the white page (was warm FFF8F6).
     public static let onAccent = ColorPair(light: 0xFFFFFF, dark: 0x1A1614)
     /// Light value keeps `accent` text on it at 4.5:1 (WCAG AA for small text).
-    public static let accentWash = ColorPair(light: 0xFBEEF1, dark: 0x3C242A)
+    public static let accentWash = ColorPair(light: 0xFCEEF4, dark: 0x3C242A)
 
     /// Destructive text (the Discard button). The light value is 6.5:1 on `background` and
     /// 6.0:1 on `surface` (iOS's systemRed is under 4.5:1); the dark value is 6.8:1 on dark

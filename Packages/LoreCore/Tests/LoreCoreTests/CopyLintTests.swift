@@ -225,6 +225,10 @@ final class CopyLintTests: XCTestCase {
             XCTAssertTrue(Self.literals(in: entry.file).contains { $0.text == entry.literal },
                           "\(entry.file): no literal \"\(entry.literal)\" any more. Remove the exception.")
         }
+        // #362's checks, kept in Launch 1.1: any case, and the scanner hands the lint the literal itself.
+        XCTAssertTrue(Self.containsWord("sticker", in: Self.normalized("Sticker")), "any case")
+        let found = CopyLiteralScanner.literals(in: #"let a = "Add a Sticker""#)
+        XCTAssertTrue(found.contains { Self.containsWord("sticker", in: Self.normalized($0.text)) })
     }
 
     static func containsWord(_ word: String, in text: String) -> Bool {

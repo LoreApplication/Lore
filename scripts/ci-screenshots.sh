@@ -49,6 +49,9 @@ people-web-8 people-web-40 people-list people-list-empty people-web-friend peopl
 friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
 friend-extras-top friend-extras-top-dark friend-extras-none
 people-web-follows people-web-private-card people-web-sam-card
+web-tier-you-1 web-tier-you-2 web-tier-you-3 web-tier-you-4 web-tier-you-1-light
+web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-light web-moment-same
+web-moment-new web-moment-solo web-import
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
 explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
 explore-sheet-up explore-new-here explore-new-here-dark explore-first-run

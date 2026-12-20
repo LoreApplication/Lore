@@ -60,6 +60,9 @@ struct PeopleTabView<ListContent: View>: View {
     var loadLastNightTitle: ((PeopleRow) async -> String?)? = nil
     /// Your own web with nobody on it: "Your people show up here" and "Log a night" under it.
     var onLogNight: (() -> Void)? = nil
+    /// Your own profile, as the web tiers mockup draws it (PeopleWebTiers.swift): "Your people"
+    /// with See all, the web at its tier, and one line under it. Nil: the web as before.
+    var tier: WebTier? = nil
     /// "View full profile": their profile, or yours for "You".
     let onOpen: (PeopleRow) -> Void
     let onSeeNights: (PeopleRow) -> Void
@@ -98,23 +101,11 @@ struct PeopleTabView<ListContent: View>: View {
     private var running: Bool { orbits && onScreen && shownMode == .web && selected == nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            header
-            if shownMode == .list && typeSize.isAccessibilitySize {
-                Text(PeopleWebCopy.largeTextNote)
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            switch shownMode {
-            case .web:
-                web
-                if people.isEmpty && privateCount == 0, let onLogNight {
-                    PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
-                } else {
-                    legend
-                }
-            case .list:
-                list()
+        Group {
+            if let tier {
+                tieredBody(tier)
+            } else {
+                plainBody
             }
         }
         .onAppear {
@@ -137,6 +128,61 @@ struct PeopleTabView<ListContent: View>: View {
                              action?()
                          }) {
             cardOverlay
+        }
+    }
+
+
+    /// The web tiers look: "Your people  See all", the web (on a card for a table), the line.
+    private func tieredBody(_ tier: WebTier) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName),
+                              action: (title: shownMode == .web ? PeopleWebCopy.seeAll : PeopleWebCopy.webTitle, run: {
+                                  withAnimation(.easeInOut(duration: 0.2)) { mode = shownMode == .web ? .list : .web }
+                              }))
+            switch shownMode {
+            case .web:
+                Group {
+                    if tier == .table {
+                        web
+                            .padding(.top, 4)
+                            .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(WebLook.card))
+                            .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous).stroke(WebLook.glassLine, lineWidth: 1))
+                            .padding(.horizontal, 16)
+                    } else {
+                        web
+                    }
+                }
+                Text(PeopleWebCopy.tierCaption(tier))
+                    .font(WebLook.mono(12)).foregroundColor(WebLook.text2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .accessibilityHidden(true)
+            case .list:
+                list().padding(.horizontal, Theme.pageEdge)
+            }
+        }
+    }
+
+    private var plainBody: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            header
+            if shownMode == .list && typeSize.isAccessibilitySize {
+                Text(PeopleWebCopy.largeTextNote)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            switch shownMode {
+            case .web:
+                web
+                if people.isEmpty && privateCount == 0, let onLogNight {
+                    PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
+                } else {
+                    legend
+                }
+            case .list:
+                list()
+            }
         }
     }
 
@@ -210,7 +256,48 @@ struct PeopleTabView<ListContent: View>: View {
         faceNights[(row.userId ?? row.id).lowercased()] ?? []
     }
 
-    private var web: some View {
+    /// The web at a smaller tier: its own height, at most 377 wide (345 on a table's card).
+    @ViewBuilder private var web: some View {
+        if let tier, tier != .sky {
+            tierWeb(tier)
+        } else {
+            skyWeb
+        }
+    }
+
+    private func tierWeb(_ tier: WebTier) -> some View {
+        let faces = Dictionary(people.map { ($0.id, PeopleFacePhoto.face(for: $0, nights: nights(for: $0))) },
+                               uniquingKeysWith: { a, _ in a })
+        let labels = memory.labels(for: people, isOwn: isOwn, privateCount: 0, typeSize: typeSize)
+        let pad: Double? = tier == .table ? 16 : nil
+        let height = PeopleWeb.layout(people: [], tier: tier, width: 1, pad: pad).drawnHeight
+        let isOrbiting = self.orbits
+        let isRunning = self.running
+        return Color.clear
+            .frame(height: CGFloat(height))
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .top) {
+                GeometryReader { geo in
+                    let w = min(Double(geo.size.width), tier == .table ? 345 : 377)
+                    let base = PeopleWeb.layout(people: people, tier: tier, width: w, pad: pad, density: density)
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
+                        PeopleWebCanvas(layout: base.turned(at: isOrbiting ? clock.elapsed(at: context.date) : 0),
+                                        turning: isOrbiting, isOwn: isOwn, people: people, owner: owner,
+                                        selected: selected, faces: faces, fades: [:], labels: labels,
+                                        memory: memory, tiered: true,
+                                        onTap: { row in select(row.id) },
+                                        onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
+                                        onPrivate: {})
+                    }
+                    .frame(width: CGFloat(w))
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
+    }
+
+    private var skyWeb: some View {
         let faces = Dictionary(people.map { ($0.id, PeopleFacePhoto.face(for: $0, nights: nights(for: $0))) },
                                uniquingKeysWith: { a, _ in a })
         // Never you, on someone else's web: `opacity(for:)` keeps `.you` at full strength.
@@ -230,7 +317,7 @@ struct PeopleTabView<ListContent: View>: View {
                         PeopleWebCanvas(layout: base.turned(at: isOrbiting ? clock.elapsed(at: context.date) : 0),
                                         turning: isOrbiting, isOwn: isOwn, people: people, owner: owner,
                                         selected: selected, faces: faces, fades: fades, labels: labels,
-                                        memory: memory,
+                                        memory: memory, tiered: tier == .sky,
                                         onTap: { row in select(row.id) },
                                         onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
                                         onPrivate: { select(Self.privateBubbleId) })
@@ -371,6 +458,9 @@ struct PeopleWebCanvas: View {
     let fades: [String: Double]
     let labels: [PeopleLabelInput]
     let memory: PeopleWebFrameMemory
+    /// Your own profile's web as the web tiers mockup draws it: soft gradient bands, the glow,
+    /// your face with its ring, the pair's line.
+    var tiered = false
     let onTap: (PeopleRow) -> Void
     let onMore: () -> Void
     let onPrivate: () -> Void
@@ -379,7 +469,7 @@ struct PeopleWebCanvas: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var scale: CGFloat { CGFloat(layout.scale) }
-    private var height: Double { layout.side + PeopleWeb.labelRoom * layout.scale }
+    private var height: Double { layout.drawnHeight }
 
     private func point(_ p: CirclePoint) -> CGPoint { CGPoint(x: p.x, y: p.y) }
 
@@ -396,7 +486,14 @@ struct PeopleWebCanvas: View {
         let inputs = Dictionary(labels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let _ = (memory.sides = spots.mapValues(\.side))
         ZStack(alignment: .topLeading) {
-            ForEach(0..<3, id: \.self) { ring in
+            if tiered {
+                WebGlow(layout: layout)
+                WebBands(layout: layout)
+                    .scaleEffect(appeared || reduceMotion ? 1 : 0.85)
+                    .opacity(appeared ? 1 : 0)
+                    .animation(pop(0), value: appeared)
+            }
+            ForEach(0..<(tiered ? 0 : 3), id: \.self) { ring in
                 let r = CGFloat(layout.ringRadii[ring])
                 Circle().stroke(Theme.border, lineWidth: 1)
                     .frame(width: r * 2, height: r * 2)
@@ -406,10 +503,15 @@ struct PeopleWebCanvas: View {
                     .position(point(layout.center))
                     .accessibilityHidden(true)
             }
-            AvatarView(url: owner.avatarURL, initial: owner.initial, size: CGFloat(layout.centerDiameter),
-                       bg: personFaceColor("u:" + owner.id.lowercased()))
-                .position(point(layout.center))
-                .accessibilityHidden(true)
+            if tiered {
+                WebCenterFace(owner: owner, diameter: CGFloat(layout.centerDiameter))
+                    .position(point(layout.center))
+            } else {
+                AvatarView(url: owner.avatarURL, initial: owner.initial, size: CGFloat(layout.centerDiameter),
+                           bg: personFaceColor("u:" + owner.id.lowercased()))
+                    .position(point(layout.center))
+                    .accessibilityHidden(true)
+            }
             ForEach(layout.nodes, id: \.id) { node in
                 if let row = byId[node.id] {
                     face(row, node, spot: spots[node.id], input: inputs[node.id])

@@ -304,7 +304,11 @@ struct ProfileView: View {
                 HStack(spacing: 10) {
                     FaceliftTileButton(symbol: preparingInvite ? "hourglass" : "square.and.arrow.up",
                                        label: "Share profile") { Task { await shareProfile() } }
-                    FaceliftTileButton(symbol: "gearshape", label: "Settings") { headerSheet = .settings }
+                    // The one Settings gear on your profile (the mockup's), with the follow-request
+                    // dot and label the top bar's gear had: Profile → gear (Settings) → Delete account.
+                    let requests = fixture?.followRequests ?? privacy.incomingCount
+                    FaceliftTileButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: requests),
+                                       dot: showsFollowRequestDot(requests)) { headerSheet = .settings }
                 }
             }
             VStack(alignment: .leading, spacing: Facelift.Space.md) {

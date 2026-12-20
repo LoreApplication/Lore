@@ -2625,6 +2625,9 @@ struct HeaderView: View {
     static let glyphInset: CGFloat = 11
     /// The wordmark's size on `tab`: Feed's title, or the header's mark.
     static func wordmarkSize(for tab: AppTab) -> LoreWordmark.Size { tab == .feed ? .feedTitle : .header }
+    /// Profile v2's gradient tile has the one Settings gear (#356's mockup), so the top bar shows
+    /// none on Profile. Profile v1 keeps the top bar's gear.
+    static var showsProfileGear: Bool { !LaunchFlags.profileV2 }
 
     var body: some View {
         // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
@@ -2641,7 +2644,7 @@ struct HeaderView: View {
                 FeedBellButton(label: MainNav.activityBellLabel(hasUnread: activityDot),
                                dot: activityDot, action: onActivity)
             }
-            if tab == .profile {
+            if tab == .profile && Self.showsProfileGear {
                 HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
                                    dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
                     .padding(.trailing, -Self.glyphInset)

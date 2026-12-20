@@ -1208,6 +1208,8 @@ struct FeedPostCard: View {
 /// (3.4 s, still under Reduce Motion). (#358's `FeedRankChip`, renamed in Launch 1.1: #365's
 /// facelift has a `FeedRankChip` of its own, the score chip.)
 struct FeedTopTenChip: View {
+    /// The chip's dark glass: `FaceliftPhotoChip.opacity`, as on #365's chips.
+    static let glassOpacity = FaceliftPhotoChip.opacity
     let position: Int
     let score: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1231,7 +1233,9 @@ struct FeedTopTenChip: View {
         .foregroundColor(.white)
         .lineLimit(1).fixedSize()
         .padding(.horizontal, 11).frame(height: 28)
-        .background(Capsule().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.66)))
+        // The same glass as #365's photo chips (0.78, not the mockup's 0.66), so the pastel "#1"
+        // reads at 4.5:1 even over a white photo and both chips match.
+        .background(Capsule().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(Self.glassOpacity)))
         .background(.ultraThinMaterial, in: Capsule())
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .ignore)

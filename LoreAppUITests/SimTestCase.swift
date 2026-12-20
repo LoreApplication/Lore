@@ -255,6 +255,14 @@ class SimTestCase: XCTestCase {
         return wait(hit, "field \"\(name)\"", timeout: timeout)
     }
 
+    /// The same field, without waiting for it (to ask whether it's on screen yet).
+    func fieldIfThere(_ name: String) -> XCUIElement {
+        let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView, .searchField]
+        let predicate = NSPredicate(format: "elementType IN %@ AND (identifier == %@ OR label == %@)",
+                                    types.map { NSNumber(value: $0.rawValue) }, name, name)
+        return app.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
     /// Waits for `element`, answering permission alerts meanwhile.
     @discardableResult
     func wait(_ element: XCUIElement, _ what: String? = nil, timeout: TimeInterval = 20,
@@ -470,12 +478,12 @@ class SimTestCase: XCTestCase {
 
     /// Adds a typed stop on New night out.
     func addStop(_ name: String) {
-        let search = field("log.stopSearch")
         // Log a night v2: the search is in "Add a stop".
-        if !exists(search, within: 2) {
+        if !exists(fieldIfThere("log.stopSearch"), within: 2) {
             dismissKeyboard()
             tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
         }
+        let search = field("log.stopSearch")
         type(name, into: search)
         // The + names what the box holds ("Add Dante as a stop"). On a slow runner the keyboard can
         // lose the last keys while the suggestions appear (run 50242428411 added "Da"), so type it
@@ -553,7 +561,7 @@ class SimTestCase: XCTestCase {
 
     /// Log a night v2: "Who was there?" opens on one-tap suggestions; "Someone else?" is the search.
     func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
-        if !exists(field("Search people"), within: 2) {
+        if !exists(fieldIfThere("Search people"), within: 2) {
             tap(wait(button("Someone else?"), "Someone else? on Who was there?", file: file, line: line),
                 "Someone else?", file: file, line: line)
         }

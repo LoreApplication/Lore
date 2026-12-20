@@ -167,7 +167,7 @@ final class LogNightRitualTests: XCTestCase {
     private func crawlRanker(nights: Int) -> LogRanker {
         let stops = [LogRankStop(id: "pis", category: .drinks), LogRankStop(id: "eo", category: .drinks),
                      LogRankStop(id: "sm", category: .club)]
-        let lists: [Category: [RankedItem]] = [
+        let lists: [LoreCore.Category: [RankedItem]] = [
             .drinks: ["attaboy", "little-branch", "bemelmans"].map { RankedItem(id: $0, bucket: .loved) }
                 + ["dante"].map { RankedItem(id: $0, bucket: .fine) },
             .club: [RankedItem(id: "vanguard", bucket: .loved), RankedItem(id: "mezzrow", bucket: .fine)],

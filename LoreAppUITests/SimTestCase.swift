@@ -578,7 +578,17 @@ class SimTestCase: XCTestCase {
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
         tap(done, "Done on Who was there?", file: file, line: line)
+        closeRankMoment(file: file, line: line)
         closeShareCard(file: file, line: line)
+    }
+
+    /// Launch 1.1: a new tier of your web (#363, "It\u{2019}s a table now") shows once, on its own
+    /// page after "Who was there?" with one Done, before the end page. Most nights have none.
+    func closeRankMoment(file: StaticString = #filePath, line: UInt = #line) {
+        let done = button("moment.done")
+        if exists(done, within: 4) {
+            tap(done, "Done on the new tier's page", file: file, line: line)
+        }
     }
 
     /// "Search for someone" on "Who was there?": the full search (people you follow, past

@@ -26,6 +26,11 @@ public extension ProfileV2Tab {
     /// The tab your own Profile opens on: Nights until People has someone in it, then People.
     /// An empty People tab is a dead end; your nights are what you have.
     static func ownProfileOpening(hasPeople: Bool) -> ProfileV2Tab { hasPeople ? .people : .nights }
+
+    /// Your web grows with you (#363): nights first while the web is still "Two of you" (no one,
+    /// or one person, with nights together; People is one small card then). From "Your table"
+    /// (2+ people) on, People. The tier never steps back down, so neither does this.
+    static func ownProfileOpening(tier: WebTier) -> ProfileV2Tab { tier >= .table ? .people : .nights }
 }
 
 // MARK: - `circle(p_user)`

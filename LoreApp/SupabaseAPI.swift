@@ -4499,6 +4499,41 @@ final class SupabaseAPI {
         return PeopleWebDensity.from(algoParamsResponse: data)
     }
 
+    /// Where the People web's tiers start (`algo_params.web_tier_*`, PeopleWebTiers.swift).
+    /// `standard` on any failure, or before those rows exist
+    /// (supabase/migrations/20261220120000_web_tiers.sql).
+    func fetchWebTierThresholds() async -> WebTierThresholds {
+        guard isLoggedIn, let data = try? await call("/rest/v1/algo_params", params: [
+            "key": "in.(\(WebTierThresholds.keys.joined(separator: ",")))",
+            "select": "key,value",
+        ]) else { return .standard }
+        return WebTierThresholds.from(algoParamsResponse: data)
+    }
+
+    /// The highest web tier you've seen (`users.web_tier_seen`). Nil when nothing is kept yet,
+    /// the column isn't on the server (the migration isn't applied), or it can't be read.
+    func fetchWebTierSeen() async -> Int? {
+        guard let uid = userId,
+              let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "web_tier_seen"])
+        else { return nil }
+        struct Row: Decodable { let web_tier_seen: Int? }
+        return (try? decode([Row].self, data))?.first?.web_tier_seen
+    }
+
+    /// Keeps the highest web tier you've seen. The server never lets it go down. False when it
+    /// didn't save (no column yet, offline): the phone's copy still holds it.
+    @discardableResult
+    func setWebTierSeen(_ tier: Int) async -> Bool {
+        guard let uid = userId else { return false }
+        do {
+            _ = try await call("/rest/v1/users", method: "PATCH", params: ["id": "eq.\(uid)"],
+                               body: ["web_tier_seen": tier], prefer: "return=minimal")
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: Cover photo
 
     /// `ranked_feed` returns photos without `night_photos.id`, so a chosen cover can't be matched

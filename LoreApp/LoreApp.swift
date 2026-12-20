@@ -703,6 +703,9 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where WebTierShots.screens.contains(name):
+                // Your web grows with you: the page after logging and the import (WebMomentViews.swift).
+                WebTierShotScreen(name: name)
             case let name where ShareEndShotScreen.screens.contains(name):
                 ShareEndShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):

@@ -623,7 +623,10 @@ struct ProfileV2NightID: Identifiable, Equatable {
 
 // MARK: - Your profile
 
-/// Your Profile with the flag on: the header ProfileView builds, then the three tabs.
+/// Your Profile with the flag on: the header ProfileView builds, then the three tabs. Your web
+/// grows with you (#363, `PeopleWebTiers.swift`): People is drawn at your tier (one small card,
+/// the little cluster, the first ring, the whole sky), and Profile opens on Nights while the web
+/// is still "Two of you" (`ownProfileOpening(tier:)`). The web never steps back down.
 struct ProfileV2OwnPage: View {
     @ObservedObject var model: AppModel
     let header: AnyView
@@ -642,14 +645,15 @@ struct ProfileV2OwnPage: View {
     /// doesn't move Profile to People any more.
     @State private var tabChosen = false
     @StateObject private var people: OwnPeopleModel
+    @ObservedObject private var tiers = WebTierStore.shared
     @State private var recap: ProfileV2NightID?
     @State private var shownProfile: FriendRef?
     /// A night just logged, to scroll to once the Nights tab has it.
     @State private var scrollToNight: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// People has had someone in it on this phone, so Profile opens on People straight away.
-    private static func hadPeopleKey(_ userId: String) -> String { "profileV2.hadPeople.\(userId.lowercased())" }
+    /// Your web has been a table or more on this phone, so Profile opens on People straight away.
+    private static func hadPeopleKey(_ userId: String) -> String { "profileV2.hadTable.\(userId.lowercased())" }
 
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
@@ -665,9 +669,10 @@ struct ProfileV2OwnPage: View {
         self.fixture = fixture
         self.visit = visit
         self.onLogNight = onLogNight
-        // Nights until People has someone in it (`ownProfileOpening`).
-        _tab = State(initialValue: fixture?.initialTab ?? .ownProfileOpening(
-            hasPeople: UserDefaults.standard.bool(forKey: Self.hadPeopleKey(me.id))))
+        // Nights while your web is "Two of you", then People (`ownProfileOpening(tier:)`).
+        let seenTier = WebTier(stored: WebTierStore.shared.localSeen(me.id)) ?? .twoOfYou
+        let hadTable = UserDefaults.standard.bool(forKey: Self.hadPeopleKey(me.id))
+        _tab = State(initialValue: fixture?.initialTab ?? .ownProfileOpening(tier: hadTable ? max(seenTier, .table) : seenTier))
         _people = StateObject(wrappedValue: OwnPeopleModel(
             userId: me.id, fixture: fixture.map { $0.people ?? OwnPeopleModel.fromCircle($0.circle) },
             fixtureFollows: fixture?.follows ?? []))
@@ -678,6 +683,12 @@ struct ProfileV2OwnPage: View {
         let dates = model.db.evenings.mapValues(\.date)
         return profileTimelineNightIds(rankedIds: model.db.eveningRank, dates: dates)
             .compactMap { model.db.evenings[$0] }
+    }
+
+    /// The tier your people make, never below the highest you've seen (a fixture: as drawn).
+    private var tier: WebTier {
+        let computed = PeopleWeb.tier(people: people.sections.all, thresholds: tiers.thresholds)
+        return WebTierMark.shown(computed: computed, seen: fixture == nil ? tiers.seen : nil)
     }
 
     var body: some View {
@@ -694,6 +705,7 @@ struct ProfileV2OwnPage: View {
                     OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
                                      nightTags: model.db.nightTags, photosByNight: photosByNight,
                                      initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
+                                     tier: tier,
                                      onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
                         .padding(.top, Facelift.Space.md)
                 case .nights:
@@ -747,12 +759,14 @@ struct ProfileV2OwnPage: View {
         }
         }
         .task(id: visit) {
+            await tiers.load(userId: fixture == nil ? me.id : nil)
             await people.load()
-            // Someone is in People now: Profile opens there, now (unless you picked a tab) and
-            // from now on.
+            // Your web is a table now: Profile opens on People, now (unless you picked a tab) and
+            // from now on. "Two of you" stays on Nights.
             guard fixture == nil, !people.sections.isEmpty else { return }
-            UserDefaults.standard.set(true, forKey: Self.hadPeopleKey(me.id))
-            if !tabChosen { tab = .ownProfileOpening(hasPeople: true) }
+            let opening = ProfileV2Tab.ownProfileOpening(tier: tier)
+            if opening == .people { UserDefaults.standard.set(true, forKey: Self.hadPeopleKey(me.id)) }
+            if !tabChosen { tab = opening }
         }
         // Someone unhidden (or hidden) in Settings: People agrees at once.
         .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in

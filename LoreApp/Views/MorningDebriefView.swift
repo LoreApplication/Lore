@@ -55,7 +55,7 @@ struct MorningDebriefView: View {
                     if let draft {
                         NightDraftCard(draft: draft,
                                        onReview: { flow in isPresented = false; onOpenDraft(flow) },
-                                       onNotANightOut: { isPresented = false },
+                                       onNotANightOut: { draft.notANightOut(); isPresented = false },
                                        fallback: { prompt })
                     } else if let night = recentNight {
                         recap(night)
@@ -563,13 +563,16 @@ final class AutoDraftModel: ObservableObject {
     private let calendar: Calendar
     private let now: () -> Date
     private var built = false
+    /// Where "Not a night out" is kept (`notANightOut`).
+    private let dismissals: NightDraftDismissalStore
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-         now: @escaping () -> Date = Date.init) {
+         now: @escaping () -> Date = Date.init, dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
         self.now = now
+        self.dismissals = dismissals
         phase = .drafting
         stops = []
         photoAccess = sources.photoAccess
@@ -578,10 +581,12 @@ final class AutoDraftModel: ObservableObject {
 
     /// A finished draft, for screenshots and layout tests.
     init(nightDate: String, readyStops: [ReviewStop], sources: NightDraftSources,
-         thumbnails: [String: UIImage] = [:], calendar: Calendar = .current) {
+         thumbnails: [String: UIImage] = [:], calendar: Calendar = .current,
+         dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
+        self.dismissals = dismissals
         now = Date.init
         phase = readyStops.isEmpty ? .nothing : .ready
         stops = readyStops
@@ -594,9 +599,12 @@ final class AutoDraftModel: ObservableObject {
 
     /// True when the phone has something to draft `nightDate` from (`hasDraftMaterial`): read
     /// before the debrief comes up, without looking up any place.
+    /// A night you said wasn't a night out has none, until new photos turn up in its window
+    /// (`NightDraftDismissalStore`).
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                            now: Date = Date()) -> Bool {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+                            now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
         return material(window: window, events: sources.events(in: window), nightDate: nightDate,
                         sources: sources, calendar: calendar, now: now)
     }
@@ -604,8 +612,9 @@ final class AutoDraftModel: ObservableObject {
     /// `hasMaterial`, with the calendar read off the main thread: what "Log last night" uses, so
     /// tapping it never waits on EventKit.
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                                 now: Date = Date()) async -> Bool {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+                                 now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
         let events = await sources.loadEvents(in: window)
         return material(window: window, events: events, nightDate: nightDate,
                         sources: sources, calendar: calendar, now: now)
@@ -617,6 +626,30 @@ final class AutoDraftModel: ObservableObject {
                                                    nightDate: nightDate, now: now, calendar: calendar)
         let nightEvents = NightDraftRules.nightEvents(events, nightDate: nightDate, calendar: calendar)
         return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(nightEvents, to: stops))
+    }
+
+    /// The night "+" (`fromPlus`) or "Log last night" opens as a draft, or nil for New night out
+    /// as usual: only once your nights have loaded, and never a night you said wasn't a night
+    /// out (unless new photos came since). RootView's `openLastNightDraft`.
+    static func nightToDraft(fromPlus: Bool, now: Date, calendar: Calendar, loggedNightDates: Set<String>,
+                             libraryApplied: Bool, sources: NightDraftSources,
+                             dismissals: NightDraftDismissalStore = .shared) async -> String? {
+        let night = fromPlus
+            ? NightDraftRules.plusDraftNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates)
+            : NightDraftRules.promptNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates,
+                                          debriefShownNight: nil)
+        guard libraryApplied, let night,
+              // The calendar is read off the main thread, so the tap never hitches.
+              await hasMaterialAsync(nightDate: night, sources: sources, calendar: calendar, now: now,
+                                     dismissals: dismissals)
+        else { return nil }
+        return night
+    }
+
+    /// "Not a night out": kept on this phone for this night, with the photos its window has now,
+    /// so "+", the debrief and New night out don't offer it again (`NightDraftDismissalStore`).
+    func notANightOut() {
+        dismissals.dismiss(nightDate: nightDate, sources: sources, calendar: calendar, now: now())
     }
 
     /// Builds the draft once (the card's `.task`).
@@ -831,6 +864,41 @@ final class AutoDraftModel: ObservableObject {
 
 /// The phone's own visits, photos and places.
 @MainActor
+/// "Not a night out", kept on this phone (#370; `NightDraftDismissals` in LoreCore): per night,
+/// with the photos its window had. Device-wide, since the photos and visits are the phone's.
+final class NightDraftDismissalStore {
+    static let shared = NightDraftDismissalStore()
+    static let key = "lore.nightDraft.notANightOut"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    var all: NightDraftDismissals { NightDraftDismissals.decoded(defaults.data(forKey: Self.key)) }
+
+    /// The ids of the photos in `nightDate`'s window now (none without access or a window).
+    static func windowPhotoIds(nightDate: String, sources: NightDraftSources, calendar: Calendar) -> [String] {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return [] }
+        return sources.photos(in: window).map(\.id)
+    }
+
+    func dismiss(nightDate: String, sources: NightDraftSources, calendar: Calendar, now: Date = Date()) {
+        var value = all
+        value.dismiss(nightDate: nightDate,
+                      photoIds: Self.windowPhotoIds(nightDate: nightDate, sources: sources, calendar: calendar), at: now)
+        if let data = value.encoded() { defaults.set(data, forKey: Self.key) }
+    }
+
+    func isDismissed(nightDate: String, sources: NightDraftSources, calendar: Calendar) -> Bool {
+        let value = all
+        guard !value.byNight.isEmpty, value.byNight[nightDate] != nil else { return false }
+        return value.isDismissed(nightDate: nightDate,
+                                 photoIds: Self.windowPhotoIds(nightDate: nightDate, sources: sources, calendar: calendar))
+    }
+}
+
 final class DeviceNightDraftSources: NightDraftSources {
     static let shared = DeviceNightDraftSources()
 

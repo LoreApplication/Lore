@@ -2369,14 +2369,10 @@ struct RootView: View {
     /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
     @MainActor
     private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
-        let now = Date()
-        let night = fromPlus
-            ? NightDraftRules.plusDraftNight(now: now, calendar: .current, loggedNightDates: loggedNightDates)
-            : NightDraftRules.promptNight(now: now, calendar: .current, loggedNightDates: loggedNightDates,
-                                          debriefShownNight: nil)
-        guard model.serverLibraryApplied, let night,
-              // The calendar is read off the main thread, so the tap never hitches.
-              await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
+        // Never a night you said wasn't a night out, unless new photos came since (#370).
+        guard let night = await AutoDraftModel.nightToDraft(
+            fromPlus: fromPlus, now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
+            libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
         else { return false }
         LastNightReminderScheduler.debriefAsked(nightDate: night)
         debriefDraft = AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared)

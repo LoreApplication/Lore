@@ -430,6 +430,8 @@ struct LogNightView: View {
     var onClose: () -> Void
     /// Where last night's photos come from. Nil (tests, screenshots) reads nothing.
     var photoSource: NightDraftSources? = nil
+    /// "Not a night out" answers (`NightDraftDismissalStore`): a dismissed night isn't filled in.
+    var dismissals: NightDraftDismissalStore = .shared
     /// Your own past places, for the no-photos cards.
     var pastPlaces: [LogPastPlace] = []
     /// Screenshots: the pins already down.
@@ -781,8 +783,10 @@ struct LogNightView: View {
         triedPhotos = true
         photoAccess = source.photoAccess
         guard photoAccess == .allowed else { return }
+        // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
+        guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
         drafting = true
-        let model = AutoDraftModel(nightDate: flow.date, sources: source)
+        let model = AutoDraftModel(nightDate: flow.date, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { drafting = false; return }
         var drafts: [StopDraft] = []

@@ -79,7 +79,7 @@ runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSH
 - Shoots on its own simulator, `Lore CI Shots iPhone`, never one of Noah's. `ci-screenshots.sh` reuses it by name, or creates it on the newest installed iOS runtime and a recent iPhone model if it's missing (or its runtime was removed).
 - Erases that simulator before shooting (the harness keeps drafts between launches, and a cancelled run could leave the text size or status bar changed), and shuts it down and erases it again in a last step that runs even when the job fails or is cancelled.
 - Prints the selected Xcode (`xcode-select -p`, `xcodebuild -version`) and the installed iOS runtimes, and stops with a clear error if there is none.
-- Has a 45-minute limit.
+- Has a time limit (`timeout-minutes` in the workflow).
 
 For Noah's Mac (setup, not part of this repo):
 
@@ -133,7 +133,7 @@ gh run download <run-id> -n screenshots -D shots
 
 `shots/large/` has standard text size; `shots/accessibility-extra-large/` has the XL size. Files are numbered in harness order, e.g. `shots/large/11-who.png`. The run's summary page lists every file and links the artifact.
 
-The screens come from `ScreenshotHarness` in `LoreApp/LoreApp.swift` (launch argument `-LoreShotScreen <name>`; made-up data, no sign-in, no network). To add a screen, add a case there and add its name to `DEFAULT_SCREENS` in `scripts/ci-screenshots.sh`. To change the text sizes, set `SIZES` (simctl `content_size` names) in the workflow.
+The screens come from `ScreenshotHarness` in `LoreApp/LoreApp.swift` (launch argument `-LoreShotScreen <name>`; made-up data, no sign-in, no network). To add a screen, add a case there and add its name to `DEFAULT_SCREENS` in `scripts/ci-screenshots.sh`. Any name can end in `@2`, `@3`… to shoot the same screen scrolled down that many pages; pages needed only at XL text go in `XL_SCREENS`. To change the text sizes, set `SIZES` (simctl `content_size` names) in the workflow.
 
 ## Caching
 

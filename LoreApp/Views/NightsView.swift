@@ -100,6 +100,7 @@ struct NightsView: View {
             }
             if !showScores && !rows.isEmpty {
                 ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
+                    .padding(.bottom, Theme.spaceXS)
             }
             if simple {
                 simpleRows(showScores: showScores, scores: scores)
@@ -534,10 +535,14 @@ struct NightRankColumn: View {
         (1...3).contains(rank) ? Theme.accent : nil
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         let color = Self.trophyColor(rank: rank)
-        // A trophy sits centred over its "#n"; a number keeps to the leading edge.
-        ZStack(alignment: color == nil ? .topLeading : .top) {
+        let leading = color == nil || nightCardStacks(at: typeSize)
+        // A trophy sits centred over its "#n"; a number keeps to the leading edge. So does the
+        // trophy when the card stacks: the title starts right under it.
+        ZStack(alignment: leading ? .topLeading : .top) {
             label(Self.widestLabel).hidden().accessibilityHidden(true)
             if let color {
                 VStack(spacing: 1) {

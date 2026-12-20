@@ -223,9 +223,9 @@ final class NameOnlyPeopleTests: XCTestCase {
     }
 
     func testTheAskIsShortAndUsesFirstNames() {
-        XCTAssertEqual(askForNumberTitle(friend: sam, name: "Theo"), "Ask Sam for Theo’s number")
+        XCTAssertEqual(askForNumberTitle(friend: sam, name: "Theo"), "Ask Sam for Theo's number")
         XCTAssertEqual(askForNumberMessage(friend: sam, name: "Theo"),
-                       "Hey Sam, do you have Theo’s number? I logged our night on Lore and want to send it to Theo.")
+                       "Hey Sam, do you have Theo's number? I logged our night on Lore and want to send it to Theo.")
     }
 
     // MARK: 1 and 5. Search: your Theo first, "just a name" last

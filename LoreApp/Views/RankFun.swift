@@ -736,7 +736,9 @@ struct RankShowdownView: View {
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
                     .disabled(winner != nil)
             }
+            .padding(.bottom, Theme.spaceXL)
         }
+        .fadesAtBottom()
         .onAppear { if winnerIsRight == nil { winnerIsRight = initialWinnerIsRight } }
     }
 
@@ -878,7 +880,9 @@ struct RankCompareView: View {
                 }
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
             }
+            .padding(.bottom, Theme.spaceXL)
         }
+        .fadesAtBottom()
     }
 
     private func pickCard(_ card: RankCardModel, isNew: Bool) -> some View {
@@ -892,8 +896,13 @@ struct RankCompareView: View {
         .accessibilityIdentifier(isNew ? "rank.compare.new" : "rank.compare.other")
     }
 
+    /// The band's pill, then where it came from; under the pill at accessibility sizes, where side
+    /// by side the pill wrapped into a blob.
     private func nightBandRow(_ night: RankNightBandChip) -> some View {
-        HStack(spacing: Theme.spaceSM) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
+        return layout {
             Menu {
                 ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
                     Button(RankFunCopy.nightBand(b)) { night.onChange(b) }
@@ -906,7 +915,9 @@ struct RankCompareView: View {
                     .background(band(for: night.band).color.opacity(0.12)).clipShape(Capsule())
             }
             .accessibilityLabel("\(RankFunCopy.nightBand(night.band)). Change")
-            Text(night.fromSpots ? RankFunCopy.fromSpots : "tap to change")
+            // The dot stays with the word before it when the line wraps.
+            Text((night.fromSpots ? RankFunCopy.fromSpots : "tap to change")
+                .replacingOccurrences(of: " ·", with: "\u{00A0}·"))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

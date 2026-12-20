@@ -30,11 +30,16 @@ struct ActivityRequestsSection: View {
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
                     if let title = Self.seeAllTitle(requests.count) {
-                        Button(title, action: onSeeAll)
-                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
-                            .frame(minHeight: 44)
+                        Button(action: onSeeAll) {
+                            Text(title)
+                                .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                                .minTapTarget(alignment: .trailing)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
+                // The same height with and without "See all".
+                .frame(minHeight: 44)
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .fixedSize(horizontal: false, vertical: true)
@@ -50,7 +55,7 @@ struct ActivityRequestsSection: View {
                     })
                 }
             }
-            .padding(.horizontal, 24).padding(.top, 14)
+            .padding(.horizontal, 24).padding(.top, 4)
         }
         Color.clear.frame(height: 0)
             .task { if loads && preview == nil { await load() } }

@@ -102,6 +102,9 @@ public struct ProfileStatCell: Equatable {
     }
 }
 
+/// "5-week streak", as the recap and Year in Review write it. Your profile shows it from 1 week.
+public func profileStreakLine(weeks: Int) -> String { "\(weeks)-week streak" }
+
 /// Nights, Spots, Best night and Week streak. The best night's number shows only once night
 /// scores are unlocked; until then, and with no scored night, it is an em dash.
 public func profileStatsStrip(nightCount: Int, spotCount: Int, best: Double?, scoresVisible: Bool,
@@ -116,7 +119,7 @@ public func profileStatsStrip(nightCount: Int, spotCount: Int, best: Double?, sc
         ProfileStatCell(value: bestText ?? "—", label: "Best night",
                         accessibilityLabel: bestText.map { "Best night, score \($0)" } ?? "Best night, none yet"),
         ProfileStatCell(value: streak.map { "\($0)" } ?? "—", label: "Week streak", flame: true,
-                        accessibilityLabel: streak.map { "\($0) week streak" } ?? "No week streak yet"),
+                        accessibilityLabel: streak.map { profileStreakLine(weeks: $0) } ?? "No week streak yet"),
     ]
 }
 

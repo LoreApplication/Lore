@@ -91,6 +91,12 @@ public enum ProfileShelf {
         [rankLabel, monthYear(day, locale: locale)].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// "#1 all time · Aug 2026" or "2 stops · West Village" with each part on its own line, where one
+    /// line is too narrow for both (a tile, or big text), so no dot is left hanging at its end.
+    public static func stacked(_ line: String) -> String {
+        line.replacingOccurrences(of: " · ", with: "\n")
+    }
+
     /// "2 stops · West Village", "1 stop", or just the area. Nil when there's neither.
     public static func stopsLine(stops: Int, area: String?) -> String? {
         let place = area?.trimmingCharacters(in: .whitespacesAndNewlines)

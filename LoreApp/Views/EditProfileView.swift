@@ -38,7 +38,8 @@ struct EditProfileView: View {
                                 } else {
                                     AvatarView(url: profile.avatarUrl,
                                                initial: String(auth.currentUsername.prefix(1)).uppercased(),
-                                               size: 92)
+                                               size: 92,
+                                               bg: personFaceColor(SupabaseAPI.shared.userId ?? ""))
                                 }
                                 if status.showsSpinner {
                                     ProgressView()
@@ -224,8 +225,28 @@ struct AvatarView: View {
                 .minimumScaleFactor(0.3)
                 .lineLimit(1)
                 .padding(size * 0.2)
-                .foregroundColor(Theme.onAccent)
+                .foregroundColor(Self.ink(on: bg))
         }
+    }
+
+    /// The initial's colour: white or near-black, whichever reads on `bg` in light and in dark mode
+    /// (`onAccent` alone was near-black on every mid-tone circle in dark mode).
+    static func ink(on bg: Color) -> Color {
+        let ground = UIColor(bg)
+        return Color(uiColor: UIColor { traits in
+            let hex = ColorMath.ink(on: Self.rgbHex(ground.resolvedColor(with: traits)))
+            return hex == ColorMath.lightInk
+                ? UIColor.white
+                : UIColor(red: 0x1A / 255, green: 0x16 / 255, blue: 0x14 / 255, alpha: 1)
+        })
+    }
+
+    /// 0xRRGGBB of an already resolved colour.
+    private static func rgbHex(_ color: UIColor) -> UInt32 {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        color.getRed(&r, green: &g, blue: &b, alpha: &a)
+        func byte(_ v: CGFloat) -> UInt32 { UInt32((min(max(v, 0), 1) * 255).rounded()) }
+        return byte(r) << 16 | byte(g) << 8 | byte(b)
     }
 }
 

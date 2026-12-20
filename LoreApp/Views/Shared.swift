@@ -626,8 +626,8 @@ struct WrappingPlaceholder: ViewModifier {
     /// False keeps the placeholder on one line, scaled down to fit instead of wrapping, so an
     /// address like "you@example.com" never breaks in the middle.
     var wraps: Bool = true
-    /// iOS's placeholder grey by default; `Theme.textSecondary` where it must read at 4.5:1.
-    var color: Color = Color(uiColor: .placeholderText)
+    /// Not iOS's placeholder grey: it was too faint to read on the fields, worst in dark mode.
+    var color: Color = Theme.textSecondary
     var onTap: () -> Void = {}
     func body(content: Content) -> some View {
         ZStack(alignment: .topLeading) {
@@ -743,6 +743,8 @@ struct StepHeader: View {
                             .frame(width: 34, height: 34).background(Theme.surface).clipShape(Circle())
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
+                    // The circle, not its wider tap area, ends on the content's right edge.
+                    .padding(.trailing, -5)
                     .accessibilityLabel("Close")
                 }
             }
@@ -780,10 +782,13 @@ struct TextLinkButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
+            // The arrow stays with the last word when the link wraps, and the lines start together.
+            Text(title.replacingOccurrences(of: " →", with: "\u{00A0}→"))
                 .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .multilineTextAlignment(.leading)
                 .minTapTarget()
         }
+        .accessibilityLabel(title)
     }
 }
 

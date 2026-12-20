@@ -127,24 +127,25 @@ struct FriendsOutHintCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(alignment: .center, spacing: Theme.spaceMD) {
+        // At accessibility sizes the card is tall: "×" stays in its top corner.
+        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: Theme.spaceMD) {
             Button(action: onOpen) {
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
                     : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceMD))
                 layout {
                     BlurredDots(count: friendCount)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(friendsOutHintTitle(friendCount: friendCount))
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text(friendsOutHintSubtitle(friendCount: friendCount))
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .multilineTextAlignment(.leading)
-                    if !typeSize.isAccessibilitySize {
-                        Spacer(minLength: 0)
+                    HStack(alignment: .center, spacing: Theme.spaceSM) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(friendsOutHintTitle(friendCount: friendCount))
+                                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Text(friendsOutHintSubtitle(friendCount: friendCount))
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "chevron.right")
                             .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                     }
@@ -201,13 +202,14 @@ struct PlaceHintCard: View {
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 0)
+                // All the width left. A Spacer here took half of it, so the headline wrapped early.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 HintDismissButton(action: onDismiss)
                     .padding(.top, -Theme.spaceMD).padding(.trailing, -Theme.spaceMD)
             }
             footer
                 .padding(.top, Theme.spaceMD)
-                .overlay(Rectangle().fill(Theme.border).frame(height: 1).padding(.top, Theme.spaceXS), alignment: .top)
+                .overlay(Rectangle().fill(Theme.border).frame(height: 1).padding(.top, Theme.spaceMD), alignment: .top)
             if case .failed(let message) = saveState {
                 Text(message)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -539,17 +541,15 @@ struct StayedInConfirmationView: View {
                         .padding(.top, 6)
                 }
                 if !kinds.isEmpty {
-                    WrapHStack(spacing: 6) {
-                        ForEach(kinds, id: \.self) { kind in
-                            Text("\(kind.emoji) \(kind.label)")
-                                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
-                                .padding(.horizontal, 11).padding(.vertical, 6)
-                                .background(Theme.surface)
-                                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                                .clipShape(Capsule())
+                    Group {
+                        if typeSize.isAccessibilitySize {
+                            // One chip per line, centred like the rest. Wrapped rows start at the left.
+                            VStack(spacing: 6) { chips }
+                        } else {
+                            WrapHStack(spacing: 6) { chips }
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                     }
-                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: false)
                     .padding(.top, Theme.spaceXL)
                 }
                 Label(stayedInPrivateLine, systemImage: "lock")
@@ -568,6 +568,17 @@ struct StayedInConfirmationView: View {
             guard !UIAccessibility.isVoiceOverRunning else { return }
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             if !Task.isCancelled { onDone() }
+        }
+    }
+
+    private var chips: some View {
+        ForEach(kinds, id: \.self) { kind in
+            Text("\(kind.emoji) \(kind.label)")
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                .padding(.horizontal, 11).padding(.vertical, 6)
+                .background(Theme.surface)
+                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+                .clipShape(Capsule())
         }
     }
 

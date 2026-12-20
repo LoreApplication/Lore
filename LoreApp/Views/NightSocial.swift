@@ -80,6 +80,7 @@ struct NightSocialRow: View {
                 .accessibilityLabel("Comments")
                 .accessibilityValue("\(post.comments)")
             }
+            // The react symbol has space of its own at its left, as the heart did (main's XL fix).
             .padding(.leading, typeSize.isAccessibilitySize ? -Self.largeHeartInset : 0)
             if !summary.isEmpty {
                 ReactionFaces(summary: summary)

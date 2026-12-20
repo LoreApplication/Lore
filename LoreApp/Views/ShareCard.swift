@@ -528,12 +528,12 @@ struct ScoreTicket: View {
     let dateLabel: String
     /// "Admit one", "Admit three": everyone who was there, you included (`shareAdmitLine`).
     let admitLine: String
+    /// Hall of Fame: the orb and "HALL OF FAME" on the stub in the admit line's place.
+    var hallOfFame: Bool = false
 
     /// The room across the ticket for the two lines under the perforation.
     static let stubWidth = px(270) - px(28)
     static let admitFont = Font.system(size: px(22), weight: .semibold)
-    /// Hall of Fame: the orb and "Hall of Fame" on the stub, the date under them.
-    var hallOfFame: Bool = false
 
     /// The ticket in mockup pixels (before its tilt).
     static let mockupSize = CGSize(width: 270, height: 420)

@@ -52,4 +52,17 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
+
+    /// First run's permission steps (4 to 6 of 6) are shot on PRs, every screen, light and dark.
+    func testThePermissionStepsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/PermissionStepsView.swift")
+        for name in ["perm-people", "perm-people-later", "perm-people-found", "perm-people-all",
+                     "perm-people-limited", "perm-people-goto", "perm-people-goto-picked",
+                     "perm-places", "perm-notify", "perm-notify-on", "perm-notify-off"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
 }

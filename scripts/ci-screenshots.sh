@@ -88,7 +88,11 @@ people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-em
 empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
 invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-story-hint invite-card
 motion-strings motion-strings-dark motion-count-mid
-invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light"
+invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
+week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
+week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
+week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
+week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
@@ -172,6 +176,8 @@ wait_for() {
     feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
+    # The week's rhythm: photos from disk, map tiles, and a scroll 0.6 to 0.8 s after it lays out.
+    week-*) echo 6 ;;
     *) echo 4 ;;
   esac
 }

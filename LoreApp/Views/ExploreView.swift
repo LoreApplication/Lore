@@ -62,6 +62,15 @@ struct ExploreView: View {
     @State private var liveShown = true
     /// How far the live line's dot sits above its baseline: the middle of the small letters.
     @ScaledMetric(relativeTo: .title3) private var liveDotLift: CGFloat = 6
+    /// The week's rhythm (`LaunchFlags.weekRhythm`): your saved places (the map's dots and the
+    /// plans), the start picked on Thursday, the plans added as drafts, the open draft night and
+    /// the toast.
+    @StateObject private var weekSaved = WeekSavedPlaces()
+    @State private var weekStart: String?
+    @State private var weekAdded: Set<String> = []
+    @State private var weekDraft: WeekDraft?
+    @State private var weekToast: String?
+    @State private var weekMessage: WeekMessage?
     /// The peek's floor at this text size, so large text never squeezes it before it's measured.
     @ScaledMetric(relativeTo: .body) private var peekFloor: CGFloat = 150
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -192,6 +201,7 @@ struct ExploreView: View {
                                // Keeps Apple's Maps logo and Legal link above the sheet.
                                bottomInset: ExploreView.legalInset(sheet: sheetHeight, total: total,
                                                                    topBar: topBarHeight > 0 ? topBarHeight : nil),
+                               savedDots: LaunchFlags.weekRhythm ? weekSaved.dots : [],
                                onSelect: { id in if let id { select(id) } },
                                onHighlight: { openArea($0) },
                                onFace: { area, night in openArea(area, at: night) },
@@ -236,6 +246,14 @@ struct ExploreView: View {
                         .transition(.opacity)
                 }
 
+                if LaunchFlags.weekRhythm && !weekSaved.dots.isEmpty && !focusOpen && !typeSize.isAccessibilitySize {
+                    WeekMapLegend()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .padding(.leading, Theme.spaceLG)
+                        .padding(.bottom, min(sheetHeight, total * 0.7) + Theme.spaceMD)
+                        .allowsHitTesting(false)
+                }
+
                 sheet(total: total)
                     .frame(maxHeight: .infinity, alignment: .bottom)
 
@@ -255,6 +273,10 @@ struct ExploreView: View {
         .friendProfileHost()
         // Leaving Explore lets its cards rise in again next time.
         .riseInScope("explore")
+        // The week's rhythm: the draft night over Explore, its toast and Send the plan's sheets.
+        .modifier(WeekExploreChrome(draft: $weekDraft, toast: weekToast, message: $weekMessage,
+                                    onBack: { closeWeekDraft() }))
+        .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekSaved.refresh() } }
         .sheet(item: $share) { item in ShareSheet(items: [item.text]) }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
             NightRecapView(eveningId: item.value, model: model,
@@ -688,6 +710,7 @@ struct ExploreView: View {
     /// rows, and the New here shelves (they come up the list for someone new).
     @ViewBuilder private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if LaunchFlags.weekRhythm { weekSections }
             if firstRunNote && !notePinned {
                 firstRunNoteRow.padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceSM)
             }
@@ -762,6 +785,71 @@ struct ExploreView: View {
             if !picks.isEmpty { nightSection("Picks", picks) }
         case .yours:
             if !yoursListed.isEmpty { nightSection("Your nights", yoursListed) }
+        }
+    }
+
+    // MARK: The week's rhythm
+
+    /// Today's lens over what Explore has loaded: friends' nights (the feed's cards and Explore's
+    /// own), the crowd's busy places, the curated picks and your saved places.
+    private var weekData: WeekExploreData {
+        let now = explore.now()
+        let cal = Calendar.current
+        let indexed = WeekNightIndex.shared.nights
+        let ids = Set(indexed.map { $0.id.lowercased() })
+        let routes = explore.friendRoutes.map(\.weekNight).filter { !ids.contains($0.id.lowercased()) }
+        let crowd = explore.modules.hotPlaces.map {
+            WeekPlace(name: $0.name, area: $0.area, latitude: $0.coordinate?.latitude, longitude: $0.coordinate?.longitude)
+        }
+        let picks = explore.recommendations.all.filter { $0.collections.contains(.popularTonight) }
+            .map { WeekPlace(name: $0.name, area: $0.neighborhood) }
+        return WeekExploreData.make(lens: WeekRhythm.lens(at: now, calendar: cal),
+                                    weekday: WeekRhythm.weekdayName(at: now, calendar: cal),
+                                    nights: indexed + routes, weekend: WeekRhythm.lastWeekend(before: now, calendar: cal),
+                                    crowd: crowd, picks: picks, saved: weekSaved.places,
+                                    photos: WeekNightIndex.shared.placePhotos)
+    }
+
+    @ViewBuilder private var weekSections: some View {
+        let data = weekData
+        WeekExploreSections(data: data, start: $weekStart, added: weekAdded, focusedArea: focusArea?.name,
+                            onArea: { name in
+                                let id = "hood:\(name)"
+                                if highlights.contains(where: { $0.id == id }) { openArea(id) }
+                            },
+                            onAdd: { plan in addWeekPlan(plan, data: data) },
+                            onOpenPlace: { _ in },
+                            onSave: { place in
+                                Task { @MainActor in showWeekToast(await weekSaved.toggle(name: place.name)) }
+                            })
+    }
+
+    @MainActor
+    private func addWeekPlan(_ plan: NightPlan, data: WeekExploreData) {
+        let now = explore.now()
+        let cal = Calendar.current
+        let day = WeekRhythm.lensDay(now, calendar: cal)
+        let draft = WeekDraft(plan: plan, favorites: data.favorites, weekday: data.weekday,
+                              dateLabel: WeekRhythm.format("EEE, MMM d", day, cal),
+                              hour: NightPlan.startHour(weekday: cal.component(.weekday, from: day)), photos: data.photos)
+        let again = weekAdded.contains(plan.start.key)
+        if !again {
+            WeekDraftWriter.save(draft, date: WeekRhythm.dayString(now, calendar: cal))
+            weekAdded.insert(plan.start.key)
+            showWeekToast(WeekCopy.addedToast)
+        }
+        withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { weekDraft = draft }
+    }
+
+    private func closeWeekDraft() {
+        withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { weekDraft = nil }
+    }
+
+    private func showWeekToast(_ text: String) {
+        withAnimation(.easeOut(duration: 0.3)) { weekToast = text }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            if weekToast == text { withAnimation(.easeOut(duration: 0.3)) { weekToast = nil } }
         }
     }
 

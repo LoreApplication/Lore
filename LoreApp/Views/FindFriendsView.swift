@@ -358,7 +358,7 @@ struct FindFriendsView: View {
                 HStack(spacing: Theme.spaceMD) {
                     AvatarView(url: user.avatarUrl,
                                initial: String(user.username.prefix(1)).uppercased(),
-                               size: 38, bg: Theme.accent)
+                               size: 38, bg: personFaceColor(user.id))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)

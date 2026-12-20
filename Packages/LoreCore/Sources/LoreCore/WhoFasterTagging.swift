@@ -67,6 +67,15 @@ public func whoTagButtonLabel(name: String, tagged: Bool) -> String {
 /// What VoiceOver reads for a "Not on Lore yet" row's Text button: "Text Sam an invite".
 public func whoTextButtonLabel(name: String) -> String { pendingInviteTitle(name) }
 
+/// The same button's words: "Text", then "Text again" once their invite went out (beside
+/// "Invite sent", a plain "Text" read as if nothing had been sent).
+public func whoTextButtonTitle(invited: Bool) -> String { invited ? "Text again" : "Text" }
+
+/// What VoiceOver reads for it: "Text Sam an invite", then "Text Sam an invite again".
+public func whoTextButtonLabel(name: String, invited: Bool) -> String {
+    invited ? whoTextButtonLabel(name: name) + " again" : whoTextButtonLabel(name: name)
+}
+
 // MARK: Claimed by number
 
 /// The line once nights were claimed by number when someone joined: "You were added to WV

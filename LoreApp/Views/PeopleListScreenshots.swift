@@ -6,7 +6,7 @@ import LoreCore
 // as if `LaunchFlags.profileV2` were on. Made-up people, no network calls.
 //
 // - `people-web-8`: your web with 8 people ("Web-8"): Ben, Jake, Sam, Ava, Theo (private, a lock),
-//   Nina, and Maya and Leo (not on Lore: dashed, Invite). Ben's card is open over the page.
+//   Nina, and Gwen and Leo (not on Lore: dashed, Invite). Ben's card is open over the page.
 // - `people-web-40`: about 40 people ("Web-40"): your closest 15, "More" for the rest (no number),
 //   "Ben 12" counts, Sam's face from your latest night together, and no name on a face.
 // - `people-web-private-card`: the same web with a private account's card open ("Private
@@ -37,23 +37,23 @@ enum PeopleListShots {
     /// "Web-8".
     static var eight: OwnPeople {
         OwnPeople(userId: ProfileShots.rileyId, lore: [
-            person(1, "Ben", 12, last: "2026-12-12", title: "WV Holiday Bar Crawl"),
-            person(2, "Jake", 7, last: "2026-12-05", title: "Dante"),
+            person(1, "Ben", 12, last: "2026-11-20", title: "Birthday at Bar Lucia"),
             OwnLorePerson(userId: ProfileShots.samId, username: "samokafor", displayName: "Sam Okafor",
-                          nightsTogether: 4, lastNightAt: "2026-12-06", lastNightTitle: "Bar Pisellino"),
+                          nightsTogether: 9, lastNightAt: "2026-12-12", lastNightTitle: "WV Holiday Bar Crawl"),
+            person(2, "Jake", 4, last: "2026-11-20", title: "Birthday at Bar Lucia"),
             person(3, "Ava", 3),
             person(4, "Theo", 2, isPrivate: true),
             person(5, "Nina", 1, title: "Employees Only"),
         ], notOnLore: [
-            OwnNamedPerson(name: "Maya", nightsTogether: 3, lastNightAt: "2026-12-12"),
-            OwnNamedPerson(name: "Leo", nightsTogether: 1, lastNightAt: "2026-12-12", canResend: true,
+            OwnNamedPerson(name: "Gwen", nightsTogether: 3, lastNightAt: "2026-11-20"),
+            OwnNamedPerson(name: "Leo", nightsTogether: 1, lastNightAt: "2026-11-20", canResend: true,
                            inviteToken: "shot-token", inviteNightId: nil),
         ])
     }
 
     /// "Web-40": 3 inner, 9 middle, 28 on the outer ring.
     static var forty: OwnPeople {
-        var lore = [person(1, "Ben", 12, last: "2026-12-12", title: "WV Holiday Bar Crawl"), person(2, "Jake", 7),
+        var lore = [person(1, "Ben", 12, last: "2026-11-20", title: "Birthday at Bar Lucia"), person(2, "Jake", 7),
                     person(3, "Sam", 5), person(4, "Ava", 4), person(5, "Theo", 4),
                     person(6, "Nina", 3, isPrivate: true), person(7, "Omar", 3), person(8, "Zoe", 2),
                     person(9, "Eli", 2), person(10, "Ivy", 2), person(11, "Max", 2, isPrivate: true),
@@ -64,7 +64,7 @@ enum PeopleListShots {
             lore.append(person(20 + i, name, 1, last: String(format: "2026-%02d-15", 1 + i % 12)))
         }
         return OwnPeople(userId: ProfileShots.rileyId, lore: lore, notOnLore: [
-            OwnNamedPerson(name: "Maya", nightsTogether: 3),
+            OwnNamedPerson(name: "Gwen", nightsTogether: 3),
             OwnNamedPerson(name: "Leo", nightsTogether: 1),
         ])
     }
@@ -86,7 +86,7 @@ enum PeopleListShots {
         }
         return CirclePayload(userId: ProfileShots.samId, members: [
             CircleMember(userId: ProfileShots.rileyId, username: "rileypark", displayName: "Riley Park",
-                         nightsTogether: 12, weight: 20, lastNightAt: "2026-12-06"),
+                         nightsTogether: 9, weight: 14, lastNightAt: "2026-12-12"),
             m(2, "Jake", 6, mutual: true), m(1, "Ben", 4, mutual: true), m(3, "Ava", 3), m(7, "Omar", 2),
             m(8, "Zoe", 1), m(9, "Eli", 1),
         ], edges: [], privateCount: 3)

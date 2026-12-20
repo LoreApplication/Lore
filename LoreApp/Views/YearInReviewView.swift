@@ -68,6 +68,9 @@ struct YearInReviewView: View {
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("Year in review")
             .navigationBarTitleDisplayMode(.inline)
+            // Solid, so the year scrolling under it never shows behind the title or the clock.
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.accent)

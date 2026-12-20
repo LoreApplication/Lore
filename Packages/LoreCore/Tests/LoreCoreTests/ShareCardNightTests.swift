@@ -230,6 +230,54 @@ final class ShareReceiptTests: XCTestCase {
     }
 }
 
+/// The ticket said "Admit two" on every card. It now counts the party, you included.
+final class ShareCardPartyTests: XCTestCase {
+    func testPartySizeCountsYouAndEveryoneNamed() {
+        let cases: [(String, Int)] = [
+            ("", 1), ("  \n ", 1),
+            ("Sam", 2), ("Sam Okafor", 2),
+            ("Sam and Maya", 3), ("Sam & Maya", 3), ("Sam AND Maya", 3), ("Sam + Maya", 3), ("Sam/Maya", 3),
+            ("Ben, Jake & Sam", 4), ("Sam, Nia and Maya", 4), ("Sam, Nia, and Maya", 4), ("Sam&Nia&Maya", 4),
+            ("Sam and Sam", 3),
+        ]
+        for (person, size) in cases { XCTAssertEqual(sharePartySize(person: person), size, "\"\(person)\"") }
+    }
+
+    func testPartySizeAddsPeopleCountedButNotNamed() {
+        for person in ["A, B +2", "A, B + 2", "Sam, Nia and 2 more", "Sam, Nia +2 more", "Sam, Nia and 2 others",
+                       "Sam, Nia and 2 friends"] {
+            XCTAssertEqual(sharePartySize(person: person), 5, person)
+        }
+        XCTAssertEqual(sharePartySize(person: "Sam and 1 other"), 3)
+        XCTAssertEqual(sharePartySize(person: "50 Cent"), 2, "a name with a number in it is one person")
+    }
+
+    /// What the app itself writes for a set of tagged friends counts back to the same number.
+    func testPartySizeReadsTheAppsOwnLines() {
+        let names = ["Sam", "Nia", "Maya", "Jess", "Jordan"]
+        for n in 0...names.count {
+            let friends = Array(names.prefix(n))
+            XCTAssertEqual(sharePartySize(person: personFromNames(friends)), n + 1, personFromNames(friends))
+            XCTAssertEqual(sharePartySize(person: joinedPersonNames(friends)), n + 1, joinedPersonNames(friends))
+        }
+    }
+
+    func testYouAreNotCountedTwice() {
+        XCTAssertEqual(sharePartySize(person: "just me"), 1)
+        XCTAssertEqual(sharePartySize(person: "Solo"), 1)
+        XCTAssertEqual(sharePartySize(person: "you, Kemi"), 2)
+        XCTAssertEqual(sharePartySize(person: "Sam, Nia and me"), 3)
+    }
+
+    func testAdmitLine() {
+        XCTAssertEqual((1...4).map { shareAdmitLine(partySize: $0) },
+                       ["Admit one", "Admit two", "Admit three", "Admit four"])
+        XCTAssertEqual(shareAdmitLine(partySize: 12), "Admit twelve")
+        XCTAssertEqual(shareAdmitLine(partySize: 13), "Admit 13")
+        XCTAssertEqual(shareAdmitLine(partySize: 0), "Admit one", "you were there")
+    }
+}
+
 final class ShareCardDayTests: XCTestCase {
     private let en = Locale(identifier: "en_US")
 

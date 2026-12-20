@@ -681,6 +681,13 @@ final class NightImportModelTests: XCTestCase {
                                                  onFind: {}, onClose: {}))
     }
 
+    /// #335 finding 75: a source that's off says so, with "Open Settings" beside it.
+    func testASourceThatIsOffSaysSoWithOpenSettings() {
+        XCTAssertEqual(ImportSourcesView.sourceLine("When and where", access: .denied),
+                       "Off for Lore. Turn it on in the Settings app.")
+        XCTAssertEqual(ImportSourcesView.deniedAction, "Open Settings")
+    }
+
     func testButtonsSitBelowTheContent() {
         for size in [DynamicTypeSize.large, .xxxLarge] {
             XLLayoutProbe.assertButtonsBelowScroll(cardView(importCard()), size: size, buttonArea: 90, "card at \(size)")

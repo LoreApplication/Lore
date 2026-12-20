@@ -555,12 +555,15 @@ struct YouAndCard: View {
                 Spacer(minLength: 0)
                 seeNights
             }
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            .padding(.vertical, Theme.spaceSM)
+            // "See nights" brings its own room (its 44pt tap area), so no more goes under it.
+            VStack(alignment: .leading, spacing: 0) {
                 text
                 seeNights
             }
+            .padding(.top, Theme.spaceMD)
         }
-        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+        .padding(.horizontal, Theme.spaceMD)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusMD)

@@ -95,8 +95,12 @@ public struct ListShelf: Equatable, Identifiable, Sendable {
         count == 1 ? "1 \(String(kind.plural.dropLast()))" : "\(count) \(kind.plural)"
     }
 
-    /// "See all 6", or nil on an empty shelf.
-    public var seeAllLabel: String? { isEmpty ? nil : "See all \(count)" }
+    /// "See all 6" when the card leaves some out. "See list" when every place is already on it:
+    /// "See all 3" under all three promised more. Nil on an empty shelf.
+    public var seeAllLabel: String? {
+        if isEmpty { return nil }
+        return count > ListsShelves.previewCount ? "See all \(count)" : "See list"
+    }
 }
 
 public enum ListsShelves {
@@ -248,6 +252,59 @@ public enum ListsMap {
                               centerLongitude: (minLng + maxLng) / 2,
                               latitudeDelta: min(180, max(minimumSpan, (maxLat - minLat) * padding)),
                               longitudeDelta: min(360, max(minimumSpan, (maxLng - minLng) * padding)))
+    }
+
+    /// How far a pin moves from its place, in points: right and down are positive.
+    public struct Nudge: Equatable, Sendable {
+        public let dx: Double
+        public let dy: Double
+    }
+
+    /// The closest two pins' centers get, in points: near enough to touch, with both numbers in view.
+    public static let pinGap = 18.0
+
+    /// Small moves that keep every pin's number readable on a strip `width` x `height` points:
+    /// places a block apart drew one pin on top of the other, hiding its number. Pins closer than
+    /// `pinGap` are pushed apart evenly along the line between them; the rest stay put and aren't
+    /// in the answer. Keyed by `venueId`.
+    public static func nudges(for pins: [ListsMapPin], width: Double, height: Double) -> [String: Nudge] {
+        guard pins.count > 1, let region = region(for: pins), width > 0, height > 0 else { return [:] }
+        // Points per degree of latitude. A degree of longitude is shorter by cos(latitude), and
+        // the map shows the whole region, so the tighter side sets the scale.
+        let squeeze = max(cos(region.centerLatitude * .pi / 180), 0.01)
+        let scale = min(height / region.latitudeDelta, width / (region.longitudeDelta * squeeze))
+        let start: [(x: Double, y: Double)] = pins.map { pin in
+            (x: (pin.longitude - region.centerLongitude) * squeeze * scale,
+             y: (region.centerLatitude - pin.latitude) * scale)
+        }
+        var spots = start
+        for _ in 0..<200 {
+            var moved = false
+            for i in spots.indices {
+                for j in spots.indices where j > i {
+                    var dx = spots[j].x - spots[i].x
+                    var dy = spots[j].y - spots[i].y
+                    var distance = (dx * dx + dy * dy).squareRoot()
+                    guard distance < pinGap - 0.01 else { continue }
+                    // The same spot twice: side by side.
+                    if distance < 0.001 { dx = 1; dy = 0; distance = 0.001 }
+                    let length = max((dx * dx + dy * dy).squareRoot(), 0.001)
+                    let push = (pinGap - distance) / 2
+                    spots[i].x -= dx / length * push
+                    spots[i].y -= dy / length * push
+                    spots[j].x += dx / length * push
+                    spots[j].y += dy / length * push
+                    moved = true
+                }
+            }
+            if !moved { break }
+        }
+        var out: [String: Nudge] = [:]
+        for (i, pin) in pins.enumerated() {
+            let dx = spots[i].x - start[i].x, dy = spots[i].y - start[i].y
+            if abs(dx) > 0.01 || abs(dy) > 0.01 { out[pin.venueId] = Nudge(dx: dx, dy: dy) }
+        }
+        return out
     }
 
     /// The strip's chip: "Top bars".

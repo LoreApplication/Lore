@@ -17,7 +17,7 @@ struct SettingsView: View {
     var opensDataPrivacy = false
     /// Screenshots: open scrolled down so the Privacy section, header first, is on screen.
     var scrollsToPrivacy = false
-    static let privacyHeaderID = "settings-privacy-header"
+    static let displayRowID = "settings-display-row"
     static let dataPrivacyRowID = "settings-data-privacy-row"
     /// Everyone on your nights, hidden or not (`profilePeople` with nothing hidden), so
     /// Hidden from your people can name them.
@@ -71,21 +71,23 @@ struct SettingsView: View {
                 .task {
                     // Screenshots: bring the Privacy section, down to its Data and privacy row,
                     // into view. At the accessibility sizes it's well below the first screen.
-                    // Standard text: the Privacy header to the top (it sits left of the title,
-                    // clear of it). Accessibility sizes: that header is big enough to run into
-                    // the title, so put the Data and privacy row at the bottom instead; the
-                    // whole section fits above it with its header below the bar.
+                    // Standard text: the row above Privacy to the top. (A List scrolls a section's
+                    // header to just above the top, so asking for the header itself left it
+                    // under the bar.) Accessibility sizes: the Data and privacy row at the bottom.
                     guard scrollsToPrivacy else { return }
                     try? await Task.sleep(for: .milliseconds(400))
                     if typeSize.isAccessibilitySize {
                         proxy.scrollTo(Self.dataPrivacyRowID, anchor: .bottom)
                     } else {
-                        proxy.scrollTo(Self.privacyHeaderID, anchor: .top)
+                        proxy.scrollTo(Self.displayRowID, anchor: .top)
                     }
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            // A solid bar: iOS 26's see-through one let the rows show behind the title and clock.
+            .toolbarBackground(Theme.background, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
@@ -142,29 +144,36 @@ struct SettingsView: View {
     private var accountSection: some View {
         Section {
             navRow("Edit profile", icon: "person.crop.circle") { showEdit = true }
-            valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
-                if emailLoaded {
-                    let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
-                    // The whole address at every size: it wraps at "@" and "." when it doesn't
-                    // fit, never cut short or hyphenated mid-word.
-                    WrappingText(line)
-                        .foregroundColor(Theme.textSecondary)
-                        .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
-                        // Copies the plain address, without the wrap marks a text selection
-                        // would pick up.
-                        .contextMenu {
-                            Button { UIPasteboard.general.string = line } label: {
-                                Label("Copy", systemImage: "doc.on.doc")
-                            }
-                        }
-                } else {
-                    ProgressView()
-                }
+            if !emailLoaded || SettingsInfo.hasAccountLine(email: email, username: auth.currentUsername) {
+                identityRow
             }
         } header: {
             header("Account")
         }
         .listRowBackground(Theme.surface)
+    }
+
+    /// Who is logged in. Left out when neither the email nor the username is known.
+    private var identityRow: some View {
+        valueRow(email == nil && emailLoaded ? "Logged in as" : "Email", icon: "envelope") {
+            if emailLoaded {
+                let line = SettingsInfo.accountLine(email: email, username: auth.currentUsername)
+                // The whole address at every size: it wraps at "@" and "." when it doesn't
+                // fit, never cut short or hyphenated mid-word.
+                WrappingText(line)
+                    .foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                    // Copies the plain address, without the wrap marks a text selection
+                    // would pick up.
+                    .contextMenu {
+                        Button { UIPasteboard.general.string = line } label: {
+                            Label("Copy", systemImage: "doc.on.doc")
+                        }
+                    }
+            } else {
+                ProgressView()
+            }
+        }
     }
 
     private var nightsSection: some View {
@@ -188,6 +197,7 @@ struct SettingsView: View {
                 rowLabel("Appearance", icon: "circle.lefthalf.filled")
             }
             .pickerStyle(.menu)
+            .id(Self.displayRowID)
         } header: {
             header("Display")
         }
@@ -201,7 +211,6 @@ struct SettingsView: View {
             followRequestsRow
         } header: {
             header("Privacy")
-                .id(Self.privacyHeaderID)
         } footer: {
             // What the switch does, and why it couldn't change if it didn't.
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
@@ -220,12 +229,17 @@ struct SettingsView: View {
         Section {
             navRow("Blocked people", icon: "hand.raised") { showBlocked = true }
             navRow("Hidden from your people", icon: "eye.slash") { showHiddenPeople = true }
+        } footer: {
+            // Right under the row it's about.
+            footer("Hiding someone only changes Your people on your profile. No one is told.")
+        }
+        .listRowBackground(Theme.surface)
+
+        Section {
             // Anonymous trends is inside Data and privacy, not here (Ben, Dec 15: buried, nothing
             // points to it). #198's flag-gated row here was replaced by that one.
             navRow("Data and privacy", icon: "lock.shield") { showDataPrivacy = true }
                 .id(Self.dataPrivacyRowID)
-        } footer: {
-            footer("Hiding someone only changes Your people on your profile. No one is told.")
         }
         .listRowBackground(Theme.surface)
     }
@@ -439,15 +453,20 @@ struct AutoLinkNightsSection: View {
     @ObservedObject var model: AutoLinkNightsModel
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// The switch's row, for scrolling to it.
+    static let rowID = "settings-auto-link-row"
+
     var body: some View {
         Section {
             toggle
+                .id(Self.rowID)
         } footer: {
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text(AutoLinkNightsCopy.footer).font(.footnote).foregroundColor(Theme.textSecondary)
+                // Right under the switch that went back, not after the long explanation.
                 if let failure = model.failure {
                     Text(failure).font(.footnote).foregroundColor(Theme.accent)
                 }
+                Text(AutoLinkNightsCopy.footer).font(.footnote).foregroundColor(Theme.textSecondary)
             }
         }
         .listRowBackground(Theme.surface)
@@ -659,6 +678,10 @@ struct AnonymousTrendsView: View {
     static let icon = "chart.line.uptrend.xyaxis"
     static let toggleTitle = "Include my nights"
     static let explanation = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. Turn this off and your nights won't count toward it."
+    /// With the switch already off.
+    static let explanationOff = "Explore shows popular spots and busy areas, built from people's public nights. It never names anyone. This is off, so your nights don't count toward it."
+
+    static func explanation(isOn: Bool) -> String { isOn ? explanation : explanationOff }
 
     @StateObject private var model: AnonymousTrendsModel
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -673,7 +696,7 @@ struct AnonymousTrendsView: View {
                 toggleRow
             } footer: {
                 VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    Text(Self.explanation)
+                    Text(Self.explanation(isOn: model.isOn))
                     if let note = model.note { Text(note) }
                     if let failure = model.failure { Text(failure).foregroundColor(Theme.accent) }
                 }

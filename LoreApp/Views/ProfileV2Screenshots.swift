@@ -37,14 +37,14 @@ enum ProfileV2Shots {
 
     /// Riley's circle. Nobody is mutual on your own circle (the server never marks it there).
     static var rileyCircle: CirclePayload {
-        let jess = id(1), nia = id(2), theo = id(3), kemi = id(4), dev = id(5)
+        let jess = ProfileShots.jessId, nia = ProfileShots.niaId, theo = id(3), kemi = id(4), dev = id(5)
         return CirclePayload(
             userId: ProfileShots.rileyId,
             members: [
-                member(ProfileShots.samId, "samokafor", "Sam Okafor", nights: 9, weight: 14, last: "2026-12-06"),
-                member(jess, "jessmoreau", "Jess Moreau", nights: 6, weight: 9, last: "2026-11-21"),
+                member(ProfileShots.samId, "samokafor", "Sam Okafor", nights: 9, weight: 14, last: "2026-12-12"),
+                member(jess, "jessr", "Jess Rivera", nights: 6, weight: 9, last: "2026-11-20"),
                 member(nia, "niabrooks", "Nia Brooks", nights: 5, weight: 7, last: "2026-12-10"),
-                member(theo, "theolam", "Theo Lam", nights: 4, weight: 5, last: "2026-11-21"),
+                member(theo, "theolam", "Theo Lam", nights: 4, weight: 5, last: "2026-11-20"),
                 member(kemi, "kemi.a", "Kemi Adeyemi", nights: 3, weight: 4, last: "2026-09-25"),
                 member(dev, "devshah", "Dev Shah", nights: 2, weight: 2, last: "2026-08-14"),
             ],
@@ -56,14 +56,14 @@ enum ProfileV2Shots {
 
     /// Sam's circle, with you (Riley) in it.
     static var samCircle: CirclePayload {
-        let kemi = id(4), ade = id(6), jess = id(1)
+        let kemi = id(4), ade = id(6), jess = ProfileShots.jessId
         return CirclePayload(
             userId: ProfileShots.samId,
             members: [
-                member(ProfileShots.rileyId, "rileypark", "Riley Park", nights: 9, weight: 14, last: "2026-12-06"),
-                member(kemi, "kemi.a", "Kemi Adeyemi", nights: 7, weight: 11, last: "2026-12-05", mutual: true),
+                member(ProfileShots.rileyId, "rileypark", "Riley Park", nights: 9, weight: 14, last: "2026-12-12"),
+                member(kemi, "kemi.a", "Kemi Adeyemi", nights: 7, weight: 11, last: "2026-11-21", mutual: true),
                 member(ade, "adebello", "Ade Bello", nights: 5, weight: 6, last: "2026-11-14"),
-                member(jess, "jessmoreau", "Jess Moreau", nights: 3, weight: 4, last: "2026-11-21", mutual: true),
+                member(jess, "jessr", "Jess Rivera", nights: 3, weight: 4, last: "2026-09-25", mutual: true),
             ],
             edges: [CircleEdge(a: kemi, b: ade, nightsTogether: 4)],
             privateCount: 1)
@@ -81,7 +81,10 @@ enum ProfileV2Shots {
     static func friendFixtureOpening(_ tab: ProfileV2Tab) -> ProfileV2Fixture {
         ProfileV2Fixture(circle: samCircle, myId: ProfileShots.rileyId,
                          togetherLine: ProfileV2Copy.youAnd(name: "Sam", weekendStreak: 3, nightsTogether: 9),
-                         togetherNightIds: ["0de00000-0000-4000-8000-00000000d003"],
+                         // Nov 28, Dec 5 and Dec 12: the three weekends.
+                         togetherNightIds: ["0de00000-0000-4000-8000-00000000d005",
+                                            "0de00000-0000-4000-8000-00000000d002",
+                                            "0de00000-0000-4000-8000-00000000d003"],
                          friendTopNight: ProfileShelfShots.samTopNight,
                          initialTab: tab)
     }
@@ -190,10 +193,10 @@ enum NavV2Shots {
             ActivityEvent(id: "like:1", kind: .like, createdAt: ago(1), actorId: ProfileShots.samId,
                           actorUsername: "samokafor", actorDisplayName: "Sam Okafor", nightId: crawl,
                           nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl"),
-            ActivityEvent(id: "like:2", kind: .like, createdAt: ago(1.5), actorId: id(1),
-                          actorUsername: "jessmoreau", actorDisplayName: "Jess Moreau", nightId: crawl,
+            ActivityEvent(id: "like:2", kind: .like, createdAt: ago(1.5), actorId: ProfileShots.jessId,
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: crawl,
                           nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl"),
-            ActivityEvent(id: "comment:1", kind: .comment, createdAt: ago(2), actorId: id(2),
+            ActivityEvent(id: "comment:1", kind: .comment, createdAt: ago(2), actorId: ProfileShots.niaId,
                           actorUsername: "niabrooks", actorDisplayName: "Nia Brooks", nightId: crawl,
                           nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl",
                           detail: "Bar Pisellino was the right call"),
@@ -205,8 +208,9 @@ enum NavV2Shots {
             ActivityEvent(id: "request:1", kind: .followRequest, createdAt: ago(100), actorId: ProfileShots.jordanId,
                           actorUsername: "jordan_r", actorDisplayName: "Jordan Reyes-Castillo"),
             ActivityEvent(id: "photos:1", kind: .photos, createdAt: ago(240), actorId: ProfileShots.samId,
-                          actorUsername: "samokafor", actorDisplayName: "Sam Okafor", nightId: crawl,
-                          nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl", detail: "3"),
+                          actorUsername: "samokafor", actorDisplayName: "Sam Okafor",
+                          // An earlier night: photos from before the Dec 12 crawl can't be its own.
+                          nightId: id(8), nightOwnerId: ProfileShots.niaId, nightTitle: "Karaoke for Kemi", detail: "3"),
         ]
     }
 }

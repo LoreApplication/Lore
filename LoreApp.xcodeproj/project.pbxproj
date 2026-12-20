@@ -128,6 +128,7 @@
 		FACE11F7000000000000B003 /* FaceliftPieces.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A003 /* FaceliftPieces.swift */; };
 		FACE11F7000000000000B004 /* Gelasio-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A004 /* Gelasio-Italic.ttf */; };
 		FACE11F7000000000000B005 /* Gelasio-SemiBoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A005 /* Gelasio-SemiBoldItalic.ttf */; };
+		FACE11F7000000000000B00A /* Gelasio-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A00A /* Gelasio-SemiBold.ttf */; };
 		FACE11F7000000000000B006 /* DMMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A006 /* DMMono-Regular.ttf */; };
 		FACE11F7000000000000B007 /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A007 /* DMMono-Medium.ttf */; };
 		FACE11F7000000000000B008 /* Gelasio-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A008 /* Gelasio-OFL.txt */; };
@@ -276,6 +277,7 @@
 		FACE11F7000000000000A003 /* FaceliftPieces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftPieces.swift; sourceTree = "<group>"; };
 		FACE11F7000000000000A004 /* Gelasio-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Gelasio-Italic.ttf; sourceTree = "<group>"; };
 		FACE11F7000000000000A005 /* Gelasio-SemiBoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Gelasio-SemiBoldItalic.ttf; sourceTree = "<group>"; };
+		FACE11F7000000000000A00A /* Gelasio-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Gelasio-SemiBold.ttf; sourceTree = "<group>"; };
 		FACE11F7000000000000A006 /* DMMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DMMono-Regular.ttf; sourceTree = "<group>"; };
 		FACE11F7000000000000A007 /* DMMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DMMono-Medium.ttf; sourceTree = "<group>"; };
 		FACE11F7000000000000A008 /* Gelasio-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Gelasio-OFL.txt; sourceTree = "<group>"; };
@@ -499,6 +501,7 @@
 			children = (
 				FACE11F7000000000000A004 /* Gelasio-Italic.ttf */,
 				FACE11F7000000000000A005 /* Gelasio-SemiBoldItalic.ttf */,
+				FACE11F7000000000000A00A /* Gelasio-SemiBold.ttf */,
 				FACE11F7000000000000A006 /* DMMono-Regular.ttf */,
 				FACE11F7000000000000A007 /* DMMono-Medium.ttf */,
 				FACE11F7000000000000A008 /* Gelasio-OFL.txt */,
@@ -628,6 +631,7 @@
 				PRIVINF02FF7600100395BE1 /* PrivacyInfo.xcprivacy in Resources */,
 				FACE11F7000000000000B004 /* Gelasio-Italic.ttf in Resources */,
 				FACE11F7000000000000B005 /* Gelasio-SemiBoldItalic.ttf in Resources */,
+				FACE11F7000000000000B00A /* Gelasio-SemiBold.ttf in Resources */,
 				FACE11F7000000000000B006 /* DMMono-Regular.ttf in Resources */,
 				FACE11F7000000000000B007 /* DMMono-Medium.ttf in Resources */,
 				FACE11F7000000000000B008 /* Gelasio-OFL.txt in Resources */,

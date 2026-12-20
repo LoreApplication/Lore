@@ -31,7 +31,8 @@ final class FaceliftGroundworkTests: XCTestCase {
             XCTAssertTrue(Facelift.FontName.isAvailable(name), "\(name) isn't registered")
         }
         let listed = Bundle.main.object(forInfoDictionaryKey: "UIAppFonts") as? [String] ?? []
-        XCTAssertEqual(Set(listed), ["Gelasio-Italic.ttf", "Gelasio-SemiBoldItalic.ttf",
+        // Gelasio SemiBold (upright) joined for the People web's numbers and names (#356).
+        XCTAssertEqual(Set(listed), ["Gelasio-Italic.ttf", "Gelasio-SemiBoldItalic.ttf", "Gelasio-SemiBold.ttf",
                                      "DMMono-Regular.ttf", "DMMono-Medium.ttf"])
         for file in listed {
             XCTAssertNotNil(Bundle.main.url(forResource: file, withExtension: nil), "\(file) isn't in the bundle")

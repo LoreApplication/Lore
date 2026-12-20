@@ -196,7 +196,7 @@ struct OwnPeopleSection: View {
     /// see this". Nobody: "Your people show up here".
     private var list: some View {
         let shown = model.shown
-        return VStack(alignment: .leading, spacing: Theme.spaceXL) {
+        return VStack(alignment: .leading, spacing: 0) {
             if shown.isEmpty {
                 PeopleEmptyState(onLogNight: onLogNight)
             }
@@ -204,11 +204,10 @@ struct OwnPeopleSection: View {
                 PeopleRows(rows: shown.lore, onTap: tap)
             }
             if !shown.notOnLore.isEmpty {
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    PeopleSectionHeading(title: PeopleListCopy.notOnLoreHeading,
-                                         note: PeopleListCopy.notOnLoreNote, showsLock: true)
-                    PeopleRows(rows: shown.notOnLore, onTap: tap)
-                }
+                PeopleSectionHeading(title: PeopleListCopy.notOnLoreHeading,
+                                     note: PeopleListCopy.notOnLoreNote, showsLock: true)
+                PeopleRows(rows: shown.notOnLore, onTap: tap)
+                    .padding(.top, 10)
             }
         }
     }
@@ -251,8 +250,8 @@ struct OwnPeopleSection: View {
     }
 }
 
-/// "Your people  From your logged nights", or "Not on Lore yet  🔒 Only you see this". Stacked
-/// when they don't fit side by side.
+/// "Not on Lore yet" in Gelasio and "🔒 Only you see this" in DM Mono (`.sech`). Stacked when
+/// they don't fit side by side.
 struct PeopleSectionHeading: View {
     let title: String
     let note: String?
@@ -262,7 +261,7 @@ struct PeopleSectionHeading: View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline) {
                 titleText
-                Spacer(minLength: Theme.spaceSM)
+                Spacer(minLength: Facelift.Space.sm)
                 noteText
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -270,59 +269,73 @@ struct PeopleSectionHeading: View {
                 noteText
             }
         }
+        .padding(.horizontal, 6).padding(.top, 22)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
 
     private var titleText: some View {
         Text(title)
-            .font(Theme.title).foregroundColor(Theme.text)
+            .font(Facelift.Fonts.serifUpright(19, relativeTo: .title3))
+            .foregroundColor(Facelift.Colors.text)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private var noteText: some View {
         if let note {
-            HStack(spacing: Theme.spaceXS) {
+            HStack(spacing: 5) {
                 if showsLock {
-                    Image(systemName: "lock").font(Theme.caption).accessibilityHidden(true)
+                    Image(systemName: "lock").font(.system(size: 11, weight: .bold)).accessibilityHidden(true)
                 }
-                Text(note).font(Theme.caption)
+                Text(note).font(Facelift.Fonts.mono(12.5, relativeTo: .caption))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .foregroundColor(Theme.textSecondary)
+            .foregroundColor(Facelift.Colors.textSecondary)
         }
     }
 }
 
-/// Rows with a hairline between them.
+/// Rows on one card (`.plist`): 28 pt corners, the card colour, a glass edge, a hairline between.
 struct PeopleRows: View {
     let rows: [PeopleRow]
     let onTap: (PeopleRow) -> Void
+    var trailing: AnyView? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                if index > 0 { Rectangle().fill(Theme.border).frame(height: 1) }
+                if index > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
                 PeopleRowView(row: row, onTap: { onTap(row) })
             }
+            if let trailing {
+                if !rows.isEmpty { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
+                trailing
+            }
         }
+        .padding(.horizontal, 14).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Facelift.Colors.card))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
     }
 }
 
-/// One person: their face (a lock on a private account, a dashed face for someone not on Lore),
-/// "Ben · 12 nights", and a chevron (profile) or Invite.
+/// One person (`.prow`): their face (a lock on a private account, a dashed face for someone not
+/// on Lore), the name, "12 nights" in DM Mono, and a chevron (profile) or Invite (the gradient).
 struct PeopleRowView: View {
     let row: PeopleRow
     let onTap: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var face: CGFloat = 40
+    @ScaledMetric(relativeTo: .body) private var face: CGFloat = 44
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: Theme.spaceMD) {
+            HStack(spacing: Facelift.Space.md) {
                 avatar
-                VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                    line
+                VStack(alignment: .leading, spacing: 2) {
+                    nameLine
+                    Text(PeopleListCopy.detail(row) + (row.kind == .privateAccount ? " · " + PeopleListCopy.privateTitle : ""))
+                        .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if row.kind == .notOnLore && typeSize.isAccessibilitySize { inviteLabel }
                 }
                 Spacer(minLength: 0)
@@ -330,12 +343,12 @@ struct PeopleRowView: View {
                     if !typeSize.isAccessibilitySize { inviteLabel }
                 } else if row.kind == .lore || row.kind == .you {
                     Image(systemName: "chevron.right")
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                        .font(.system(size: 14, weight: .bold)).foregroundColor(Facelift.Colors.textSecondary)
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.vertical, Theme.spaceSM)
-            .frame(minHeight: 56)
+            .padding(.vertical, Facelift.Space.sm)
+            .frame(minHeight: 62)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -347,51 +360,47 @@ struct PeopleRowView: View {
 
     private var side: CGFloat { min(face, 64) }
 
-    /// "Ben · 12 nights" (and "Mutual" on someone else's list).
-    private var line: some View {
-        let nameColor: Color
-        switch row.kind {
-        case .notOnLore: nameColor = Theme.textSecondary
-        case .you: nameColor = Theme.accent
-        default: nameColor = Theme.text
+    /// The name, 16 semibold (dim for a private account or someone not on Lore), and Mutual.
+    private var nameLine: some View {
+        let dim = row.kind == .privateAccount || row.kind == .notOnLore
+        return HStack(spacing: Facelift.Space.sm) {
+            Group {
+                if row.kind == .you {
+                    Text("You").foregroundStyle(Facelift.Gradients.text)
+                } else {
+                    Text(row.name).foregroundColor(dim ? Facelift.Colors.textSecondary : Facelift.Colors.text)
+                }
+            }
+            .font(.system(.body, weight: .semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            if row.isMutual {
+                Text("Mutual")
+                    .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2, medium: true))
+                    .foregroundColor(Facelift.Colors.ink)
+                    .padding(.horizontal, 8).frame(minHeight: 20)
+                    .background(Capsule().fill(Facelift.Gradients.pastel))
+            }
         }
-        var text = Text(row.name).font(Theme.body.weight(.semibold)).foregroundColor(nameColor)
-        let detail = Text(" · " + PeopleListCopy.detail(row)).font(Theme.meta).foregroundColor(Theme.textSecondary)
-        text = text + detail
-        if row.isMutual {
-            let mutual = Text(" · Mutual").font(Theme.meta.weight(.semibold)).foregroundColor(Theme.accent)
-            text = text + mutual
-        }
-        return text.fixedSize(horizontal: false, vertical: true)
     }
 
-    @ViewBuilder private var avatar: some View {
-        if row.kind == .notOnLore {
-            Text(row.initial)
-                .font(Theme.body.weight(.semibold)).foregroundColor(Theme.textSecondary)
-                .frame(width: side, height: side)
-                .overlay(Circle().strokeBorder(Theme.fieldBorder, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
-                .overlay(alignment: .bottomTrailing) {
-                    PeopleLockBadge(size: side * 0.42, outlined: true).offset(x: 3, y: 3)
+    private var avatar: some View {
+        PeopleFaceImage(row: row, face: row.avatarUrl.map { PeopleFace.avatar($0) } ?? PeopleFace.initial, size: side)
+            .overlay(alignment: .bottomTrailing) {
+                if row.isLocked {
+                    PeopleLockBadge(size: (side * 0.4).rounded(), outlined: row.kind == .notOnLore)
+                        .offset(x: 3, y: 3)
                 }
-                .accessibilityHidden(true)
-        } else {
-            AvatarView(url: row.avatarUrl, initial: row.initial, size: side,
-                       bg: personFaceColor("u:" + (row.userId ?? row.id).lowercased()))
-                .overlay(alignment: .bottomTrailing) {
-                    if row.kind == .privateAccount { PeopleLockBadge(size: side * 0.42).offset(x: 3, y: 3) }
-                }
-                .accessibilityHidden(true)
-        }
+            }
+            .frame(width: max(side, 44), height: max(side, 44))
+            .accessibilityHidden(true)
     }
 
     private var inviteLabel: some View {
-        Text("Invite")
-            .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.accent)
-            .padding(.horizontal, Theme.spaceMD)
-            .frame(minHeight: 36)
-            .background(Theme.accentWash)
-            .clipShape(Capsule())
+        Text(row.invited ? "invited" : "Invite")
+            .font(.system(size: 13, weight: .bold)).foregroundColor(Facelift.Colors.ink)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 34)
+            .background(Capsule().fill(Facelift.Gradients.pastel))
             .fixedSize()
     }
 
@@ -405,18 +414,20 @@ struct PeopleRowView: View {
     }
 }
 
-/// The small lock: solid on a private account, outlined on someone not on Lore yet.
+/// The lock on a face (`.badge`): solid (the text colour, the page colour's lock and ring) on a
+/// private account; outlined (the page colour, a thin edge) on someone not on Lore yet.
 struct PeopleLockBadge: View {
     let size: CGFloat
     var outlined: Bool = false
 
     var body: some View {
         Image(systemName: outlined ? "lock" : "lock.fill")
-            .font(.system(size: size * 0.5, weight: .bold))
-            .foregroundColor(outlined ? Theme.textSecondary : Theme.background)
+            .font(.system(size: size * 0.55, weight: .bold))
+            .foregroundColor(outlined ? Facelift.Colors.textSecondary : Facelift.Colors.background)
             .frame(width: size, height: size)
-            .background(Circle().fill(outlined ? Theme.background : Theme.text))
-            .overlay(Circle().stroke(outlined ? Theme.textSecondary : Theme.background, lineWidth: outlined ? 1.2 : 2))
+            .background(Circle().fill(outlined ? Facelift.Colors.background : Facelift.Colors.text))
+            .overlay(Circle().strokeBorder(outlined ? Facelift.Colors.textSecondary : Color.clear, lineWidth: 1.2))
+            .background(Circle().fill(Facelift.Colors.background).padding(outlined ? 0 : -2))
             .accessibilityHidden(true)
     }
 }
@@ -428,25 +439,27 @@ struct PeopleEmptyState: View {
     let onLogNight: () -> Void
 
     var body: some View {
-        VStack(spacing: Theme.spaceMD) {
+        VStack(spacing: Facelift.Space.md) {
             if showsIcon {
-                Image(systemName: "person.2").font(Theme.display).foregroundColor(Theme.accent)
+                Image(systemName: "person.2").font(.system(size: 30, weight: .semibold))
+                    .foregroundStyle(Facelift.Gradients.text)
                     .accessibilityHidden(true)
             }
             Text(PeopleListCopy.emptyTitle)
-                .font(Theme.title).foregroundColor(Theme.text)
+                .font(Facelift.Fonts.section).foregroundColor(Facelift.Colors.text)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(PeopleListCopy.emptyBody)
-                .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: PeopleListCopy.emptyAction, action: onLogNight)
-                .padding(.top, Theme.spaceXS)
+            Button(PeopleListCopy.emptyAction, action: onLogNight)
+                .buttonStyle(.gradientPill)
+                .padding(.top, Facelift.Space.xs)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, Theme.spaceXL)
+        .padding(.vertical, Facelift.Space.xl)
     }
 }
 
@@ -508,13 +521,8 @@ struct FriendPeopleSection: View {
                               initialMode: initialMode, initialSelection: initialSelection,
                               faceNights: faceNights, loggedNights: posts.count, freezesOrbit: isPreview,
                               onOpen: open, onSeeNights: seeNights, onInvite: { _ in }) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        PeopleRows(rows: list.rows, onTap: open)
-                        if list.privateCount > 0 {
-                            if !list.rows.isEmpty { Rectangle().fill(Theme.border).frame(height: 1) }
-                            privateRow(list.privateCount)
-                        }
-                    }
+                    PeopleRows(rows: list.rows, onTap: open,
+                               trailing: list.privateCount > 0 ? AnyView(privateRow(list.privateCount)) : nil)
                 }
             }
         }
@@ -542,18 +550,18 @@ struct FriendPeopleSection: View {
 
     /// "+3 private": no faces, no names.
     private func privateRow(_ n: Int) -> some View {
-        HStack(spacing: Theme.spaceMD) {
+        HStack(spacing: Facelift.Space.md) {
             Image(systemName: "lock.fill")
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Theme.surface))
+                .font(.system(size: 16, weight: .bold)).foregroundColor(Facelift.Colors.textSecondary)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Facelift.Colors.fill))
             Text(PeopleListCopy.privateRow(n))
-                .font(Theme.body.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                .font(.system(.body, weight: .semibold)).foregroundColor(Facelift.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, Theme.spaceSM)
-        .frame(minHeight: 56)
+        .padding(.vertical, Facelift.Space.sm)
+        .frame(minHeight: 62)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(PeopleListCopy.privateRowLabel(n))
     }

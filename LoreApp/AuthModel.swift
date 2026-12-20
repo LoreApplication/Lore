@@ -598,6 +598,8 @@ final class AuthModel: ObservableObject {
         LeftNightsStore.shared.removeAll()
         // An "Out last night?" reminder waiting to fire: it is about this account's night.
         LastNightReminderScheduler.cancel()
+        // Tonight's photo nudge, and the nights kept on the phone for it.
+        EveningNudgeScheduler.cancel()
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()

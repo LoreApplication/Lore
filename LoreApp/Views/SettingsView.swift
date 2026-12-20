@@ -24,6 +24,8 @@ struct SettingsView: View {
     var everyone: [ProfilePerson] = []
 
     @ObservedObject private var push = PushManager.shared
+    /// The Photo nudges switch (`PhotoNudgePreference`), on unless turned off.
+    @AppStorage(PhotoNudgePreference.key) private var photoNudgesOn = true
     /// Overlapping nights (flag on): "Link my nights with friends automatically".
     @StateObject private var autoLink = AutoLinkNightsModel()
     @AppStorage(AppearancePreference.storageKey)
@@ -263,10 +265,12 @@ struct SettingsView: View {
             }
             .disabled(state == .checking)
             .accessibilityHint(state.opensSystemSettings ? "Opens Lore in the Settings app" : "")
+            if state == .on { photoNudgesToggle }
         } header: {
             header("Notifications")
         } footer: {
-            footer(notificationsFooter(state))
+            footer(state == .on ? notificationsFooter(state) + "\n\n" + EveningNudgeCopy.settingsFooter
+                                : notificationsFooter(state))
         }
         .listRowBackground(Theme.surface)
     }
@@ -338,6 +342,36 @@ struct SettingsView: View {
         .tint(Theme.accent)
         // Not while saving: a flip then is queued (`AccountPrivacyModel.set`), not dropped.
         .disabled(!privacy.available)
+    }
+
+    /// Photo nudges: one gentle reminder on a night you're likely out (`EveningNudgeScheduler`).
+    @ViewBuilder
+    private var photoNudgesToggle: some View {
+        let title = EveningNudgeCopy.settingsTitle
+        let isOn = Binding(get: { photoNudgesOn }, set: { on in
+            if on {
+                PhotoNudgePreference.set(true)
+                Task { await EveningNudgeScheduler.refresh() }
+            } else {
+                EveningNudgeScheduler.turnOff()
+            }
+            photoNudgesOn = on
+        })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    rowLabel(title, icon: "camera")
+                        .accessibilityHidden(true)
+                    Toggle(title, isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    rowLabel(title, icon: "camera")
+                }
+            }
+        }
+        .tint(Theme.accent)
     }
 
     /// Follow requests (moved here from Profile), with how many are waiting.

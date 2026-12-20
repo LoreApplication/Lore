@@ -459,6 +459,8 @@ struct LogNightView: View {
                     NightRibbonView(stops: ribbonStops, shown: shownPins)
                         .padding(.horizontal, -LN.edge)
                     if flow.stops.isEmpty && !drafting {
+                        // A name typed before any stop (a draft put back) stays the headline.
+                        if !flow.title.isEmpty { nameBlock }
                         emptyState
                     } else {
                         nameBlock
@@ -477,7 +479,10 @@ struct LogNightView: View {
         // Not the system dialog: iOS 26 draws that as a see-through glass popover. This card is solid.
         .overlay {
             if confirmDiscard {
+                // Inside the flow's usual edges, as before: the card is solid and centred at every
+                // text size (LogDraftAutosaveTests).
                 DiscardNightDialog(onDiscard: discardAndClose, onKeepEditing: { confirmDiscard = false })
+                    .padding(AddFlowView.edgePadding)
                     .transition(.opacity)
             }
         }
@@ -587,12 +592,14 @@ struct LogNightView: View {
     /// Nothing yet: one line on why the photos help (and the in-context ask), then your places.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 9) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
-                Text(isNYE ? NewYearsEvePromptCard.title : Self.emptyTitle)
-                    .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
+            if flow.title.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
+                    Text(isNYE ? NewYearsEvePromptCard.title : Self.emptyTitle)
+                        .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
             }
             if photoSource != nil, photoAccess != .allowed {
                 LNPhotoAskCard()

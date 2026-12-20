@@ -683,8 +683,10 @@ struct LoreWordmark: View {
     /// Marks it as the screen's heading, as the "Lore" title was.
     let isHeader: Bool
     let size: Size
-    /// How much the text size scales it (1 at the default size).
-    @ScaledMetric(relativeTo: .largeTitle) private var scale: CGFloat = 1
+    /// Each size's base height, scaled for the text size. (Each scales its own base: a metric of 1
+    /// doesn't grow, because SwiftUI rounds the scaled value.)
+    @ScaledMetric(relativeTo: .largeTitle) private var headerHeight: CGFloat = LoreWordmark.baseHeight
+    @ScaledMetric(relativeTo: .largeTitle) private var feedTitleHeight: CGFloat = LoreWordmark.feedTitleBaseHeight
 
     init(isHeader: Bool = false, size: Size = .header) {
         self.isHeader = isHeader
@@ -696,7 +698,7 @@ struct LoreWordmark: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .frame(height: size.height(scaled: size.baseHeight * scale))
+            .frame(height: size.height(scaled: size == .header ? headerHeight : feedTitleHeight))
             .foregroundStyle(Theme.text)
             .accessibilityLabel(Text(Self.accessibilityLabel))
             // Read as the name it is ("Lore, heading"), not as a picture.

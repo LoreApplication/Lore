@@ -38,8 +38,12 @@ final class OrbitNavAppTests: XCTestCase {
 
     // MARK: What VoiceOver and the UI tests find
 
+    /// The identifier XCUITest reads. SwiftUI's accessibility nodes answer `accessibilityIdentifier`
+    /// without formally adopting `UIAccessibilityIdentification`, so a protocol cast gives nil.
     private func identifier(_ element: NSObject) -> String? {
-        (element as? UIAccessibilityIdentification)?.accessibilityIdentifier
+        if let id = (element as? UIAccessibilityIdentification)?.accessibilityIdentifier { return id }
+        guard element.responds(to: NSSelectorFromString("accessibilityIdentifier")) else { return nil }
+        return element.value(forKey: "accessibilityIdentifier") as? String
     }
 
     func testVoiceOverLabelsIdentifiersAndSelection() throws {

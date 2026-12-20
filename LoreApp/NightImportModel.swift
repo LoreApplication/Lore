@@ -412,12 +412,14 @@ final class NightImportModel: ObservableObject {
     /// at (tests that don't ask).
     var photoScenes: PhotoSceneReading?
     /// Where opening hours and popularity come from (`PlaceEnrichmentProvider`). The one here is on
-    /// the phone: no key, no network. A provider that asks a service would send it the names and
-    /// pins of the places near a stop, so swapping one in is a privacy decision as well as wiring.
+    /// the phone: no key, no network. The app's own (`DeepvisionPlaces.shared`, set behind
+    /// `LaunchFlags.deepvisionPlaces`) also takes a closer look at a stop the guess can't call:
+    /// that sends Lore's server the names and pins of the stop's top three places, so swapping one
+    /// in is a privacy decision as well as wiring.
     var enricher: PlaceEnrichmentProvider = DeepvisionPlaceEnricher()
     /// Where an answer about a stop's place waits until its night is kept (`DeepvisionFeedback`).
-    /// Nil: answers aren't held (tests that don't ask). Nothing is held or sent while
-    /// `LaunchFlags.deepvisionFeedback` is off, which it is.
+    /// Nil: answers aren't held (tests that don't ask). Held and sent only while
+    /// `LaunchFlags.deepvisionFeedback` is on, which it is.
     var feedback: DeepvisionFeedbackOutbox?
     /// The calendar as last scanned, for plans at a stop's time and place (`Deepvision.signals`).
     private var scannedEvents: [ImportEvent] = []
@@ -699,11 +701,27 @@ final class NightImportModel: ObservableObject {
             }
             let stay = DateInterval(start: stop.arrivedAt, end: max(stop.arrivedAt, stop.departedAt ?? stop.arrivedAt))
             let enrichments = await enricher.enrichments(for: candidates.map { PlaceEnrichmentRequest($0) }, during: stay)
-            let clues = Deepvision.signals(for: stop, photoText: await text, events: events, altitudes: heights,
+            var clues = Deepvision.signals(for: stop, photoText: await text, events: events, altitudes: heights,
                                            crowd: answers[stop.id], scene: StopScene.pooling(await looked),
                                            position: (index, stops.count), earlier: earlier,
                                            enrichments: enrichments, transit: readings[stop.id] ?? .venue)
-            if let m = matchStop(stop, candidates: candidates, history: history, clues: clues) {
+            var guess = matchStop(stop, candidates: candidates, history: history, clues: clues)
+            // A stop the guess can't call gets one closer look: the listed hours of its top three
+            // places. Never for a stop it's sure of (the ask is empty), and once per stop at most
+            // (`SupabasePlaceEnrichmentProvider`). Whatever comes back goes ahead of the phone's
+            // own guess at usual hours; nothing back, and the first guess stands.
+            if let first = guess {
+                let ask = PlaceEnrichmentAsk(
+                    stopKey: PlaceEnrichmentAsk.stopKey(latitude: stop.latitude, longitude: stop.longitude,
+                                                        arrival: stop.arrivedAt),
+                    verdict: first.verdict, options: first.topOptions, stay: stay)
+                let listed = ask.isWorthAsking ? await enricher.closerLook(ask) : []
+                if !listed.isEmpty {
+                    clues.enrichments = listed + enrichments
+                    guess = matchStop(stop, candidates: candidates, history: history, clues: clues) ?? first
+                }
+            }
+            if let m = guess {
                 found.append(m)
                 earlier.append(StopStay.Earlier(m.place))
             }

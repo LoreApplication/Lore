@@ -23,7 +23,8 @@ import Foundation
 //     Never someone's place (a friend's home). Never the other places nearby.
 //
 // It is a new kind of data on Lore's server (where a kept stop's photos were, next to the place
-// they were at), so the app sends it only behind `LaunchFlags.deepvisionFeedback`, which is off.
+// they were at), so the app sends it only behind `LaunchFlags.deepvisionFeedback`, which is on
+// (Ben, Dec 20).
 // Sending is fire-and-forget: any failure, or the function not being on the server yet, loses the
 // answer and nothing else.
 

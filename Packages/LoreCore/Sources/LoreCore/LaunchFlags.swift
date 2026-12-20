@@ -64,11 +64,27 @@ public enum LaunchFlags {
     /// second or third choice, changes the place, or keeps the guess) and then keeps the night,
     /// the app tells Lore's crowd data which place it was, with where the stop's photos or visit
     /// were (rounded to about 11 m), how high up, how vague the fix was and the time to a quarter
-    /// hour (`DeepvisionFeedback`, `deepvision_feedback`). Built and turned OFF in every build,
-    /// Debug and Release, because it is a new data type on Lore's server: today a correction
-    /// stays on the phone, and the privacy policy says so. Before turning it on: Ben and Noah's
-    /// call, apply supabase/migrations/20261220120000_deepvision_feedback.sql, and update the
-    /// privacy policy and the App Store label (docs/app-store.md lists the wording to change).
-    /// Off means nothing is held and nothing is sent.
-    public static let deepvisionFeedback = false
+    /// hour (`DeepvisionFeedback`, `deepvision_feedback`). On in every build, Debug and Release:
+    /// Ben turned it on on Dec 20. It is a new data type on Lore's server, so two things have to
+    /// be done before a build with it ships: apply
+    /// supabase/migrations/20261220120000_deepvision_feedback.sql (until then the call fails and
+    /// the answer is lost, nothing else), and update the published privacy policy and the App
+    /// Store label (docs/privacy-policy.md and docs/app-store.md say it already). Off would mean
+    /// nothing is held and nothing is sent.
+    public static let deepvisionFeedback = true
+
+    /// Deepvision's closer look: for a stop the guess can't call (the top two places about as
+    /// likely as each other, or one whose hours the phone can't guess), and only then, the app
+    /// asks Lore's server for the listed opening hours of its top three places, and the server
+    /// asks Google Places for the ones it hasn't cached (`SupabasePlaceEnrichmentProvider`,
+    /// supabase/functions/deepvision-place-enrich). On in every build, Debug and Release, since
+    /// Dec 20 (Ben asked for it wired in). It sends the names and pins of up to three public
+    /// places near an unsaved stop to Lore's server, and from there to Google with nothing about
+    /// who asked. Before a build with it ships: apply
+    /// supabase/migrations/20261220150000_deepvision_place_cache.sql, deploy the
+    /// function and set GOOGLE_PLACES_API_KEY (until then the call fails or answers "fallback",
+    /// and after two failures the app stops asking until it's opened again), and update the
+    /// published privacy policy (docs/privacy-policy.md names Google as a service provider now).
+    /// Off would mean nothing is asked, and every place keeps the phone's own guess at its hours.
+    public static let deepvisionPlaces = true
 }

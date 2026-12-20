@@ -68,8 +68,15 @@ struct ImportNightsView: View {
             // What the photos and clips show: plates or glasses, a hotel room, the inside of a cab.
             if imports.photoScenes == nil { imports.photoScenes = PhotoSceneReader() }
             // What the person says a stop was waits here until the night is kept, for Lore's crowd
-            // data. Nothing is held or sent while `LaunchFlags.deepvisionFeedback` is off (it is).
+            // data. Held and sent only while `LaunchFlags.deepvisionFeedback` is on (it is).
             if imports.feedback == nil { imports.feedback = DeepvisionFeedbackOutbox.shared }
+            // A stop the guess can't call gets one closer look at its top places' listed hours.
+            // Asking sends those places' names and pins to Lore's server, so it's behind
+            // `LaunchFlags.deepvisionPlaces` (on). One provider for the whole app: it remembers
+            // what it asked, so drawing this screen again never asks twice.
+            if LaunchFlags.deepvisionPlaces, !(imports.enricher is SupabasePlaceEnrichmentProvider) {
+                imports.enricher = DeepvisionPlaces.shared
+            }
             // What Lore's crowd and your friends logged around a stop. Asking sends where the stop
             // was, before the night is kept, so it's behind `LaunchFlags.deepvisionCrowd` (on).
             if LaunchFlags.deepvisionCrowd, imports.crowd == nil {

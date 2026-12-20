@@ -371,8 +371,9 @@ struct HarnessRun {
         //    so each stop knows what came before it.
         fusionStarted = Date()
         let altitudes = photos.compactMap { LocatedAltitude($0) }
-        // Where opening hours and popularity would come from. Today's provider is on the phone:
-        // no key, no network.
+        // Where opening hours and popularity come from. The harness's provider is on the Mac: no
+        // key, no network, and no closer look (the app's asks Lore's server about a stop the
+        // guess can't call; a harness run never does). The steps are the app's all the same.
         let enricher: PlaceEnrichmentProvider = DeepvisionPlaceEnricher()
         var resolved: [DeepvisionNight.Resolved] = []
         for (index, stop) in stops.enumerated() {
@@ -380,14 +381,22 @@ struct HarnessRun {
             let prints = stop.photoIds.flatMap { faces[$0] ?? [] }
             let nearby = candidates[stop.id] ?? []
             let ask = DeepvisionNight.enrichmentRequest(for: stop, candidates: nearby)
-            resolved.append(DeepvisionNight.resolve(
-                stop, candidates: nearby, events: events, altitudes: altitudes, photoText: text,
-                crowd: DeepvisionFixtures.crowd(for: stop, in: areas),
-                companions: FaceGroupSuggest.companions(prints).count,
-                scene: StopScene.pooling(stop.photoIds.compactMap { sceneOf[$0] }),
-                position: (index, stops.count), earlier: DeepvisionNight.earlier(resolved),
-                enrichments: await enricher.enrichments(for: ask.places, during: ask.stay),
-                transit: transit.readings[stop.id] ?? .venue))
+            let earlier = DeepvisionNight.earlier(resolved)
+            func resolve(_ enrichments: [PlaceEnrichment]) -> DeepvisionNight.Resolved {
+                DeepvisionNight.resolve(
+                    stop, candidates: nearby, events: events, altitudes: altitudes, photoText: text,
+                    crowd: DeepvisionFixtures.crowd(for: stop, in: areas),
+                    companions: FaceGroupSuggest.companions(prints).count,
+                    scene: StopScene.pooling(stop.photoIds.compactMap { sceneOf[$0] }),
+                    position: (index, stops.count), earlier: earlier,
+                    enrichments: enrichments, transit: transit.readings[stop.id] ?? .venue)
+            }
+            let usual = await enricher.enrichments(for: ask.places, during: ask.stay)
+            var guess = resolve(usual)
+            let closer = DeepvisionNight.closerLookAsk(for: guess)
+            let listed = closer.isWorthAsking ? await enricher.closerLook(closer) : []
+            if !listed.isEmpty { guess = resolve(listed + usual) }
+            resolved.append(guess)
         }
         resolved = DeepvisionNight.merging(resolved, outcomes: &outcomes)
         latency.fusionSeconds += seconds(since: fusionStarted)

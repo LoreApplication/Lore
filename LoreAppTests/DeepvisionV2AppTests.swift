@@ -7,7 +7,7 @@ import LoreCore
 /// Deepvision v2 in the app: video clips in the morning draft (read, never carried into the log
 /// flow), a lone photo from inside a vehicle left off the "Add past nights" card, and what the
 /// person says a stop was waiting for its night to be kept before it's told to Lore's crowd data
-/// (`DeepvisionFeedbackOutbox`), which is off in every build.
+/// (`DeepvisionFeedbackOutbox`), which is on in every build since Dec 20.
 /// Made-up places and photo ids: no photo library, no Vision, no Apple Maps, no network.
 @MainActor
 final class DeepvisionV2AppTests: XCTestCase {
@@ -146,6 +146,116 @@ final class DeepvisionV2AppTests: XCTestCase {
         XCTAssertEqual(try card(model).stops.map(\.place.name), ["Corner Bar", "Late Room"])
     }
 
+    // MARK: A closer look at a stop the guess can't call
+
+    // Two bars the same few steps either side of where the photos were: nothing on the phone
+    // tells them apart.
+    private var northBar: ImportPlace {
+        ImportPlace(name: "North Bar", category: .drinks, subtype: "Bar", area: "New York, NY",
+                    latitude: spot.lat + 0.00018, longitude: spot.lon)
+    }
+    private var southBar: ImportPlace {
+        ImportPlace(name: "South Bar", category: .drinks, subtype: "Bar", area: "New York, NY",
+                    latitude: spot.lat - 0.00018, longitude: spot.lon)
+    }
+    /// What the listings say: North Bar shut at 8 PM, South Bar is open until 2 AM.
+    private var listedHours: [PlaceEnrichment] {
+        [PlaceEnrichment(name: "North Bar", latitude: northBar.latitude, longitude: northBar.longitude,
+                         hours: .daily(from: 11, to: 20, source: .listed)),
+         PlaceEnrichment(name: "South Bar", latitude: southBar.latitude, longitude: southBar.longitude,
+                         hours: .daily(from: 17, to: 26, source: .listed))]
+    }
+
+    /// A provider that counts the closer looks it's asked for and answers with what it was given.
+    /// The first look is the phone's own, as the app's provider's is. Never the network.
+    private final class Lookups: PlaceEnrichmentProvider, @unchecked Sendable {
+        private let lock = NSLock()
+        private let listed: [PlaceEnrichment]
+        private var asks: [PlaceEnrichmentAsk] = []
+        init(_ listed: [PlaceEnrichment] = []) { self.listed = listed }
+        func enrichments(for places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment] {
+            DeepvisionPlaceEnricher.onDevice(places)
+        }
+        func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] {
+            note(ask)
+            return listed.filter { known in ask.places.contains { $0.name == known.name } }
+        }
+        private func note(_ ask: PlaceEnrichmentAsk) {
+            lock.lock(); defer { lock.unlock() }
+            asks.append(ask)
+        }
+        var asked: [PlaceEnrichmentAsk] { lock.lock(); defer { lock.unlock() }; return asks }
+    }
+
+    func testTheCloserLookIsOn() {
+        XCTAssertTrue(LaunchFlags.deepvisionPlaces)
+    }
+
+    func testAStopTheGuessCantCallGetsOneCloserLookOnTheCardAndListedHoursSettleIt() async throws {
+        // With only the phone to go on it's a tie, and the first by name is shown.
+        let plain = importModel(barPhotos(), places: [northBar, southBar])
+        await plain.scan()
+        XCTAssertEqual(try card(plain).stops.first?.place.name, "North Bar")
+
+        let lookups = Lookups(listedHours)
+        let model = importModel(barPhotos(), places: [northBar, southBar])
+        model.enricher = lookups
+        await model.scan()
+        XCTAssertEqual(lookups.asked.count, 1, "one closer look for the one unsure stop")
+        XCTAssertEqual(lookups.asked.first?.places.map(\.name), ["North Bar", "South Bar"], "its top places, three at most")
+        XCTAssertEqual(try card(model).stops.first?.place.name, "South Bar", "the one that was open at 10 PM")
+    }
+
+    func testAStopTheGuessIsSureOfOnTheCardIsNeverAskedAbout() async throws {
+        let lookups = Lookups(listedHours)
+        let model = importModel(barPhotos(), places: [cornerBar])
+        model.enricher = lookups
+        await model.scan()
+        XCTAssertEqual(try card(model).stops.first?.place.name, "Corner Bar")
+        XCTAssertEqual(lookups.asked.count, 0, "a confident stop makes no call")
+    }
+
+    func testACloserLookThatComesToNothingLeavesTheCardsGuessAsItWas() async throws {
+        // Capped, offline, no key on the server: nothing comes back.
+        let lookups = Lookups()
+        let model = importModel(barPhotos(), places: [northBar, southBar])
+        model.enricher = lookups
+        await model.scan()
+        XCTAssertEqual(lookups.asked.count, 1)
+        XCTAssertEqual(try card(model).stops.first?.place.name, "North Bar", "the phone's own guess stands")
+    }
+
+    func testTheMorningDraftTakesACloserLookOnlyAtAStopItCantCall() async throws {
+        let media = (0..<3).map {
+            DraftPhoto(id: "p\($0)", takenAt: at(5, 22, $0 * 10), latitude: spot.lat, longitude: spot.lon, accuracy: 10)
+        }
+        let now = at(6, 10)
+
+        // Two bars neck and neck: one closer look, and the listed hours settle it.
+        let unsure = FixtureNightDraftSources(photos: media, places: [candidate(northBar), candidate(southBar)])
+        unsure.closerLooks = listedHours
+        let draft = AutoDraftModel(nightDate: night, sources: unsure, calendar: calendar, now: { now })
+        await draft.build()
+        XCTAssertEqual(unsure.closerLookAsks.count, 1)
+        XCTAssertEqual(unsure.closerLookAsks.first?.places.map(\.name), ["North Bar", "South Bar"])
+        XCTAssertEqual(draft.stops.first?.name, "South Bar", "the one that was open at 10 PM")
+
+        // Nothing comes back: the phone's own guess stands.
+        let quiet = FixtureNightDraftSources(photos: media, places: [candidate(northBar), candidate(southBar)])
+        let plain = AutoDraftModel(nightDate: night, sources: quiet, calendar: calendar, now: { now })
+        await plain.build()
+        XCTAssertEqual(quiet.closerLookAsks.count, 1)
+        XCTAssertEqual(plain.stops.first?.name, "North Bar")
+
+        // One bar right there: sure, and never asked about.
+        let sure = FixtureNightDraftSources(photos: media, places: [candidate(cornerBar)])
+        sure.closerLooks = listedHours
+        let easy = AutoDraftModel(nightDate: night, sources: sure, calendar: calendar, now: { now })
+        await easy.build()
+        XCTAssertEqual(easy.stops.first?.name, "Corner Bar")
+        XCTAssertEqual(sure.closerLookAsks.count, 0, "a confident stop makes no call")
+    }
+
     // MARK: "Add past nights": the answer waits for the night to be kept
 
     func testPickingAnotherPlaceOnTheCardIsHeldAndSentOnceTheNightIsSaved() async throws {
@@ -244,21 +354,27 @@ final class DeepvisionV2AppTests: XCTestCase {
         XCTAssertEqual(sent.batches.count, 0)
     }
 
-    // MARK: Off
+    // MARK: On, and off
 
-    func testFeedbackIsOffInEveryBuildSoNothingIsHeldOrSent() async {
-        XCTAssertFalse(LaunchFlags.deepvisionFeedback,
-                       "a new kind of data on Lore's server: off until the privacy policy says so")
+    func testFeedbackIsOnInEveryBuildAndAnOutboxTurnedOffHoldsAndSendsNothing() async {
+        XCTAssertTrue(LaunchFlags.deepvisionFeedback,
+                      "a new kind of data on Lore's server: on since Dec 20, and the privacy policy says so")
         let answer = DeepvisionFeedbackContext(nightDate: night, pin: ImportSpot(latitude: spot.lat, longitude: spot.lon),
                                                arrival: at(5, 22), timeZone: newYork, guess: "Corner Bar")
             .answer(picked: sideBar)
         XCTAssertNotNil(answer)
 
-        // The app's own outbox follows the flag.
+        // The app's own outbox follows the flag: it holds the answer until the night is kept.
+        // Put away again here, so nothing waits in it for another test (and nothing is sent).
         let shared = DeepvisionFeedbackOutbox.shared
+        shared.discard(nightDate: night)
+        let before = shared.heldCount
         shared.hold(answer)
-        XCTAssertEqual(shared.heldCount, 0)
+        XCTAssertEqual(shared.heldCount, before + 1)
+        shared.discard(nightDate: night)
+        XCTAssertEqual(shared.heldCount, before, "a night put away takes its answers with it")
 
+        // Turned off, an outbox holds nothing and sends nothing.
         let sent = Sent()
         let never = expectation(description: "nothing is sent")
         never.isInverted = true

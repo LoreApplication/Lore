@@ -357,6 +357,20 @@ public enum DeepvisionNight {
          DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure)))
     }
 
+    /// The closer look to ask a `PlaceEnrichmentProvider` for after a first guess at a stop
+    /// (`PlaceEnrichmentAsk`): its top places, when the guess is unsure enough to be worth asking
+    /// about (`DeepvisionEnrichmentGate`), and otherwise nothing.
+    public static func closerLookAsk(for resolved: Resolved) -> PlaceEnrichmentAsk {
+        let stop = resolved.stop
+        return PlaceEnrichmentAsk(
+            stopKey: PlaceEnrichmentAsk.stopKey(latitude: stop.latitude, longitude: stop.longitude, arrival: stop.arrival),
+            verdict: resolved.verdict,
+            options: resolved.topOptions.map {
+                DeepvisionOption(place: $0.venue.place, distance: $0.distance, score: $0.score, confidence: $0.confidence)
+            },
+            stay: DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure)))
+    }
+
     /// How far around a stop to look for places (meters), as the app asks Apple Maps.
     public static func lookupRadius(for stop: Stop, config: NightImportConfig = .standard) -> Double {
         photoStopRadius(accuracy: stop.accuracy, config: config)

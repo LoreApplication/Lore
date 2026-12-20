@@ -27,10 +27,11 @@ final class DeepvisionFeedbackTests: XCTestCase {
 
     // MARK: The flag
 
-    func testSendingIsOffUntilItIsDecided() {
-        // A new kind of data on Lore's server (where a kept stop's photos were): built, and off in
-        // every build until the privacy policy and the migration are in place.
-        XCTAssertFalse(LaunchFlags.deepvisionFeedback)
+    func testSendingIsOn() {
+        // A new kind of data on Lore's server (where a kept stop's photos were): built off, and
+        // turned on on Dec 20 (Ben's call), with the privacy policy saying so. This used to assert
+        // the flag was off; it follows the decision.
+        XCTAssertTrue(LaunchFlags.deepvisionFeedback)
     }
 
     // MARK: One answer

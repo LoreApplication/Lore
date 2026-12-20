@@ -16,9 +16,10 @@ import Foundation
 //     of place is taken to keep its usual hours (`DeepvisionPlaceEnricher.typicalHours`), and a
 //     stop mostly outside them counts against it, a little. Never against a place a sign, a plan
 //     or your own correction names for the stop: it was plainly open. `PlaceEnrichmentProvider` is where
-//     real listed hours and popularity can come from later (Google Places, Foursquare): the scorer
-//     already weighs them when they're given. Today's provider is on the phone, needs no key and
-//     makes no network call.
+//     real listed hours come from: for a stop the first guess leaves unsure, and only then, the
+//     listed hours of its top three places are asked of Lore's server, which asks Google Places
+//     (DeepvisionPlaceLookup.swift). Every other place keeps the phone's own guess, which needs no
+//     key and makes no network call.
 //
 // Both are small next to a sign, a plan or a good location.
 
@@ -337,15 +338,27 @@ public struct PlaceEnrichment: Equatable, Sendable {
 /// Somewhere to learn more about the places a stop could be: when each is open, and how busy it
 /// gets. The answer goes to the scorer in `DeepvisionSignals.enrichments`.
 ///
-/// Today's only provider is `DeepvisionPlaceEnricher`: on the phone, no key, no network. A provider
-/// backed by Google Places or Foursquare would implement this one method and be handed to the two
-/// photo flows (`NightImportModel.enricher`, `NightDraftSources.enrich`) and the harness. Asking
-/// one sends the candidates' names and pins to that service, so turning one on is a privacy
-/// decision as well as wiring.
+/// Two providers: `DeepvisionPlaceEnricher`, on the phone (no key, no network), and
+/// `SupabasePlaceEnrichmentProvider` (DeepvisionPlaceLookup.swift), which is the same for every
+/// place and can also take a `closerLook` at a stop the first guess left unsure: the listed hours
+/// of its top places, from Lore's server, which asks Google Places. A provider is handed to the
+/// two photo flows (`NightImportModel.enricher`, `NightDraftSources.enrich` and `closerLook`) and
+/// the harness. A closer look sends the candidates' names and pins off the phone, so turning one
+/// on is a privacy decision as well as wiring (`LaunchFlags.deepvisionPlaces`).
 public protocol PlaceEnrichmentProvider: Sendable {
     /// What's known about `places` for a stay over `stay`. A place nothing is known about is left
     /// out. Never throws: no answer is the same as nothing known.
     func enrichments(for places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment]
+    /// What a closer look says about a stop the first guess left unsure (`PlaceEnrichmentAsk`,
+    /// which is empty for a stop that isn't worth asking about): facts to put ahead of what
+    /// `enrichments` said, for a second guess. Nothing: there's no closer look to take, or it came
+    /// to nothing, and the first guess stands. Never throws.
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment]
+}
+
+extension PlaceEnrichmentProvider {
+    /// No closer look: what a provider that never leaves the phone says.
+    public func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] { [] }
 }
 
 /// The provider used when no other is given: the hours a place of its kind usually keeps, worked

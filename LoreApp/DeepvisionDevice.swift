@@ -8,8 +8,9 @@ import LoreCore
 // have a reader in the app: when and where photos and clips were taken and how high up
 // (PhotoLibraryReader, DeviceNightDraftSources), the words in them and what they show
 // (PhotoTextReader, PhotoSceneReader), the calendar (CalendarEventReader), the phone's visits
-// (LocationManager) and Lore's server (SupabaseAPI.fetchDeepvisionSignals). This file has the two
-// that had nowhere else to live: Core Motion, and the answers people give when Deepvision asks
+// (LocationManager) and Lore's server (SupabaseAPI.fetchDeepvisionSignals). This file has the
+// three that had nowhere else to live: Core Motion, the app's one closer look at a stop's places
+// (`DeepvisionPlaces`), and the answers people give when Deepvision asks
 // (`DeepvisionFeedbackOutbox`).
 
 /// How the phone was moving, from its own record of the past week (Core Motion): still, on foot,
@@ -48,14 +49,39 @@ enum MotionActivityReader {
     }
 }
 
+/// The app's one closer look at the places a stop could be (`SupabasePlaceEnrichmentProvider`):
+/// the listed opening hours of an unsure stop's top three places, from Lore's server, which asks
+/// Google Places for what it hasn't cached. Both photo flows use this one instance ("Add past
+/// nights" through `NightImportModel.enricher`, the morning draft through
+/// `DeviceNightDraftSources.closerLook`), so it is the session: a stop asked about once is never
+/// asked about again while the app runs, however often a screen is drawn or a night is read
+/// again, and once the server says the budget is spent nothing more is asked.
+///
+/// A stop Deepvision is sure of is never asked about (`DeepvisionEnrichmentGate`). Whatever goes
+/// wrong (offline, slow, the function not deployed, no key on the server), the guess goes on with
+/// the hours a kind of place usually keeps, worked out on the phone.
+///
+/// On while `LaunchFlags.deepvisionPlaces` is (it is): asking sends the names and pins of up to
+/// three public places near an unsaved stop to Lore's server, signed in.
+enum DeepvisionPlaces {
+    static let shared = SupabasePlaceEnrichmentProvider { query in
+        try await SupabaseAPI.shared.fetchPlaceEnrichment(query)
+    }
+
+    /// The account logged out of this phone: the next one starts a session of its own.
+    static func forgetSession() {
+        Task { await shared.reset() }
+    }
+}
+
 /// The answers people give about a stop's place ("it was the second choice", "yes, that's it",
 /// "no, it was this one"), waiting on the phone for their night to be kept, and sent to Lore's crowd
 /// data once it has been (`DeepvisionFeedback`, `deepvision_feedback`). Both photo flows hold their
 /// answers here: "Add past nights" (`NightImportModel`) and the morning draft (`AutoDraftModel`).
 ///
-/// Off while `LaunchFlags.deepvisionFeedback` is off, which it is in every build: then nothing is
-/// held and nothing is sent. It is a new kind of data on Lore's server, so turning it on is Ben
-/// and Noah's call, with the migration applied and the privacy policy and App Store label updated.
+/// On while `LaunchFlags.deepvisionFeedback` is, which it is in every build (Ben, Dec 20). Off,
+/// nothing is held and nothing is sent. It is a new kind of data on Lore's server, so a build with
+/// it on ships only with the migration applied and the privacy policy and App Store label updated.
 ///
 /// It can never get in the way. Holding an answer is a few values in memory. Sending waits for the
 /// night to be saved, runs on its own, and is never waited on: whatever goes wrong (offline, the
@@ -83,7 +109,7 @@ final class DeepvisionFeedbackOutbox: @unchecked Sendable {
     }
 
     /// Holds an answer until its night is kept. Nil (nothing to learn from, or nothing that should
-    /// leave the phone) is ignored, and so is everything while feedback is off.
+    /// leave the phone) is ignored, and so is everything when feedback is off.
     func hold(_ answer: DeepvisionFeedback?) {
         guard isOn, let answer else { return }
         lock.lock(); defer { lock.unlock() }

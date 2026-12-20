@@ -501,6 +501,11 @@ protocol NightDraftSources: AnyObject {
     /// What's known about when the places a stop could be are open, and how busy
     /// (`PlaceEnrichmentProvider`). On the phone unless a source says otherwise: no key, no network.
     func enrich(_ places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment]
+    /// A closer look at a stop the first guess left unsure: the listed hours of its top places
+    /// (`PlaceEnrichmentProvider.closerLook`), or nothing. The device asks Lore's server, once per
+    /// stop at most (`DeepvisionPlaces.shared`); stand-ins say nothing unless a test sets them to.
+    /// A requirement, so a call through the protocol reaches the device's own version.
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment]
     /// The calendar events in `window` that have a place, or none without calendar access.
     /// Read on the phone only; never asks for access (Add past nights does that).
     func events(in window: DateInterval) -> [ImportEvent]
@@ -525,6 +530,7 @@ extension NightDraftSources {
     func enrich(_ places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment] {
         await DeepvisionPlaceEnricher().enrichments(for: places, during: stay)
     }
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] { [] }
     func events(in window: DateInterval) -> [ImportEvent] { [] }
     /// Stand-ins answer the same whatever the radius.
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
@@ -613,8 +619,8 @@ final class AutoDraftModel: ObservableObject {
     /// remembered.
     private let corrections: PlaceCorrectionStore?
     /// Where an answer about a stop's place ("Yes", a tap on a choice, a Change) waits until the
-    /// night is kept (`DeepvisionFeedback`). Nil: answers aren't held. Nothing is held or sent
-    /// while `LaunchFlags.deepvisionFeedback` is off, which it is.
+    /// night is kept (`DeepvisionFeedback`). Nil: answers aren't held. Held and sent only while
+    /// `LaunchFlags.deepvisionFeedback` is on, which it is.
     private let feedback: DeepvisionFeedbackOutbox?
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
@@ -757,14 +763,30 @@ final class AutoDraftModel: ObservableObject {
                                               radius: NightDraftRules.lookupRadius(for: stop))
             let stay = DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure))
             let enrichments = await sources.enrich(places.map { PlaceEnrichmentRequest($0) }, during: stay)
-            let clues = NightDraftRules.signals(for: stop, photoText: await text, events: calendarEvents,
+            var clues = NightDraftRules.signals(for: stop, photoText: await text, events: calendarEvents,
                                                 altitudes: heights, crowd: answers[String(i)], motion: motion,
                                                 scene: StopScene.pooling(await looked),
                                                 position: (i, candidates.count), earlier: earlier,
                                                 enrichments: enrichments, transit: readings[i],
                                                 calendar: calendar)
-            let match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
+            var match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
                                                   history: history, clues: clues)
+            // A stop the guess can't call gets one closer look: the listed hours of its top three
+            // places. Never for a stop it's sure of (the ask is empty), and once per stop at most.
+            // Whatever comes back goes ahead of the phone's own guess at usual hours; nothing
+            // back, and the first guess stands.
+            if let first = match {
+                let ask = PlaceEnrichmentAsk(
+                    stopKey: PlaceEnrichmentAsk.stopKey(latitude: stop.latitude, longitude: stop.longitude,
+                                                        arrival: stop.arrival),
+                    verdict: first.verdict, options: first.topOptions, stay: stay)
+                let listed = ask.isWorthAsking ? await sources.closerLook(ask) : []
+                if !listed.isEmpty {
+                    clues.enrichments = listed + enrichments
+                    match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
+                                                      history: history, clues: clues) ?? first
+                }
+            }
             if let place = match?.place { earlier.append(StopStay.Earlier(place)) }
             matches.append(match)
         }
@@ -888,7 +910,7 @@ final class AutoDraftModel: ObservableObject {
     }
 
     /// The person settled what `stop` was: the answer waits for the night to be kept
-    /// (`DeepvisionFeedbackOutbox`). Never for someone's place, and nothing while feedback is off.
+    /// (`DeepvisionFeedbackOutbox`). Never for someone's place, and nothing when feedback is off.
     private func holdAnswer(for stop: ReviewStop) {
         guard let feedback, let asked = stop.asked, !stop.isPrivatePlace else { return }
         feedback.hold(asked.answer(picked: DraftPlaceCandidate(name: stop.name, category: stop.category,
@@ -1091,6 +1113,14 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
         await SupabaseAPI.shared.fetchDeepvisionSignals(query)
+    }
+
+    /// The listed hours of an unsure stop's top places, from Lore's server, behind
+    /// `LaunchFlags.deepvisionPlaces` (on). The one provider the whole app shares, so a stop is
+    /// asked about once however often the draft is built.
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] {
+        guard LaunchFlags.deepvisionPlaces else { return [] }
+        return await DeepvisionPlaces.shared.closerLook(ask)
     }
 
     func requestPhotoAccess() async -> DraftPhotoAccess {
@@ -1560,6 +1590,10 @@ final class FixtureNightDraftSources: NightDraftSources {
     var photoScenes: [String: PhotoScene] = [:]
     /// What a provider says about the places nearby. Nil: the phone's own guess at usual hours.
     var enrichments: [PlaceEnrichment]? = nil
+    /// What a closer look at an unsure stop says (nothing unless a test sets it).
+    var closerLooks: [PlaceEnrichment] = []
+    /// Each closer look that was asked for, so a test can see what would leave the phone.
+    private(set) var closerLookAsks: [PlaceEnrichmentAsk] = []
     /// The ids each look at the photos asked about, so a test can see that clips are looked at too.
     private(set) var sceneAsks: [[String]] = []
     /// The evening's calendar events (none unless a test sets them).
@@ -1617,6 +1651,10 @@ final class FixtureNightDraftSources: NightDraftSources {
     func enrich(_ places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment] {
         if let enrichments { return enrichments }
         return await DeepvisionPlaceEnricher().enrichments(for: places, during: stay)
+    }
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] {
+        closerLookAsks.append(ask)
+        return closerLooks
     }
     func motion(in window: DateInterval) async -> [MotionSample] { motionSamples }
     func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {

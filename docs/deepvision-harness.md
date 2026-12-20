@@ -163,7 +163,10 @@ sign, a plan or a good location:
 - **Open hours**: whether a place of that kind is usually open then (a coffee shop at 1 AM isn't).
   Today these are usual hours worked out on the Mac, with no key and no network. Usual hours
   are a guess, so they never count against a place a sign, a plan or your own correction names.
-  A `PlaceEnrichmentProvider` can supply real listed hours and popularity later.
+  In the app, a stop the guess can't call gets one closer look at its top three places' listed
+  hours, from Lore's server and Google Places (`SupabasePlaceEnrichmentProvider`,
+  `DeepvisionPlaceLookup.swift`). A harness run takes the same steps with a provider that has no
+  closer look, so it never asks anyone.
 
 Under the signals, a stop says what its photos look like and how long the stay is known to have
 been, for example `Scene: Dining 82%, Bar 40% · Stay: at least 64 min (photos)` ("visit": the
@@ -232,7 +235,8 @@ folder of real photos; keep them outside the repo.
   `DeepvisionHarnessInput.swift`: the night's steps, the fixtures, the report, the options. Tested in
   `DeepvisionNightTests`, `DeepvisionReportTests`, `DeepvisionHarnessInputTests`, `DeepvisionVisionTests`.
 - `DeepvisionScene.swift` (the scene and the cab filter), `DeepvisionStay.swift` (sequence, dwell,
-  open hours and the enrichment hook), `VideoKeyframes.swift` (which frames of a clip to read) and
+  open hours and the enrichment hook), `DeepvisionPlaceLookup.swift` (when a stop is worth a closer
+  look at listed hours, and how sparingly it's asked), `VideoKeyframes.swift` (which frames of a clip to read) and
   `DeepvisionFeedback.swift` (what the person said a stop was; the harness never sends anything).
   Tested in `DeepvisionSceneTests`, `DeepvisionTransitTests`, `DeepvisionStayTests`,
-  `VideoKeyframesTests`, `DeepvisionFeedbackTests`, `DeepvisionReportSceneTests`.
+  `DeepvisionPlaceLookupTests`, `VideoKeyframesTests`, `DeepvisionFeedbackTests`, `DeepvisionReportSceneTests`.

@@ -63,7 +63,11 @@ feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profi
 empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
-stop-search-map stop-search-map-dark"
+stop-search-map stop-search-map-dark
+week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
+week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
+week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
+week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
@@ -119,6 +123,8 @@ wait_for() {
     feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
+    # The week's rhythm: photos from disk, map tiles, and a scroll 0.6 to 0.8 s after it lays out.
+    week-*) echo 6 ;;
     *) echo 4 ;;
   esac
 }

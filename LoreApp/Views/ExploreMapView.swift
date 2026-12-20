@@ -121,6 +121,8 @@ struct ExploreMapView: UIViewRepresentable {
     /// in the map's bottom margin, and Apple's terms require them to stay visible, so the margin
     /// is raised above the sheet.
     var bottomInset: CGFloat = 0
+    /// The week's rhythm (`LaunchFlags.weekRhythm`): your saved places as small dots, every day.
+    var savedDots: [SavedPlaceDot] = []
     /// A night's place was tapped (its route id).
     var onSelect: (String?) -> Void
     /// A glow, its light or its name was tapped (the highlight's id).
@@ -153,6 +155,7 @@ struct ExploreMapView: UIViewRepresentable {
         map.register(ExploreLightView.self, forAnnotationViewWithReuseIdentifier: ExploreLightView.reuseId)
         map.register(ExploreHoodLabelView.self, forAnnotationViewWithReuseIdentifier: ExploreHoodLabelView.reuseId)
         map.register(ExploreFaceView.self, forAnnotationViewWithReuseIdentifier: ExploreFaceView.reuseId)
+        map.register(ExploreSavedDotView.self, forAnnotationViewWithReuseIdentifier: ExploreSavedDotView.reuseId)
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
         map.addGestureRecognizer(tap)
@@ -202,6 +205,7 @@ struct ExploreMapView: UIViewRepresentable {
         var lastCameraId: Int?
         private var glowSignature = ""
         private var focusSignature = ""
+        private var savedSignature = ""
         /// The glows on the map now, and the ones fading out.
         private var glows: [ExploreHeatCircle] = []
         private var fadingOut: [ExploreHeatCircle] = []
@@ -212,6 +216,17 @@ struct ExploreMapView: UIViewRepresentable {
         func apply(to map: MKMapView) {
             applyGlows(to: map)
             applyFocus(to: map)
+            applySavedDots(to: map)
+        }
+
+        /// Your saved places as dots (the week's rhythm). Redrawn only when they or the mode change.
+        private func applySavedDots(to map: MKMapView) {
+            let p = parent
+            let sig = p.savedDots.map { "\($0.name)@\($0.latitude),\($0.longitude)" }.joined(separator: ";") + "|\(p.dark)"
+            guard sig != savedSignature else { return }
+            savedSignature = sig
+            map.removeAnnotations(map.annotations.filter { $0 is ExploreSavedDotPin })
+            map.addAnnotations(p.savedDots.map { ExploreSavedDotPin(dot: $0, dark: p.dark) })
         }
 
         // MARK: City: glows and lights
@@ -393,6 +408,11 @@ struct ExploreMapView: UIViewRepresentable {
             if let face = annotation as? ExploreFacePin {
                 let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreFaceView.reuseId, for: face)
                 (v as? ExploreFaceView)?.configure(face)
+                return v
+            }
+            if let saved = annotation as? ExploreSavedDotPin {
+                let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreSavedDotView.reuseId, for: saved)
+                (v as? ExploreSavedDotView)?.configure(saved)
                 return v
             }
             return nil

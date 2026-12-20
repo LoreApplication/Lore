@@ -16,6 +16,7 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 - Lists you make: each list's name and the places and nights you save to it (with the place's location). They're kept with your account, only you can see them, and they're deleted when you delete them or your account.
 - The names you type in "Who with?" on a night. These can be names of people who don't use Lore.
 - Social actions: who you follow, follow requests, tags, likes, comments, and the accounts you block.
+- Plans and plan joins (the week's rhythm, not switched on yet): when you send a plan for a night, we keep its title, its start time, the names of its places and a link code, for 3 days. When a friend who has the link joins it, we keep that they joined. Only you and the friend who joined can see a join, and only people you follow can join. A join never adds anyone to your night: when you log it, Lore suggests who joined on "Who was there?" and you choose. You can take anyone off a plan, and a friend can leave it, at any time.
 - Reports: if you report a night or an account, the reason, any note you add, and a copy of the night's title as it was when you reported it.
 
 **With your permission (iOS will prompt)**

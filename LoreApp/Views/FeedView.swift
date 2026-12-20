@@ -54,6 +54,18 @@ struct FeedView: View {
     @State private var lastNight: LastNightRequest? = nil
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
+    /// The week's rhythm (`LaunchFlags.weekRhythm`): where the feed is past the friends' pages
+    /// (`WeekFeedPaging`), your own nights (ranked, for the recap and On this day), your saved
+    /// places (the plans), the nights already seen when the feed loaded, and the card being shared.
+    @State private var weekPaging = WeekFeedPaging()
+    @State private var weekMine: [FeedPost] = []
+    @State private var weekSeen: Set<String> = WeekSeenStore.shared.seen
+    @StateObject private var weekSaved = WeekSavedPlaces()
+    @State private var weekShare: FeedPost? = nil
+    /// Opens Explore (the lead row, the day's row and the feed's end).
+    var onOpenExplore: () -> Void = {}
+    /// Monday's "Out this weekend? Add it": opens Log, set to last night.
+    var onAddWeekend: () -> Void = {}
 
     /// "Is this the Theo from your other 2 nights?" after someone joined from your link
     /// (`AppModel.joinedOffers`), and what to do with the answer.
@@ -61,11 +73,14 @@ struct FeedView: View {
     var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
 
     init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
-         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in }) {
+         onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
+         onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {}) {
         self.showScores = showScores
         self.visit = visit
         self.joinedOffers = joinedOffers
         self.onAnswerJoined = onAnswerJoined
+        self.onOpenExplore = onOpenExplore
+        self.onAddWeekend = onAddWeekend
     }
 
     /// Whose nights the feed shows: the people you follow, and you. Your own posts sit in the
@@ -105,6 +120,8 @@ struct FeedView: View {
         let layout = flags.hintCards
             ? feedLayout(nightCount: posts.count, inlineHints: inline.count, hasLead: hasLead)
             : FeedLayout()
+        // The week's rhythm: what leads today, and the feed's order to its end.
+        let week: WeekFeedPlan? = LaunchFlags.weekRhythm && !showsFirstRun ? weekPlan : nil
         VStack(spacing: Theme.spaceMD) {
             if isRefreshing {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, 4)
@@ -114,6 +131,8 @@ struct FeedView: View {
             if showsFirstRun {
                 firstRun
             } else {
+                // The week's lead: last weekend early in the week, a plan from a saved place later.
+                if let week, !isLoading { weekLead(week) }
                 // "Were you out?" or the friends-went-out card, at the very top.
                 leadCard
 
@@ -137,6 +156,20 @@ struct FeedView: View {
                 }
 
                 postsStack {
+                    if let week {
+                        ForEach(week.items, id: \.self) { item in weekRow(item, week) }
+                        if isLoadingMore {
+                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                        } else if loadMoreFailed {
+                            Button("Couldn't load more nights. Tap to retry.") { loadMore() }
+                                .font(Theme.caption)
+                                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        } else if !(week.items.last == .caughtUp) {
+                            // Past the friends' pages: the extras load, then the feed ends warmly.
+                            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
+                                .onAppear { syncWeekPaging() }
+                        }
+                    } else {
                     if let top = layout.hintAtTop, top < inline.count {
                         placeCard(inline[top])
                     }
@@ -163,9 +196,10 @@ struct FeedView: View {
                             .font(Theme.caption)
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                     }
+                    }
                 }
 
-                if !posts.isEmpty && !hasMore && !loadMoreFailed {
+                if week == nil && !posts.isEmpty && !hasMore && !loadMoreFailed {
                     Text("You're all caught up.")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .padding(.top, 6)
@@ -179,10 +213,19 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .task { if LaunchFlags.weekRhythm && SupabaseAPI.shared.isLoggedIn { await weekSaved.refresh() } }
+        .sheet(item: $weekShare) { post in
+            ShareCardEditor(nightId: nil, data: FeedPostCard.shareData(for: post, showScore: showScores),
+                            isPresented: Binding(get: { weekShare != nil }, set: { if !$0 { weekShare = nil } }))
+        }
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
         // Explore's cards lead with these nights' photos (ExplorePhotos.swift): no second fetch.
         .onChange(of: posts.allPhotoURLs, initial: true) { _, _ in ExplorePhotoIndex.shared.record(posts) }
+        // Explore's week sections read the feed's nights (neighbourhoods, favorites, "often next").
+        .onChange(of: posts.map(\.id), initial: true) { _, _ in
+            if LaunchFlags.weekRhythm { WeekNightIndex.shared.record(posts, me: weekMeId) }
+        }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
@@ -236,18 +279,21 @@ struct FeedView: View {
         .environment(\.nightScoresVisible, showScores)
     }
 
+    /// Between cards: the week's rhythm sets them 12 pt apart, as its mockup does.
+    static var cardSpacing: CGFloat { LaunchFlags.weekRhythm ? 12 : Theme.spaceXXL }
+
     /// The cards, built as they scroll into view. PR screenshots that scroll to a card build every
     /// card at once instead: a lazy stack never builds one far down the feed (at XL text), so
     /// `ShotScrollTarget` behind it would never run.
     @ViewBuilder private func postsStack<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         #if DEBUG
         if ScreenshotHarness.feed?.scrollTo != nil {
-            VStack(spacing: Theme.spaceXXL, content: content)
+            VStack(spacing: Self.cardSpacing, content: content)
         } else {
-            LazyVStack(spacing: Theme.spaceXXL, content: content)
+            LazyVStack(spacing: Self.cardSpacing, content: content)
         }
         #else
-        LazyVStack(spacing: Theme.spaceXXL, content: content)
+        LazyVStack(spacing: Self.cardSpacing, content: content)
         #endif
     }
 
@@ -415,6 +461,9 @@ struct FeedView: View {
         // Follows, page 0 and the like/comment counts: until the feed is fully filled in.
         let perf = PerfSignpost.begin("feed.firstPage")
         defer { PerfSignpost.end(perf) }
+        // The week's rhythm starts over with the friends' pages, and reads the seen nights again.
+        weekPaging = WeekFeedPaging()
+        weekSeen = WeekSeenStore.shared.seen
         generation += 1
         let gen = generation
         loadMoreTask?.cancel()
@@ -456,6 +505,9 @@ struct FeedView: View {
             isLoading = false
             await loadSocial()
             await loadEngagement()
+            // Your own nights, so Monday's recap can say your night's rank from the start.
+            await loadWeekMine()
+            syncWeekPaging()
         }
     }
 
@@ -563,6 +615,165 @@ struct FeedView: View {
         }
         if gen == generation { await loadSocial() }
         isLoadingMore = false
+        if gen == generation { syncWeekPaging() }
+    }
+}
+
+// MARK: - The week's rhythm
+
+extension FeedView {
+    /// Your account id: the session's, or the made-up account's on PR screenshots.
+    fileprivate var weekMeId: String? {
+        #if DEBUG
+        if let demo = ScreenshotHarness.feed { return demo.me }
+        #endif
+        return SupabaseAPI.shared.userId
+    }
+
+    /// The curated places for "Lore picks in your neighborhoods" (the bundled New York list).
+    static let weekCatalog: [WeekPlace] = NightRecommendationCatalog.newYork.all
+        .map { WeekPlace(name: $0.name, area: $0.neighborhood) }
+
+    /// What the feed shows today, from what has loaded (`WeekFeedPlan`).
+    fileprivate var weekPlan: WeekFeedPlan {
+        let me = weekMeId
+        let mine = WeekFeedPlan.ranked(weekMine.map { $0.weekNight(me: me) })
+        let index = WeekNightIndex.shared
+        let saved = weekSaved.places.map { p in
+            WeekPlace(name: p.name, area: p.area ?? index.nights.lazy.flatMap(\.stops).first { $0.key == p.key }?.area,
+                      latitude: p.latitude, longitude: p.longitude)
+        }
+        return WeekFeedPlan.make(nights: posts.map { $0.weekNight(me: me) }, mine: mine, saved: saved, seen: weekSeen,
+                                 publicNights: [], catalog: Self.weekCatalog, trend: nil,
+                                 finished: weekPaging.finished, now: Date(), calendar: .current)
+    }
+
+    /// A night's cover, from the loaded cards or your own nights.
+    fileprivate func weekCover(_ nightId: String) -> String? {
+        (posts.first { $0.id == nightId } ?? weekMine.first { $0.id == nightId })?.photosCoverFirst.first
+    }
+
+    fileprivate func weekPhotos(_ lead: WeekLead) -> [String?] {
+        lead.photoKeys.map { key in
+            lead.photosAreNights ? weekCover(key) : WeekNightIndex.shared.placePhotos[key]
+        }
+    }
+
+    /// The lead: Monday's recap (with "Out this weekend? Add it" when you logged nothing), or
+    /// Thursday's and Saturday's plan from a saved place. 12 pt from the screen's edge.
+    @ViewBuilder fileprivate func weekLead(_ week: WeekFeedPlan) -> some View {
+        Group {
+            if let recap = week.recap {
+                VStack(spacing: 12) {
+                    if recap.showsAddRow { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
+                    WeekendRecapCard(recap: recap,
+                                     photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
+                                                        uniquingKeysWith: { a, _ in a }),
+                                     onOpen: { n in
+                                         // A tile opens its night, the way the Last night sheet shows one.
+                                         if let post = posts.first(where: { $0.id == n.id }) ?? weekMine.first(where: { $0.id == n.id }) {
+                                             lastNight = LastNightRequest(nightDate: post.nightDate ?? n.nightDate, posts: [post])
+                                         }
+                                     },
+                                     onAll: {
+                                         let ids = Set(week.recap?.tiles.map(\.id) ?? [])
+                                         let weekend = WeekRhythm.lastWeekend(before: Date(), calendar: .current)
+                                         let all = posts.filter { weekend.contains(nightDate: $0.nightDate ?? "") || ids.contains($0.id) }
+                                         lastNight = LastNightRequest(nightDate: weekend.friday, posts: all)
+                                     })
+                }
+            } else if let lead = week.lead {
+                WeekLeadRow(kicker: lead.kicker, title: lead.title, line: lead.line, photos: weekPhotos(lead),
+                            action: onOpenExplore)
+            }
+        }
+        .padding(.horizontal, 12 - Theme.pageEdge)
+        .padding(.bottom, 18)
+    }
+
+    /// One row under the lead.
+    @ViewBuilder fileprivate func weekRow(_ item: WeekFeedItem, _ week: WeekFeedPlan) -> some View {
+        switch item {
+        case .label(let text):
+            WeekBandLabel(text: text, bottom: 0)
+        case .night(let id, let band):
+            if let post = posts.first(where: { $0.id == id }) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if band == .publicNights, let source = week.sources[id] { WeekSourceLine(text: source) }
+                    FeedPostCard(post: binding(for: post), showScore: showScores)
+                }
+                .onAppear {
+                    WeekSeenStore.shared.markSeen(id)
+                    if id == posts.last?.id { loadMore() }
+                }
+                #if DEBUG
+                .background {
+                    if ScreenshotHarness.feed?.scrollTo == id { ShotScrollTarget() }
+                }
+                #endif
+            }
+        case .dayRow:
+            if let row = week.dayRow {
+                WeekLeadRow(kicker: row.kicker, title: row.title, line: row.line, photos: weekPhotos(row)) {
+                    if row.photosAreNights, let id = row.photoKeys.first {
+                        weekShare = posts.first { $0.id == id } ?? weekMine.first { $0.id == id }
+                    } else {
+                        onOpenExplore()
+                    }
+                }
+                .padding(.horizontal, 12 - Theme.pageEdge)
+                .padding(.top, 6).padding(.bottom, 6)
+            }
+        case .onThisDay:
+            if let n = week.onThisDay {
+                WeekOnThisDayCard(night: n, photoURL: weekCover(n.id)) {
+                    if let post = weekMine.first(where: { $0.id == n.id }) {
+                        lastNight = LastNightRequest(nightDate: post.nightDate ?? "", posts: [post])
+                    }
+                }
+                .padding(.horizontal, 12 - Theme.pageEdge)
+                .padding(.top, 6)
+            }
+        case .picks:
+            VStack(alignment: .leading, spacing: 0) {
+                WeekBandLabel(text: WeekCopy.labelPicks).padding(.horizontal, Theme.pageEdge)
+                WeekPlaceShelf(places: week.picks.map { p -> WeekShelfPlace in
+                    let why = week.pickWhy[p.key] ?? WeekCopy.pickLine
+                    return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != WeekCopy.pickLine,
+                                          photoURL: WeekNightIndex.shared.placePhotos[p.key])
+                }, saved: weekSaved.keys, onOpen: { _ in onOpenExplore() }, onSave: { place in
+                    Task { @MainActor in _ = await weekSaved.toggle(name: place.name) }
+                })
+                .padding(.bottom, 6)
+            }
+            .padding(.horizontal, -Theme.pageEdge)
+            .padding(.top, 12)
+        case .caughtUp:
+            WeekCaughtUp(onExplore: onOpenExplore)
+        }
+    }
+
+    /// Moves the week's paging on once the friends' pages have run out: there's no public-nights
+    /// source on the server yet, so that band is skipped, and the extras (your nights, for On
+    /// this day and the recap's rank) load once. The feed then ends on "You're all caught up".
+    fileprivate func syncWeekPaging() {
+        guard LaunchFlags.weekRhythm, !isLoading, !hasMore, !loadMoreFailed else { return }
+        if weekPaging.next == .friends { weekPaging.received(from: .friends, hasMore: false) }
+        if weekPaging.next == .publicNights { weekPaging.failed(from: .publicNights) }
+        if weekPaging.next == .extras {
+            Task { @MainActor in
+                await loadWeekMine()
+                weekPaging.received(from: .extras, hasMore: false)
+            }
+        }
+    }
+
+    /// Your own nights, once per load (for the recap's rank and On this day). None on any error.
+    @MainActor
+    fileprivate func loadWeekMine() async {
+        guard LaunchFlags.weekRhythm, weekMine.isEmpty, SupabaseAPI.shared.isLoggedIn,
+              let rows = try? await SupabaseAPI.shared.fetchMyNights() else { return }
+        weekMine = rows.map { $0.toFeedPost() }
     }
 }
 

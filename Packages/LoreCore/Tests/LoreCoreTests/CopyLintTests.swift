@@ -68,6 +68,16 @@ final class CopyLintTests: XCTestCase {
                   literal: "Only you see this",
                   reason: "Privacy reassurance on the People tab's \"Not on Lore yet\" names (typed or "
                       + "invited, never shown to anyone else), not a comparison with others."),
+        // The week's rhythm (Dec 19 mockup, approved as written): the draft night is private to you.
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WeekRhythm.swift", phrase: "only you",
+                  literal: "only you can see it",
+                  reason: "Privacy reassurance on a draft night made from a plan (nobody else sees it), not a "
+                      + "comparison with others."),
+        // The feed's band label over friends' older nights the viewer hasn't scrolled past yet.
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WeekRhythm.swift", phrase: "you haven't",
+                  literal: "you haven't seen these",
+                  reason: "Labels friends' older nights not yet seen in the feed; it isn't about logging, days "
+                      + "away or anything missed."),
         // "Only you see their number" (WhoWasTherePeople.swift) had an entry tagged pendingPR 205.
         // That line left the app on Dec 13 (91d528ff, one search on Who was there), so with #205
         // merged the entry matched nothing and would fail testAllowlistEntriesAreUsedAndExplained.

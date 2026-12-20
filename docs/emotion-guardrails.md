@@ -61,6 +61,15 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - No homes or private places, ever.
 - Copy invites. It's "an idea" or "Try this night", never "don't miss out", "last chance" or "everyone's going".
 
+### The week's rhythm
+- **Evoke:** anticipation midweek, nostalgia on Monday. **Avoid:** pressure, homework and FOMO.
+- What leads changes by local weekday, switching at 5 AM (Mon to Wed: last weekend; Thu and Fri: your saved places; Sat and Sun: tonight). The tabs and layout never move.
+- No new push. The day's one push stays the morning prompt (see Activity / notifications), and nothing in the week's rhythm schedules one (`WeekRhythmTests` checks the sources).
+- Friends appear only through nights they posted and you can already read. The crowd is places and neighbourhoods only, under the Map rules above, with at most one quiet bucket ("10+") on the trending neighbourhood and no numbers on ideas.
+- Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out this weekend? Add it"), never a count paired with a question about you.
+- "Send the plan": only friends you send it to (and follow) can join, and a join only pre-picks them on "Who was there?". You confirm who came. Nobody can add themselves to your night, and leaving or being taken off a plan is silent.
+- The feed never ends on a dead end: it finishes with "You're all caught up" and a way into Explore.
+
 ### Who was there / shared night
 - **Evoke:** togetherness. **Avoid:** exclusion and awkwardness.
 - Untagging is silent. Nobody sees "X removed you", and nothing tells someone they lost access to a night.

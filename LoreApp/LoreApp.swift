@@ -545,6 +545,8 @@ struct ScreenshotHarness: View {
             // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
+            // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
+            case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name)
             case "who", "who-search", "who-add":

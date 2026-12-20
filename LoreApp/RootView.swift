@@ -1769,7 +1769,9 @@ struct RootView: View {
                     // Rebuilt when onboarding closes, so follows made there reach the feed.
                     FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                              joinedOffers: model.joinedOffers,
-                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) })
+                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
+                             onOpenExplore: { tapTab(.explore) },
+                             onAddWeekend: { logLastNight() })
                         .id(feedIdentity)
                 }
             }, profile: {
@@ -2549,14 +2551,22 @@ struct HeaderView: View {
     var activityBell = false
     var activityDot = false
     var onActivity: () -> Void = {}
+    /// The week's kicker's moment: now, or a fixed one on PR screenshots.
+    var kickerNow: Date? = nil
     var body: some View {
         // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
         HStack(alignment: .center, spacing: Theme.spaceSM) {
             // The app icon's wordmark (main's #187). The padding gives it about the line height
             // the "Lore" title had, so the header keeps its height.
-            LoreWordmark(isHeader: true)
-                .padding(.vertical, 7)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                LoreWordmark(isHeader: true)
+                    .padding(.vertical, 7)
+                // The week's rhythm: "monday · dec 14" under the wordmark on Feed.
+                if tab == .feed && LaunchFlags.weekRhythm {
+                    WeekKicker(text: WeekRhythm.kicker(at: kickerNow ?? Date(), calendar: .current))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if tab == .feed && activityBell {
                 // 44 pt tap area; the glyph stops growing at XL so it isn't clipped.
                 HeaderCircleButton(symbol: "bell", label: MainNav.activityBellLabel(hasUnread: activityDot),

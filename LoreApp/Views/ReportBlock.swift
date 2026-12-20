@@ -121,6 +121,82 @@ struct ModerationMenu: View {
     }
 }
 
+// MARK: - Long-press menu
+
+extension View {
+    /// Report and Block on a long press, for a row that also has the ••• (`ModerationMenu`), such
+    /// as a comment. Nothing on your own content, on sample content, or when logged out.
+    func moderationContextMenu(_ target: ReportTarget?, onBlocked: (() -> Void)? = nil) -> some View {
+        modifier(ModerationContextMenu(target: target, onBlocked: onBlocked))
+    }
+}
+
+/// The long-press twin of `ModerationMenu`: the same Report sheet and the same Block question.
+struct ModerationContextMenu: ViewModifier {
+    let target: ReportTarget?
+    var onBlocked: (() -> Void)? = nil
+
+    @State private var showReport = false
+    @State private var confirmBlock = false
+    @State private var blocking = false
+    @State private var errorText: String? = nil
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let target, !moderationMenuItems(canModerate: target.isActionable).isEmpty {
+            content
+                .contextMenu {
+                    ForEach(moderationMenuItems(canModerate: target.isActionable), id: \.self) { item in
+                        if item == .block {
+                            Button(role: .destructive, action: { confirmBlock = true }) {
+                                Label("Block \(target.handle)", systemImage: "hand.raised")
+                            }
+                            .disabled(blocking)
+                        } else {
+                            Button(action: { showReport = true }) {
+                                Label(target.reportLabel, systemImage: "flag")
+                            }
+                        }
+                    }
+                }
+                .sheet(isPresented: $showReport) {
+                    ReportSheet(target: target, isPresented: $showReport, onBlocked: onBlocked)
+                }
+                .confirmationDialog(BlockCopy.question(handle: target.handle), isPresented: $confirmBlock,
+                                    titleVisibility: .visible) {
+                    Button(BlockCopy.confirmAction, role: .destructive) { block(target) }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text(BlockCopy.questionMessage)
+                }
+                .alert("Couldn't block", isPresented: Binding(
+                    get: { errorText != nil },
+                    set: { if !$0 { errorText = nil } }
+                )) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(errorText ?? "")
+                }
+        } else {
+            content
+        }
+    }
+
+    private func block(_ target: ReportTarget) {
+        guard !blocking else { return }
+        blocking = true
+        Task { @MainActor in
+            do {
+                try await BlockList.shared.block(target.userId)
+                onBlocked?()
+            } catch {
+                errorText = plainMessage(error, fallback: "Couldn't block that account. Try again.")
+            }
+            blocking = false
+        }
+    }
+}
+
 // MARK: - Leave a night
 
 extension View {
@@ -609,7 +685,7 @@ struct BlockedUsersView: View {
                     } else {
                         VStack(spacing: Theme.spaceSM) {
                             Image(systemName: "hand.raised").font(Theme.display).foregroundColor(Theme.border)
-                            Text("Nobody's blocked. Use the menu on a night or in Find friends if you need to.")
+                            Text("Nobody's blocked. Use the menu on a night, a comment or a profile if you need to.")
                                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)
                         }

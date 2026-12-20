@@ -5053,7 +5053,9 @@ extension SupabaseAPI {
             "limit": "\(SupabaseAPI.commentPageSize)"
         ])
         let newestFirst = try decode([SBNightComment].self, data)
-        var comments = Array(newestFirst.reversed())
+        // A block made a moment ago: the server already hides these, this covers the gap.
+        var comments = SupabaseAPI.removingBlocked(Array(newestFirst.reversed()), blocked: blockedIds,
+                                                   id: { $0.userId })
         let names = await usernames(for: comments.map { $0.userId })
         for i in comments.indices {
             comments[i].username = names[comments[i].userId.lowercased()]

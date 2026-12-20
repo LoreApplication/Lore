@@ -22,7 +22,7 @@ struct ExploreView: View {
     @ObservedObject var model: AppModel
     /// Owned by RootView, so the window and the loaded nights survive switching tabs.
     @ObservedObject var explore: ExploreModel
-    /// Opens the add flow (the quiet "Tag your crew" row).
+    /// Opens the add flow (the quiet "Tag your friends" row).
     var onLogNight: () -> Void = {}
     /// Screenshots: start with a route picked, an area open, the search open, or the sheet up.
     private let initialSelection: String?
@@ -616,7 +616,7 @@ struct ExploreView: View {
 
     // MARK: Half and full
 
-    /// The first-run line, Tag your crew, then the sections in `ExploreListOrder`'s order as photo
+    /// The first-run line, Tag your friends, then the sections in `ExploreListOrder`'s order as photo
     /// rows, and the New here shelves (they come up the list for someone new).
     @ViewBuilder private var list: some View {
         VStack(alignment: .leading, spacing: 0) {

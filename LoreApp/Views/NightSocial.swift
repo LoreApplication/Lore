@@ -146,6 +146,12 @@ func commentModerationTarget(_ comment: SBNightComment, me: String?) -> ReportTa
     return .comment(id: comment.id, authorId: comment.userId, authorName: comment.username ?? "")
 }
 
+/// `comments` without anyone in `blocked` (lowercased ids, as `BlockList` keeps them), in order.
+/// The server hides a blocked person's comments too; this takes them off the screen right away.
+func commentsHidingBlocked(_ comments: [SBNightComment], blocked: Set<String>) -> [SBNightComment] {
+    SupabaseAPI.removingBlocked(comments, blocked: blocked, id: { $0.userId })
+}
+
 /// At accessibility text sizes a comment's ⋯ and ✕ go under its text, and Send goes under the
 /// field, so the byline, the comment and the placeholder get the sheet's full width. Beside them,
 /// a long username ("alexandra_montgomery") broke mid-word and "Add a comment…" was cut off.
@@ -253,6 +259,9 @@ struct NightCommentsView: View {
                 Button("Delete comment", role: .destructive) { delete(comment) }
             }
             .task { await load() }
+            // A block from anywhere (a byline's profile, a long press) takes that person's
+            // comments off the thread at once.
+            .onReceive(BlockList.shared.$ids) { ids in hideBlocked(ids) }
         }
         // A tapped byline opens the profile from this sheet: one under it can't present.
         .friendProfileHost()
@@ -289,6 +298,9 @@ struct NightCommentsView: View {
         }
         .padding(.vertical, 12)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        // Long press anywhere on the row: Report comment and Block, as in its •••.
+        .contentShape(Rectangle())
+        .moderationContextMenu(target) { removeComments(by: comment.userId) }
     }
 
     /// Report or block someone else's comment (nothing on your own), then delete when you may.
@@ -327,6 +339,14 @@ struct NightCommentsView: View {
         if let pending = pendingDelete, pending.userId.lowercased() == userId.lowercased() {
             pendingDelete = nil
         }
+    }
+
+    private func hideBlocked(_ ids: Set<String>) {
+        let shown = commentsHidingBlocked(comments, blocked: ids)
+        guard shown.count != comments.count else { return }
+        post.comments = max(0, post.comments - (comments.count - shown.count))
+        comments = shown
+        if let pending = pendingDelete, ids.contains(pending.userId.lowercased()) { pendingDelete = nil }
     }
 
     /// The server enforces this too; here it only decides whether to show the button.

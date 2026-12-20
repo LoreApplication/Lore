@@ -365,3 +365,9 @@ public enum FeedCardMenuItem: String, Equatable, CaseIterable {
 public func feedCardMenuItems(canModerate: Bool, canTry: Bool = false) -> [FeedCardMenuItem] {
     (canTry ? [.tryThisNight] : []) + (canModerate ? [.share, .report, .block] : [.share])
 }
+
+/// The long-press menu on a comment: Report, then Block, on someone else's only. Empty on your
+/// own, on sample content and when logged out, so the row gets no long-press menu at all.
+public func moderationMenuItems(canModerate: Bool) -> [FeedCardMenuItem] {
+    canModerate ? [.report, .block] : []
+}

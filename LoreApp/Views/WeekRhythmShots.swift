@@ -94,8 +94,10 @@ enum WeekShots {
 
     static let me = "0de00000-0000-4000-8000-0000000000a9"
 
+    /// Friends' sample nights default to 7.5: a loved night, but under 8, so a friend's favorite
+    /// is only a stop they starred, as the mockup's lines assume (8 or more makes every stop one).
     static func post(_ id: String, _ who: String, _ title: String, _ date: String, with: String = "", stops: [String],
-                     photo: String, star: String? = nil, mine: Bool = false, score: Double = 8, likes: Int = 2) -> FeedPost {
+                     photo: String, star: String? = nil, mine: Bool = false, score: Double = 7.5, likes: Int = 2) -> FeedPost {
         var p = FeedPost(id: "0de00000-0000-4000-8000-\(String(repeating: "0", count: max(0, 12 - id.count)))\(id)",
                          who: who, initials: String(who.prefix(1)), when: "2d",
                          dateLabel: WeekRhythm.format("MMM d", WeekRhythm.parse(date) ?? Date(), ny), title: title, person: with,

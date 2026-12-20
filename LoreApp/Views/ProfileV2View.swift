@@ -597,7 +597,12 @@ struct ProfileV2NightID: Identifiable, Equatable {
 
 // MARK: - Your profile
 
-/// Your Profile with the flag on: the header ProfileView builds, then the three tabs.
+/// Your Profile with the flag on: the header ProfileView builds, then one scroll with your
+/// nights first at every size of your web (web tiers pick, Dec 19; `ProfileSectionOrder`):
+/// - Two of you: your #1, your top 10, your nights, then People as one small card.
+/// - Your table: your #1, your top 10, the little cluster, then your nights.
+/// - Your orbit and your sky: your top 10 as a strip, the web, then your nights.
+/// Nobody tagged yet: no People at all. The web never steps back down (`WebTierStore`).
 struct ProfileV2OwnPage: View {
     @ObservedObject var model: AppModel
     let header: AnyView
@@ -608,22 +613,20 @@ struct ProfileV2OwnPage: View {
     @Binding var scrollRequest: ProfileScrollRequest?
     var fixture: ProfileV2Fixture? = nil
     var visit: Int = 0
-    /// "Log a night" on the empty People, Nights and Gallery tabs (Profile's log-last-night action).
+    /// "Log a night" on the empty People and Nights (Profile's log-last-night action).
     var onLogNight: () -> Void = {}
 
-    @State private var tab: ProfileV2Tab
-    /// You picked a tab (or a night just logged, or "You" in a circle, did): People loading
-    /// doesn't move Profile to People any more.
-    @State private var tabChosen = false
     @StateObject private var people: OwnPeopleModel
+    @ObservedObject private var tiers = WebTierStore.shared
+    @ObservedObject private var topShown = TopNightVisibilityStore.shared
     @State private var recap: ProfileV2NightID?
     @State private var shownProfile: FriendRef?
-    /// A night just logged, to scroll to once the Nights tab has it.
+    /// A night just logged, to scroll to once it's on the page.
     @State private var scrollToNight: String?
+    /// "All 10" and "All 19": the whole list in place.
+    @State private var allTopTen = false
+    @State private var allNights = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// People has had someone in it on this phone, so Profile opens on People straight away.
-    private static func hadPeopleKey(_ userId: String) -> String { "profileV2.hadPeople.\(userId.lowercased())" }
 
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
@@ -639,9 +642,6 @@ struct ProfileV2OwnPage: View {
         self.fixture = fixture
         self.visit = visit
         self.onLogNight = onLogNight
-        // Nights until People has someone in it (`ownProfileOpening`).
-        _tab = State(initialValue: fixture?.initialTab ?? .ownProfileOpening(
-            hasPeople: UserDefaults.standard.bool(forKey: Self.hadPeopleKey(me.id))))
         _people = StateObject(wrappedValue: OwnPeopleModel(
             userId: me.id, fixture: fixture.map { $0.people ?? OwnPeopleModel.fromCircle($0.circle) },
             fixtureFollows: fixture?.follows ?? []))
@@ -654,61 +654,57 @@ struct ProfileV2OwnPage: View {
             .compactMap { model.db.evenings[$0] }
     }
 
+    /// The tier your people make, never below the highest you've seen.
+    private var tier: WebTier {
+        let computed = PeopleWeb.tier(people: people.sections.all, thresholds: tiers.thresholds)
+        return WebTierMark.shown(computed: computed, seen: fixture == nil ? tiers.seen : nil)
+    }
+
+    private var hasPeople: Bool { people.loaded && !PeopleWeb.tierPeople(people.sections.all).isEmpty }
+
+    private func item(_ ev: Evening, position: Int, scores: [String: Double]) -> ProfileNightItem {
+        let names = WebNightPerson.everyone(person: ev.person, tagged: (model.db.nightTags[ev.id] ?? []).map(\.friend))
+            .map(\.name)
+        return ProfileNightItem(position: position, night: ev, photoURL: photosByNight[ev.id]?.first,
+                                score: scores[ev.id].map { String(format: "%.1f", $0) },
+                                withLine: names.isEmpty ? "just you" : "with \(WebMomentCopy.names(names))")
+    }
+
+    /// Your top 10, best first.
+    private var topTen: [ProfileNightItem] {
+        let scores = model.nightScoresVisible ? eveningScoresFor(model.db) : [:]
+        return model.db.eveningRank.compactMap { model.db.evenings[$0] }.prefix(10).enumerated()
+            .map { item($0.element, position: $0.offset + 1, scores: scores) }
+    }
+
+    /// "Aug 14 · Westlight · with Sam" under your #1.
+    private func topDetail(_ top: ProfileNightItem) -> String {
+        let area = top.night.stopIds.lazy.compactMap { self.model.db.items[$0]?.area }
+            .first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        return [ProfileShelf.shortDay(top.night.date), area, top.withLine].compactMap { $0 }.joined(separator: " · ")
+    }
+
     var body: some View {
+        let order = ProfileSectionOrder.sections(tier: tier, hasPeople: hasPeople, hasNights: !timeline.isEmpty)
+        let top = topTen
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                // The #1 and Lately are on Nights now: the header stays short, so the web fits on
-                // the first screen.
-                ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true }))
-                    .padding(.top, 6)
-                switch tab {
-                case .people:
-                    OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
-                                     nightTags: model.db.nightTags, photosByNight: photosByNight,
-                                     initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
-                                     onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
-                        .padding(.top, Facelift.Space.md)
-                case .nights:
-                    let nights = timeline
-                    if nights.isEmpty {
-                        EmptyStateBlock(copy: EmptyStates.profileNights, onLogNight: onLogNight)
-                            .padding(.top, Theme.spaceMD)
-                    } else {
-                    // Your #1 and Lately (ProfileShelf.swift).
-                    OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
-                    NightsCalendarView(nights: nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
-                                       onOpen: { recap = ProfileV2NightID(value: $0) })
-                        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
-                    NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls,
-                               social: social, showsWeekRecap: fixture == nil, timeline: true)
-                        .padding(.top, Theme.spaceMD)
-                    }
-                case .gallery:
-                    let photos = profileGallery(timeline.map {
-                        GalleryNight(nightId: $0.id, date: $0.date, title: $0.title, photoURLs: photosByNight[$0.id] ?? [])
-                    })
-                    ProfileGalleryView(photos: photos, isOwn: true,
-                                       onOpen: { recap = ProfileV2NightID(value: $0.nightId) },
-                                       onLogNight: onLogNight)
-                        .padding(.top, Theme.spaceMD)
+                ForEach(Array(order.enumerated()), id: \.offset) { _, section in
+                    sectionView(section, top: top)
                 }
-                // NightsView leaves room for the tab bar itself; the empty Nights tab doesn't.
-                if tab != .nights || timeline.isEmpty {
+                if timeline.isEmpty || !allNights {
                     Color.clear.frame(height: 90)
                 }
             }
         }
         .background(Facelift.Colors.background.ignoresSafeArea())
-        // As Profile v1 does: the card of the night just logged, under the calendar, comes
-        // into view (`NightsView` gives each card `ProfileScrollID.night`).
+        // A night just logged comes into view (`NightsView` gives each card `ProfileScrollID.night`).
         .task(id: scrollToNight) {
             guard let id = scrollToNight else { return }
-            // Let the Nights tab and the night reach the list first.
             try? await Task.sleep(nanoseconds: 350_000_000)
             guard !Task.isCancelled else { return }
-            // Reduce Motion: straight to the night, no scroll animation.
             if reduceMotion {
                 proxy.scrollTo(ProfileScrollID.night(id), anchor: .center)
             } else {
@@ -718,28 +714,22 @@ struct ProfileV2OwnPage: View {
         }
         }
         .task(id: visit) {
+            await tiers.load(userId: fixture == nil ? me.id : nil)
             await people.load()
-            // Someone is in People now: Profile opens there, now (unless you picked a tab) and
-            // from now on.
-            guard fixture == nil, !people.sections.isEmpty else { return }
-            UserDefaults.standard.set(true, forKey: Self.hadPeopleKey(me.id))
-            if !tabChosen { tab = .ownProfileOpening(hasPeople: true) }
+        }
+        .task(id: visit) {
+            guard fixture == nil else { return }
+            await topShown.load()
         }
         // Someone unhidden (or hidden) in Settings: People agrees at once.
         .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
             people.hiddenChanged()
         }
-        // "You" tapped in someone else's circle: back here, on People.
-        .onReceive(OwnProfileRouter.shared.$request) { request in
-            if request != nil { tab = .people; tabChosen = true }
-        }
-        // A night just logged: show it on the Nights tab, scrolled to its card. Any scroll
-        // request is done with here.
+        // A night just logged: the whole list, scrolled to its card.
         .onChange(of: scrollRequest, initial: true) { _, request in
             guard let request else { return }
             if case .night(let id) = request.target {
-                tab = .nights
-                tabChosen = true
+                allNights = true
                 scrollToNight = id
             }
             scrollRequest = nil
@@ -751,6 +741,76 @@ struct ProfileV2OwnPage: View {
         .sheet(item: $recap) { item in
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recap != nil }, set: { if !$0 { recap = nil } }))
+        }
+    }
+
+    private func open(_ id: String) { recap = ProfileV2NightID(value: id) }
+
+    @ViewBuilder
+    private func sectionView(_ section: ProfileSection, top: [ProfileNightItem]) -> some View {
+        switch section {
+        case .topNight:
+            if let first = top.first {
+                WebSectionHeading(title: "Your #1")
+                OwnTopNightCard(item: first, detail: topDetail(first), onOpen: { open(first.night.id) })
+                    .contextMenu {
+                        if fixture == nil {
+                            Button(topShown.shown ? ProfileShelf.hide : "Show on my profile") {
+                                let value = !topShown.shown
+                                Task { _ = await topShown.set(value) }
+                            }
+                        }
+                    }
+                if !topShown.shown {
+                    HiddenTopNightLine { Task { _ = await topShown.set(true) } }
+                        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
+                }
+            }
+        case .topTenList:
+            let rest = Array(top.dropFirst())
+            if !rest.isEmpty {
+                WebSectionHeading(title: OwnTopTenSection.heading,
+                                  action: (title: "All \(top.count)", run: { withAnimation { allTopTen.toggle() } }))
+                OwnTopTenSection(items: allTopTen ? rest : Array(rest.prefix(tier == .twoOfYou ? 4 : 3)),
+                                 strip: false, onOpen: open)
+            }
+        case .topTenStrip:
+            WebSectionHeading(title: OwnTopTenSection.heading,
+                              action: (title: "All \(top.count)", run: { withAnimation { allTopTen.toggle() } }))
+            OwnTopTenSection(items: top, strip: !allTopTen, onOpen: open)
+        case .people:
+            OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
+                             nightTags: model.db.nightTags, photosByNight: photosByNight,
+                             initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
+                             tier: tier,
+                             onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
+        case .nights:
+            nightsSection
+        }
+    }
+
+    @ViewBuilder private var nightsSection: some View {
+        let nights = timeline
+        if nights.isEmpty {
+            EmptyStateBlock(copy: EmptyStates.profileNights, onLogNight: onLogNight)
+                .padding(.top, Theme.spaceMD)
+        } else {
+            WebSectionHeading(title: "Your nights",
+                              action: (title: allNights ? "Less" : "All \(nights.count)",
+                                       run: { withAnimation { allNights.toggle() } }))
+            if allNights {
+                NightsCalendarView(nights: nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
+                                   onOpen: { open($0) })
+                    .padding(.horizontal, Theme.pageEdge)
+                NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls,
+                           social: social, showsWeekRecap: fixture == nil, timeline: true)
+                    .padding(.top, Theme.spaceMD)
+            } else {
+                OwnNightsGrid(items: nights.prefix(6).enumerated().map {
+                    ProfileNightItem(position: $0.offset + 1, night: $0.element,
+                                     photoURL: photosByNight[$0.element.id]?.first, score: nil, withLine: "")
+                }, onOpen: open)
+            }
         }
     }
 }

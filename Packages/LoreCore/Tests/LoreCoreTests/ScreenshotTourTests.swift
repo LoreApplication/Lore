@@ -99,4 +99,16 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
+
+    /// Your web grows with you: every mockup screen is shot on PRs, and each is a harness screen.
+    func testTheWebTierScreensAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/WebMomentViews.swift") + text("LoreApp/Views/PeopleListScreenshots.swift")
+        for name in ["web-tier-you-1", "web-tier-you-2", "web-tier-you-3", "web-tier-you-4", "web-tier-you-1-light",
+                     "web-moment-table", "web-moment-orbit", "web-moment-sky", "web-moment-one",
+                     "web-moment-one-light", "web-moment-same", "web-moment-new", "web-moment-solo", "web-import"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
 }

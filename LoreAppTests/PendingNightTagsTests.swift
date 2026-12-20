@@ -195,6 +195,31 @@ final class PendingNightTagsTests: XCTestCase {
                        "the night's text with the plain link, no token")
     }
 
+    /// The invite inbox sends many people at once, each for their own night: a person's own night
+    /// wins over the one the maker was made for.
+    func testAPersonsOwnNightIsTheOneTheirTokenIsMadeFor() async throws {
+        let other = "55555555-5555-4555-8555-555555555555"
+        server.respond = { [token] method, path in
+            path == "/rest/v1/pending_night_tags" && method == "POST"
+                ? (201, #"[{"display_name":"Leo","token":"\#(token)"}]"#) : nil
+        }
+        let maker = PendingTokenMaker(nightId: nightId)
+        var leo = PendingPerson(name: "Leo")
+        leo.nightId = other
+        _ = await maker.token(for: leo)
+        _ = await maker.token(for: PendingPerson(name: "Maya"))
+        let posts = seen(Self.tagsPath, "POST")
+        XCTAssertEqual(posts.count, 2)
+        XCTAssertEqual(posts.first?.body["night_id"] as? String, other, "Leo's own night")
+        XCTAssertEqual(posts.last?.body["night_id"] as? String, nightId, "the maker's night, for someone with none")
+        // With no night on the maker, a person's own night still makes their token.
+        let bare = PendingTokenMaker(nightId: nil)
+        var nia = PendingPerson(name: "Nia")
+        nia.nightId = other
+        let made = await bare.token(for: nia)
+        XCTAssertEqual(made, token)
+    }
+
     func testNoNightOnTheServerNoToken() async {
         for id in [nil, "id1001"] as [String?] {
             let made = await PendingTokenMaker(nightId: id).token(for: PendingPerson(name: "Dev"))

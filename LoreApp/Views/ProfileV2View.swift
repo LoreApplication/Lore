@@ -641,6 +641,9 @@ struct ProfileV2OwnPage: View {
     var visit: Int = 0
     /// "Log a night" on the empty People, Nights and Gallery tabs (Profile's log-last-night action).
     var onLogNight: () -> Void = {}
+    /// The slim copy of the header tile that comes down over the page as it scrolls
+    /// (ProfileHeaderDrop.swift). Nil: no slim card.
+    var pinned: ProfileHeaderPinInfo? = nil
 
     @State private var tab: ProfileV2Tab
     /// You picked a tab (or a night just logged, or "You" in a circle, did): People loading
@@ -660,7 +663,7 @@ struct ProfileV2OwnPage: View {
     init(model: AppModel, header: AnyView, me: CircleOwner, photosByNight: [String: [String]],
          coverControls: [String: NightCoverControl], social: [String: NightSocialCounts],
          scrollRequest: Binding<ProfileScrollRequest?>, fixture: ProfileV2Fixture? = nil, visit: Int = 0,
-         onLogNight: @escaping () -> Void = {}) {
+         onLogNight: @escaping () -> Void = {}, pinned: ProfileHeaderPinInfo? = nil) {
         self.model = model
         self.header = header
         self.me = me
@@ -671,6 +674,7 @@ struct ProfileV2OwnPage: View {
         self.fixture = fixture
         self.visit = visit
         self.onLogNight = onLogNight
+        self.pinned = pinned
         // Nights while your web is "Two of you", then People (`ownProfileOpening(tier:)`).
         let seenTier = WebTier(stored: WebTierStore.shared.localSeen(me.id)) ?? .twoOfYou
         let hadTable = UserDefaults.standard.bool(forKey: Self.hadPeopleKey(me.id))
@@ -697,7 +701,7 @@ struct ProfileV2OwnPage: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
+                header.id(ProfileScrollID.top)
                 // The #1 and Lately are on Nights now: the header stays short, so the web fits on
                 // the first screen.
                 ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true }))
@@ -744,7 +748,11 @@ struct ProfileV2OwnPage: View {
             }
             // How far you've scrolled, for the Orbit nav's fold (#370).
             .background(alignment: .top) { OrbitScrollProbe() }
+            // And for the slim header card that comes down over the page.
+            .background(alignment: .top) { ProfileHeaderScrollProbe() }
         }
+        // The slim header card over the top of the page once the tile has scrolled away.
+        .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy))
         .background(Facelift.Colors.background.ignoresSafeArea())
         // As Profile v1 does: the card of the night just logged, under the calendar, comes
         // into view (`NightsView` gives each card `ProfileScrollID.night`).

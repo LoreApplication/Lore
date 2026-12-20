@@ -26,7 +26,7 @@ final class PeopleWebPicksTests: XCTestCase {
         PeopleRow(id: "u-me", userId: "u-me", name: "You", kind: .you, nightsTogether: nights)
     }
 
-    /// About 40 people, as "Web-40": 3 inner, 9 middle, 28 outer (2 not on Lore).
+    /// About 40 people, as "Web-40": 3 inner, 10 middle (Maya is not on Lore), 27 outer.
     private var forty: [PeopleRow] {
         var people = [lore("Ben", 12), lore("Jake", 7), lore("Sam", 5)]
         people += [lore("Ava", 4), lore("Theo", 4), locked("Nina", 3), lore("Omar", 3), lore("Zoe", 2),

@@ -427,6 +427,11 @@ struct BatchInviteView: View {
     /// page. Its privacy is read from the server before the first text goes out
     /// (`InvitePreviewLoader`); a private night shows nothing.
     var preview: InviteNightPreview? = nil
+    /// The step's title and its first button, when "Send the night to Jess and Theo" isn't right
+    /// (the invite inbox on Activity: many people, each for their own night).
+    var titleOverride: String? = nil
+    /// Told each time someone's invite goes out, by name (the inbox drops them at once).
+    var onSent: ((String) -> Void)? = nil
 
     @State private var queue = BatchInviteQueue(names: [])
     @State private var code: String? = SupabaseAPI.shared.myInviteCode
@@ -449,13 +454,14 @@ struct BatchInviteView: View {
     @ScaledMetric(relativeTo: .body) private var scaledCircle: CGFloat = WhoIconMetrics.baseCircle
 
     private var names: [String] { invitees.map(\.name) }
+    private var stepTitle: String { titleOverride ?? batchInviteTitle(names) }
 
     var body: some View {
         // The buttons are pinned at standard sizes and follow the list at accessibility sizes, as on
         // "Who was there?".
         ScreenWithActions {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    StepHeader(title: batchInviteTitle(names),
+                    StepHeader(title: stepTitle,
                                sub: "They aren't on Lore yet. Each gets their own link, so the night is waiting for them when they join.")
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         ForEach(Array(invitees.enumerated()), id: \.offset) { i, person in
@@ -473,7 +479,7 @@ struct BatchInviteView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } actions: {
             VStack(spacing: Theme.spaceMD) {
-                PrimaryButton(title: queue.results.isEmpty ? batchInviteTitle(names) : "Send the next one",
+                PrimaryButton(title: queue.results.isEmpty ? stepTitle : "Send the next one",
                               disabled: running) { sendNext() }
                 Button {
                     queue.skipRest()
@@ -593,7 +599,7 @@ struct BatchInviteView: View {
                 sentPreview = await InvitePreviewLoader.resolved(preview, nightId: tokenMaker.nightId)
             }
             let token = await tokenMaker.token(for: person)
-            switch pendingInviteAction(code: code, senderName: sender, nightTitle: nightTitle,
+            switch pendingInviteAction(code: code, senderName: sender, nightTitle: person.nightTitle ?? nightTitle,
                                        preview: sentPreview, claimToken: token) {
             case .failed(let line):
                 note = line
@@ -616,6 +622,9 @@ struct BatchInviteView: View {
     private func finished(_ result: BatchInviteQueue.Result) {
         queue.finish(result)
         running = false
+        if result == .sent, let i = queue.results.indices.last, invitees.indices.contains(i) {
+            onSent?(invitees[i].name)
+        }
         if result == .failed { note = "Couldn't send that text. Tap to try the next one." }
         if queue.isDone {
             onDone()

@@ -566,12 +566,19 @@ struct PeopleWebCanvas: View {
     @State private var breathing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
 
     private var scale: CGFloat { CGFloat(layout.scale) }
     private var height: Double { layout.drawnHeight }
     private var dark: Bool { colorScheme == .dark }
 
     private func point(_ p: CirclePoint) -> CGPoint { CGPoint(x: p.x, y: p.y) }
+
+    /// A face's centre on whole device pixels, so a dashed outline is drawn the same way every
+    /// frame of the orbit instead of at a new sub-pixel phase each time (it shimmered).
+    private func snapped(_ p: CirclePoint) -> CGPoint {
+        point(PeopleWebOutline.snapped(p, scale: Double(displayScale)))
+    }
 
     /// One light spring, inner ring first. None with Reduce Motion.
     private func pop(_ ring: Int) -> Animation? {
@@ -767,7 +774,9 @@ struct PeopleWebCanvas: View {
         guard turning else { return .zero }
         let period = 2 * (5 + Double(index % 5) * 0.7)
         let p = (time + Double(index) * 1.3) * 2 * .pi / period
-        return CGSize(width: 0.9 * sin(p), height: 1.4 * cos(p))
+        let ds = Double(displayScale)
+        return CGSize(width: PeopleWebOutline.snapped(0.9 * sin(p), scale: ds),
+                      height: PeopleWebOutline.snapped(1.4 * cos(p), scale: ds))
     }
 
     private func face(_ row: PeopleRow, _ node: PeopleWebNode, spot: PeopleLabelSpot?,
@@ -795,11 +804,11 @@ struct PeopleWebCanvas: View {
             .accessibilityLabel(faceAccessibility?(row) ?? PeopleListCopy.accessibilityLabel(row))
             .accessibilityHint(pair == nil ? "Shows a card" : "Opens their profile")
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-            .position(point(node.center))
+            .position(snapped(node.center))
             if let spot, let input {
                 nameLabel(row)
                     .frame(width: CGFloat(input.width) + 4, height: CGFloat(input.height))
-                    .position(x: CGFloat(node.center.x + spot.dx), y: CGFloat(node.center.y + spot.dy))
+                    .position(x: snapped(node.center).x + CGFloat(spot.dx), y: snapped(node.center).y + CGFloat(spot.dy))
                     .opacity(spot.hidden ? 0 : 1)
                     .animation(.easeInOut(duration: 0.25), value: spot.hidden)
                     .allowsHitTesting(false)
@@ -1031,6 +1040,25 @@ struct PeopleMatteFace: View {
     }
 }
 
+/// The dashed ring round someone not on Lore. A whole number of equal dashes round the face
+/// (`PeopleWebOutline.dashes`), drawn from a fixed start, so nothing about it depends on where the
+/// face is. The web puts a face on whole device pixels (`PeopleWebCanvas.snapped`), so the stroke
+/// lands on the pixels the same way every frame and stays still as the person orbits.
+struct NotOnLoreOutline: View {
+    let diameter: CGFloat
+    let color: Color
+
+    var body: some View {
+        let pattern = PeopleWebOutline.dashes(diameter: Double(diameter))
+        Circle()
+            .inset(by: CGFloat(PeopleWebOutline.lineWidth / 2))
+            .stroke(color, style: StrokeStyle(lineWidth: CGFloat(PeopleWebOutline.lineWidth),
+                                              dash: [CGFloat(pattern.dash), CGFloat(pattern.gap)], dashPhase: 0))
+            .frame(width: diameter, height: diameter)
+            .allowsHitTesting(false)
+    }
+}
+
 /// A face on the web, a card or a row: their profile photo; else a photo from your latest night
 /// together (with their initial on a chip); else their matte tone and initial. A private account
 /// is greyed; someone not on Lore is a dashed circle; someone you follow with no nights yet is a
@@ -1051,8 +1079,7 @@ struct PeopleFaceImage: View {
                     .foregroundColor(Facelift.Colors.textSecondary)
                     .frame(width: size, height: size)
                     .background(Circle().fill(Facelift.Colors.background))
-                    .overlay(Circle().strokeBorder(Facelift.Colors.textSecondary,
-                                                   style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
+                    .overlay(NotOnLoreOutline(diameter: size, color: Facelift.Colors.textSecondary))
             } else {
                 matte
                     .saturation(row.kind == .privateAccount ? 0.25 : 1)

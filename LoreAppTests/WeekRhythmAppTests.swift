@@ -13,7 +13,7 @@ final class WeekRhythmAppTests: XCTestCase {
 
     func testTheFlagIsOnInDebug() {
         XCTAssertTrue(LaunchFlags.weekRhythm)
-        XCTAssertEqual(FeedView.cardSpacing, 12, "the week's feed sets cards 12 pt apart, as the mockup does")
+        XCTAssertEqual(FeedView.postSpacing, 12, "the week's feed sets cards 12 pt apart, as the mockup does")
     }
 
     // MARK: - The feed's posts

@@ -6751,8 +6751,9 @@ extension SupabaseAPI {
         guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return nil }
         let data = try await call("/rest/v1/rpc/night_share_token", method: "POST",
                                   body: ["p_night_id": nightId.lowercased(), "p_via": via.rawValue])
+        // `try?` flattens the decoded `String?`: a JSON null (private night) lands in the else.
         guard let raw = try? JSONDecoder().decode(String?.self, from: data) else { return nil }
-        return raw.flatMap(Invite.normalizedClaimToken)
+        return Invite.normalizedClaimToken(raw)
     }
 
     /// "Ask Noah to add you": asks once from the owner's share link. Nothing about the asker

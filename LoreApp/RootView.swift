@@ -900,6 +900,7 @@ final class AppModel: ObservableObject {
         if let atCommit = newNightSave(next, nightId: addedId) {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
+            EveningNudgeScheduler.nightLogged(date: atCommit.date)
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
             var notes: [String] = []
@@ -2062,11 +2063,20 @@ struct RootView: View {
             model.retryUnsavedNightsQuietly()
             if mainNav.hasActivity { Task { await activity.refreshForDot() } }
             LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
+            let nights = eveningNudgeNights
+            Task { await EveningNudgeScheduler.refresh(nights: nights) }
             presentMorningDebriefIfNeeded()
             newYearsEvePromptSeen()
             scheduleAlwaysAsk()
         case .background:
-            LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
+            // Tonight's photo nudge first, then the morning reminder, which steps aside for a
+            // night the nudge has (one push a night). Kept running briefly in the background.
+            let logged = loggedNightDates
+            let nights = eveningNudgeNights
+            EveningNudgeScheduler.withBackgroundTime {
+                await EveningNudgeScheduler.refresh(nights: nights)
+                await LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: logged)
+            }
         default:
             break
         }
@@ -2432,6 +2442,13 @@ struct RootView: View {
             now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
             debriefShownNight: LastNightReminderScheduler.debriefShownNight()) else { return nil }
         return AutoDraftModel.hasMaterial(nightDate: night, sources: DeviceNightDraftSources.shared) ? night : nil
+    }
+
+    /// Your recent nights for the evening photo nudge (`usualNightInputs`), once they've loaded
+    /// from the server; nil before, so the copy kept on the phone is used instead.
+    private var eveningNudgeNights: [String: Int?]? {
+        guard model.serverLibraryApplied else { return nil }
+        return usualNightInputs(model.db.evenings.values, items: model.db.items, now: Date(), calendar: .current)
     }
 
     /// The nights (evenings) already logged, for the reminder.

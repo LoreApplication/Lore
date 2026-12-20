@@ -221,7 +221,21 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
             // Every visit goes in the draft's log, short ones too ("Were you here?").
             self.logVisit(latitude: coord.latitude, longitude: coord.longitude,
                           arrival: arrival, departure: departure)
+            self.photoNudgeVisit(arrival: arrival, departure: departure)
             await self.visitDetected(coord: coord, arrival: arrival, dwell: dwell)
+        }
+    }
+
+    /// The evening photo nudge's "Settled in somewhere good?" (`EveningNudgeScheduler`): only with
+    /// Always location and someone signed in. Only the arrival time is kept, on the phone; the
+    /// nudge never names the place.
+    func photoNudgeVisit(arrival: Date, departure: Date?) {
+        guard isSignedIn(), visits.authorizationStatus == .authorizedAlways,
+              arrival != Date.distantPast else { return }
+        if departure == nil {
+            EveningNudgeScheduler.visitArrived(arrival)
+        } else {
+            EveningNudgeScheduler.visitDeparted(arrival: arrival)
         }
     }
 

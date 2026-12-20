@@ -1279,10 +1279,24 @@ struct StopEditSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                // A way to close it besides the drag: at accessibility sizes the sheet opens large
+                // and a swipe scrolls its content instead (seen in the SE3 ax-xl sim cell).
+                HStack {
+                    Spacer(minLength: 0)
+                    Button(action: onDone) {
+                        Text("Done").ln(15.5, .semibold).foregroundColor(LN.text)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    // Not plain "Done": the photo picker over this sheet has its own Done.
+                    .accessibilityLabel("Done with this stop")
+                    .accessibilityIdentifier("stop.done")
+                }
                 LNSheetHeader(kicker: "change the place or the time", title: stops.first { $0.tmpId == tmpId }?.name ?? "")
                 TimelineSection(stops: one, quiet: true)
             }
-            .padding(.horizontal, LN.edge).padding(.top, 24).padding(.bottom, 20)
+            .padding(.horizontal, LN.edge).padding(.top, 8).padding(.bottom, 20)
         }
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .presentationDetents([.medium, .large])

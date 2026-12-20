@@ -115,8 +115,13 @@ extension SimTestCase {
             pickAndConfirm()
         }
         wait(removeButton, "a picked photo on the stop", timeout: 30)
-        // Close the stop's sheet.
-        app.swipeDown(velocity: .fast)
+        // Close the stop's sheet with its Done (at accessibility sizes a swipe only scrolls it).
+        let done = button("stop.done")
+        if exists(done, within: 3) {
+            tap(done, "Done on the stop's sheet")
+        } else {
+            app.swipeDown(velocity: .fast)
+        }
         Thread.sleep(forTimeInterval: 1)
     }
 

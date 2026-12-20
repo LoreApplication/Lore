@@ -958,14 +958,14 @@ struct FeedPostCard: View {
                 .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
                 .accessibilityHint("Opens the photos")
                 .overlay(alignment: .topLeading) {
-                    // A friend's night inside their top 10 gets #358's chip ("#4 · 8.9", from the
-                    // feed's rank_index); otherwise the facelift's chip (the score, or "#1 · 9.6"
-                    // when the owner's rank is known).
+                    // The rank is #358's call (its Top 10 rule, its "#1" shimmer, never on your own
+                    // night): a friend's night inside their top 10 shows "#4 · 8.9". Every other
+                    // card shows the facelift's chip with the score alone (#365's look).
                     Group {
                         if friendRankChip != nil {
                             FeedTopTenChip(position: post.rankPosition ?? 0, score: chipScore)
                         } else {
-                            FeedRankChip(rank: post.ownerRank, scoreText: scoreText, scoresVisible: showScore)
+                            FeedRankChip(rank: nil, scoreText: scoreText, scoresVisible: showScore)
                         }
                     }
                     .padding(12).allowsHitTesting(false)

@@ -730,10 +730,23 @@ struct RankShowdownView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.top, 26)
-                .padding(.bottom, 12)
+                .padding(.top, 12)
+                .overlay(alignment: .top) { if !typeSize.isAccessibilitySize { VsDisc().padding(.top, 12 + LNFaceOffCard.photoHeight / 2 - 22) } }
+                // `.res`: "Employees Only takes it", under the cards once one wins.
+                Group {
+                    if let w = winner {
+                        (Text((w ? right : left).name).font(.system(size: 18, weight: .semibold, design: .serif).italic())
+                            .foregroundColor(LN.text)
+                         + Text(" takes it").foregroundColor(LN.text2))
+                            .ln(15)
+                            .transition(.opacity)
+                    } else {
+                        Text(" ").ln(15)
+                    }
+                }
+                .frame(maxWidth: .infinity)
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
+                    .frame(maxWidth: .infinity)
                     .disabled(winner != nil)
             }
             .padding(.bottom, Theme.spaceXL)
@@ -748,29 +761,9 @@ struct RankShowdownView: View {
         let won = winner == isRight
         let lost = winner != nil && !won
         return Button(action: { pick(isRight) }) {
-            RankPhotoCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil),
-                          faded: lost)
-                .aspectRatio(typeSize.isAccessibilitySize ? 1.3 : 0.62, contentMode: .fit)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .stroke(Theme.accent, lineWidth: won ? 3 : 0)
-                )
-                .overlay(alignment: .topLeading) {
-                    if won {
-                        Label(RankFunCopy.takesIt(v.name), systemImage: "sparkle")
-                            .font(Theme.caption).fontWeight(.semibold)
-                            .foregroundColor(Theme.onAccent)
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(Theme.accent).clipShape(Capsule())
-                            .padding(Theme.spaceSM)
-                            .transition(.scale.combined(with: .opacity))
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if won { RankSparkle().offset(x: 4, y: -24) }
-                }
+            LNFaceOffCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil),
+                          won: won, lost: lost, compact: typeSize.isAccessibilitySize)
                 .scaleEffect(won && !reduceMotion ? 1.03 : (lost && !reduceMotion ? 0.97 : 1))
-                .shadow(color: Theme.accent.opacity(won ? 0.25 : 0), radius: 14, y: 6)
         }
         // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
         // ignores a second tap.
@@ -875,7 +868,7 @@ struct RankCompareView: View {
                         pickCard(newCard, isNew: true)
                         pickCard(oppCard, isNew: false)
                     }
-                    .overlay { VsDisc() }
+                    .overlay(alignment: .top) { VsDisc().padding(.top, LNFaceOffCard.photoHeight / 2 - 22) }
                     .padding(.top, Theme.spaceSM)
                 }
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
@@ -887,7 +880,7 @@ struct RankCompareView: View {
 
     private func pickCard(_ card: RankCardModel, isNew: Bool) -> some View {
         Button(action: { onPick(isNew) }) {
-            RankPhotoCard(card: card).aspectRatio(typeSize.isAccessibilitySize ? 1.3 : 0.62, contentMode: .fit)
+            LNFaceOffCard(card: card, tag: isNew ? "tonight" : nil, compact: typeSize.isAccessibilitySize)
         }
         .buttonStyle(.plain)
         .accessibilityLabel([card.title, card.sub].filter { !$0.isEmpty }.joined(separator: ", "))
@@ -926,12 +919,14 @@ struct RankCompareView: View {
 
 struct VsDisc: View {
     var body: some View {
+        // `.vs`: 44 pt, the page's ground, italic serif 18.
         Text("vs")
-            .font(.system(.callout, design: .serif, weight: .semibold)).italic()
-            .foregroundColor(Theme.text)
-            .frame(width: 42, height: 42)
-            .background(Circle().fill(Theme.background))
-            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .lnSerif(18)
+            .foregroundColor(LN.text)
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(LN.bg))
+            .overlay(Circle().strokeBorder(LN.glassline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 8, y: 6)
             .accessibilityHidden(true)
     }
 }

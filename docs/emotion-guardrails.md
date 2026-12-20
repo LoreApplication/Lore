@@ -87,6 +87,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - The orb is drawn, not stuck on: no outline, no tilt. Reduce Motion holds its glow still.
 - It shows on the night page, as a Hall of Fame shelf on the profile (no count, no empty state) and on the share card's stub. Friends see it only where they can already see the night, and see "Ben and Jake put this in their Hall of Fame" only for the people whose own side of the night (their own copy) is in theirs. Nobody can mark a night they weren't on.
 - "Send to Ben and Jake" opens the iOS share sheet with the card. Lore sends nothing itself.
+- **The Jan 1 pack** (`JanFirstPack`): its own moment on January 1, never the opener of Year in Review, and matte paper, never foil (Ben). It holds only the nights you marked that year, with no count. It opens by itself once a year on Jan 1, only with at least one marked night (none, and nothing shows), and the Hall of Fame shelf can open it again all January. Reduce Motion cross-fades it; nothing flies or tears.
+- **"On this day"** (`OnThisDay`): one local notification a year after a Hall of Fame night, "A year ago tonight", at 6 PM (never before 9 AM). It's the day's one push (`OnePushADay`): not set on a day with another Lore notification, it gives way to "Out last night?", and the evening photo nudge steps aside on its day. Only when notifications are already allowed; one-tap mute on the notification and in Settings → Notifications → On this day.
 
 ### Activity / notifications
 - **Evoke:** being seen. **Avoid:** guilt and nagging.

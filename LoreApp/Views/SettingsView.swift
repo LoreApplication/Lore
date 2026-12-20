@@ -26,6 +26,8 @@ struct SettingsView: View {
     @ObservedObject private var push = PushManager.shared
     /// The Photo nudges switch (`PhotoNudgePreference`), on unless turned off.
     @AppStorage(PhotoNudgePreference.key) private var photoNudgesOn = true
+    /// The On this day switch (`OnThisDayPreference`), on unless turned off.
+    @AppStorage(OnThisDayPreference.key) private var onThisDayOn = true
     /// Overlapping nights (flag on): "Link my nights with friends automatically".
     @StateObject private var autoLink = AutoLinkNightsModel()
     @AppStorage(AppearancePreference.storageKey)
@@ -39,6 +41,8 @@ struct SettingsView: View {
     @State private var emailLoaded = false
     @State private var showEdit = false
     @State private var showPastNights = false
+    /// Maps import: Google Maps saves into Want to try (MapsImportViews.swift).
+    @State private var showMapsImport = false
     @State private var showBlocked = false
     @State private var showDataPrivacy = false
     @State private var showHiddenPeople = false
@@ -60,6 +64,7 @@ struct SettingsView: View {
                 List {
                     accountSection
                     nightsSection
+                    mapsSection
                     displaySection
                     privacySections
                     notificationsSection
@@ -113,6 +118,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showPastNights) {
             ImportNightsView(model: model, auth: auth, isPresented: $showPastNights)
+        }
+        .sheet(isPresented: $showMapsImport) {
+            MapsImportSheet(knownSpots: Array(model.db.items.values), isPresented: $showMapsImport)
         }
         .sheet(isPresented: $showBlocked) {
             BlockedUsersView(isPresented: $showBlocked)
@@ -185,6 +193,18 @@ struct SettingsView: View {
             header("Your nights")
         } footer: {
             footer("Get suggestions from your calendar and photos. Nothing is added until you keep a night.")
+        }
+        .listRowBackground(Theme.surface)
+    }
+
+    /// Maps import, for later: the Want to try card says "You can import later in Settings".
+    private var mapsSection: some View {
+        Section {
+            navRow(MapsImportCopy.settingsRow, icon: "map") { showMapsImport = true }
+        } header: {
+            header("Want to try")
+        } footer: {
+            footer("Bring your Google Maps saves, or a place shared from Maps. Your download is read on your phone and never uploaded.")
         }
         .listRowBackground(Theme.surface)
     }
@@ -265,12 +285,14 @@ struct SettingsView: View {
             }
             .disabled(state == .checking)
             .accessibilityHint(state.opensSystemSettings ? "Opens Lore in the Settings app" : "")
-            if state == .on { photoNudgesToggle }
+            if state == .on {
+                photoNudgesToggle
+                onThisDayToggle
+            }
         } header: {
             header("Notifications")
         } footer: {
-            footer(state == .on ? notificationsFooter(state) + "\n\n" + EveningNudgeCopy.settingsFooter
-                                : notificationsFooter(state))
+            footer(notificationsSectionFooter(state))
         }
         .listRowBackground(Theme.surface)
     }
@@ -374,6 +396,36 @@ struct SettingsView: View {
         .tint(Theme.accent)
     }
 
+    /// On this day: one note a year after a Hall of Fame night (`OnThisDayScheduler`).
+    @ViewBuilder
+    private var onThisDayToggle: some View {
+        let title = OnThisDay.settingsTitle
+        let isOn = Binding(get: { onThisDayOn }, set: { on in
+            if on {
+                OnThisDayPreference.set(true)
+                Task { await OnThisDayScheduler.refresh() }
+            } else {
+                OnThisDayScheduler.turnOff()
+            }
+            onThisDayOn = on
+        })
+        Group {
+            if SettingsView.toggleStacks(at: typeSize) {
+                VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                    rowLabel(title, icon: "sparkles")
+                        .accessibilityHidden(true)
+                    Toggle(title, isOn: isOn)
+                        .labelsHidden()
+                }
+            } else {
+                Toggle(isOn: isOn) {
+                    rowLabel(title, icon: "sparkles")
+                }
+            }
+        }
+        .tint(Theme.accent)
+    }
+
     /// Follow requests (moved here from Profile), with how many are waiting.
     private var followRequestsRow: some View {
         Button(action: { showRequests = true }) {
@@ -436,6 +488,13 @@ struct SettingsView: View {
 
     private func footer(_ text: String) -> some View {
         Text(text).font(.footnote).foregroundColor(Theme.textSecondary)
+    }
+
+    /// The section's footer: with notifications on, what Photo nudges and On this day do too.
+    private func notificationsSectionFooter(_ state: NotificationRowState) -> String {
+        guard state == .on else { return notificationsFooter(state) }
+        return [notificationsFooter(state), EveningNudgeCopy.settingsFooter, OnThisDay.settingsFooter]
+            .joined(separator: "\n\n")
     }
 
     private func notificationsFooter(_ state: NotificationRowState) -> String {

@@ -38,6 +38,13 @@ final class HallOfFameStore: ObservableObject {
 
     static func cacheKey(_ userId: String) -> String { "lore.hallOfFame.\(userId.lowercased())" }
 
+    /// This account's marks as they stand (the ones kept on the phone until `load()` brings the
+    /// server's), for the Jan 1 pack and the "On this day" push.
+    @MainActor func currentMarks() -> [HallOfFameMark] {
+        switchToCurrentUser()
+        return marks
+    }
+
     @MainActor func isMarked(_ nightId: String) -> Bool {
         switchToCurrentUser()
         return HallOfFame.isMarked(nightId, in: marks)

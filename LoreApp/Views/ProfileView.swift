@@ -36,6 +36,9 @@ struct ProfileView: View {
     @StateObject private var badges = ProfileBadgesModel()
     @ObservedObject private var uploads = StopPhotoUploads.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Your name font (Make it yours), kept on this phone for this account. Edit profile's Name font
+    /// writes the same key, so the header changes as soon as one is picked.
+    @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
     @State private var showEdit = false
     /// The profile photo, full screen (a tap on the avatar when there is one).
     @State private var showAvatarViewer = false
@@ -284,7 +287,8 @@ struct ProfileView: View {
     /// Following (no counts, ever). Your #1 and Lately are on the Nights tab.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st)) {
+            FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st),
+                                nameFont: ownNameFont) {
                 Button(action: tapAvatar) {
                     Group {
                         if let pending = profile.pendingAvatar {
@@ -658,6 +662,11 @@ struct ProfileView: View {
     }
 
     private var handle: String { fixture?.username ?? auth.currentUsername }
+
+    /// Your name on the header, in the name font you picked (Glam unless you picked another).
+    private var ownNameFont: Font {
+        Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: 50, relativeTo: .largeTitle)
+    }
     private var bio: String { fixture?.bio ?? profile.bio }
     private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }
     private var avatarInitial: String { String(handle.prefix(1)).uppercased() }

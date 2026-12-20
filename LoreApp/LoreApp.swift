@@ -155,6 +155,9 @@ struct LoreApp: App {
         guard IncomingLinks.isNew(url) else { return }
         if PasswordResetLink.isResetLink(url) {
             Task { await auth.handlePasswordResetLink(url) }
+        } else if let place = IncomingLinks.mapsPlace(url) {
+            // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
+            Task { @MainActor in MapsSaveRouter.shared.open(place) }
         } else if !IncomingLinks.isUnhandledWebLink(url) {
             handleLink(url)
         }

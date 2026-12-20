@@ -153,41 +153,43 @@ struct ShareCardEditor: View {
 
     /// Its words use Theme fonts, so they grow with the text size. (The card preview above stays
     /// fixed-size on purpose: it is the image that gets shared.)
+    /// The simpler editor (Noah, Dec 20): one strip where a tap puts a photo on or takes it off and
+    /// a star marks the Main photo, one short helper line, and the frame order behind Options.
     private var photoPicker: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                // At accessibility sizes "Photos" and "3 of 4" don't fit side by side, so the
-                // count goes under the label instead of pushing the picker past the screen.
-                if typeSize.isAccessibilitySize {
-                    FieldLabel(label: "Photos")
-                    pickCount
-                } else {
-                    HStack(alignment: .firstTextBaseline) {
-                        FieldLabel(label: "Photos")
-                        Spacer()
-                        pickCount
-                    }
-                }
-                photoHelp
-                    .font(Theme.caption)
-                    .foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                stripTitle("On the card")
-                cardSlots
-            }
-
+            photoHeader
             if let hint = pickHint {
                 Text(hint)
                     .font(Theme.caption)
                     .foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            photoStrip
+            libraryRow
+            optionsSection
+        }
+    }
 
-            nightPhotoStrip
-            libraryStrip
+    /// "Photos", "3 of 4" and the one helper line.
+    private var photoHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            // At accessibility sizes "Photos" and "3 of 4" don't fit side by side, so the
+            // count goes under the label instead of pushing the picker past the screen.
+            if typeSize.isAccessibilitySize {
+                FieldLabel(label: "Photos")
+                pickCount
+            } else {
+                HStack(alignment: .firstTextBaseline) {
+                    FieldLabel(label: "Photos")
+                    Spacer()
+                    pickCount
+                }
+            }
+            photoHelp
+                .font(Theme.caption)
+                .foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(ShareEditorStrip.helpSpoken)
         }
     }
 
@@ -203,15 +205,52 @@ struct ShareCardEditor: View {
     /// its word at large text sizes.
     static let mainAfterStar = "\u{00A0}Main"
 
-    /// "Pick up to 4. The ★ Main photo is the big one…", with the stars and "Main" in the accent.
+    /// "Tap a photo to add it or take it off. ★ is the Main photo.", the star in the accent. (It
+    /// was a paragraph about the background and the arrows; the arrows are in Options now.)
     private var photoHelp: Text {
-        Text("Pick up to \(picks.cap). The ")
+        Text(ShareEditorStrip.helpLead)
             + Text(Image(systemName: "star.fill")).foregroundColor(Theme.accent)
-            + Text(Self.mainAfterStar).fontWeight(.semibold).foregroundColor(Theme.accent)
-            + Text(" photo is the big one, and the background takes its colors from it. Tap ")
-            + Text(Image(systemName: "star")).foregroundColor(Theme.accent)
-            + Text(Self.mainAfterStar).fontWeight(.semibold).foregroundColor(Theme.accent)
-            + Text(" on another to swap it in. Use the arrows to change the order.")
+            + Text(ShareEditorStrip.helpTail)
+    }
+
+    // MARK: Options
+
+    /// Options: the rarely used frame order. The card has one style (its background comes from the
+    /// Main photo), so there's no theme, background, caption or frame style to choose.
+    @State private var showOptions = false
+
+    private var optionsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            optionsToggle
+            if showOptions {
+                VStack(alignment: .leading, spacing: 6) {
+                    stripTitle(ShareEditorStrip.orderTitle)
+                    Text(ShareEditorStrip.orderHelp)
+                        .font(Theme.caption)
+                        .foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    cardSlots
+                }
+            }
+        }
+    }
+
+    private var optionsToggle: some View {
+        Button { showOptions.toggle() } label: {
+            HStack(spacing: 6) {
+                Text(ShareEditorStrip.optionsTitle)
+                    .font(Theme.body).fontWeight(.semibold)
+                Image(systemName: showOptions ? "chevron.up" : "chevron.down")
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+            }
+            .foregroundColor(Theme.accent)
+            .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showOptions ? "Shown" : "Hidden")
     }
 
     private func stripTitle(_ text: String) -> some View {
@@ -470,20 +509,21 @@ struct ShareCardEditor: View {
             .overlay(Circle().strokeBorder(Theme.onAccent, lineWidth: 1.5))
     }
 
-    /// Photos already on the night, each captioned with its stop when it has one.
-    private var nightPhotoStrip: some View {
+    /// The one strip: the night's photos (each captioned with its stop when it has one), then the
+    /// library photos added here. A tap puts a photo on the card or takes it off.
+    private var photoStrip: some View {
+        let keys = ShareEditorStrip.order(nightPhotos: nightURLs, libraryPhotos: libraryKeys)
         let stopNames = nightURLs.compactMap { stopName(of: $0) }
-        return VStack(alignment: .leading, spacing: 6) {
-            stripTitle("From this night")
-            if nightURLs.isEmpty {
-                Text("No photos on this night yet.")
+        return Group {
+            if keys.isEmpty {
+                Text(ShareEditorStrip.noNightPhotos)
                     .font(Theme.caption)
                     .foregroundColor(Theme.textSecondary)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 8) {
-                        ForEach(nightURLs, id: \.self) { url in
-                            photoTile(url, caption: stopName(of: url), captions: stopNames)
+                        ForEach(keys, id: \.self) { key in
+                            photoTile(key, caption: stopName(of: key), captions: stopNames)
                         }
                     }
                 }
@@ -491,58 +531,42 @@ struct ShareCardEditor: View {
         }
     }
 
-    /// Photos added from the library. They're only drawn on this card; nothing is uploaded as a
-    /// night photo.
-    private var libraryStrip: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            stripTitle("From your library")
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 8) {
-                    // maxSelectionCount has to be at least 1; when the card is full the button is
-                    // disabled instead.
-                    PhotosPicker(selection: $libraryItems, maxSelectionCount: max(1, picks.room),
-                                 selectionBehavior: .ordered, matching: .images) {
-                        addTile
-                    }
-                    .disabled(picks.isFull || importing)
-
-                    ForEach(libraryKeys, id: \.self) { key in
-                        photoTile(key, caption: nil)
-                    }
-                }
+    /// "Add from your library", under the strip. Library photos are only drawn on this card;
+    /// nothing is uploaded as a night photo, and the note says so once one is in the strip.
+    private var libraryRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            // maxSelectionCount has to be at least 1; when the card is full the button is
+            // disabled instead.
+            PhotosPicker(selection: $libraryItems, maxSelectionCount: max(1, picks.room),
+                         selectionBehavior: .ordered, matching: .images) {
+                libraryButtonLabel
             }
-            Text("Library photos only go on this card. They aren't added to the night.")
-                .font(Theme.caption)
-                .foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            .disabled(addTileIsOff)
+            if ShareEditorStrip.showsLibraryNote(libraryCount: libraryKeys.count) {
+                Text(ShareEditorStrip.libraryNote)
+                    .font(Theme.caption)
+                    .foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    /// The library's add button. Its icon and word use Theme fonts so they grow with the text
-    /// size, and the tile grows past the photo tiles' size when they need more room.
-    private var addTile: some View {
-        VStack(spacing: 4) {
+    private var libraryButtonLabel: some View {
+        HStack(spacing: 6) {
             if importing {
                 ProgressView()
             } else {
-                Image(systemName: picks.isFull ? "checkmark" : "plus")
-                    .font(Theme.body)
+                Image(systemName: "photo.on.rectangle")
+                    .accessibilityHidden(true)
             }
-            Text(picks.isFull ? "Full" : "Add")
-                .font(Theme.caption).fontWeight(.semibold)
-                .fixedSize()
+            Text(ShareEditorStrip.addFromLibrary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        // Off reads as off (grey on the plain surface) and stays readable: half see-through, "Full"
-        // all but disappeared.
+        .font(Theme.body).fontWeight(.semibold)
+        // Off reads as off (grey) and stays readable.
         .foregroundColor(addTileIsOff ? Theme.textSecondary : Theme.accent)
-        .padding(8)
-        .frame(minWidth: Self.tileSize, minHeight: Self.tileSize)
-        .background(addTileIsOff ? Theme.surface : Theme.accentWash)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10)
-                .strokeBorder(addTileIsOff ? Theme.border : Color.clear, lineWidth: 1)
-        }
+        .frame(minHeight: Theme.minTarget, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private var addTileIsOff: Bool { picks.isFull || importing }
@@ -576,61 +600,96 @@ struct ShareCardEditor: View {
                                                  tileWidth: Double(tileSize), floor: 10.5))
     }
 
-    /// One photo that can go on the card. A tap puts it on or takes it off; the badge is its frame.
+    /// One photo that can go on the card. A tap puts it on or takes it off; the badge is its frame
+    /// (★ for the Main photo). A photo on the card that isn't Main has a ☆ to make it Main.
     /// `caption` is the stop for a night photo, nil for a library photo. `captions` are the whole
     /// strip's, so they're all set at one size.
     private func photoTile(_ key: String, caption: String?, captions: [String] = []) -> some View {
-        let position = picks.position(of: key)
-        let image = images[key]
+        let mark = ShareEditorStrip.mark(position: picks.position(of: key))
+        return VStack(alignment: .leading, spacing: 3) {
+            tileButton(key, caption: caption, mark: mark)
+                .overlay(alignment: .bottomLeading) {
+                    if ShareEditorStrip.starMakesMain(mark) { tileStarButton(key) }
+                }
+            if let caption {
+                // The photo's spoken name already says the stop.
+                Self.tileCaption(caption, beside: captions)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// The photo itself: the tap that puts it on the card or takes it off.
+    private func tileButton(_ key: String, caption: String?, mark: ShareEditorStrip.Mark) -> some View {
         let broken = failedURLs.contains(key)
         let kind = key.hasPrefix(Self.libraryKeyPrefix) ? "Library photo" : "Night photo"
         let name: String = caption.map { "Photo from \($0)" } ?? kind
         let spokenName: String = broken ? "\(name), couldn't load" : name
-        let spokenState: String = position.map { $0 == 0 ? "On the card, main photo" : "On the card, frame \($0 + 1)" }
-            ?? "Not on the card"
         return Button { togglePick(key) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-                ZStack {
-                    if let image {
-                        Image(uiImage: image).resizable().scaledToFill()
-                    } else {
-                        Theme.border
-                        if broken {
-                            Image(systemName: "exclamationmark.triangle")
-                                .font(.system(size: 16))
-                                .foregroundColor(Theme.textSecondary)
-                        } else {
-                            ProgressView()
-                        }
-                    }
-                }
-                .frame(width: Self.tileSize, height: Self.tileSize)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay {
-                    // Inside the tile: the strip's scroll view clips anything drawn past it.
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(position == nil ? Color.clear : Theme.accent, lineWidth: 3)
-                }
-                .overlay(alignment: .topTrailing) {
-                    if let position {
-                        Group {
-                            if position == 0 { mainBadge } else { orderBadge(position + 1) }
-                        }
-                        .padding(4)
-                    }
-                }
-                // Dim what can't go on right now: the card is full, or the photo isn't loaded.
-                .opacity(position == nil && (picks.isFull || image == nil) ? 0.45 : 1)
+            tileSquare(key, mark: mark, broken: broken)
+        }
+        .buttonStyle(.plain)
+        .disabled(images[key] == nil)
+        .accessibilityLabel(spokenName)
+        .accessibilityValue(ShareEditorStrip.spokenState(mark))
+    }
 
-                if let caption {
-                    Self.tileCaption(caption, beside: captions)
+    private func tileSquare(_ key: String, mark: ShareEditorStrip.Mark, broken: Bool) -> some View {
+        let image = images[key]
+        let off = mark == .off
+        return ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Theme.border
+                if broken {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 16))
+                        .foregroundColor(Theme.textSecondary)
+                } else {
+                    ProgressView()
                 }
             }
         }
+        .frame(width: Self.tileSize, height: Self.tileSize)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            // Inside the tile: the strip's scroll view clips anything drawn past it.
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(off ? Color.clear : Theme.accent, lineWidth: 3)
+        }
+        .overlay(alignment: .topTrailing) {
+            tileBadge(mark).padding(4)
+        }
+        // Dim what can't go on right now: the card is full, or the photo isn't loaded.
+        .opacity(off && (picks.isFull || image == nil) ? 0.45 : 1)
+    }
+
+    /// ★ on the Main photo, the frame number on the others, nothing off the card.
+    @ViewBuilder
+    private func tileBadge(_ mark: ShareEditorStrip.Mark) -> some View {
+        switch mark {
+        case .off: EmptyView()
+        case .main: mainBadge
+        case .frame(let n): orderBadge(n)
+        }
+    }
+
+    /// ☆ in the photo's corner: makes it the Main photo (and the night's cover, on your own night).
+    /// Drawn the badge's size; the tap area is 44 pt.
+    private func tileStarButton(_ key: String) -> some View {
+        Button { makeMain(key) } label: {
+            Image(systemName: "star")
+                .font(.system(size: badgeSize * 0.5, weight: .bold))
+                .foregroundColor(Theme.accent)
+                .frame(width: badgeSize, height: badgeSize)
+                .background(Circle().fill(Theme.surface.opacity(0.92)))
+                .padding(4)
+                .frame(width: Theme.minTarget, height: Theme.minTarget, alignment: .bottomLeading)
+                .contentShape(Rectangle())
+        }
         .buttonStyle(.plain)
-        .disabled(image == nil)
-        .accessibilityLabel(spokenName)
-        .accessibilityValue(spokenState)
+        .accessibilityLabel("Make main photo")
     }
 
     private func stopName(of url: String) -> String? {
@@ -827,8 +886,8 @@ struct ShareCardEditor: View {
                 }
                 .buttonStyle(.plain)
             }
-            (Text("Or tap ") + Text(Image(systemName: "star")) + Text(Self.mainAfterStar)
-                + Text(" on another photo to use that one."))
+            (Text("Or tap ") + Text(Image(systemName: "star"))
+                + Text(" on another photo on the card to use that one."))
                 .font(Theme.caption)
                 .foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)

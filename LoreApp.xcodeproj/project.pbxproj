@@ -97,6 +97,10 @@
 		CB2500010000000000000001 /* ProfileStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000001 /* ProfileStats.swift */; };
 		5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B01 /* ProfileShelfStore.swift */; };
 		4F0F00000000000000000A01 /* HallOfFameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B01 /* HallOfFameStore.swift */; };
+		B3A70001000000000000A004 /* HallOfFameMoments.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A004 /* HallOfFameMoments.swift */; };
+		B3A70001000000000000A003 /* MapsImportViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A003 /* MapsImportViews.swift */; };
+		B3A70001000000000000A002 /* OnThisDayPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A002 /* OnThisDayPush.swift */; };
+		B3A70001000000000000A001 /* MapsImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A70002000000000000A001 /* MapsImportModel.swift */; };
 		CB3700010000000000000001 /* Leaderboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3700020000000000000001 /* Leaderboard.swift */; };
 		CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3700020000000000000002 /* FriendLeaderboardView.swift */; };
 		CB2500010000000000000002 /* YearInReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000002 /* YearInReviewView.swift */; };
@@ -265,6 +269,10 @@
 		CB2500020000000000000001 /* ProfileStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStats.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B01 /* ProfileShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfStore.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B01 /* HallOfFameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameStore.swift; sourceTree = "<group>"; };
+		B3A70002000000000000A004 /* HallOfFameMoments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameMoments.swift; sourceTree = "<group>"; };
+		B3A70002000000000000A003 /* MapsImportViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapsImportViews.swift; sourceTree = "<group>"; };
+		B3A70002000000000000A002 /* OnThisDayPush.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnThisDayPush.swift; sourceTree = "<group>"; };
+		B3A70002000000000000A001 /* MapsImportModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapsImportModel.swift; sourceTree = "<group>"; };
 		CB3700020000000000000001 /* Leaderboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Leaderboard.swift; sourceTree = "<group>"; };
 		CB3700020000000000000002 /* FriendLeaderboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FriendLeaderboardView.swift; sourceTree = "<group>"; };
 		CB2500020000000000000002 /* YearInReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YearInReviewView.swift; sourceTree = "<group>"; };
@@ -402,6 +410,8 @@
 				5E1F00000000000000000B02 /* ProfileShelf.swift */,
 				4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */,
 				4F0F00000000000000000B02 /* HallOfFameViews.swift */,
+				B3A70002000000000000A004 /* HallOfFameMoments.swift */,
+				B3A70002000000000000A003 /* MapsImportViews.swift */,
 				C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */,
 				17086D035AAC262F54A7E6C3 /* PeopleListView.swift */,
 				6299733BB3C33F810882AF3A /* PeopleWebView.swift */,
@@ -516,6 +526,8 @@
 				CB2500020000000000000001 /* ProfileStats.swift */,
 				5E1F00000000000000000B01 /* ProfileShelfStore.swift */,
 				4F0F00000000000000000B01 /* HallOfFameStore.swift */,
+				B3A70002000000000000A002 /* OnThisDayPush.swift */,
+				B3A70002000000000000A001 /* MapsImportModel.swift */,
 				CB3700020000000000000001 /* Leaderboard.swift */,
 				336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */,
 				F825AE03B3DD48848DF67515 /* RootView.swift */,
@@ -822,6 +834,10 @@
 				CB2500010000000000000001 /* ProfileStats.swift in Sources */,
 				5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */,
 				4F0F00000000000000000A01 /* HallOfFameStore.swift in Sources */,
+				B3A70001000000000000A004 /* HallOfFameMoments.swift in Sources */,
+				B3A70001000000000000A003 /* MapsImportViews.swift in Sources */,
+				B3A70001000000000000A002 /* OnThisDayPush.swift in Sources */,
+				B3A70001000000000000A001 /* MapsImportModel.swift in Sources */,
 				CB2500010000000000000002 /* YearInReviewView.swift in Sources */,
 				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 				B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */,

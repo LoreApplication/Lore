@@ -12,8 +12,8 @@ import Foundation
 // the night's •••). A friend's mark is on their own copy of the night (Rank it too, or a linked
 // overlapping night), so nobody can say they were part of a night they weren't tagged on.
 //
-// Pure logic and copy only; the views are in LoreApp/Views/HallOfFameViews.swift. Out of scope
-// here: the Jan 1 pack and the "On this day" push.
+// Pure logic and copy only; the views are in LoreApp/Views/HallOfFameViews.swift. The Jan 1 pack
+// and the "On this day" push are in HallOfFameMoments.swift.
 
 /// One night in someone's Hall of Fame.
 public struct HallOfFameMark: Equatable, Codable, Sendable {

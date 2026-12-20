@@ -28,7 +28,7 @@ final class PeopleWebTests: XCTestCase {
          lore("Ben", 12, title: "WV Holiday Bar Crawl"), named("Maya", 3), lore("Ava", 3), lore("Jake", 7)]
     }
 
-    /// About 40 people, as "Web-40": 3 inner, 9 middle, 28 outer.
+    /// About 40 people, as "Web-40": 3 inner, 10 middle (Maya, not on Lore, has 3 nights), 28 outer.
     private var forty: [PeopleRow] {
         var people = [lore("Ben", 12), lore("Jake", 7), lore("Sam", 5)]
         people += [lore("Ava", 4), lore("Theo", 4), locked("Nina", 3), lore("Omar", 3), lore("Zoe", 2),
@@ -67,8 +67,17 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(PeopleRing.forNights(4), .middle)
         XCTAssertEqual(PeopleRing.forNights(5), .inner)
         XCTAssertEqual(PeopleRing.forNights(40), .inner)
-        // Someone not on Lore is on the outer ring however many nights you logged with them.
-        XCTAssertEqual(named("Maya", 9).ring, .outer)
+        // Someone not on Lore sits on the ring their nights match, like everyone else (it was
+        // always the outer ring, whatever the count).
+        XCTAssertEqual(named("Maya", 9).ring, .inner)
+        XCTAssertEqual(named("Maya", 5).ring, .inner)
+        XCTAssertEqual(named("Maya", 3).ring, .middle)
+        XCTAssertEqual(named("Maya", 2).ring, .middle)
+        XCTAssertEqual(named("Maya", 1).ring, .outer)
+        for n in 0...12 {
+            XCTAssertEqual(named("Maya", n).ring, lore("Maya", n).ring, "\(n) nights")
+            XCTAssertEqual(named("Maya", n).ring, locked("Maya", n).ring, "\(n) nights")
+        }
         XCTAssertEqual(locked("Theo", 2).ring, .middle)
         XCTAssertTrue(named("Maya", 9).isLocked)
         XCTAssertTrue(locked("Theo", 2).isLocked)
@@ -95,7 +104,7 @@ final class PeopleWebTests: XCTestCase {
     }
 
     func testWebOrderIsRingThenNights() {
-        XCTAssertEqual(PeopleWeb.ordered(eight).map(\.name), ["Ben", "Jake", "Sam", "Ava", "Theo", "Maya", "Nina", "Leo"])
+        XCTAssertEqual(PeopleWeb.ordered(eight).map(\.name), ["Ben", "Jake", "Sam", "Ava", "Maya", "Theo", "Nina", "Leo"])
     }
 
     // MARK: - Layout
@@ -116,7 +125,8 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(angle(ben.center, around: layout.center), -35, accuracy: 0.001)
         XCTAssertEqual(ben.diameter, 50)
         XCTAssertEqual(layout.node("u-theo")?.ring, .middle)
-        XCTAssertEqual(layout.node("name:maya")?.ring, .outer)
+        XCTAssertEqual(layout.node("name:maya")?.ring, .middle, "Maya has 3 nights: the middle ring")
+        XCTAssertEqual(layout.node("name:leo")?.ring, .outer, "Leo has 1 night: the outer ring")
         XCTAssertEqual(layout.node("name:maya")?.diameter, 28)
         XCTAssertEqual(layout.node("u-nina")?.diameter, 22.5)
     }
@@ -130,7 +140,7 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(layout.nodes.map(\.id), PeopleWeb.ordered(forty).prefix(15).map(\.id),
                        "the closest 15, in the web's order")
         XCTAssertEqual(layout.nodes.filter { $0.ring == .inner }.count, 3)
-        XCTAssertEqual(layout.nodes.filter { $0.ring == .middle }.count, 9)
+        XCTAssertEqual(layout.nodes.filter { $0.ring == .middle }.count, 10, "nine on Lore, and Maya (3 nights)")
         XCTAssertTrue(layout.nodes.allSatisfy(\.showsLabel), "every face has a name")
         let more = try XCTUnwrap(layout.bubbles.first)
         XCTAssertEqual(more.kind, .more)

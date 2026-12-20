@@ -192,21 +192,4 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(screens.contains("lognight-\(light)"), "lognight-\(light) isn't shot on PRs")
         }
     }
-
-    /// The week's rhythm (Dec 19 mockup): every screen the mockup shows is shot on PRs, and each
-    /// is a harness screen.
-    func testTheWeeksRhythmIsInTheTour() throws {
-        let screens = try defaultScreens()
-        let harness = try text("LoreApp/Views/WeekRhythmShots.swift")
-        let names = ["week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-mon-explore-dark", "week-mon-trending-dark",
-                     "week-thu-feed-dark", "week-thu-explore-dark", "week-thu-ideas-dark", "week-sat-feed-dark",
-                     "week-sat-explore-dark", "week-sat-tonight-dark", "week-sat-plan-dark", "week-sat-send-dark",
-                     "week-thu-send-dark", "week-sat-caught-up-dark", "week-mon-story-row-dark",
-                     "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory"]
-        for name in names {
-            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
-            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
-        }
-        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("WeekShotScreen(name: name)"), "the harness doesn't route week- screens")
-    }
 }

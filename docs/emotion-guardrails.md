@@ -84,7 +84,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
   - the **reveal** after you log a night;
   - the **weekly recap**: the card on Nights, the recap sheet and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
   - **Year in Review**: the Longest weekly streak tile.
-- A week kept by a night marked "Stayed in" keeps the streak going without adding to it, on the reveal and the weekly recap alike.
+- Only nights out count, on the reveal and the weekly recap alike. There is no "Stayed in" (Noah, Dec 19 2026: Lore is about nights out), so a week without a night out ends the streak, silently.
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
 - No streak pushes, and no streak on the feed. The weekly recap's share image is the only share card with a streak.
 

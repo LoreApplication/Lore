@@ -605,7 +605,6 @@ extension FeedView {
             EmptyView()
         } else if let info = wereYouOut {
             WereYouOutCard(onOut: { answerWereYouOut(.out) },
-                           onStayedIn: { answerWereYouOut(.stayedIn) },
                            onNotThisTime: { answerWereYouOut(.notThisTime) })
                 .transition(.opacity)
         } else if FeatureFlags.current.hintCards, let hint = leadHint {
@@ -646,7 +645,7 @@ extension FeedView {
     }
 
     /// Shows "Were you out?" only when it is this morning's one prompt (`morningPrompt` in
-    /// LoreCore): not once the night is answered anywhere or stayed in, not when the location
+    /// LoreCore): not once the night is logged or answered anywhere, not when the location
     /// debrief applies (it wins), and not after another prompt (or the 11:00 reminder) today.
     /// Once it shows, it is today's prompt, and that night's pending reminder is dropped.
     @MainActor
@@ -663,7 +662,7 @@ extension FeedView {
             location.pendingVisit, now: Date(), calendar: .current, loggedNightDates: [],
             debriefShownNight: answered, locationAuthorized: location.hasPermission)
         let state = MorningPromptState(
-            nightDate: night, stayedIn: NightsInStore.contains(night), answeredNight: answered,
+            nightDate: night, answeredNight: answered,
             debriefVisitApplies: visit?.night == night, shownToday: MorningPromptLog.shownToday(today: today),
             reminderDelivered: await LastNightReminderScheduler.reminderDelivered(forNight: night),
             wereYouOutOffered: true)
@@ -686,7 +685,6 @@ extension FeedView {
         Task { try? await service.answerWereYouOut(nightDate: night, answer: answer) }
         switch answer {
         case .out: EngagementRouter.shared.logNight = night
-        case .stayedIn: EngagementRouter.shared.stayedIn = night
         case .notThisTime: break
         }
     }

@@ -1796,7 +1796,7 @@ struct RankShotScreen: View {
             }
         case "recap":
             if let recap = model.lastWeekRecap() {
-                // Signed out, so no Stayed in nights: the streak counts nights out only.
+                // The streak counts nights out only, as everywhere.
                 WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: .constant(true))
             }
         case "year":

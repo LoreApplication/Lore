@@ -37,13 +37,11 @@ extension AppModel {
         return weeklyRecap(db: db, today: today, extraPeople: tagged)
     }
 
-    /// Weeks in a row with a night as of the recap's last day, in the recap's own Monday-to-Sunday
-    /// weeks (`recapWeekStreak`), so a recap of one week never says "2-week streak" (BB-37). As on
-    /// the reveal, a week kept by a night marked "Stayed in" (#198) keeps the streak going without
-    /// adding to it. `nightsInDates` defaults to this account's Stayed in nights on the phone.
-    func recapStreak(for recap: WeeklyRecap, nightsInDates: [String] = NightsInStore.dates()) -> Int {
-        recapWeekStreak(nightDates: db.evenings.values.map(\.date), nightsInDates: nightsInDates,
-                        weekEnd: recap.weekEnd)
+    /// Weeks in a row with a night out as of the recap's last day, in the recap's own
+    /// Monday-to-Sunday weeks (`recapWeekStreak`), so a recap of one week never says "2-week streak"
+    /// (BB-37). Counted exactly as on the reveal: from the nights in the library, nights out only.
+    func recapStreak(for recap: WeeklyRecap) -> Int {
+        recapWeekStreak(nightDates: db.evenings.values.map(\.date), weekEnd: recap.weekEnd)
     }
 }
 

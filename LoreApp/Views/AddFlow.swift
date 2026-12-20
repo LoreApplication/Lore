@@ -249,14 +249,14 @@ struct LogNightView: View {
         !flow.stops.isEmpty && !flow.stops.contains(where: { $0.pending }) && !photosLoading
     }
 
-    /// The New Year's Eve wording and "Stayed in". Only while the form is dated Dec 31: changing the
+    /// The New Year's Eve wording. Only while the form is dated Dec 31: changing the
     /// date, or getting back a draft of another night, makes it an ordinary New night out.
     static func asksAboutNewYearsEve(openedFromPrompt: Bool, date: String) -> Bool {
         openedFromPrompt && isNewYearsEve(date)
     }
     private var isNYE: Bool { Self.asksAboutNewYearsEve(openedFromPrompt: newYearsEve, date: flow.date) }
 
-    static let newYearsEveNote = "Same as any night. Stayed in counts too."
+    static let newYearsEveNote = "Same as any night out."
     static let newYearsEveName = "New Year's Eve"
 
     /// The Stops section, which the form scrolls to the top while a stop is being searched.
@@ -302,10 +302,6 @@ struct LogNightView: View {
                             Text("Search each place the night took you.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
-                            if isNYE {
-                                TextLinkButton(title: StopDraft.stayedInName) { flow.stops.append(.stayedIn()) }
-                                    .accessibilityHint("Adds it as the night's stop")
-                            }
                         } else {
                             Text(Self.stopsHint)
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -322,12 +318,6 @@ struct LogNightView: View {
                                      label: "Name the night")
                             // Simulator tests find the field by this, not its example (LoreAppUITests).
                             .accessibilityIdentifier("night.name")
-                    }
-
-                    // Nothing entered yet: a quiet way to say you stayed in instead.
-                    if FeatureFlags.current.stayedIn, flow.stops.isEmpty, flow.title.isEmpty,
-                       flow.taggedFromNightId == nil {
-                        StayedInLastNightLink()
                     }
                 }
                 .padding(.bottom, Theme.spaceLG)

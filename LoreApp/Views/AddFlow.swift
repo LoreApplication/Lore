@@ -20,6 +20,10 @@ struct AddFlowView: View {
     @State private var invitees: [PendingPerson] = []
     /// "Ask Sam for Theo’s number": the friend to ask, by `whoKey` of each name-only invitee.
     @State private var askFriends: [String: SBFriend] = [:]
+    /// The page after "Who was there?": the rank, then the web (`RankMomentPage`), and what
+    /// its Done goes on to.
+    @State private var momentPage: RankMomentData?
+    @State private var afterMoment: (() -> Void)?
     /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
     @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
@@ -90,20 +94,14 @@ struct AddFlowView: View {
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)
                                     }
-                                    // People who aren't on Lore: one tap sends each of them the night.
-                                    if invitees.isEmpty {
-                                        go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight))
+                                    let next = { afterWho(friends: friends, invitees: invitees) }
+                                    // The rank, then the web under it, before the next step.
+                                    if let page = rankMoment(person: person, friends: friends) {
+                                        afterMoment = next
+                                        momentPage = page
+                                        flow.phase = "moment"
                                     } else {
-                                        // Someone with only a name: the friend to ask for their
-                                        // number, from your own nights only.
-                                        askFriends = [:]
-                                        for p in invitees where p.phone == nil {
-                                            askFriends[p.key] = askForNumberFriend(
-                                                for: p.name, tagged: friends, evenings: Array(model.db.evenings.values),
-                                                nightTags: model.db.nightTags, excludingNight: flow.result?.nightId)
-                                        }
-                                        self.invitees = invitees
-                                        flow.phase = "invite"
+                                        next()
                                     }
                                 },
                                 onSkip: { go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight)) },
@@ -125,6 +123,15 @@ struct AddFlowView: View {
                                 preview: InviteNightPreview(title: flow.result?.title ?? "",
                                                             date: flow.result?.date ?? flow.date,
                                                             drafts: flow.stops))
+            case "moment":
+                if let page = momentPage {
+                    RankMomentPage(data: page, onDone: {
+                        let next = afterMoment
+                        afterMoment = nil
+                        momentPage = nil
+                        if let next { next() } else { go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight)) }
+                    })
+                }
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker, onDone: { go(ShareEnding.afterInvite(hasNight: hasNight)) },
@@ -143,7 +150,7 @@ struct AddFlowView: View {
                 EmptyView()
             }
         }
-        .padding(Self.edgePadding)
+        .padding(flow.phase == "moment" ? 0 : Self.edgePadding)
         .background(Theme.background)
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
@@ -205,6 +212,77 @@ struct AddFlowView: View {
 
     /// The flow has a logged night, so the share card has something to show.
     private var hasNight: Bool { flow.result != nil }
+
+    /// After "Who was there?" was saved (and the page after it): the invites, else the card.
+    private func afterWho(friends: [SBFriend], invitees: [PendingPerson]) {
+        // People who aren't on Lore: one tap sends each of them the night.
+        if invitees.isEmpty {
+            go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight))
+        } else {
+            // Someone with only a name: the friend to ask for their number, from your own
+            // nights only.
+            askFriends = [:]
+            for p in invitees where p.phone == nil {
+                askFriends[p.key] = askForNumberFriend(
+                    for: p.name, tagged: friends, evenings: Array(model.db.evenings.values),
+                    nightTags: model.db.nightTags, excludingNight: flow.result?.nightId)
+            }
+            self.invitees = invitees
+            flow.phase = "invite"
+        }
+    }
+
+    /// The page after "Who was there?" (web tiers pick): the rank first, the web small under it,
+    /// and a new tier once. Nil for an imported night: it sets the tier quietly, and importers
+    /// get one moment at the end (`ImportWebMomentView`).
+    @MainActor
+    private func rankMoment(person: String, friends: [SBFriend]) -> RankMomentData? {
+        guard let result = flow.result else { return nil }
+        let store = WebTierStore.shared
+        let me = SupabaseAPI.shared.userId
+        let tonight = WebNightPerson.everyone(person: person, tagged: friends)
+        let before = WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
+                                     excluding: result.nightId)
+        guard let moment = WebMoment.make(before: before, tonight: tonight, date: result.date,
+                                          thresholds: store.thresholds, seen: store.seen,
+                                          importing: flow.isImport) else {
+            // An imported night: the tier is set directly, with no unlock.
+            let after = WebTally.adding(tonight, date: result.date, to: before)
+            store.keep(store.thresholds.tier(count: after.count), userId: me)
+            return nil
+        }
+        store.keep(moment.markTier, userId: me)
+        let rank = model.db.eveningRank
+        let scores = result.showNightScore ? eveningScoresFor(model.db) : [:]
+        func title(at position: Int) -> String? {
+            rank.indices.contains(position - 1) ? model.db.evenings[rank[position - 1]]?.title : nil
+        }
+        let above = result.position >= 2 ? title(at: result.position - 1) : nil
+        let photo = result.photos.first?.image
+        var neighbours: [RankNeighbour] = []
+        if case .solo = moment.kind {
+            neighbours = RankMomentCopy.neighbours(position: result.position, total: rank.count).compactMap { pos in
+                let isTonight = pos == result.position
+                guard let t = isTonight ? result.title : title(at: pos) else { return nil }
+                var score: String?
+                if isTonight {
+                    score = result.showNightScore ? String(format: "%.1f", result.nightScore) : nil
+                } else if rank.indices.contains(pos - 1), let value = scores[rank[pos - 1]] {
+                    score = String(format: "%.1f", value)
+                }
+                return RankNeighbour(position: pos, title: t, score: score, isTonight: isTonight,
+                                     photo: isTonight ? photo : nil, photoURL: nil)
+            }
+        }
+        let name = auth.currentUsername
+        return RankMomentData(title: result.title, date: result.date, position: result.position, total: result.total,
+                              score: result.showNightScore ? String(format: "%.1f", result.nightScore) : nil,
+                              justUnder: RankMomentCopy.justUnder(above), photo: photo, moment: moment,
+                              owner: CircleOwner(id: me ?? "", firstName: name,
+                                                 initial: name.first.map { String($0).uppercased() } ?? "Y",
+                                                 avatarURL: nil),
+                              neighbours: neighbours)
+    }
 
     /// The next step after "Who was there?" or the invite step (`ShareEnding`).
     private func go(_ step: ShareEnding.Step) {

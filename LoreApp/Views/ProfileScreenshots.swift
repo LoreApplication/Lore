@@ -366,9 +366,10 @@ struct FeedCardsShot: View {
             // The bell shows when the launch flags give Feed one, as RootView draws it.
             HeaderView(tab: .feed, activityBell: MainNav().hasActivityBell, activityDot: bellDot)
             ScrollView {
-                LazyVStack(spacing: Theme.spaceXXL) {
+                LazyVStack(spacing: FeedView.postSpacing) {
                     ForEach($posts) { $post in
                         FeedPostCard(post: $post, showScore: true)
+                            .spruceCardBleed()
                     }
                 }
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)

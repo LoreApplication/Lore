@@ -268,10 +268,10 @@ struct TaggedStripView: View {
                 button
             }
         }
-        .padding(.horizontal, Theme.spaceMD).padding(.top, Theme.spaceXS)
+        .padding(.horizontal, nightCardPadding).padding(.top, Theme.spaceXS)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.accentWash)
-        .padding(.horizontal, -Theme.spaceMD).padding(.bottom, -Theme.spaceMD)
+        .padding(.horizontal, -nightCardPadding).padding(.bottom, -nightCardPadding)
         .padding(.top, Theme.spaceMD)
     }
 

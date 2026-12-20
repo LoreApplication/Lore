@@ -1557,6 +1557,7 @@ private struct ShotXLFollowup: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
                     FeedPostCard(post: $post)
+                        .spruceCardBleed(containerEdge: 18)
                     SuggestedRow(suggested: Self.people, following: $following)
                 }
                 .padding(18)

@@ -182,9 +182,10 @@ struct EngagementShotScreen: View {
     /// People you might know is in Find Friends and the first-run feed, not here (round 3, #214).
     private var coreFeed: some View {
         ScrollView {
-            VStack(spacing: Theme.spaceXXL) {
+            VStack(spacing: FeedView.postSpacing) {
                 ForEach(EngagementShots.posts) { p in
                     FeedPostCard(post: .constant(p), showScore: true)
+                        .spruceCardBleed(containerEdge: Theme.spaceLG)
                 }
             }
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
@@ -211,6 +212,7 @@ struct EngagementShotScreen: View {
                 }
                 ForEach(Array(posts.enumerated()), id: \.element.id) { i, p in
                     FeedPostCard(post: .constant(p), showScore: true)
+                        .spruceCardBleed(containerEdge: Theme.spaceLG)
                     if let h = layout.hintAfterNight[i], h < inline.count {
                         PlaceHintCard(hint: inline[h], onDismiss: {})
                     }

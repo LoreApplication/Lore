@@ -187,6 +187,14 @@ public enum OrbitNav {
     /// The sun's centre on a screen `width` wide.
     public static func sunCenter(width: Double) -> OrbitPoint { OrbitPoint(x: width / 2, y: sunCenterY) }
 
+    /// How far the sun's centre is above the screen's bottom edge, open or folded: where Log a
+    /// night's opening starts, so it flies out of the sun you tapped.
+    public static func sunCenterFromBottom(bottomInset: Double, collapsed: Bool) -> Double {
+        let drop = collapsed ? OrbitCollapse.collapsedSunDrop : 0
+        return max(0, bottomInset) + extraBottomPadding(bottomInset: bottomInset)
+            + heightAboveSafeArea - sunCenterY - drop
+    }
+
     /// The top of every label. In the mockup each label hung under its own planet, so the inner
     /// two sat 23 pt above the outer two and the row read as two lines. They now share one line,
     /// under the lowest planets.

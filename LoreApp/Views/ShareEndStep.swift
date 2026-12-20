@@ -140,14 +140,15 @@ struct ShareEndView: View {
     /// Share, then the line under it.
     private var actions: some View {
         VStack(spacing: Theme.spaceSM) {
-            PrimaryButton(title: ShareEnding.share, action: share)
+            // Log a night v2's `.cta`, as on every other page of the flow.
+            LNButton(title: ShareEnding.share, action: share)
                 .accessibilityIdentifier("share.share")
             if let status {
-                Text(status).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Text(status).lnMono(11.5).foregroundColor(LN.text2)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Text(ShareEnding.footnote)
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .lnMono(11.5).foregroundColor(LN.text2)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)

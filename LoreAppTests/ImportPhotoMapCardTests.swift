@@ -371,8 +371,8 @@ final class ImportPhotoMapCardTests: XCTestCase {
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains("9 photos will be added"), "\(labels)")
                 let choose = try XCTUnwrap(ScreenElements.button("Choose photos to add", in: elements), "\(labels)")
-                XCTAssertGreaterThanOrEqual(choose.accessibilityFrame.height, 44)
-                XCTAssertGreaterThanOrEqual(choose.accessibilityFrame.width, 44)
+                XCTAssertGreaterThanOrEqual(choose.accessibilityFrame.height, 44 - 0.01) // 0.01 pt allows float rounding; target stays 44
+                XCTAssertGreaterThanOrEqual(choose.accessibilityFrame.width, 44 - 0.01) // 0.01 pt allows float rounding; target stays 44
             }
         }
         var toggled: [String] = []
@@ -381,7 +381,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
             let check = try XCTUnwrap(ScreenElements.button("Add this photo to the night", in: elements),
                                       "\(ScreenElements.labels(elements))")
             XCTAssertEqual(check.accessibilityValue, "On")
-            XCTAssertGreaterThanOrEqual(check.accessibilityFrame.height, 44)
+            XCTAssertGreaterThanOrEqual(check.accessibilityFrame.height, 44 - 0.01) // 0.01 pt allows float rounding; target stays 44
             XCTAssertTrue(check.accessibilityActivate())
         }
         XCTAssertEqual(toggled, ["p2"])

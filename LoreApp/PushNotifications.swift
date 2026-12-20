@@ -888,11 +888,10 @@ enum EveningNudgeScheduler {
            let fire = settledInNudgeDate(arrival: arrival, now: now, calendar: calendar) {
             candidates.append(EveningNudgeCandidate(trigger: .settledIn, fireDate: fire))
         }
-        let tonight = currentNightDate(now: now, calendar: calendar)
+        // No stayed-in nights to skip: Stayed in is gone (#352).
         let state = EveningNudgeState(
             enabled: PhotoNudgePreference.isOn(defaults), now: now, candidates: candidates,
             loggedNightDates: Set(known.keys),
-            stayedInNightDates: NightsInStore.contains(tonight, defaults: defaults) ? [tonight] : [],
             otherPushes: otherPushes(pending: await center.pendingNotificationRequests(),
                                      delivered: await center.deliveredNotifications(), now: now)
                 + LocalPushLog.fired(now: now, defaults: defaults))

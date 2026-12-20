@@ -182,7 +182,7 @@ declare
   v_share text := 'cccc0000cccc0000cccc0000cccc0001';
 begin
   if to_regclass('public.night_asks') is null or to_regclass('public.night_share_links') is null then
-    return next skip('needs 20261219200100_night_asks.sql (PR #357)', 9);
+    return next skip('needs 20261219200000_night_asks.sql (PR #357)', 9);
     return;
   end if;
   insert into public.night_share_links (night_id, owner_id, via, token)

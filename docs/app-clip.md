@@ -63,7 +63,7 @@ These are signing settings this PR couldn't check, so it doesn't guess them:
 
 ### 2. Supabase (Ben)
 
-1. Apply `20261219200100_night_asks.sql` (#357), then `20261220150000_app_clip.sql`. Without #357's file the clip still claims personal links, but a share opens nothing and nobody can ask.
+1. Apply `20261219200000_night_asks.sql` (#357), then `20261220150000_app_clip.sql`. Without #357's file the clip still claims personal links, but a share opens nothing and nobody can ask.
 2. Deploy the function: `supabase functions deploy clip-night`. Keep JWT verification on (the clip sends the anon key). It needs no secrets of its own.
 3. **Authentication → Sign In / Providers → Apple**: turn it on, and add `com.noahbutler.LoreApp.Clip` under **Client IDs** (add `com.noahbutler.LoreApp` too if the app gets Sign in with Apple later). The clip signs in natively with the identity token (`grant_type=id_token` with a nonce), so the Services ID and secret key that the web flow needs aren't used.
 

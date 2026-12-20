@@ -1,6 +1,6 @@
 -- app_clip: what the App Clip reads and writes (LoreClip/, docs/app-clip.md).
 --
--- NOT APPLIED. Ben applies it by hand. Apply it AFTER 20261219200100_night_asks.sql (PR #357):
+-- NOT APPLIED. Ben applies it by hand. Apply it AFTER 20261219200000_night_asks.sql (PR #357):
 -- the ask path uses its night_share_links and night_asks. Without them this file still applies and
 -- the claim path works; a share token then opens nothing and an ask answers 'invalid'.
 --

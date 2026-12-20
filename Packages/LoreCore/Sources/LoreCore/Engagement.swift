@@ -1,6 +1,6 @@
 import Foundation
 
-// Engagement: the relevance feed's local tidy-up, hint cards, "Were you out?", Stayed in and
+// Engagement: the relevance feed's local tidy-up, hint cards, "Were you out?" and
 // suggested follows. The server ranks and builds everything (ALGORITHMS.md, Dec 12); these are
 // the small pure rules the phone applies on top, so they can be tested without the app.
 
@@ -339,8 +339,6 @@ public struct MorningPromptState: Equatable, Sendable {
     public var nightDate: String
     /// A night is already logged for it.
     public var nightLogged: Bool
-    /// "Stayed in" was saved for it.
-    public var stayedIn: Bool
     /// The night some prompt already asked about and got an answer for (the debrief's
     /// `debriefShownNight`, which "Were you out?" also records).
     public var answeredNight: String?
@@ -353,13 +351,12 @@ public struct MorningPromptState: Equatable, Sendable {
     /// The server offers "Were you out?" (enough visible friend nights).
     public var wereYouOutOffered: Bool
 
-    public init(nightDate: String, nightLogged: Bool = false, stayedIn: Bool = false,
+    public init(nightDate: String, nightLogged: Bool = false,
                 answeredNight: String? = nil, debriefVisitApplies: Bool = false,
                 shownToday: MorningPrompt = .none, reminderDelivered: Bool = false,
                 wereYouOutOffered: Bool = false) {
         self.nightDate = nightDate
         self.nightLogged = nightLogged
-        self.stayedIn = stayedIn
         self.answeredNight = answeredNight
         self.debriefVisitApplies = debriefVisitApplies
         self.shownToday = shownToday
@@ -369,13 +366,13 @@ public struct MorningPromptState: Equatable, Sendable {
 }
 
 /// The one prompt that may ask about last night now (ALGORITHMS.md §4, "One per day"):
-/// 1. Logged, stayed in, or already answered anywhere: nothing asks.
+/// 1. Logged, or already answered anywhere: nothing asks.
 /// 2. The location debrief applies: it wins.
 /// 3. A prompt already showed today: it keeps the day; nothing else asks.
 /// 4. The reminder already went off: it was today's ask.
 /// 5. Otherwise "Were you out?" when the server offers it.
 public func morningPrompt(_ s: MorningPromptState) -> MorningPrompt {
-    if s.nightLogged || s.stayedIn || s.answeredNight == s.nightDate { return .none }
+    if s.nightLogged || s.answeredNight == s.nightDate { return .none }
     if s.debriefVisitApplies { return .debrief }
     if s.shownToday != .none { return s.shownToday }
     if s.reminderDelivered { return .reminder }
@@ -383,62 +380,12 @@ public func morningPrompt(_ s: MorningPromptState) -> MorningPrompt {
 }
 
 /// How "Were you out?" was answered. Every answer records the night as answered, so neither the
-/// reminder nor the debrief asks about it again.
+/// reminder nor the debrief asks about it again. There is no "Stayed in" answer: Lore is about
+/// nights out (Noah, Dec 19 2026).
 public enum WereYouOutAnswer: String, CaseIterable, Sendable {
     case out
-    case stayedIn = "stayed_in"
     case notThisTime = "not_this_time"
 }
-
-// MARK: - Stayed in
-
-/// What kind of night in. Private: never posted, never on a card, never in a public count.
-public enum NightInKind: String, CaseIterable, Sendable {
-    case movieTV = "movie_tv"
-    case cooked
-    case takeout
-    case games
-    case friendsOver = "friends_over"
-    case earlyNight = "early_night"
-
-    public var emoji: String {
-        switch self {
-        case .movieTV: return "🎬"
-        case .cooked: return "🍝"
-        case .takeout: return "🥡"
-        case .games: return "🎮"
-        case .friendsOver: return "👯"
-        case .earlyNight: return "😴"
-        }
-    }
-
-    public var label: String {
-        switch self {
-        case .movieTV: return "Movie/TV"
-        case .cooked: return "Cooked"
-        case .takeout: return "Takeout"
-        case .games: return "Games"
-        case .friendsOver: return "Friends over"
-        case .earlyNight: return "Early night"
-        }
-    }
-}
-
-/// The confirmation after saving a night in.
-public struct StayedInConfirmation: Equatable, Sendable {
-    public let title: String
-    public let subtitle: String
-    public let detail: String?
-}
-
-/// "Recharged. Nights in count too." No streak here: a night in is never framed as saving one
-/// (docs/emotion-guardrails.md, Streak).
-public func stayedInConfirmation() -> StayedInConfirmation {
-    StayedInConfirmation(title: "Recharged.", subtitle: "Nights in count too.", detail: nil)
-}
-
-/// "Only you can see this."
-public let stayedInPrivateLine = "Only you can see this."
 
 // MARK: - Suggested follows
 
@@ -567,24 +514,20 @@ public struct FeatureFlags: Equatable, Sendable {
     public var hintCards: Bool
     /// The "Were you out?" card.
     public var wereYouOut: Bool
-    /// The Stayed-in sheet (from "Were you out?" and the add flow).
-    public var stayedIn: Bool
     /// Settings → Privacy → Data and privacy → Anonymous trends (the opt-out switch, #267).
     public var anonymousTrends: Bool
 
-    public init(hintCards: Bool, wereYouOut: Bool, stayedIn: Bool, anonymousTrends: Bool) {
+    public init(hintCards: Bool, wereYouOut: Bool, anonymousTrends: Bool) {
         self.hintCards = hintCards
         self.wereYouOut = wereYouOut
-        self.stayedIn = stayedIn
         self.anonymousTrends = anonymousTrends
     }
 
     /// What ships: the feed additions off; the Anonymous trends switch on (Ben: it launches Dec 17,
     /// and Explore's trends are on by default, so the way to turn them off has to be there).
-    public static let shipped = FeatureFlags(hintCards: false, wereYouOut: false, stayedIn: false,
-                                             anonymousTrends: true)
+    public static let shipped = FeatureFlags(hintCards: false, wereYouOut: false, anonymousTrends: true)
     /// Every addition on (DEBUG screenshots).
-    public static let allOn = FeatureFlags(hintCards: true, wereYouOut: true, stayedIn: true, anonymousTrends: true)
+    public static let allOn = FeatureFlags(hintCards: true, wereYouOut: true, anonymousTrends: true)
 }
 
 // MARK: - Engagement core (#201, main): models and helpers for its RPCs

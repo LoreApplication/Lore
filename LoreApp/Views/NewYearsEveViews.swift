@@ -30,7 +30,7 @@ struct NewYearsEvePromptStore {
 struct NewYearsEvePromptCard: View {
     static let overline = "JAN 1"
     static let title = "Log your New Year's Eve"
-    static let message = "Big night or a quiet one. Stayed in still counts."
+    static let message = "Big night or a quiet one, it's a story."
     static let logAction = "Log it"
     static let regularAction = "Log a regular night instead"
 
@@ -70,15 +70,6 @@ struct NewYearsEvePromptCard: View {
         .padding(.vertical, Theme.spaceSM)
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
-    }
-}
-
-extension StopDraft {
-    static let stayedInName = "Stayed in"
-
-    /// The one stop of a New Year's Eve at home. A night needs a stop to be ranked.
-    static func stayedIn() -> StopDraft {
-        StopDraft(tmpId: IDGen.next(), name: stayedInName, category: .other, timeMinutes: defaultStopTime(0))
     }
 }
 

@@ -3,7 +3,7 @@ import UIKit
 import LoreCore
 
 // The engagement cards and sheets (mockups sheet-feed, sheet-prompts, sheet-people,
-// sheet-privacy, Dec 12): hint cards, "Were you out?", Stayed in, Last night, the full
+// sheet-privacy, Dec 12): hint cards, "Were you out?", Last night, the full
 // suggestions list and Settings → Anonymous trends.
 
 // MARK: - Small parts
@@ -304,12 +304,12 @@ private struct PlaceHintActions: ViewModifier {
 
 // MARK: - "Were you out?"
 
-/// The morning card at the top of the feed: "Were you out last night?" Three answers, each one
-/// tap. It's about you only: no friends' dots or count beside the question.
+/// The morning card at the top of the feed: "Were you out last night?" Two answers, each one
+/// tap. It's about you only: no friends' dots or count beside the question. There is no "Stayed
+/// in": Lore is about nights out (Noah, Dec 19 2026).
 struct WereYouOutCard: View {
     var now: Date = Date()
     let onOut: () -> Void
-    let onStayedIn: () -> Void
     let onNotThisTime: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -364,248 +364,20 @@ struct WereYouOutCard: View {
             .accessibilityLabel("I was out. Log it")
             .padding(.top, 14)
 
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(spacing: Theme.spaceSM))
-                : AnyLayout(HStackLayout(spacing: 10))
-            layout {
-                // "Stayed in" only with the Stayed-in sheet on (`FeatureFlags.stayedIn`).
-                if FeatureFlags.current.stayedIn {
-                    Button(action: onStayedIn) {
-                        Text("Stayed in")
-                            .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .padding(.vertical, 4)
-                            .background(Theme.surface)
-                            .cornerRadius(Theme.radiusLG)
-                            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                }
-                Button(action: onNotThisTime) {
-                    Text("Not this time")
-                        .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            Button(action: onNotThisTime) {
+                Text("Not this time")
+                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .padding(.top, 10)
         }
         .padding(Theme.spaceLG)
         .background(Theme.accentWash)
         .cornerRadius(Theme.radiusLG)
         .accessibilityElement(children: .contain)
-    }
-}
-
-// MARK: - Stayed in
-
-/// "Nice. What kind of night?": optional chips, Done or Skip (both save, with whatever was
-/// picked), then the confirmation. Private: only you see it.
-struct StayedInSheet: View {
-    let nightDate: String
-    let onClose: () -> Void
-    /// Starts on the confirmation (screenshots).
-    var startConfirmed: Bool = false
-    var initialKinds: Set<NightInKind> = []
-
-    @Environment(\.engagementService) private var service
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var picked: Set<NightInKind> = []
-    @State private var saved: [NightInKind]? = nil
-    @State private var saving = false
-
-    var body: some View {
-        Group {
-            if let saved {
-                StayedInConfirmationView(nightDate: nightDate, kinds: saved, onDone: onClose)
-            } else {
-                picker
-            }
-        }
-        .background(Theme.background.ignoresSafeArea())
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.fraction(0.7), .large])
-        .presentationDragIndicator(.visible)
-        .onAppear {
-            if picked.isEmpty { picked = initialKinds }
-            if startConfirmed, saved == nil { saved = NightInKind.allCases.filter { initialKinds.contains($0) } }
-        }
-    }
-
-    private var picker: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Nice. What kind of night?")
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Tap any that fit.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .padding(.top, 6)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                         count: typeSize.isAccessibilitySize ? 1 : 2),
-                          spacing: 10) {
-                    ForEach(NightInKind.allCases, id: \.self) { kind in tile(kind) }
-                }
-                .padding(.top, 18)
-                privateLine.padding(.top, Theme.spaceLG)
-                PrimaryButton(title: saving ? "Saving…" : "Done", disabled: saving) { save() }
-                    .padding(.top, 18)
-                Button(action: save) {
-                    Text("Skip")
-                        .font(Theme.body).foregroundColor(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(saving)
-                .padding(.top, Theme.spaceXS)
-            }
-            .padding(18)
-            .padding(.top, Theme.spaceSM)
-        }
-    }
-
-    private func tile(_ kind: NightInKind) -> some View {
-        let on = picked.contains(kind)
-        return Button {
-            if on { picked.remove(kind) } else { picked.insert(kind) }
-        } label: {
-            HStack(spacing: 10) {
-                Text(kind.emoji).font(Theme.body)
-                Text(kind.label)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if on {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(Theme.body).foregroundColor(Theme.accent)
-                }
-            }
-            .padding(.horizontal, 14).padding(.vertical, Theme.spaceMD)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .background(on ? Theme.accentWash : Theme.surface)
-            .cornerRadius(Theme.radiusMD)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD)
-                .stroke(on ? Theme.accent : Theme.border, lineWidth: on ? 2 : 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(kind.label)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    private var privateLine: some View {
-        Label(stayedInPrivateLine, systemImage: "lock")
-            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-    }
-
-    /// Done and Skip both save, with whatever is picked (none is fine). It's kept on the phone
-    /// first, so it counts even if the server can't take it yet.
-    private func save() {
-        guard !saving else { return }
-        saving = true
-        let kinds = NightInKind.allCases.filter { picked.contains($0) }
-        NightsInStore.record(nightDate: nightDate, kinds: kinds)
-        Task { @MainActor in
-            try? await service.saveNightIn(nightDate: nightDate, kinds: kinds)
-            saving = false
-            withAnimation(.easeOut(duration: 0.2)) { saved = kinds }
-        }
-    }
-}
-
-/// "Recharged. Nights in count too.": the picked kinds and "Only you can see this." No streak:
-/// a night in is never framed as saving one (docs/emotion-guardrails.md, Streak).
-struct StayedInConfirmationView: View {
-    let nightDate: String
-    let kinds: [NightInKind]
-    let onDone: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    private var copy: StayedInConfirmation { stayedInConfirmation() }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                moon.padding(.top, Theme.spaceXL)
-                Text(copy.title)
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .padding(.top, Theme.spaceLG)
-                Text(copy.subtitle)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .padding(.top, Theme.spaceXS)
-                if let detail = copy.detail {
-                    Text(detail)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .padding(.top, 6)
-                }
-                if !kinds.isEmpty {
-                    Group {
-                        if typeSize.isAccessibilitySize {
-                            // One chip per line, centred like the rest. Wrapped rows start at the left.
-                            VStack(spacing: 6) { chips }
-                        } else {
-                            WrapHStack(spacing: 6) { chips }
-                                .fixedSize(horizontal: true, vertical: false)
-                        }
-                    }
-                    .padding(.top, Theme.spaceXL)
-                }
-                Label(stayedInPrivateLine, systemImage: "lock")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .padding(.top, Theme.spaceLG)
-                TextLinkButton(title: "Done", action: onDone)
-                    .padding(.top, Theme.spaceMD)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-            .padding(18)
-        }
-        .task {
-            // Closes by itself after a moment, unless VoiceOver is reading it.
-            guard !UIAccessibility.isVoiceOverRunning else { return }
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
-            if !Task.isCancelled { onDone() }
-        }
-    }
-
-    private var chips: some View {
-        ForEach(kinds, id: \.self) { kind in
-            Text("\(kind.emoji) \(kind.label)")
-                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
-                .padding(.horizontal, 11).padding(.vertical, 6)
-                .background(Theme.surface)
-                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                .clipShape(Capsule())
-        }
-    }
-
-    private var moon: some View {
-        Image(systemName: "moon.stars.fill")
-            .font(Theme.display).foregroundColor(Theme.accent)
-            .frame(width: 76, height: 76)
-            .background(Theme.accentWash).clipShape(Circle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Night in saved")
-    }
-}
-
-/// New night out's secondary option while the form is empty: "Stayed in last night". It closes the
-/// add flow and opens the Stayed-in sheet (RootView, through `EngagementRouter`).
-struct StayedInLastNightLink: View {
-    var body: some View {
-        Button {
-            EngagementRouter.shared.stayedIn = yesterdayNightDate()
-        } label: {
-            Label("Stayed in last night", systemImage: "moon")
-                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .minTapTarget(alignment: .leading)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Saves a night in instead of logging a night out")
     }
 }
 

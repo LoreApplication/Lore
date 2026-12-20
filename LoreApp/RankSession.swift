@@ -655,10 +655,8 @@ final class RankSession: ObservableObject {
             result?.anyEstimated = r.anyEstimated
             result?.stopCount = r.stops.count
             result?.isFirstLog = r.isFirstLog
-            // A week kept by a night in ("Stayed in", #198) keeps the streak going without adding
-            // to it. Empty unless Stayed in is used (`FeatureFlags.stayedIn`).
-            result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date),
-                                                  nightsInDates: NightsInStore.dates(), weekEnd: flowDate)
+            // Weeks in a row with a night out. Only nights out count (Noah, Dec 19 2026).
+            result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date), weekEnd: flowDate)
         }
         finished = true
     }

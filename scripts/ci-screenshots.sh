@@ -42,7 +42,7 @@ follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark 
 whats-new whats-new-dark whats-new-end
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
-engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
+engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity lists lists-all lists-empty lists-bars-only
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-friend-dark
@@ -81,7 +81,7 @@ who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3
 signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sent@2 added-night@2
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
-lists-bars-only@2 engage-stayed-in@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
+lists-bars-only@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
 explore-half@2 explore-neighbourhood-focus@2
 profile-v2-people@3 profile-v2-people@4 profile-v2-people@5 profile-v2-nights@4 profile-v2-nights@5
 profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 people-web-8@5 people-web-40@4

@@ -1852,8 +1852,7 @@ struct RootView: View {
                 showAddFlow = true
             }
             #endif
-            // "I was out → Log it" and "Stayed in" (feed, add flow): the add flow dated to that night,
-            // and the Stayed-in sheet.
+            // "I was out → Log it" (feed): the add flow dated to that night.
             .engagementRoutes(showAddFlow: $showAddFlow, auth: auth)
             .fullScreenCover(isPresented: $showDebrief, onDismiss: {
                 markMorningDebriefShown()

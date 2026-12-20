@@ -55,10 +55,9 @@ final class CopyLintTests: XCTestCase {
     /// An entry that no longer matches anything fails `testAllowlistEntriesAreUsedAndExplained`
     /// (unless its `pendingPR` hasn't merged yet).
     static let allowlist: [Exception] = [
-        Exception(file: "Packages/LoreCore/Sources/LoreCore/Engagement.swift", phrase: "only you",
-                  literal: "Only you can see this",
-                  reason: "Privacy reassurance on a private night in (Stayed in), not a comparison with others.",
-                  pendingPR: 198),
+        // "Only you can see this" (Engagement.swift, the Stayed in sheet) had an entry tagged
+        // pendingPR 198. Stayed in left the app on Dec 19 (Noah: Lore is about nights out), so the
+        // line is gone and so is its entry.
         // #205 has merged and overlapping nights is on (Dec 16), so this entry is checked like any
         // other: it must keep matching the line in OverlapViews.swift.
         Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",

@@ -117,26 +117,22 @@ extension View {
 
 // MARK: - Haptics
 
-/// The mockup's haptic tags, played on the device.
+/// The mockup's haptic tags, played on the device. All of it goes through `FaceliftHaptics`, so
+/// Lore's haptics switch covers the ritual too, and a pattern of two or more taps is one Core
+/// Haptics pattern. Call it on the main thread (every caller is a view).
 enum LNHaptics {
     static func play(_ h: RevealHaptic) {
-        switch h {
-        case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
-        case .heavy(let i): UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: CGFloat(i))
-        case .medium: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        case .light: UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        case .soft: UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        }
+        MainActor.assumeIsolated { FaceliftHaptics.play(h) }
     }
 
     /// A pattern, one tap after another (`RevealTier.hapticGap` apart).
     static func play(_ pattern: [RevealHaptic], after delay: Double = 0) {
-        for (i, h) in pattern.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay + Double(i) * RevealTier.hapticGap) { play(h) }
-        }
+        MainActor.assumeIsolated { FaceliftHaptics.play(pattern, after: delay) }
     }
 
-    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func selection() {
+        MainActor.assumeIsolated { FaceliftHaptics.play(.tab) }
+    }
 }
 
 // MARK: - Small parts
@@ -935,6 +931,9 @@ struct LogStopsMap: View {
     var shown: Int? = nil
     @State private var position: MapCameraPosition = .automatic
     @State private var pulse = false
+    /// How far the route has drawn, in segments (`PinDropPlan.routeHead`): it reaches each pin
+    /// as the pin lands.
+    @State private var routeHead: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let height: CGFloat = 206
@@ -956,28 +955,30 @@ struct LogStopsMap: View {
     var body: some View {
         let all = located
         let visible = Array(all.prefix(shown ?? all.count))
-        Map(position: $position, interactionModes: [.pan, .zoom]) {
-            if visible.count > 1 {
-                MapPolyline(coordinates: visible.map(\.coordinate))
-                    .stroke(LN.g1.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            }
-            ForEach(visible) { item in
-                Annotation("", coordinate: item.coordinate) {
-                    pin(item.stop, number: item.number)
-                        .transition(reduceMotion ? .opacity : .offset(y: -34).combined(with: .scale(scale: 0.4)).combined(with: .opacity))
-                }
-                .annotationTitles(.hidden)
-            }
+        LogStopsRouteMap(head: routeHead, position: $position, visible: visible) { item in
+            pin(item.stop, number: item.number)
+                .transition(reduceMotion ? .opacity : .offset(y: -34).combined(with: .scale(scale: 0.4)).combined(with: .opacity))
         }
-        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .frame(height: Self.height)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
         .onAppear {
             frame(all.map(\.coordinate))
+            routeHead = PinDropPlan.routeHead(shown: visible.count)
             if !reduceMotion { withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true } }
         }
         .onChange(of: all.count) { _, _ in frame(all.map(\.coordinate)) }
+        // A pin landed, or a stop was added or removed: the route draws on to it (or back).
+        .onChange(of: visible.count) { old, new in
+            let head = PinDropPlan.routeHead(shown: new)
+            if reduceMotion || MotionEnv.still || new < old {
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { routeHead = head }
+            } else {
+                withAnimation(.timingCurve(0.5, 0, 0.3, 1, duration: PinDropPlan.gap)) { routeHead = head }
+            }
+        }
         // The rows under it read the same stops; VoiceOver skips the map.
         .accessibilityHidden(true)
     }
@@ -1004,6 +1005,41 @@ struct LogStopsMap: View {
         let span = MKCoordinateSpan(latitudeDelta: max(0.004, (lats.max()! - lats.min()!) * 1.8),
                                     longitudeDelta: max(0.004, (lons.max()! - lons.min()!) * 1.8))
         position = .region(MKCoordinateRegion(center: center, span: span))
+    }
+}
+
+/// The map itself, with the route drawn `head` segments of the way. `head` animates, so the line
+/// grows from pin to pin instead of appearing whole (the mockup's `.rt` stroke drawing in).
+private struct LogStopsRouteMap<PinView: View>: View, Animatable {
+    var head: Double
+    @Binding var position: MapCameraPosition
+    let visible: [LogStopsMap.Pin]
+    @ViewBuilder let pin: (LogStopsMap.Pin) -> PinView
+
+    var animatableData: Double {
+        get { head }
+        set { head = newValue }
+    }
+
+    /// The route so far: whole segments, then part of the next one.
+    private var route: [CLLocationCoordinate2D] {
+        RouteTrim.points(visible.map { CirclePoint(x: $0.coordinate.longitude, y: $0.coordinate.latitude) }, head: head)
+            .map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+    }
+
+    var body: some View {
+        let line = route
+        Map(position: $position, interactionModes: [.pan, .zoom]) {
+            if line.count > 1 {
+                MapPolyline(coordinates: line)
+                    .stroke(LN.g1.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(visible) { item in
+                Annotation("", coordinate: item.coordinate) { pin(item) }
+                    .annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
     }
 }
 

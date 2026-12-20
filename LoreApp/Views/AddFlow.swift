@@ -741,13 +741,12 @@ struct LogNightView: View {
         shownPins = 0
         flow.stops = drafts
         for i in drafts.indices {
-            let d = 0.38 + Double(i) * 0.43
-            DispatchQueue.main.asyncAfter(deadline: .now() + d) {
-                withAnimation(.spring(response: 0.62, dampingFraction: 0.62)) { shownPins = i + 1 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + PinDropPlan.dropTime(i)) {
+                withAnimation(.spring(response: PinDropPlan.dropDuration, dampingFraction: 0.62)) { shownPins = i + 1 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + d + 0.38) { LNHaptics.play(.soft) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + PinDropPlan.landTime(i)) { LNHaptics.play(.soft) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38 + Double(drafts.count) * 0.43 + 0.2) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + PinDropPlan.settleTime(count: drafts.count)) {
             withAnimation(.easeOut(duration: 0.4)) { shownPins = nil }
         }
     }

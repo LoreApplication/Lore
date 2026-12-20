@@ -126,12 +126,15 @@ struct NightsView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the night's recap")
                     .id(ProfileScrollID.night(ev.id))
+                    // The cards on screen when Nights opens rise in together.
+                    .riseIn(0, scope: "nights")
                 StopPhotoRetryBanner(nightId: ev.id)
             }
             }
         }
         .padding(.horizontal, simple ? Theme.pageEdge : Theme.spaceLG)
         .padding(.top, Theme.spaceSM).padding(.bottom, simple ? 0 : 90)
+        .riseInScope("nights")
         .task(id: serverNightIds) {
             // The simplified list shows no tags (Profile loads them for Your people).
             guard !serverNightIds.isEmpty, !simple else { tagsChecked = true; return }

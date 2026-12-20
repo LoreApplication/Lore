@@ -563,6 +563,8 @@ struct ScreenshotHarness: View {
                 AddedNightShotScreen(name: name, auth: auth)
             // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
+            // The motion pass: first run's backdrop with its strings hung, and the rank mid count.
+            case let name where MotionShots.screens.contains(name): MotionShotScreen(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             // Log a night v2, every step of the approved mockup (LogNightRitual.swift).

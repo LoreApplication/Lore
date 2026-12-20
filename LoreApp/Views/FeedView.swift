@@ -150,6 +150,8 @@ struct FeedView: View {
                     ForEach(Array(posts.enumerated()), id: \.element.id) { i, p in
                         FeedPostCard(post: binding(for: p), showScore: showScores)
                             .spruceCardBleed()
+                            // The cards on screen when the feed opens rise in one after another.
+                            .riseIn(i, scope: "feed")
                             .onAppear {
                                 if p.id == posts.last?.id { loadMore() }
                             }
@@ -188,6 +190,7 @@ struct FeedView: View {
                 .accessibilityHidden(true)
         }
         .task { await loadFirstPage() }
+        .riseInScope("feed")
         .signedPhotoReload(id: 0) { await resignPhotos() }
         .onChange(of: visit) { _, _ in Task { await refresh() } }
         // Explore's cards lead with these nights' photos (ExplorePhotos.swift): no second fetch.

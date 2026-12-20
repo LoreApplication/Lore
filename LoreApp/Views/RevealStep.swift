@@ -768,6 +768,8 @@ struct RevealStepView: View {
     @State private var confetti: Double = 0
     @ObservedObject private var hallOfFame = HallOfFameStore.shared
     @State private var settled = false
+    /// The rank has counted up into place (`RankCountUp`).
+    @State private var counted = false
     private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
     /// The reveal scales with the night (`RevealTier`): its number, its confetti, its haptics.
@@ -798,10 +800,12 @@ struct RevealStepView: View {
 
     private func enter() {
         LNHaptics.play(tier.haptics, after: still || !animatesIn ? 0.05 : 0.98)
-        if !animatesIn { popped = true; settled = true; confetti = 1; return }
-        guard !still else { popped = true; settled = true; return }
+        if !animatesIn || MotionEnv.still { popped = true; settled = true; counted = true; confetti = 1; return }
+        guard !still else { popped = true; settled = true; counted = true; return }
         withAnimation(.easeOut(duration: 1.4 + 0.6 * k)) { settled = true }
         withAnimation(.spring(response: 0.5 + 0.2 * k, dampingFraction: 0.62).delay(0.52)) { popped = true }
+        // The rank counts up into place as it pops: #7, #6 … #2. The easing is `RankCountUp`'s own.
+        withAnimation(.linear(duration: RankCountUp.duration).delay(0.52)) { counted = true }
         if tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: result.isFirstLog) {
             withAnimation(.easeOut(duration: 1.1).delay(0.98)) { confetti = 1 }
         }
@@ -937,9 +941,8 @@ struct RevealStepView: View {
     /// "New #1 night" for a new #1 (with the confetti).
     private var rankRow: some View {
         HStack(alignment: .center, spacing: 16) {
-            Text("#\(result.position)")
-                .font(.system(size: numberSize, weight: .semibold, design: .serif).italic())
-                .tracking(-0.04 * numberSize)
+            RankCountUpText(rank: result.position, total: result.total, progress: counted ? 1 : 0,
+                            size: numberSize)
                 .foregroundStyle(LN.gradient)
                 .padding(.trailing, 8).padding(.bottom, 8)
                 .fixedSize()
@@ -1210,5 +1213,26 @@ struct RevealClimbCard: View {
             }
         }
         .padding(Theme.spaceMD)
+    }
+}
+
+/// The night's rank counting up into place (`RankCountUp`): `progress` animates from 0 to 1 and
+/// the number steps down to the real rank. VoiceOver only ever hears the real rank.
+struct RankCountUpText: View, Animatable {
+    let rank: Int
+    let total: Int
+    var progress: Double
+    let size: CGFloat
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        Text("#\(RankCountUp.shown(rank: rank, total: total, progress: progress))")
+            .font(.system(size: size, weight: .semibold, design: .serif).italic())
+            .tracking(-0.04 * size)
+            .accessibilityLabel("#\(rank)")
     }
 }

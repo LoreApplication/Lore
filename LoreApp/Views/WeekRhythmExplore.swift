@@ -869,6 +869,8 @@ struct WeekSendPlanSheet: View {
 
 // MARK: - Adding the plan as a draft night
 
+/// On the main actor, like `LogDraftStore`.
+@MainActor
 enum WeekDraftWriter {
     /// Puts the plan on the phone as a draft night (New night out opens on it), unless a draft is
     /// already there: a half-logged night is never replaced. Returns whether it was written.

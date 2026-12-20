@@ -813,6 +813,7 @@ struct ExploreView: View {
                             })
     }
 
+    @MainActor
     private func addWeekPlan(_ plan: NightPlan, data: WeekExploreData) {
         let now = explore.now()
         let cal = Calendar.current

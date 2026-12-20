@@ -1,0 +1,68 @@
+    1.4s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   29.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   31.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   44.5s tap field you@email.com
+   48.0s type "casey@fake.lore"
+   80.8s FAIL: Timed out after 30 s waiting for field "From a friend"
+   81.0s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,129
+  48 id= "Create your account." @24,166
+  48 id= "Email" @24,214
+  49 id= "you@email.com" @36,246
+  48 id= "Username" @24,294
+  49 id= "yourname" @36,327
+  48 id= "Phone (optional)" @24,374
+  49 id= "(555) 555-5555" @36,407
+  48 id= "Password" @24,455
+  50 id= "Password" @36,487
+  48 id= "At least 6 characters." @24,526
+  9 id= "Sign up" @24,557
+  48 id= "By signing up, you agree to the Terms and Privacy Policy. Lore has no tolerance for objectionable content or abusive users." @30,615
+  42 id=https://loreapplication.github.io/Lore/terms.html "Terms" @218,615
+  42 id=https://loreapplication.github.io/Lore/privacy.html "Privacy Policy" @282,615
+  9 id= "Already on Lore? Log in" @108,669
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Passwords" @30,539
+  43 id=kb-autofill-key "" @150,553
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+   88.2s screenshot failure
+   88.3s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,129
+  48 id= "Create your account." @24,166
+  48 id= "Email" @24,214
+  49 id= "you@email.com" @36,246
+  48 id= "Username" @24,294
+  49 id= "yourname" @36,327
+  48 id= "Phone (optional)" @24,374
+  49 id= "(555) 555-5555" @36,407
+  48 id= "Password" @24,455
+  50 id= "Password" @36,487
+  48 id= "At least 6 characters." @24,526
+  9 id= "Sign up" @24,557
+  48 id= "By signing up, you agree to the Terms and Privacy Policy. Lore has no tolerance for objectionable content or abusive users." @30,615
+  42 id=https://loreapplication.github.io/Lore/terms.html "Terms" @218,615
+  42 id=https://loreapplication.github.io/Lore/privacy.html "Privacy Policy" @282,615
+  9 id= "Already on Lore? Log in" @108,669
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id=inputView "" @0,539
+  1 id=SystemInputAssistantView "" @0,539
+  1 id=CenterPageView "" @0,539
+  1 id= "Typing Predictions" @0,539
+  9 id= "Passwords" @30,539
+  43 id=kb-autofill-key "" @150,553
+  9 id= "Emoji" @8,805
+  9 id=dictation "Dictate" @325,805
+  9 id=dictation "Dictate" @325,805
+   88.3s FAILED
+   88.3s hangs: 2026-12-20T06:14:49.328Z main thread blocked 7.1 s
+

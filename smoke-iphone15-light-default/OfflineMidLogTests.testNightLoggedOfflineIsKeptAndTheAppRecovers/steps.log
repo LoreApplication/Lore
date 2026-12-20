@@ -1,0 +1,49 @@
+  389.0s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  403.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  410.1s tap + Log a night
+  419.3s tap Add a stop
+  424.4s tap field Search a place
+  426.7s type "Wine Bar"
+  435.8s tap add stop Wine Bar
+  441.8s tap field Name the night
+  443.9s type "Offline night"
+  445.2s network: OFFLINE
+  452.2s tap Add a stop
+  456.7s tap field Search a place
+  460.9s type "Slice Shop"
+  467.9s tap add stop Slice Shop
+  469.4s probe logging-offline: 60 elements, snapshot 0.2 s
+  469.8s screenshot 01-logging-offline
+  473.8s tap Rank this night
+  481.3s tap gut take rank.bucket.loved
+  487.0s tap gut take rank.bucket.loved
+  492.7s tap compare rank.compare.new
+  501.7s tap compare rank.compare.new
+  511.4s tap compare rank.compare.new
+  517.0s tap compare rank.compare.new
+  517.5s ranking done after 6 answers
+  519.0s reveal: #1, of your 9 nights, Great night, New #1 night
+  521.5s tap Done
+  526.3s tap Done on Who was there?
+  540.4s slow: 5.6 s scrolling to "share.done" Button
+  541.1s tap Done on the share card
+  545.6s probe offline-banner: 292 elements, snapshot 0.4 s
+  545.9s screenshot 02-offline-banner
+  545.9s network: online
+  547.5s tap dismiss the banner
+  549.6s tap tab feed
+  555.9s tap React Legendary, back online
+  560.5s tap Legendary
+  566.7s probe back-online: 179 elements, snapshot 0.3 s
+  567.1s screenshot 03-back-online
+  569.1s tap tab profile
+  578.4s tap Profile's Nights tab
+  583.0s revealed "Dec 20, 2026: Offline night" Button after 1 swipes
+  585.4s tap Offline night on the Nights calendar
+  591.2s tap •••
+  597.2s tap Edit details on Offline night
+  614.6s offline night reached the server after reconnecting
+  614.9s probe offline-night-after-reconnect: 119 elements, snapshot 0.3 s
+  615.3s screenshot 04-offline-night-after-reconnect
+  618.8s tap Cancel
+  618.9s app_errors reported by the app: 16

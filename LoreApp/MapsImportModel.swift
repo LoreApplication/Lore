@@ -89,10 +89,10 @@ final class MapsImportModel: ObservableObject {
     private let lookupSpacing: UInt64
 
     init(knownSpots: [Venue] = [], store: MapsImportStore = MapsImportStore(),
-         lookup: ImportPlaceSearching = AppleMapsImportPlaces(), lookupSpacing: UInt64 = 1_200_000_000) {
+         lookup: ImportPlaceSearching? = nil, lookupSpacing: UInt64 = 1_200_000_000) {
         self.knownPlaces = Self.knownPlaces(spots: knownSpots)
         self.store = store
-        self.lookup = lookup
+        self.lookup = lookup ?? AppleMapsImportPlaces()
         self.lookupSpacing = lookupSpacing
         self.review = store.review
     }

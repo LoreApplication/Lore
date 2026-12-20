@@ -1811,16 +1811,6 @@ final class SupabaseAPI {
 
     // MARK: Auth
 
-    /// Checks a code is real before we let signup proceed.
-    func validateInviteCode(_ code: String) async throws -> Bool {
-        let c = code.trimmingCharacters(in: .whitespaces).uppercased()
-        guard !c.isEmpty else { return false }
-        let data = try await call("/rest/v1/rpc/code_is_valid", method: "POST",
-                                  body: ["code": c], authd: false)
-        if let valid = try? JSONDecoder().decode(Bool.self, from: data) { return valid }
-        return false
-    }
-
     private func generateInviteCode(_ username: String) -> String {
         let clean = username.uppercased().filter { $0.isLetter || $0.isNumber }
         let prefix = String(clean.prefix(5))
@@ -1828,24 +1818,13 @@ final class SupabaseAPI {
         return "\(prefix.isEmpty ? "LORE" : prefix)\(suffix)"
     }
 
+    /// Open sign-up (20261220050000_open_signup.sql): anyone can make an account. `inviteCode` is
+    /// the code a friend's invite link brought, or "" for someone who came on their own. It only
+    /// credits that friend (`redeem_invite`); it is never a gate.
     func signUp(email: String, password: String, username: String, phone: String?,
                 inviteCode: String) async throws {
         let email = Self.cleanEmail(email)
         let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
-
-        // Dev bypass: a fixed code testers can use in Debug builds only.
-        // Compiled out of Release so the invite gate stays intact for shipped builds.
-        #if DEBUG
-        let isDevCode = codeUsed == "LOREDEV"
-        #else
-        let isDevCode = false
-        #endif
-
-        if !isDevCode {
-            guard try await validateInviteCode(codeUsed) else {
-                throw Err.api("That invite code isn't valid. Ask a friend for theirs.")
-            }
-        }
 
         // The users table is closed to anonymous reads; ask the server instead.
         // Argument name is `name` and the body is a JSON boolean. A missing function
@@ -1878,31 +1857,28 @@ final class SupabaseAPI {
             // An earlier try created the login and then failed. Sign in with the same email
             // and password and finish the steps it missed.
             try await resumeSignUp(email: email, password: password, username: username,
-                                   phone: phone, codeUsed: codeUsed, isDevCode: isDevCode)
+                                   phone: phone, codeUsed: codeUsed)
             return
         }
-        try await finishSignUp(auth, username: username, phone: phone,
-                               codeUsed: codeUsed, isDevCode: isDevCode)
+        try await finishSignUp(auth, username: username, phone: phone, codeUsed: codeUsed)
     }
 
-    /// Redeems the invite and inserts the profile with the new login's token, then stores the
-    /// session. If either step fails nothing is stored and the new session is signed out.
+    /// Redeems the invite (when there is a code) and inserts the profile with the new login's
+    /// token, then stores the session. If either request fails nothing is stored and the new
+    /// session is signed out.
     private func finishSignUp(_ auth: SBAuthResponse, username: String, phone: String?,
-                              codeUsed: String, isDevCode: Bool) async throws {
+                              codeUsed: String) async throws {
         let token = auth.accessToken
         let created: Data
         do {
-            // The server looks up the inviter, records the invite, and makes us follow
-            // the inviter. It must run before the profile insert: the database rejects
-            // a profile with no invite row. A retried sign-up redeems again harmlessly.
-            // Debug LOREDEV skips this, so that profile insert fails once the server
-            // trigger is in place.
-            if !isDevCode {
-                let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
-                                              body: ["code": codeUsed], bearer: token)
-                guard (try? decode(Bool.self, redeemed)) == true else {
-                    throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
-                }
+            // With a code, the server looks up the inviter, records who brought whom, and makes
+            // us follow the inviter. It runs before the profile insert, as it always has, so the
+            // switch back to invite-only (app_config.signup_requires_invite) still works for
+            // link sign-ups. A code it can't use (an old link) answers false: the sign-up goes
+            // on without the credit. A failed request still stops here, so a retry can redeem.
+            if !codeUsed.isEmpty {
+                _ = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
+                                   body: ["code": codeUsed], bearer: token)
             }
 
             // The server replaces invite_code with its own long random code; cache that one.
@@ -1931,7 +1907,7 @@ final class SupabaseAPI {
     /// has no profile row (an earlier sign-up failed partway), finish it. If the account is
     /// already complete, this is a normal sign-in.
     private func resumeSignUp(email: String, password: String, username: String, phone: String?,
-                              codeUsed: String, isDevCode: Bool) async throws {
+                              codeUsed: String) async throws {
         let auth: SBAuthResponse
         do {
             let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
@@ -1955,8 +1931,7 @@ final class SupabaseAPI {
             save(auth, username: existing)
             return
         }
-        try await finishSignUp(auth, username: username, phone: phone,
-                               codeUsed: codeUsed, isDevCode: isDevCode)
+        try await finishSignUp(auth, username: username, phone: phone, codeUsed: codeUsed)
     }
 
     /// The account's username, or nil when it has no `users` row. Throws when it can't tell.

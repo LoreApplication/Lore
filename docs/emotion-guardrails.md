@@ -36,7 +36,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Feed
 - **Evoke:** warm belonging. **Avoid:** envy and FOMO.
-- Like counts: undecided (Ben, Dec 14). Leave them as they are on main until he decides. Naming who ("Sam liked it", "Sam and 2 others") is always fine.
+- Reactions are faces and words, never a count and never a sticker (Ben and Noah, Dec 19 2026, replacing the like and its count): up to 3 faces, then who said what ("Sam Legendary · Jo Take me next time", then "and others"). The words are Legendary, Take me next time and, only for people tagged on the night, I was there. Naming who is always fine.
+- The rank chip on a friend's night shows their place only inside their top 10 ("#4 · 8.9"; Noah, Dec 19 2026). Outside it, the card shows the score alone, so a friend's place only ever flatters the night. The same rule as a shared night (`FriendRank.showMax`).
 - No "everyone's out but you", no "your friends went out without you", and no count of friends who went out paired with a question about you.
 - Only posted nights show, never live activity. A night appears once its owner posts it.
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
@@ -66,8 +67,16 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Untagging is silent. Nobody sees "X removed you", and nothing tells someone they lost access to a night.
 - Nobody is told they weren't tagged, or who else was.
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").
-- On a shared night, another person's rank shows only when it flatters the night (their top 5). Otherwise it just says "Ranked" (#228).
+- On a shared night, another person's rank shows only when it flatters the night (their top 10; it was their top 5 until Dec 19 2026). Otherwise it just says "Ranked" (#228). The feed's rank chip and "Our NYE, ranked" follow the same rule.
 - Ask people to add their side ("You were there. Add yours"); never say "yours is missing".
+
+### Hall of Fame
+- **Evoke:** pride, and an honour ("this one made it"). **Avoid:** a sticker, a chore or a tally.
+- The one special mark in Lore (Dec 19 2026; "core memory" in the mockups). You put your own night in after the rank reveal, or from the night's •••. It's asked once, on the reveal, as one quiet card: no pulse, nothing to dismiss, and nothing ever reminds you later.
+- Rare: at most 5 nights a year by the night's own date (`HallOfFame.perYearLimit`, and `hall_of_fame_per_year` on the server). A full year says "Your 2026 Hall of Fame is full" and offers a swap. Never a count of how many are left.
+- The orb is drawn, not stuck on: no outline, no tilt. Reduce Motion holds its glow still.
+- It shows on the night page, as a Hall of Fame shelf on the profile (no count, no empty state) and on the share card's stub. Friends see it only where they can already see the night, and see "Ben and Jake put this in their Hall of Fame" only for the people whose own side of the night (their own copy) is in theirs. Nobody can mark a night they weren't on.
+- "Send to Ben and Jake" opens the iOS share sheet with the card. Lore sends nothing itself.
 
 ### Activity / notifications
 - **Evoke:** being seen. **Avoid:** guilt and nagging.

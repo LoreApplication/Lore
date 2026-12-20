@@ -135,4 +135,18 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
+
+    /// Hall of Fame, reactions and the top-10 rank chip (Dec 19) are shot on PRs, so Noah and Ben
+    /// can see the look, and each is a harness screen.
+    func testTheHallOfFameIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift") + text("LoreApp/Views/HallOfFameScreenshots.swift")
+        XCTAssertTrue(harness.contains("HallOfFameShots.screens.contains(name)"), "the harness doesn't open them")
+        for name in ["hof-reveal-ask", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full", "hof-swap",
+                     "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
+                     "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
 }

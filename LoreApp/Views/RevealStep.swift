@@ -715,6 +715,8 @@ struct RevealStepView: View {
     let onDone: () -> Void
     /// False when the share card comes at the end of the flow anyway (A1): no "Share the card" here.
     var offersShareLink: Bool = true
+    /// Your other nights' titles, for the Hall of Fame's "Make room" sheet.
+    var nightTitle: (String) -> String? = { _ in nil }
     @State private var showShareCard = false
     @State private var popped = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -726,6 +728,7 @@ struct RevealStepView: View {
     /// False draws the end of the entrance at once, so a screenshot never catches it midway.
     var animatesIn: Bool = true
     @State private var confetti: Double = 0
+    @ObservedObject private var hallOfFame = HallOfFameStore.shared
     private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
     var body: some View {
@@ -777,6 +780,12 @@ struct RevealStepView: View {
                 .accessibilityElement(children: .combine)
             }
 
+            // Hall of Fame: right after the rank lands, one quiet card. Nothing to dismiss.
+            if !result.nightId.isEmpty {
+                HallOfFameAskCard(nightId: result.nightId, day: result.date, titleFor: nightTitle,
+                                  animates: animatesIn && !still)
+                    .padding(.top, Theme.spaceSM)
+            }
 
             if !result.spots.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
@@ -994,7 +1003,12 @@ struct RevealStepView: View {
         RevealClimbCard(position: result.position, title: result.title, climb: climb)
     }
 
-    private var shareData: ShareCardData { Self.shareData(for: result) }
+    /// The card, with the Hall of Fame stub once the night is in yours.
+    private var shareData: ShareCardData {
+        var data = Self.shareData(for: result)
+        data.hallOfFame = hallOfFame.isMarked(result.nightId)
+        return data
+    }
 
     /// The card for the night just logged. Its photos are the ones picked while logging, still
     /// on the phone (they may not have uploaded yet), each under a "local:" key with its stop.

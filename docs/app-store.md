@@ -96,7 +96,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 | Location → **Coarse Location** | The middle of the Explore map, rounded to about 1 km, sent to read-only queries (`popular_spots`, `heat_cells`, `hot_routes`, `trend_lines`) when Explore opens, moves or changes its time window. With Near me it is roughly where you are. Not saved to your account | `ExploreServerRequest.coordinate`, `SupabaseAPI.fetchExploreModules` (#287) |
 | Location → **Precise Location** | Coordinates of the places you log (stored on each stop), of places saved to Want to try, and of places saved to your own lists (Lists v2). Visit detection runs on the device and isn't uploaded on its own | MapKit venue search, `stops.latitude/longitude`, `want_to_do.lat/lng`, `list_items.lat/lng`; `LocationManager` (CLVisit) |
 | User Content → **Photos or Videos** | Photos you attach to nights, stops, avatars and share cards | Photo picker → Storage buckets |
-| User Content → **Other User Content** | Nights (including the free-text "Who with?" names), stops, ratings/rankings, notes, comments, likes, tags, saved places (Want to try), lists you make and the places and nights saved to them (private to you), bio and taste tags, follows and follow requests, blocks and reports | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do`, `lists`, `list_items`, `users.bio/taste_tags`, `follows`, `follow_requests`, `blocks`, `reports` |
+| User Content → **Other User Content** | Nights (including the free-text "Who with?" names), stops, ratings/rankings, Hall of Fame marks, notes, comments, reactions (likes with their word), tags, saved places (Want to try), lists you make and the places and nights saved to them (private to you), bio and taste tags, follows and follow requests, blocks and reports | `nights`, `stops`, `night_comments`, `night_likes`, `night_tags`, `want_to_do`, `lists`, `list_items`, `users.bio/taste_tags`, `follows`, `follow_requests`, `blocks`, `reports` |
 | Identifiers → **User ID** | Account id | Supabase Auth |
 | Identifiers → **Device ID** | APNs push token | `device_tokens` (#17) |
 | Diagnostics → **Crash Data** | Crash reports from MetricKit, saved with the signed-in user id | `app_errors` (#22) |
@@ -118,6 +118,11 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 
 **Checked again Dec 17 for Lists v2 (#314). No new data types:**
 - #314 lists you make: `lists` (the list's name) and `list_items` (a place's name, optional place id and coordinates, or a saved night's id). Owner-only RLS, never shown to anyone else, deleted with the list or the account (`on delete cascade`). List names and saved places and nights are Other User Content, and saved places' coordinates are Precise Location. Both are already declared, so `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed, and the published page is updated in #336.
+
+**Checked again Dec 19 for Hall of Fame and reactions (PR "Hall of Fame (the orb), Good company, Top 10 chip"). New data types, both in a category already declared:**
+- `nights.hall_of_fame_at`: when you put your own night in your Hall of Fame. Readable only by people who can read the night (row level security on nights), owner-only to set, deleted with the night or the account. Other User Content, already declared.
+- `night_likes.kind`: the word of a reaction (legendary, there, next). Every like from before is a Legendary. Other User Content, already declared.
+- So `PrivacyInfo.xcprivacy` doesn't change. `docs/privacy-policy.md` changed: update the published page before this ships (needs the migration applied first).
 
 **Privacy manifest:** `LoreApp/PrivacyInfo.xcprivacy` declares no tracking, the collected types above, and the one required-reason API the app uses (`UserDefaults`, reason `CA92.1`). Apple rejects uploads that use required-reason APIs without it.
 

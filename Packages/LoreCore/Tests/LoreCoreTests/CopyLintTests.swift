@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import LoreCore
 
 /// The copy side of docs/emotion-guardrails.md, enforced. Every string literal in the app's
 /// copy is checked against phrases that guilt, pressure, exclude or call someone out:
@@ -177,6 +178,54 @@ final class CopyLintTests: XCTestCase {
         XCTAssertTrue(doc.contains("New data type"), "the guardrail doc must require flagging new data types")
         XCTAssertFalse(doc.lowercased().contains("data farm"), "the data-farm rule was dropped on Dec 14")
         XCTAssertFalse(doc.lowercased().contains("no hidden data collection"), "the hidden-collection rule was dropped on Dec 14")
+    }
+
+    /// Words Lore's copy never uses, matched as whole words (case-insensitive): Noah's rules that
+    /// "crew" is cringy (Dec 12; the badge is "Good company" since Dec 19), that mockups and copy
+    /// never use "Priya" or "Tacos and a long walk" (Dec 13), and Ben's call that stickers are
+    /// off-brand (Dec 19: Hall of Fame has the orb, reactions are faces and words).
+    static let bannedWords: [String] = ["crew", "crews", "priya", "tacos and a long walk", "sticker", "stickers"]
+
+    /// A literal that may contain a banned word because it isn't copy: (file, the exact literal, why).
+    static let bannedWordExceptions: [(file: String, literal: String, reason: String)] = [
+        ("Packages/LoreCore/Sources/LoreCore/Badges.swift", "crew",
+         "The server's badge kind key (badge_tiers.kind), never shown: the badge reads \"Good company\"."),
+    ]
+
+    func testNoBannedWordsInAppCopy() {
+        var violations: [String] = []
+        for file in Self.copyFiles {
+            for literal in file.literals {
+                let text = Self.normalized(literal.text)
+                for word in Self.bannedWords where Self.containsWord(word, in: text) {
+                    if Self.bannedWordExceptions.contains(where: { $0.file == file.path && $0.literal == literal.text }) {
+                        continue
+                    }
+                    violations.append("\(file.path):\(literal.line): \"\(word)\" in \"\(literal.text)\"")
+                }
+            }
+        }
+        XCTAssertTrue(violations.isEmpty, "Banned words in app copy:\n" + violations.joined(separator: "\n"))
+    }
+
+    func testBannedWordsMatchWholeWordsOnly() {
+        XCTAssertTrue(Self.containsWord("crew", in: "tag your crew"))
+        XCTAssertTrue(Self.containsWord("crew", in: "crew."))
+        XCTAssertFalse(Self.containsWord("crew", in: "screwdriver"), "not inside another word")
+        XCTAssertFalse(Self.containsWord("crew", in: "good company"))
+        XCTAssertTrue(Self.containsWord("tacos and a long walk", in: "friday: tacos and a long walk"))
+        // The rename: the badge is "Good company", and the old word is nowhere in its copy.
+        XCTAssertFalse(Self.containsWord("crew", in: Self.normalized(BadgeKind.goodCompany.displayName)))
+        for entry in Self.bannedWordExceptions {
+            XCTAssertGreaterThanOrEqual(entry.reason.count, 10, "\(entry.file): an exception needs a reason")
+            XCTAssertTrue(Self.literals(in: entry.file).contains { $0.text == entry.literal },
+                          "\(entry.file): no literal \"\(entry.literal)\" any more. Remove the exception.")
+        }
+    }
+
+    static func containsWord(_ word: String, in text: String) -> Bool {
+        let pattern = "(^|[^a-z0-9])" + NSRegularExpression.escapedPattern(for: word) + "($|[^a-z0-9])"
+        return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// The lint only means something if it reads the real copy.

@@ -99,23 +99,26 @@ final class SharedNightTests: XCTestCase {
         XCTAssertEqual(peopleAtStop(tags: [], stopId: "s1"), [])
     }
 
-    // MARK: Top-5 rule
+    // MARK: Top-10 rule (Noah, Dec 19 2026; was top 5)
 
-    func testTopFiveRuleFromRankIndex() {
+    func testTopTenRuleFromRankIndex() {
         XCTAssertEqual(SharedRank(rankIndex: 0, isMe: false), .position(1))
         XCTAssertEqual(SharedRank(rankIndex: 4, isMe: false), .position(5))
-        XCTAssertEqual(SharedRank(rankIndex: 5, isMe: false), .ranked, "6th: outside the top 5")
+        XCTAssertEqual(SharedRank(rankIndex: 5, isMe: false), .position(6), "6th: inside the top 10 now")
+        XCTAssertEqual(SharedRank(rankIndex: 9, isMe: false), .position(10), "10th: the last one shown")
+        XCTAssertEqual(SharedRank(rankIndex: 10, isMe: false), .ranked, "11th: outside the top 10")
         XCTAssertEqual(SharedRank(rankIndex: 23, isMe: true), .position(24), "your own place always shows")
         XCTAssertEqual(SharedRank(rankIndex: nil, bucket: "fine", isMe: false), .ranked)
         XCTAssertEqual(SharedRank(rankIndex: nil, isMe: false), .notRanked)
     }
 
-    func testTopFiveRuleFromServerRows() throws {
+    func testTopTenRuleFromServerRows() throws {
         let n = try night()
         XCTAssertEqual(n.people.map { SharedRank(person: $0).label },
                        ["#2", "#1", "Ranked", nil, nil])
-        // A position outside the top 5 for someone else is never shown, whatever the server sent.
-        XCTAssertEqual(SharedRank(person: SharedNightPayloadPerson(userId: "x", rankPosition: 9, ranked: true)), .ranked)
+        // A position outside the top 10 for someone else is never shown, whatever the server sent.
+        XCTAssertEqual(SharedRank(person: SharedNightPayloadPerson(userId: "x", rankPosition: 11, ranked: true)), .ranked)
+        XCTAssertEqual(SharedRank(person: SharedNightPayloadPerson(userId: "x", rankPosition: 9, ranked: true)), .position(9))
     }
 
     // MARK: Lanes

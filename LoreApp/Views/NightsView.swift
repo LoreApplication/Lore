@@ -288,6 +288,7 @@ struct NightsView: View {
                 score: model.nightScoresVisible ? model.eveningScores[ev.id] : nil,
                 index: index,
                 chosenCover: NightCoverStore.shared.chosen(for: ev.id))
+            shareData?.hallOfFame = HallOfFameStore.shared.isMarked(ev.id)
             preparingShare = false
             showShareCard = true
         }

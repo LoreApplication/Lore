@@ -20,23 +20,23 @@ final class BadgeDisplayTests: XCTestCase {
             row(.loyal, 48, .diamond, next: nil),          // earned, but not a launch kind
             row(.trailblazer, 3, .bronze, next: 5),        // earned, but not a launch kind
             row(.critic, 4, nil, next: 10),                // launch kind, no tier yet
-            row(.crew, 1, .bronze, next: 4),
+            row(.goodCompany, 1, .bronze, next: 4),
         ]
-        XCTAssertEqual(BadgeShelf.earned(rows).map(\.kind), [.crew])
+        XCTAssertEqual(BadgeShelf.earned(rows).map(\.kind), [.goodCompany])
     }
 
     func testOrderIsTierDescThenLaunchOrder() {
         let rows = [
             row(.storyteller, 3, .bronze, next: 10),
-            row(.crew, 10, .gold, next: 25),
+            row(.goodCompany, 10, .gold, next: 25),
             row(.regular, 5, .bronze, next: 15),
             row(.critic, 80, .gold, next: 150),
             row(.nightOwl, 150, .diamond, next: nil),
             row(.explorer, 8, .silver, next: 20),
         ]
-        // Launch order is regular, critic, explorer, on a roll, night owl, big night, crew, storyteller.
+        // Launch order is regular, critic, explorer, on a roll, night owl, big night, good company, storyteller.
         XCTAssertEqual(BadgeShelf.earned(rows).map(\.kind),
-                       [.nightOwl, .critic, .crew, .explorer, .regular, .storyteller])
+                       [.nightOwl, .critic, .goodCompany, .explorer, .regular, .storyteller])
     }
 
     func testAllEightLaunchKindsAtOneTierFollowLaunchOrder() {
@@ -77,12 +77,12 @@ final class BadgeDisplayTests: XCTestCase {
     func testProgressCaption() {
         XCTAssertEqual(row(.critic, 138, .gold, next: 150).progressCaption, "12 to Platinum")
         XCTAssertEqual(row(.regular, 14, .bronze, next: 15).progressCaption, "1 to Silver")
-        XCTAssertEqual(row(.crew, 74, .platinum, next: 75).progressCaption, "1 to Diamond")
-        XCTAssertEqual(row(.crew, 80, .diamond, next: nil).progressCaption, "80", "Diamond shows its count")
-        XCTAssertEqual(row(.crew, 80, .diamond, next: 999).progressCaption, "80", "Diamond shows its count")
-        XCTAssertNil(row(.crew, 0, nil, next: 1).progressCaption, "not earned: no caption")
-        XCTAssertNil(row(.crew, 3, .silver, next: nil).progressCaption)
-        XCTAssertNil(row(.crew, 4, .silver, next: 4).progressCaption, "never \"0 to Gold\"")
+        XCTAssertEqual(row(.goodCompany, 74, .platinum, next: 75).progressCaption, "1 to Diamond")
+        XCTAssertEqual(row(.goodCompany, 80, .diamond, next: nil).progressCaption, "80", "Diamond shows its count")
+        XCTAssertEqual(row(.goodCompany, 80, .diamond, next: 999).progressCaption, "80", "Diamond shows its count")
+        XCTAssertNil(row(.goodCompany, 0, nil, next: 1).progressCaption, "not earned: no caption")
+        XCTAssertNil(row(.goodCompany, 3, .silver, next: nil).progressCaption)
+        XCTAssertNil(row(.goodCompany, 4, .silver, next: 4).progressCaption, "never \"0 to Gold\"")
     }
 
     func testCaptionMatchesCatalog() {

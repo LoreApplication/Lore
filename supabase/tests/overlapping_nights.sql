@@ -24,7 +24,7 @@
 --   Rae's night  RN (public, Rae's #2): Lucien 7 PM with Dana (Rae's other
 --                group), Pisellino 10:40 PM and Le Bain 11:20 PM (linked to
 --                Sam's), Pacha 1:15 AM with Maya.
---   Ben's night  BN (public, rank 8: outside his top 5): Dante and Pisellino
+--   Ben's night  BN (public, rank 12: outside his top 10): Dante and Pisellino
 --                (linked to Sam's), then Bar Nine 1 AM with Nia.
 --   Pia's night  PN (private): Pisellino, linked. Pia shows only as anonymous.
 --   Kemi's night KN (public): "Kemi's place", a private place in Bed-Stuy;
@@ -80,7 +80,7 @@ update public.users set is_private = true where id = '00000000-0000-4000-a000-00
 insert into public.nights (id, user_id, title, person, date, bucket, rank_index, visibility, created_at) values
   ('00000000-0000-4000-b000-000000000701', '00000000-0000-4000-a000-000000000702', 'Saturday, again', '', '2026-12-12', 'loved', 0, 'public',  now() - interval '9 hours'),
   ('00000000-0000-4000-b000-000000000702', '00000000-0000-4000-a000-000000000701', 'Mom, then Pacha',  '', '2026-12-12', 'loved', 1, 'public',  now() - interval '8 hours'),
-  ('00000000-0000-4000-b000-000000000703', '00000000-0000-4000-a000-000000000703', 'Ben night',       '', '2026-12-12', 'fine',  7, 'public',  now() - interval '7 hours'),
+  ('00000000-0000-4000-b000-000000000703', '00000000-0000-4000-a000-000000000703', 'Ben night',       '', '2026-12-12', 'fine', 11, 'public',  now() - interval '7 hours'),
   ('00000000-0000-4000-b000-000000000704', '00000000-0000-4000-a000-000000000706', 'Pia night',       '', '2026-12-12', 'fine',  0, 'private', now() - interval '6 hours'),
   ('00000000-0000-4000-b000-000000000705', '00000000-0000-4000-a000-000000000707', 'Kemi''s 30th',    '', '2026-11-28', 'loved', 0, 'public',  now() - interval '5 hours'),
   ('00000000-0000-4000-b000-000000000706', '00000000-0000-4000-a000-00000000070b', 'Lou night',       '', '2026-12-12', null,   null, 'public', now() - interval '4 hours'),
@@ -223,9 +223,9 @@ select is((select e->'people' from sn, jsonb_array_elements(j->'stops') e where 
           (select jsonb_agg(id order by display_name desc) from public.users where display_name in ('Rae','Dana') and username like 'ovl_%'),
           'per-stop people: only Rae and Dana at Lucien');
 
--- 4. Top-5 rule ------------------------------------------------------------------------------------
+-- 4. Top-10 rule (friend_rank_show_max, 20261219200000_hall_of_fame_reactions.sql) -------------
 select is((pg_temp.person('rae/rn', 'Sam')->>'rank_position')::int, 1, 'Sam''s #1 shows');
-select is(pg_temp.person('rae/rn', 'Ben')->'rank_position', 'null'::jsonb, 'Ben''s rank 8 is outside his top 5: no position');
+select is(pg_temp.person('rae/rn', 'Ben')->'rank_position', 'null'::jsonb, 'Ben''s rank 12 is outside his top 10: no position');
 select is((pg_temp.person('rae/rn', 'Ben')->>'ranked')::boolean, true, '... but ranked = true');
 select is((pg_temp.person('rae/rn', 'Maya')->>'ranked')::boolean, false, 'Maya has no night: ranked = false');
 select is((pg_temp.person('rae/rn', 'Rae')->>'rank_position')::int, 2, 'the caller''s own position');

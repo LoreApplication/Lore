@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import LoreCore
 
 // MARK: - Feed card footer
 
@@ -29,22 +31,41 @@ struct NightSocialRow: View {
         }
     }
 
+    /// Reactions without stickers (Dec 19 2026): the react button opens the words (Legendary,
+    /// I was there for people on the night, Take me next time), then the faces of who reacted
+    /// and what they said. No count. The speech bubble and its count stay for comments.
     private var simpleBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let summary = Reactions.summary(post.reactions, viewerId: SupabaseAPI.shared.userId,
+                                        blockedIds: SupabaseAPI.shared.blockedIds)
+        return VStack(alignment: .leading, spacing: Theme.spaceXS) {
             HStack(spacing: Theme.spaceLG) {
-                Button(action: toggleLike) {
+                Menu {
+                    ForEach(Reactions.trayKinds(viewerTagged: viewerTagged), id: \.self) { kind in
+                        Button { react(kind) } label: {
+                            if post.myReaction == kind {
+                                Label(kind.word, systemImage: "checkmark")
+                            } else {
+                                Text(kind.word)
+                            }
+                        }
+                    }
+                } label: {
                     HStack(spacing: Theme.spaceSM) {
-                        Image(systemName: post.likedByMe ? "heart.fill" : "heart")
-                            .foregroundColor(post.likedByMe ? Theme.accent : Theme.textSecondary)
-                        Text("\(post.likes)").foregroundColor(Theme.textSecondary)
+                        Image(systemName: post.myReaction == nil ? "face.smiling" : "face.smiling.inverse")
+                            .foregroundColor(post.myReaction == nil ? Theme.textSecondary : Theme.accent)
+                        if let mine = post.myReaction {
+                            Text(mine.word).font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                                .lineLimit(1)
+                        }
                     }
                     .font(Theme.title3Sans)
                     .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(post.likedByMe ? "Unlike night" : "Like night")
-                .accessibilityValue("\(post.likes)")
+                .accessibilityLabel(Reactions.buttonLabel(mine: post.myReaction))
+                .accessibilityHint("Pick a word")
+                // Sim tests find it here (LoreAppUITests `react`).
+                .accessibilityIdentifier("feed.react")
                 Button(action: { showComments = true }) {
                     HStack(spacing: Theme.spaceSM) {
                         Image(systemName: "bubble.left")
@@ -60,13 +81,52 @@ struct NightSocialRow: View {
                 .accessibilityValue("\(post.comments)")
             }
             .padding(.leading, typeSize.isAccessibilitySize ? -Self.largeHeartInset : 0)
+            if !summary.isEmpty {
+                ReactionFaces(summary: summary)
+            }
             if likeFailed {
-                Text("Couldn't save your like. Try again.")
+                Text(Reactions.saveFailed)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
             }
         }
         .sheet(isPresented: $showComments) {
             NightCommentsView(post: $post, isPresented: $showComments)
+        }
+    }
+
+    /// You're tagged on the night: "I was there" is yours to say.
+    private var viewerTagged: Bool {
+        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
+        return post.tagged.contains { $0.id.lowercased() == me }
+    }
+
+    /// Shows the new word straight away, then tells the server. Tapping your word again takes it
+    /// back. A tap while a request is out is ignored, so the server ends up where the card is.
+    private func react(_ picked: ReactionKind) {
+        guard !liking, let me = SupabaseAPI.shared.userId else { return }
+        let before = (reactions: post.reactions, mine: post.myReaction, liked: post.likedByMe, likes: post.likes)
+        let next = Reactions.toggled(current: post.myReaction, picked: picked)
+        liking = true
+        likeFailed = false
+        var list = post.reactions.filter { $0.userId.lowercased() != me.lowercased() }
+        if let next { list.insert(NightReaction(userId: me, name: "You", kind: next), at: 0) }
+        post.reactions = list
+        post.myReaction = next
+        post.likedByMe = next != nil
+        post.likes = max(0, post.likes + (next != nil ? 1 : 0) - (before.liked ? 1 : 0))
+        if next != nil { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        let nightId = post.id
+        Task { @MainActor in
+            do {
+                try await SupabaseAPI.shared.setReaction(nightId: nightId, next)
+            } catch {
+                post.reactions = before.reactions
+                post.myReaction = before.mine
+                post.likedByMe = before.liked
+                post.likes = before.likes
+                likeFailed = true
+            }
+            liking = false
         }
     }
 
@@ -140,6 +200,28 @@ struct NightSocialRow: View {
             }
             liking = false
         }
+    }
+}
+
+/// Up to 3 faces of who reacted, then who said what: "Sam Legendary · Jo Take me next time".
+struct ReactionFaces: View {
+    let summary: ReactionSummary
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            HStack(spacing: -8) {
+                ForEach(Array(summary.faces.enumerated()), id: \.offset) { _, r in
+                    AvatarView(url: r.avatarURL, initial: String(r.name.prefix(1)).uppercased(), size: 24,
+                               bg: personFaceColor(r.userId))
+                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                }
+            }
+            Text(summary.line)
+                .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary.spoken)
     }
 }
 

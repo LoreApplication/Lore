@@ -70,6 +70,8 @@ added-night added-night-dark added-night-noshots signup-first-launch signup-invi
 stop-search-map stop-search-map-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
+hof-reveal-ask hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-swap hof-night hof-night-dark
+hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night

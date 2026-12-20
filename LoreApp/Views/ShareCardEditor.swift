@@ -932,7 +932,7 @@ private let cardPhotoMaxPixels: CGFloat = 1600
 
 /// Downloads one night photo for the card, shrunk while decoding: the picker draws every night
 /// photo, so a big original shouldn't sit in memory at full size. Nil if it didn't come.
-private func downloadCardPhoto(_ url: String) async -> UIImage? {
+func downloadCardPhoto(_ url: String) async -> UIImage? {
     guard let u = URL(string: url),
           let (d, _) = try? await URLSession.shared.data(from: u) else { return nil }
     return downsampledImage(d, maxPixels: cardPhotoMaxPixels)

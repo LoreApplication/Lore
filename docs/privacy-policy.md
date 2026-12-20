@@ -15,7 +15,8 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 - Content you create: nights, places/stops, times, ratings and rankings, notes, photos you add, share cards you save, and places you save to Want to try (with their location).
 - Lists you make: each list's name and the places and nights you save to it (with the place's location). They're kept with your account, only you can see them, and they're deleted when you delete them or your account.
 - The names you type in "Who with?" on a night. These can be names of people who don't use Lore.
-- Social actions: who you follow, follow requests, tags, likes, comments, and the accounts you block.
+- Social actions: who you follow, follow requests, tags, reactions (and which word you picked: Legendary, I was there or Take me next time), comments, and the accounts you block.
+- Hall of Fame: which of your nights you put in your Hall of Fame, and when. People who can see the night see that it's in your Hall of Fame.
 - Reports: if you report a night or an account, the reason, any note you add, and a copy of the night's title as it was when you reported it.
 
 **With your permission (iOS will prompt)**
@@ -34,9 +35,9 @@ To operate core features (logging, ranking, feed, sharing, follows), to find and
 
 ## How it's shared
 - **With other users:**
-  - Your nights, with their stops, photos, rankings, tags, likes and comments, are shown only to people who follow you. If your account is private, new followers need your OK first.
+  - Your nights, with their stops, photos, rankings, tags, reactions, comments and whether they're in your Hall of Fame, are shown only to people who follow you. If your account is private, new followers need your OK first.
   - Any signed-in Lore user can see your name, @username, profile photo, bio and taste tags, and whether your account is private.
-  - When you block someone, each of you stops seeing the other's nights, tags, likes and comments.
+  - When you block someone, each of you stops seeing the other's nights, tags, reactions, comments and Hall of Fame.
   - Explore shows anonymous, aggregated activity (popular spots, heat) built from nights, never naming anyone. You can turn this off in Settings.
   - A share card you export is an image file. Once it leaves the app, anyone you send it to can see and forward it.
 - **Links to photos:** profile photos and saved share cards are stored at web addresses that anyone with the exact link can open. Photos on nights are stored the same way for now.

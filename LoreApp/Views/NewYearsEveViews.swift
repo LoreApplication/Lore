@@ -85,7 +85,7 @@ struct OurNYECard: View {
     var forSharing: Bool = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let hiddenRankNote = "A friend's place shows only when it's in their top 5."
+    static let hiddenRankNote = "A friend's place shows only when it's in their top \(FriendRank.showMax)."
 
     private var rows: [OurNYERow] { ourNYERows(sides, forSharing: forSharing) }
     private var hidesARank: Bool { rows.contains { !$0.isMe && $0.rank == ourNYEHiddenRank } }

@@ -447,6 +447,10 @@ struct FeedView: View {
                     post.likes = old.likes
                     post.likedByMe = old.likedByMe
                     post.comments = old.comments
+                    post.reactions = old.reactions
+                    post.myReaction = old.myReaction
+                    post.hallOfFame = old.hallOfFame
+                    post.hallOfFamePeople = old.hallOfFamePeople
                 }
                 return post
             }
@@ -487,6 +491,7 @@ struct FeedView: View {
     private func loadSocial() async {
         let ids = posts.filter { $0.isServerNight }.map { $0.id }
         let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
+        defer { Task { await loadReactionsAndHallOfFame(ids) } }
         guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
         let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for i in posts.indices {
@@ -502,6 +507,31 @@ struct FeedView: View {
                 let others = social.likeCount - (social.likedByMe ? 1 : 0)
                 posts[i].likes = max(0, others + (posts[i].likedByMe ? 1 : 0))
             }
+        }
+    }
+
+    /// Who reacted with which word, and the Hall of Fame marks, in their own requests after the
+    /// counts. A failed one leaves the cards as they are. A reaction tapped while this was out
+    /// is newer than the answer, so that card keeps yours.
+    @MainActor
+    private func loadReactionsAndHallOfFame(_ ids: [String]) async {
+        guard !ids.isEmpty else { return }
+        let api = SupabaseAPI.shared
+        let mineBefore = Dictionary(posts.map { ($0.id, $0.myReaction) }, uniquingKeysWith: { first, _ in first })
+        async let reactions = api.fetchReactions(nightIds: ids)
+        async let flags = api.fetchHallOfFameFlags(nightIds: ids)
+        async let people = api.fetchHallOfFamePeople(nightIds: ids)
+        let (r, f, p) = await (reactions, flags, people)
+        let me = api.userId?.lowercased()
+        let asked = Set(ids.map { $0.lowercased() })
+        for i in posts.indices where asked.contains(posts[i].id.lowercased()) {
+            let key = posts[i].id.lowercased()
+            if let r, posts[i].myReaction == mineBefore[posts[i].id] ?? nil {
+                posts[i].reactions = r[key] ?? []
+                posts[i].myReaction = posts[i].reactions.first { $0.userId.lowercased() == me }?.kind
+            }
+            posts[i].hallOfFame = f.contains(key)
+            posts[i].hallOfFamePeople = p[key] ?? []
         }
     }
 
@@ -922,8 +952,17 @@ struct FeedPostCard: View {
                 .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
                 .accessibilityHint("Opens the photos")
                 .overlay(alignment: .topLeading) {
-                    FeedRankChip(rank: post.ownerRank, scoreText: scoreText, scoresVisible: showScore)
-                        .padding(12).allowsHitTesting(false)
+                    // A friend's night inside their top 10 gets #358's chip ("#4 · 8.9", from the
+                    // feed's rank_index); otherwise the facelift's chip (the score, or "#1 · 9.6"
+                    // when the owner's rank is known).
+                    Group {
+                        if friendRankChip != nil {
+                            FeedTopTenChip(position: post.rankPosition ?? 0, score: chipScore)
+                        } else {
+                            FeedRankChip(rank: post.ownerRank, scoreText: scoreText, scoresVisible: showScore)
+                        }
+                    }
+                    .padding(12).allowsHitTesting(false)
                 }
                 .overlay(alignment: .topTrailing) {
                     FeedPhotoCountChip(count: photos.count)
@@ -946,12 +985,18 @@ struct FeedPostCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if photos.isEmpty {
-                    Text(scoreText)
-                        .font(showScore ? Self.scoreFont : Theme.meta)
-                        .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
-                        .lineLimit(1).fixedSize()
-                        .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
-                                                      : bandForScore(post.score).label)
+                    if friendRankChip != nil {
+                        // A friend's night inside their top 10 (#358): "#4 · 8.9" (FriendRank)
+                        // carries the score, here with no photo, else on the cover.
+                        FeedTopTenChip(position: post.rankPosition ?? 0, score: chipScore)
+                    } else {
+                        Text(scoreText)
+                            .font(showScore ? Self.scoreFont : Theme.meta)
+                            .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
+                            .lineLimit(1).fixedSize()
+                            .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
+                                                          : bandForScore(post.score).label)
+                    }
                 }
             }
             .padding(.top, photos.isEmpty ? Theme.spaceLG : Theme.spaceMD)
@@ -966,6 +1011,8 @@ struct FeedPostCard: View {
                     .padding(.top, 3)
                     .padding(.horizontal, textInset)
             }
+
+            hallOfFameLine
 
             // You were tagged: rank the night as your own, then compare ranks. With overlapping
             // nights on, "+ Add to my night" takes Rank it too's place (the stops you were at).
@@ -1040,6 +1087,35 @@ struct FeedPostCard: View {
     private func showMeTagged(_ on: Bool) {
         guard let me = SupabaseAPI.shared.userId else { return }
         post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
+    }
+
+    /// The score on the chip, or nil while your own scores are locked.
+    private var chipScore: String? { showScore ? String(format: "%.1f", post.score) : nil }
+
+    /// The rank chip on a friend's night, inside their top 10. Never on your own.
+    private var friendRankChip: String? {
+        guard !isOwnPost else { return nil }
+        return FriendRank.feedChip(position: post.rankPosition, score: chipScore)
+    }
+
+    /// Hall of Fame on the card: the owner's mark ("In Maya's Hall of Fame") and the friends who
+    /// put their side of it in theirs. Your own night: the orb and "Hall of Fame", then friends.
+    @ViewBuilder private var hallOfFameLine: some View {
+        let me = SupabaseAPI.shared.userId
+        let friends = HallOfFame.friendsToName(post.hallOfFamePeople, ownerId: post.ownerId ?? "", viewerId: me,
+                                               blockedIds: SupabaseAPI.shared.blockedIds)
+        if isOwnPost {
+            if post.hallOfFame || !friends.isEmpty {
+                HallOfFameFriendsLine(people: friends, youToo: post.hallOfFame && !friends.isEmpty, mine: post.hallOfFame,
+                                      me: (id: me ?? "me", initial: post.initials))
+                    .padding(.top, Theme.spaceMD)
+            }
+        } else if post.hallOfFame || !friends.isEmpty {
+            HallOfFameFriendsLine(people: friends,
+                                  youToo: HallOfFame.viewerMarked(post.hallOfFamePeople, viewerId: me),
+                                  ownerName: post.hallOfFame ? post.who : nil, ownerId: post.ownerId)
+                .padding(.top, Theme.spaceMD)
+        }
     }
 
     private var isOwnPost: Bool {
@@ -1118,6 +1194,46 @@ struct FeedPostCard: View {
             nightDate: post.nightDate ?? "",
             coverURL: cover
         )
+    }
+}
+
+/// The feed's rank chip on a friend's top-10 night (Facelift v2 `.chip.dk`): "#4 · 8.9" in white,
+/// 13 pt bold, 28 tall, in dark glass. On a #1 the "#1" shimmers through the pastel gradient
+/// (3.4 s, still under Reduce Motion). (#358's `FeedRankChip`, renamed in Launch 1.1: #365's
+/// facelift has a `FeedRankChip` of its own, the score chip.)
+struct FeedTopTenChip: View {
+    let position: Int
+    let score: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if position == 1 {
+                Text("#1")
+                    .foregroundStyle(LinearGradient(stops: [
+                        .init(color: Color(hex: "F9A8C9"), location: 0), .init(color: Color(hex: "FFCBA4"), location: 0.22),
+                        .init(color: Color(hex: "FFF6EA"), location: 0.32), .init(color: Color(hex: "FFCBA4"), location: 0.42),
+                        .init(color: Color(hex: "CDB4F6"), location: 0.7), .init(color: Color(hex: "F9A8C9"), location: 1)],
+                        startPoint: UnitPoint(x: phase ? -1 : 0, y: 0), endPoint: UnitPoint(x: phase ? 1 : 2, y: 0)))
+            } else {
+                Text("#\(position)")
+            }
+            if let score, !score.isEmpty { Text(" · \(score)") }
+        }
+        .font(.system(size: 13, weight: .bold)).monospacedDigit()
+        .foregroundColor(.white)
+        .lineLimit(1).fixedSize()
+        .padding(.horizontal, 11).frame(height: 28)
+        .background(Capsule().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.66)))
+        .background(.ultraThinMaterial, in: Capsule())
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(FriendRank.feedChipSpoken(position: position, score: score) ?? "#\(position)")
+        .onAppear {
+            guard position == 1, !reduceMotion else { return }
+            withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) { phase = true }
+        }
     }
 }
 

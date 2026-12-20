@@ -86,7 +86,8 @@ struct AddFlowView: View {
                     // A friend's night you ranked already says who you were with.
                     RevealStepView(result: result, onDone: {
                         if flow.taggedFromNightId == nil { flow.phase = "who" } else { finish() }
-                    }, offersShareLink: ShareEnding.revealOffersShareLink(asksWhoWasThere: flow.taggedFromNightId == nil))
+                    }, offersShareLink: ShareEnding.revealOffersShareLink(asksWhoWasThere: flow.taggedFromNightId == nil),
+                    nightTitle: { id in model.db.evenings[id]?.title })
                 }
             case "who":
                 WhoWasThereView(person: $flow.person, tagged: $tagged,

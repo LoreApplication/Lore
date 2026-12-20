@@ -73,7 +73,7 @@ extension BadgeKind {
         case .explorer: return "Explorer"
         case .onARoll: return "On a roll"
         case .nightOwl: return "Night owl"
-        case .crew: return "Crew"
+        case .goodCompany: return "Good company"
         case .loyal: return "Loyal"
         case .bigNight: return "Big night"
         case .storyteller: return "Storyteller"
@@ -95,7 +95,7 @@ extension BadgeKind {
         case .explorer: return "map"                  // neighborhoods
         case .onARoll: return "flame"                 // weeks in a row
         case .nightOwl: return "moon.stars"           // stops after midnight
-        case .crew: return "person.3"                 // friends tagged
+        case .goodCompany: return "person.3"                 // friends tagged
         case .loyal: return "heart"
         case .bigNight: return "sparkles"             // nights with 5+ stops
         case .storyteller: return "photo.on.rectangle" // nights with a photo

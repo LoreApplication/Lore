@@ -39,6 +39,8 @@ struct ProfileV2Fixture {
     var sharedPeople: [PeopleRow]? = nil
     /// The friend's #1 for their shelf (nil: no card). ProfileShelf.swift.
     var friendTopNight: ShelfTopNight? = nil
+    /// The friend's Hall of Fame nights (nil: none). HallOfFameViews.swift.
+    var friendHallOfFame: [SBHallOfFameNight]? = nil
     var initialTab: ProfileV2Tab = .people
 }
 
@@ -693,6 +695,11 @@ struct ProfileV2OwnPage: View {
                 header
                 ForEach(Array(order.enumerated()), id: \.offset) { _, section in
                     sectionView(section, top: top)
+                    // Your Hall of Fame (#358): the nights you put in it, with the orb, under your
+                    // best nights.
+                    if section == .topTenList || section == .topTenStrip {
+                        OwnHallOfFameShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
+                    }
                 }
                 if timeline.isEmpty || !allNights {
                     Color.clear.frame(height: 90)
@@ -946,6 +953,8 @@ struct FriendProfileV2Page: View {
                                                onOpen: { openNight = ProfileV2NightID(value: $0) },
                                                onTapRank: { showRankInfo = true })
                     }
+                    // Their Hall of Fame (#358): their marked nights you can read.
+                    FriendHallOfFameShelf(model: model, preview: fixture.map { $0.friendHallOfFame ?? [] })
                     ProfileV2TabBar(selection: $tab)
                         .padding(.top, Facelift.Space.xl)
                     tabContent

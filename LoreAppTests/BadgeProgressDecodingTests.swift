@@ -28,7 +28,7 @@ final class BadgeProgressDecodingTests: XCTestCase {
         [{"kind": "moonwalker", "value": 3, "tier": 1, "next_threshold": 5},
          {"kind": "crew", "value": 1, "tier": 1, "next_threshold": 4}]
         """)
-        XCTAssertEqual(rows.map(\.kind), [.crew])
+        XCTAssertEqual(rows.map(\.kind), [.goodCompany])
     }
 
     func testNullValueAndTierDecode() throws {

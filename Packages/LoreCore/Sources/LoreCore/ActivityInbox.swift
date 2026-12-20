@@ -246,7 +246,7 @@ public enum ActivityInbox {
         let night = (title?.isEmpty == false) ? title : nil
         switch row.kind {
         case .like:
-            return ("\(who) liked ", night ?? "your night", "")
+            return ("\(who) reacted to ", night ?? "your night", "")
         case .comment:
             let body = (row.detail ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return ("\(who) commented on ", night ?? "your night", body.isEmpty ? "" : ": \u{201C}\(body)\u{201D}")

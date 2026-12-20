@@ -921,7 +921,7 @@ public struct NightPlan: Equatable, Sendable {
 }
 
 /// Who can join a plan, the same rules as `join_plan` on the server
-/// (supabase/migrations/20261220120000_plan_joins.sql): only friends the plan was sent to (someone
+/// (supabase/migrations/20261220120100_plan_joins.sql): only friends the plan was sent to (someone
 /// its owner follows, holding the link), never the owner, never across a block, never once it has
 /// expired. A join is only a suggestion: it pre-picks the person on "Who was there?" when you log
 /// the night, and you confirm who came. Nobody can add themselves to your night.

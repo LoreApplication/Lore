@@ -4951,7 +4951,7 @@ final class SupabaseAPI {
     }
 
     /// First run's "Already on Lore": who is on Lore among hashed contact numbers
-    /// (`ContactHashRequest`; 20261220050000_match_contact_hashes.sql). Only SHA-256 hashes of
+    /// (`ContactHashRequest`; 20261220050100_match_contact_hashes.sql). Only SHA-256 hashes of
     /// E.164 numbers leave the phone, in calls of at most 300. The server shares
     /// match_contacts' daily cap and stores nothing it was sent. You and anyone blocked are left
     /// out. An empty answer when the function isn't on the server yet.

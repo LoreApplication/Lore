@@ -1,6 +1,6 @@
 -- supabase/tests/match_contact_hashes.sql
 --
--- pgTAP tests for supabase/migrations/20261220050000_match_contact_hashes.sql: first run's
+-- pgTAP tests for supabase/migrations/20261220050100_match_contact_hashes.sql: first run's
 -- "Already on Lore" matches hashed, normalised phone numbers, with a rate limit and nothing kept.
 --
 -- NOT APPLIED. Ben applies the migration by hand; this file only tests it.

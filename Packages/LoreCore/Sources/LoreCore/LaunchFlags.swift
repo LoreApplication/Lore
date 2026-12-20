@@ -45,7 +45,7 @@ public enum LaunchFlags {
     /// weekend early in the week, your saved places on Thursday and Friday and tonight at the
     /// weekend; the feed keeps going to "You're all caught up"; saved places are dots on the map;
     /// "Send the plan". On in Debug builds (simulator runs, CI tests, PR screenshots) and off in
-    /// Release until Ben applies supabase/migrations/20261220120000_plan_joins.sql and the plan
+    /// Release until Ben applies supabase/migrations/20261220120100_plan_joins.sql and the plan
     /// link's page is up. No new push either way.
     #if DEBUG
     public static let weekRhythm = true

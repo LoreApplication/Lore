@@ -1,6 +1,6 @@
 -- supabase/tests/plan_joins.sql
 --
--- pgTAP tests for supabase/migrations/20261220120000_plan_joins.sql ("Send the plan", the week's
+-- pgTAP tests for supabase/migrations/20261220120100_plan_joins.sql ("Send the plan", the week's
 -- rhythm): night_plans are owner-only and the server makes the share token; nobody can write a
 -- plan join directly; join_plan lets in only friends the owner follows, never the owner, never
 -- across a block and never after the plan expires; joins are seen only by the joiner and the

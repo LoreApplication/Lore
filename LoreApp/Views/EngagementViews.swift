@@ -400,6 +400,7 @@ struct LastNightSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     ForEach($posts) { $post in
                         FeedPostCard(post: $post, showScore: showScores)
+                            .spruceCardBleed(containerEdge: Theme.spaceLG)
                     }
                     PrimaryButton(title: "Log a night →") {
                         EngagementRouter.shared.logNight = nightDate

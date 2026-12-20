@@ -119,6 +119,8 @@ struct NightsView: View {
                           onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
                           likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
                           onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil)
+                    // Layout spruce-up 2: 6 pt from the screen's edge.
+                    .spruceCardBleed(containerEdge: Theme.spaceLG)
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
                     .accessibilityAddTraits(.isButton)
@@ -366,7 +368,7 @@ struct NightCard: View {
                 // Under the night, across the card like the footer's line.
                 VStack(spacing: 0) {
                     Rectangle().fill(Theme.border).frame(height: 1)
-                        .padding(.horizontal, -Theme.spaceMD)
+                        .padding(.horizontal, -nightCardPadding)
                     WhoWasThereAskRow(action: onAddPeople).padding(.vertical, Theme.spaceXS)
                 }
                 .padding(.top, Theme.spaceMD)
@@ -452,11 +454,9 @@ struct NightCardLayout<Footer: View>: View {
             }
             footer()
         }
-        .padding(Theme.spaceMD)
-        .background(Theme.surface)
-        .cornerRadius(Theme.radiusLG)
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
-            .stroke(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
+        // Layout spruce-up 2: the rounder card, near the screen's edge (its list sets that).
+        .padding(nightCardPadding)
+        .spruceNightCard(fresh: fresh)
     }
 
     /// The title, then "with Sam · Dec 6" (or just the date).
@@ -506,6 +506,10 @@ struct NightCardIcon: View {
         StepHeaderIcon(systemName: systemName).font(Theme.caption).fontWeight(.semibold)
     }
 }
+
+/// A night card's padding (`SpruceCard.rowPadding`). Rows that run across the card (the
+/// footer's line, the tagged strip) reach out by this much.
+let nightCardPadding = CGFloat(SpruceCard.rowPadding)
 
 /// A night card is a row (rank | title | pill) at standard text sizes and a column at
 /// accessibility sizes, where the row left the title a few characters wide.

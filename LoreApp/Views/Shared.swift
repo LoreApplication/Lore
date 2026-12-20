@@ -839,6 +839,62 @@ struct ExampleTag: View {
     }
 }
 
+// MARK: - Layout spruce-ups (LoreCore's LayoutSpruce.swift)
+
+/// A screen's big lowercase title ("lists", "activity") in the facelift's Gelasio semibold
+/// italic. It grows with Dynamic Type up to `SpruceTitle.maxSize`, then scales down to fit
+/// rather than break or truncate the word. VoiceOver reads the screen's name as before, as a
+/// heading. Feed's title is the lore. wordmark, not this.
+struct SpruceScreenTitle: View {
+    let title: String
+    @ScaledMetric(relativeTo: .largeTitle) private var scaled: CGFloat = CGFloat(SpruceTitle.baseSize)
+
+    /// The size the title draws at for a Dynamic Type `scaled` size.
+    static func pointSize(scaled: CGFloat) -> CGFloat {
+        CGFloat(SpruceTitle.pointSize(scaled: Double(scaled)))
+    }
+
+    /// Gelasio semibold italic at a fixed `size` (it's already scaled), or the system serif
+    /// italic if the font isn't in the bundle.
+    static func font(size: CGFloat) -> Font {
+        let name = Facelift.FontName.serifSemiBoldItalic
+        guard Facelift.FontName.isAvailable(name) else {
+            return Font.system(size: size, weight: .semibold, design: .serif).italic()
+        }
+        return Font.custom(name, fixedSize: size)
+    }
+
+    var body: some View {
+        let size = Self.pointSize(scaled: scaled)
+        Text(SpruceTitle.text(title))
+            .font(Self.font(size: size))
+            .foregroundColor(Theme.text)
+            .lineLimit(1)
+            .minimumScaleFactor(CGFloat(SpruceTitle.minimumScale))
+            // The italic's last letter leans past its advance; this keeps it from being clipped.
+            .padding(.trailing, size * 0.06)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension View {
+    /// A night card's ground: one rounded card with a 1 pt hairline (the accent, 2 pt, on a
+    /// night just logged). Light grey on the white page, warm card on dark paper.
+    func spruceNightCard(fresh: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(SpruceCard.radius), style: .continuous)
+        return background(Theme.surface)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(fresh ? Theme.accent : Theme.border, lineWidth: fresh ? 2 : 1))
+    }
+
+    /// Lets a night card in a container padded `containerEdge` from the screen's edge reach to
+    /// `SpruceCard.screenEdge` (6 pt) from it.
+    func spruceCardBleed(containerEdge: CGFloat = Theme.pageEdge) -> some View {
+        padding(.horizontal, -CGFloat(SpruceCard.bleed(containerEdge: Double(containerEdge))))
+    }
+}
+
 /// The accessibility label for an `AppTextField`: the explicit label when it has one, else the placeholder.
 func appTextFieldAccessibilityLabel(label: String?, placeholder: String) -> String {
     let trimmed = label?.trimmingCharacters(in: .whitespaces) ?? ""

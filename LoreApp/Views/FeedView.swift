@@ -143,6 +143,7 @@ struct FeedView: View {
                     }
                     ForEach(Array(posts.enumerated()), id: \.element.id) { i, p in
                         FeedPostCard(post: binding(for: p), showScore: showScores)
+                            .spruceCardBleed()
                             .onAppear {
                                 if p.id == posts.last?.id { loadMore() }
                             }
@@ -238,18 +239,22 @@ struct FeedView: View {
         .environment(\.nightScoresVisible, showScores)
     }
 
+    /// Between the night cards: each is its own card now (layout spruce-up 2), so they sit
+    /// closer than the 32 pt the open cards needed.
+    static let postSpacing: CGFloat = Theme.spaceMD
+
     /// The cards, built as they scroll into view. PR screenshots that scroll to a card build every
     /// card at once instead: a lazy stack never builds one far down the feed (at XL text), so
     /// `ShotScrollTarget` behind it would never run.
     @ViewBuilder private func postsStack<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         #if DEBUG
         if ScreenshotHarness.feed?.scrollTo != nil {
-            VStack(spacing: Theme.spaceXXL, content: content)
+            VStack(spacing: Self.postSpacing, content: content)
         } else {
-            LazyVStack(spacing: Theme.spaceXXL, content: content)
+            LazyVStack(spacing: Self.postSpacing, content: content)
         }
         #else
-        LazyVStack(spacing: Theme.spaceXXL, content: content)
+        LazyVStack(spacing: Self.postSpacing, content: content)
         #endif
     }
 
@@ -863,9 +868,12 @@ struct FeedPostCard: View {
     }
 
     /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
-    /// heart, comments and one ••• (Try this night, Share, Leave, Report, Block). No box around it.
+    /// heart, comments and one ••• (Try this night, Share, Leave, Report, Block). Layout
+    /// spruce-up 2: all of it in one rounded card, the cover inset 6 pt and the text 18 pt; the
+    /// feed lets the card reach 6 pt from the screen's edge (`spruceCardBleed`).
     var body: some View {
         let photos = post.photosCoverFirst
+        let textInset = CGFloat(SpruceCard.textInset)
         VStack(alignment: .leading, spacing: 0) {
             // At accessibility sizes the date line goes under the byline, so the name keeps the
             // card's width (main's XL rule for the feed card).
@@ -896,19 +904,20 @@ struct FeedPostCard: View {
                     .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
                     .layoutPriority(1)
             }
+            .padding(.horizontal, textInset).padding(.vertical, Theme.spaceXS)
 
             if let cover = photos.first {
                 Button { showPhotos = true } label: {
                     Color.clear
                         .aspectRatio(4.0 / 3.0, contentMode: .fit)
                         .overlay(ProfilePhoto(url: cover))
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
-                        .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                        .clipShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
                 .accessibilityHint("Opens the photos")
-                .padding(.top, Theme.spaceSM)
+                .padding(.top, Theme.spaceXS)
             }
 
             // At accessibility text sizes the score goes under the title, so the title keeps the
@@ -930,6 +939,7 @@ struct FeedPostCard: View {
                                                   : bandForScore(post.score).label)
             }
             .padding(.top, Theme.spaceLG)
+            .padding(.horizontal, textInset)
 
             let route = Self.routeText(post.stops.map(\.name), large: typeSize.isAccessibilitySize)
             if !route.isEmpty {
@@ -937,6 +947,7 @@ struct FeedPostCard: View {
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceXS)
+                    .padding(.horizontal, textInset)
             }
 
             // You were tagged: rank the night as your own, then compare ranks. With overlapping
@@ -951,9 +962,11 @@ struct FeedPostCard: View {
                     }
                 }
                 .padding(.top, Theme.spaceXS)
+                .padding(.horizontal, textInset)
             } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
                 LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
                     .padding(.top, Theme.spaceXS)
+                    .padding(.horizontal, textInset)
             }
 
             HStack(alignment: .top, spacing: Theme.spaceSM) {
@@ -970,7 +983,11 @@ struct FeedPostCard: View {
                     .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -Self.menuInset)
             }
             .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceLG : Theme.spaceSM)
+            // The ••• sits nearer the card's edge than the text, as its 44 pt target is wide.
+            .padding(.leading, textInset).padding(.trailing, textInset / 2)
         }
+        .padding(CGFloat(SpruceCard.inset))
+        .spruceNightCard()
         .task(id: post.nightId) {
             // A night of yours: find out whether it's private before offering Try this night.
             if isOwnPost, let id = post.nightId, ownVisibility.isPrivate(id) == nil {

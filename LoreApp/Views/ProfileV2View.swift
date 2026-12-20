@@ -732,6 +732,8 @@ struct FriendProfileV2Page: View {
             }
             ForEach(model.posts) { post in
                 FriendNightCard(post: model.binding(for: post), rank: ranks[post.id] ?? 0, showScores: showScores)
+                    // Layout spruce-up 2: 6 pt from the screen's edge.
+                    .spruceCardBleed()
                     .onAppear { model.loadMoreIfNeeded(after: post) }
             }
             if model.loadingMore {

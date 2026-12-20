@@ -74,6 +74,19 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The layout spruce-ups (big titles, edge-to-edge night cards, "the details") are shot on PRs
+    /// at standard and XL text, light and dark.
+    func testTheLayoutSpruceUpsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        for name in ["lists", "lists-dark", "nav-activity", "nav-feed", "feed-card", "feed-card-dark",
+                     "profile-v2-nights", "profile-v2-friend", "night-page", "night-page-dark",
+                     "night-page-details", "night-page-details-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+        }
+        let nightPage = try text("LoreApp/Views/NightRecapView.swift")
+        XCTAssertTrue(nightPage.contains("\"night-page-details\""), "night-page-details isn't a harness screen")
+    }
+
     /// The new-user empty states (Dec 17) are shot on PRs at standard and XL text, and each is a
     /// harness screen.
     func testTheEmptyStatesAreInTheTour() throws {

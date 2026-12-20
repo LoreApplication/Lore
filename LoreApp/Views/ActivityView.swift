@@ -52,11 +52,10 @@ struct ActivityView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Back to Feed")
                     }
-                    Text("Activity")
-                        .font(Theme.display).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
+                    // Layout spruce-up 1: the big lowercase title.
+                    SpruceScreenTitle(title: "Activity")
+                        .layoutPriority(1)
+                    Spacer(minLength: 0)
                     Button(action: { showSearch = true }) {
                         Image(systemName: "magnifyingglass")
                             .font(Theme.title)

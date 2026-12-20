@@ -578,7 +578,7 @@ struct NightCardFooter<Actions: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             Rectangle().fill(Theme.border).frame(height: 1)
-                .padding(.horizontal, -Theme.spaceMD)
+                .padding(.horizontal, -nightCardPadding)
             HStack(spacing: Theme.spaceMD) {
                 // Lined up with the title; a stacked card (accessibility sizes) has no indent.
                 if let rank, !nightCardStacks(at: typeSize) {

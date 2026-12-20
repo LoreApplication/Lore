@@ -33,6 +33,15 @@ class SupportDeleteAccountTests(unittest.TestCase):
         self.assertNotIn("under Log out", section(SUPPORT, "Delete your account"))
 
 
+class SupportJoiningTests(unittest.TestCase):
+    # Open sign-up (#361): anyone can join; an invite code only credits the friend.
+    def test_anyone_can_join(self):
+        text = section(SUPPORT, "Joining Lore")
+        self.assertIn("Anyone can join", text)
+        self.assertNotIn("invite-only", text)
+        self.assertNotIn("invite code", text)
+
+
 class PrivacyDeleteAccountTests(unittest.TestCase):
     def test_path_goes_through_the_gear(self):
         text = section(PRIVACY, "Deleting your account")

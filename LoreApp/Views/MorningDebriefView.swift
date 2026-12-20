@@ -463,7 +463,7 @@ enum DraftPhotoAccess: Equatable {
     case notAsked
     /// All photos or a limited selection.
     case allowed
-    /// Denied or restricted: the draft works from visits alone.
+    /// Denied or restricted: the draft works from visits alone, and says photo access is off.
     case denied
 }
 
@@ -855,6 +855,13 @@ final class AutoDraftModel: ObservableObject {
         if photoAccess == .allowed { await build() }
     }
 
+    /// Back from iOS Settings ("Open Settings" on the card): photos turned on there join the draft.
+    func refreshPhotoAccess() async {
+        guard photoAccess == .denied, sources.photoAccess != .denied else { return }
+        photoAccess = sources.photoAccess
+        if photoAccess == .allowed { await build() }
+    }
+
     private func loadThumbnails() async {
         // Every square the strip can show: four thumbnails and "+N", or five thumbnails.
         for id in photoIds.prefix(Self.stripCount + 1) where thumbnails[id] == nil {
@@ -1032,9 +1039,10 @@ final class ResumeOnce: @unchecked Sendable {
 }
 
 /// The morning draft in the debrief: drafting, then the route to check ("Change", "Were you
-/// here?"), the night's photos, the in-context photo ask, then "Rank it →" (straight to ranking,
-/// so the rank is part of the post) or "Edit details" (New night out, filled in). With nothing
-/// to offer it shows `fallback`, the plain "Log last night" prompt.
+/// here?"), the night's photos, the in-context photo ask (or, with photo access off, a note with
+/// "Open Settings"), then "Rank it →" (straight to ranking, so the rank is part of the post) or
+/// "Edit details" (New night out, filled in). With nothing to offer it shows `fallback`, the plain
+/// "Log last night" prompt, with the same note under it when photo access is off.
 struct NightDraftCard<Fallback: View>: View {
     @ObservedObject var draft: AutoDraftModel
     /// Opens the add flow on the draft's night (`opened`).
@@ -1042,12 +1050,17 @@ struct NightDraftCard<Fallback: View>: View {
     let onNotANightOut: () -> Void
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
 
     static var title: String { "Your night's ready ✨" }
     static var draftingTitle: String { "Drafting last night…" }
     static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
     static var photoAskTitle: String { "Add last night's photos?" }
     static var photoAskBody: String { "Lore matches them to these stops on your phone. Limited access works too." }
+    static var photosOffTitle: String { "Photo access is off" }
+    static var photosOffBody: String { "Turn it on in Settings so Lore can match last night's photos to your stops." }
+    static var photosOffAction: String { "Open Settings" }
     /// A non-breaking space, so at XL the arrow never wraps onto a line of its own.
     static var rankAction: String { "Rank it\u{00A0}→" }
     static var editAction: String { "Edit details" }
@@ -1060,10 +1073,17 @@ struct NightDraftCard<Fallback: View>: View {
             switch draft.phase {
             case .drafting: drafting
             case .ready: ready
-            case .nothing: fallback()
+            case .nothing:
+                fallback()
+                if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
             }
         }
         .task { await draft.buildIfNeeded() }
+        // Back from iOS Settings, where photo access may have been turned on.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await draft.refreshPhotoAccess() }
+        }
     }
 
     private var drafting: some View {
@@ -1089,13 +1109,15 @@ struct NightDraftCard<Fallback: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if !draft.summary.isEmpty {
-                Text(draft.summary)
+                Text(NightDraftText.unbroken(draft.summary))
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(draft.summary)
             }
-            Text(draft.sourceLine)
+            Text(NightDraftText.unbroken(draft.sourceLine))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(draft.sourceLine)
         }
         .padding(.top, Theme.spaceMD)
 
@@ -1108,6 +1130,7 @@ struct NightDraftCard<Fallback: View>: View {
 
         if !draft.photoIds.isEmpty { photoStrip.padding(.top, Theme.spaceLG) }
         if draft.photoAccess == .notAsked { photoAsk.padding(.top, Theme.spaceLG) }
+        if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
 
         VStack(spacing: Theme.spaceXS) {
             PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.rankAction,
@@ -1215,6 +1238,20 @@ struct NightDraftCard<Fallback: View>: View {
 
     /// Photos are asked for here, the first time the draft would use them.
     private var photoAsk: some View {
+        photoNote(title: Self.photoAskTitle, message: Self.photoAskBody, action: "Allow photos") {
+            Task { await draft.allowPhotos() }
+        }
+    }
+
+    /// Photo access is off (denied or restricted): iOS won't ask again, so the way on is Settings.
+    private var photosOff: some View {
+        photoNote(title: Self.photosOffTitle, message: Self.photosOffBody, action: Self.photosOffAction) {
+            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+        }
+    }
+
+    private func photoNote(title: String, message: String, action: String,
+                           onTap: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: Theme.spaceMD) {
             // The circle grows with the text (capped) and the icon is sized from it: the icon
             // grew with the text while its circle stayed 36 pt, and was clipped at XL.
@@ -1222,13 +1259,13 @@ struct NightDraftCard<Fallback: View>: View {
                          tint: Theme.accent)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text(Self.photoAskTitle)
+                Text(title)
                     .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(Self.photoAskBody)
+                Text(message)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                TextLinkButton(title: "Allow photos") { Task { await draft.allowPhotos() } }
+                TextLinkButton(title: action, action: onTap)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1258,19 +1295,28 @@ struct DraftStopRow: View {
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: Theme.spaceSM)
-                    changeMenu
+                    if !typeSize.isAccessibilitySize { changeMenu }
                 }
                 let meta = draft.meta(of: stop)
                 if !meta.isEmpty {
-                    Text(meta)
+                    Text(NightDraftText.unbroken(meta))
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(meta)
                 }
                 if !stop.options.isEmpty {
+                    // Deepvision's top choices take the place of the yes/no question.
                     topChoices.padding(.top, Theme.spaceXS)
                 } else if stop.asking {
-                    wereYouHere.padding(.top, Theme.spaceXS)
+                    // At standard sizes the answers' tap areas are taller than their pills, so they
+                    // reach into the row's bottom padding.
+                    wereYouHere
+                        .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceSM : Theme.spaceXS)
+                        .padding(.bottom, typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM)
                 }
+                // On its own line at accessibility sizes: beside the name it left room for a word a
+                // row, and broke long ones.
+                if typeSize.isAccessibilitySize { changeMenu.padding(.top, Theme.spaceXS) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1300,10 +1346,10 @@ struct DraftStopRow: View {
             Text("Change")
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
                 .fixedSize()
-                .minTapTarget(alignment: .trailing)
-                // The 44pt tap area reaches into the row's padding instead of pushing the line
-                // under the name down.
-                .padding(.vertical, -Theme.spaceMD)
+                .minTapTarget(alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
+                // Beside the name, the 44pt tap area reaches into the row's padding instead of
+                // pushing the line under the name down.
+                .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Theme.spaceMD)
         }
         .accessibilityLabel("Change \(stop.name)")
     }
@@ -1335,7 +1381,7 @@ struct DraftStopRow: View {
     /// The question, then Yes and No; at accessibility sizes the buttons go under the question.
     private var wereYouHere: some View {
         let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
             : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return layout {
             Text("Were you here?")
@@ -1473,7 +1519,7 @@ enum AutoDraftShots {
                                    latitude: leBain.latitude, longitude: leBain.longitude, arrival: at(12, 23),
                                    departure: at(13, 0, 55), fromVisit: true,
                                    photoIds: withPhotos ? photoIds("bain", 6) : [], isSure: true,
-                                   alternatives: [DraftPlaceCandidate(name: "The Standard, High Line", category: .other,
+                                   alternatives: [DraftPlaceCandidate(name: "The Standard, High Line", category: .drinks,
                                                                       latitude: 40.7409, longitude: -74.0081)]),
          AutoDraftModel.ReviewStop(id: "pacha", name: pacha.name, category: pacha.category, area: pacha.area,
                                    latitude: pacha.latitude, longitude: pacha.longitude, arrival: at(13, 1, 10),

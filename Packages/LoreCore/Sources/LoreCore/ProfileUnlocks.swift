@@ -35,3 +35,21 @@ public func yearInReviewUnlockNights(nightYears: [Int]) -> Int {
     for year in nightYears { perYear[year, default: 0] += 1 }
     return perYear.values.max() ?? 0
 }
+
+/// Where Year in review opens from once it is unlocked. Its longest-streak tile is one of the
+/// three places the weekly streak shows (with the weekly recap and the profile; Ben, Dec 17), so
+/// it must be reachable in the build people get.
+public enum YearInReviewEntry: Equatable, Sendable {
+    /// The card under the streak in Profile v2's header.
+    case profileHeader
+    /// The old tabbed profile's Stats tab.
+    case statsTab
+}
+
+/// Nil only for the old one-page profile (neither v2 nor tabs), which has no entry. Profile v2
+/// had none either until the launch bug bash: the Stats tab's card was the only way in, and v2
+/// has no Stats tab, so Year in review couldn't be opened in the launch build.
+public func yearInReviewEntry(profileV2: Bool, tabsShown: Bool) -> YearInReviewEntry? {
+    if profileV2 { return .profileHeader }
+    return tabsShown ? .statsTab : nil
+}

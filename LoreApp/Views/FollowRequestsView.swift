@@ -8,7 +8,7 @@ import SwiftUI
 @MainActor
 final class AccountPrivacyModel: ObservableObject {
     @Published private(set) var isPrivate = false
-    /// False until the server has answered, and for as long as it has no private accounts.
+    /// False until the server has answered with the setting.
     @Published private(set) var available = false
     @Published private(set) var saving = false
     /// Why the switch can't be used right now. The person can carry on without it.
@@ -56,7 +56,7 @@ final class AccountPrivacyModel: ObservableObject {
                 note = nil
             } else {
                 available = false
-                note = SupabaseAPI.privateAccountsUnavailable
+                note = Self.loadFailed
             }
         } catch {
             // A refresh that fails keeps a switch that already works, at the last known setting:
@@ -372,7 +372,7 @@ struct FollowRequestRow<Actions: View>: View {
     let actions: Actions
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 38
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 44
 
     var body: some View {
         Group {
@@ -414,18 +414,26 @@ struct FollowRequestRow<Actions: View>: View {
                 // Capped so the avatar doesn't crowd out the name at the largest sizes.
                 AvatarView(url: user.avatarUrl,
                            initial: String(user.username.prefix(1)).uppercased(),
-                           size: min(avatarSize, 56))
+                           size: min(avatarSize, 56), bg: personFaceColor(user.id))
                 VStack(alignment: .leading, spacing: 2) {
                     if wraps {
                         Text(name)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
-                        // The handle wraps on its own; the time sits on its own line, so "· 2h"
-                        // never trails a broken handle.
-                        WrappingText("@\(user.username)")
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        Text(timeAgo(request.createdAt))
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        // "@alexmw · 12m" on one line when it fits, as in the other layout. When it
+                        // doesn't, the handle wraps on its own and the time sits on its own line,
+                        // so "· 2h" never trails a broken handle.
+                        ViewThatFits(in: .horizontal) {
+                            Text("@\(user.username) · \(timeAgo(request.createdAt))")
+                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 2) {
+                                WrappingText("@\(user.username)")
+                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                Text(timeAgo(request.createdAt))
+                                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            }
+                        }
                     } else {
                         Text(name)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)

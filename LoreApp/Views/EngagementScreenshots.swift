@@ -55,7 +55,7 @@ final class FakeEngagementService: EngagementService {
     static var demo: FakeEngagementService {
         let f = FakeEngagementService()
         f.hints = .success(EngagementShots.hints)
-        f.prompt = .success(WereYouOutPromptInfo(show: true, friendCount: 3, nightDate: "2026-12-11"))
+        f.prompt = .success(WereYouOutPromptInfo(show: true, friendCount: 3, nightDate: EngagementShots.lastNight))
         f.shareInTrends = .success(true)
         f.impact = .success(14)
         f.writeError = nil
@@ -79,8 +79,11 @@ enum EngagementShots {
     static let screens = ["engage-feed-core", "engage-feed", "engage-were-you-out", "engage-stayed-in", "engage-stayed-in-done",
                           "engage-suggested", "engage-suggested-all", "engage-last-night"]
 
+    /// The shots are the morning of Sunday Dec 13 (`EngagementShotScreen.sundayMorning`).
+    static let lastNight = "2026-12-12"
+
     static let hints: [EngagementHint] = [
-        EngagementHint(kind: .friendsOut, title: "", subtitle: "", count: 3, nightDate: "2026-12-11"),
+        EngagementHint(kind: .friendsOut, title: "", subtitle: "", count: 3, nightDate: lastNight),
         EngagementHint(kind: .trend, title: "Trending in the West Village", subtitle: "",
                        placeName: "Little Wine Bar", neighborhood: "West Village", count: 12),
         EngagementHint(kind: .newNeighborhood, title: "New neighborhood for you", subtitle: "",
@@ -98,9 +101,10 @@ enum EngagementShots {
                         tier: 3, reason: "", mutualCount: 6, score: 106),
     ]
 
-    /// Diego and Maya are contacts; Maya has no mutual friends, so she goes last.
+    /// Diego and Lena are contacts; Lena has no mutual friends, so she goes last. Nobody here has a
+    /// night in `posts`: those are people you already follow.
     static let contacts: [SBProfile] = [
-        SBProfile(id: "0de00000-0000-4000-8000-0000000000c5", username: "maya", phone: nil, displayName: "Maya",
+        SBProfile(id: "0de00000-0000-4000-8000-0000000000c5", username: "lena", phone: nil, displayName: "Lena",
                   bio: nil, avatarUrl: nil, tasteTags: nil, inviteCode: nil),
         people[3].profile,
     ]
@@ -117,22 +121,42 @@ enum EngagementShots {
         func stop(_ name: String, _ c: LoreCore.Category, _ t: Int, star: Bool = false) -> FeedStop {
             FeedStop(name: name, category: c, subtype: nil, highlight: star, repeatCount: 1, timeMinutes: t)
         }
+        let crawl = [stop("Dante", .drinks, 21 * 60 + 15, star: true), stop("Bar Pisellino", .drinks, 22 * 60 + 45),
+                     stop("Employees Only", .drinks, 24 * 60 + 15)]
         let rows: [(String, String, String, Double, [FeedStop], String)] = [
-            ("sam", "WV Holiday Bar Crawl", "Kemi", 9.2, [stop("Bar Pisellino", .drinks, 20 * 60), stop("Dante", .drinks, 21 * 60 + 30, star: true), stop("Employees Only", .drinks, 23 * 60)], "2026-12-11"),
-            ("nia", "Late one after work", "", 6.2, [stop("Corner Bar", .drinks, 21 * 60 + 40), stop("Noodle Window", .dinner, 23 * 60)], "2026-12-11"),
-            ("jess", "Wine on the corner", "Lena", 7.4, [stop("Little Wine Bar", .drinks, 19 * 60, star: true)], "2026-12-11"),
-            ("theo", "Jazz downstairs", "Ben", 7.8, [stop("Basement Jazz", .activity, 21 * 60, star: true), stop("Late Pizza", .dinner, 23 * 60 + 30)], "2026-12-09"),
-            ("maya", "Dumplings, then dancing", "Leo", 8.9, [stop("Dumpling House", .dinner, 19 * 60), stop("Disco Basement", .activity, 23 * 60, star: true)], "2026-12-08"),
+            ("sam", "WV Holiday Bar Crawl", "Maya", 9.2, crawl, lastNight),
+            ("nia", "Noodles before bed", "", 6.2, [stop("Corner Bar", .drinks, 21 * 60 + 40), stop("Noodle Window", .dinner, 23 * 60)], lastNight),
+            ("jess", "Wine on the corner", "Lena", 7.4, [stop("Little Wine Bar", .drinks, 19 * 60, star: true)], lastNight),
+            ("theo", "Jazz downstairs", "Ben", 7.8, [stop("Basement Jazz", .activity, 21 * 60, star: true), stop("Late Pizza", .dinner, 23 * 60 + 30)], "2026-12-10"),
+            ("maya", "Dumplings, then dancing", "Leo", 8.9, [stop("Dumpling House", .dinner, 19 * 60), stop("Disco Basement", .activity, 23 * 60, star: true)], "2026-12-11"),
         ]
+        // How long ago each was posted, as `timeAgo` says it: the morning after its night.
+        let ages = ["8h", "9h", "11h", "2d", "Yesterday"]
+        // The ids these people have on the other sample screens, so each keeps one face colour.
+        let owners = ["sam": ProfileShots.samId, "nia": ProfileShots.niaId, "jess": ProfileShots.jessId,
+                      "maya": ProfileShots.mayaId]
         return rows.enumerated().map { i, r in
             let id = "0de00000-0000-4000-8000-00000000010\(i)"
             return FeedPost(id: id, who: r.0, initials: String(r.0.prefix(1)).uppercased(),
-                            when: "\(9 + i * 7)h", dateLabel: formatDateLabel(r.5), title: r.1, person: r.2,
+                            when: ages[i], dateLabel: formatDateLabel(r.5), title: r.1, person: r.2,
                             score: r.3, stops: r.4, rankContext: r.3 >= 9 ? "a standout night" : "a great night",
-                            comments: i % 3, ownerId: "0de00000-0000-4000-8000-0000000000a\(i)",
+                            comments: i % 3, ownerId: owners[r.0] ?? "0de00000-0000-4000-8000-0000000000a\(i)",
                             nightDate: r.5, nightId: id, likes: 2 + i)
         }
     }()
+}
+
+extension View {
+    /// The feed sits under the app's header, so its nights never scroll behind the clock. Shots
+    /// that draw the cards without the header cover the status bar instead.
+    func shotStatusBarCover() -> some View {
+        overlay(alignment: .top) {
+            Color.clear
+                .frame(height: 1)
+                .background(Theme.background, ignoresSafeAreaEdges: .top)
+                .allowsHitTesting(false)
+        }
+    }
 }
 
 /// One engagement screenshot screen.
@@ -154,9 +178,9 @@ struct EngagementShotScreen: View {
         case "engage-feed": feed(wereYouOut: false)
         case "engage-were-you-out": feed(wereYouOut: true)
         case "engage-stayed-in":
-            StayedInSheet(nightDate: "2026-12-11", onClose: {}, initialKinds: [.movieTV, .takeout])
+            StayedInSheet(nightDate: EngagementShots.lastNight, onClose: {}, initialKinds: [.movieTV, .takeout])
         case "engage-stayed-in-done":
-            StayedInConfirmationView(nightDate: "2026-12-11", kinds: [.movieTV, .takeout], onDone: {})
+            StayedInConfirmationView(nightDate: EngagementShots.lastNight, kinds: [.movieTV, .takeout], onDone: {})
                 .background(Theme.background.ignoresSafeArea())
         case "engage-suggested":
             ScrollView {
@@ -170,8 +194,8 @@ struct EngagementShotScreen: View {
                                      reasons: EngagementShots.suggestions.reasons,
                                      following: $following, onClose: {})
         case "engage-last-night":
-            LastNightSheet(nightDate: "2026-12-11",
-                           posts: EngagementShots.posts.filter { $0.nightDate == "2026-12-11" },
+            LastNightSheet(nightDate: EngagementShots.lastNight,
+                           posts: EngagementShots.posts.filter { $0.nightDate == EngagementShots.lastNight },
                            showScores: true, onClose: {})
         default:
             EmptyView()
@@ -189,6 +213,7 @@ struct EngagementShotScreen: View {
             }
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         }
+        .shotStatusBarCover()
         .background(Theme.background.ignoresSafeArea())
         .friendProfileHost()
     }
@@ -204,7 +229,7 @@ struct EngagementShotScreen: View {
         return ScrollView {
             VStack(spacing: Theme.spaceXXL) {
                 if wereYouOut {
-                    WereYouOutCard(now: EngagementShotScreen.saturdayMorning,
+                    WereYouOutCard(now: EngagementShotScreen.sundayMorning,
                                    onOut: {}, onStayedIn: {}, onNotThisTime: {})
                 } else if pick.lead != nil {
                     FriendsOutHintCard(friendCount: 3, onOpen: {}, onDismiss: {})
@@ -222,12 +247,14 @@ struct EngagementShotScreen: View {
             }
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         }
+        .shotStatusBarCover()
         .background(Theme.background.ignoresSafeArea())
         .friendProfileHost()
     }
 
-    static let saturdayMorning: Date = {
-        var c = DateComponents(year: 2026, month: 12, day: 12, hour: 9, minute: 41)
+    /// The morning after `EngagementShots.lastNight`.
+    static let sundayMorning: Date = {
+        var c = DateComponents(year: 2026, month: 12, day: 13, hour: 9, minute: 41)
         c.timeZone = .current
         return Calendar(identifier: .gregorian).date(from: c) ?? Date()
     }()

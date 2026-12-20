@@ -91,6 +91,12 @@ public enum ProfileShelf {
         [rankLabel, monthYear(day, locale: locale)].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// "#1 all time · Aug 2026" or "2 stops · West Village" with each part on its own line, where one
+    /// line is too narrow for both (a tile, or big text), so no dot is left hanging at its end.
+    public static func stacked(_ line: String) -> String {
+        line.replacingOccurrences(of: " · ", with: "\n")
+    }
+
     /// "2 stops · West Village", "1 stop", or just the area. Nil when there's neither.
     public static func stopsLine(stops: Int, area: String?) -> String? {
         let place = area?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -189,7 +195,9 @@ public func shelfTopNight(fromRPCBody data: Data) -> ShelfTopNight? {
     } else {
         row = nil
     }
-    guard let row, row.show_top_night == true, let id = row.top_night_id, !id.isEmpty else { return nil }
+    // show_top_night is the owner's own setting: the server sends null to everyone else, and a
+    // night only when it may be shown. So null is fine; only an explicit false means no card.
+    guard let row, row.show_top_night != false, let id = row.top_night_id, !id.isEmpty else { return nil }
     return ShelfTopNight(id: id, title: row.top_night_title ?? "", day: row.top_night_date ?? "",
                          stops: max(0, row.top_night_stops ?? 0), area: row.top_night_area)
 }

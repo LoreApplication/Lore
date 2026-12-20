@@ -378,6 +378,9 @@ public struct ExplorePeekCopy: Equatable {
     public static let firstRunNote = "Only posted nights. Never where anyone is right now."
     /// The label on a Pick's card.
     public static let pickLabel = "A pick · suggested from well-known spots"
+    /// The same label where there's one short line for it (the peek's cards and the photo tiles):
+    /// it still says the night is a suggestion, and it's never cut to "suggested from well…".
+    public static let pickShortLabel = "A pick · suggested"
     /// The label on a crowd route's card (v2): never named, never a face.
     public static func crowdLabel(_ window: ExploreTimeWindow) -> String {
         switch window {
@@ -420,8 +423,15 @@ public func exploreCardByline(route: ExploreRoute, now: Date = Date(), calendar:
 /// "Try this night" goes straight to the share sheet with the route, so the group chat does the
 /// rest. It's an idea, not a plan. The text names the places, never the person whose night it
 /// was, so nothing about them leaves Lore.
-public func exploreTryThisNightText(route: ExploreRoute) -> String {
+/// With Explore v2 on (`LaunchFlags.exploreV2`, on in every build) it is the same "We should do
+/// this 🙌" text a night's ••• shares (`TryThisNight.shouldDoMessage`), still without the title (a
+/// friend's title can name them) and without a link.
+public func exploreTryThisNightText(route: ExploreRoute, shouldDo: Bool = LaunchFlags.exploreV2) -> String {
     let names = route.stopNames.isEmpty ? route.stops.map(\.name) : route.stopNames
+    if shouldDo {
+        return TryThisNight.shouldDoMessage(title: "", stops: names, nightLink: nil, isPublic: false,
+                                            note: route.kind == .pick ? route.note : nil).text
+    }
     var lines = ["Try this night: " + names.joined(separator: " → ")]
     if route.kind == .pick, let note = route.note { lines.append(note) }
     lines.append("Found on Lore")

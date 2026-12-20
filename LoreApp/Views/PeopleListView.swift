@@ -34,16 +34,26 @@ final class OwnPeopleModel: ObservableObject {
     let isFixture: Bool
     private let fetchOwn: () async throws -> OwnPeople?
     private let fetchCircle: (String) async throws -> CirclePayload?
+    /// The people this account hid from its people (Settings > Hidden from your people). v1's
+    /// "Your people" left them out; v2's People tab showed them all again.
+    private let hidden: () -> Set<String>
+    /// The last people loaded, so an unhide in Settings shows without asking the server again.
+    private var lastPeople: OwnPeople?
+    /// `hidden` as of the last load or change. Someone you hid but still follow stays out of the
+    /// follows too.
+    private var hiddenNow: Set<String> = []
     private let fetchFollows: () async throws -> [OwnLorePerson]
 
     init(userId: String, fixture: OwnPeople? = nil, fixtureFollows: [OwnLorePerson] = [],
          fetchOwn: @escaping () async throws -> OwnPeople? = { try await SupabaseAPI.shared.fetchOwnPeople() },
          fetchCircle: @escaping (String) async throws -> CirclePayload? = { try await SupabaseAPI.shared.fetchCircle(userId: $0) },
-         fetchFollows: @escaping () async throws -> [OwnLorePerson] = { try await OwnPeopleModel.following() }) {
+         fetchFollows: @escaping () async throws -> [OwnLorePerson] = { try await OwnPeopleModel.following() },
+         hidden: (() -> Set<String>)? = nil) {
         self.userId = userId
         self.fetchOwn = fetchOwn
         self.fetchCircle = fetchCircle
         self.fetchFollows = fetchFollows
+        self.hidden = hidden ?? { HiddenPeopleStore(userId: userId).hidden() }
         isFixture = fixture != nil
         if let fixture {
             sections = PeopleList.sections(own: fixture)
@@ -52,9 +62,18 @@ final class OwnPeopleModel: ObservableObject {
         }
     }
 
+    /// Someone was hidden or unhidden: the same people, filtered again.
+    func hiddenChanged() {
+        guard !isFixture, let lastPeople else { return }
+        hiddenNow = hidden()
+        sections = PeopleList.sections(own: lastPeople, hidden: hiddenNow)
+    }
+
     /// What the People tab shows: your people with nights, then the people you follow who aren't
-    /// in it yet (no nights), then "Not on Lore yet".
-    var shown: OwnPeopleSections { PeopleList.addingFollows(follows, to: sections, myId: userId) }
+    /// in it yet (no nights), then "Not on Lore yet". Nobody you hid.
+    var shown: OwnPeopleSections {
+        PeopleList.addingFollows(follows, to: sections, myId: userId, hidden: hiddenNow)
+    }
 
     /// Someone you logged a night with. Follows never count.
     var hasNightPeople: Bool { sections.hasNightPeople }
@@ -75,13 +94,21 @@ final class OwnPeopleModel: ObservableObject {
             people = own
         } else {
             // `own_people` isn't on the server yet, or failed: your circle's Lore users.
-            let circle = (try? await fetchCircle(userId)) ?? .empty
-            people = Self.fromCircle(circle)
+            do {
+                people = Self.fromCircle(try await fetchCircle(userId) ?? .empty)
+            } catch {
+                // Both failed (offline): keep what is on screen. Replacing it with nothing turned
+                // your people into "Your people show up here" every time Profile came back offline.
+                if loaded { return }
+                people = Self.fromCircle(.empty)
+            }
         }
         // Who you follow: they show up even before you log a night with them. Offline: nobody.
         let followed = (try? await fetchFollows()) ?? []
         guard !Task.isCancelled else { return }
-        sections = PeopleList.sections(own: people)
+        lastPeople = people
+        hiddenNow = hidden()
+        sections = PeopleList.sections(own: people, hidden: hiddenNow)
         follows = followed
         loaded = true
     }

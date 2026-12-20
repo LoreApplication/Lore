@@ -184,6 +184,16 @@ struct NightRecapView: View {
                             .padding(.horizontal, Theme.pageEdge)
                             .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceSM)
                             .background(Theme.background)
+                            // The page fades out above the bar, so a heading that runs under it reads
+                            // as "more below" instead of being sliced.
+                            .overlay(alignment: .top) {
+                                LinearGradient(colors: [Theme.background.opacity(0), Theme.background],
+                                               startPoint: .top, endPoint: .bottom)
+                                    .frame(height: Theme.spaceXXL)
+                                    .offset(y: -Theme.spaceXXL)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
                     }
                 }
                 .onAppear {
@@ -404,12 +414,15 @@ struct NightRecapView: View {
                 }
             }
             let m = meta
+            // At accessibility sizes the rank goes on its own line, not after a dot left hanging.
+            let gap = typeSize.isAccessibilitySize ? "\n" : nightMetaSeparator
             (Text(m.lead).foregroundColor(Theme.textSecondary)
-             + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator).foregroundColor(Theme.textSecondary)
+             + Text(m.rank == nil || m.lead.isEmpty ? "" : gap).foregroundColor(Theme.textSecondary)
              + Text(m.rank ?? "").foregroundColor(m.isFirst ? Theme.accent : Theme.textSecondary)
                 .fontWeight(m.isFirst ? .semibold : .regular))
                 .font(Theme.meta)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(m.full)
         }
     }
 
@@ -963,8 +976,8 @@ enum NightPageShots {
                               displayName: "Sam Okafor", avatarUrl: ProfileShots.avatars["sam"])
     static let ben = SBFriend(id: "0de00000-0000-4000-8000-0000000000b2", username: "benito",
                               displayName: "Ben Ito", avatarUrl: nil)
-    static let maya = SBFriend(id: "0de00000-0000-4000-8000-0000000000b3", username: "maya_r",
-                               displayName: "Maya Rosen", avatarUrl: nil)
+    static let maya = SBFriend(id: ProfileShots.mayaId, username: "mayaf",
+                               displayName: "Maya Fields", avatarUrl: nil)
 
     private struct Night {
         let id: String
@@ -994,7 +1007,7 @@ enum NightPageShots {
                                          ("Joe's Pizza", .dinner, "Greenwich Village", 2 * 60 + 30, false)],
                                  tags: [sam, ben, maya]))
             case 5:
-                out.append(Night(id: soloId, title: "Late one after work", person: "", date: "2026-12-10",
+                out.append(Night(id: soloId, title: "Just me and the bar", person: "", date: "2026-12-10",
                                  bucket: .loved,
                                  stops: [("Dante", .drinks, "West Village", 21 * 60 + 40, true),
                                          ("Los Tacos No. 1", .dinner, "Chelsea Market", 23 * 60, false)]))

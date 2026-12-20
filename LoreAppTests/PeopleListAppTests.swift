@@ -58,6 +58,23 @@ final class PeopleListAppTests: XCTestCase {
         XCTAssertTrue(model.sections.isEmpty)
     }
 
+    /// Launch bug bash: coming back to Profile offline wiped your people to the empty state.
+    func testAnOfflineReloadKeepsWhatWasShown() async {
+        struct Offline: Error {}
+        var online = true
+        let model = OwnPeopleModel(userId: me,
+                                   fetchOwn: { if online { return self.own }; throw Offline() },
+                                   fetchCircle: { _ in throw Offline() },
+                                   fetchFollows: { if online { return [self.follow(1, "Dana")] }; throw Offline() })
+        await model.load()
+        XCTAssertEqual(model.sections.onLore.map(\.name), ["Ben", "Jake"])
+        online = false
+        await model.load()
+        XCTAssertEqual(model.shown.followed.map(\.name), ["Dana"], "and the people you follow")
+        XCTAssertEqual(model.sections.onLore.map(\.name), ["Ben", "Jake"], "still your people, not the empty state")
+        XCTAssertEqual(model.sections.notOnLore.map(\.name), ["Leo"])
+    }
+
     func testFixtureNeverLoads() async {
         var calls = 0
         let model = OwnPeopleModel(userId: me, fixture: own,
@@ -135,6 +152,24 @@ final class PeopleListAppTests: XCTestCase {
         await model.load()
         XCTAssertEqual(model.shown.all.map(\.name), ["Ben", "Jake", "Leo"])
         XCTAssertTrue(model.shown.followed.isEmpty)
+    }
+
+    /// Someone you hid stays off People even when you follow them, and an unhide shows at once,
+    /// without asking the server again.
+    func testHiddenPeopleStayHiddenWhenFollowed() async {
+        var hidden: Set<String> = ["u:0de00000-0000-4000-8000-0000000000a2", "u:0de00000-0000-4000-8000-0000000000b1"]
+        var calls = 0
+        let jake = OwnLorePerson(userId: "0de00000-0000-4000-8000-0000000000a2", username: "jake", displayName: "Jake",
+                                 nightsTogether: 0, iFollow: true)
+        let model = OwnPeopleModel(userId: me, fetchOwn: { calls += 1; return self.own }, fetchCircle: { _ in nil },
+                                   fetchFollows: { [jake, self.follow(1, "Dana"), self.follow(2, "Omar")] },
+                                   hidden: { hidden })
+        await model.load()
+        XCTAssertEqual(model.shown.all.map(\.name), ["Ben", "Omar", "Leo"])
+        hidden = []
+        model.hiddenChanged()
+        XCTAssertEqual(model.shown.all.map(\.name), ["Ben", "Jake", "Dana", "Omar", "Leo"])
+        XCTAssertEqual(calls, 1)
     }
 
     /// A screenshot's follows show without loading anything.

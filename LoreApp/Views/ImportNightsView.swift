@@ -266,8 +266,9 @@ struct ImportNightsView: View {
 /// its own button.
 struct ImportSourcesView: View {
     static let title = "Add past nights"
-    /// The card shows a night's photos, on the phone only.
-    static let photosDetail = "When and where you took photos at night, and any signs in them. They stay on your phone."
+    /// The card shows a night's photos and reads any signs in them, on the phone only. Photos leave
+    /// the phone only with a night you keep ("9 photos will be added" on its card).
+    static let photosDetail = "When and where you took photos at night, and any signs in them. They stay on your phone until you keep a night."
     static let subtitle = "Lore can suggest nights out from \(lookbackLabel(months: NightImportConfig.standard.lookbackStepMonths)), and further back if it finds only a few. You pick which ones to keep."
     static let privacyNote = "Lore looks through these on your phone. To name a place, it asks Apple Maps about that spot or the place in your calendar, one night at a time. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
 
@@ -314,6 +315,9 @@ struct ImportSourcesView: View {
     /// Why the button is off, and that leaving is fine.
     static let eitherNote = "Turn on either one to start. You can also do this later from Settings in your profile."
 
+    /// The button on a source that's off (denied or restricted): iOS won't ask again.
+    static let deniedAction = "Open Settings"
+
     /// A source's line, by what Lore can read of it.
     static func sourceLine(_ detail: String, access: ImportAccess) -> String {
         switch access {
@@ -345,7 +349,7 @@ struct ImportSourcesView: View {
             case .notAsked:
                 pill("Allow", label: "Allow \(title)", action: ask)
             case .denied:
-                pill("Settings", label: "Open Settings to allow \(title)", action: openSettings)
+                pill(Self.deniedAction, label: "Open Settings to allow \(title)", action: openSettings)
             case .limited:
                 pill("Settings", label: "Open Settings to share more photos", action: openSettings)
             }
@@ -413,9 +417,10 @@ struct ImportCardView: View {
     static let preparingAction = "Getting your photos…"
     static let sameTake = "Same take as the night"
     static let calendarNameNote = "This is the name in your calendar. Your followers will see it, so change it if you like."
-    /// The map's height, and at accessibility text sizes, where the list needs the room.
+    /// The map's height, and at accessibility text sizes, where the list needs the room. Any
+    /// shorter and the pins of stops a block apart cover each other.
     static let mapHeight: CGFloat = 236
-    static let mapHeightXL: CGFloat = 160
+    static let mapHeightXL: CGFloat = 200
 
     let card: ImportCard
     /// The name the night gets if the field is empty.
@@ -437,6 +442,8 @@ struct ImportCardView: View {
     var onTogglePhoto: (String) -> Void = { _ in }
     /// Keep was tapped and the photos are being read: the buttons wait.
     var preparing = false
+    /// Screenshots: `ImportPlaceSearchSheet.searchField`.
+    private let searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)?
     /// The stop opened with "Not here?", if any.
     @State private var expanded: String?
     @State private var searching: SearchingStop?
@@ -458,8 +465,10 @@ struct ImportCardView: View {
          onSkip: @escaping () -> Void, onClose: @escaping () -> Void,
          photos: ImportPhotoImages = PhotoLibraryImages(), onTogglePhoto: @escaping (String) -> Void = { _ in },
          preparing: Bool = false, expandedStop: String? = nil,
-         photosOpenAt: String? = nil, searchingStop: String? = nil) {
+         photosOpenAt: String? = nil, searchingStop: String? = nil,
+         searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil) {
         self.card = card
+        self.searchField = searchField
         self.defaultTitle = defaultTitle
         _title = title
         self.onChangeStop = onChangeStop
@@ -518,7 +527,11 @@ struct ImportCardView: View {
             VStack(spacing: Theme.spaceXS) {
                 PrimaryButton(title: preparing ? Self.preparingAction : Self.keepAction,
                               disabled: card.stops.isEmpty || preparing, action: onKeep)
-                HStack(spacing: Theme.spaceXL) {
+                // One under the other at accessibility sizes: side by side, "Not a night out" broke.
+                let links = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Theme.spaceSM))
+                    : AnyLayout(HStackLayout(spacing: Theme.spaceXL))
+                links {
                     link(Self.editAction, color: Theme.accent, action: onEdit)
                     link(Self.skipAction, color: Theme.textSecondary, action: onSkip)
                 }
@@ -526,7 +539,8 @@ struct ImportCardView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(item: $searching) { s in
-            ImportPlaceSearchSheet(stop: s.stop) { place in pick(place, for: s.stop) }
+            ImportPlaceSearchSheet(stop: s.stop, onPick: { place in pick(place, for: s.stop) },
+                                   searchField: searchField)
         }
         .fullScreenCover(item: $pager) { shown in
             PhotoPagerView(count: shown.ids.count, startIndex: 0) { i in
@@ -601,7 +615,9 @@ struct ImportCardView: View {
             .accessibilityLabel("Choose photos to add")
             if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
         }
-        .padding(.vertical, -Theme.spaceSM)
+        // Beside "Choose"'s 44 pt target the line has slack above and below. Stacked, at
+        // accessibility sizes, it has none, and this pulled it up against the map.
+        .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM)
     }
 
     // MARK: Stops
@@ -757,10 +773,10 @@ struct ImportCardView: View {
         } label: {
             HStack(spacing: typeSize.isAccessibilitySize ? Theme.spaceSM : Theme.spaceXS) {
                 if let take { Circle().fill(band(for: take).color).frame(width: 9, height: 9) }
-                Text(label)
+                // The arrow is part of the text, so it follows the last word when the label wraps.
+                (Text(label) + Text("\u{00A0}") + Text(Image(systemName: "chevron.down")))
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                Image(systemName: "chevron.down")
             }
             .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
             .minTapTarget(alignment: .leading)
@@ -892,48 +908,55 @@ struct ImportPhotoMap: View {
 
     var body: some View {
         let pins = importMapPins(stops)
-        let coordinates = pins.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
-        // The caption sits top left: the bottom corners hold Apple's Maps logo and Legal link,
-        // which MapKit's terms say must stay visible.
-        ZStack(alignment: .topLeading) {
-            Map(initialPosition: .region(Self.region(pins)), interactionModes: []) {
-                if coordinates.count > 1 {
-                    MapPolyline(coordinates: coordinates)
-                        .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 7]))
-                }
-                ForEach(pins, id: \.stopId) { pin in
-                    Annotation("", coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude),
-                               anchor: .center) {
-                        ImportMapPinView(pin: pin, category: category(of: pin), selected: pin.stopId == selected,
-                                         photos: photos) { onOpen(pin.stopId) }
-                    }
-                    .annotationTitles(.hidden)
-                }
-            }
-            .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        // The caption sits under the map: over it, it covered a pin at the top.
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            map(pins)
             if pins.contains(where: { $0.photoId != nil }) {
                 Text(ImportCardView.mapCaption)
-                    .font(Theme.caption).foregroundColor(Theme.text)
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .padding(.horizontal, Theme.spaceSM).padding(.vertical, Theme.spaceXS)
-                    .background(Theme.background.opacity(0.9), in: RoundedRectangle(cornerRadius: Theme.radiusSM))
-                    .padding(Theme.spaceSM)
-                    .allowsHitTesting(false)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .accessibilityHidden(true)
+    }
+
+    private func map(_ pins: [ImportMapPin]) -> some View {
+        let coordinates = pins.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        return Map(initialPosition: .region(Self.region(pins, height: height)), interactionModes: []) {
+            if coordinates.count > 1 {
+                MapPolyline(coordinates: coordinates)
+                    .stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [2, 7]))
+            }
+            ForEach(pins, id: \.stopId) { pin in
+                Annotation("", coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude),
+                           anchor: .center) {
+                    ImportMapPinView(pin: pin, category: category(of: pin), selected: pin.stopId == selected,
+                                     photos: photos) { onOpen(pin.stopId) }
+                }
+                .annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(.standard(pointsOfInterest: .excludingAll))
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
-        .accessibilityHidden(true)
     }
 
     private func category(of pin: ImportMapPin) -> Category {
         stops.first { $0.id == pin.stopId }?.place.category ?? .other
     }
 
+    /// How much wider than the pins' spread the map is. A pin at the edge of the spread needs half
+    /// a photo and its badge (about 42 pt) inside the map; past that, closer in is better, since
+    /// stops a block apart overlap less.
+    static func spread(height: CGFloat) -> Double {
+        let room = Double(ImportMapPinView.side / 2 + 12) * 2
+        return min(2.2, Double(height) / max(Double(height) - room, 1))
+    }
+
     /// Every pin in view, with room around them for the photos.
-    static func region(_ pins: [ImportMapPin]) -> MKCoordinateRegion {
+    static func region(_ pins: [ImportMapPin], height: CGFloat = ImportCardView.mapHeight) -> MKCoordinateRegion {
         guard let first = pins.first else {
             return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
                                       span: MKCoordinateSpan(latitudeDelta: 1, longitudeDelta: 1))
@@ -943,12 +966,13 @@ struct ImportPhotoMap: View {
             minLat = min(minLat, p.latitude); maxLat = max(maxLat, p.latitude)
             minLon = min(minLon, p.longitude); maxLon = max(maxLon, p.longitude)
         }
-        // About 900 m across at the least, so one stop isn't a close-up of a roof.
-        let least = 0.008
+        // About 650 m across at the least, so one stop isn't a close-up of a roof.
+        let least = 0.006
+        let spread = Self.spread(height: height)
         return MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2),
-            span: MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * 2.2, least),
-                                   longitudeDelta: max((maxLon - minLon) * 2.2, least)))
+            span: MKCoordinateSpan(latitudeDelta: max((maxLat - minLat) * spread, least),
+                                   longitudeDelta: max((maxLon - minLon) * spread, least)))
     }
 }
 
@@ -1060,6 +1084,8 @@ struct ImportPlaceSearchSheet: View {
     static let title = "Where were you?"
     let stop: MatchedStop
     let onPick: (ImportPlace) -> Void
+    /// Screenshots: the search with text typed and made-up results. Nil is the real one.
+    var searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil
     @State private var found: [StopDraft] = []
     @Environment(\.dismiss) private var dismiss
 
@@ -1070,7 +1096,7 @@ struct ImportPlaceSearchSheet: View {
                     Text("Instead of \(stop.place.name), at \(shortTime(stop.clockMinutes())).")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    StopSearchField(stops: $found)
+                    if let searchField { searchField($found) } else { StopSearchField(stops: $found) }
                     if found.contains(where: \.pending) {
                         ProgressView().frame(maxWidth: .infinity)
                             .accessibilityLabel("Looking up the place")

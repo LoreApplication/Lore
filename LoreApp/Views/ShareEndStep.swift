@@ -25,18 +25,22 @@ struct ShareEndView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            topRow
             if typeSize.isAccessibilitySize {
-                // Accessibility text: everything scrolls, the card at a set size, Share after it.
+                // "Not now" has the top line to itself, and stays there: always a way out.
+                notNowButton.frame(maxWidth: .infinity, alignment: .trailing)
+                // Accessibility text: everything else scrolls, the card at a set size, Share after it.
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                        savedLabel(Self.stackedSavedLine(savedLine))
                         title
                         card(scale: 0.72).frame(maxWidth: .infinity)
                         actions
                     }
-                    .padding(.bottom, Theme.spaceLG)
+                    .padding(.bottom, Theme.spaceXL)
                 }
+                .fadesAtBottom()
             } else {
+                topRow
                 title
                 // The card takes the room left between the title and the buttons.
                 GeometryReader { geo in
@@ -72,22 +76,36 @@ struct ShareEndView: View {
     /// "✓ Saved · #2 of your nights", and "Not now" at the top right.
     private var topRow: some View {
         HStack(alignment: .center, spacing: Theme.spaceSM) {
-            Label {
-                Text(savedLine).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "checkmark").font(Theme.caption.weight(.bold)).foregroundColor(Theme.fine)
-            }
+            savedLabel(savedLine)
             Spacer(minLength: Theme.spaceSM)
-            Button(action: onClose) {
-                Text(ShareEnding.notNow)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .fixedSize()
-                    .minTapTarget()
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("share.notNow")
+            notNowButton
         }
+    }
+
+    private func savedLabel(_ line: String) -> some View {
+        Label {
+            Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "checkmark").font(Theme.caption.weight(.bold)).foregroundColor(Theme.fine)
+        }
+    }
+
+    private var notNowButton: some View {
+        Button(action: onClose) {
+            Text(ShareEnding.notNow)
+                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                .fixedSize()
+                .minTapTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("share.notNow")
+    }
+
+    /// "Saved" over "#2 of your nights", where the line is too long for one row: it breaks at the
+    /// dot and drops it, rather than leaving the dot at the end of the first line.
+    static func stackedSavedLine(_ line: String) -> String {
+        line.replacingOccurrences(of: " · ", with: "\n")
     }
 
     private var title: some View {
@@ -169,8 +187,8 @@ struct ShareEndView: View {
 }
 
 #if DEBUG
-/// `share-end`: A1, the add flow's last screen, for WV Holiday Bar Crawl with Ben, Jake & Sam and
-/// two photos on the phone. `share-end-dark` in Dark mode. Made-up data, no network.
+/// `share-end`: A1, the add flow's last screen, for WV Holiday Bar Crawl with Sam and Maya and two
+/// photos on the phone. `share-end-dark` in Dark mode. Made-up data, no network.
 struct ShareEndShotScreen: View {
     static let screens = ["share-end", "share-end-dark"]
     let name: String
@@ -186,11 +204,11 @@ struct ShareEndShotScreen: View {
     static var result: RevealResult {
         let stops = [
             RevealStopInfo(name: "Dante", category: .drinks, subtype: nil, score: 9.2,
-                           highlight: false, bucket: .loved, timeMinutes: 21 * 60 + 40),
+                           highlight: false, bucket: .loved, timeMinutes: 21 * 60 + 15),
             RevealStopInfo(name: "Bar Pisellino", category: .drinks, subtype: nil, score: 8.4,
-                           highlight: false, bucket: .loved, timeMinutes: 23 * 60 + 15),
+                           highlight: false, bucket: .loved, timeMinutes: 22 * 60 + 45),
             RevealStopInfo(name: "Employees Only", category: .drinks, subtype: nil, score: 9.0,
-                           highlight: true, bucket: .loved, timeMinutes: 65),
+                           highlight: true, bucket: .loved, timeMinutes: 15),
         ]
         var result = RevealResult(nightScore: 8.6, position: 2, total: 12, aggregate: 8.6, stops: stops,
                                   person: "", title: "WV Holiday Bar Crawl", bucket: .loved,
@@ -204,6 +222,6 @@ struct ShareEndShotScreen: View {
     }
 
     /// Who was there was filled in on the step before.
-    static var data: ShareCardData { RevealStepView.shareData(for: result, person: "Ben, Jake & Sam") }
+    static var data: ShareCardData { RevealStepView.shareData(for: result, person: "Sam and Maya") }
 }
 #endif

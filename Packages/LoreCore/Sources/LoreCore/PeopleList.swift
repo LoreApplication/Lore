@@ -53,11 +53,15 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
     public let invited: Bool
     public let inviteToken: String?
     public let inviteNightId: String?
+    /// The letter on their circle when there's no photo. Yours is your own ("R"), though your row
+    /// says "You".
+    public let initial: String
 
-    public init(id: String, userId: String?, username: String = "", name: String, avatarUrl: String? = nil,
-                kind: PeopleRowKind, nightsTogether: Int, lastNightAt: String? = nil, lastNightTitle: String? = nil,
-                isMutual: Bool = false, invited: Bool = false, inviteToken: String? = nil,
-                inviteNightId: String? = nil) {
+    /// `ownName`: the real name behind "You", for the letter.
+    public init(id: String, userId: String?, username: String = "", name: String, ownName: String? = nil,
+                avatarUrl: String? = nil, kind: PeopleRowKind, nightsTogether: Int, lastNightAt: String? = nil,
+                lastNightTitle: String? = nil, isMutual: Bool = false, invited: Bool = false,
+                inviteToken: String? = nil, inviteNightId: String? = nil) {
         self.id = id
         self.userId = userId
         self.username = username
@@ -72,9 +76,8 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
         self.invited = invited
         self.inviteToken = inviteToken
         self.inviteNightId = inviteNightId
+        self.initial = (ownName ?? name).first.map { String($0).uppercased() } ?? "?"
     }
-
-    public var initial: String { name.first.map { String($0).uppercased() } ?? "?" }
 }
 
 /// Your own People tab: friends on Lore, the people you follow with no nights yet, then the
@@ -119,14 +122,20 @@ public struct FriendPeopleList: Equatable, Sendable {
 
 public enum PeopleList {
     /// Your own list from `own_people`. Nobody with no nights together; each person once.
-    public static func sections(own: OwnPeople) -> OwnPeopleSections {
-        let accounts = own.lore.map { p in
+    /// People you hid from your people (`HiddenPeopleStore`, Settings > Hidden from your people)
+    /// are left out, as v1's "Your people" left them out: its ids are "u:<account id>" and
+    /// "n:<name, lowercased>".
+    public static func sections(own: OwnPeople, hidden: Set<String> = []) -> OwnPeopleSections {
+        let hiddenKeys = Set(hidden.map { $0.lowercased() })
+        let hiddenAccounts = hiddenAccountIds(hidden)
+        let hiddenNames = Set(hiddenKeys.filter { $0.hasPrefix("n:") }.map { whoKey(String($0.dropFirst(2))) })
+        let accounts = own.lore.filter { !hiddenAccounts.contains($0.userId.lowercased()) }.map { p in
             PeopleRow(id: p.userId, userId: p.userId, username: p.username,
                       name: p.shownName.isEmpty ? "Someone" : p.shownName, avatarUrl: p.avatarUrl,
                       kind: p.isPrivate && !p.iFollow ? .privateAccount : .lore,
                       nightsTogether: p.nightsTogether, lastNightAt: p.lastNightAt, lastNightTitle: p.lastNightTitle)
         }
-        let names = own.notOnLore.map { p in
+        let names = own.notOnLore.filter { !hiddenNames.contains(whoKey($0.name)) }.map { p in
             PeopleRow(id: "name:" + whoKey(p.name), userId: nil, name: p.name, kind: .notOnLore,
                       nightsTogether: p.nightsTogether, lastNightAt: p.lastNightAt, invited: p.canResend,
                       inviteToken: p.inviteToken, inviteNightId: p.inviteNightId)
@@ -134,12 +143,19 @@ public enum PeopleList {
         return OwnPeopleSections(onLore: ranked(accounts), notOnLore: ranked(names))
     }
 
+    /// The account ids in `HiddenPeopleStore`'s ids ("u:<account id>"), lowercased.
+    private static func hiddenAccountIds(_ hidden: Set<String>) -> Set<String> {
+        Set(hidden.map { $0.lowercased() }.filter { $0.hasPrefix("u:") }.map { String($0.dropFirst(2)) })
+    }
+
     /// Your list with the people you follow added: anyone not in it already (and not you) joins
     /// as a Lore person with no nights together, after everyone with nights, by name. A private
-    /// account you follow isn't locked.
+    /// account you follow isn't locked. Someone you hid (`hidden`, as in `sections`) stays out:
+    /// `sections` left them out, and without this following them brought them back.
     public static func addingFollows(_ follows: [OwnLorePerson], to sections: OwnPeopleSections,
-                                     myId: String?) -> OwnPeopleSections {
+                                     myId: String?, hidden: Set<String> = []) -> OwnPeopleSections {
         var seen = Set(sections.onLore.compactMap { $0.userId?.lowercased() })
+        seen.formUnion(hiddenAccountIds(hidden))
         if let me = myId?.lowercased() { seen.insert(me) }
         let rows = follows.compactMap { p -> PeopleRow? in
             let id = p.userId.lowercased()
@@ -161,7 +177,7 @@ public enum PeopleList {
         let rows = circle.members.map { m -> PeopleRow in
             let isMe = me != nil && m.userId.lowercased() == me
             return PeopleRow(id: m.userId, userId: m.userId, username: m.username,
-                             name: isMe ? "You" : m.shownName, avatarUrl: m.avatarUrl,
+                             name: isMe ? "You" : m.shownName, ownName: m.shownName, avatarUrl: m.avatarUrl,
                              kind: isMe ? .you : .lore, nightsTogether: m.nightsTogether,
                              lastNightAt: m.lastNightAt, isMutual: !isMe && m.isMutual)
         }

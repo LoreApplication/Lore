@@ -78,7 +78,7 @@ final class PasswordResetShotTests: XCTestCase {
             let labels = ScreenElements.labels(elements)
             XCTAssertNotNil(ScreenElements.button("Send again", in: elements), "labels: \(labels)")
             XCTAssertNotNil(ScreenElements.button("Done", in: elements), "labels: \(labels)")
-            XCTAssertTrue(labels.contains { $0.contains("we sent it a link") }, "labels: \(labels)")
+            XCTAssertTrue(labels.contains { $0.contains("we sent a reset link to that address") }, "labels: \(labels)")
         }
     }
 }

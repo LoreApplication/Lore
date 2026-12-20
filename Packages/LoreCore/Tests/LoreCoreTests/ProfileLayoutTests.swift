@@ -61,7 +61,10 @@ final class ProfileLayoutTests: XCTestCase {
         XCTAssertEqual(cells.map(\.label), ["Nights", "Spots", "Best night", "Week streak"])
         XCTAssertEqual(cells.map(\.flame), [false, false, false, true])
         XCTAssertEqual(cells[2].accessibilityLabel, "Best night, score 9.4")
-        XCTAssertEqual(cells[3].accessibilityLabel, "5 week streak")
+        XCTAssertEqual(cells[3].accessibilityLabel, "5-week streak")
+        // The header's line and the recap write it the same way (audit #335, 64).
+        XCTAssertEqual(profileStreakLine(weeks: 5), RankFunCopy.streak(weeks: 5))
+        XCTAssertEqual(profileStreakLine(weeks: 1), "1-week streak")
     }
 
     func testStatsStripSingularAndLocked() {

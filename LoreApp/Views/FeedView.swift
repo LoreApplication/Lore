@@ -54,6 +54,7 @@ struct FeedView: View {
     @State private var lastNight: LastNightRequest? = nil
     /// Who the signed-in user has blocked. Their nights and tags leave the feed when this changes.
     @ObservedObject private var blocks = BlockList.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// "Is this the Theo from your other 2 nights?" after someone joined from your link
     /// (`AppModel.joinedOffers`), and what to do with the answer.
@@ -93,7 +94,7 @@ struct FeedView: View {
     /// (its example night only while you have none of your own), or one line over Invite.
     private var emptyState: FeedEmptyState {
         feedEmptyState(isLoading: isLoading, loadFailed: loadError != nil, followedIds: followedIds,
-                       nightOwnerIds: posts.map(\.ownerId))
+                       nightOwnerIds: posts.map(\.ownerId), hasMore: hasMore)
     }
 
     var body: some View {
@@ -172,7 +173,8 @@ struct FeedView: View {
                 }
             }
         }
-        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)
+        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
+        .padding(.bottom, TabBarClearance.bottom)
         .background(alignment: .top) {
             PullToRefreshProbe(onPull: { Task { await refresh() } })
                 .frame(width: 0, height: 0)
@@ -266,8 +268,12 @@ struct FeedView: View {
             HStack(spacing: Theme.spaceSM) {
                 Image(systemName: "envelope.fill").font(Theme.body)
                 Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
-                Spacer()
-                Image(systemName: "square.and.arrow.up").font(Theme.body)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Large text needs the width; the envelope already says what it is.
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "square.and.arrow.up").font(Theme.body)
+                }
             }
             .foregroundColor(Theme.onAccent)
             .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
@@ -808,7 +814,8 @@ private struct ShotScrollTarget: UIViewRepresentable {
             let top = convert(bounds.origin, to: scrollView).y
             let inset = scrollView.adjustedContentInset
             let maxY = max(-inset.top, scrollView.contentSize.height + inset.bottom - scrollView.bounds.height)
-            let y = min(max(top - inset.top - Theme.spaceMD, -inset.top), maxY)
+            // A little space over the card, less than the gap above it: none of what's above shows.
+            let y = min(max(top - inset.top - Theme.spaceXS, -inset.top), maxY)
             scrollView.setContentOffset(CGPoint(x: 0, y: y), animated: false)
         }
     }
@@ -841,6 +848,21 @@ struct FeedPostCard: View {
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
     /// "You left this night." and the way back.
     @ObservedObject private var leftNights = LeftNightsStore.shared
+    /// Grows with the name beside it, up to 44 pt.
+    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 28
+
+    /// The empty space between the ••• and the edge of its tap area.
+    private static let menuInset: CGFloat = 13
+
+    /// The route line ("Dante → Bar Pisellino"). A short stop name keeps to one line, so a name
+    /// never splits while there's room for it on the next line. At accessibility sizes (`large`)
+    /// a name may need the break.
+    static func routeText(_ stops: [String], large: Bool) -> String {
+        guard !large else { return feedRouteLine(stops) }
+        return feedRouteLine(stops.map { name in
+            name.count <= 24 ? name.replacingOccurrences(of: " ", with: "\u{00A0}") : name
+        })
+    }
 
     /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
     /// heart, comments and one ••• (Try this night, Share, Leave, Report, Block). No box around it.
@@ -856,7 +878,7 @@ struct FeedPostCard: View {
                 // The avatar and the byline open the author's profile.
                 ProfileLink(ref: authorRef) {
                     HStack(spacing: Theme.spaceSM) {
-                        AvatarView(url: post.avatarURL, initial: post.initials, size: 28,
+                        AvatarView(url: post.avatarURL, initial: post.initials, size: min(avatarSize, 44),
                                    bg: personFaceColor(post.ownerId ?? post.who))
                         (Text(post.who).fontWeight(.semibold).foregroundColor(Theme.text) +
                          Text(withLine(post.person).map { " \($0)" } ?? "").foregroundColor(Theme.textSecondary))
@@ -866,12 +888,15 @@ struct FeedPostCard: View {
                     }
                     .frame(minHeight: 44)
                 }
-                if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
+                // All the width the date leaves. A Spacer here took half of it, so "with Sam and
+                // Maya" wrapped early.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // Main's #231: the night's date too ("Dec 19, 2025 · 10h"), since a past night
                 // added later can be a year old. Just "10h" for a night posted the day it happened.
                 ChoiceCardView.MetaLine(line: post.dateLine)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+                    .layoutPriority(1)
             }
 
             if let cover = photos.first {
@@ -908,7 +933,7 @@ struct FeedPostCard: View {
             }
             .padding(.top, Theme.spaceLG)
 
-            let route = feedRouteLine(post.stops.map(\.name))
+            let route = Self.routeText(post.stops.map(\.name), large: typeSize.isAccessibilitySize)
             if !route.isEmpty {
                 Text(route)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
@@ -942,8 +967,11 @@ struct FeedPostCard: View {
                 ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
                                onTry: tryAction,
                                confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
+                    // The dots, not their 44 pt tap area, end at the card's edge. Large dots
+                    // already fill the area.
+                    .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -Self.menuInset)
             }
-            .padding(.top, Theme.spaceSM)
+            .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceLG : Theme.spaceSM)
         }
         .task(id: post.nightId) {
             // A night of yours: find out whether it's private before offering Try this night.
@@ -1079,7 +1107,7 @@ struct FeedTaggedRow: View {
                     HStack(spacing: 3) {
                         AvatarView(url: friend.avatarURL,
                                    initial: String(friend.username.prefix(1)).uppercased(),
-                                   size: 16, bg: Color(.systemGray2))
+                                   size: 16, bg: personFaceColor(friend.id))
                         Text(friend.username).lineLimit(1)
                     }
                     .accessibilityElement(children: .ignore)
@@ -1461,7 +1489,12 @@ struct SuggestedRow: View {
                         HStack(alignment: .top, spacing: 10) {
                             ForEach(suggested) { user in card(for: user) }
                         }
+                        // Every card as tall as the tallest, so the Follow pills line up.
+                        .fixedSize(horizontal: false, vertical: true)
                     }
+                    // Scrolls to the edges of the box, so the next person isn't cut off inside it.
+                    .contentMargins(.horizontal, SuggestedRowFrame.inset, for: .scrollContent)
+                    .padding(.horizontal, -SuggestedRowFrame.inset)
                 }
                 if let failure {
                     Text(failure)
@@ -1551,10 +1584,11 @@ struct SuggestedRow: View {
 /// The feed row sits in a card; the full list is on the page.
 private struct SuggestedRowFrame: ViewModifier {
     let card: Bool
+    static let inset: CGFloat = 14
     func body(content: Content) -> some View {
         if card {
             content
-                .padding(14)
+                .padding(Self.inset)
                 .background(Theme.surface)
                 .cornerRadius(Theme.radiusLG)
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
@@ -1590,12 +1624,14 @@ struct SuggestedCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// BB-34: at accessibility sizes a fixed 92 pt cut names ("alexandr…") and the Follow pill
-    /// ("Foll…"). There the card grows with the text, the name wraps to two lines and the pill
-    /// keeps its whole word. Standard sizes are unchanged.
-    static func nameLineLimit(at size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 2 : 1 }
+    /// ("Foll…"). There the card grows with the text and the pill keeps its whole word.
+    ///
+    /// The name wraps at every size: on one line "Maya Fields" was cut to "Maya Fiel…" with empty
+    /// space beside it, and two weren't enough for "Alexandra Montgomery-Whitfield".
+    static let nameLineLimit = 3
 
-    /// Standard sizes: 92 pt, or 120 pt with a reason line so "Out with Sam and Ben 2×" fits in two lines.
-    static func width(hasReason: Bool) -> CGFloat { hasReason ? 120 : 92 }
+    /// Standard sizes: 108 pt, or 120 pt with a reason line so "Out with Sam and Ben 2×" fits in two lines.
+    static func width(hasReason: Bool) -> CGFloat { hasReason ? 120 : 108 }
 
     var body: some View {
         let large = typeSize.isAccessibilitySize
@@ -1606,13 +1642,13 @@ struct SuggestedCard: View {
                 VStack(spacing: Theme.spaceSM) {
                     AvatarView(url: user.avatarUrl,
                                initial: String(user.username.prefix(1)).uppercased(),
-                               size: 52, bg: Theme.accent)
+                               size: 52, bg: personFaceColor(user.id))
                     VStack(spacing: 2) {
                         Text(user.displayName?.isEmpty == false ? user.displayName! : user.username)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                            .lineLimit(Self.nameLineLimit(at: typeSize))
+                            .lineLimit(Self.nameLineLimit)
                             .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: large)
+                            .fixedSize(horizontal: false, vertical: true)
                         if let reason, hasReason {
                             Text(reason)
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
@@ -1623,7 +1659,7 @@ struct SuggestedCard: View {
                     }
                 }
             }
-            if hasReason && !large { Spacer(minLength: 0) }
+            if !large { Spacer(minLength: 0) }
             Button(action: onTap) {
                 SuggestedFollowPill(state: state, large: large)
             }
@@ -1665,7 +1701,7 @@ struct SuggestedListRow: View {
             ProfileLink(ref: FriendRef(user)) {
                 HStack(spacing: Theme.spaceMD) {
                     AvatarView(url: user.avatarUrl, initial: String(user.username.prefix(1)).uppercased(),
-                               size: 44, bg: Theme.accent)
+                               size: 44, bg: personFaceColor(user.id))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(name)
                             .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -1681,8 +1717,11 @@ struct SuggestedListRow: View {
             }
             if !large { Spacer(minLength: Theme.spaceSM) }
             Button(action: onTap) {
-                SuggestedFollowPill(state: state, large: large).minTapTarget()
+                SuggestedFollowPill(state: state, large: large)
+                    .minTapTarget(alignment: large ? .leading : .center)
             }
+            // Under the name, not under the picture.
+            .padding(.leading, large ? 44 + Theme.spaceMD : 0)
             .disabled(busy)
             .accessibilityLabel(state == .following ? "Following \(name)"
                                 : state == .requested ? "Requested to follow \(name)" : "Follow \(name)")
@@ -1730,7 +1769,9 @@ struct FeedFirstRunCard: View {
                     .foregroundColor(Theme.textSecondary)
             }
         }
-        .padding(Theme.spaceLG)
+        .padding([.horizontal, .top], Theme.spaceLG)
+        // The last row has its own space under it.
+        .padding(.bottom, Theme.spaceXS)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusLG)
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
@@ -1854,7 +1895,8 @@ struct ExampleFeedPostCard: View {
     }
 
     private var avatar: some View {
-        AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34, bg: Theme.accent)
+        AvatarView(url: nil, initial: String(post.who.prefix(1)).uppercased(), size: 34,
+                   bg: personFaceColor(post.who))
             .accessibilityHidden(true)
     }
 

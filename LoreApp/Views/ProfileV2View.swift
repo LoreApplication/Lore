@@ -213,6 +213,7 @@ struct ProfileBreadcrumbRow: View {
 /// line so no label is cut.
 struct ProfileV2TabBar: View {
     @Binding var selection: ProfileV2Tab
+    @ScaledMetric(relativeTo: .body) private var iconHeight: CGFloat = 22
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -226,11 +227,14 @@ struct ProfileV2TabBar: View {
                     button(tab, stacked: false).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            // With the bar's own padding, the rows start at the page's edge like everything else.
+            .padding(.horizontal, Theme.pageEdge - Theme.spaceSM)
         }
         .padding(.horizontal, Theme.spaceSM)
         .frame(maxWidth: .infinity)
+        // Behind the tabs, so the picked tab's line isn't half covered by it.
+        .background(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
         .background(Theme.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
         .accessibilityElement(children: .contain)
     }
 
@@ -249,8 +253,10 @@ struct ProfileV2TabBar: View {
             : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return Button { selection = tab } label: {
             layout {
+                // One height for all three: the symbols differ, which put "Gallery" higher than the rest.
                 Image(systemName: Self.symbol(tab))
                     .font(Theme.body)
+                    .frame(height: iconHeight)
                     .accessibilityHidden(true)
                 Text(tab.title)
                     .font(Theme.meta.weight(.semibold))
@@ -258,7 +264,7 @@ struct ProfileV2TabBar: View {
                     .fixedSize()
             }
             .foregroundColor(selected ? Theme.text : Theme.textSecondary)
-            .padding(.vertical, Theme.spaceSM).padding(.horizontal, Theme.spaceSM)
+            .padding(.vertical, Theme.spaceSM).padding(.horizontal, stacked ? Theme.spaceSM : 0)
             .frame(minHeight: Theme.minTarget)
             .overlay(alignment: .bottom) {
                 Capsule().fill(selected ? Theme.accent : Color.clear).frame(height: 2)
@@ -280,6 +286,9 @@ struct ProfileV2Identity: View {
     let username: String
     let nightsLine: String?
     var isPrivate: Bool = false
+    /// "· Top 3% in NYC" at the end of the nights line, and what a tap on it does (FriendTopPercent.swift).
+    var cityRank: CityRankBucket? = nil
+    var onTapRank: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -297,11 +306,7 @@ struct ProfileV2Identity: View {
                     WrappingText("@\(username)")
                         .font(Theme.meta).foregroundColor(Theme.textSecondary)
                 }
-                if let nightsLine {
-                    Text(nightsLine)
-                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                ProfileNightsRankLine(nights: nightsLine, rank: cityRank, onTapRank: onTapRank)
                 if isPrivate {
                     HStack(spacing: Theme.spaceXS) {
                         Image(systemName: "lock").font(Theme.caption).accessibilityHidden(true)
@@ -317,21 +322,22 @@ struct ProfileV2Identity: View {
     }
 }
 
-/// "Top 5% in NYC" and "3 week streak" on one line (wrapping when they don't fit). The streak is
-/// on your own profile only. Nothing when neither is there.
+/// "Top 5% in NYC" and "3-week streak" on one line (wrapping when they don't fit). The streak is
+/// on your own profile only, and only from 2 weeks on, worded as on the reveal and the weekly
+/// recap (`RankFunCopy.streak`): one week is never a streak. Nothing when neither is there.
 struct ProfileV2Highlights: View {
     let cityRank: CityRankBucket?
     let streakWeeks: Int?
 
     var body: some View {
-        let streak = streakWeeks.flatMap { $0 > 0 ? $0 : nil }
+        let streak = streakWeeks.flatMap { RankFunCopy.streak(weeks: $0) }
         if cityRank != nil || streak != nil {
             WrapHStack(spacing: Theme.spaceLG) {
                 if let cityRank {
                     item(symbol: "trophy.fill", text: cityRankLine(cityRank))
                 }
                 if let streak {
-                    item(symbol: "flame.fill", text: "\(streak) week streak")
+                    item(symbol: "flame.fill", text: streak)
                 }
             }
         }
@@ -397,12 +403,15 @@ struct YouAndCard: View {
                 Spacer(minLength: 0)
                 seeNights
             }
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            .padding(.vertical, Theme.spaceSM)
+            // "See nights" brings its own room (its 44pt tap area), so no more goes under it.
+            VStack(alignment: .leading, spacing: 0) {
                 text
                 seeNights
             }
+            .padding(.top, Theme.spaceMD)
         }
-        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+        .padding(.horizontal, Theme.spaceMD)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusMD)
@@ -558,6 +567,10 @@ struct ProfileV2OwnPage: View {
             guard fixture == nil, !people.sections.isEmpty else { return }
             UserDefaults.standard.set(true, forKey: Self.hadPeopleKey(me.id))
             if !tabChosen { tab = .ownProfileOpening(hasPeople: true) }
+        }
+        // Someone unhidden (or hidden) in Settings: People agrees at once.
+        .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
+            people.hiddenChanged()
         }
         // "You" tapped in someone else's circle: back here, on People.
         .onReceive(OwnProfileRouter.shared.$request) { request in

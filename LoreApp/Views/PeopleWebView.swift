@@ -276,8 +276,9 @@ struct PeopleWebCanvas: View {
     private func face(_ row: PeopleRow, _ node: PeopleWebNode) -> some View {
         let d = CGFloat(node.diameter)
         let isSelected = selected == row.id
-        let labelGap: Double = row.kind == .notOnLore ? 16 : 10
-        let labelY = CGFloat(node.center.y + node.diameter / 2 + labelGap * layout.scale)
+        let labelDrop = PeopleWeb.captionOffset(diameter: node.diameter, locked: row.isLocked,
+                                                lines: row.kind == .notOnLore ? 2 : 1, scale: layout.scale)
+        let labelY = CGFloat(node.center.y + labelDrop)
         let height = layout.side + PeopleWeb.labelRoom * layout.scale
         let anchor = UnitPoint(x: CGFloat(node.center.x / layout.side), y: CGFloat(node.center.y / height))
         return ZStack {
@@ -341,6 +342,7 @@ struct PeopleWebCanvas: View {
             }
         }
         .lineLimit(1)
+        .modifier(WebWordsBacking())
     }
 
     // MARK: Bubbles
@@ -349,7 +351,8 @@ struct PeopleWebCanvas: View {
         let d = CGFloat(bubble.diameter)
         let isPrivate = bubble.kind == .privateAccounts
         let badgeOffset = d / 2 * 0.72 + 3.5 * scale
-        let captionY = CGFloat(bubble.center.y + bubble.diameter / 2 + 10 * layout.scale)
+        let captionDrop = PeopleWeb.captionOffset(diameter: bubble.diameter, locked: isPrivate, scale: layout.scale)
+        let captionY = CGFloat(bubble.center.y + captionDrop)
         return ZStack {
             Button {
                 if isPrivate { onPrivate() } else { onMore() }
@@ -376,6 +379,7 @@ struct PeopleWebCanvas: View {
             if isPrivate {
                 Text(PeopleWebCopy.privateBubbleCaption)
                     .font(.caption2).foregroundColor(Theme.textSecondary)
+                    .modifier(WebWordsBacking())
                     .position(x: CGFloat(bubble.center.x), y: captionY)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -383,6 +387,15 @@ struct PeopleWebCanvas: View {
         }
         .opacity(appeared ? 1 : 0)
         .animation(pop(2), value: appeared)
+    }
+}
+
+/// The page's colour behind the words on the web, so a ring stops at them instead of running through.
+private struct WebWordsBacking: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 3)
+            .background(Theme.background, in: Capsule())
     }
 }
 
@@ -477,7 +490,10 @@ struct PeopleCard: View {
         case .lore where row.hasNoNights:
             EmptyView()
         case .lore, .you:
-            pill("See nights", hint: "Lists the nights you shared", action: onSeeNights)
+            // On a friend's web the card is about them and someone else ("7 nights with Ben"),
+            // unless it's you.
+            pill("See nights", hint: isOwn || row.kind == .you ? "Lists the nights you shared" : "Lists the nights they shared",
+                 action: onSeeNights)
         case .notOnLore:
             pill("Invite", hint: "Opens the night invite text", action: onInvite)
         case .privateAccount:

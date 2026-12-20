@@ -248,8 +248,9 @@ struct WeeklyRecapView: View {
                     recapContent
                     actionButtons
                 }
-                .padding(.bottom, Theme.spaceLG)
+                .padding(.bottom, Theme.spaceXL)
             }
+            .fadesAtBottom()
         }
         .padding(18)
         .background(Theme.background.ignoresSafeArea())

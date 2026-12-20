@@ -166,6 +166,20 @@ public enum BadgeShelf {
     }
 }
 
+/// The colour behind a person's initial when they have no photo: one of five muted inks, picked
+/// from their id, so the same person looks the same on every screen.
+public enum FaceColor {
+    public static let inks: [UInt32] = [0x5E4B7E, 0x7A5A2E, 0x3F6B5A, 0x7A3B4A, 0x3F5A7A]
+
+    /// "u:<id>" and a bare id, in either case, give the same colour.
+    public static func ink(for id: String) -> UInt32 {
+        var key = id.lowercased()
+        if key.hasPrefix("u:") { key.removeFirst(2) }
+        let sum = key.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return inks[sum % inks.count]
+    }
+}
+
 /// WCAG contrast and CIE color difference for 0xRRGGBB colors, so tests can check that badge
 /// inks are readable and that the tiers look different.
 public enum ColorMath {
@@ -183,6 +197,16 @@ public enum ColorMath {
     public static func contrastRatio(_ a: UInt32, _ b: UInt32) -> Double {
         let la = relativeLuminance(a), lb = relativeLuminance(b)
         return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    /// The near-black and the white an initial can be drawn in on a coloured circle.
+    public static let darkInk: UInt32 = 0x1A1614
+    public static let lightInk: UInt32 = 0xFFFFFF
+
+    /// Whichever of `lightInk` and `darkInk` reads better on `ground`. Between them no ground gets
+    /// less than 4:1, and the app's face colours and both accents get 4.5:1 or more.
+    public static func ink(on ground: UInt32) -> UInt32 {
+        contrastRatio(lightInk, ground) >= contrastRatio(darkInk, ground) ? lightInk : darkInk
     }
 
     /// CIELAB (D65) of an sRGB color: lightness 0...100, then a and b.

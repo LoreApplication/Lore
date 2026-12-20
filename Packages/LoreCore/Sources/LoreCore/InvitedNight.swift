@@ -49,12 +49,19 @@ public struct InvitedNight: Equatable {
         return InvitedNight(from: from, title: title, stops: stops)
     }
 
-    /// The night in an invite link pasted into sign-up (see `Invite.pasted`), or nil.
+    /// The night in an invite link pasted into sign-up, or nil. Reads every form the Invite code
+    /// box takes (`PastedInviteHandler`: `Invite.pasted` and `InviteLink.parse(pasted:)`),
+    /// including a link wrapped in brackets or quotes and the `/Lore/invite` address: otherwise
+    /// the box held the spot ("Sign up and get the night") with no card saying which night.
     public static func pasted(_ text: String) -> InvitedNight? {
         for word in text.split(whereSeparator: { $0.isWhitespace }) {
-            guard let url = URL(string: String(word)), Invite.pasted(String(word)) != nil,
-                  let night = from(url: url) else { continue }
-            return night
+            let raw = String(word)
+            for candidate in [raw, raw.trimmingCharacters(in: InviteLink.wrapping)] {
+                guard let url = URL(string: candidate),
+                      Invite.pasted(candidate) != nil || InviteLink.parse(url) != nil,
+                      let night = from(url: url) else { continue }
+                return night
+            }
         }
         return nil
     }

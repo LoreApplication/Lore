@@ -112,4 +112,25 @@ final class TopNightVisibilityStoreTests: XCTestCase {
         XCTAssertEqual(problem, ProfileShelf.saveFailed)
         XCTAssertTrue(s.shown)
     }
+
+    /// Launch bug bash: a Profile load that was already out when "Hide from my profile" was tapped
+    /// came back with the old "shown" and put the card back.
+    func testALoadInFlightDoesNotUndoAHide() async {
+        let s = store(user: noah, server: true)
+        var release: CheckedContinuation<Void, Never>?
+        var asked = false
+        s.fetch = {
+            asked = true
+            await withCheckedContinuation { release = $0 }
+            return true
+        }
+        let loading = Task { await s.load() }
+        while !asked || release == nil { await Task.yield() }
+        let hide = await s.set(false)
+        XCTAssertNil(hide)
+        release?.resume()
+        await loading.value
+        XCTAssertFalse(s.shown, "the hide stays")
+        XCTAssertEqual(defaults.object(forKey: TopNightVisibilityStore.cacheKey(noah)) as? Bool, false)
+    }
 }

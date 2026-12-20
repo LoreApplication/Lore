@@ -2179,6 +2179,10 @@ struct RootView: View {
     private func openAddFlow(loggingWith friend: LogNightWithRouter.Request) {
         var flow = FlowState()
         flow.person = friend.name
+        // The same night "+" opens on (last night, the morning after, until it's logged): a
+        // prefill skips AddFlow's own default, so this one dated a 1:30 AM log a day late.
+        flow.date = defaultLogNightDate(loggedNightDates: LastNightReminderScheduler.loggedNightDates(
+            model.db.evenings.values, calendar: .current))
         addPrefill = flow
         showAddFlow = true
     }
@@ -2554,6 +2558,11 @@ struct HeaderView: View {
     var activityBell = false
     var activityDot = false
     var onActivity: () -> Void = {}
+
+    /// The empty space between a header glyph and the edge of its 44 pt tap area. The button moves
+    /// this far into the margin so the glyph, not the tap area, lines up with the page's edge.
+    static let glyphInset: CGFloat = 11
+
     var body: some View {
         // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
         HStack(alignment: .center, spacing: Theme.spaceSM) {
@@ -2566,10 +2575,12 @@ struct HeaderView: View {
                 // 44 pt tap area; the glyph stops growing at XL so it isn't clipped.
                 HeaderCircleButton(symbol: "bell", label: MainNav.activityBellLabel(hasUnread: activityDot),
                                    dot: activityDot, action: onActivity)
+                    .padding(.trailing, -Self.glyphInset)
             }
             if tab == .profile {
                 HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
                                    dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
+                    .padding(.trailing, -Self.glyphInset)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2631,6 +2642,11 @@ struct SyncBanner: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
     }
+}
+
+/// Room at the end of a tab's scrolling content, so the last row clears the raised + button.
+enum TabBarClearance {
+    static let bottom: CGFloat = 90
 }
 
 struct TabBarView: View {
@@ -2708,6 +2724,8 @@ struct TabBarView: View {
                                 .accessibilityHidden(true)
                         }
                     }
+                    // Symbols differ in height: one height for all keeps the labels on one line.
+                    .frame(minHeight: 24)
                 Text(label).font(Theme.caption).fontWeight(.semibold)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }

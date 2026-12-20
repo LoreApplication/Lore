@@ -19,6 +19,8 @@ final class TopNightVisibilityStore: ObservableObject {
     private let defaults: UserDefaults
     /// The account `shown` belongs to.
     private var loadedFor: String?
+    /// Counts `set` calls, so a `load` that started before one doesn't undo it.
+    private var changes = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -35,7 +37,10 @@ final class TopNightVisibilityStore: ObservableObject {
             return
         }
         switchTo(uid)
-        guard let fresh = try? await fetch(), currentUser() == uid else { return }
+        let changesBefore = changes
+        // A hide or show tapped while this was out wins: the older answer would bring the card
+        // back over a choice the server already saved.
+        guard let fresh = try? await fetch(), currentUser() == uid, changes == changesBefore else { return }
         shown = fresh
         defaults.set(fresh, forKey: Self.cacheKey(uid))
     }
@@ -47,6 +52,7 @@ final class TopNightVisibilityStore: ObservableObject {
         guard let uid = currentUser() else { return ProfileShelf.saveFailed }
         switchTo(uid)
         guard value != shown else { return nil }
+        changes += 1
         shown = value
         do {
             _ = try await write(value)

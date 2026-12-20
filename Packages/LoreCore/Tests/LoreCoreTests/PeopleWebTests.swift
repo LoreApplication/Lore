@@ -38,6 +38,22 @@ final class PeopleWebTests: XCTestCase {
         return people
     }
 
+    // MARK: - Bug bash: a zero width crashed (Int(NaN))
+
+    func testAZeroOrBadWidthDoesNotCrash() {
+        XCTAssertTrue(PeopleWeb.layout(people: [], privateCount: 0, width: 0).nodes.isEmpty)
+        _ = PeopleWeb.layout(people: forty, privateCount: 2, width: 0)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: -10)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: .nan)
+        _ = PeopleWeb.layout(people: eight, privateCount: 0, width: .infinity)
+    }
+
+    func testWhoFitsDoesNotDependOnWidth() {
+        let wide = PeopleWeb.layout(people: forty, privateCount: 2, width: 440)
+        let narrow = PeopleWeb.layout(people: forty, privateCount: 2, width: 300)
+        XCTAssertEqual(wide.nodes.map(\.id), narrow.nodes.map(\.id))
+    }
+
     private func angle(_ p: CirclePoint, around c: CirclePoint) -> Double {
         atan2(p.y - c.y, p.x - c.x) * 180 / .pi
     }
@@ -168,6 +184,19 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertTrue(layout.bubbles.isEmpty)
     }
 
+    /// Regression: a GeometryReader can report width 0 on a first layout pass. The ring capacity
+    /// was (2πr·scale) / (slot·scale) = 0 / 0 = NaN there, and Int(NaN) crashed the People tab.
+    func testZeroOrBadWidthLaysOutWithoutCrashing() {
+        for width in [0.0, -5, .nan] {
+            let layout = PeopleWeb.layout(people: forty, privateCount: 2, width: width)
+            XCTAssertEqual(layout.side, 0, "width \(width)")
+            XCTAssertTrue(layout.nodes.allSatisfy { $0.center.x.isFinite && $0.center.y.isFinite })
+            // The same people show (and the same spill into "+N") as at a real width.
+            XCTAssertEqual(layout.hiddenIds, PeopleWeb.layout(people: forty, privateCount: 2, width: 353).hiddenIds)
+        }
+        XCTAssertTrue(PeopleWeb.layout(people: [], width: 0).nodes.isEmpty)
+    }
+
     func testLayoutIsDeterministicAndScales() {
         XCTAssertEqual(PeopleWeb.layout(people: forty, width: 353),
                        PeopleWeb.layout(people: Array(forty.reversed()), width: 353))
@@ -223,6 +252,48 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertGreaterThan(badge.x, theo.center.x)
         XCTAssertGreaterThan(badge.y, theo.center.y)
         XCTAssertLessThan(badge.distance(to: theo.center), theo.diameter / 2 + PeopleWeb.badgeDiameter / 2)
+    }
+
+    /// Audit #335, 171: the lock on "+3 private" sat on the word under it.
+    func testWordsUnderAFaceClearItsLock() {
+        XCTAssertEqual(PeopleWeb.captionOffset(diameter: 30, locked: false), 25, accuracy: 0.001)
+        for (diameter, lines) in [(PeopleWeb.bubbleDiameter, 1), (PeopleWeb.notOnLoreDiameter, 2),
+                                  (PeopleWeb.minDiameter, 1), (PeopleWeb.maxDiameter, 1)] {
+            for scale in [0.85, 1, 1.2] {
+                let d = diameter * scale
+                let badge = PeopleWeb.badgeCenter(center: CirclePoint(x: 0, y: 0), diameter: d, scale: scale)
+                let caption = PeopleWeb.captionOffset(diameter: d, locked: true, lines: lines, scale: scale)
+                let halfHeight = (lines > 1 ? 13.0 : 6.5) * scale
+                XCTAssertGreaterThanOrEqual(caption - halfHeight, badge.y + PeopleWeb.badgeDiameter / 2 * scale,
+                                            "\(diameter) at \(scale)")
+            }
+        }
+        // The lowest words still fit in the room under the square.
+        let lowest = PeopleWeb.ringRadii[2] + 13
+            + PeopleWeb.captionOffset(diameter: PeopleWeb.notOnLoreDiameter, locked: true, lines: 2)
+        XCTAssertLessThanOrEqual(lowest, PeopleWeb.referenceSide / 2 + PeopleWeb.labelRoom)
+    }
+
+    /// Audit #335, 173: Jake's name sat against Omar on Sam's web. On webs of a usual size no name
+    /// touches a face or a name on another ring.
+    func testNamesClearTheFacesOnTheNextRing() {
+        let sams = [lore("You", 12), lore("Jake", 6), lore("Ben", 4), lore("Ava", 3), lore("Omar", 2),
+                    lore("Zoe", 1), lore("Eli", 1)]
+        for (label, people, privateCount) in [("Sam's web", sams, 3), ("Web-8", eight, 0)] {
+            let byId = Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0) })
+            let layout = PeopleWeb.layout(people: people, privateCount: privateCount, width: 353)
+            let spots = layout.nodes.map { node -> (PeopleWebNode, PeopleWebSpot) in
+                let row = byId[node.id]
+                return (node, PeopleWebSpot(center: node.center, diameter: node.diameter,
+                                            locked: row?.isLocked ?? false,
+                                            lines: row?.kind == .notOnLore ? 2 : 1, scale: layout.scale))
+            }
+            for (i, a) in spots.enumerated() {
+                for b in spots[(i + 1)...] where a.0.ring != b.0.ring {
+                    XCTAssertGreaterThan(a.1.room(to: b.1), 0, "\(label): \(a.0.id) and \(b.0.id)")
+                }
+            }
+        }
     }
 
     // MARK: - Words

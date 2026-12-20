@@ -42,6 +42,22 @@ final class PeopleFollowsTests: XCTestCase {
         XCTAssertEqual(shown.all.count, 4)
     }
 
+    /// Regression: someone you hid from your people but still follow came back as "No nights yet".
+    func testPeopleYouHidStayHiddenWhenYouFollowThem() {
+        let own = OwnPeople(userId: me, lore: [
+            OwnLorePerson(userId: "u-ben", username: "ben", displayName: "Ben", nightsTogether: 12),
+            OwnLorePerson(userId: "u-sam", username: "sam", displayName: "Sam", nightsTogether: 1),
+        ], notOnLore: [])
+        let follows = [follow("u-sam", "Sam"), follow("u-dana", "Dana"), follow("u-zoe", "Zoe")]
+        let hidden: Set<String> = ["u:U-SAM", "u:u-dana"]
+        let shown = PeopleList.addingFollows(follows, to: PeopleList.sections(own: own, hidden: hidden),
+                                             myId: me, hidden: hidden)
+        XCTAssertEqual(shown.all.map(\.name), ["Ben", "Zoe"])
+        // Unhidden: Sam is back with his night, Dana as someone you follow.
+        let unhidden = PeopleList.addingFollows(follows, to: PeopleList.sections(own: own), myId: me)
+        XCTAssertEqual(unhidden.all.map(\.name), ["Ben", "Sam", "Dana", "Zoe"])
+    }
+
     /// A private account you follow isn't locked: you follow it.
     func testPrivateAccountYouFollowIsNotLocked() throws {
         let shown = PeopleList.addingFollows([follow("u-dana", "Dana", isPrivate: true)], to: nights, myId: me)

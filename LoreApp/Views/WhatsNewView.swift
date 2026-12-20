@@ -68,6 +68,17 @@ struct WhatsNewView: View {
                 // ScreenWithActions puts 12pt above the bar; 4 more, as onboarding has.
                 .padding(.top, Theme.spaceXS)
         }
+        // A line scrolled off under the drag handle fades out instead of leaving specks: nothing at
+        // all shows in the top half of the fade, where only the tails of letters were left. The
+        // text starts `spaceXL` down, below it.
+        .mask {
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: .black, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: Theme.spaceXL)
+                Rectangle()
+            }
+        }
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)
         .background(Theme.background.ignoresSafeArea())
@@ -125,6 +136,7 @@ struct WhatsNewShot: View {
     }
 
     @State private var shown: WhatsNewRelease? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -135,7 +147,8 @@ struct WhatsNewShot: View {
         .background(Theme.background.ignoresSafeArea())
         .sheet(item: $shown) { release in
             WhatsNewView(release: release) { shown = nil }
-                .defaultScrollAnchor(atEnd ? .bottom : .top)
+                // At standard text it all fits, and a bottom anchor only pushed it down the sheet.
+                .defaultScrollAnchor(atEnd && typeSize.isAccessibilitySize ? .bottom : .top)
         }
         .onAppear { shown = WhatsNewCatalog.preview }
     }

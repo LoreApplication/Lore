@@ -293,9 +293,10 @@ struct PlaceCallout: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var iconCircle: CGFloat = 34
 
-    /// Name and night line stay on one line up to the largest standard size, as before; at
-    /// accessibility sizes one line is a word or two, so they wrap.
-    static func lineLimit(at size: DynamicTypeSize) -> Int? { size.isAccessibilitySize ? nil : 1 }
+    /// Name and night line take up to two lines at standard sizes: on one, a long name and even an
+    /// ordinary night title were cut ("WV Holiday Bar Cr…"). At accessibility sizes a line is a
+    /// word or two, so there they wrap as far as they need.
+    static func lineLimit(at size: DynamicTypeSize) -> Int? { size.isAccessibilitySize ? nil : 2 }
 
     private var nightLine: String {
         let night = pin.bestNight
@@ -386,6 +387,26 @@ struct PlaceCallout: View {
         .accessibilityHint("Opens the night")
     }
 }
+
+#if DEBUG
+/// Screenshots (`place-callout`): the callout over the map it comes up on, with its pin marked as
+/// `PlacesMapView` marks it. Made-up data, no sign-in.
+struct PlaceCalloutShot: View {
+    let pin: PlacePin
+
+    var body: some View {
+        let region = MKCoordinateRegion(center: pin.coordinate,
+                                        span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02))
+        Map(initialPosition: .region(region)) {
+            Marker(pin.name, systemImage: pin.category.icon, coordinate: pin.coordinate)
+                .tint(pinColor(forScore: pin.bestScore))
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            PlaceCallout(pin: pin, showsOwner: true, onOpen: {})
+        }
+    }
+}
+#endif
 
 // MARK: - Night from the server row
 

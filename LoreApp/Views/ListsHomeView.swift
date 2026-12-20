@@ -145,7 +145,8 @@ struct ListsHomeView: View {
 
     @ViewBuilder
     private func shelvesRow(_ shelves: [ListShelf]) -> some View {
-        if Self.shelvesStack(at: typeSize) {
+        // One shelf takes the row's width: as a 230 pt card it left a gap with nothing to scroll to.
+        if Self.shelvesStack(at: typeSize) || shelves.count == 1 {
             VStack(spacing: Theme.spaceMD) {
                 ForEach(shelves) { shelf in
                     card(shelf, width: nil)
@@ -179,11 +180,7 @@ struct ListsHomeView: View {
         let count = wantToTryCount
         return Button(action: { sheet = .wantToTry }) {
             HStack(spacing: Theme.spaceMD) {
-                Image(systemName: "bookmark")
-                    .font(Theme.body).foregroundColor(Theme.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.accentWash).clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
-                    .accessibilityHidden(true)
+                ListsRowIcon(name: "bookmark")
                 VStack(alignment: .leading, spacing: 2) {
                     (Text("Want to try").fontWeight(.semibold).foregroundColor(Theme.text)
                      + Text(ListsSaved.wantToTryCount(count).map { " · \($0)" } ?? "")
@@ -211,15 +208,33 @@ struct ListsHomeView: View {
     }
 }
 
+/// A row's icon on its tinted tile. The tile is a fixed size, so the icon stops growing with the
+/// text before it fills it.
+struct ListsRowIcon: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .font(Theme.body).foregroundColor(Theme.accent)
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .frame(width: 44, height: 44)
+            .background(Theme.accentWash).clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - A shelf card
 
-/// "Top bars", its count, the top 3 and "See all N". The whole card opens the full list; an
-/// empty shelf is a plain card with an invitation and opens nothing.
+/// "Top bars", its count, the top 3 and "See all N" ("See list" when those are all of them). The
+/// whole card opens the full list; an empty shelf is a plain card with an invitation and opens
+/// nothing.
 struct ListShelfCard: View {
     let shelf: ListShelf
     @ObservedObject var model: AppModel
     var onOpen: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Room for the widest digit at any text size, so every name starts at the same place.
+    @ScaledMetric(relativeTo: .body) private var rankWidth: CGFloat = 10
 
     var body: some View {
         if shelf.isEmpty {
@@ -284,7 +299,7 @@ struct ListShelfCard: View {
         let p = pill(spot)
         let rank = Text("\(spot.rank)")
             .font(.system(.body, design: .serif)).foregroundColor(Theme.textSecondary)
-            .frame(minWidth: 14, alignment: .leading)
+            .frame(minWidth: max(14, rankWidth), alignment: .leading)
         let name = Text(spot.name)
             .font(Theme.body).foregroundColor(Theme.text)
         let score = p.map { content in
@@ -321,7 +336,7 @@ struct ListShelfCard: View {
 
 /// A small, still map of one shelf's top 10, numbered like the shelf. Nothing covers its bottom
 /// edge, where Apple's Maps logo and Legal link sit (MapKit's terms keep them visible). The chip
-/// at the top left names the shelf and opens its full list.
+/// at the top left (above the map at accessibility sizes) names the shelf and opens its full list.
 struct ListsMapStrip: View {
     let shelf: ListShelf
     var onOpen: () -> Void
@@ -334,7 +349,7 @@ struct ListsMapStrip: View {
         _position = State(initialValue: Self.camera(for: ListsMap.pins(for: shelf)))
     }
 
-    /// Taller at accessibility sizes, so the bigger chip leaves the pins room.
+    /// Taller at accessibility sizes, in step with the words around it.
     static func height(at size: DynamicTypeSize) -> CGFloat { size.isAccessibilitySize ? 170 : 132 }
 
     static func camera(for pins: [ListsMapPin]) -> MapCameraPosition {
@@ -344,13 +359,31 @@ struct ListsMapStrip: View {
             span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta)))
     }
 
+    /// Whether the chip sits above the map instead of on it: at accessibility sizes it's half the
+    /// map wide and covered the pins.
+    static func chipAboveMap(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
     var body: some View {
+        if Self.chipAboveMap(at: typeSize) {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                chip(inset: 0)
+                map
+            }
+        } else {
+            map.overlay(alignment: .topLeading) { chip(inset: 8) }
+        }
+    }
+
+    private var map: some View {
         let pins = ListsMap.pins(for: shelf)
-        Map(position: $position, interactionModes: []) {
+        // About the strip's width on an iPhone; only the pins' nudges use it.
+        let nudges = ListsMap.nudges(for: pins, width: 345, height: Double(Self.height(at: typeSize)))
+        return Map(position: $position, interactionModes: []) {
             ForEach(pins) { pin in
                 Annotation(pin.name, coordinate: CLLocationCoordinate2D(latitude: pin.latitude,
                                                                         longitude: pin.longitude)) {
                     ListsPin(number: pin.number)
+                        .offset(x: CGFloat(nudges[pin.venueId]?.dx ?? 0), y: CGFloat(nudges[pin.venueId]?.dy ?? 0))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(pin.accessibilityLabel)
                 }
@@ -361,7 +394,6 @@ struct ListsMapStrip: View {
         .frame(height: Self.height(at: typeSize))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
-        .overlay(alignment: .topLeading) { chip }
         .onChange(of: pins) { _, newPins in
             withAnimation(.easeInOut(duration: 0.35)) { position = Self.camera(for: newPins) }
         }
@@ -369,7 +401,7 @@ struct ListsMapStrip: View {
         .accessibilityLabel(ListsMap.accessibilitySummary(shelf))
     }
 
-    private var chip: some View {
+    private func chip(inset: CGFloat) -> some View {
         Button(action: onOpen) {
             HStack(spacing: 4) {
                 Text(ListsMap.chipTitle(shelf))
@@ -380,7 +412,7 @@ struct ListsMapStrip: View {
             .background(Theme.background.opacity(0.94))
             .clipShape(Capsule())
             .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-            .padding(8)
+            .padding(inset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -614,11 +646,7 @@ struct UserListsRows: View {
     private func row(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: Theme.spaceMD) {
-                Image(systemName: icon)
-                    .font(Theme.body).foregroundColor(Theme.accent)
-                    .frame(width: 44, height: 44)
-                    .background(Theme.accentWash).clipShape(RoundedRectangle(cornerRadius: Theme.radiusThumb))
-                    .accessibilityHidden(true)
+                ListsRowIcon(name: icon)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                         .fixedSize(horizontal: false, vertical: true)
@@ -872,7 +900,7 @@ enum ListsShots {
         var db = emptyDatabase()
         let nights: [(String, String, String)] = [
             ("ln1", "WV Holiday Bar Crawl", "2026-12-12"),
-            ("ln2", "Friday in the Village", "2026-12-05"),
+            ("ln2", "Friday in the Village", "2026-12-04"),
             ("ln3", "Late one at Le Bain", "2026-11-28"),
         ]
         for (id, title, date) in nights {

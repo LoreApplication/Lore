@@ -186,6 +186,8 @@ struct WhoIconRow: View {
                     .foregroundColor(Theme.text)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
+                    // A name shorter than the circle sits centred under it.
+                    .frame(minWidth: circleSize)
             }
             .padding(.top, 6)
             .frame(width: columnWidth, alignment: .leading)
@@ -219,6 +221,7 @@ struct WhoFacesRow: View {
                             .foregroundColor(Theme.text)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
+                            .frame(minWidth: circleSize)
                     }
                     .padding(.top, 6)
                     .frame(width: columnWidth, alignment: .leading)
@@ -269,7 +272,9 @@ struct WhoSearchField: View {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundColor(Theme.textSecondary)
-                        .minTapTarget()
+                        // At the tap area's right edge: as far from the field's edge as the
+                        // magnifying glass is on the left.
+                        .minTapTarget(alignment: .trailing)
                 }
                 .accessibilityLabel("Clear search")
                 .padding(.vertical, -Theme.spaceMD)
@@ -446,8 +451,9 @@ struct BatchInviteView: View {
     private var names: [String] { invitees.map(\.name) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            ScrollView {
+        // The buttons are pinned at standard sizes and follow the list at accessibility sizes, as on
+        // "Who was there?".
+        ScreenWithActions {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: batchInviteTitle(names),
                                sub: "They aren't on Lore yet. Each gets their own link, so the night is waiting for them when they join.")
@@ -464,15 +470,18 @@ struct BatchInviteView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-            }
-            PrimaryButton(title: queue.results.isEmpty ? batchInviteTitle(names) : "Send the next one",
-                          disabled: running) { sendNext() }
-            Button {
-                queue.skipRest()
-                onDone()
-            } label: {
-                Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                    .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } actions: {
+            VStack(spacing: Theme.spaceMD) {
+                PrimaryButton(title: queue.results.isEmpty ? batchInviteTitle(names) : "Send the next one",
+                              disabled: running) { sendNext() }
+                Button {
+                    queue.skipRest()
+                    onDone()
+                } label: {
+                    Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                        .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
         }
         .sheet(item: $compose) { draft in

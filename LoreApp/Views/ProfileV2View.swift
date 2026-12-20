@@ -213,6 +213,7 @@ struct ProfileBreadcrumbRow: View {
 /// line so no label is cut.
 struct ProfileV2TabBar: View {
     @Binding var selection: ProfileV2Tab
+    @ScaledMetric(relativeTo: .body) private var iconHeight: CGFloat = 22
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -226,11 +227,14 @@ struct ProfileV2TabBar: View {
                     button(tab, stacked: false).frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            // With the bar's own padding, the rows start at the page's edge like everything else.
+            .padding(.horizontal, Theme.pageEdge - Theme.spaceSM)
         }
         .padding(.horizontal, Theme.spaceSM)
         .frame(maxWidth: .infinity)
+        // Behind the tabs, so the picked tab's line isn't half covered by it.
+        .background(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
         .background(Theme.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
         .accessibilityElement(children: .contain)
     }
 
@@ -249,8 +253,10 @@ struct ProfileV2TabBar: View {
             : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return Button { selection = tab } label: {
             layout {
+                // One height for all three: the symbols differ, which put "Gallery" higher than the rest.
                 Image(systemName: Self.symbol(tab))
                     .font(Theme.body)
+                    .frame(height: iconHeight)
                     .accessibilityHidden(true)
                 Text(tab.title)
                     .font(Theme.meta.weight(.semibold))
@@ -258,7 +264,7 @@ struct ProfileV2TabBar: View {
                     .fixedSize()
             }
             .foregroundColor(selected ? Theme.text : Theme.textSecondary)
-            .padding(.vertical, Theme.spaceSM).padding(.horizontal, Theme.spaceSM)
+            .padding(.vertical, Theme.spaceSM).padding(.horizontal, stacked ? Theme.spaceSM : 0)
             .frame(minHeight: Theme.minTarget)
             .overlay(alignment: .bottom) {
                 Capsule().fill(selected ? Theme.accent : Color.clear).frame(height: 2)
@@ -397,12 +403,15 @@ struct YouAndCard: View {
                 Spacer(minLength: 0)
                 seeNights
             }
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            .padding(.vertical, Theme.spaceSM)
+            // "See nights" brings its own room (its 44pt tap area), so no more goes under it.
+            VStack(alignment: .leading, spacing: 0) {
                 text
                 seeNights
             }
+            .padding(.top, Theme.spaceMD)
         }
-        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+        .padding(.horizontal, Theme.spaceMD)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.surface)
         .cornerRadius(Theme.radiusMD)

@@ -335,14 +335,14 @@ public func askForNumberFriend(for name: String, tagged: [SBFriend], evenings: [
     return best
 }
 
-/// "Ask Sam for Theo’s number": first names.
+/// "Ask Sam for Theo's number": first names.
 public func askForNumberTitle(friend: SBFriend, name: String) -> String {
-    "Ask \(WhoIcon(lore: friend).shortName) for \(WhoIcon(pending: name).shortName)’s number"
+    "Ask \(WhoIcon(lore: friend).shortName) for \(WhoIcon(pending: name).shortName)'s number"
 }
 
 /// The text the share sheet opens with:
-/// "Hey Sam, do you have Theo’s number? I logged our night on Lore and want to send it to Theo."
+/// "Hey Sam, do you have Theo's number? I logged our night on Lore and want to send it to Theo."
 public func askForNumberMessage(friend: SBFriend, name: String) -> String {
     let f = WhoIcon(lore: friend).shortName, n = WhoIcon(pending: name).shortName
-    return "Hey \(f), do you have \(n)’s number? I logged our night on Lore and want to send it to \(n)."
+    return "Hey \(f), do you have \(n)'s number? I logged our night on Lore and want to send it to \(n)."
 }

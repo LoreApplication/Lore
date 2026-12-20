@@ -316,6 +316,16 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 tap(logLastNight, "the intro's Log last night")
                 continue
             }
+            // First run's permission steps (4 to 6): Not now on each, then Next and Open my profile.
+            let permNotNow = button("perm.notNow"), permNext = button("perm.next")
+            if isUsable(permNotNow) {
+                tap(permNotNow, "Not now on a first-run permission step")
+                continue
+            }
+            if isUsable(permNext) {
+                tap(permNext, "Next on a first-run permission step")
+                continue
+            }
             let close = button("Close")
             if isUsable(close) {
                 tap(close, "Close (\(text(containing: "New night out").exists ? "New night out" : "first-run step"))")

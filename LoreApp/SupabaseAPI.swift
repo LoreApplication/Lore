@@ -30,6 +30,9 @@ struct SBProfile: Codable, Identifiable {
     /// person, exactly as you sent it. Never their stored phone. Nil from servers that
     /// predate the column (BB-16) and from every other endpoint.
     var matchedPhone: String? = nil
+    /// Only from `match_contact_hashes`: which of the hashes you sent found this person, as you
+    /// sent it (lowercase hex). Never anything stored about them.
+    var matchedHash: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, username, phone, bio
         case displayName = "display_name"
@@ -37,6 +40,7 @@ struct SBProfile: Codable, Identifiable {
         case tasteTags = "taste_tags"
         case inviteCode = "invite_code"
         case matchedPhone = "matched_phone"
+        case matchedHash = "matched_hash"
     }
 }
 
@@ -4940,6 +4944,32 @@ final class SupabaseAPI {
             let batchUsers = SupabaseAPI.removingBlocked(answered,
                                                          blocked: blockedIds, id: { $0.id })
             for user in batchUsers where seen.insert(user.id).inserted {
+                found.append(user)
+            }
+        }
+        return found
+    }
+
+    /// First run's "Already on Lore": who is on Lore among hashed contact numbers
+    /// (`ContactHashRequest`; 20261220050000_match_contact_hashes.sql). Only SHA-256 hashes of
+    /// E.164 numbers leave the phone, in calls of at most 300. The server shares
+    /// match_contacts' daily cap and stores nothing it was sent. You and anyone blocked are left
+    /// out. An empty answer when the function isn't on the server yet.
+    func matchContactHashes(_ batches: [[String]]) async throws -> [SBProfile] {
+        guard let me = userId else { return [] }
+        var found: [SBProfile] = []
+        var seen = Set<String>()
+        for batch in batches where !batch.isEmpty {
+            let data: Data
+            do {
+                data = try await call("/rest/v1/rpc/match_contact_hashes", method: "POST",
+                                      body: ["hashes": batch])
+            } catch let error as Err where error.isMissingFunction {
+                return found
+            }
+            let answered = try decode([SBProfile].self, data)
+            for user in SupabaseAPI.removingBlocked(answered, blocked: blockedIds, id: { $0.id })
+            where user.id.lowercased() != me.lowercased() && seen.insert(user.id.lowercased()).inserted {
                 found.append(user)
             }
         }

@@ -81,7 +81,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Activity / notifications
 - **Evoke:** being seen. **Avoid:** guilt and nagging.
-- **At most 1 push a day.** Ben's pick is the one morning prompt, "Out last night?". It's set only when the app was open during a night out and fires at 11:00 (13:00 after a late one). It's cancelled once that night is logged and never repeats for the same night (already true). Everything else (likes, comments, tags, friends' nights, shared-night adds) goes to Activity or rolls into that one daily push.
+- **At most 1 push a day.** Ben's pick is the one morning prompt, "Out last night?". It's set only when the app was open during a night out (or when Always location saw a night out) and fires at 11:00 (13:00 after a late one). It's cancelled once that night is logged and never repeats for the same night (already true). Everything else (likes, comments, tags, friends' nights, shared-night adds) goes to Activity or rolls into that one daily push.
 - **Evening photo nudge** (Noah and Ben, Dec 2026: "the evening photo nudge is the day's one push"). On a night you're likely out (a calendar plan at a place, one of your usual nights, or with Always location you've settled in somewhere after 9 PM), one local notification between 7 PM and midnight points you to your phone's Camera; Lore pulls the photos in the morning after through the morning draft. How it fits the one-push rule (`OnePushADay` in LoreCore):
   - It counts as that day's one push: it isn't set on a calendar day another Lore notification went off or is set to (this morning's "Out last night?", or a friend's push still in Notification Center), and one already set steps aside when a push from the server arrives while Lore is open.
   - One a night, and the night's only push: after a nudged night, the next morning's "Out last night?" doesn't fire. Opening Lore the morning after still brings the night's draft. So no calendar day ever gets two pushes from Lore, and no night gets two either.
@@ -108,11 +108,12 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.
 - Lore may collect as much as it needs to make the product better (Ben, Dec 14). Keep the checkpoints between install and the feed few: every screen and every permission before the feed counts.
 - **Disclosure must match collection.** Before any PR that collects a new kind of data ships, the privacy policy (`docs/privacy-policy.md` and the live page) and the App Store privacy labels (`docs/app-store.md`) are updated to say so. The PR description flags it as **New data type: <what>** so the policy can be updated. Nothing is collected that those documents don't describe.
-- Ask for every permission (contacts, photos, location, notifications) in context, at the moment it helps, with one line saying why. Never ask for several at once, and never at sign-up.
-  - Contacts: in Find Friends or Who was there.
+- Ask for every permission (contacts, photos, location, notifications) in context, at the moment it helps, with one line saying why. Never ask for several at once, and never at sign-up itself.
+  - Contacts, location and notifications: one screen each in first run, steps 4 to 6 of 6 (Noah and Ben, Dec 19; onboarding-perms mockup). Each screen shows what you get, then Apple's prompt. Not now is always fine and costs nothing. Contacts are matched as hashed numbers only.
+  - Contacts later: in Find Friends or Who was there.
   - Photos: when adding photos. The picker needs no permission.
-  - Location: once a night is logged, to offer next time's morning draft.
-  - Notifications: from the feed card (already true).
+  - Location: While Using, then Always straight after (Ben's pick).
+  - Notifications: after Not now in first run, the feed card asks again only once another night is logged.
 - Don't ask for what Lore can get another way. Age comes from Apple's Declared Age Range: a one-tap system sheet, with no birthday typed, stored only as an age band.
 - No age-based recommendation weighting. Suggestions use behavior signals only: who you go out with, where you go, what you rank.
 - Don't infer sensitive traits (health, religion, sexuality, politics, finances) from nights or places.

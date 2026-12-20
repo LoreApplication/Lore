@@ -1669,6 +1669,12 @@ struct RootView: View {
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
     @State private var showPastNights = false
+    /// First run's steps 4 to 6 (People, Places, One a day) come once Add past nights (step 3)
+    /// closes, on a new account's first run on this phone.
+    @State private var permissionStepsPending = false
+    @State private var showPermissionSteps = false
+    /// Back on step 4's first screen: step 3 opens again, and the steps after it.
+    @State private var permissionStepsBack = false
     /// A night was kept there: closing it lands on Nights, like closing the add flow does.
     @State private var didKeepPastNight = false
     @State private var debriefEditId: String? = nil
@@ -1776,7 +1782,8 @@ struct RootView: View {
                     // Rebuilt when onboarding closes, so follows made there reach the feed.
                     FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                              joinedOffers: model.joinedOffers,
-                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) })
+                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
+                             ownNightCount: model.db.evenings.count)
                         .id(feedIdentity)
                 }
             }, profile: {
@@ -1929,7 +1936,13 @@ struct RootView: View {
     private func moreModifiers<Content: View>(_ content: Content) -> some View {
         content
             .sheet(isPresented: $showPastNights, onDismiss: {
-                scheduleAlwaysAsk()
+                if permissionStepsPending {
+                    // First run goes on to steps 4 to 6; they ask for location themselves.
+                    permissionStepsPending = false
+                    showPermissionSteps = true
+                } else {
+                    scheduleAlwaysAsk()
+                }
                 if didKeepPastNight {
                     didKeepPastNight = false
                     apply(.afterLoggingNight(nil, from: navigation))
@@ -1937,6 +1950,18 @@ struct RootView: View {
             }) {
                 ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,
                                  onKept: { didKeepPastNight = true })
+            }
+            .fullScreenCover(isPresented: $showPermissionSteps, onDismiss: {
+                if permissionStepsBack {
+                    permissionStepsBack = false
+                    permissionStepsPending = true
+                    showPastNights = true
+                } else {
+                    // Both endings open the profile.
+                    tab = .profile
+                }
+            }) {
+                permissionSteps
             }
             .sheet(isPresented: $showAlwaysAsk, onDismiss: {
                 let wasOnScreen = alwaysAskOnScreen
@@ -1994,6 +2019,7 @@ struct RootView: View {
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()
+                    permissionStepsPending = true
                     showOnboarding = true
                 } else if ImportResumeStore().take() {
                     // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
@@ -2217,7 +2243,7 @@ struct RootView: View {
 
     /// Anything RootView knows is up, plus any sheet opened from deeper in the app.
     private var anythingPresented: Bool {
-        showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen || showAlwaysAsk
+        showOnboarding || showPastNights || showPermissionSteps || showDebrief || showAddFlow || addFlowOnScreen || showAlwaysAsk
             || alwaysAskOnScreen || compareSource != nil || debriefEditId != nil || openNight != nil
             || whatsNew != nil || whatsNewOnScreen != nil || auth.passwordRecoveryPending
             || Self.windowIsPresenting()
@@ -2246,8 +2272,8 @@ struct RootView: View {
               AlwaysLocationAsk.isCalmMoment(
                 appActive: scenePhase == .active,
                 onboardingDone: Onboarding.isDone,
-                somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
-                    || compareSource != nil || debriefEditId != nil || openNight != nil
+                somethingPresented: showOnboarding || showPastNights || showPermissionSteps || showDebrief
+                    || showAddFlow || addFlowOnScreen || compareSource != nil || debriefEditId != nil || openNight != nil
                     || whatsNew != nil || whatsNewOnScreen != nil
                     || Self.windowIsPresenting(),
                 atTabRoot: !activityOverFeed)
@@ -2274,7 +2300,7 @@ struct RootView: View {
     /// Onboarding, the debrief, the add flow or any other sheet is up: a night link or "Noah added
     /// you to a night" waits for it to close.
     private var somethingOnScreen: Bool {
-        showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
+        showOnboarding || showPastNights || showPermissionSteps || showDebrief || showAddFlow || showAlwaysAsk
             || compareSource != nil || debriefEditId != nil || whatsNew != nil
             || Self.windowIsPresenting()
     }
@@ -2296,6 +2322,27 @@ struct RootView: View {
                 return
             }
         }
+    }
+
+    /// First run's steps 4 to 6, from what iOS says now about each permission.
+    private var permissionSteps: some View {
+        let flow = PermissionStepsFlow(
+            contacts: PermissionStepsModel.answer(ContactSync.permissionStatus()),
+            location: FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus),
+            notifications: PermissionStepsModel.answer(notifications: PushManager.shared.status))
+        let steps = PermissionStepsModel(flow: flow)
+        let latest = model.db.evenings.values.max { $0.date < $1.date }?.id
+        steps.latestNightLink = {
+            guard let latest, let night = try? await SupabaseAPI.shared.fetchLinkedNight(id: latest) else { return nil }
+            return night.shareURL(viewerId: SupabaseAPI.shared.userId, blockedIds: SupabaseAPI.shared.blockedIds)?.absoluteString
+        }
+        return PermissionStepsView(model: steps, myName: auth.currentUsername,
+                                   nightCount: model.db.evenings.count,
+                                   onBack: {
+                                       permissionStepsBack = true
+                                       showPermissionSteps = false
+                                   },
+                                   onFinish: { showPermissionSteps = false })
     }
 
     /// "Log last night": the add flow with yesterday's date filled in.

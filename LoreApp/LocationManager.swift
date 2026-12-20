@@ -117,10 +117,33 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     /// for someone already signed in, so a person who signed up or signed in was never asked),
     /// then starts visit detection if it's allowed.
     func sessionDidStart() {
-        requestPermission()
+        // First run asks in its own step (5 of 6, `requestForFirstRun`), after a screen that says
+        // why, so a new account isn't asked at sign-up (docs/emotion-guardrails.md).
+        if asksAtSessionStart() { requestPermission() }
         startMonitoring()
         refreshAlwaysAsk()
     }
+
+    /// False while this account's first run hasn't finished on this phone: step 5 asks instead.
+    /// Tests can replace it.
+    var asksAtSessionStart: () -> Bool = { Onboarding.isDone }
+
+    /// First run's step 5, "Turn on location": While Using now, and Always straight after it is
+    /// granted (Ben's pick), when iOS shows its upgrade prompt once. False when nothing was asked
+    /// (signed out, or the phone has answered already), so the step goes straight on.
+    @discardableResult
+    func requestForFirstRun() -> Bool {
+        guard isSignedIn(), visits.authorizationStatus == .notDetermined else { return false }
+        firstRunAlwaysPending = true
+        visits.requestWhenInUseAuthorization()
+        return true
+    }
+
+    /// Step 5 asked for While Using and the Always ask follows the answer.
+    private(set) var firstRunAlwaysPending = false
+
+    /// Goes up each time Core Location reports an answer, so step 5 knows iOS's prompt closed.
+    @Published private(set) var authorizationAnswers = 0
 
     /// Starts visit detection when someone is signed in and location is allowed. Signing in
     /// calls it after the session is stored; log out and delete account stop it.
@@ -251,6 +274,15 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         if status == .authorizedAlways || status == .authorizedWhenInUse {
             startMonitoring()
         }
+        if firstRunAlwaysPending, status != .notDetermined {
+            firstRunAlwaysPending = false
+            if FirstRunLocationAsk.asksAlwaysNext(after: status) {
+                // iOS shows its Always prompt once per install, so the BB-25 sheet never comes back.
+                alwaysAskStore.markSystemPromptShown()
+                visits.requestAlwaysAuthorization()
+            }
+        }
+        if status != .notDetermined { authorizationAnswers += 1 }
         // A While Using grant makes the Always ask due; Always or denied takes it away.
         refreshAlwaysAsk()
     }
@@ -274,6 +306,25 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
                                  area: area.isEmpty ? nil : area,
                                  arrivalISO: storedDayString(arrival),
                                  arrivedAt: arrival))
+    }
+}
+
+// MARK: - First run's step 5
+
+enum FirstRunLocationAsk {
+    /// Always is asked right after While Using is granted, and only then (Allow Once also reads
+    /// as While Using; iOS doesn't tell them apart).
+    static func asksAlwaysNext(after status: CLAuthorizationStatus) -> Bool {
+        status == .authorizedWhenInUse
+    }
+
+    /// What step 5 tells the flow about Core Location's answer so far.
+    static func answer(_ status: CLAuthorizationStatus) -> PermissionAnswer {
+        switch status {
+        case .notDetermined: return .notAsked
+        case .authorizedAlways, .authorizedWhenInUse: return .allowed
+        default: return .denied
+        }
     }
 }
 

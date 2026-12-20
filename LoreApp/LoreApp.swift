@@ -708,6 +708,9 @@ struct ScreenshotHarness: View {
                 ShareEndShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
+            case let name where PermissionStepsShot.screens.contains(name):
+                // First run's steps 4 to 6 (PermissionStepsView.swift).
+                PermissionStepsShot(name: name)
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
             case let name where HallOfFameShots.screens.contains(name):

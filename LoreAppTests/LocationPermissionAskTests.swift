@@ -12,12 +12,17 @@ final class LocationPermissionAskTests: XCTestCase {
     private var session: TestSession!
     private var realVisits: VisitMonitoring!
     private var realIsSignedIn: (() -> Bool)!
+    private var realAsksAtSessionStart: (() -> Bool)!
     private var fake: FakeVisitMonitor!
 
     override func setUp() async throws {
         session = .begin(also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
         realVisits = LocationManager.shared.visits
         realIsSignedIn = LocationManager.shared.isSignedIn
+        realAsksAtSessionStart = LocationManager.shared.asksAtSessionStart
+        // These are accounts past first run on this phone. A first run asks in its own step 5
+        // instead (FirstRunLocationAskTests).
+        LocationManager.shared.asksAtSessionStart = { true }
         fake = FakeVisitMonitor()
         // A phone that has never been asked.
         fake.authorizationStatus = .notDetermined
@@ -29,6 +34,7 @@ final class LocationPermissionAskTests: XCTestCase {
         SignUpStub.stop()
         LocationManager.shared.visits = realVisits
         LocationManager.shared.isSignedIn = realIsSignedIn
+        LocationManager.shared.asksAtSessionStart = realAsksAtSessionStart
         LocationManager.shared.clearPending()
         session.end()
     }

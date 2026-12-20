@@ -275,20 +275,27 @@ jobs:
           set -euo pipefail
           mkdir -p baseline
           found=false
+          pr_count=$(find pr-shots -name '*.png' | wc -l | tr -d ' ')
           while IFS= read -r run_id; do
             [[ -z "$run_id" ]] && continue
             if gh run download "$run_id" -n screenshots -D baseline; then
-              if find baseline -name '*.png' | grep -q .; then
-                echo "Baseline from main Screenshots run $run_id"
-                found=true
-                break
+              base_count=$(find baseline -name '*.png' | wc -l | tr -d ' ')
+              if [[ "$base_count" -gt 0 ]]; then
+                # Skip a stale partial artifact (old dispatch with a shorter screen list).
+                if [[ "$pr_count" -ge 10 && "$base_count" -lt $((pr_count / 2)) ]]; then
+                  echo "Skipping incomplete baseline from run $run_id ($base_count vs $pr_count PR shots)"
+                else
+                  echo "Baseline from main Screenshots run $run_id ($base_count screens)"
+                  found=true
+                  break
+                fi
               fi
             fi
             rm -rf baseline
             mkdir -p baseline
           done < <(gh run list --workflow screenshots.yml --branch main --status success --limit 15 --json databaseId --jq '.[].databaseId')
           if [[ "$found" != true ]]; then
-            echo "No main baseline artifact yet; the harness will mark every screen as new."
+            echo "No complete main baseline artifact yet; the harness will mark every screen as new."
             rm -rf baseline
             mkdir -p baseline
           fi

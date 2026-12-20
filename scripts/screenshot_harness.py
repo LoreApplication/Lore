@@ -41,6 +41,11 @@ SHEET_GAP = 12
 SHEET_HEADER = 44
 SHEET_LABEL = 22
 COMMENT_MARKER = "<!-- lore-screenshot-diff-report -->"
+MAX_COMMENT_ROWS = 40
+MAX_CONTACT_SHEETS = 40
+# A baseline with fewer than half the PR's screens is treated as stale/partial
+# (for example an old workflow_dispatch on main with a shorter screen list).
+MIN_BASELINE_COVERAGE = 0.5
 
 
 @dataclass
@@ -355,6 +360,23 @@ def needs_sheet(result: ScreenResult) -> bool:
     return result.status != "unchanged" or bool(result.flags)
 
 
+def sheet_priority(result: ScreenResult) -> tuple[int, str]:
+    order = {"flagged": 0, "changed": 1, "missing": 2, "new": 3}
+    return (order.get(result.status, 4), result.key)
+
+
+def baseline_coverage_ok(pr_dir: Path, baseline_dir: Path | None) -> bool:
+    if baseline_dir is None or not baseline_dir.is_dir():
+        return False
+    pr_n = len(index_screens(pr_dir))
+    base_n = len(index_screens(baseline_dir))
+    if base_n == 0:
+        return False
+    if pr_n >= 10 and base_n < pr_n * MIN_BASELINE_COVERAGE:
+        return False
+    return True
+
+
 def write_summary_md(path: Path, summary: dict) -> None:
     c = summary["counts"]
     lines = [
@@ -367,17 +389,24 @@ def write_summary_md(path: Path, summary: dict) -> None:
         "",
     ]
     if summary.get("baseline_missing"):
-        lines.append("No `main` baseline was available, so every PR screen is marked new.")
+        reason = summary.get("baseline_note") or (
+            "No `main` baseline was available, so every PR screen is marked new."
+        )
+        lines.append(reason)
         lines.append("")
     notable = [s for s in summary["screens"] if s["status"] != "unchanged" or s["flags"]]
     if notable:
         lines.append("| Screen | Status | % changed | Flags |")
         lines.append("| --- | --- | ---: | --- |")
-        for s in notable:
+        shown = notable[:MAX_COMMENT_ROWS]
+        for s in shown:
             flags = ", ".join(s["flags"]) if s["flags"] else "—"
             lines.append(
                 f"| `{s['key']}` | {s['status']} | {s['percent_changed']:.2f} | {flags} |"
             )
+        extra = len(notable) - len(shown)
+        if extra:
+            lines.append(f"| … | {extra} more |  | see `summary.json` |")
         lines.append("")
     else:
         lines.append("Every compared screen matches the baseline after chrome masking.")
@@ -420,7 +449,7 @@ def write_html(path: Path, summary: dict, sheets: dict[str, Path], out_dir: Path
         )
     body = "\n".join(cards) or "<p>No changed, new, missing, or flagged screens.</p>"
     baseline_note = (
-        "<p class='note'>No main baseline was available; every PR screen is marked new.</p>"
+        f"<p class='note'>{html.escape(summary.get('baseline_note') or 'No main baseline was available; every PR screen is marked new.')}</p>"
         if summary.get("baseline_missing")
         else ""
     )
@@ -466,19 +495,24 @@ def run(pr_dir: Path, baseline_dir: Path | None, out_dir: Path) -> dict:
     sheets_dir = out_dir / "contact-sheets"
     sheets_dir.mkdir(parents=True, exist_ok=True)
 
-    baseline_missing = (
-        baseline_dir is None
-        or not baseline_dir.is_dir()
-        or not any(iter_images(baseline_dir))
-    )
+    baseline_missing = not baseline_coverage_ok(pr_dir, baseline_dir)
+    baseline_note = None
+    if baseline_dir is None or not baseline_dir.is_dir() or not any(iter_images(baseline_dir)):
+        baseline_note = "No `main` baseline was available, so every PR screen is marked new."
+    elif baseline_missing:
+        pr_n = len(index_screens(pr_dir))
+        base_n = len(index_screens(baseline_dir))
+        baseline_note = (
+            f"The `main` baseline looks incomplete ({base_n} screens vs {pr_n} on this PR), "
+            "so every PR screen is marked new."
+        )
     results, loaded_base, loaded_pr, highlights = compare_dirs(
         pr_dir, None if baseline_missing else baseline_dir
     )
 
     sheet_paths: dict[str, Path] = {}
-    for result in results:
-        if not needs_sheet(result):
-            continue
+    sheet_candidates = sorted((r for r in results if needs_sheet(r)), key=sheet_priority)
+    for result in sheet_candidates[:MAX_CONTACT_SHEETS]:
         sheet = make_contact_sheet(
             result,
             loaded_base.get(result.key),
@@ -493,8 +527,11 @@ def run(pr_dir: Path, baseline_dir: Path | None, out_dir: Path) -> dict:
 
     summary = {
         "baseline_missing": baseline_missing,
+        "baseline_note": baseline_note,
         "counts": counts(results),
         "screens": [asdict(r) for r in results],
+        "contact_sheets_written": len(sheet_paths),
+        "contact_sheets_capped": max(0, len(sheet_candidates) - len(sheet_paths)),
     }
     (out_dir / "summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"

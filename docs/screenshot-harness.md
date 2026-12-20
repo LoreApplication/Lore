@@ -73,7 +73,9 @@ On every Screenshots run that captures shots, a follow-up **Ubuntu** job:
 
 The macOS / Noah's Mac capture job stays read-only. The Ubuntu job is the only step that comments on the PR.
 
-`main` itself runs the Screenshots workflow on pushes that touch the app or this pipeline, so later PRs have a matching baseline. Until that first `main` run exists, the harness treats every screen as new.
+`main` itself runs the Screenshots workflow on pushes that touch the app or this pipeline, so later PRs have a matching baseline. Until that first `main` run exists, the harness treats every screen as new. A leftover `main` artifact with fewer than half as many screens as the PR is treated the same way, so an old short dispatch cannot mark hundreds of current screens as new.
+
+The sticky PR comment lists at most 40 changed/new/flagged screens; `summary.json` has the full set. Contact sheets are capped at 40, preferring flagged and changed screens.
 
 ## Tests
 

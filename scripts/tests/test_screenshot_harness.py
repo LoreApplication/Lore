@@ -174,6 +174,25 @@ class ScreenshotHarnessTests(unittest.TestCase):
         # Unchanged screens stay out of the gallery.
         self.assertNotIn("accessibility-extra-large/who", html)
 
+    def test_incomplete_baseline_marks_all_new(self) -> None:
+        save(phone(), self.base / "large" / "01-who.png")
+        for i in range(10):
+            save(phone(), self.pr / "large" / f"{i:02d}-screen{i}.png")
+        summary = self.run_harness()
+        self.assertTrue(summary["baseline_missing"])
+        self.assertEqual(summary["counts"]["new"], 10)
+        self.assertEqual(summary["counts"]["unchanged"], 0)
+        self.assertIn("incomplete", summary["baseline_note"])
+
+    def test_summary_md_caps_long_tables(self) -> None:
+        for i in range(45):
+            save(phone(), self.pr / "large" / f"{i:02d}-screen{i}.png")
+        summary = harness.run(self.pr, self.root / "missing", self.out)
+        md = (self.out / "summary.md").read_text()
+        self.assertEqual(summary["counts"]["new"], 45)
+        self.assertIn("more", md)
+        self.assertLessEqual(md.count("\n| `"), harness.MAX_COMMENT_ROWS)
+
     def test_cli_exit_zero(self) -> None:
         save(phone(), self.base / "large" / "01-who.png")
         save(phone(), self.pr / "large" / "01-who.png")

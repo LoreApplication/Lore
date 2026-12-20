@@ -1,0 +1,398 @@
+import Foundation
+
+// The People web picks Ben and Noah approved (Dec 19, people-web v3 mockup):
+//
+// 1. A tap on a face opens a big card over the page; a tap off it closes it (the app's view).
+// 2. The rings turn slowly, all clockwise, on every web (`PeopleWebOrbit`). Reduce Motion: still.
+// 3. "You and Ben" lists your nights together newest first (`PeopleNightsOrder`).
+// 5. Your own web puts the count under a face from 2 nights together ("Ben 12", `PeopleWebCopy.faceCount`).
+// 6. Your closest ~15 (`PeopleWebDensity`, tunable in `algo_params`). One-night people fade as you
+//    log more. Never a number for the size of a web, and nobody is ever faded to themselves.
+// 7. A face with no profile photo shows a photo from your latest night together that has one
+//    (`PeopleFacePhoto`), else the colour and initial.
+//
+// Also the bug from the 40-person web: names sat under their faces whatever was there, and ran
+// into the next ring. `PeopleWebLabels` puts each name on a clear side, or steps it out.
+
+// MARK: - Density
+
+/// How full the web gets, and how one-night people fade. Read from `algo_params` (the
+/// `people_web_*` rows, supabase/migrations/20261219120000_people_web_density.sql) so it can be
+/// tuned without a release; `standard` until those rows are there or when they can't be read.
+public struct PeopleWebDensity: Equatable, Sendable {
+    /// At most this many faces on the web: your closest. Everyone else is behind "More".
+    public let maxFaces: Int
+    /// One-night people stay at full strength until you've logged this many nights...
+    public let fadeStartNights: Int
+    /// ...and are at `fadedOpacity` from this many on, in a straight line between.
+    public let fadeEndNights: Int
+    /// The faintest a one-night face gets. Never 0: they're still there and still tappable.
+    public let fadedOpacity: Double
+
+    public static let standard = PeopleWebDensity(maxFaces: 15, fadeStartNights: 10, fadeEndNights: 30,
+                                                  fadedOpacity: 0.4)
+
+    /// The `algo_params` keys, in the order the migration adds them.
+    public static let maxFacesKey = "people_web_max_faces"
+    public static let fadeStartKey = "people_web_fade_start_nights"
+    public static let fadeEndKey = "people_web_fade_end_nights"
+    public static let fadedOpacityKey = "people_web_faded_opacity"
+    public static let keys = [maxFacesKey, fadeStartKey, fadeEndKey, fadedOpacityKey]
+
+    /// Kept in a sane range whatever a row says: 5 to 40 faces, the fade ending after it starts,
+    /// and a faded face no fainter than 0.15.
+    public init(maxFaces: Int, fadeStartNights: Int, fadeEndNights: Int, fadedOpacity: Double) {
+        self.maxFaces = min(40, max(5, maxFaces))
+        let start = min(10_000, max(0, fadeStartNights))
+        self.fadeStartNights = start
+        self.fadeEndNights = max(start + 1, min(10_000, fadeEndNights))
+        self.fadedOpacity = fadedOpacity.isFinite ? min(1, max(0.15, fadedOpacity)) : PeopleWebDensity.standardOpacity
+    }
+
+    private static let standardOpacity = 0.4
+
+    /// From `algo_params` rows (key → value). A missing or unusable value keeps the standard one.
+    public init(algoParams: [String: Double]) {
+        let s = PeopleWebDensity.standard
+        func int(_ key: String, _ fallback: Int) -> Int {
+            guard let v = algoParams[key], v.isFinite else { return fallback }
+            return Int(v.rounded())
+        }
+        let opacity = algoParams[PeopleWebDensity.fadedOpacityKey].flatMap { $0.isFinite ? $0 : nil } ?? s.fadedOpacity
+        self.init(maxFaces: int(PeopleWebDensity.maxFacesKey, s.maxFaces),
+                  fadeStartNights: int(PeopleWebDensity.fadeStartKey, s.fadeStartNights),
+                  fadeEndNights: int(PeopleWebDensity.fadeEndKey, s.fadeEndNights),
+                  fadedOpacity: opacity)
+    }
+
+    /// From a PostgREST reply to `algo_params?key=in.(...)&select=key,value`: a JSON array of
+    /// `{"key": ..., "value": ...}`, the value a number or a numeric string. Anything else:
+    /// `standard`.
+    public static func from(algoParamsResponse data: Data) -> PeopleWebDensity {
+        guard let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return .standard }
+        var params: [String: Double] = [:]
+        for row in rows {
+            guard let key = row["key"] as? String, keys.contains(key) else { continue }
+            if let n = row["value"] as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() {
+                params[key] = n.doubleValue
+            } else if let s = row["value"] as? String, let d = Double(s) {
+                params[key] = d
+            }
+        }
+        return PeopleWebDensity(algoParams: params)
+    }
+
+    /// How strongly a face shows: 1, or less for someone with one night (or none yet) once the
+    /// web's owner has logged `fadeStartNights`. Never faded: you, on someone else's web (nobody
+    /// is faded to themselves), and anyone with 2 or more nights.
+    public func opacity(for row: PeopleRow, loggedNights: Int) -> Double {
+        if row.kind == .you || row.nightsTogether >= 2 { return 1 }
+        let logged = max(0, loggedNights)
+        guard logged > fadeStartNights else { return 1 }
+        let t = min(1, Double(logged - fadeStartNights) / Double(fadeEndNights - fadeStartNights))
+        return 1 - t * (1 - fadedOpacity)
+    }
+}
+
+// MARK: - Orbit
+
+/// The slow turn: one full turn takes 260 s on the inner ring, 220 on the middle and 190 on the
+/// outer, all clockwise, on your web and on friends' webs alike (Ben and Noah's pick). Faces on
+/// one ring never move relative to each other, so they never touch while turning.
+public enum PeopleWebOrbit {
+    /// Seconds per full turn, inner to outer.
+    public static let periods: [Double] = [260, 220, 190]
+
+    /// How far a ring has turned after `t` seconds, in degrees, 0 to 360. Positive is clockwise
+    /// on screen (y grows downward). 0 for a bad or negative time.
+    public static func turn(ring: PeopleRing, at t: Double) -> Double {
+        guard t.isFinite, t > 0 else { return 0 }
+        return (360 * t / periods[ring.rawValue]).truncatingRemainder(dividingBy: 360)
+    }
+
+    /// Whether the web turns at all: not with Reduce Motion, not in Low Power Mode, not with
+    /// VoiceOver (it would move what's under the finger), and not while a card is open.
+    public static func isTurning(reduceMotion: Bool, lowPower: Bool, voiceOver: Bool, cardOpen: Bool) -> Bool {
+        !reduceMotion && !lowPower && !voiceOver && !cardOpen
+    }
+}
+
+// MARK: - Names that keep clear
+
+/// Which side of its face a name sits on.
+public enum PeopleLabelSide: String, CaseIterable, Sendable {
+    case below, above, right, left, belowLeft, belowRight, aboveLeft, aboveRight
+}
+
+/// A name to place: whose face, and how big the text is (the app measures it).
+public struct PeopleLabelInput: Equatable, Sendable {
+    public let id: String
+    public let width: Double
+    public let height: Double
+    /// Two lines or a lock under the face ("Maya" over "Invite", a private account): a little
+    /// more room below.
+    public let roomy: Bool
+
+    public init(id: String, width: Double, height: Double, roomy: Bool = false) {
+        self.id = id
+        self.width = max(0, width.isFinite ? width : 0)
+        self.height = max(0, height.isFinite ? height : 0)
+        self.roomy = roomy
+    }
+}
+
+/// Where a name went: its centre, relative to its face's centre, and the side. `hidden`: nowhere
+/// was clear this moment, so it steps out until there's room.
+public struct PeopleLabelSpot: Equatable, Sendable {
+    public let side: PeopleLabelSide
+    public let dx: Double
+    public let dy: Double
+    public let hidden: Bool
+}
+
+/// An axis-aligned box, for names.
+public struct PeopleRect: Equatable, Sendable {
+    public let minX, minY, maxX, maxY: Double
+
+    public init(minX: Double, minY: Double, maxX: Double, maxY: Double) {
+        self.minX = minX; self.minY = minY; self.maxX = maxX; self.maxY = maxY
+    }
+
+    public func intersects(_ o: PeopleRect) -> Bool {
+        minX < o.maxX && o.minX < maxX && minY < o.maxY && o.minY < maxY
+    }
+
+    /// Whether a circle reaches into it.
+    public func touches(_ c: CirclePoint, radius: Double) -> Bool {
+        let nx = max(minX, min(c.x, maxX)), ny = max(minY, min(c.y, maxY))
+        return ((nx - c.x) * (nx - c.x) + (ny - c.y) * (ny - c.y)).squareRoot() < radius
+    }
+}
+
+/// Puts each name under its face when that's clear; if not above, beside or on a diagonal, and it
+/// keeps the side it had while it can. With no room anywhere it steps out for a moment. No name
+/// touches another name, a face, a bubble, a lock or the middle.
+public enum PeopleWebLabels {
+    /// The box a name takes on `side` of a face.
+    public static func rect(for label: PeopleLabelInput, side: PeopleLabelSide, center: CirclePoint,
+                            diameter d: Double, scale: Double, hasBadge: Bool) -> (PeopleRect, Double, Double) {
+        let w = label.width, h = label.height
+        let low = (label.roomy ? 14 : 8) * scale
+        let dg = d / 2 * 0.78 + 4
+        let offset: (x: Double, y: Double)
+        switch side {
+        case .below: offset = (0, d / 2 + low + h / 2)
+        case .above: offset = (0, -(d / 2 + 5 + h / 2))
+        case .right: offset = (d / 2 + 7 + w / 2 + (hasBadge ? 8 : 0), -1)
+        case .left: offset = (-(d / 2 + 7 + w / 2), -1)
+        case .belowRight: offset = (dg + w / 2 - 6, dg + h / 2 - 2)
+        case .belowLeft: offset = (-(dg + w / 2 - 6), dg + h / 2 - 2)
+        case .aboveRight: offset = (dg + w / 2 - 6, -(dg + h / 2 - 2))
+        case .aboveLeft: offset = (-(dg + w / 2 - 6), -(dg + h / 2 - 2))
+        }
+        let dx = offset.x, dy = offset.y
+        let r = PeopleRect(minX: center.x + dx - w / 2 - 1.5, minY: center.y + dy - h / 2 - 1,
+                           maxX: center.x + dx + w / 2 + 1.5, maxY: center.y + dy + h / 2 + 1)
+        return (r, dx, dy)
+    }
+
+    /// The order names are placed in: inner ring first, bigger faces first.
+    static let tryOrder: [PeopleLabelSide] = [.below, .above, .right, .left, .belowLeft, .belowRight,
+                                              .aboveLeft, .aboveRight]
+
+    /// The id of the "private" caption under a friend's "+3 private" bubble, as a label.
+    public static let privateCaptionId = "people.private"
+
+    /// Every name's spot on `layout` (as it is this moment), and the private bubble's caption's
+    /// (`privateCaptionId`). `locked`: faces with a lock on them. `previous`: the sides names had
+    /// last time, kept while they're clear. `height`: the drawn height (the square plus room for
+    /// names under the lowest faces).
+    public static func place(_ labels: [PeopleLabelInput], on layout: PeopleWebLayout, locked: Set<String>,
+                             turning: Bool, height: Double,
+                             previous: [String: PeopleLabelSide] = [:]) -> [String: PeopleLabelSpot] {
+        let scale = layout.scale
+        func badge(_ center: CirclePoint, _ d: Double) -> CirclePoint {
+            PeopleWeb.badgeCenter(center: center, diameter: d, scale: scale, webCenter: layout.center, turning: turning)
+        }
+        let badgeR = PeopleWeb.badgeDiameter * scale / 2 + 2.5
+        var circles: [(id: String, c: CirclePoint, r: Double)] = [("center", layout.center, layout.centerDiameter / 2 + 3)]
+        // What gets a name: every face, and the private bubble.
+        var targets: [(id: String, ring: PeopleRing, center: CirclePoint, diameter: Double, badge: Bool)] = []
+        for n in layout.nodes {
+            let isLocked = locked.contains(n.id)
+            circles.append((n.id, n.center, n.diameter / 2 + 2.5))
+            if isLocked { circles.append((n.id, badge(n.center, n.diameter), badgeR)) }
+            targets.append((n.id, n.ring, n.center, n.diameter, isLocked))
+        }
+        for b in layout.bubbles {
+            let id = b.kind == .privateAccounts ? privateCaptionId : "bubble.more"
+            circles.append((id, b.center, b.diameter / 2 + 2.5))
+            if b.kind == .privateAccounts {
+                circles.append((id, badge(b.center, b.diameter), badgeR))
+                targets.append((id, .outer, b.center, b.diameter, true))
+            }
+        }
+
+        let byId = Dictionary(labels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let order = targets.filter { byId[$0.id] != nil }.sorted { a, b in
+            if a.ring != b.ring { return a.ring < b.ring }
+            if a.diameter != b.diameter { return a.diameter > b.diameter }
+            return a.id < b.id
+        }
+        var placed: [PeopleRect] = []
+        var out: [String: PeopleLabelSpot] = [:]
+        for target in order {
+            guard let label = byId[target.id] else { continue }
+            var sides = tryOrder
+            if let kept = previous[target.id], let i = sides.firstIndex(of: kept) {
+                sides.remove(at: i)
+                sides.insert(kept, at: 0)
+            }
+            var pick: PeopleLabelSpot?
+            var fallback: PeopleLabelSpot?
+            for side in sides {
+                let (r, dx, dy) = rect(for: label, side: side, center: target.center, diameter: target.diameter,
+                                       scale: scale, hasBadge: target.badge)
+                let hitsCircle = circles.contains { $0.id != target.id && r.touches($0.c, radius: $0.r) }
+                let hitsName = placed.contains { $0.intersects(r) }
+                let outside = r.minX < -4 || r.maxX > layout.side + 4 || r.minY < 0 || r.maxY > height
+                if !hitsCircle && !hitsName && !outside {
+                    pick = PeopleLabelSpot(side: side, dx: dx, dy: dy, hidden: false)
+                    placed.append(r)
+                    break
+                }
+                if fallback == nil { fallback = PeopleLabelSpot(side: side, dx: dx, dy: dy, hidden: true) }
+            }
+            out[target.id] = pick ?? fallback
+        }
+        return out
+    }
+}
+
+// MARK: - Faces without a profile photo
+
+/// One night a face could take its photo from.
+public struct PeopleNightPhoto: Equatable, Sendable {
+    public let nightId: String
+    /// "yyyy-MM-dd".
+    public let date: String
+    public let title: String
+    /// The night's cover (its first photo, cover first). Nil: no photos.
+    public let photoURL: String?
+
+    public init(nightId: String, date: String, title: String = "", photoURL: String?) {
+        self.nightId = nightId
+        self.date = date
+        self.title = title
+        let url = photoURL?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.photoURL = (url?.isEmpty ?? true) ? nil : url
+    }
+}
+
+/// What a face shows.
+public enum PeopleFace: Equatable, Sendable {
+    /// Their profile photo.
+    case avatar(String)
+    /// No profile photo: a photo from your latest night together that has one, in a circle.
+    case nightPhoto(url: String, nightId: String)
+    /// Neither: their colour and initial (a dashed face for someone not on Lore).
+    case initial
+}
+
+public enum PeopleFacePhoto {
+    /// Their profile photo when they have one. Else, for someone on Lore (or you, on someone
+    /// else's web), the cover of the latest night together that has a photo. Never for a private
+    /// account you don't follow or someone not on Lore: they keep their lock or dashed face.
+    public static func face(for row: PeopleRow, nights: [PeopleNightPhoto]) -> PeopleFace {
+        if let url = row.avatarUrl?.trimmingCharacters(in: .whitespacesAndNewlines), !url.isEmpty {
+            return .avatar(url)
+        }
+        guard row.kind == .lore || row.kind == .you else { return .initial }
+        guard let night = latestWithPhoto(nights), let url = night.photoURL else { return .initial }
+        return .nightPhoto(url: url, nightId: night.nightId)
+    }
+
+    /// The newest night (by date, then the order given) with a photo.
+    public static func latestWithPhoto(_ nights: [PeopleNightPhoto]) -> PeopleNightPhoto? {
+        newest(nights.filter { $0.photoURL != nil })
+    }
+
+    /// The newest night, by date, then the order given.
+    public static func newest(_ nights: [PeopleNightPhoto]) -> PeopleNightPhoto? {
+        PeopleNightsOrder.newestFirst(nights, date: { $0.date }).first
+    }
+
+    /// Nights grouped by who was on them (lowercased account ids), from nights you can open: your
+    /// own nights and who you tagged, or a friend's posted nights and who they tagged. `photos`
+    /// is each night's photos, cover first.
+    public static func nightsByPerson(_ nights: [(id: String, date: String, title: String, tagged: [String])],
+                                      photos: [String: [String]]) -> [String: [PeopleNightPhoto]] {
+        var out: [String: [PeopleNightPhoto]] = [:]
+        for night in nights {
+            let photo = PeopleNightPhoto(nightId: night.id, date: night.date, title: night.title,
+                                         photoURL: photos[night.id]?.first)
+            var seen = Set<String>()
+            for person in night.tagged {
+                let key = person.lowercased()
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
+                out[key, default: []].append(photo)
+            }
+        }
+        return out
+    }
+}
+
+// MARK: - Nights together, newest first
+
+public enum PeopleNightsOrder {
+    /// Newest first by date ("yyyy-MM-dd", anything after the day ignored); nights with no date
+    /// last; the same date keeps the order given. "You and Ben" lists your nights this way, so
+    /// its first row is the night the card calls the latest.
+    public static func newestFirst<T>(_ items: [T], date: (T) -> String) -> [T] {
+        items.enumerated().sorted { a, b in
+            let da = String(date(a.element).prefix(10)), db = String(date(b.element).prefix(10))
+            if da.isEmpty != db.isEmpty { return !da.isEmpty }
+            if da != db { return da > db }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
+}
+
+// MARK: - Words
+
+extension PeopleWebCopy {
+    /// Nights together needed before your own web shows the count under a face ("Ben 12").
+    public static let countMinNights = 2
+
+    /// The count under a face, or nil. Only on your own web, only from 2 nights together, and
+    /// never for someone not on Lore (their face says Invite).
+    public static func faceCount(_ row: PeopleRow, isOwn: Bool) -> Int? {
+        guard isOwn, row.kind == .lore || row.kind == .privateAccount,
+              row.nightsTogether >= countMinNights else { return nil }
+        return row.nightsTogether
+    }
+
+    /// The name under a face: "Ben", "You", or "Ben 12" on your own web.
+    public static func faceLabel(_ row: PeopleRow, isOwn: Bool) -> String {
+        let name = row.kind == .you ? "You" : row.firstName
+        return faceCount(row, isOwn: isOwn).map { "\(name) \($0)" } ?? name
+    }
+
+    /// The card's buttons.
+    public static let viewProfile = "View full profile"
+    public static let seeNights = "See nights"
+    public static let invite = "Invite"
+    public static let closeCard = "Close"
+
+    /// Under the card's photo: "From WV Holiday Bar Crawl · Dec 12". Nil without a title or date.
+    public static func photoCaption(_ night: PeopleNightPhoto) -> String? {
+        let title = night.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let date = shortDate(night.date)
+        switch (title.isEmpty ? nil : title, date) {
+        case let (t?, d?): return "From \(t) · \(d)"
+        case let (t?, nil): return "From \(t)"
+        case let (nil, d?): return "From \(d)"
+        default: return nil
+        }
+    }
+}

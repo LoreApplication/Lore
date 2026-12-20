@@ -405,6 +405,21 @@ final class ProfileV2Tests: XCTestCase {
         XCTAssertEqual(ProfileV2Tab.ownProfileOpening(hasPeople: !CirclePayload.empty.isEmpty), .nights)
     }
 
+    /// Your web grows with you (#363): nights first while the web is "Two of you", People from
+    /// "Your table" (2 people with nights together) on.
+    func testOwnProfileOpensOnNightsUntilTheWebIsATable() {
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(tier: .twoOfYou), .nights)
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(tier: .table), .people)
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(tier: .orbit), .people)
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(tier: .sky), .people)
+        let t = WebTierThresholds.standard
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(tier: t.tier(count: 1)), .nights, "one person: still nights first")
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(tier: t.tier(count: 2)), .people)
+        // The web never steps back down: a night deleted under the table line keeps People.
+        let shown = WebTierMark.shown(computed: t.tier(count: 1), seen: WebTier.table.rawValue)
+        XCTAssertEqual(ProfileV2Tab.ownProfileOpening(tier: shown), .people)
+    }
+
     // MARK: - How a member shows
 
     func testMemberDisplayForYouAndOthers() {

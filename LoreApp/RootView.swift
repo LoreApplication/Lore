@@ -1709,6 +1709,11 @@ struct RootView: View {
     /// one that was on screen is marked seen when it closes.
     @State private var whatsNew: WhatsNewPresentation? = nil
     @State private var whatsNewOnScreen: WhatsNewPresentation? = nil
+    /// The Orbit nav folding as the page scrolls (#370, `OrbitCollapse`), and whether it's drawn folded.
+    /// A box, so following every scrolled point doesn't redraw RootView; only `navCollapsed` does.
+    @State private var navCollapse = OrbitCollapseBox()
+    @State private var navCollapsed = false
+    @Environment(\.accessibilityReduceMotion) private var navReduceMotion
 
     var body: some View {
         lifecycle(moreModifiers(presentations(mainContent)))
@@ -1747,8 +1752,16 @@ struct RootView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
                            activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
-                           followRequests: followRequests)
+                           followRequests: followRequests,
+                           collapsed: navCollapsed, onExpand: { setNav(expanded: true) })
             }
+            // The page under the nav scrolled (`OrbitScrollProbe`): fold or open it.
+            .onPreferenceChange(OrbitScrollOffsetKey.self) { offsets in
+                guard TabBarView.collapsesOnScroll, let offset = offsets[tab] else { return }
+                if navCollapse.state.scrolled(to: offset) { showNav(collapsed: navCollapse.state.isCollapsed) }
+            }
+            // Another tab: the nav opens (each page starts counting afresh).
+            .onChange(of: tab) { _, _ in setNav(expanded: true) }
         }
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
@@ -2181,6 +2194,24 @@ struct RootView: View {
     /// A tab button (BB-42): selects the tab; a second tap on Profile scrolls it to the top.
     /// Not an `.onChange(of: tab)`, because closing the add flow sets the tab, Profile's tab and
     /// the scroll together.
+    /// Opens the nav now (the folded planet, a tab change).
+    private func setNav(expanded: Bool) {
+        guard expanded, navCollapse.state.expand() || navCollapsed else { return }
+        showNav(collapsed: false)
+    }
+
+    /// Folds or opens the nav: a spring and a light tap opening, a fade with Reduce Motion.
+    private func showNav(collapsed: Bool) {
+        guard navCollapsed != collapsed else { return }
+        let animation: Animation
+        switch OrbitCollapse.motion(reduceMotion: navReduceMotion) {
+        case .spring(let response, let damping): animation = .spring(response: response, dampingFraction: damping)
+        case .fade(let duration): animation = .easeInOut(duration: duration)
+        }
+        withAnimation(animation) { navCollapsed = collapsed }
+        if OrbitCollapse.playsHaptic(nowCollapsed: collapsed) { FaceliftHaptics.play(.open) }
+    }
+
     private func tapTab(_ tapped: AppTab) {
         apply(TabNavigation.afterTabTap(tapped, from: navigation, nav: mainNav))
     }
@@ -2369,14 +2400,10 @@ struct RootView: View {
     /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
     @MainActor
     private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
-        let now = Date()
-        let night = fromPlus
-            ? NightDraftRules.plusDraftNight(now: now, calendar: .current, loggedNightDates: loggedNightDates)
-            : NightDraftRules.promptNight(now: now, calendar: .current, loggedNightDates: loggedNightDates,
-                                          debriefShownNight: nil)
-        guard model.serverLibraryApplied, let night,
-              // The calendar is read off the main thread, so the tap never hitches.
-              await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
+        // Never a night you said wasn't a night out, unless new photos came since (#370).
+        guard let night = await AutoDraftModel.nightToDraft(
+            fromPlus: fromPlus, now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
+            libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
         else { return false }
         LastNightReminderScheduler.debriefAsked(nightDate: night)
         debriefDraft = AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared)
@@ -2574,6 +2601,50 @@ struct RootView: View {
 /// then kept while the other one is on screen, so each keeps its own scroll position: Profile
 /// no longer opens as far down as the feed was scrolled (one ScrollView used to hold both). The
 /// tab not shown is invisible, takes no taps and is hidden from VoiceOver.
+// MARK: - The nav folds as a page scrolls (#370)
+
+/// RootView's fold state, kept out of SwiftUI's change tracking (it moves with every point scrolled).
+final class OrbitCollapseBox {
+    var state = OrbitCollapse()
+}
+
+/// Each shown page's scroll offset, by tab: points scrolled down from its top.
+struct OrbitScrollOffsetKey: PreferenceKey {
+    static var defaultValue: [AppTab: Double] = [:]
+    static func reduce(value: inout [AppTab: Double], nextValue: () -> [AppTab: Double]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+private struct OrbitScrollTabKey: EnvironmentKey {
+    static let defaultValue: AppTab? = nil
+}
+
+extension EnvironmentValues {
+    /// The tab whose page this is, while it's the one shown (TabScrollPages); nil elsewhere, so
+    /// a probe outside the main tabs (a sheet, a screenshot) reports nothing.
+    var orbitScrollTab: AppTab? {
+        get { self[OrbitScrollTabKey.self] }
+        set { self[OrbitScrollTabKey.self] = newValue }
+    }
+}
+
+/// Put behind the top of a page's scroll content: reports how far it has scrolled.
+struct OrbitScrollProbe: View {
+    static let space = "orbitScrollPages"
+    @Environment(\.orbitScrollTab) private var tab
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.preference(key: OrbitScrollOffsetKey.self,
+                                   value: tab.map { [$0: Double(-g.frame(in: .named(Self.space)).minY)] } ?? [:])
+        }
+        .frame(height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct TabScrollPages<Feed: View, Profile: View>: View {
     let tab: AppTab
     @ViewBuilder let feed: () -> Feed
@@ -2590,17 +2661,20 @@ struct TabScrollPages<Feed: View, Profile: View>: View {
             if built.contains(.feed) { page(.feed, scrolls: false, feed()) }
             if built.contains(.profile) { page(.profile, scrolls: profileScrollsItself, profile()) }
         }
+        // Where each page's top is measured from, for the nav's fold (`OrbitScrollProbe`).
+        .coordinateSpace(name: OrbitScrollProbe.space)
         .onAppear { opened.insert(tab) }
         .onChange(of: tab) { _, t in opened.insert(t) }
     }
 
     @ViewBuilder private func scrolling<Content: View>(_ scrollsItself: Bool, _ content: Content) -> some View {
-        if scrollsItself { content } else { ScrollView { content } }
+        if scrollsItself { content } else { ScrollView { content.background(alignment: .top) { OrbitScrollProbe() } } }
     }
 
     private func page<Content: View>(_ t: AppTab, scrolls: Bool, _ content: Content) -> some View {
         let shown = t == tab
         return scrolling(scrolls, content)
+            .environment(\.orbitScrollTab, shown ? t : nil)
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)
@@ -2741,6 +2815,13 @@ struct TabBarView: View {
     var initial: String = ""
     /// Follow requests waiting: a dot on your planet, as on the gear.
     var followRequests: Int = 0
+    /// Folded while the page scrolls down (#370, `OrbitCollapse`).
+    var collapsed: Bool = false
+    var onExpand: () -> Void = {}
+
+    /// The nav folds on scroll, except in the simulator journeys (LORE_SIM_OUT), which tap tabs
+    /// by name after scrolling and test the nav's own fold in LoreAppTests instead.
+    static let collapsesOnScroll = ProcessInfo.processInfo.environment["LORE_SIM_OUT"] == nil
     /// The slots for these flags (LoreCore's MainNav).
     var nav: MainNav { MainNav(exploreTab: fiveSlots, profileV2: profileV2) }
 
@@ -2753,7 +2834,7 @@ struct TabBarView: View {
 
     var body: some View {
         OrbitNavBar(planets: planets, selected: selectedIndex, initial: initial,
-                    onTab: onTab, onSun: onAdd)
+                    onTab: onTab, onSun: onAdd, collapsed: collapsed, onExpand: onExpand)
     }
 }
 

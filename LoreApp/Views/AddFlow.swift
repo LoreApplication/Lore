@@ -21,6 +21,10 @@ struct AddFlowView: View {
     @State private var invitees: [PendingPerson] = []
     /// "Ask Sam for Theo’s number": the friend to ask, by `whoKey` of each name-only invitee.
     @State private var askFriends: [String: SBFriend] = [:]
+    /// The page after "Who was there?": the rank, then the web (`RankMomentPage`), and what
+    /// its Done goes on to.
+    @State private var momentPage: RankMomentData?
+    @State private var afterMoment: (() -> Void)?
     /// "Jake was at Smalls too": friends whose own logged night overlaps this one.
     @StateObject private var overlapSuggestions = WhoOverlapModel()
     /// The share option on "Who was there?": the night's link with its share token.
@@ -168,6 +172,15 @@ struct AddFlowView: View {
                                  onClose: finish, moments: endMoments, showsTitle: false)
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
+            case "moment":
+                if let page = momentPage {
+                    RankMomentPage(data: page, onDone: {
+                        let next = afterMoment
+                        afterMoment = nil
+                        momentPage = nil
+                        if let next { next() } else { flow.phase = "share" }
+                    })
+                }
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker, onDone: { flow.phase = "who" },
@@ -179,8 +192,9 @@ struct AddFlowView: View {
                 EmptyView()
             }
         }
-        // "Who was there?" (#357) lays out its own edges, as do Log a night v2's screens (#366).
-        .padding(phaseOwnsEdges ? 0 : Self.edgePadding)
+        // "Who was there?" (#357) and the page after it (#363's `RankMomentPage`) lay out their own
+        // edges, as do Log a night v2's screens (#366).
+        .padding(phaseOwnsEdges || flow.phase == "moment" ? 0 : Self.edgePadding)
         .background(LN.bg)
         .overlay {
             if sunOpening {
@@ -307,8 +321,18 @@ struct AddFlowView: View {
     }
 
     /// "Who was there?"'s Done (#357) goes on to #366's end page (the card, the web moment and
-    /// anything earned tonight), whose one Done ends the flow.
-    private func whoDone() { flow.phase = "share" }
+    /// anything earned tonight), whose one Done ends the flow. A new tier of your web (#363, "It's
+    /// a table now") gets its own page first, once: `RankMomentPage`, then the end page.
+    @MainActor
+    private func whoDone() {
+        guard let page = rankMoment(person: flow.person, friends: tagged), page.moment.isUnlock else {
+            flow.phase = "share"
+            return
+        }
+        afterMoment = { flow.phase = "share" }
+        momentPage = page
+        flow.phase = "moment"
+    }
 
     /// The invite step for people who aren't on Lore, from "Search for someone". Someone with only
     /// a name gets the friend to ask for their number, from your own nights only.
@@ -321,6 +345,58 @@ struct AddFlowView: View {
         }
         self.invitees = invitees
         flow.phase = "invite"
+    }
+
+    /// The page after "Who was there?" (web tiers pick): the rank first, the web small under it,
+    /// and a new tier once. Nil for an imported night: it sets the tier quietly, and importers
+    /// get one moment at the end (`ImportWebMomentView`).
+    @MainActor
+    private func rankMoment(person: String, friends: [SBFriend]) -> RankMomentData? {
+        guard let result = flow.result else { return nil }
+        let store = WebTierStore.shared
+        let me = SupabaseAPI.shared.userId
+        let tonight = WebNightPerson.everyone(person: person, tagged: friends)
+        let before = WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
+                                     excluding: result.nightId)
+        guard let moment = WebMoment.make(before: before, tonight: tonight, date: result.date,
+                                          thresholds: store.thresholds, seen: store.seen,
+                                          importing: flow.isImport) else {
+            // An imported night: the tier is set directly, with no unlock.
+            let after = WebTally.adding(tonight, date: result.date, to: before)
+            store.keep(store.thresholds.tier(count: after.count), userId: me)
+            return nil
+        }
+        store.keep(moment.markTier, userId: me)
+        let rank = model.db.eveningRank
+        let scores = result.showNightScore ? eveningScoresFor(model.db) : [:]
+        func title(at position: Int) -> String? {
+            rank.indices.contains(position - 1) ? model.db.evenings[rank[position - 1]]?.title : nil
+        }
+        let above = result.position >= 2 ? title(at: result.position - 1) : nil
+        let photo = result.photos.first?.image
+        var neighbours: [RankNeighbour] = []
+        if case .solo = moment.kind {
+            neighbours = RankMomentCopy.neighbours(position: result.position, total: rank.count).compactMap { pos in
+                let isTonight = pos == result.position
+                guard let t = isTonight ? result.title : title(at: pos) else { return nil }
+                var score: String?
+                if isTonight {
+                    score = result.showNightScore ? String(format: "%.1f", result.nightScore) : nil
+                } else if rank.indices.contains(pos - 1), let value = scores[rank[pos - 1]] {
+                    score = String(format: "%.1f", value)
+                }
+                return RankNeighbour(position: pos, title: t, score: score, isTonight: isTonight,
+                                     photo: isTonight ? photo : nil, photoURL: nil)
+            }
+        }
+        let name = auth.currentUsername
+        return RankMomentData(title: result.title, date: result.date, position: result.position, total: result.total,
+                              score: result.showNightScore ? String(format: "%.1f", result.nightScore) : nil,
+                              justUnder: RankMomentCopy.justUnder(above), photo: photo, moment: moment,
+                              owner: CircleOwner(id: me ?? "", firstName: name,
+                                                 initial: name.first.map { String($0).uppercased() } ?? "Y",
+                                                 avatarURL: nil),
+                              neighbours: neighbours)
     }
 
     /// The last screen's card: the reveal's, with who was there as the night has it now.
@@ -354,6 +430,8 @@ struct LogNightView: View {
     var onClose: () -> Void
     /// Where last night's photos come from. Nil (tests, screenshots) reads nothing.
     var photoSource: NightDraftSources? = nil
+    /// "Not a night out" answers (`NightDraftDismissalStore`): a dismissed night isn't filled in.
+    var dismissals: NightDraftDismissalStore = .shared
     /// Your own past places, for the no-photos cards.
     var pastPlaces: [LogPastPlace] = []
     /// Screenshots: the pins already down.
@@ -705,8 +783,10 @@ struct LogNightView: View {
         triedPhotos = true
         photoAccess = source.photoAccess
         guard photoAccess == .allowed else { return }
+        // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
+        guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
         drafting = true
-        let model = AutoDraftModel(nightDate: flow.date, sources: source)
+        let model = AutoDraftModel(nightDate: flow.date, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { drafting = false; return }
         var drafts: [StopDraft] = []

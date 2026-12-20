@@ -172,6 +172,13 @@ extension SimTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
+            // Launch 1.1: a new tier of your web (#363) has its own page first, one Done.
+            let momentDone = button("moment.done")
+            if momentDone.exists {
+                tap(momentDone, "Done on the new tier's page")
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
             // Then the end page (#366): the card, the web moment and rewards, one Done.
             let endDone = button("share.done")
             if endDone.exists {

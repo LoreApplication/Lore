@@ -22,6 +22,10 @@ struct ImportNightsView: View {
     @State private var didLogNight = false
     /// Nights that hadn't saved before this screen opened, so it counts only its own.
     @State private var unsavedBefore: Set<String> = []
+    /// "Your web, from 40 nights" was shown (or skipped past) on this screen.
+    @State private var webMomentDone = false
+    @State private var webMomentStarted = false
+    @ObservedObject private var webTiers = WebTierStore.shared
     @Environment(\.scenePhase) private var scenePhase
 
     private struct RankingNight: Identifiable {
@@ -135,6 +139,8 @@ struct ImportNightsView: View {
                         }
                     }
                 }
+            case .done where showsWebMoment:
+                importWebMoment
             case .done:
                 message(title: Self.doneTitle(kept: imports.keptCount, hasSkipped: imports.hasSkipped,
                                               hasOlder: imports.hasOlder),
@@ -164,6 +170,40 @@ struct ImportNightsView: View {
                 }
             }
         }
+    }
+
+    /// Everyone on your nights, closest first, as this phone counts them.
+    private var webPeople: [WebPerson] {
+        WebMoment.ordered(WebTally.people(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags))
+    }
+
+    /// Once, after at least one night came in with someone on your nights.
+    private var showsWebMoment: Bool {
+        !webMomentDone && (webMomentStarted || WebImportMoment.shows(keptNights: imports.keptCount, people: webPeople.count,
+                                                alreadyShown: webTiers.importMomentShown(userId: SupabaseAPI.shared.userId)))
+    }
+
+    /// "Your web, from 40 nights": no unlocks, the tier set directly, every tier under it seen.
+    private var importWebMoment: some View {
+        let people = webPeople
+        let tier = webTiers.thresholds.tier(count: people.count)
+        let userId = SupabaseAPI.shared.userId
+        let top = model.db.eveningRank.first.flatMap { model.db.evenings[$0] }
+        let score = top.flatMap { t in model.nightScoresVisible ? eveningScoresFor(model.db)[t.id] : nil }
+        let name = auth.currentUsername
+        return ImportWebMomentView(nights: model.db.evenings.count, people: people, tier: tier,
+                                   owner: CircleOwner(id: userId ?? "", firstName: name,
+                                                      initial: name.first.map { String($0).uppercased() } ?? "Y",
+                                                      avatarURL: nil),
+                                   topTitle: top?.title, topScore: score.map { String(format: "%.1f", $0) },
+                                   topPhotoURL: nil,
+                                   onContinue: { webMomentDone = true })
+            .padding(-AddFlowView.edgePadding)
+            .onAppear {
+                webMomentStarted = true
+                webTiers.keep(tier, userId: userId)
+                webTiers.markImportMomentShown(userId: userId)
+            }
     }
 
     /// Nights kept here that didn't reach Lore.

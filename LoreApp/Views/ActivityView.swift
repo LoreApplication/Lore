@@ -75,6 +75,9 @@ struct ActivityView: View {
                 // The invite loop: "Jules asked to be added to …", with Add and Ignore. Only the owner
                 // sees an ask, and only for 7 days; Ignore is silent.
                 NightAsksSection(loads: loads, now: now)
+                // The invite inbox: people you tagged who aren't on Lore yet, with Invite and Invite
+                // all. Gone when there is nobody to invite.
+                InviteInboxSection(loads: loads, nights: inviteNights)
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, 24).padding(.top, 4)
@@ -138,6 +141,12 @@ struct ActivityView: View {
             PeopleSearchSheet(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
                               fixture: searchFixture)
         }
+    }
+
+    /// Your nights, for the night each invite is about (the same read the People tab's Invite uses).
+    private var inviteNights: () -> [InviteInbox.NightRef] {
+        let model = self.model
+        return { model.db.evenings.values.map { (id: $0.id, date: $0.date, title: $0.title, person: $0.person) } }
     }
 
     /// The inbox under the requests: everything but follow requests, which are answered above.

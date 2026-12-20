@@ -33,6 +33,10 @@ struct PendingPerson: Equatable {
     var token: String?
     /// An invite went out (a text was sent, or the link was shared).
     var invited = false
+    /// The night this person's invite is about, when it isn't the batch's one night (the invite
+    /// inbox on Activity sends many people at once, each for their own night).
+    var nightId: String?
+    var nightTitle: String?
 
     var key: String { whoKey(name) }
     var e164: String? { phone.flatMap(PhoneNumber.e164) }
@@ -134,7 +138,8 @@ final class PendingTokenMaker {
     func token(for person: PendingPerson) async -> String? {
         if let t = person.token ?? tokens[person.key] { return t }
         if let running = inFlight[person.key] { return await running.value }
-        guard !unavailable, let nightId, SupabaseAPI.isUUID(nightId) else { return nil }
+        // Their own night when they have one, else the one this maker was made for.
+        guard !unavailable, let nightId = person.nightId ?? self.nightId, SupabaseAPI.isUUID(nightId) else { return nil }
         let create = self.create
         let task = Task<String?, Never> {
             do {

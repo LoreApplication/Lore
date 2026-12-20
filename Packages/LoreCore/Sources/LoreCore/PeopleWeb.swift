@@ -10,7 +10,7 @@ import Foundation
 // names find a clear side of their face (`PeopleWebLabels`).
 //
 // Your own web also has a private account you don't follow (a solid lock) and people not on Lore
-// yet (a dashed face with an outlined lock, always on the outer ring). A friend's web has Lore
+// yet (a dashed face with an outlined lock, on the ring their nights together match). A friend's web has Lore
 // users only, and the private ones are one locked "+3 private" bubble.
 //
 // Pure geometry: the same people always land in the same places, and tests check nothing overlaps.
@@ -31,9 +31,10 @@ public enum PeopleRing: Int, CaseIterable, Comparable, Sendable {
 }
 
 extension PeopleRow {
-    /// Someone not on Lore is always on the outer ring; everyone else by nights together.
+    /// Everyone is on the ring their nights together match, someone not on Lore included: more
+    /// nights with them pulls them closer in. (Their dashed, locked face is how they differ.)
     public var ring: PeopleRing {
-        kind == .notOnLore ? .outer : PeopleRing.forNights(nightsTogether)
+        PeopleRing.forNights(nightsTogether)
     }
 
     /// Someone you follow you haven't logged a night with yet (your own web): the outer ring,

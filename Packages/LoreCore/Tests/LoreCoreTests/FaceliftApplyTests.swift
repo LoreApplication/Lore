@@ -166,14 +166,38 @@ final class FaceliftApplyTests: XCTestCase {
         }
     }
 
-    /// White on the photo chips (`rgba(20,18,16,.66)`) even over a white photo, and the "#1"
-    /// gradient on them.
+    /// White on the photo chips, and every color the "#1" shimmer passes through (the pastel stops
+    /// and its pale highlight), at 4.5:1 even over a white photo. The mockup's 0.66 glass left the
+    /// pastel at 3.3:1 there, the bug this guards against.
     func testPhotoChipsReadOverAnyPhoto() {
-        let worst = blend(0x141210, over: 0xFFFFFF, alpha: 0.66)
+        XCTAssertLessThan(ColorMath.contrastRatio(0xCDB4F6, blend(FaceliftPhotoChip.glass, over: 0xFFFFFF, alpha: 0.66)), aa,
+                          "the mockup's glass was too light")
+        let worst = blend(FaceliftPhotoChip.glass, over: 0xFFFFFF, alpha: FaceliftPhotoChip.opacity)
         XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(0xFFFFFF, worst), aa)
-        for stop in FaceliftPalette.pastel {
-            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(stop.hex, worst), 3, "large bold #1 on the chip")
+        for hex in FaceliftPalette.pastel.map(\.hex) + [0xFFF6EA] {
+            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(hex, worst), aa, String(format: "%06X on the chip", hex))
         }
+    }
+
+    // MARK: Motion
+
+    /// The sheen waits off the chip (1.1 s, then 62% of each 3.6 s cycle) and crosses it after.
+    func testSheenPath() {
+        XCTAssertEqual(FaceliftSheenPath.offset(seconds: 0), -60)
+        XCTAssertEqual(FaceliftSheenPath.offset(seconds: 1.1 + 0.5 * 3.6), -60, "still waiting")
+        let mid = FaceliftSheenPath.offset(seconds: 1.1 + 0.81 * 3.6)
+        XCTAssertGreaterThan(mid, -60)
+        XCTAssertLessThan(mid, 320)
+        XCTAssertEqual(FaceliftSheenPath.offset(seconds: 1.1 + 0.9999 * 3.6), 320, accuracy: 1)
+        XCTAssertEqual(FaceliftSheenPath.offset(seconds: 1.1 + 3.6 + 0.1), -60, "and again next cycle")
+        XCTAssertEqual(FaceliftSheenPath.offset(seconds: .nan), -60)
+    }
+
+    func testPinsPopInOneAfterAnother() {
+        XCTAssertEqual(FaceliftPinPop.delay(number: 1), 0.52, accuracy: 0.0001)
+        XCTAssertEqual(FaceliftPinPop.delay(number: 2), 0.68, accuracy: 0.0001)
+        XCTAssertEqual(FaceliftPinPop.delay(number: 3), 0.84, accuracy: 0.0001)
+        XCTAssertEqual(FaceliftPinPop.delay(number: 0), 0.52, accuracy: 0.0001)
     }
 
     /// The profile header: your name in ink and your @handle in ink at 0.72, on every stop of the

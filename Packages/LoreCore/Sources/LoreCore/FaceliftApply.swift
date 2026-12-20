@@ -161,3 +161,36 @@ public struct FaceliftProfileStat: Equatable, Identifiable {
     /// What VoiceOver reads: "31 nights".
     public var spoken: String { "\(value) \(label)" }
 }
+
+// MARK: - Motion and chips
+
+/// How dark the glass under a photo chip is: rgba(20, 18, 16, opacity) over the photo. 0.78 (the
+/// mockup's was 0.66) keeps the pastel "#1" at 4.5:1 even over a white photo.
+public enum FaceliftPhotoChip {
+    public static let opacity: Double = 0.78
+    public static let glass: UInt32 = 0x141210
+}
+
+/// The night chip's sheen (`@keyframes sheen`, 3.6 s, starting 1.1 s in): it waits off the chip
+/// for the first 62% of each cycle, then crosses from -60 to 320 pt, easing in and out.
+public enum FaceliftSheenPath {
+    public static let cycle: Double = 3.6
+    public static let wait: Double = 1.1
+    public static let from: Double = -60
+    public static let to: Double = 320
+
+    public static func offset(seconds: Double) -> Double {
+        guard seconds.isFinite, seconds >= wait else { return from }
+        let t = (seconds - wait).truncatingRemainder(dividingBy: cycle) / cycle
+        guard t > 0.62 else { return from }
+        let u = (t - 0.62) / 0.38
+        // cubic-bezier(.5, 0, .3, 1), close enough: an ease-in-out on u.
+        let eased = u < 0.5 ? 4 * u * u * u : 1 - pow(-2 * u + 2, 3) / 2
+        return from + (to - from) * eased
+    }
+}
+
+/// The night map's pins pop in one after another (`pop(e, 520 + i * 160, …)`).
+public enum FaceliftPinPop {
+    public static func delay(number: Int) -> Double { 0.52 + 0.16 * Double(max(0, number - 1)) }
+}

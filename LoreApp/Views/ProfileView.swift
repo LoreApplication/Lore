@@ -283,7 +283,7 @@ struct ProfileView: View {
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             // The facelift (facelift-v2 profile): the pastel header with your face, your name in
-            // big Gelasio italic and your @handle, then your numbers in mono. No follower counts.
+            // big Playfair italic and your @handle, then your numbers in mono. No follower counts.
             FaceliftProfileHeader(avatar: AnyView(faceliftAvatarButton), name: shownName, username: handle)
                 .padding(.horizontal, -Theme.pageEdge)
                 .padding(.top, -Theme.spaceLG)
@@ -467,8 +467,8 @@ struct ProfileView: View {
 
     /// Your avatar, 72 pt with no ring: opens your photo (with Change photo and Edit profile),
     /// or the picker when there's none yet.
-    /// Your face on the facelift's header (`#hAv`): 64 pt, your photo or your initial in Gelasio
-    /// italic on a dark disc. The same taps as `simpleAvatarButton`.
+    /// Your face on the facelift's header (`#hAv`): 64 pt, your photo or your initial in the name
+    /// font on a dark disc. The same taps as `simpleAvatarButton`.
     private var faceliftAvatarButton: some View {
         let action = avatarAction
         return Button(action: tapAvatar) {
@@ -480,7 +480,7 @@ struct ProfileView: View {
                 } else {
                     AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 64,
                                bg: Facelift.Colors.headerFace,
-                               initialFont: Facelift.Fonts.serif(30, relativeTo: .title, semibold: true))
+                               initialFont: Facelift.Fonts.name(30, relativeTo: .title))
                 }
             }
             .contentShape(Circle())

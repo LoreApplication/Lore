@@ -207,8 +207,11 @@ extension Facelift {
         static let serifSemiBold = "Gelasio-SemiBold"
         /// Syne ExtraBold: the night page's big title (`.wide` in the mockups).
         static let wide = "Syne-ExtraBold"
+        /// Playfair Display Bold Italic: your name on the profile header (the mockups' "glam"
+        /// name font).
+        static let nameItalic = "PlayfairDisplay-BoldItalic"
 
-        static let all = [serifItalic, serifSemiBoldItalic, mono, monoMedium, serifSemiBold, wide]
+        static let all = [serifItalic, serifSemiBoldItalic, mono, monoMedium, serifSemiBold, wide, nameItalic]
 
         /// Whether `name` is registered with the app.
         static func isAvailable(_ name: String) -> Bool { UIFont(name: name, size: 12) != nil }
@@ -251,6 +254,15 @@ extension Facelift {
                 return Font.system(style, weight: .heavy)
             }
             return Font.custom(FontName.wide, size: size, relativeTo: style)
+        }
+
+        /// Playfair Display Bold Italic, a profile's name, or the system serif bold italic if the
+        /// font isn't in the bundle.
+        static func name(_ size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
+            guard FontName.isAvailable(FontName.nameItalic) else {
+                return Font.system(style, design: .serif, weight: .bold).italic()
+            }
+            return Font.custom(FontName.nameItalic, size: size, relativeTo: style)
         }
 
         // Titles: Gelasio semibold italic.

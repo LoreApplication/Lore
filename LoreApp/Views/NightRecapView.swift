@@ -77,6 +77,7 @@ struct NightRecapView: View {
     /// until it's measured, so the bar starts clear.
     @State private var titleFrame = CGRect(x: 0, y: 10_000, width: 0, height: 0)
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
@@ -477,15 +478,18 @@ struct NightRecapView: View {
     static let titleFont = Facelift.Fonts.wide(36, relativeTo: .largeTitle)
     static let chipFont = Font.system(.subheadline, weight: .bold)
 
-    /// The rank chip's words: the rank line with its "#1" in the gradient, then the score
-    /// ("your #1 of 24 · 10.0"), or the score (or Loved it while scores are hidden) alone.
-    private var chipText: Text? {
+    /// The rank chip's words: the rank line, then the score ("your #1 of 24 · 10.0"), or the
+    /// score (or Loved it while scores are hidden) alone. On your #1 the "#1" is in the shimmer
+    /// at `phase` (`.shim`); any other rank is plain.
+    private func chipText(phase: Double) -> Text? {
         let pill = Self.pill(eveningId, model: model)
         let score: String? = pill.score == nil ? nil : pill.text
         let m = meta
         if let rank = m.rank, let split = NightHeaderLines.splitRank(rank) {
-            return Text(split.lead) + Text(split.rank).foregroundStyle(Facelift.Gradients.pastel)
-                + Text(split.rest) + Text(score.map { nightMetaSeparator + $0 } ?? "")
+            let number = m.isFirst
+                ? Text(split.rank).foregroundStyle(FaceliftShimmer.gradient(phase: phase))
+                : Text(split.rank)
+            return Text(split.lead) + number + Text(split.rest) + Text(score.map { nightMetaSeparator + $0 } ?? "")
         }
         if let rank = m.rank { return Text(rank) + Text(score.map { nightMetaSeparator + $0 } ?? "") }
         return score.map { Text($0) }
@@ -514,17 +518,25 @@ struct NightRecapView: View {
                                                value: g.frame(in: .named(Self.scrollSpace)))
                     }
                 }
-            if let chip = chipText {
-                // `#nChip`: a charcoal capsule, dark in light mode too.
-                chip
-                    .font(Self.chipFont)
-                    .foregroundColor(Facelift.Colors.rankChipText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 16).padding(.vertical, 9)
-                    .frame(minHeight: 38)
-                    .background(Facelift.Colors.rankChip, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
-                    .padding(.top, 14)
+            if chipText(phase: FaceliftShimmer.restingPhase) != nil {
+                // `#nChip`: a charcoal capsule, dark in light mode too. On your #1 the number
+                // shimmers and a sheen crosses the chip; both hold still with Reduce Motion.
+                let first = meta.isFirst
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !first)) { context in
+                    let phase = reduceMotion || !first ? FaceliftShimmer.restingPhase
+                        : FaceliftShimmer.phase(at: context.date.timeIntervalSinceReferenceDate)
+                    (chipText(phase: phase) ?? Text(""))
+                        .font(Self.chipFont)
+                        .foregroundColor(Facelift.Colors.rankChipText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 9)
+                .frame(minHeight: 38)
+                .background(Facelift.Colors.rankChip, in: Capsule())
+                .overlay { if first { FaceliftSheen() } }
+                .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+                .padding(.top, 14)
             }
             let line = NightHeaderLines.timesAndPlace(rows) ?? (rows.isEmpty ? meta.lead : "")
             if !line.isEmpty {

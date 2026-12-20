@@ -8,9 +8,12 @@ import LoreCore
 // disco ball (Ben's call): the mockups' stickers are left out, never swapped for emoji.
 
 extension Facelift.Colors {
-    /// The dark glass chips on photos (`.chip.dk`): rgba(20, 18, 16, 0.66) over a blur. The same
-    /// in both modes, because the photo under them doesn't flip.
-    static let photoChip = Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.66)
+    /// The dark glass chips on photos (`.chip.dk`): rgba(20, 18, 16) over a blur. The same in both
+    /// modes, because the photo under them doesn't flip. The mockup's 0.66 left the pastel "#1" at
+    /// 3.3:1 over a white photo; 0.78 keeps every pastel stop at 4.5:1 or more over any photo
+    /// (`FaceliftPhotoChip.opacity`, checked in FaceliftApplyTests).
+    static let photoChip = Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255)
+        .opacity(FaceliftPhotoChip.opacity)
     /// The glass circles over the night page's cover (`.circ.gl`): rgba(20, 18, 16, 0.42).
     static let photoCircle = Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.42)
     /// The night page's rank chip (`#nChip`): charcoal 2B2826 with F3EEE6 text, dark in light
@@ -75,6 +78,73 @@ struct FaceliftAccentGround<S: Shape>: View {
     }
 }
 
+// MARK: - Shimmer and sheen
+
+/// The mockups' shimmer (`.shim`): a pastel band with a pale highlight slides through the
+/// letters every 3.4 s. With Reduce Motion it holds still at the mockup's resting place (60%).
+enum FaceliftShimmer {
+    static let cycle: Double = 3.4
+    static let stops: [(hex: UInt32, at: Double)] = [
+        (0xF9A8C9, 0), (0xFFCBA4, 0.22), (0xFFF6EA, 0.32), (0xFFCBA4, 0.42), (0xCDB4F6, 0.70), (0xF9A8C9, 1),
+    ]
+    /// Where the band rests with Reduce Motion on.
+    static let restingPhase: Double = 0.3
+
+    /// 0 to 1 through the cycle at `time` seconds.
+    static func phase(at time: TimeInterval) -> Double {
+        let t = time.truncatingRemainder(dividingBy: cycle) / cycle
+        return t < 0 ? t + 1 : t
+    }
+
+    /// The band (CSS `background-size: 200%`) twice over, so it never runs out while it slides
+    /// one band's width (two text widths) left per cycle.
+    static func gradient(phase: Double) -> LinearGradient {
+        let one = stops.map { Gradient.Stop(color: faceliftRGB($0.hex), location: $0.at / 2) }
+        let two = stops.map { Gradient.Stop(color: faceliftRGB($0.hex), location: 0.5 + $0.at / 2) }
+        let start = -2 * phase
+        return LinearGradient(stops: one + two, startPoint: UnitPoint(x: start, y: 0.5),
+                              endPoint: UnitPoint(x: start + 4, y: 0.5))
+    }
+}
+
+/// Text in the moving shimmer.
+struct ShimmerText: View {
+    let text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
+            Text(text).foregroundStyle(FaceliftShimmer.gradient(
+                phase: reduceMotion ? FaceliftShimmer.restingPhase
+                                    : FaceliftShimmer.phase(at: context.date.timeIntervalSinceReferenceDate)))
+        }
+    }
+}
+
+/// The night page's rank chip sheen (`#nChip .sh`): a soft white band, skewed, that crosses the
+/// chip once every 3.6 s after a 1.1 s wait. Off with Reduce Motion.
+struct FaceliftSheen: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var start = Date()
+
+    var body: some View {
+        if !reduceMotion {
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                let x = FaceliftSheenPath.offset(seconds: context.date.timeIntervalSince(start))
+                LinearGradient(colors: [.white.opacity(0), .white.opacity(0.14), .white.opacity(0)],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: 34)
+                    .padding(.vertical, -10)
+                    .transformEffect(CGAffineTransform(a: 1, b: 0, c: tan(-18 * .pi / 180), d: 1, tx: 0, ty: 0))
+                    .offset(x: CGFloat(x))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 // MARK: - Chips and circles
 
 /// A dark glass chip on a photo (`.chip.dk`): 28 pt tall, 11 pt at the sides, 13 pt bold white.
@@ -97,8 +167,8 @@ struct PhotoChip<Content: View>: View {
     }
 }
 
-/// "#1 · 9.6" on a feed cover: the rank in the pastel gradient for one of the owner's top 3
-/// nights, else only the score.
+/// "#1 · 9.6" on a feed cover, for one of the owner's top 3 nights (else only the score). The
+/// "#1" shimmers (`.shim`); a #2 or #3 is plain white, as in the mockups.
 struct FeedRankChip: View {
     let rank: Int?
     let scoreText: String
@@ -107,7 +177,11 @@ struct FeedRankChip: View {
     var body: some View {
         PhotoChip {
             if let r = FeedCoverChips.rank(rank) {
-                Text(r).foregroundStyle(Facelift.Gradients.pastel)
+                if rank == 1 {
+                    ShimmerText(text: r)
+                } else {
+                    Text(r)
+                }
                 Text("\u{00B7}").opacity(0.55)
             }
             Text(scoreText)
@@ -298,12 +372,25 @@ struct NightRouteMapCard: View {
 }
 
 /// A stop on the night's map (`.pin`): a 30 pt pastel disc with its number in ink, a 2.5 pt edge
-/// in the card's color and a soft pink glow, its name on a glass label under it.
+/// in the card's color and a soft pink glow, its name on a glass label under it. The pins pop in
+/// one after another (0.52 s, then 0.16 s apart); with Reduce Motion they're simply there.
 struct NightMapPin: View {
     let number: Int
     let name: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
 
     var body: some View {
+        pin
+            .scaleEffect(shown || reduceMotion ? 1 : 0.01)
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .onAppear {
+                guard !reduceMotion else { shown = true; return }
+                withAnimation(Facelift.Motion.pop.delay(FaceliftPinPop.delay(number: number))) { shown = true }
+            }
+    }
+
+    private var pin: some View {
         ZStack {
             Circle()
                 .fill(RadialGradient(colors: [faceliftRGB(0xF9A8C9).opacity(0.5), .clear], center: .center,
@@ -335,7 +422,7 @@ struct NightMapPin: View {
 // MARK: - Profile header
 
 /// The profile's header (`#phead`): the dusk gradient with its grain and two soft white blobs,
-/// 36 pt bottom corners, your face, your name in big Gelasio italic and your @handle in ink. It
+/// 36 pt bottom corners, your face, your name in big Playfair italic and your @handle in ink. It
 /// runs edge to edge; no disco ball.
 struct FaceliftProfileHeader: View {
     let avatar: AnyView
@@ -343,7 +430,8 @@ struct FaceliftProfileHeader: View {
     let username: String
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let nameFont = Facelift.Fonts.serif(50, relativeTo: .largeTitle)
+    /// The mockups' name font (`glam`): Playfair Display Bold Italic, 50 pt.
+    static let nameFont = Facelift.Fonts.name(50, relativeTo: .largeTitle)
     static let handleFont = Font.system(.subheadline, weight: .semibold)
     static let radius: CGFloat = 36
 

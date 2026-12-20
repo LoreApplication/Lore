@@ -354,6 +354,17 @@ public struct DeepvisionReport: Codable, Equatable {
         public var correct: Bool?
         /// Where the truth is among `topOptions` (1 is the pick). Nil when it isn't there.
         public var truthRank: Int?
+        /// What the stop's photos and clips look like: "Dining 82%, Bar 40%". Nil when they weren't
+        /// looked at, or show nothing in particular.
+        public var scene: String?
+        /// The kind of scene they clearly are ("dining", "bar", "club", "hotel", "landmark"), if any.
+        public var sceneKind: String?
+        /// How long the stay is known to have been, in minutes. Nil for a moment (one photo).
+        public var dwellMinutes: Int?
+        /// How that's known: "visit" (the phone's own), "photos" (at least this long) or "moment".
+        public var dwellFrom: String?
+        /// The stop may have been a moment on a ride: kept, and asked about.
+        public var transitDoubt: Bool?
     }
 
     /// One of a stop's top options.
@@ -386,11 +397,18 @@ public struct DeepvisionReport: Codable, Equatable {
         /// "stop" (one of a stop's own), "merged" (went with a stop it didn't make) or "dropped".
         public let outcome: String
         /// Why it was merged or dropped: "moving", "in transit", "too vague a location", "daytime",
-        /// "no location", "unreadable", "skipped file type", "same place as another stop".
+        /// "no location", "unreadable", "skipped file type", "same place as another stop",
+        /// "Live Photo clip".
         public let reason: String?
         /// The number of the stop it's part of.
         public let stop: Int?
         public let note: String?
+        /// What the picture looks like: "Bar 66%, Dining 26%". Nil when it wasn't looked at.
+        public var scene: String?
+        /// For a clip or a Live Photo: how many of its frames were looked at.
+        public var frames: Int?
+        /// The Live Photo's own clip, by file name, when its frames were read with the photo.
+        public var livePhotoClip: String?
     }
 
     /// What the harness knows about one file, for `MediaLine`.
@@ -402,15 +420,70 @@ public struct DeepvisionReport: Codable, Equatable {
         public let takenAt: Date?
         public let timeZone: TimeZone?
         public let outcome: PhotoOutcome
+        /// What the picture (or the clip's frames) looks like. Nil when it wasn't looked at.
+        public var scene: PhotoScene?
+        /// How many frames of a clip or a Live Photo were looked at.
+        public var frames: Int
+        /// The Live Photo's own clip, by file name.
+        public var livePhotoClip: String?
 
         public init(file: String, isVideo: Bool = false, isMedia: Bool = true, takenAt: Date? = nil,
-                    timeZone: TimeZone? = nil, outcome: PhotoOutcome) {
+                    timeZone: TimeZone? = nil, outcome: PhotoOutcome, scene: PhotoScene? = nil, frames: Int = 0,
+                    livePhotoClip: String? = nil) {
             self.file = file
             self.isVideo = isVideo
             self.isMedia = isMedia
             self.takenAt = takenAt
             self.timeZone = timeZone
             self.outcome = outcome
+            self.scene = scene
+            self.frames = frames
+            self.livePhotoClip = livePhotoClip
+        }
+    }
+
+    /// Whether the scene hint ran, and on how much.
+    public struct SceneStatus: Codable, Equatable {
+        /// "on", "off" (turned off with --no-scene) or "unavailable" (Vision couldn't classify here).
+        public var state: String
+        /// Photos looked at.
+        public var photos: Int
+        /// Clips and Live Photos whose frames were looked at, and how many frames in all.
+        public var clips: Int
+        public var frames: Int
+        /// Stops with a scene to go on, and stops where it backed the pick.
+        public var stopsWithScene: Int
+        public var stopsBacked: Int
+        /// Why it's unavailable, when it is.
+        public var note: String?
+
+        public init(state: String = "off", photos: Int = 0, clips: Int = 0, frames: Int = 0, stopsWithScene: Int = 0,
+                    stopsBacked: Int = 0, note: String? = nil) {
+            self.state = state
+            self.photos = photos
+            self.clips = clips
+            self.frames = frames
+            self.stopsWithScene = stopsWithScene
+            self.stopsBacked = stopsBacked
+            self.note = note
+        }
+
+        /// "Scene: on. 9 photos and 6 frames from 2 clips looked at; 3 of 4 stops had a scene, and
+        /// it backed the pick at 2."
+        public var line: String {
+            switch state {
+            case "on":
+                var looked = photos == 1 ? "1 photo" : "\(photos) photos"
+                if frames > 0 {
+                    looked += " and " + (frames == 1 ? "1 frame" : "\(frames) frames") + " from "
+                        + (clips == 1 ? "1 clip" : "\(clips) clips")
+                }
+                return "Scene: on. \(looked) looked at; \(stopsWithScene) "
+                    + (stopsWithScene == 1 ? "stop" : "stops") + " had a scene to go on, and it backed the pick at "
+                    + "\(stopsBacked)."
+            case "unavailable": return "Scene: unavailable" + (note.map { " (\($0))" } ?? "") + ". The scene hint is absent."
+            default: return "Scene: off. The scene hint is absent."
+            }
         }
     }
 
@@ -459,16 +532,20 @@ public struct DeepvisionReport: Codable, Equatable {
     public var latency: Latency
     /// What was missing or couldn't run ("No calendar fixture", "Face grouping unavailable").
     public var notes: [String]
+    /// Whether the scene hint ran. Nil in a report made before there was one.
+    public var scene: SceneStatus?
 
     // MARK: Building
 
     /// The report for a night's resolved stops. `textFound` are the ids of stops whose photos had
     /// words in them.
     public init(_ resolved: [DeepvisionNight.Resolved], photoCount: Int, truth: [DeepvisionTruth]? = nil,
-                latency: Latency = Latency(), notes: [String] = [], media: [Media] = []) {
+                latency: Latency = Latency(), notes: [String] = [], media: [Media] = [],
+                scene: SceneStatus? = nil) {
         self.photoCount = photoCount
         self.latency = latency
         self.notes = notes
+        self.scene = scene
         func rounded(_ value: Double?, to places: Double) -> Double? { value.map { ($0 * places).rounded() / places } }
         stops = resolved.enumerated().map { i, r in
             StopLine(number: i + 1, venue: r.venue?.name, address: r.venue?.address ?? r.venue?.area,
@@ -488,17 +565,27 @@ public struct DeepvisionReport: Codable, Equatable {
                                     distanceMeters: o.distance.map { Int($0.rounded()) },
                                     score: rounded(o.score, to: 100), confidence: rounded(o.confidence, to: 1000))
                      },
-                     unsure: r.isUnsure, nextDay: r.stop.isNextDay, media: r.stop.photoIds)
+                     unsure: r.isUnsure, nextDay: r.stop.isNextDay, media: r.stop.photoIds,
+                     scene: r.signals.scene?.summary, sceneKind: r.signals.scene?.dominant?.rawValue,
+                     dwellMinutes: r.signals.stay.flatMap { $0.measure == .moment ? nil : Int(($0.dwell / 60).rounded()) },
+                     dwellFrom: r.signals.stay?.measure.rawValue,
+                     transitDoubt: r.verdict.transitDoubt ? true : nil)
+        }
+        if self.scene != nil {
+            self.scene?.stopsWithScene = resolved.filter { $0.signals.scene != nil }.count
+            self.scene?.stopsBacked = resolved.filter { $0.verdict.fired.contains(.scene) }.count
         }
         let numbers = Dictionary(resolved.enumerated().map { ($1.stop.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
         self.media = media.map { m in
             MediaLine(file: m.file, kind: !m.isMedia ? "other" : (m.isVideo ? "video" : "photo"), takenAt: m.takenAt,
                       localTime: m.takenAt.map { Self.dayAndTime($0, timeZone: m.timeZone ?? .current) },
                       daytime: m.outcome.isDaytime, outcome: m.outcome.fate.rawValue, reason: m.outcome.reason?.label,
-                      stop: m.outcome.stopId.flatMap { numbers[$0] }, note: m.outcome.note)
+                      stop: m.outcome.stopId.flatMap { numbers[$0] }, note: m.outcome.note,
+                      scene: m.scene.flatMap { StopScene(scores: $0.scores).summary },
+                      frames: m.frames > 0 ? m.frames : nil, livePhotoClip: m.livePhotoClip)
         }
         videoCount = media.filter { $0.isVideo && $0.takenAt != nil && $0.outcome.reason != .noLocation
-            && $0.outcome.reason != .unreadable }.count
+            && $0.outcome.reason != .unreadable && $0.outcome.reason != .livePhoto }.count
         if let truth, !truth.isEmpty { grade(truth) }
     }
 
@@ -526,7 +613,8 @@ public struct DeepvisionReport: Codable, Equatable {
     // MARK: Printing
 
     /// The hints a report names for every stop, fired or not.
-    public static let shownSignals: [DeepvisionSignal] = [.gps, .ocr, .calendar, .crowd, .colocation, .motion, .altitude]
+    public static let shownSignals: [DeepvisionSignal] = [.gps, .ocr, .calendar, .crowd, .colocation, .motion, .altitude,
+                                                          .scene, .sequence, .hours]
 
     /// "9:30 PM – 10:45 PM", or "9:30 PM" for a stop with one moment.
     static func timeRange(_ from: Date, _ to: Date, timeZone: TimeZone) -> String {
@@ -586,9 +674,19 @@ public struct DeepvisionReport: Codable, Equatable {
                 var mark = s.signals.contains(signal.rawValue) ? "yes" : "no"
                 if s.conflicts.contains(signal.rawValue) { mark = "disagrees" }
                 if signal == .ocr, mark == "no", s.textFound { mark = "text found, no match" }
+                if signal == .scene, mark == "no", s.scene != nil { mark = "seen, no match" }
                 return "\(signal.label): \(mark)"
             }
             lines.append("   Signals: " + marks.joined(separator: " · "))
+            var looks: [String] = []
+            if let scene = s.scene { looks.append("Scene: \(scene)") }
+            if let minutes = s.dwellMinutes, let from = s.dwellFrom {
+                looks.append("Stay: " + (from == "photos" ? "at least " : "") + "\(minutes) min (\(from))")
+            }
+            if !looks.isEmpty { lines.append("   " + looks.joined(separator: " · ")) }
+            if s.transitDoubt == true {
+                lines.append("   May have been taken on a ride: kept, and asked about.")
+            }
             if !s.topOptions.isEmpty {
                 let count = s.topOptions.count
                 if count == 1 {
@@ -642,12 +740,20 @@ public struct DeepvisionReport: Codable, Equatable {
                 }
                 if let reason = m.reason { fate += " (\(reason))" }
                 if let note = m.note { fate += ": \(note)" }
+                var looked: [String] = []
+                if let frames = m.frames {
+                    looked.append((frames == 1 ? "1 frame" : "\(frames) frames")
+                                  + (m.livePhotoClip.map { " of its Live Photo clip \($0)" } ?? "") + " read")
+                }
+                if let scene = m.scene { looked.append("scene: \(scene)") }
+                if !looked.isEmpty { fate += " [" + looked.joined(separator: "; ") + "]" }
                 lines.append("- \(m.file) (\(about.joined(separator: ", "))): \(fate)")
             }
         }
-        if !notes.isEmpty {
+        if scene != nil || !notes.isEmpty {
             lines.append("")
             lines.append("Notes:")
+            if let scene { lines.append("- \(scene.line)") }
             lines += notes.map { "- \($0)" }
         }
         return lines.joined(separator: "\n") + "\n"

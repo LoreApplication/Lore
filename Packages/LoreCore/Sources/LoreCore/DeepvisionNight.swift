@@ -231,6 +231,37 @@ public enum DeepvisionNight {
             .max { overlap($0) < overlap($1) }
     }
 
+    // MARK: On the way
+
+    /// The night's stops without the ones that were a moment on a ride, going by what their photos
+    /// look like (`DeepvisionTransit`), and for each stop that's left whether it may have been one.
+    /// A stop that's dropped has its photos marked in `outcomes` (in transit).
+    /// - `scenes`: what each photo or clip looks like, by its id.
+    /// - `photos`: the night's photos, for how fast each one's own fix says the phone was going.
+    public static func leavingOutTransit(_ stops: [Stop], scenes: [String: PhotoScene], photos: [ImportPhoto] = [],
+                                         outcomes: inout [PhotoOutcome],
+                                         config: NightImportConfig = .standard)
+        -> (stops: [Stop], readings: [String: DeepvisionTransit.Reading]) {
+        let speeds = Dictionary(photos.compactMap { p in p.speed.map { (p.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        let stayed = Set(stops.filter { $0.visit?.isStop == true }.map(\.id))
+        let readings = DeepvisionTransit.readings(stops.map(\.suggested), scenes: scenes, speeds: speeds, stayed: stayed,
+                                                  config: config)
+        var kept: [Stop] = []
+        for stop in stops {
+            guard readings[stop.id] == .transit else {
+                kept.append(stop)
+                continue
+            }
+            for i in outcomes.indices where outcomes[i].stopId == stop.id {
+                outcomes[i].fate = .dropped
+                outcomes[i].reason = .inTransit
+                outcomes[i].stopId = nil
+                outcomes[i].note = "a lone photo that looks like the inside of a vehicle"
+            }
+        }
+        return (kept, readings.filter { $0.value != .transit })
+    }
+
     // MARK: Places
 
     /// A stop with the place Deepvision picked for it.
@@ -266,17 +297,30 @@ public enum DeepvisionNight {
     /// returned), through `matchStop`: the app's own path into `Deepvision.rank`.
     /// - `events`: the night's calendar, for plans at the stop's time and place.
     /// - `altitudes`: the night's photos that say how high up they were.
-    /// - `photoText`, `crowd`, `companions`: what was read for this stop. Left out, that hint is absent.
+    /// - `photoText`, `crowd`, `companions`, `scene`: what was read for this stop. Left out, that
+    ///   hint is absent.
+    /// - `position`, `earlier`: where the stop comes in the night (from 0, of how many) and what the
+    ///   stops before it turned out to be (`earlier(_:)`), for the order of the night.
+    /// - `enrichments`: what a `PlaceEnrichmentProvider` said about the candidates.
+    /// - `transit`: the stop's reading from `leavingOutTransit`.
     public static func resolve(_ stop: Stop, candidates: [DeepvisionVenue], events: [ImportEvent] = [],
                                altitudes: [LocatedAltitude] = [], photoText: [[String]] = [],
                                crowd: DeepvisionCrowd? = nil, companions: Int = 0, history: PlaceHistory = .empty,
+                               scene: StopScene? = nil, position: (index: Int, count: Int) = (0, 1),
+                               earlier: [StopStay.Earlier] = [], enrichments: [PlaceEnrichment] = [],
+                               transit: DeepvisionTransit.Reading = .venue,
                                config: NightImportConfig = .standard) -> Resolved {
-        var signals = DeepvisionSignals(photoText: photoText, crowd: crowd, visit: stop.visit, companions: companions)
+        let stay = Deepvision.stay(arrival: stop.arrival, departure: stop.departure, timeZone: stop.timeZone,
+                                   photoCount: stop.photoIds.count, visit: stop.visit, index: position.index,
+                                   count: position.count, isNextDay: stop.isNextDay, earlier: earlier)
+        var signals = DeepvisionSignals(photoText: photoText, crowd: crowd, visit: stop.visit, companions: companions,
+                                        scene: scene, stay: stay, enrichments: enrichments, transit: transit)
         if let lat = stop.latitude, let lon = stop.longitude {
             signals = Deepvision.signals(arrival: stop.arrival, departure: stop.departure, latitude: lat, longitude: lon,
                                          timeZone: stop.timeZone, photoIds: stop.photoIds, photoText: photoText,
                                          events: events, crowd: crowd, altitudes: altitudes, visit: stop.visit,
-                                         companions: companions)
+                                         companions: companions, scene: scene, stay: stay, enrichments: enrichments,
+                                         transit: transit)
         }
         func venue(_ place: ImportPlace) -> DeepvisionVenue {
             candidates.first { $0.place == place } ?? DeepvisionVenue(place)
@@ -293,6 +337,24 @@ public enum DeepvisionNight {
                         topOptions: match.topOptions.map {
                             Option(venue: venue($0.place), distance: $0.distance, score: $0.score, confidence: $0.confidence)
                         })
+    }
+
+    /// What the stops resolved so far turned out to be, for the next one's `earlier`.
+    public static func earlier(_ resolved: [Resolved]) -> [StopStay.Earlier] {
+        resolved.compactMap { r in
+            r.venue.map { v in
+                let category = Category(rawValue: v.category ?? "") ?? .other
+                return StopStay.Earlier(category: category,
+                                        kind: PlaceKind.read(name: v.name, category: category, subtype: v.kind))
+            }
+        }
+    }
+
+    /// The places to ask a `PlaceEnrichmentProvider` about, and the stay to ask for.
+    public static func enrichmentRequest(for stop: Stop, candidates: [DeepvisionVenue])
+        -> (places: [PlaceEnrichmentRequest], stay: DateInterval) {
+        (candidates.map { PlaceEnrichmentRequest($0.place) },
+         DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure)))
     }
 
     /// How far around a stop to look for places (meters), as the app asks Apple Maps.

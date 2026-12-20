@@ -61,9 +61,25 @@ struct HarnessRun {
         /// Files left out before Deepvision saw them, and why.
         var leftOut: [String: PhotoOutcome] = [:]
         var unreadable = 0, unplaced = 0, skipped = 0
+        // A Live Photo copied off a phone is a photo and a short clip with one name. The clip is
+        // the same moment, so it isn't media of its own: its frames are read with the photo.
+        var livePhotoClips: [String: URL] = [:]
+        var clipOfPhoto: [String: String] = [:]
+        for (clip, photo) in LivePhotoPairs.pairs(entries.map(\.lastPathComponent)) {
+            guard let url = entries.first(where: { $0.lastPathComponent == clip }),
+                  let length = await DeepvisionVideo.duration(url), length <= LivePhotoPairs.maxClipSeconds else { continue }
+            livePhotoClips[photo] = url
+            clipOfPhoto[clip] = photo
+        }
         for url in entries {
             let name = url.lastPathComponent
             let kind = HarnessMediaKind.of(fileName: name)
+            if let photo = clipOfPhoto[name] {
+                listed.append((name, kind, nil, nil))
+                leftOut[name] = PhotoOutcome(photoId: name, fate: .merged, reason: .livePhoto,
+                                             note: "the Live Photo clip of \(photo): the same moment, read with it")
+                continue
+            }
             let metadata: PhotoFileMetadata?
             switch kind {
             case .photo: metadata = DeepvisionImage.metadata(url, timeZone: options.timeZone)
@@ -112,7 +128,14 @@ struct HarnessRun {
         }
         if !videoIds.isEmpty {
             notes.append("\(videoIds.count) video " + (videoIds.count == 1 ? "clip counts" : "clips count")
-                         + " as night media: where and when it was taken, and one frame read for words.")
+                         + " as night media: where and when it was taken, and its sharpest "
+                         + "\(VideoKeyframes.keep) frames read for words and for the scene.")
+        }
+        if !livePhotoClips.isEmpty {
+            notes.append("\(livePhotoClips.count) Live Photo " + (livePhotoClips.count == 1 ? "clip was" : "clips were")
+                         + " read with " + (livePhotoClips.count == 1 ? "its photo" : "their photos")
+                         + " (its sharpest frames, for words and for the scene), not counted as media of "
+                         + (livePhotoClips.count == 1 ? "its" : "their") + " own.")
         }
         let zone = options.timeZone
             ?? photos.first.map { DeepvisionNight.timeZone(latitude: $0.latitude, longitude: $0.longitude) } ?? .current
@@ -154,7 +177,7 @@ struct HarnessRun {
         // 3. The night's stops.
         var fusionStarted = Date()
         let plan = DeepvisionNight.plan(photos: photos, events: events, visits: visits, motion: motion, timeZone: zone)
-        let stops = plan.stops
+        var stops = plan.stops
         var outcomes = plan.outcomes
         latency.fusionSeconds = seconds(since: fusionStarted)
         let daytime = outcomes.filter(\.isDaytime)
@@ -165,22 +188,29 @@ struct HarnessRun {
                          + "\(daytime.count - kept) left out. Each is listed under \"Photos and clips\".")
         }
 
-        // 4. Vision: the words in each stop's sharpest photos, and the faces in a few of them.
+        // 4. Vision: the words in each stop's sharpest photos, what they show, and the faces in a
+        //    few of them. A clip gives its sharpest frames, and so does a Live Photo's own clip.
         let visionStarted = Date()
         let images = Shelf<CGImage>()
         let sharpness = Shelf<Double>()
-        let toMeasure = options.useText ? stops.flatMap { PhotoSharpness.toMeasure($0.photoIds) } : []
+        let looksAtPictures = options.useText || options.useScene
+        let toMeasure = looksAtPictures ? stops.flatMap { PhotoSharpness.toMeasure($0.photoIds) } : []
         let toFace = options.useFaces
             ? stops.flatMap { NightDraftRules.pickPhotos($0.photoIds, max: Self.maxFacePhotos) } : []
         let toLoad = Array(Set(toMeasure + toFace)).sorted()
         let measured = Set(toMeasure)
         let urlOf = urls
-        // A clip gives one frame, from its middle, to look at like a photo.
-        for id in toLoad where videoIds.contains(id) {
-            guard let url = urlOf[id],
-                  let frame = await DeepvisionVideo.frame(url, longSide: DeepvisionTextReader.longSide) else { continue }
-            images.put(frame, for: id)
-            if measured.contains(id), let sharp = DeepvisionImage.sharpness(frame) { sharpness.put(sharp, for: id) }
+        /// The frames read from a clip, or from a photo's Live Photo clip, by the photo or clip's id.
+        var frames: [String: [CGImage]] = [:]
+        for id in toLoad {
+            let isClip = videoIds.contains(id)
+            guard let clip = isClip ? urlOf[id] : (measured.contains(id) ? livePhotoClips[id] : nil) else { continue }
+            let found = await DeepvisionVideo.keyframes(clip, longSide: DeepvisionTextReader.longSide)
+            frames[id] = found.map(\.image)
+            // A clip stands in the stop as its sharpest frame.
+            guard isClip, let best = found.max(by: { ($0.sharpness ?? -1) < ($1.sharpness ?? -1) }) else { continue }
+            images.put(best.image, for: id)
+            if measured.contains(id), let sharp = best.sharpness { sharpness.put(sharp, for: id) }
         }
         await Self.concurrently(toLoad.count) { i in
             let id = toLoad[i]
@@ -189,6 +219,7 @@ struct HarnessRun {
             images.put(image, for: id)
             if measured.contains(id), let sharp = DeepvisionImage.sharpness(image) { sharpness.put(sharp, for: id) }
         }
+        let framesOf = frames
 
         let toRead: [String] = !options.useText ? [] : stops.flatMap { stop in
             PhotoSharpness.sharpest(PhotoSharpness.toMeasure(stop.photoIds).map { (id: $0, sharpness: sharpness[$0]) })
@@ -206,14 +237,70 @@ struct HarnessRun {
         }
         let readStarted = Date()
         await Self.concurrently(toRead.count) { i in
-            guard let image = images[toRead[i]] else { return }
+            let id = toRead[i]
+            // A clip is read in each of its frames; a Live Photo in its still and its clip's frames.
+            let looks = (videoIds.contains(id) ? [] : [images[id]].compactMap { $0 }) + (framesOf[id] ?? [])
             do {
-                words.put(try DeepvisionTextReader.lines(in: image), for: toRead[i])
+                var lines: [String] = []
+                for look in looks { lines += try DeepvisionTextReader.lines(in: look).filter { !lines.contains($0) } }
+                words.put(lines, for: id)
             } catch {
                 trouble.put(error.localizedDescription, for: "text")
             }
         }
         let readSeconds = seconds(since: readStarted)
+        // What each picture shows. A clip's frames, and a Live Photo's, count as one picture.
+        let scenes = Shelf<PhotoScene>()
+        let toSee = options.useScene ? Array(Set(toMeasure)).sorted() : []
+        // A photo that might be a stop all by itself gets a second look past the faces in it.
+        let alone = Set(stops.filter { $0.photoIds.count <= DeepvisionTransit.maxPhotos }.flatMap(\.photoIds))
+        // Vision loads its classifier the first time it's asked, as with words. Timed apart.
+        var sceneWarmSeconds = 0.0
+        if !toSee.isEmpty, let blank = Self.blank() {
+            let warmStarted = Date()
+            _ = try? DeepvisionSceneReader.labels(in: blank)
+            sceneWarmSeconds = seconds(since: warmStarted)
+        }
+        let seeStarted = Date()
+        await Self.concurrently(toSee.count) { i in
+            let id = toSee[i]
+            let looks = (videoIds.contains(id) ? [] : [images[id]].compactMap { $0 }) + (framesOf[id] ?? [])
+            do {
+                let seen = try looks.map {
+                    try DeepvisionSceneReader.scene(of: $0, photoId: id, lookPastPeople: alone.contains(id))
+                }
+                if let scene = DeepvisionSceneReader.pooling(seen, photoId: id) { scenes.put(scene, for: id) }
+            } catch {
+                trouble.put(error.localizedDescription, for: "scene")
+            }
+        }
+        let seeSeconds = seconds(since: seeStarted)
+        var sceneOf: [String: PhotoScene] = [:]
+        for id in toSee { sceneOf[id] = scenes[id] }
+        var sceneStatus = DeepvisionReport.SceneStatus(state: options.useScene ? "on" : "off")
+        if let problem = trouble["scene"] {
+            sceneStatus = DeepvisionReport.SceneStatus(state: "unavailable", note: problem)
+            sceneOf = [:]
+        } else if options.useScene {
+            let clips = toSee.filter { framesOf[$0] != nil }
+            sceneStatus.photos = sceneOf.keys.filter { !videoIds.contains($0) }.count
+            sceneStatus.clips = clips.count
+            sceneStatus.frames = clips.reduce(0) { $0 + (framesOf[$1]?.count ?? 0) }
+            if !toSee.isEmpty {
+                notes.append("Scene: looked at \(toSee.count) of \(photos.count) photos and clips (up to "
+                             + "\(PhotoSharpness.maxMeasured) per stop) in " + String(format: "%.2f s", seeSeconds)
+                             + String(format: ", after Vision's one-time start-up of %.2f s.", sceneWarmSeconds))
+            }
+        }
+        // A lone photo from the back of a cab isn't a stop: now that the pictures have been looked
+        // at, the ones that plainly show a ride are left out, and the doubtful ones marked.
+        let transit = DeepvisionNight.leavingOutTransit(stops, scenes: sceneOf, photos: photos, outcomes: &outcomes)
+        if transit.stops.count < stops.count {
+            let dropped = stops.count - transit.stops.count
+            notes.append("\(dropped) " + (dropped == 1 ? "stop was" : "stops were")
+                         + " a lone photo from inside a vehicle: left out as in transit.")
+        }
+        stops = transit.stops
         await Self.concurrently(toFace.count) { i in
             guard let image = images[toFace[i]] else { return }
             do {
@@ -280,17 +367,27 @@ struct HarnessRun {
             quiet.append("Places came from Apple Maps (\(asked) " + (asked == 1 ? "stop" : "stops") + " looked up).")
         }
 
-        // 6. Deepvision: every hint about each stop into the one scorer.
+        // 6. Deepvision: every hint about each stop into the one scorer, in the order of the night,
+        //    so each stop knows what came before it.
         fusionStarted = Date()
         let altitudes = photos.compactMap { LocatedAltitude($0) }
+        // Where opening hours and popularity would come from. Today's provider is on the phone:
+        // no key, no network.
+        let enricher: PlaceEnrichmentProvider = DeepvisionPlaceEnricher()
         var resolved: [DeepvisionNight.Resolved] = []
-        for stop in stops {
+        for (index, stop) in stops.enumerated() {
             let text = stop.photoIds.compactMap { words[$0] }.filter { !$0.isEmpty }
             let prints = stop.photoIds.flatMap { faces[$0] ?? [] }
+            let nearby = candidates[stop.id] ?? []
+            let ask = DeepvisionNight.enrichmentRequest(for: stop, candidates: nearby)
             resolved.append(DeepvisionNight.resolve(
-                stop, candidates: candidates[stop.id] ?? [], events: events, altitudes: altitudes, photoText: text,
+                stop, candidates: nearby, events: events, altitudes: altitudes, photoText: text,
                 crowd: DeepvisionFixtures.crowd(for: stop, in: areas),
-                companions: FaceGroupSuggest.companions(prints).count))
+                companions: FaceGroupSuggest.companions(prints).count,
+                scene: StopScene.pooling(stop.photoIds.compactMap { sceneOf[$0] }),
+                position: (index, stops.count), earlier: DeepvisionNight.earlier(resolved),
+                enrichments: await enricher.enrichments(for: ask.places, during: ask.stay),
+                transit: transit.readings[stop.id] ?? .venue))
         }
         resolved = DeepvisionNight.merging(resolved, outcomes: &outcomes)
         latency.fusionSeconds += seconds(since: fusionStarted)
@@ -299,14 +396,20 @@ struct HarnessRun {
         if truth == nil { quiet.append("No ground truth: nothing to grade against.") }
         // Every file, and what became of it.
         let outcomeOf = Dictionary(outcomes.map { ($0.photoId, $0) }, uniquingKeysWith: { first, _ in first })
+        let photoOfClip = Dictionary(livePhotoClips.map { ($0.value.lastPathComponent, $0.key) },
+                                     uniquingKeysWith: { first, _ in first })
         let media = listed.map { file -> DeepvisionReport.Media in
-            let outcome = leftOut[file.name] ?? outcomeOf[file.name]
+            var outcome = leftOut[file.name] ?? outcomeOf[file.name]
                 ?? PhotoOutcome(photoId: file.name, fate: .dropped, note: "not accounted for")
+            // A Live Photo's clip goes wherever its photo went.
+            if outcome.reason == .livePhoto, let photo = photoOfClip[file.name] { outcome.stopId = outcomeOf[photo]?.stopId }
             return DeepvisionReport.Media(file: file.name, isVideo: file.kind == .video, isMedia: file.kind != .other,
-                                          takenAt: file.takenAt, timeZone: file.zone, outcome: outcome)
+                                          takenAt: file.takenAt, timeZone: file.zone, outcome: outcome,
+                                          scene: sceneOf[file.name], frames: framesOf[file.name]?.count ?? 0,
+                                          livePhotoClip: livePhotoClips[file.name]?.lastPathComponent)
         }
         return DeepvisionReport(resolved, photoCount: photos.count, truth: truth, latency: latency, notes: notes + quiet,
-                                media: media)
+                                media: media, scene: sceneStatus)
     }
 
     /// A small plain picture, to start Vision up on.

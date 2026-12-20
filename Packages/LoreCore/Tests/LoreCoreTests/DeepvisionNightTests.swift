@@ -141,7 +141,11 @@ final class DeepvisionNightTests: XCTestCase {
         XCTAssertEqual(report.stops.map(\.venue), ["Corner Bistro", "Corner Tap", "Night Owl"], "the nearest each time")
         XCTAssertEqual(report.accuracy?.correct, 0)
         XCTAssertEqual(report.accuracy?.top1, 0)
-        XCTAssertEqual(report.stops.map(\.signals), [["gps", "hour"], ["gps", "hour"], ["gps", "hour"]])
+        // Deepvision v2 changed this on purpose: the stay's length and hour are now a hint of their
+        // own ("sequence"). It backs a restaurant for the 55 minutes at dinner time and a bar for
+        // the 70 minutes around midnight; the 9:40 PM stop's stay says nothing about a bar. The
+        // picks are the same wrong ones as before: the stay can't tell two restaurants apart.
+        XCTAssertEqual(report.stops.map(\.signals), [["gps", "hour", "sequence"], ["gps", "hour"], ["gps", "hour", "sequence"]])
         XCTAssertTrue(report.stops.allSatisfy { $0.decision != "locked" })
     }
 
@@ -154,7 +158,8 @@ final class DeepvisionNightTests: XCTestCase {
 
         // Dinner: the calendar names it and the photos were there: locked.
         XCTAssertEqual(report.stops[0].decision, "locked")
-        XCTAssertEqual(report.stops[0].signals, ["gps", "hour", "calendar"])
+        // (v2, on purpose: "sequence" joins it, an evening stay of 90 minutes at a restaurant.)
+        XCTAssertEqual(report.stops[0].signals, ["gps", "hour", "calendar", "sequence"])
         XCTAssertEqual(report.stops[0].address, "51 Grove St")
         XCTAssertEqual(report.stops[0].timeRange, "7:30 PM – 9:00 PM")
         // The dense block: a sign in the photos.
@@ -162,7 +167,8 @@ final class DeepvisionNightTests: XCTestCase {
         XCTAssertTrue(report.stops[1].textFound)
         XCTAssertEqual(report.stops[1].alternatives.first, "Corner Tap")
         // The late bar: the crowd, and friends who were there.
-        XCTAssertEqual(report.stops[2].signals, ["gps", "hour", "crowd", "colocation"])
+        // (v2, on purpose: "sequence" joins it, 70 minutes at a bar around midnight, the last stop.)
+        XCTAssertEqual(report.stops[2].signals, ["gps", "hour", "crowd", "colocation", "sequence"])
         XCTAssertEqual(report.stops[2].decision, "confident")
         XCTAssertEqual(report.stops[2].friendTags, ["@mia (likely)", "@kai (likely)"])
         XCTAssertEqual(report.stops[2].companions, 2)

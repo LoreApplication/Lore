@@ -39,6 +39,19 @@ public enum PhotoMotion {
         return speed >= rideFixSpeed
     }
 
+    /// A photo with nothing else at its spot whose own fix says this fast (meters per second, about
+    /// 7 km/h: a jog, or a cab in traffic) wasn't taken standing somewhere. Slower than
+    /// `rideFixSpeed`, so it only counts for a photo that would be a stop all by itself: among
+    /// others at the same spot, a fix can drift this much.
+    public static let loneRideFixSpeed = 2.0
+
+    /// A lone photo's own fix says the phone was moving too fast to be at a place
+    /// (`loneRideFixSpeed`). Nil or negative: the fix didn't say.
+    public static func isDrifting(speed: Double?) -> Bool {
+        guard let speed, speed.isFinite else { return false }
+        return speed >= loneRideFixSpeed
+    }
+
     /// A few photos taken at once.
     private struct Moment {
         var indices: [Int]

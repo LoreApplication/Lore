@@ -197,7 +197,7 @@ public enum VisitMotionFilter {
         guard !rides.isEmpty else { return photos }
         return photos.map { p in
             rides.contains { $0.contains(p.takenAt) }
-                ? DraftPhoto(id: p.id, takenAt: p.takenAt, isScreenshot: p.isScreenshot) : p
+                ? DraftPhoto(id: p.id, takenAt: p.takenAt, isScreenshot: p.isScreenshot, isVideo: p.isVideo) : p
         }
     }
 }

@@ -2,13 +2,15 @@ import CoreMotion
 import Foundation
 import LoreCore
 
-// Deepvision on the phone: how it was moving.
+// Deepvision on the phone: how it was moving, and what the person said a stop was.
 //
 // Deepvision (LoreCore) is the one scorer every hint about a stop feeds. Most of its hints already
-// have a reader in the app: when and where photos were taken and how high up (PhotoLibraryReader,
-// DeviceNightDraftSources), the words in them (PhotoTextReader), the calendar (CalendarEventReader),
-// the phone's visits (LocationManager) and Lore's server (SupabaseAPI.fetchDeepvisionSignals). This
-// file is the one that was missing: Core Motion.
+// have a reader in the app: when and where photos and clips were taken and how high up
+// (PhotoLibraryReader, DeviceNightDraftSources), the words in them and what they show
+// (PhotoTextReader, PhotoSceneReader), the calendar (CalendarEventReader), the phone's visits
+// (LocationManager) and Lore's server (SupabaseAPI.fetchDeepvisionSignals). This file has the two
+// that had nowhere else to live: Core Motion, and the answers people give when Deepvision asks
+// (`DeepvisionFeedbackOutbox`).
 
 /// How the phone was moving, from its own record of the past week (Core Motion): still, on foot,
 /// or riding. `VisitMotionFilter` uses it so a visit the phone rode through isn't offered as a stop
@@ -43,5 +45,73 @@ enum MotionActivityReader {
         MotionSample(startsAt: activity.startDate, stationary: activity.stationary, walking: activity.walking,
                      running: activity.running, cycling: activity.cycling, automotive: activity.automotive,
                      confidence: activity.confidence.rawValue)
+    }
+}
+
+/// The answers people give about a stop's place ("it was the second choice", "yes, that's it",
+/// "no, it was this one"), waiting on the phone for their night to be kept, and sent to Lore's crowd
+/// data once it has been (`DeepvisionFeedback`, `deepvision_feedback`). Both photo flows hold their
+/// answers here: "Add past nights" (`NightImportModel`) and the morning draft (`AutoDraftModel`).
+///
+/// Off while `LaunchFlags.deepvisionFeedback` is off, which it is in every build: then nothing is
+/// held and nothing is sent. It is a new kind of data on Lore's server, so turning it on is Ben
+/// and Noah's call, with the migration applied and the privacy policy and App Store label updated.
+///
+/// It can never get in the way. Holding an answer is a few values in memory. Sending waits for the
+/// night to be saved, runs on its own, and is never waited on: whatever goes wrong (offline, the
+/// function not on the server, a night that was edited since) loses the answer and nothing else.
+/// Answers are kept in memory only, so closing the app forgets the ones not sent.
+final class DeepvisionFeedbackOutbox: @unchecked Sendable {
+    static let shared = DeepvisionFeedbackOutbox()
+
+    private let lock = NSLock()
+    private var queue = DeepvisionFeedbackQueue()
+    private let isOn: Bool
+    private let send: @Sendable (DeepvisionFeedbackBatch) async -> Void
+
+    /// `isOn` and `send` are the flag and the server unless a test says otherwise.
+    init(isOn: Bool = LaunchFlags.deepvisionFeedback,
+         send: @escaping @Sendable (DeepvisionFeedbackBatch) async -> Void = { await SupabaseAPI.shared.sendDeepvisionFeedback($0) }) {
+        self.isOn = isOn
+        self.send = send
+    }
+
+    /// How many answers are waiting.
+    var heldCount: Int {
+        lock.lock(); defer { lock.unlock() }
+        return queue.held.count
+    }
+
+    /// Holds an answer until its night is kept. Nil (nothing to learn from, or nothing that should
+    /// leave the phone) is ignored, and so is everything while feedback is off.
+    func hold(_ answer: DeepvisionFeedback?) {
+        guard isOn, let answer else { return }
+        lock.lock(); defer { lock.unlock() }
+        queue.hold(answer)
+    }
+
+    /// The night was skipped, or its draft put away: its answers are forgotten.
+    func discard(nightDate: String) {
+        lock.lock(); defer { lock.unlock() }
+        queue.discard(nightDate: nightDate)
+    }
+
+    /// The account logged out of this phone: every answer is forgotten.
+    func removeAll() {
+        lock.lock(); defer { lock.unlock() }
+        queue.removeAll()
+    }
+
+    /// The night on `date` is saved on Lore's server, with stops at `venues`: its answers go, the
+    /// ones whose place is still on the night. Returns at once; the sending is never waited on.
+    func nightSaved(date: String, venues: [String]) {
+        guard isOn, let batch = release(nightDate: date, venues: venues) else { return }
+        let send = self.send
+        Task.detached(priority: .utility) { await send(batch) }
+    }
+
+    private func release(nightDate: String, venues: [String]) -> DeepvisionFeedbackBatch? {
+        lock.lock(); defer { lock.unlock() }
+        return queue.release(nightDate: nightDate, venues: venues)
     }
 }

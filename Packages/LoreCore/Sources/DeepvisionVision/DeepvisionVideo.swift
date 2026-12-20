@@ -6,8 +6,9 @@ import LoreCore
 // MARK: - Deepvision's eyes: video clips
 //
 // A clip counts as one of a night's photos: when and where it was taken. AVFoundation reads the
-// file's QuickTime metadata here, and `VideoFileMetadata` (LoreCore) turns it into values. One
-// frame can be pulled out to read for words, like a photo. Nothing is kept, logged or sent.
+// file's QuickTime metadata here, and `VideoFileMetadata` (LoreCore) turns it into values. Its
+// sharpest few frames can be pulled out (`keyframes`) to read like photos, for words and for the
+// scene; so can the short clip inside a Live Photo. Nothing is kept, logged or sent.
 //
 // No UIKit and no AppKit, so it builds for the phone and for a Mac's command line alike.
 
@@ -48,6 +49,54 @@ public enum DeepvisionVideo {
         if let creation = try? await asset.load(.creationDate) { fallback = try? await creation.load(.dateValue) }
         return VideoFileMetadata.parse(location: location, creationDate: created, fallbackDate: fallback,
                                        horizontalAccuracy: accuracy, timeZone: timeZone)
+    }
+
+    /// One frame of a clip, worth reading.
+    public struct Keyframe: @unchecked Sendable {
+        /// Upright, its long side at most what was asked for.
+        public let image: CGImage
+        /// Seconds from the clip's start.
+        public let time: Double
+        /// How sharp it is (`PhotoSharpness.score`). Nil when it couldn't be measured.
+        public let sharpness: Double?
+    }
+
+    /// The sharpest few frames of the clip at `url`, in the order they come: several are pulled
+    /// out across the clip (`VideoKeyframes.times`), measured, and the `count` sharpest that aren't
+    /// the same picture twice are kept (`VideoKeyframes.sharpest`). They're read like photos, for
+    /// words and for the scene. Empty when the file isn't a clip, or no frame can be made.
+    public static func keyframes(_ url: URL, count: Int = VideoKeyframes.keep, longSide: Int) async -> [Keyframe] {
+        await keyframes(of: AVURLAsset(url: url), count: count, longSide: longSide)
+    }
+
+    /// The same for an asset already open: the phone's photo library hands a clip over as one.
+    public static func keyframes(of asset: AVAsset, count: Int = VideoKeyframes.keep, longSide: Int) async -> [Keyframe] {
+        guard count > 0, let duration = try? await asset.load(.duration), duration.seconds.isFinite,
+              duration.seconds > 0 else { return [] }
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: longSide, height: longSide)
+        // Near enough is fine, and much quicker than decoding to the exact frame.
+        let tolerance = CMTime(seconds: max(0.05, duration.seconds / Double(VideoKeyframes.candidates * 2)),
+                               preferredTimescale: 600)
+        generator.requestedTimeToleranceBefore = tolerance
+        generator.requestedTimeToleranceAfter = tolerance
+        var frames: [Keyframe] = []
+        for seconds in VideoKeyframes.times(duration: duration.seconds) {
+            guard let made = try? await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)) else { continue }
+            let actual = made.actualTime.seconds.isFinite ? made.actualTime.seconds : seconds
+            // Two times can land on the same frame of a short clip.
+            guard !frames.contains(where: { abs($0.time - actual) < 0.01 }) else { continue }
+            frames.append(Keyframe(image: made.image, time: actual, sharpness: DeepvisionImage.sharpness(made.image)))
+        }
+        return VideoKeyframes.sharpest(frames.map { (time: $0.time, sharpness: $0.sharpness) },
+                                       duration: duration.seconds, count: count).map { frames[$0] }
+    }
+
+    /// How long the clip at `url` runs, in seconds. Nil when it isn't a clip.
+    public static func duration(_ url: URL) async -> Double? {
+        guard let duration = try? await AVURLAsset(url: url).load(.duration), duration.seconds.isFinite else { return nil }
+        return duration.seconds
     }
 
     /// One upright frame from the middle of the clip, its long side at most `longSide`: something to

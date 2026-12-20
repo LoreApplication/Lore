@@ -30,17 +30,25 @@ Add `--json report.json` to also write the report as JSON.
 folder (not subfolders), in any order. The harness reads each file's own record: for a photo, with
 ImageIO, when it was taken, latitude and longitude, how accurate the fix was (horizontal accuracy),
 altitude and how fast the phone was going; for a clip, with AVFoundation, the QuickTime creation
-date and location (the ISO 6709 text, with altitude) and its accuracy. A clip counts like a photo,
-and its middle frame is read for words and faces. A file with no location or no time can't say
-where the night went, so it's left out, and the report lists it with the reason. So is any file
-that's neither a photo nor a clip (the fixtures below aside).
+date and location (the ISO 6709 text, with altitude) and its accuracy. A clip counts like a photo:
+eight frames are pulled out across it, and its two sharpest are read for words and looked at for
+the scene (the sharpest stands in for faces). A Live Photo copied off a phone is a photo and a
+short clip with one name (`IMG_4021.HEIC` and `IMG_4021.MOV`, 6 seconds at most): the clip is the
+same moment, so it isn't counted as media of its own, and its sharpest frames are read with the
+photo. A file with no location or no time can't say where the night went, so it's left out, and
+the report lists it with the reason. So is any file that's neither a photo nor a clip (the
+fixtures below aside).
 
 **What becomes a stop.**
 
 - One photo or clip is enough for a stop, as long as the phone wasn't moving. Left out as moving:
   a run of photos from a walk or a cab, a lone photo taken on the way between two places with no
   time to have stopped, and a photo whose own fix says the phone was going faster than a walk.
-  With `motion.json`, so is anything taken during a ride.
+  With `motion.json`, so is anything taken during a ride. A lone photo whose own fix says about
+  7 km/h or more is left out too, and so is a stop of one or two photos that plainly show the
+  inside of a vehicle (a dashboard, a seat). One that only might be a ride (a faint seat behind a
+  face, with one other sign of a ride) is kept, capped at 30% confidence and marked
+  "May have been taken on a ride".
 - A night is 5 PM to 7 AM. A photo from the day after, before 3 PM and within 14 hours of the
   night's last photo, continues the night as a stop marked `NEXT DAY (daytime)` (or joins the
   night's stop, if it was taken at the same place). Any other daytime photo is left out, and
@@ -126,7 +134,7 @@ Deepvision: 3 stops from 11 photos in 4.22 s
 1. Osteria Luna (Dinner)
    12 Sample St, New York
    7:30 PM – 9:00 PM · confidence 100% (locked) · 4 photos
-   Signals: GPS: yes · OCR text: yes · Calendar match: yes · Crowd/Friends: no · Co-location: no · Motion/Visit: no · Altitude: no
+   Signals: GPS: yes · OCR text: yes · Calendar match: yes · Crowd/Friends: no · Co-location: no · Motion/Visit: no · Altitude: no · Scene: no · Sequence/Dwell: yes · Open hours: no
    Ground truth: Osteria Luna: RIGHT
 …
 Accuracy: top-1 100% (3 of 3 right)
@@ -140,6 +148,27 @@ would do with it (`locked`, `confident`, `likely`, or `ask`), and every hint:
 - **no**: it wasn't there, or had nothing to say.
 - **disagrees**: it named a different place. Confidence is capped and the decision is `ask`.
 - **text found, no match** (OCR only): words were read in the photos but named none of the places.
+- **seen, no match** (Scene only): the photos show a kind of scene, and it isn't the pick's kind.
+
+Three of the hints are about kinds of place, never particular ones, and each is small next to a
+sign, a plan or a good location:
+
+- **Scene**: what the photos and the clips' frames look like, as six general kinds (dining, bar,
+  club, hotel room, exterior, vehicle). It adds at most 0.6 to a place of the kind the photos look
+  like (a sign adds 2.5), and takes 0.3 from one they plainly aren't.
+- **Sequence/Dwell**: how long the stay was and where it came in the night. A long stay early in
+  the evening favors a restaurant, around midnight a bar, after midnight a club; a stay through
+  the small hours, or a stop from the morning after, favors a hotel; a second sit-down dinner in
+  one night counts against. At most 1 either way.
+- **Open hours**: whether a place of that kind is usually open then (a coffee shop at 1 AM isn't).
+  Today these are usual hours worked out on the Mac, with no key and no network. Usual hours
+  are a guess, so they never count against a place a sign, a plan or your own correction names.
+  A `PlaceEnrichmentProvider` can supply real listed hours and popularity later.
+
+Under the signals, a stop says what its photos look like and how long the stay is known to have
+been, for example `Scene: Dining 82%, Bar 40% · Stay: at least 64 min (photos)` ("visit": the
+phone's own record of the stay; "photos": at least as long as the photos span). The sample night's
+pictures are drawn, so they show no scene.
 
 Under each stop, its **top options**: the three likeliest places, best first, each with its
 category or kind, address, distance from the photos and share of belief. When the stop's decision is
@@ -151,14 +180,19 @@ where the truth ranked among the options), the total time and where it went, not
 missing or unavailable, and **Photos and clips**: every file in the folder, when it was taken,
 whether it was daytime, and what became of it (`stop`, `merged` into a stop it didn't make, or
 `dropped`, with the reason: moving, in transit, too vague a location, daytime, no location,
-unreadable, or a file type that's skipped). `--json` writes the same report with every field
-(`stops`, `accuracy`, `latency`, `notes`, `media`, `photoCount`, `videoCount`).
+unreadable, a Live Photo clip, or a file type that's skipped), with what the picture looks like and
+how many frames of a clip were read. The notes begin with whether the scene hint ran and on how
+much. `--json` writes the same report with every field (`stops`, `accuracy`, `latency`, `notes`,
+`media`, `photoCount`, `videoCount`, `scene`).
 
 ## What runs on the Mac
 
 - **Words (OCR)** and **faces** use Apple's Vision, on the Mac, offline. Only the sharpest two
   photos of each stop are read for words, all at once. If Vision can't run, the report says so and
   goes on without that hint. `--no-ocr` and `--no-faces` turn them off.
+- **The scene** uses Vision's picture classifier, on the Mac, offline, on up to four photos or
+  clips per stop. A photo that would be a stop all by itself and is mostly faces is looked at again
+  in halves, for the seat or dashboard behind a cab selfie. `--no-scene` turns it off.
 - **Faces** are only counted: "2 people in two or more photos". Apple has no public call for "is
   this the same person", so faces are compared with Vision's general picture print of each
   cut-out. Treat the count as rough.
@@ -178,6 +212,7 @@ unreadable, or a file type that's skipped). `--json` writes the same report with
 --no-maps           Don't ask Apple Maps for places
 --no-ocr            Don't read the words in the photos
 --no-faces          Don't group the faces in the photos
+--no-scene          Don't look at what the photos show (the scene hint)
 --make-sample       Write the made-up sample night into <photo-folder>, and stop
 -h, --help
 ```
@@ -196,3 +231,8 @@ folder of real photos; keep them outside the repo.
 - `Packages/LoreCore/Sources/LoreCore/DeepvisionNight.swift`, `DeepvisionReport.swift`,
   `DeepvisionHarnessInput.swift`: the night's steps, the fixtures, the report, the options. Tested in
   `DeepvisionNightTests`, `DeepvisionReportTests`, `DeepvisionHarnessInputTests`, `DeepvisionVisionTests`.
+- `DeepvisionScene.swift` (the scene and the cab filter), `DeepvisionStay.swift` (sequence, dwell,
+  open hours and the enrichment hook), `VideoKeyframes.swift` (which frames of a clip to read) and
+  `DeepvisionFeedback.swift` (what the person said a stop was; the harness never sends anything).
+  Tested in `DeepvisionSceneTests`, `DeepvisionTransitTests`, `DeepvisionStayTests`,
+  `VideoKeyframesTests`, `DeepvisionFeedbackTests`, `DeepvisionReportSceneTests`.

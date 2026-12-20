@@ -59,4 +59,16 @@ public enum LaunchFlags {
     /// and there's no screen yet that explains it first. Read on the phone only; never sent or
     /// kept. Off would mean it's never read and never asked for.
     public static let deepvisionMotion = true
+
+    /// Deepvision's correction feedback (v2): when someone settles what a stop was (taps the
+    /// second or third choice, changes the place, or keeps the guess) and then keeps the night,
+    /// the app tells Lore's crowd data which place it was, with where the stop's photos or visit
+    /// were (rounded to about 11 m), how high up, how vague the fix was and the time to a quarter
+    /// hour (`DeepvisionFeedback`, `deepvision_feedback`). Built and turned OFF in every build,
+    /// Debug and Release, because it is a new data type on Lore's server: today a correction
+    /// stays on the phone, and the privacy policy says so. Before turning it on: Ben and Noah's
+    /// call, apply supabase/migrations/20261220120000_deepvision_feedback.sql, and update the
+    /// privacy policy and the App Store label (docs/app-store.md lists the wording to change).
+    /// Off means nothing is held and nothing is sent.
+    public static let deepvisionFeedback = false
 }

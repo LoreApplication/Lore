@@ -407,12 +407,32 @@ final class NightImportModel: ObservableObject {
     /// (`deepvision_signals`). Nil: not asked, and nothing about the night leaves the phone
     /// before it's kept. Only set behind `LaunchFlags.deepvisionCrowd`, which is on.
     var crowd: ((DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd])?
+    /// Looks at what a stop's photos and clips show, for the guess, and so a lone photo from the
+    /// back of a cab isn't offered as a stop (`DeepvisionTransit`). Nil: the photos aren't looked
+    /// at (tests that don't ask).
+    var photoScenes: PhotoSceneReading?
+    /// Where opening hours and popularity come from (`PlaceEnrichmentProvider`). The one here is on
+    /// the phone: no key, no network. A provider that asks a service would send it the names and
+    /// pins of the places near a stop, so swapping one in is a privacy decision as well as wiring.
+    var enricher: PlaceEnrichmentProvider = DeepvisionPlaceEnricher()
+    /// Where an answer about a stop's place waits until its night is kept (`DeepvisionFeedback`).
+    /// Nil: answers aren't held (tests that don't ask). Nothing is held or sent while
+    /// `LaunchFlags.deepvisionFeedback` is off, which it is.
+    var feedback: DeepvisionFeedbackOutbox?
     /// The calendar as last scanned, for plans at a stop's time and place (`Deepvision.signals`).
     private var scannedEvents: [ImportEvent] = []
     /// The scanned photos that say how high up they were, for telling floors apart.
     private var altitudes: [LocatedAltitude] = []
     /// Which of the scanned photos are video clips: they start unchecked on a card (`ImportCard`).
     private var clipIds: Set<String> = []
+    /// The scanned photos whose own fix says the phone was drifting along (`DeepvisionTransit.driftSpeed`),
+    /// with how fast: one sign that a lone photo was taken on a ride.
+    private var speeds: [String: Double] = [:]
+    /// What Lore guessed for each stop on the card, and where its photos were, by stop id: what an
+    /// answer about the stop is made from (`DeepvisionFeedbackContext`). Stays on the phone.
+    private var asked: [String: DeepvisionFeedbackContext] = [:]
+    /// How vague each of the night's stops' locations was, by stop id, for the same.
+    private var accuracies: [String: Double] = [:]
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
@@ -479,6 +499,9 @@ final class NightImportModel: ObservableObject {
         scannedEvents = events
         altitudes = taken.compactMap { LocatedAltitude($0) }
         clipIds = Set(taken.filter(\.isVideo).map(\.id))
+        speeds = Dictionary(taken.compactMap { p in
+            p.speed.flatMap { $0 >= DeepvisionTransit.driftSpeed ? (p.id, $0) : nil }
+        }, uniquingKeysWith: { first, _ in first })
         let excluded = loggedDates().union(skipped.dates)
         let zone = timeZone
         lookback = await Task.detached(priority: .userInitiated) {
@@ -529,6 +552,8 @@ final class NightImportModel: ObservableObject {
     func skip() async {
         guard case .card(let card) = phase else { return }
         skipped.add(card.date)
+        // A skipped night's answers are forgotten: nothing about it is ever sent.
+        feedback?.discard(nightDate: card.date)
         await finishCard(card)
     }
 
@@ -552,13 +577,19 @@ final class NightImportModel: ObservableObject {
     func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
     /// To one of the stop's alternatives, or a place found with Search.
     /// The guess was wrong, so the pick is remembered where the photos were (`corrections`).
+    /// Either way it's the person's answer about the stop (the guess kept, the second or third
+    /// choice, another place), held for Lore's crowd data until the night is kept (`feedback`).
     func change(_ id: String, to place: ImportPlace) {
         var spot: ImportSpot?
+        var fromSearch = false
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
             spot = card.stops[i].photoSpot
+            fromSearch = place != card.stops[i].place && !card.stops[i].alternatives.contains(place)
+                && !card.stops[i].topOptions.contains { $0.place == place }
             card.stops[i].choose(place)
         }
+        feedback?.hold(asked[id]?.answer(picked: place, fromSearch: fromSearch))
         if let spot, let corrections {
             corrections.remember(KnownPlace(place, subtype: place.subtype, area: place.area),
                                  atLatitude: spot.latitude, longitude: spot.longitude, now: now())
@@ -593,6 +624,7 @@ final class NightImportModel: ObservableObject {
                 if !stops.isEmpty {
                     turnedUp += 1
                     showedCard = true
+                    asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: accuracies)
                     phase = .card(ImportCard(date: night.date, stops: stops, clipIds: clipIds))
                     return
                 }
@@ -605,23 +637,58 @@ final class NightImportModel: ObservableObject {
         phase = .done
     }
 
+    /// What an answer about each of a card's stops is made from: where its photos were (the
+    /// stop's own spot, how high, how vague), when, and what Lore guessed and offered.
+    static func asked(_ stops: [MatchedStop], nightDate: String, altitudes: [LocatedAltitude],
+                      accuracies: [String: Double]) -> [String: DeepvisionFeedbackContext] {
+        var out: [String: DeepvisionFeedbackContext] = [:]
+        for stop in stops {
+            out[stop.id] = DeepvisionFeedbackContext(
+                nightDate: nightDate, pin: stop.photoSpot,
+                altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.photoIds, among: altitudes),
+                accuracy: accuracies[stop.id], arrival: stop.arrivedAt, timeZone: stop.timeZone,
+                guess: stop.place.name, options: stop.topOptions.map(\.place.name))
+        }
+        return out
+    }
+
     private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
         let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = photoText
+        let looks = photoScenes
+        let enricher = self.enricher
         // Every hint about a stop goes into the one scorer (`Deepvision.rank`, through
-        // `matchStop`): the words in its photos, the calendar's plans at its time and place, how
-        // high up its photos were and, when asked, what Lore's crowd and your friends logged there.
+        // `matchStop`): the words in its photos and what they show, the calendar's plans at its
+        // time and place, how high up its photos were, how long the stay was and where it came in
+        // the night and, when asked, what Lore's crowd and your friends logged there.
         let events = scannedEvents
         let heights = altitudes
+        // A lone photo from the back of a cab isn't a stop. The few photos that would be a stop
+        // all by themselves are looked at first, and the ones that plainly show a ride left out.
+        var seen: [String: [PhotoScene]] = [:]
+        if let looks {
+            for stop in night.stops where stop.placeHint == nil && (1...DeepvisionTransit.maxPhotos).contains(stop.photoIds.count) {
+                seen[stop.id] = await looks.scenes(of: stop.photoIds, alone: true)
+            }
+        }
+        let sceneOf = Dictionary(seen.values.flatMap { $0 }.map { ($0.photoId, $0) }, uniquingKeysWith: { first, _ in first })
+        let readings = DeepvisionTransit.readings(night.stops, scenes: sceneOf, speeds: speeds)
+        let stops = night.stops.filter { readings[$0.id] != .transit }
+        accuracies = Dictionary(stops.compactMap { stop in stop.accuracy.map { (stop.id, $0) } },
+                                uniquingKeysWith: { first, _ in first })
         var answers: [String: DeepvisionCrowd] = [:]
         if let crowd {
-            let query = Deepvision.crowdQuery(for: night.stops)
+            let query = Deepvision.crowdQuery(for: stops)
             if !query.stops.isEmpty { answers = await crowd(query) }
         }
         var found: [MatchedStop] = []
-        for stop in night.stops {
+        // What the stops so far turned out to be: a night rarely has two dinners.
+        var earlier: [StopStay.Earlier] = []
+        for (index, stop) in stops.enumerated() {
             // Read while Apple Maps looks, so the card comes up no later.
             async let text = reader?.text(in: stop.photoIds) ?? []
+            let first = seen[stop.id]
+            async let looked = Self.scenes(of: stop, alreadySeen: first, with: looks)
             var candidates: [ImportPlace] = []
             if let hint = stop.placeHint {
                 candidates += try await places.places(named: hint, city: stop.city, near: stop.near)
@@ -630,11 +697,26 @@ final class NightImportModel: ObservableObject {
                 candidates += try await places.places(nearLatitude: lat, longitude: lng,
                                                       radius: photoStopRadius(accuracy: stop.accuracy))
             }
+            let stay = DateInterval(start: stop.arrivedAt, end: max(stop.arrivedAt, stop.departedAt ?? stop.arrivedAt))
+            let enrichments = await enricher.enrichments(for: candidates.map { PlaceEnrichmentRequest($0) }, during: stay)
             let clues = Deepvision.signals(for: stop, photoText: await text, events: events, altitudes: heights,
-                                           crowd: answers[stop.id])
-            if let m = matchStop(stop, candidates: candidates, history: history, clues: clues) { found.append(m) }
+                                           crowd: answers[stop.id], scene: StopScene.pooling(await looked),
+                                           position: (index, stops.count), earlier: earlier,
+                                           enrichments: enrichments, transit: readings[stop.id] ?? .venue)
+            if let m = matchStop(stop, candidates: candidates, history: history, clues: clues) {
+                found.append(m)
+                earlier.append(StopStay.Earlier(m.place))
+            }
         }
         return mergingSamePlace(found)
+    }
+
+    /// What a stop's photos and clips show: what the first look found, or a look now.
+    private static func scenes(of stop: SuggestedStop, alreadySeen: [PhotoScene]?,
+                               with looks: PhotoSceneReading?) async -> [PhotoScene] {
+        if let alreadySeen { return alreadySeen }
+        guard let looks, !stop.photoIds.isEmpty else { return [] }
+        return await looks.scenes(of: stop.photoIds, alone: false)
     }
 }
 

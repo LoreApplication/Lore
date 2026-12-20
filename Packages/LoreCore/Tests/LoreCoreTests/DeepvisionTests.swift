@@ -346,7 +346,14 @@ final class DeepvisionTests: XCTestCase {
         XCTAssertEqual(signals.photoText, sign("Dante"))
 
         let bare = Deepvision.signals(arrival: at(5, 21, 20), latitude: here.lat, longitude: here.lon, timeZone: newYork)
-        XCTAssertEqual(bare, DeepvisionSignals.none, "nothing read: no hints")
+        // Deepvision v2 changed this on purpose: a stop's stay is always worked out from its own
+        // times, so opening hours can be weighed. With nothing read it's a moment (no length known,
+        // on its own in the night), and every other hint is still absent.
+        XCTAssertEqual(bare, DeepvisionSignals(stay: StopStay(arrival: at(5, 21, 20), timeZone: newYork, measure: .moment)),
+                       "nothing read: no hints but when it was")
+        XCTAssertEqual(bare.stay?.dwell, 0)
+        XCTAssertEqual(signals.stay?.measure, .photos, "two photos: at least as long as they span")
+        XCTAssertEqual(signals.stay?.dwell, 80 * 60)
     }
 
     // MARK: The dense block, scored

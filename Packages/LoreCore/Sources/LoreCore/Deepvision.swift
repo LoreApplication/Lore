@@ -13,6 +13,10 @@ import Foundation
 //              places and corrections (`PlaceHistory`).
 //   Lore       what the crowd and your friends logged on that block, and friends who were there at
 //              the same time (DeepvisionCrowd.swift, one batched RPC).
+//   The scene  what the photos and the clips' sharpest frames look like: plates, glasses, a club's
+//              crowd, a hotel room, a landmark, the inside of a cab (DeepvisionScene.swift).
+//   The stay   how long it was, where it came in the night, and whether a place of that kind is
+//              even open then (DeepvisionStay.swift).
 //
 // How the score works. Each place nearby gets a score in one unit, a log likelihood: being one
 // "accuracy" away costs 0.5, and each hint adds its weight. Adding scores is multiplying odds, so
@@ -33,6 +37,8 @@ import Foundation
 //     place's worth of belief.
 //   * Not sure. When the pick isn't locked or confident, the top few options go with it
 //     (`DeepvisionRanking.options`), so the person picks with one tap instead of searching.
+//   * Maybe on the way. A lone photo that may have been taken on a ride (`DeepvisionTransit`) is
+//     never shown as sure: its confidence is capped and it's asked about.
 //
 // Both photo flows call this through `matchStop` (NightImport.swift) and
 // `NightDraftRules.pickVenue` (NightDraft.swift), and so does the Deepvision test harness
@@ -64,6 +70,12 @@ public enum DeepvisionSignal: String, CaseIterable, Codable, Sendable {
     /// The kind of place the listing is: an office, a counter, one of many at one pin
     /// (`PlaceKind`). Only ever takes away.
     case kind
+    /// What the stop's photos look like (`StopScene`): plates, glasses, a crowd, a hotel room.
+    case scene
+    /// How long the stay was and where it came in the night (`DeepvisionSequence`).
+    case sequence
+    /// Whether a place is open then, and how busy (`PlaceEnrichment`).
+    case hours
 
     /// "Calendar match", for a report.
     public var label: String {
@@ -78,6 +90,9 @@ public enum DeepvisionSignal: String, CaseIterable, Codable, Sendable {
         case .motion: return "Motion/Visit"
         case .altitude: return "Altitude"
         case .kind: return "Kind of place"
+        case .scene: return "Scene"
+        case .sequence: return "Sequence/Dwell"
+        case .hours: return "Open hours"
         }
     }
 
@@ -103,12 +118,24 @@ public struct DeepvisionSignals: Equatable, Sendable {
     public var visit: VisitReading?
     /// How many people show up in at least two of the stop's photos (`FaceGroupSuggest.companions`).
     public var companions: Int
+    /// What the stop's photos and clips look like, pooled (`StopScene.pooling`). Nil: not looked at.
+    public var scene: StopScene?
+    /// When the stop was, how long, and where it came in the night. Nil: only the hour is known,
+    /// and neither the stay nor opening hours are weighed.
+    public var stay: StopStay?
+    /// What a provider said about the places nearby (`PlaceEnrichmentProvider`). A place that isn't
+    /// here is taken to keep its kind's usual hours.
+    public var enrichments: [PlaceEnrichment]
+    /// Whether the stop may be a moment on a ride (`DeepvisionTransit.read`). A stop that plainly
+    /// is one never gets this far.
+    public var transit: DeepvisionTransit.Reading
 
     public static let none = DeepvisionSignals()
 
     public init(photoText: [[String]] = [], plans: [PlannedVenue] = [], witnessed: Bool = false,
                 crowd: DeepvisionCrowd? = nil, level: StopLevel? = nil, visit: VisitReading? = nil,
-                companions: Int = 0) {
+                companions: Int = 0, scene: StopScene? = nil, stay: StopStay? = nil,
+                enrichments: [PlaceEnrichment] = [], transit: DeepvisionTransit.Reading = .venue) {
         self.photoText = photoText
         self.plans = plans
         self.witnessed = witnessed
@@ -116,6 +143,10 @@ public struct DeepvisionSignals: Equatable, Sendable {
         self.level = level
         self.visit = visit
         self.companions = companions
+        self.scene = scene
+        self.stay = stay
+        self.enrichments = enrichments
+        self.transit = transit
     }
 }
 
@@ -172,14 +203,18 @@ public struct DeepvisionVerdict: Equatable, Sendable {
     public let conflicts: [DeepvisionSignal]
     /// How many of `fired` name the place itself (a sign, a plan, friends, the crowd, a correction).
     public let agreeing: Int
+    /// The stop may be a moment on a ride (`DeepvisionTransit.Reading.doubtful`): asked about,
+    /// whatever else agrees.
+    public let transitDoubt: Bool
 
     public init(confidence: Double, decision: Decision, fired: [DeepvisionSignal],
-                conflicts: [DeepvisionSignal] = [], agreeing: Int = 0) {
+                conflicts: [DeepvisionSignal] = [], agreeing: Int = 0, transitDoubt: Bool = false) {
         self.confidence = min(1, max(0, confidence))
         self.decision = decision
         self.fired = DeepvisionSignal.allCases.filter(fired.contains)
         self.conflicts = DeepvisionSignal.allCases.filter(conflicts.contains)
         self.agreeing = agreeing
+        self.transitDoubt = transitDoubt
     }
 
     /// Not locked or confident: the pick comes with the top options to choose from
@@ -189,8 +224,12 @@ public struct DeepvisionVerdict: Equatable, Sendable {
     /// Sure enough to show without asking, on more than the location: locked, or confident with
     /// two hints naming the place.
     public var upgrades: Bool {
-        conflicts.isEmpty && (decision == .locked || (decision == .confident && agreeing >= 2))
+        conflicts.isEmpty && !transitDoubt && (decision == .locked || (decision == .confident && agreeing >= 2))
     }
+
+    /// Something says the pick may be wrong: a hint names another place, or the stop may have been
+    /// a ride. Never shown as sure.
+    public var isDisputed: Bool { !conflicts.isEmpty || transitDoubt }
 
     /// A place only the calendar names, with nothing nearby to weigh it against. With photos or
     /// a visit at that time it's locked; a plan alone is likely, and asked about.
@@ -315,6 +354,14 @@ public struct DeepvisionRanking<P: GuessablePlace> {
         } else {
             decision = confidence >= Deepvision.likelyFrom ? .likely : .ask
         }
+        // A lone photo that may be from a ride: whatever it's nearest, it's asked about. A plan the
+        // phone kept still locks: someone booked the place.
+        let transitDoubt = signals.transit == .doubtful && decision != .locked
+        if transitDoubt {
+            confidence = min(confidence, Deepvision.transitCap)
+            return DeepvisionVerdict(confidence: confidence, decision: .ask, fired: fired, conflicts: conflicts,
+                                     agreeing: agreeing.count, transitDoubt: true)
+        }
         return DeepvisionVerdict(confidence: confidence, decision: decision, fired: fired, conflicts: conflicts,
                                  agreeing: agreeing.count)
     }
@@ -336,6 +383,8 @@ public enum Deepvision {
     public static let lockedConfidence = 0.95
     /// A plan with nothing from the phone.
     public static let planOnlyConfidence = 0.6
+    /// Confidence is at most this for a stop that may have been a moment on a ride.
+    public static let transitCap = 0.3
     /// The location counts as backing a place up to 1.5 accuracies away (-0.5 × 1.5²).
     static let gpsFiresFrom = -1.125
 
@@ -445,6 +494,25 @@ public enum Deepvision {
                 parts[.colocation] = friends.boost
             }
             if let level = signals.level { parts[.altitude] = PhotoMetadataSignals.boost(name: place.name, at: level) }
+            // What the photos look like, and what the stay's length, its place in the night and
+            // the kind's opening hours say. Each is small: a tie-breaker, not a verdict.
+            if let scene = signals.scene {
+                parts[.scene] = DeepvisionScene.prior(scene, category: place.category, kind: kind)
+            }
+            if let stay = signals.stay {
+                parts[.sequence] = DeepvisionSequence.prior(stay, category: place.category, kind: kind)
+                var enrichment = signals.enrichments.first {
+                    $0.isAbout(name: place.name, latitude: place.latitude, longitude: place.longitude)
+                } ?? DeepvisionPlaceEnricher.onDevice([PlaceEnrichmentRequest(place)]).first
+                // The hours a kind of place usually keeps are a guess. When something names this
+                // very place for the stop (a sign in its photos, a plan, your own correction), it
+                // was open, and the guess doesn't count against it. Listed hours are a fact, and
+                // still do.
+                let named = (parts[.ocr] ?? 0) >= PlaceGuess.photoTextBoost * PlaceText.wholeName
+                    || parts[.calendar] != nil || corrected != nil
+                if named, enrichment?.hours?.source == .typical { enrichment?.hours = nil }
+                parts[.hours] = hoursPrior(enrichment, stay: stay)
+            }
             parts = parts.filter { $0.value != 0 || $0.key == .gps }
             // Summed in a fixed order, so the same hints always give the same score.
             let score = DeepvisionSignal.allCases.reduce(0.0) { $0 + (parts[$1] ?? 0) }
@@ -468,34 +536,67 @@ public enum Deepvision {
     /// what the app (or the harness) read. Anything left out is a hint that isn't there.
     /// - `events`: the calendar around the stop. Only plans at its time and place are kept.
     /// - `altitudes`: the night's photos that say how high up they were, the stop's own among them.
+    /// - `scene`: what the stop's photos look like (`StopScene.pooling`).
+    /// - `stay`: the stop's place in the night (`StopStay`). Left out, it's worked out from the
+    ///   times here: a stop on its own, as long as its visit or its photos say.
+    /// - `enrichments`: what a `PlaceEnrichmentProvider` said about the places nearby.
+    /// - `transit`: whether it may be a moment on a ride (`DeepvisionTransit.read`).
     public static func signals(arrival: Date, departure: Date? = nil, latitude: Double, longitude: Double,
                                timeZone: TimeZone, photoIds: [String] = [], photoText: [[String]] = [],
                                events: [ImportEvent] = [], crowd: DeepvisionCrowd? = nil,
                                altitudes: [LocatedAltitude] = [], visit: VisitReading? = nil,
-                               companions: Int = 0) -> DeepvisionSignals {
+                               companions: Int = 0, scene: StopScene? = nil, stay: StopStay? = nil,
+                               enrichments: [PlaceEnrichment] = [],
+                               transit: DeepvisionTransit.Reading = .venue) -> DeepvisionSignals {
         let plans = events.isEmpty ? [] : CalendarVenueMatch.plans(
             events, arrival: arrival, departure: departure, latitude: latitude, longitude: longitude,
             calendar: storedDayCalendar(timeZone: timeZone))
         let level = altitudes.isEmpty ? nil : PhotoMetadataSignals.level(
             photoIds: photoIds, latitude: latitude, longitude: longitude, among: altitudes)
+        let stay = stay ?? self.stay(arrival: arrival, departure: departure, timeZone: timeZone,
+                                     photoCount: photoIds.count, visit: visit)
         return DeepvisionSignals(photoText: photoText, plans: plans, witnessed: !photoIds.isEmpty || visit?.isStop == true,
-                                 crowd: crowd, level: level, visit: visit, companions: companions)
+                                 crowd: crowd, level: level, visit: visit, companions: companions, scene: scene,
+                                 stay: stay, enrichments: enrichments, transit: transit)
+    }
+
+    /// A stop's stay from its times: as long as its visit says, or at least as long as its photos
+    /// span. One photo, or a plan, is a moment: its length isn't known.
+    public static func stay(arrival: Date, departure: Date? = nil, timeZone: TimeZone, photoCount: Int = 0,
+                            visit: VisitReading? = nil, index: Int = 0, count: Int = 1, isNextDay: Bool = false,
+                            earlier: [StopStay.Earlier] = []) -> StopStay {
+        let left = max(arrival, departure ?? arrival)
+        let measure: StopStay.Measure = visit?.isStop == true && left > arrival ? .visit
+            : (photoCount >= 2 && left > arrival ? .photos : .moment)
+        return StopStay(arrival: arrival, departure: left, timeZone: timeZone, measure: measure, index: index,
+                        count: count, isNextDay: isNextDay, earlier: earlier)
     }
 
     /// The hints for a stop of a past night ("Add past nights"), from what the app read:
     /// the words in its photos, the calendar around it, the night's photos that say how high up
     /// they were, and what Lore's server said. A stop with no spot (an event with only a name) has
     /// no plans or level to line up.
+    /// `position` is where the stop comes among the night's stops (from 0, and how many), and
+    /// `earlier` what the stops before it turned out to be: for the order of the night
+    /// (`DeepvisionSequence`).
     public static func signals(for stop: SuggestedStop, photoText: [[String]] = [], events: [ImportEvent] = [],
                                altitudes: [LocatedAltitude] = [], crowd: DeepvisionCrowd? = nil,
-                               companions: Int = 0) -> DeepvisionSignals {
+                               companions: Int = 0, scene: StopScene? = nil,
+                               position: (index: Int, count: Int) = (0, 1), earlier: [StopStay.Earlier] = [],
+                               enrichments: [PlaceEnrichment] = [],
+                               transit: DeepvisionTransit.Reading = .venue) -> DeepvisionSignals {
+        let stay = self.stay(arrival: stop.arrivedAt, departure: stop.departedAt, timeZone: stop.timeZone,
+                             photoCount: stop.photoCount, index: position.index, count: position.count,
+                             isNextDay: stop.isNextDay, earlier: earlier)
         guard let latitude = stop.latitude, let longitude = stop.longitude else {
             return DeepvisionSignals(photoText: photoText, witnessed: stop.photoCount > 0, crowd: crowd,
-                                     companions: companions)
+                                     companions: companions, scene: scene, stay: stay, enrichments: enrichments,
+                                     transit: transit)
         }
-        return signals(arrival: stop.arrivedAt, latitude: latitude, longitude: longitude, timeZone: stop.timeZone,
-                       photoIds: stop.photoIds, photoText: photoText, events: events, crowd: crowd,
-                       altitudes: altitudes, companions: companions)
+        return signals(arrival: stop.arrivedAt, departure: stop.departedAt, latitude: latitude, longitude: longitude,
+                       timeZone: stop.timeZone, photoIds: stop.photoIds, photoText: photoText, events: events,
+                       crowd: crowd, altitudes: altitudes, companions: companions, scene: scene, stay: stay,
+                       enrichments: enrichments, transit: transit)
     }
 
     /// The question to ask Lore's server about a past night's stops (`deepvision_signals`): the

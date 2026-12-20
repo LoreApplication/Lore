@@ -6390,6 +6390,17 @@ extension SupabaseAPI {
         return DeepvisionCrowd.decodingBatch(data)
     }
 
+    /// Tells Lore's crowd data what the stops of a kept night turned out to be, when the person
+    /// settled it: one call to `deepvision_feedback`
+    /// (supabase/migrations/20261220120000_deepvision_feedback.sql), after the night is saved.
+    /// Sent only while `LaunchFlags.deepvisionFeedback` is on (it is off): it is a new kind of data
+    /// on the server. Fire and forget: the answer isn't read, and any failure (offline, slow, the
+    /// function not on the server yet) loses the feedback and nothing else.
+    func sendDeepvisionFeedback(_ batch: DeepvisionFeedbackBatch) async {
+        guard LaunchFlags.deepvisionFeedback, isLoggedIn, !batch.stops.isEmpty else { return }
+        _ = try? await call("/rest/v1/rpc/deepvision_feedback", method: "POST", body: batch.body, timeout: 5)
+    }
+
     /// One read-only RPC's rows, or none on any failure.
     private func rpcRows<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async -> [T] {
         guard let data = try? await call("/rest/v1/rpc/\(name)", method: "POST", body: body) else { return [] }

@@ -231,6 +231,9 @@ public struct SuggestedStop: Equatable, Identifiable, Sendable {
     /// Photos from the day after the night (`NightImportConfig.nextDayEndHour`): part of the night,
     /// and shown as "next day".
     public var isNextDay = false
+    /// When the stop's last photo was taken: the stay was at least this long (`StopStay`). Nil for
+    /// an event, and for a stop made by hand in a test.
+    public var departedAt: Date? = nil
 }
 
 // MARK: - What happened to each photo
@@ -268,6 +271,8 @@ public struct PhotoOutcome: Equatable, Codable, Sendable {
         case unreadable
         /// Not a kind of file the harness reads.
         case skippedFileType
+        /// The short clip inside a Live Photo: the same moment as its photo, read with it.
+        case livePhoto
 
         /// "moving", "too vague a location": for a report.
         public var label: String {
@@ -281,6 +286,7 @@ public struct PhotoOutcome: Equatable, Codable, Sendable {
             case .noLocation: return "no location"
             case .unreadable: return "unreadable"
             case .skippedFileType: return "skipped file type"
+            case .livePhoto: return "Live Photo clip"
             }
         }
     }
@@ -607,6 +613,9 @@ func nightPhotoStops(night: [ImportPhoto], morningAfter: [ImportPhoto] = [],
            }) {
             out.stops[i].photoCount += stop.photoCount
             out.stops[i].photoIds += stop.photoIds
+            // Still there the morning after: the stay runs on to those photos.
+            out.stops[i].departedAt = max(out.stops[i].departedAt ?? out.stops[i].arrivedAt,
+                                          stop.departedAt ?? stop.arrivedAt)
             renamed[stop.id] = out.stops[i].id
         } else {
             stop.isNextDay = true
@@ -776,7 +785,14 @@ func photoStopsAndOutcomes(_ photos: [ImportPhoto], config: NightImportConfig = 
         }
     }
     for group in alone {
-        if group.count >= config.minPhotosPerStop {
+        // One photo with nothing else at its spot, whose own fix says the phone was going faster
+        // than anyone walks into a bar: taken from a slow ride, not at a place.
+        if group.count == 1, PhotoMotion.isDrifting(speed: group.photos[0].speed) {
+            let p = group.photos[0]
+            outcomes.append(PhotoOutcome(photoId: p.id, fate: .dropped, reason: .moving,
+                                         note: String(format: "its own fix says %.0f km/h, and nothing else was taken there",
+                                                      (p.speed ?? 0) * 3.6)))
+        } else if group.count >= config.minPhotosPerStop {
             spots.append(group)
         } else {
             outcomes += group.photos.map { PhotoOutcome(photoId: $0.id, fate: .dropped, reason: .tooFewPhotos) }
@@ -808,7 +824,7 @@ func photoStopsAndOutcomes(_ photos: [ImportPhoto], config: NightImportConfig = 
         return SuggestedStop(id: id, arrivedAt: s.start, photoCount: all.count,
                              photoIds: all.map(\.id), latitude: s.latitude, longitude: s.longitude,
                              timeZone: localTimeZone(latitude: s.latitude, longitude: s.longitude),
-                             accuracy: s.accuracy)
+                             accuracy: s.accuracy, departedAt: s.end)
     }
     .sorted { $0.arrivedAt < $1.arrivedAt }
     return PhotoStops(stops: stops, outcomes: outcomes)

@@ -75,9 +75,10 @@ func overlapInitials(_ p: OverlapPerson) -> String {
     return String(name.prefix(1)).uppercased()
 }
 
-/// The light success haptic for overlapping nights.
+/// The light success haptic for overlapping nights, through `FaceliftHaptics` (Lore's switch).
+@MainActor
 enum OverlapHaptics {
-    static func success() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func success() { FaceliftHaptics.play(RevealHaptic.light) }
 }
 
 /// Overlapping nights' motion: fast and small, none with Reduce Motion.

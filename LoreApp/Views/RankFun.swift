@@ -98,7 +98,7 @@ struct RankFunFlowView: View {
 
     /// Where the tapped face starts (its button) and lands (its stop's dot on the ribbon).
     private func fly(_ kind: Bucket, column: Int, stop: Int, r: LogRanker, size: CGSize) {
-        guard !reduceMotion else { return }
+        guard !reduceMotion, !MotionEnv.still else { return }
         let w = size.width - LN.edge * 2
         let cell = (w - 20) / 3
         let from = CGPoint(x: LN.edge + CGFloat(column) * (cell + 10) + cell / 2, y: size.height - 40 - 66)
@@ -567,7 +567,7 @@ struct RankGutView: View {
         .scrollBounceBehavior(.basedOnSize)
         }
         .onAppear {
-            if reduceMotion { entered = true } else {
+            if reduceMotion || MotionEnv.still { entered = true } else {
                 withAnimation(.timingCurve(0.2, 0.9, 0.3, 1, duration: 0.56)) { entered = true }
             }
         }
@@ -702,6 +702,8 @@ struct RankShowdownView: View {
     @State private var winnerIsRight: Bool? = nil
     /// The cards have slid in from their sides (`FaceOffMotion`).
     @State private var entered = false
+    /// The winner is at its peak (1.06), before it settles at 1.03.
+    @State private var swells = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -758,6 +760,9 @@ struct RankShowdownView: View {
             if winnerIsRight == nil { winnerIsRight = initialWinnerIsRight }
             enter()
         }
+        // Screenshots show the tapped state and stay on it.
+        .modifier(FaceOffAnswerTask(winner: winnerIsRight, active: initialWinnerIsRight == nil,
+                                    reduceMotion: reduceMotion, swells: $swells, onPick: onPick))
     }
 
     private var winner: Bool? { winnerIsRight }
@@ -769,26 +774,16 @@ struct RankShowdownView: View {
         entered = true
     }
 
-    private func enterAnimation(isRight: Bool) -> Animation? {
-        if MotionEnv.still || initialWinnerIsRight != nil { return nil }
-        if reduceMotion { return Facelift.Motion.crossfade }
-        return Animation.timingCurve(0.34, 1.25, 0.5, 1, duration: FaceOffMotion.enterDuration)
-            .delay(FaceOffMotion.enterDelay(isRight: isRight))
-    }
-
     private func card(_ v: Venue, isRight: Bool) -> some View {
         let won = winner == isRight
         let lost = winner != nil && !won
         return Button(action: { pick(isRight) }) {
             LNFaceOffCard(card: RankCardModel(spot: v, sub: sub(v), image: images[v.id], url: nil),
                           won: won, lost: lost, compact: typeSize.isAccessibilitySize)
-                .scaleEffect(CGFloat(FaceOffMotion.scale(won: won, lost: lost, reduceMotion: reduceMotion)))
-                .offset(y: CGFloat(FaceOffMotion.drop(lost: lost, reduceMotion: reduceMotion)))
-                .opacity(lost ? FaceOffMotion.loserOpacity : 1)
+                .modifier(FaceOffOutcome(won: won, lost: lost, swells: swells, reduceMotion: reduceMotion))
         }
-        .offset(x: entered ? 0 : CGFloat(FaceOffMotion.startOffset(isRight: isRight, reduceMotion: reduceMotion)))
-        .opacity(entered ? 1 : 0)
-        .animation(enterAnimation(isRight: isRight), value: entered)
+        .modifier(FaceOffEntrance(isRight: isRight, entered: entered, holdsStill: initialWinnerIsRight != nil,
+                                  reduceMotion: reduceMotion))
         // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
         // ignores a second tap.
         .buttonStyle(.plain)
@@ -802,17 +797,88 @@ struct RankShowdownView: View {
         RankFunCopy.meta([v.category.label, v.area])
     }
 
+    /// The tap is the answer: the winner swells past its rest size and settles (1.06, then 1.03),
+    /// the loser steps back, and after a beat the flow moves on (`FaceOffAnswerTask`).
     private func pick(_ isRight: Bool) {
         guard winnerIsRight == nil else { return }
         LNHaptics.play(.medium)
-        if reduceMotion {
-            withAnimation(Facelift.Motion.crossfade) { winnerIsRight = isRight }
-        } else {
-            // The winner swells past its rest size and settles (1.06, then 1.03); the loser steps back.
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.55)) { winnerIsRight = isRight }
+        withAnimation(FaceOffAnswerTask.animation(reduceMotion: reduceMotion)) {
+            winnerIsRight = isRight
+            swells = !reduceMotion && !MotionEnv.still
         }
-        // The tap is the answer: the win shows for a beat, then the flow moves on.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { onPick(isRight) }
+    }
+}
+
+// MARK: - The face-off's motion (the showdown's and the face-offs')
+
+/// A face-off card slides in from its own side (`FaceOffMotion`): a fade with Reduce Motion, in
+/// place at once for tests, the simulator journeys and screenshots of a tapped state.
+private struct FaceOffEntrance: ViewModifier {
+    let isRight: Bool
+    let entered: Bool
+    let holdsStill: Bool
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: entered ? 0 : CGFloat(FaceOffMotion.startOffset(isRight: isRight, reduceMotion: reduceMotion)))
+            .opacity(entered ? 1 : 0)
+            .animation(animation, value: entered)
+    }
+
+    private var animation: Animation? {
+        if MotionEnv.still || holdsStill { return nil }
+        if reduceMotion { return Facelift.Motion.crossfade }
+        return Animation.timingCurve(0.34, 1.25, 0.5, 1, duration: FaceOffMotion.enterDuration)
+            .delay(FaceOffMotion.enterDelay(isRight: isRight))
+    }
+}
+
+/// Once one card wins: the winner at 1.06 while it `swells`, then 1.03; the loser smaller, 8 pt
+/// down and dimmed. With Reduce Motion the loser only dims.
+private struct FaceOffOutcome: ViewModifier {
+    let won: Bool
+    let lost: Bool
+    let swells: Bool
+    let reduceMotion: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(CGFloat(FaceOffMotion.scale(won: won, lost: lost, swells: swells && won,
+                                                     reduceMotion: reduceMotion)))
+            .offset(y: CGFloat(FaceOffMotion.drop(lost: lost, reduceMotion: reduceMotion)))
+            .opacity(lost ? FaceOffMotion.loserOpacity : 1)
+    }
+}
+
+/// After the tap: the winner settles from its peak at `winnerSettleAfter`, and the answer goes
+/// in at `answerHold`. Leaving the screen first (Undo) cancels it, so a late answer never lands
+/// on another question.
+private struct FaceOffAnswerTask: ViewModifier {
+    let winner: Bool?
+    /// False for a screenshot of the tapped state: it stays on it.
+    let active: Bool
+    let reduceMotion: Bool
+    @Binding var swells: Bool
+    let onPick: (Bool) -> Void
+
+    /// The answer's spring; a crossfade with Reduce Motion.
+    static func animation(reduceMotion: Bool) -> Animation {
+        reduceMotion ? Facelift.Motion.crossfade
+            : .spring(response: FaceOffMotion.answerResponse, dampingFraction: FaceOffMotion.answerDamping)
+    }
+
+    func body(content: Content) -> some View {
+        content.task(id: winner) {
+            guard active, let winner else { return }
+            try? await Task.sleep(nanoseconds: UInt64(FaceOffMotion.winnerSettleAfter * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            withAnimation(Self.animation(reduceMotion: reduceMotion)) { swells = false }
+            let rest = FaceOffMotion.answerHold - FaceOffMotion.winnerSettleAfter
+            try? await Task.sleep(nanoseconds: UInt64(rest * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            onPick(winner)
+        }
     }
 }
 
@@ -866,7 +932,13 @@ struct RankCompareView: View {
     let onSkip: () -> Void
     let onTooTough: () -> Void
     let onUndo: () -> Void
+    /// The card picked: true for the new one. The win shows for a beat before `onPick`.
+    @State private var picked: Bool? = nil
+    /// The cards have slid in from their sides (`FaceOffMotion`, as on the showdown).
+    @State private var entered = false
+    @State private var swells = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -897,21 +969,48 @@ struct RankCompareView: View {
                     .padding(.top, Theme.spaceSM)
                 }
                 RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
+                    .disabled(picked != nil)
             }
             .padding(.bottom, Theme.spaceXL)
         }
         .fadesAtBottom()
+        .onAppear { entered = true }
+        .modifier(FaceOffAnswerTask(winner: picked, active: true, reduceMotion: reduceMotion,
+                                    swells: $swells, onPick: onPick))
     }
 
+    /// The new card is on the left, so it comes in from the left.
     private func pickCard(_ card: RankCardModel, isNew: Bool) -> some View {
-        Button(action: { onPick(isNew) }) {
-            LNFaceOffCard(card: card, tag: isNew ? "tonight" : nil, compact: typeSize.isAccessibilitySize)
+        let won = picked == isNew
+        let lost = picked != nil && !won
+        return Button(action: { pick(isNew) }) {
+            LNFaceOffCard(card: card, tag: isNew ? "tonight" : nil, won: won, lost: lost,
+                          compact: typeSize.isAccessibilitySize)
+                .modifier(FaceOffOutcome(won: won, lost: lost, swells: swells, reduceMotion: reduceMotion))
         }
+        .modifier(FaceOffEntrance(isRight: !isNew, entered: entered, holdsStill: false, reduceMotion: reduceMotion))
+        // Not disabled after the tap: a disabled plain button fades the winner too. `pick`
+        // ignores a second tap.
         .buttonStyle(.plain)
         .accessibilityLabel([card.title, card.sub].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityHint("Tap if it was better")
         // Simulator tests pick a side by this (LoreAppUITests).
         .accessibilityIdentifier(isNew ? "rank.compare.new" : "rank.compare.other")
+    }
+
+    /// The tap is the answer, as on the showdown: a medium tap, the winner swells and settles, the
+    /// other steps back, then the flow moves on. Tests and the simulator journeys answer at once.
+    private func pick(_ isNew: Bool) {
+        guard picked == nil else { return }
+        LNHaptics.play(.medium)
+        if MotionEnv.still {
+            onPick(isNew)
+            return
+        }
+        withAnimation(FaceOffAnswerTask.animation(reduceMotion: reduceMotion)) {
+            picked = isNew
+            swells = !reduceMotion
+        }
     }
 
     /// The band's pill, then where it came from; under the pill at accessibility sizes, where side
@@ -972,7 +1071,8 @@ struct RankNightGutView: View {
                 }
                 VStack(spacing: Theme.spaceMD) {
                     ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
-                        Button(action: { onPick(b) }) {
+                        // A gut take, as on a stop's: a selection tap.
+                        Button(action: { LNHaptics.selection(); onPick(b) }) {
                             HStack(spacing: Theme.spaceMD) {
                                 ReactionFaceView(kind: b, size: 30)
                                 Text(RankFunCopy.nightBand(b)).ln(15.5, .semibold)
@@ -987,7 +1087,7 @@ struct RankNightGutView: View {
                                 .strokeBorder(LN.glassline, lineWidth: 1))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(LNPressStyle())
                         .accessibilityIdentifier("rank.bucket.\(b.rawValue)")
                     }
                 }
@@ -1135,7 +1235,8 @@ struct RankClimbView: View {
     }
 
     private func start() {
-        if !animatesIn {
+        let animates = animatesIn && !MotionEnv.still
+        if !animates {
             landed = true
             confetti = 1
         } else if reduceMotion {
@@ -1149,7 +1250,7 @@ struct RankClimbView: View {
             }
         }
         LNHaptics.play([ClimbMotion.landHaptic(isNewNumberOne: climb.placement.isNewNumberOne)],
-                       after: ClimbMotion.hapticDelay(reduceMotion: reduceMotion, animatesIn: animatesIn))
+                       after: ClimbMotion.hapticDelay(reduceMotion: reduceMotion, animatesIn: animates))
         // With VoiceOver on, the screen waits for "Continue" instead of moving on by itself.
         guard autoAdvance, !UIAccessibility.isVoiceOverRunning else { return }
         withAnimation(.linear(duration: Self.autoAdvanceSeconds)) { timer = 1 }

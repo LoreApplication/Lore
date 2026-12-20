@@ -807,7 +807,7 @@ struct RevealStepView: View {
     /// yes on this page).
     private func orbOnPhoto(_ anchors: [String: Anchor<CGRect>]) -> some View {
         let marked = HallOfFame.isMarked(result.nightId, in: hallOfFame.marks)
-        let flies = animatesIn && !still && !markedOnArrival
+        let flies = animatesIn && !still && !MotionEnv.still && !markedOnArrival
         return GeometryReader { geo in
             if marked, let photo = anchors["photo"] {
                 let slot: CGRect? = anchors["slot"].map { geo[$0] }

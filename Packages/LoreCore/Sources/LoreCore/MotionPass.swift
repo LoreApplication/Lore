@@ -131,6 +131,13 @@ public enum FaceOffMotion {
     public static let loserScale = 0.92
     public static let loserDrop = 8.0
     public static let loserOpacity = 0.45
+    /// The answer's spring (response, damping): the winner swells to `winnerPeak` on it, then
+    /// settles to `winnerRest` from `winnerSettleAfter`, where the spring first reaches its target.
+    public static let answerResponse = 0.42
+    public static let answerDamping = 0.55
+    public static let winnerSettleAfter = 0.19
+    /// The win shows this long before the flow moves on.
+    public static let answerHold = 0.7
 
     /// Where a card sits before it enters: left of its place for the left card, right for the right.
     public static func startOffset(isRight: Bool, reduceMotion: Bool) -> Double {
@@ -139,11 +146,11 @@ public enum FaceOffMotion {
 
     public static func enterDelay(isRight: Bool) -> Double { isRight ? enterStagger : 0 }
 
-    /// A card's scale once one of them won. With Reduce Motion nothing grows or shrinks; the
-    /// loser only dims.
-    public static func scale(won: Bool, lost: Bool, reduceMotion: Bool) -> Double {
+    /// A card's scale once one of them won: the winner at `winnerPeak` while it `swells`, then
+    /// `winnerRest`. With Reduce Motion nothing grows or shrinks; the loser only dims.
+    public static func scale(won: Bool, lost: Bool, swells: Bool = false, reduceMotion: Bool) -> Double {
         guard !reduceMotion else { return 1 }
-        return won ? winnerRest : (lost ? loserScale : 1)
+        return won ? (swells ? winnerPeak : winnerRest) : (lost ? loserScale : 1)
     }
 
     public static func drop(lost: Bool, reduceMotion: Bool) -> Double {

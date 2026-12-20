@@ -97,7 +97,7 @@ struct GlowDot: View {
             }
             .accessibilityHidden(true)
             .onAppear {
-                guard !reduceMotion else { return }
+                guard !reduceMotion, !MotionEnv.still else { return }
                 withAnimation(Facelift.Motion.breathe) { breathing = true }
             }
             .onChange(of: reduceMotion) { _, reduce in
@@ -268,5 +268,30 @@ struct PressResponseStyle: ButtonStyle {
 extension ButtonStyle where Self == PressResponseStyle {
     /// `.buttonStyle(.pressResponse)`.
     static var pressResponse: PressResponseStyle { PressResponseStyle() }
+}
+
+/// `PressResponseStyle` for a card that opens with a tap gesture instead of a button (a night
+/// card, whose share and ••• buttons sit inside it): the same dip under a finger. The press never
+/// completes, so the card's own tap and its inner buttons still win, and a scroll cancels it.
+private struct PressDipModifier: ViewModifier {
+    var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            .opacity(pressed && reduceMotion ? 0.7 : 1)
+            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: pressed)
+            .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 10, perform: {},
+                                onPressingChanged: { pressed = $0 })
+    }
+}
+
+extension View {
+    /// Dips under a finger like a `.pressResponse` button. Put it after the card's `onTapGesture`.
+    func pressDip() -> some View {
+        modifier(PressDipModifier())
+    }
 }
 

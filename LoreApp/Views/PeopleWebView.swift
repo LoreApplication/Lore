@@ -320,7 +320,11 @@ struct PeopleTabView<ListContent: View>: View {
                                         isOwn: isOwn, people: people, owner: owner, selected: selected,
                                         faces: faces, fades: [:], labels: labels, ringSpots: [],
                                         memory: memory,
-                                        onTap: { row in select(row.id) },
+                                        onTap: { row in
+                                            // Opening a card: light (the mockup's tag).
+                                            FaceliftHaptics.play(.open)
+                                            select(row.id)
+                                        },
                                         onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
                                         onPrivate: {})
                     }
@@ -362,7 +366,10 @@ struct PeopleTabView<ListContent: View>: View {
                                                 select(row.id)
                                             },
                                             onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
-                                            onPrivate: { select(Self.privateBubbleId) })
+                                            onPrivate: {
+                                                FaceliftHaptics.play(.open)
+                                                select(Self.privateBubbleId)
+                                            })
                         }
                         .onAppear { webWidth = Double(geo.size.width) }
                         .onChange(of: geo.size.width) { _, w in webWidth = Double(w) }
@@ -577,9 +584,9 @@ struct PeopleWebCanvas: View {
 
     private func point(_ p: CirclePoint) -> CGPoint { CGPoint(x: p.x, y: p.y) }
 
-    /// One light spring, inner ring first. None with Reduce Motion.
+    /// One light spring, inner ring first. None with Reduce Motion, nor in tests and screenshots.
     private func pop(_ ring: Int) -> Animation? {
-        reduceMotion ? nil : Facelift.Motion.bouncy.delay(0.11 * Double(ring))
+        reduceMotion || MotionEnv.still ? nil : Facelift.Motion.bouncy.delay(0.11 * Double(ring))
     }
 
     var body: some View {
@@ -619,7 +626,7 @@ struct PeopleWebCanvas: View {
         .accessibilityElement(children: .contain)
         .onAppear {
             appeared = true
-            guard !reduceMotion else { return }
+            guard !reduceMotion, !MotionEnv.still else { return }
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathing = true }
         }
     }
@@ -1131,6 +1138,7 @@ struct PeopleCardOverlay<Card: View>: View {
         }
         .presentationBackground(.clear)
         .onAppear {
+            guard !MotionEnv.still else { shown = true; return }
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.5, bounce: 0.3)) {
                 shown = true
             }

@@ -40,7 +40,8 @@ struct OnboardingBackdrop<Design: OnboardingBackdropDesign>: View {
     }
 
     var body: some View {
-        design.makeBody(state: state, reduceMotion: reduceMotion)
+        // Tests and screenshots get the still frame too.
+        design.makeBody(state: state, reduceMotion: reduceMotion || MotionEnv.still)
             // Faded out above the buttons (the mockup's backdrop stops at 700 of 852).
             .mask(LinearGradient(stops: [.init(color: .black, location: 0),
                                          .init(color: .black, location: 0.62),

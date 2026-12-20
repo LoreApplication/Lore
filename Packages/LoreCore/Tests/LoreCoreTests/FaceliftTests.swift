@@ -150,7 +150,7 @@ final class FaceliftTests: XCTestCase {
 
     func testNothingPlaysWhenHapticsAreOff() {
         let all: [FaceliftHapticMoment] = [.tab, .logTap, .open, .chip, .faceLanded, .saved,
-                                           .reveal(intensity: 1)]
+                                           .reveal(intensity: 1), .hallOfFame]
         for moment in all {
             XCTAssertEqual(FaceliftHapticPlan.steps(for: moment, enabled: false), [], "\(moment)")
             XCTAssertFalse(FaceliftHapticPlan.steps(for: moment, enabled: true).isEmpty, "\(moment)")

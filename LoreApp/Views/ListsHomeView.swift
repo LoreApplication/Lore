@@ -254,7 +254,8 @@ struct ListShelfCard: View {
             content
                 .accessibilityElement(children: .combine)
         } else {
-            Button(action: onOpen) { content }
+            // Opening a card: light (the mockup's tag).
+            Button(action: { FaceliftHaptics.play(.open); onOpen() }) { content }
                 // A shelf card dips under a finger.
                 .buttonStyle(.pressResponse)
                 .accessibilityElement(children: .ignore)

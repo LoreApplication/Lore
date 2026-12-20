@@ -33,7 +33,12 @@ enum FaceliftHaptics {
 
     /// Plays `moment`'s steps, each at its delay.
     static func play(_ moment: FaceliftHapticMoment) {
-        for step in FaceliftHapticPlan.steps(for: moment, enabled: isEnabled()) {
+        play(FaceliftHapticPlan.steps(for: moment, enabled: isEnabled()))
+    }
+
+    /// Plays `steps` on UIKit's generators, each at its delay (empty when haptics are off).
+    private static func play(_ steps: [FaceliftHapticStep]) {
+        for step in steps {
             if step.delay <= 0 {
                 fire(step.kind)
             } else {

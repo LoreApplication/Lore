@@ -115,7 +115,7 @@ struct NightSocialRow: View {
         post.myReaction = next
         post.likedByMe = next != nil
         post.likes = max(0, post.likes + (next != nil ? 1 : 0) - (before.liked ? 1 : 0))
-        if next != nil { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        if next != nil { FaceliftHaptics.play(RevealHaptic.light) }
         let nightId = post.id
         Task { @MainActor in
             do {

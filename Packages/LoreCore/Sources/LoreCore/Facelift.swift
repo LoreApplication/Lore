@@ -183,6 +183,9 @@ public enum FaceliftHapticMoment: Equatable, Sendable {
     /// A reveal: rising taps, then success. `intensity` (0 to 1) only adds taps and strength to
     /// the build-up; every reveal ends on the same success, so a quieter night still lands warm.
     case reveal(intensity: Double)
+    /// A night going into your Hall of Fame: three rising soft taps, then success (the mockup's
+    /// reward pattern).
+    case hallOfFame
 }
 
 public enum FaceliftImpactStyle: String, Equatable, Sendable {
@@ -255,6 +258,11 @@ public enum FaceliftHapticPlan {
             }
             out.append(FaceliftHapticStep(.success, after: Double(n) * stepGap))
             return out
+        case .hallOfFame:
+            return [FaceliftHapticStep(.impact(.soft, intensity: 0.4)),
+                    FaceliftHapticStep(.impact(.soft, intensity: 0.6), after: 0.06),
+                    FaceliftHapticStep(.impact(.soft, intensity: 0.8), after: 0.12),
+                    FaceliftHapticStep(.success, after: 0.2)]
         }
     }
 }

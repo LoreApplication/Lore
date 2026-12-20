@@ -19,24 +19,15 @@ import LoreCore
 
 // MARK: - Haptics
 
-/// The Hall of Fame's two haptics, through UIKit's generators (System Haptics off in Settings
-/// means silent). Moves to `FaceliftHaptics` once #350 lands.
+/// The Hall of Fame's two haptics, through `FaceliftHaptics`, so Lore's haptics switch covers
+/// them (System Haptics off in Settings still means silent).
+@MainActor
 enum HallOfFameHaptics {
     /// Going in: three rising taps, then success (the mockup's reward pattern).
-    static func marked() {
-        let taps: [(delay: Double, intensity: CGFloat)] = [(0, 0.4), (0.06, 0.6), (0.12, 0.8)]
-        for tap in taps {
-            DispatchQueue.main.asyncAfter(deadline: .now() + tap.delay) {
-                UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: tap.intensity)
-            }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            UINotificationFeedbackGenerator().notificationOccurred(.success)
-        }
-    }
+    static func marked() { FaceliftHaptics.play(.hallOfFame) }
 
     /// Taking it out: one light tap, nothing more.
-    static func removed() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func removed() { FaceliftHaptics.play(RevealHaptic.light) }
 }
 
 // MARK: - Tokens
@@ -146,7 +137,7 @@ struct HallOfFameOrb: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var breathe = false
 
-    private var still: Bool { reduceMotion || !breathes }
+    private var still: Bool { reduceMotion || !breathes || MotionEnv.still }
 
     var body: some View {
         ZStack {
@@ -328,7 +319,7 @@ struct HallOfFameAskCard: View {
         }
     }
 
-    private var motion: Bool { animates && !reduceMotion }
+    private var motion: Bool { animates && !reduceMotion && !MotionEnv.still }
 
     private func card(marked: Bool) -> some View {
         Button { toggle(marked) } label: {

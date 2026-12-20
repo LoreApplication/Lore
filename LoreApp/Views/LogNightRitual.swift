@@ -214,12 +214,15 @@ struct LNButton: View {
     }
 }
 
-/// The mockup's press: a quick squeeze.
+/// The mockup's press: a quick squeeze. Reduce Motion dims instead of moving.
 struct LNPressStyle: ButtonStyle {
     var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
@@ -517,6 +520,13 @@ struct SunOpeningOverlay: View {
             onCovered()
             return
         }
+        // Unit tests and the simulator journeys: the opening's end state at once.
+        if MotionEnv.still {
+            gone = true
+            onCovered()
+            onDone()
+            return
+        }
         if reduce {
             onCovered()
             withAnimation(.easeOut(duration: 0.3).delay(0.1)) { gone = true }
@@ -627,7 +637,7 @@ struct NightSkyBackdrop: View {
         }
         .opacity(twinkle ? 1 : 0.92)
         .onAppear {
-            guard !reduceMotion else { return }
+            guard !reduceMotion, !MotionEnv.still else { return }
             withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { twinkle = true }
         }
         .accessibilityHidden(true)
@@ -1012,7 +1022,9 @@ struct LogStopsMap: View {
         .onAppear {
             frame(all.map(\.coordinate))
             routeHead = PinDropPlan.routeHead(shown: visible.count)
-            if !reduceMotion { withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true } }
+            if !reduceMotion && !MotionEnv.still {
+                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true }
+            }
         }
         .onChange(of: all.count) { _, _ in frame(all.map(\.coordinate)) }
         // A pin landed, or a stop was added or removed: the route draws on to it (or back).
@@ -1460,7 +1472,7 @@ struct LogEndMomentsCard: View {
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LN.card))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
         .onAppear {
-            guard animatesIn, !reduceMotion else { settled = true; return }
+            guard animatesIn, !reduceMotion, !MotionEnv.still else { settled = true; return }
             withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.95).delay(0.3)) { settled = true }
             for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 + Double(i) * 0.15) { LNHaptics.play(.soft) } }
         }

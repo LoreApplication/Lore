@@ -253,6 +253,8 @@ struct ExploreView: View {
             }
         }
         .friendProfileHost()
+        // Leaving Explore lets its cards rise in again next time.
+        .riseInScope("explore")
         .sheet(item: $share) { item in ShareSheet(items: [item.text]) }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
             NightRecapView(eveningId: item.value, model: model,
@@ -612,12 +614,21 @@ struct ExploreView: View {
         .accessibilityLabel("Browse nights")
     }
 
+    /// The cards on screen when Explore opens rise in one after another, as on the feed; each
+    /// dips under a finger, and opening one taps lightly (the mockups' "open").
     private var nightRowCards: some View {
-        ForEach(browseRoutes) { r in
-            Button(action: { select(r.id) }) { compactCard(r) }
-                .buttonStyle(.plain)
+        ForEach(Array(browseRoutes.enumerated()), id: \.element.id) { i, r in
+            Button(action: { openNightCard(r.id) }) { compactCard(r) }
+                .buttonStyle(.pressResponse)
                 .accessibilityHint("Opens the night on the map")
+                .riseIn(i, scope: "explore")
         }
+    }
+
+    /// A night card tapped: a light tap, then it opens.
+    private func openNightCard(_ id: String) {
+        FaceliftHaptics.play(.open)
+        select(id)
     }
 
     private func compactCard(_ r: ExploreRoute) -> some View {
@@ -767,7 +778,7 @@ struct ExploreView: View {
             ForEach(routes) { routeRow($0) }
         } else {
             photoRow(routes, id: \.id) { r in
-                Button(action: { select(r.id) }) {
+                Button(action: { openNightCard(r.id) }) {
                     VStack(alignment: .leading, spacing: Theme.spaceXS) {
                         ExploreNightPhoto(route: r)
                             .frame(width: 200, height: 136)
@@ -788,7 +799,8 @@ struct ExploreView: View {
                     .frame(width: 200, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressResponse)
+                .riseIn(0, scope: "explore")
             }
         }
     }
@@ -829,7 +841,8 @@ struct ExploreView: View {
             .frame(width: 160, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        // A tile dips under a finger.
+        .buttonStyle(.pressResponse)
         .accessibilityElement(children: .combine)
     }
 

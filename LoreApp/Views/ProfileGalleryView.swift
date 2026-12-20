@@ -33,7 +33,11 @@ struct ProfileGalleryView: View {
                     .riseInScope("gallery")
                 LazyVGrid(columns: columns, spacing: 2) {
                     ForEach(photos) { photo in
-                        Button { onOpen(photo) } label: {
+                        Button {
+                            // Opening a night: light (the mockup's tag).
+                            FaceliftHaptics.play(.open)
+                            onOpen(photo)
+                        } label: {
                             ProfilePhoto(url: photo.url)
                                 .aspectRatio(1, contentMode: .fit)
                                 .contentShape(Rectangle())

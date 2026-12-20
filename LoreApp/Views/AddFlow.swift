@@ -819,7 +819,7 @@ struct LogNightView: View {
 
     /// The pins drop in time order, about 430 ms apart, a soft tap as each lands.
     private func dropPins(_ drafts: [StopDraft]) {
-        guard animatesIn, !reduceMotion else {
+        guard animatesIn, !reduceMotion, !MotionEnv.still else {
             flow.stops = drafts
             shownPins = nil
             return

@@ -208,11 +208,15 @@ struct PermLater: View {
     }
 }
 
+/// A press: a quick squeeze; Reduce Motion dims instead of moving.
 struct PermPress: ButtonStyle {
     let scale: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }

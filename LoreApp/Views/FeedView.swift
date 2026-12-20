@@ -817,7 +817,7 @@ private struct PullToRefreshProbe: UIViewRepresentable {
                 let pull = -(scrollView.contentOffset.y + scrollView.adjustedContentInset.top)
                 if !fired && pull >= threshold {
                     fired = true
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    FaceliftHaptics.play(RevealHaptic.light)
                     onPull?()
                 }
             default:
@@ -1244,7 +1244,7 @@ struct FeedTopTenChip: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(FriendRank.feedChipSpoken(position: position, score: score) ?? "#\(position)")
         .onAppear {
-            guard position == 1, !reduceMotion else { return }
+            guard position == 1, !reduceMotion, !MotionEnv.still else { return }
             withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) { phase = true }
         }
     }

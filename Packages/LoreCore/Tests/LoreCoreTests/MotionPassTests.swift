@@ -98,6 +98,27 @@ final class MotionPassTests: XCTestCase {
         XCTAssertGreaterThan(FaceOffMotion.winnerPeak, FaceOffMotion.winnerRest)
     }
 
+    func testTheWinnerSwellsTo1_06ThenSettlesAt1_03() {
+        XCTAssertEqual(FaceOffMotion.scale(won: true, lost: false, swells: true, reduceMotion: false), 1.06)
+        XCTAssertEqual(FaceOffMotion.scale(won: true, lost: false, swells: false, reduceMotion: false), 1.03)
+        XCTAssertEqual(FaceOffMotion.scale(won: false, lost: true, swells: true, reduceMotion: false), 0.92,
+                       "only the winner swells")
+        XCTAssertEqual(FaceOffMotion.scale(won: true, lost: false, swells: true, reduceMotion: true), 1)
+        // It settles before the flow moves on, and within the spring's first swing.
+        XCTAssertLessThan(FaceOffMotion.winnerSettleAfter, FaceOffMotion.answerResponse)
+        XCTAssertLessThan(FaceOffMotion.winnerSettleAfter, FaceOffMotion.answerHold)
+    }
+
+    func testTheHallOfFameRewardIsThreeRisingSoftTapsThenSuccess() {
+        XCTAssertEqual(FaceliftHapticPlan.steps(for: .hallOfFame, enabled: true), [
+            FaceliftHapticStep(.impact(.soft, intensity: 0.4)),
+            FaceliftHapticStep(.impact(.soft, intensity: 0.6), after: 0.06),
+            FaceliftHapticStep(.impact(.soft, intensity: 0.8), after: 0.12),
+            FaceliftHapticStep(.success, after: 0.2),
+        ])
+        XCTAssertEqual(FaceliftHapticPlan.steps(for: .hallOfFame, enabled: false), [])
+    }
+
     func testTheClimbTapsAsTheRowLands() {
         XCTAssertEqual(ClimbMotion.landHaptic(isNewNumberOne: true), .success)
         XCTAssertEqual(ClimbMotion.landHaptic(isNewNumberOne: false), .soft)

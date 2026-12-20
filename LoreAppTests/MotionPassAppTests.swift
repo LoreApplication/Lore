@@ -65,6 +65,21 @@ final class MotionPassAppTests: XCTestCase {
         XCTAssertEqual(RankCountUp.shown(rank: text.rank, total: text.total, progress: 1), 2)
     }
 
+    func testTheAppsOtherHapticsGoThroughLoresSwitch() {
+        // The Hall of Fame, overlapping nights and the light taps elsewhere play through
+        // `FaceliftHaptics` now; on the simulator (no Taptic Engine) each simply does nothing.
+        HallOfFameHaptics.marked()
+        HallOfFameHaptics.removed()
+        OverlapHaptics.success()
+        FaceliftHaptics.play(RevealHaptic.light)
+        FaceliftHaptics.play(.hallOfFame)
+    }
+
+    func testThePressesDipALittle() {
+        XCTAssertEqual(LNPressStyle().scale, 0.97)
+        XCTAssertLessThan(PermPress(scale: 0.95).scale, 1)
+    }
+
     func testThePressResponseDipsALittle() {
         let style = PressResponseStyle()
         XCTAssertEqual(style.scale, 0.97)

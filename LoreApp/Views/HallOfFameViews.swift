@@ -39,7 +39,44 @@ enum HallOfFameHaptics {
     static func removed() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
 }
 
-// MARK: - Type
+// MARK: - Tokens
+
+/// The mockups' tokens (core-memory v1/v2 on Facelift v2: `#phone` and `#phone.light`), so the
+/// Hall of Fame pieces match them exactly. The same values as #350's `FaceliftPalette`; these move
+/// onto `Facelift.Colors` once that lands.
+enum HallOfFameInk {
+    private static func pair(_ light: UInt32, _ dark: UInt32, _ lightAlpha: CGFloat = 1, _ darkAlpha: CGFloat = 1) -> Color {
+        func ui(_ hex: UInt32, _ a: CGFloat) -> UIColor {
+            UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                    blue: CGFloat(hex & 0xFF) / 255, alpha: a)
+        }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? ui(dark, darkAlpha) : ui(light, lightAlpha) })
+    }
+    /// --card
+    static let card = pair(0xF6F4F1, 0x1F1D1B)
+    /// --fill
+    static let fill = pair(0xEEEBE7, 0x2B2826)
+    /// --text, --text2
+    static let text = pair(0x1A1614, 0xF3EEE6)
+    static let text2 = pair(0x6B635C, 0x9E968E)
+    /// --glassline: a card's 1 pt edge.
+    static let glassLine = pair(0x000000, 0xFFFFFF, 0.08, 0.10)
+    /// --ink: initials on a face.
+    static let ink = Color(hex: "1A1614")
+    /// The marked card's edge, ring and glow (`#cm.on`, and `.light #cm.on`).
+    static let markedEdge = Color(red: 1, green: 203 / 255, blue: 164 / 255).opacity(0.45)
+    static let markedRing = pair(0xF9A8C9, 0xFFCBA4, 0.30, 0.18)
+    static let markedGlow = pair(0xF9A8C9, 0xF9A8C9, 0.75, 0.60)
+    /// The night card's warm corner (`#nCore::before`).
+    static let cornerGlow = pair(0xF9A8C9, 0xFFCBA4, 0.22, 0.20)
+    /// The faces' matte tones (`FACE` in the mockup), picked by id so a person keeps theirs.
+    static let faceTones = ["FFCBA4", "B5D3FF", "A7EBCB", "CDB4F6", "F9A8C9"].map { Color(hex: $0) }
+    static func faceTone(_ id: String) -> Color {
+        var h: UInt32 = 2166136261
+        for b in id.lowercased().utf8 { h = (h ^ UInt32(b)) &* 16777619 }
+        return faceTones[Int(h % UInt32(faceTones.count))]
+    }
+}
 
 enum HallOfFameFont {
     /// Gelasio italic when it's in the app (the facelift's fonts, #350), else the system serif
@@ -47,20 +84,64 @@ enum HallOfFameFont {
     static func italic(_ size: CGFloat, relativeTo style: Font.TextStyle = .body, semibold: Bool = false) -> Font {
         let name = semibold ? "Gelasio-SemiBoldItalic" : "Gelasio-Italic"
         if UIFont(name: name, size: size) != nil { return .custom(name, size: size, relativeTo: style) }
-        return .system(style, design: .serif).italic().weight(semibold ? .semibold : .regular)
+        return .system(size: size, weight: semibold ? .semibold : .regular, design: .serif).italic()
+    }
+
+    /// Gelasio semibold (upright), the mockup's `.serif`.
+    static func serif(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
+        if UIFont(name: "Gelasio-SemiBold", size: size) != nil { return .custom("Gelasio-SemiBold", size: size, relativeTo: style) }
+        return .system(size: size, weight: .semibold, design: .serif)
+    }
+
+    /// DM Mono, the mockup's `.mono` and `.lbl`; the system monospaced until #350's fonts land.
+    static func mono(_ size: CGFloat, relativeTo style: Font.TextStyle = .caption) -> Font {
+        if UIFont(name: "DMMono-Regular", size: size) != nil { return .custom("DMMono-Regular", size: size, relativeTo: style) }
+        return .system(size: size, design: .monospaced)
+    }
+}
+
+/// A face from the mockup (`.faces span`): a photo, or a matte pastel with the initial in ink,
+/// ringed in the colour it sits on.
+struct HallOfFameFace: View {
+    let id: String
+    let name: String
+    var photoURL: String? = nil
+    var size: CGFloat = 38
+    var ring: Color = HallOfFameInk.card
+
+    var body: some View {
+        ZStack {
+            HallOfFameInk.faceTone(id)
+            Text(String(name.prefix(1)).uppercased())
+                .font(.system(size: (size * 0.4).rounded(), weight: .bold)).foregroundColor(HallOfFameInk.ink)
+            if let photoURL, let url = URL(string: photoURL) {
+                AsyncImage(url: url) { phase in
+                    if case .success(let image) = phase { image.resizable().scaledToFill() } else { Color.clear }
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(ring, lineWidth: 2))
+        .accessibilityHidden(true)
     }
 }
 
 // MARK: - The orb
 
-/// The orb, in the mockup's 64-point box scaled to `size`: a pastel sphere (cream, peach, pink,
-/// lilac), its highlight and gleam, a small sparkle, and a halo that breathes every 2.8 s.
+/// The orb, exactly as the approved v1 mockup draws it (Facelift v2's `core` orb in its 64-point
+/// box, scaled to `size`): a pastel sphere (cream, peach, pink, lilac) on its white edge, with its
+/// gleam, highlight and sparkle and two soft drop shadows, and behind it the halo that breathes
+/// (opacity .5 to 1, scale .9 to 1.1, 2.8 s each way). Reduce Motion holds the halo at .8.
 struct HallOfFameOrb: View {
     var size: CGFloat = 44
     /// False holds the halo still (Reduce Motion does too).
     var breathes = true
-    /// False draws an empty dashed ring in the orb's place (the ask, before Yes).
+    /// False draws the ask's empty slot: a dashed ring and a faint grey ghost of the orb.
     var filled = true
+    /// Seconds before the halo starts breathing, so a row of orbs doesn't pulse in step
+    /// (the mockup's `--dl`).
+    var phase: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var breathe = false
@@ -71,23 +152,31 @@ struct HallOfFameOrb: View {
         ZStack {
             if filled {
                 halo
-                Canvas { ctx, box in draw(in: &ctx, scale: box.width / 64) }
+                sphere
             } else {
+                // `.cm-slot .ring` (43 of 62, 1.5 dashed, text2) over `.ghost0` (16%, grayscale).
+                sphere.saturation(0).opacity(0.16)
                 Circle()
-                    .strokeBorder(Theme.textSecondary.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                    .frame(width: size * 38 / 64, height: size * 38 / 64)
-                    .offset(y: size / 64)
+                    .strokeBorder(HallOfFameInk.text2, style: StrokeStyle(lineWidth: 1.5, dash: [3.5, 3]))
+                    .frame(width: size * 43 / 62, height: size * 43 / 62)
+                    .offset(y: size * 0.5 / 62)
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
         .onAppear {
             guard filled, !still else { return }
-            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true)) { breathe = true }
+            withAnimation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true).delay(phase)) { breathe = true }
         }
     }
 
-    /// The CSS halo: a soft radial glow behind the sphere.
+    private var sphere: some View {
+        Canvas { ctx, box in draw(in: &ctx, scale: box.width / 64) }
+            .shadow(color: .black.opacity(0.35), radius: 2.5 * size / 64, y: 3 * size / 64)
+            .shadow(color: .black.opacity(0.25), radius: 0.5 * size / 64, y: 1 * size / 64)
+    }
+
+    /// `.orbw::before`: inset -26%, closest-side radial, dark and light tones.
     private var halo: some View {
         let dark = colorScheme == .dark
         let inner = dark ? Color(red: 1, green: 226 / 255, blue: 190 / 255).opacity(0.62)
@@ -107,17 +196,19 @@ struct HallOfFameOrb: View {
 
     private func draw(in ctx: inout GraphicsContext, scale s: CGFloat) {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
-        // The glow inside the box.
+        // The glow inside the box (`<circle r=30 fill=url(#h)>`).
         ctx.fill(Path(ellipseIn: CGRect(x: 2 * s, y: 3 * s, width: 60 * s, height: 60 * s)),
                  with: .radialGradient(Gradient(stops: [.init(color: Color(hex: "FFE7C2").opacity(0.9), location: 0),
                                                         .init(color: Color(hex: "FFE7C2").opacity(0), location: 1)]),
                                        center: p(32, 33), startRadius: 0, endRadius: 30 * s))
+        // The white edge (`out()`: r 19 stroked 7 wide).
+        ctx.fill(Path(ellipseIn: CGRect(x: 9.5 * s, y: 10.5 * s, width: 45 * s, height: 45 * s)), with: .color(.white))
         // The sphere: cream to peach to pink to lilac, lit from the top left.
         let sphere = Path(ellipseIn: CGRect(x: 13 * s, y: 14 * s, width: 38 * s, height: 38 * s))
         ctx.fill(sphere, with: .radialGradient(Gradient(stops: [
             .init(color: Color(hex: "FFFBEF"), location: 0), .init(color: Color(hex: "FFD9A8"), location: 0.35),
             .init(color: Color(hex: "F7A3C6"), location: 0.7), .init(color: Color(hex: "A98BEF"), location: 1),
-        ]), center: p(27.4, 26.2), startRadius: 0, endRadius: 30.4 * s))
+        ]), center: p(27.44, 26.16), startRadius: 0, endRadius: 30.4 * s))
         // The gleam across it.
         var gleam = Path()
         gleam.move(to: p(22, 38))
@@ -140,11 +231,11 @@ struct HallOfFameOrb: View {
     }
 }
 
-/// The orb next to "Hall of Fame" in Gelasio italic: the mark, wherever the night is named.
+/// The orb next to "Hall of Fame" in Gelasio italic: the mark, wherever it's named in a line.
 struct HallOfFameTitle: View {
     var orbSize: CGFloat = 26
     var font: Font = HallOfFameFont.italic(17, relativeTo: .body)
-    var color: Color = Theme.text
+    var color: Color = HallOfFameInk.text
 
     var body: some View {
         HStack(spacing: 2) {
@@ -159,25 +250,27 @@ struct HallOfFameTitle: View {
 
 // MARK: - The reveal's ask
 
-/// The quiet card on the reveal, after the rank lands: "Hall of Fame?" and Put it in. Marked, the
-/// orb fills (a spring, or a cross-fade under Reduce Motion), the reward haptic plays, and Send
-/// comes under it. A second tap takes it out, silently. A full year says so and offers the swap.
-/// Nothing pulses and there's nothing to dismiss.
+/// The mockup's `#cm`: after the rank lands, one quiet card, 92 pt tall, 30 pt corners, on the
+/// card colour with a 1 pt glass edge. The 62 pt slot (a dashed ring over a faint grey orb),
+/// "Hall of Fame?" in Gelasio italic 22, "Yours to call. Goes on your profile." in DM Mono 12,
+/// and a Yes pill. Tap: the orb fills from the middle (a circle opening over 640 ms) while the
+/// slot swells to 1.2 and back, the edge warms to peach with a pink glow (600 ms), and the reward
+/// haptic plays. A second tap undoes it silently. Nothing pulses and there's nothing to dismiss.
+/// A full year says so and offers the swap.
 struct HallOfFameAskCard: View {
     let nightId: String
     /// Stored "yyyy-MM-dd": the year it counts for.
     let day: String
-    /// The people on the night, by first name, for "Send to Ben and Jake".
-    let people: [String]
     /// Titles of your other nights, for the swap sheet.
     let titleFor: (String) -> String?
-    let onSend: () -> Void
     /// Screenshot screens: draws the state at once.
     var animates = true
 
     @ObservedObject private var store = HallOfFameStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var swapping = false
+    @State private var swell = false
 
     private var ask: HallOfFame.Ask { store.ask(nightId: nightId, day: day) }
 
@@ -188,87 +281,100 @@ struct HallOfFameAskCard: View {
         case .ask:
             card(marked: false)
         case .marked:
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                card(marked: true)
-                SecondaryPill(title: HallOfFame.sendTitle(people), systemImage: "square.and.arrow.up", action: onSend)
-            }
+            card(marked: true)
         case .full(let year, let nights):
             full(year: year, nights: nights)
         }
     }
 
-    /// The orb fills with a spring; under Reduce Motion (and on screenshots) it cross-fades.
-    private var fill: Animation {
-        animates && !reduceMotion ? .spring(response: 0.64, dampingFraction: 0.62) : .easeInOut(duration: 0.3)
-    }
+    private var motion: Bool { animates && !reduceMotion }
 
     private func card(marked: Bool) -> some View {
         Button { toggle(marked) } label: {
-            HStack(spacing: Theme.spaceMD) {
+            HStack(spacing: 14) {
                 ZStack {
-                    HallOfFameOrb(size: 52, filled: false).opacity(marked ? 0 : 1)
-                    HallOfFameOrb(size: 52)
-                        .scaleEffect(marked ? 1 : (reduceMotion ? 1 : 0.3))
-                        .opacity(marked ? 1 : 0)
+                    HallOfFameOrb(size: 62, filled: false).opacity(marked ? 0 : 1)
+                    HallOfFameOrb(size: 62)
+                        .mask(Circle().scale(marked ? 1.7 : 0.001).offset(y: 62 * 0.02))
+                        .opacity(marked || motion ? 1 : 0)
                 }
-                .frame(width: 52, height: 52)
-                VStack(alignment: .leading, spacing: 2) {
+                .frame(width: 62, height: 62)
+                .scaleEffect(swell ? 1.2 : 1)
+                VStack(alignment: .leading, spacing: 3) {
                     Text(marked ? HallOfFame.markedTitle : HallOfFame.askTitle)
-                        .font(HallOfFameFont.italic(20, relativeTo: .title3, semibold: true))
-                        .foregroundColor(Theme.text)
+                        .font(HallOfFameFont.italic(22, relativeTo: .title3, semibold: true))
+                        .foregroundColor(HallOfFameInk.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(marked ? HallOfFame.markedLine : HallOfFame.askLine)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
+                        .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: Theme.spaceSM)
-                if marked {
-                    Image(systemName: "checkmark").font(Theme.body.weight(.semibold)).foregroundColor(Theme.accent)
-                } else {
-                    Text(HallOfFame.askYes)
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.onAccent)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Theme.accent).clipShape(Capsule())
-                        .fixedSize()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Group {
+                    if marked {
+                        Image(systemName: "checkmark").font(.system(size: 18, weight: .bold))
+                            .foregroundColor(HallOfFameInk.text2)
+                    } else {
+                        Text(HallOfFame.askYes)
+                            .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                            .padding(.horizontal, 16)
+                            .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                    }
                 }
+                .frame(minWidth: 38, minHeight: 44)
+                .fixedSize()
             }
-            .padding(Theme.spaceMD)
-            .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
-            .background(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
-                .stroke(marked ? HallOfFameInk.edge : Theme.border, lineWidth: 1))
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(HallOfFameInk.card))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .stroke(marked ? HallOfFameInk.markedEdge : HallOfFameInk.glassLine, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 31, style: .continuous).inset(by: -1)
+                .stroke(HallOfFameInk.markedRing, lineWidth: 1).opacity(marked ? 1 : 0))
+            .shadow(color: marked ? HallOfFameInk.markedGlow : .clear,
+                    radius: colorScheme == .dark ? 14 : 12, y: colorScheme == .dark ? 22 : 18)
+            .contentShape(RoundedRectangle(cornerRadius: 30))
         }
         .buttonStyle(.plain)
+        .animation(motion ? .timingCurve(0.3, 0.9, 0.3, 1, duration: 0.64) : .easeInOut(duration: 0.32), value: store.marks)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(marked ? HallOfFame.markedTitle : HallOfFame.askTitle)
         .accessibilityValue(marked ? HallOfFame.markedLine : HallOfFame.askLine)
         .accessibilityHint(marked ? HallOfFame.undo : HallOfFame.askYes)
         .accessibilityAddTraits(marked ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("hof.ask")
-        .animation(fill, value: store.marks)
     }
 
     private func full(year: Int, nights: [HallOfFameMark]) -> some View {
-        HStack(alignment: .top, spacing: Theme.spaceMD) {
-            HallOfFameOrb(size: 44, breathes: false).opacity(0.6)
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text(HallOfFame.fullTitle(year: year))
-                    .font(HallOfFameFont.italic(18, relativeTo: .headline, semibold: true)).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(HallOfFame.fullLine()).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                TextLinkButton(title: HallOfFame.swapAction) { swapping = true }
+        Button { swapping = true } label: {
+            HStack(spacing: 14) {
+                HallOfFameOrb(size: 62, breathes: false).opacity(0.55)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(HallOfFame.fullTitle(year: year))
+                        .font(HallOfFameFont.italic(20, relativeTo: .title3, semibold: true)).foregroundColor(HallOfFameInk.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(HallOfFame.fullLine()).font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(HallOfFame.swapAction)
+                    .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                    .padding(.horizontal, 16)
+                    .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                    .frame(minHeight: 44)
+                    .fixedSize()
             }
-            Spacer(minLength: 0)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(HallOfFameInk.card))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 30))
         }
-        .padding(Theme.spaceMD)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
+        .accessibilityHint(HallOfFame.swapAction)
         .sheet(isPresented: $swapping) {
             HallOfFameSwapSheet(year: year, nights: nights, titleFor: titleFor) { out in
                 swapping = false
@@ -281,23 +387,25 @@ struct HallOfFameAskCard: View {
 
     private func toggle(_ marked: Bool) {
         if marked {
+            // Undo is silent: one light tap, no confirm, no message.
             HallOfFameHaptics.removed()
             Task { await store.unmark(nightId: nightId) }
-            UIAccessibility.post(notification: .announcement, argument: HallOfFame.askTitle)
             return
         }
         HallOfFameHaptics.marked()
         Task { await store.mark(nightId: nightId, day: day) }
+        if motion {
+            // `slot`: none → scale(1.2) at 45% → none, 620 ms, the mockup's spring.
+            withAnimation(.timingCurve(0.3, 1.45, 0.5, 1, duration: 0.28)) { swell = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                withAnimation(.timingCurve(0.3, 1.45, 0.5, 1, duration: 0.34)) { swell = false }
+            }
+        }
         UIAccessibility.post(notification: .announcement, argument: HallOfFame.markedTitle)
     }
 }
 
-/// The edge of a marked card: a soft peach.
-enum HallOfFameInk {
-    static let edge = Color(hex: "F2925A").opacity(0.45)
-}
-
-/// A quiet pill button under a card: icon and words, 44 pt tall.
+/// A quiet pill under a card: icon and words on the fill colour, 44 pt tall.
 struct SecondaryPill: View {
     let title: String
     let systemImage: String
@@ -306,12 +414,10 @@ struct SecondaryPill: View {
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: systemImage)
-                .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+                .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
                 .padding(.horizontal, Theme.spaceLG)
                 .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
-                .background(Theme.surface)
-                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-                .clipShape(Capsule())
+                .background(Capsule().fill(HallOfFameInk.fill))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -329,37 +435,42 @@ struct HallOfFameSwapSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(HallOfFame.swapSheetLine(year: year))
-                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        .font(HallOfFameFont.mono(13)).foregroundColor(HallOfFameInk.text2)
                         .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, 6)
                     ForEach(nights, id: \.nightId) { night in
-                        HStack(spacing: Theme.spaceMD) {
-                            HallOfFameOrb(size: 32, breathes: false)
-                            VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 12) {
+                            HallOfFameOrb(size: 44, breathes: false)
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(titleFor(night.nightId) ?? "A night")
-                                    .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+                                    .font(HallOfFameFont.serif(17, relativeTo: .body)).foregroundColor(HallOfFameInk.text)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text(formatDateLabel(night.day)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                Text(formatDateLabel(night.day)).font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
                             }
-                            Spacer(minLength: Theme.spaceSM)
+                            Spacer(minLength: 8)
                             Button(HallOfFame.swapOut) { onSwap(night.nightId) }
-                                .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                                .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                                .padding(.horizontal, 16)
+                                .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
                                 .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
                                 .accessibilityLabel("\(HallOfFame.swapOut): \(titleFor(night.nightId) ?? "this night")")
                         }
-                        .padding(.vertical, Theme.spaceXS)
-                        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 84)
+                        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(HallOfFameInk.card))
+                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
                     }
                 }
-                .padding(Theme.pageEdge)
+                .padding(16)
             }
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle(HallOfFame.swapSheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.foregroundColor(Theme.accent)
+                    Button("Cancel") { dismiss() }.foregroundColor(HallOfFameInk.text)
                 }
             }
         }
@@ -369,58 +480,85 @@ struct HallOfFameSwapSheet: View {
 
 // MARK: - Friends' marks
 
-/// "Ben and Jake put this in their Hall of Fame", with their faces and the orb, and "Yours too"
-/// when your side is in yours. Draws nothing with nobody to name.
+/// The mockup's `#nCore`: a card (26 pt corners, glass edge, a warm glow in its corner) with
+/// 38 pt faces and the 50 pt orb over them, then "**Ben and Jake** put this in their Hall of
+/// Fame" (16/21) and "You did too" in DM Mono. Up to 3 names, then "and friends", never a
+/// number. With only you: your face and "You put this in your Hall of Fame".
 struct HallOfFameFriendsLine: View {
     let people: [HallOfFamePerson]
     var youToo = false
-    /// On a friend's night: the owner put it in theirs. Named first ("In Maya's Hall of Fame").
+    /// You marked it (your own night), so the card shows even with no friends.
+    var mine = false
+    /// On a friend's night: the owner put it in theirs ("In Maya's Hall of Fame").
     var ownerName: String? = nil
+    var ownerId: String? = nil
+    /// Your initial and id, for your face when it's only yours.
+    var me: (id: String, initial: String)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var line: String? {
-        if let ownerName {
-            let others = HallOfFame.friendsLine(people.map(\.name))
-            guard let others else { return HallOfFame.ownerLine(ownerName) }
-            return HallOfFame.friendsLine([ownerName] + people.map(\.name)) ?? others
-        }
-        return HallOfFame.friendsLine(people.map(\.name))
+    private var named: [HallOfFamePerson] {
+        var list = people
+        if let ownerName, let ownerId { list.insert(HallOfFamePerson(userId: ownerId, name: ownerName), at: 0) }
+        return list
+    }
+
+    private var parts: (bold: String, rest: String)? {
+        let names = named.map(\.name)
+        if names.isEmpty { return mine ? ("You", " put this in your Hall of Fame") : nil }
+        return HallOfFame.friendsLineParts(names)
     }
 
     var body: some View {
-        if let line {
+        if let parts {
             let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceMD))
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+                : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
             layout {
-                ZStack(alignment: .bottomTrailing) {
-                    HStack(spacing: -8) {
-                        ForEach(Array(people.prefix(HallOfFame.namedMax).enumerated()), id: \.offset) { _, p in
-                            AvatarView(url: p.avatarURL, initial: String(p.name.prefix(1)).uppercased(), size: 30,
-                                       bg: personFaceColor(p.userId))
-                                .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                ZStack(alignment: .topLeading) {
+                    HStack(spacing: -9) {
+                        if named.isEmpty, let me {
+                            HallOfFameFace(id: me.id, name: me.initial)
+                        }
+                        ForEach(Array(named.prefix(HallOfFame.namedMax).enumerated()), id: \.offset) { _, p in
+                            HallOfFameFace(id: p.userId, name: p.name, photoURL: p.avatarURL)
                         }
                     }
-                    .padding(.trailing, people.isEmpty ? 0 : 12)
-                    HallOfFameOrb(size: 30).offset(x: 6, y: 6)
+                    .padding(.top, 14)
+                    HallOfFameOrb(size: 50)
+                        .rotationEffect(.degrees(10))
+                        .offset(x: CGFloat(max(1, min(named.count, HallOfFame.namedMax)) - 1) * 29 + 20, y: -8)
                 }
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(line)
-                        .font(HallOfFameFont.italic(16, relativeTo: .subheadline)).foregroundColor(Theme.text)
+                .frame(width: CGFloat(max(1, min(named.count, HallOfFame.namedMax))) * 29 + 75, height: 60, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 4) {
+                    (Text(parts.bold).fontWeight(.bold) + Text(parts.rest.replacingOccurrences(of: HallOfFame.title, with: ""))
+                     + Text(parts.rest.contains(HallOfFame.title) ? HallOfFame.title : "")
+                        .font(HallOfFameFont.italic(16, relativeTo: .callout, semibold: true)))
+                        .font(.system(size: 16)).foregroundColor(HallOfFameInk.text)
+                        .lineSpacing(5)
                         .fixedSize(horizontal: false, vertical: true)
                     if youToo {
-                        Text(HallOfFame.youToo).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        Text(HallOfFame.youToo).font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(Theme.spaceMD)
-            .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
-            .background(Theme.surface)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+            .padding(EdgeInsets(top: 16, leading: 14, bottom: 16, trailing: 16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous).fill(HallOfFameInk.card)
+                    Ellipse()
+                        .fill(RadialGradient(colors: [HallOfFameInk.cornerGlow, .clear], center: .center,
+                                             startRadius: 0, endRadius: 75))
+                        .frame(width: 170, height: 150).offset(x: -16, y: -34)
+                        .allowsHitTesting(false)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(youToo ? "\(line). \(HallOfFame.youToo)." : line)
+            .accessibilityLabel(youToo ? "\(parts.bold)\(parts.rest). \(HallOfFame.youToo)." : "\(parts.bold)\(parts.rest)")
+            .accessibilityIdentifier("hof.friends")
         }
     }
 }
@@ -435,69 +573,81 @@ struct HallOfFameShelfNight: Identifiable, Equatable {
     let photoURL: String?
 }
 
-/// "Hall of Fame" with the orb, then the nights as photo tiles, newest first, each with a small
-/// orb. No count and no empty state: with none, nothing at all. At accessibility sizes, a list.
+/// The mockup's profile row: "hall of fame" and "nights you marked" (DM Mono 13, text2), then a
+/// row of 138 x 180 photo tiles with 22 pt corners, 12 apart, snapping, newest first. Each has its
+/// title in Gelasio over a dark fade, the date in DM Mono, and a 48 pt orb on its top corner,
+/// tilted a little, their halos out of step. No count, and nothing at all with none. At
+/// accessibility sizes, a list.
 struct HallOfFameShelf: View {
     let nights: [HallOfFameShelfNight]
     let onOpen: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
+    private static let tilts: [Double] = [10, -8, 12, -10, 8]
 
     var body: some View {
         if !nights.isEmpty {
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                HallOfFameTitle(orbSize: 30, font: HallOfFameFont.italic(20, relativeTo: .title3, semibold: true))
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, Theme.pageEdge)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(HallOfFame.shelfTitle.lowercased())
+                        .accessibilityLabel(HallOfFame.shelfTitle)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 8)
+                    Text(HallOfFame.shelfDetail)
+                }
+                .font(HallOfFameFont.mono(13)).foregroundColor(HallOfFameInk.text2)
+                .padding(EdgeInsets(top: 28, leading: 24, bottom: 10, trailing: 24))
                 if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         ForEach(nights) { night in row(night) }
                     }
-                    .padding(.horizontal, Theme.pageEdge)
+                    .padding(.horizontal, 16)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: Theme.spaceMD) {
-                            ForEach(nights) { night in tile(night) }
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(Array(nights.enumerated()), id: \.element.id) { i, night in tile(night, i) }
                         }
-                        .padding(.horizontal, Theme.pageEdge)
+                        .scrollTargetLayout()
+                        .padding(EdgeInsets(top: 14, leading: 16, bottom: 6, trailing: 16))
                     }
+                    .scrollTargetBehavior(.viewAligned)
                 }
             }
-            .padding(.top, Theme.spaceLG)
             .accessibilityIdentifier("hof.shelf")
         }
     }
 
-    private func tile(_ night: HallOfFameShelfNight) -> some View {
+    private func tile(_ night: HallOfFameShelfNight, _ i: Int) -> some View {
         Button { onOpen(night.id) } label: {
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                ZStack(alignment: .topLeading) {
-                    Group {
-                        if let url = night.photoURL {
-                            ProfilePhoto(url: url)
-                        } else {
-                            LinearGradient(colors: [Color(hex: "FFD9A8").opacity(0.55), Color(hex: "F7A3C6").opacity(0.5),
-                                                    Color(hex: "A98BEF").opacity(0.5)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing)
-                        }
+            ZStack(alignment: .bottomLeading) {
+                Group {
+                    if let url = night.photoURL {
+                        ProfilePhoto(url: url)
+                    } else {
+                        Color(hex: "2A2224")
                     }
-                    .frame(width: 128, height: 164)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
-                    LinearGradient(colors: [.black.opacity(0), .black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-                        .frame(width: 128, height: 164)
-                        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
-                    HallOfFameOrb(size: 40).padding(2)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Spacer(minLength: 0)
-                        Text(night.title)
-                            .font(HallOfFameFont.italic(15, relativeTo: .subheadline, semibold: true))
-                            .foregroundColor(Theme.onScrim)
-                            .lineLimit(3).multilineTextAlignment(.leading)
-                        Text(formatDateLabel(night.day))
-                            .font(Theme.caption).foregroundColor(Theme.onScrim.opacity(0.85))
-                    }
-                    .padding(Theme.spaceSM)
-                    .frame(width: 128, height: 164, alignment: .bottomLeading)
                 }
+                .frame(width: 138, height: 180)
+                LinearGradient(stops: [.init(color: .clear, location: 0.38),
+                                       .init(color: Color(red: 10 / 255, green: 7 / 255, blue: 6 / 255).opacity(0.85),
+                                             location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(night.title)
+                        .font(HallOfFameFont.serif(15, relativeTo: .subheadline)).foregroundColor(.white)
+                        .lineSpacing(1).lineLimit(3).multilineTextAlignment(.leading)
+                        .padding(.trailing, 10)
+                    Text(ProfileShelf.shortDay(night.day) ?? "")
+                        .font(HallOfFameFont.mono(11)).foregroundColor(.white.opacity(0.72))
+                        .padding(.top, 6)
+                }
+                .padding(.leading, 11).padding(.bottom, 11)
+            }
+            .frame(width: 138, height: 180)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(alignment: .topTrailing) {
+                HallOfFameOrb(size: 48, phase: Double(i) * 0.55)
+                    .rotationEffect(.degrees(Self.tilts[i % Self.tilts.count]))
+                    .offset(x: 6, y: -12)
             }
             .contentShape(Rectangle())
         }
@@ -509,20 +659,20 @@ struct HallOfFameShelf: View {
 
     private func row(_ night: HallOfFameShelfNight) -> some View {
         Button { onOpen(night.id) } label: {
-            HStack(spacing: Theme.spaceMD) {
-                HallOfFameOrb(size: 36, breathes: false)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(night.title).font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+            HStack(spacing: 12) {
+                HallOfFameOrb(size: 44, breathes: false)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(night.title).font(HallOfFameFont.serif(17, relativeTo: .body)).foregroundColor(HallOfFameInk.text)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(formatDateLabel(night.day)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    Text(ProfileShelf.shortDay(night.day) ?? "").font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
             }
-            .padding(Theme.spaceSM)
+            .padding(12)
             .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
-            .background(Theme.surface)
-            .cornerRadius(Theme.radiusMD)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(HallOfFameInk.card))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -596,24 +746,23 @@ struct FriendHallOfFameShelf: View {
 
 // MARK: - The share card's stub
 
-/// The ticket's stub on a Hall of Fame night's card: the orb, "Hall of Fame" in Gelasio italic,
-/// and the date under it, in the ticket's own ink.
+/// The ticket's stub on a Hall of Fame night's card, as the mockup's seal (`.c-orb`): the orb,
+/// still, with "HALL OF FAME" in DM Mono under it, in the ticket's own ink. In "Admit two"'s place.
 struct HallOfFameStub: View {
     let dateLabel: String
 
     var body: some View {
-        VStack(spacing: 1) {
-            HStack(spacing: 1) {
-                HallOfFameOrb(size: 22, breathes: false)
-                Text(HallOfFame.title)
-                    .font(UIFont(name: "Gelasio-SemiBoldItalic", size: 9.5) != nil
-                          ? .custom("Gelasio-SemiBoldItalic", fixedSize: 9.5)
-                          : .system(size: 9.5, weight: .semibold, design: .serif).italic())
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            Text(dateLabel).font(.system(size: 6.5, weight: .medium)).opacity(0.75)
+        VStack(spacing: 2) {
+            HallOfFameOrb(size: 24, breathes: false)
+            Text(HallOfFame.title.uppercased())
+                .font(UIFont(name: "DMMono-Medium", size: 6.5) != nil
+                      ? .custom("DMMono-Medium", fixedSize: 6.5)
+                      : .system(size: 6.5, weight: .medium, design: .monospaced))
+                .tracking(0.4)
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(HallOfFame.title), \(dateLabel)")
     }
 }
 

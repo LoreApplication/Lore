@@ -110,13 +110,15 @@ final class HallOfFameTests: XCTestCase {
 
     func testTheFriendsLine() {
         XCTAssertNil(HallOfFame.friendsLine([]))
-        XCTAssertEqual(HallOfFame.friendsLine(["Ben"]), "In Ben's Hall of Fame")
-        XCTAssertEqual(HallOfFame.friendsLine(["Chris"]), "In Chris' Hall of Fame")
+        XCTAssertEqual(HallOfFame.friendsLine(["Ben"]), "Ben put this in their Hall of Fame")
+        XCTAssertEqual(HallOfFame.friendsLineParts(["Ben", "Jake"])?.bold, "Ben and Jake", "the names are drawn bold")
+        XCTAssertEqual(HallOfFame.friendsLineParts(["Ben", "Jake"])?.rest, " put this in their Hall of Fame")
         XCTAssertEqual(HallOfFame.friendsLine(["Ben", "Jake"]), "Ben and Jake put this in their Hall of Fame")
         XCTAssertEqual(HallOfFame.friendsLine(["Ben", "Jake", "Sam"]), "Ben, Jake and Sam put this in their Hall of Fame")
         XCTAssertEqual(HallOfFame.friendsLine(["Ben", "Jake", "Sam", "Nia"]),
                        "Ben, Jake, Sam and friends put this in their Hall of Fame", "never a number")
-        XCTAssertEqual(HallOfFame.friendsLine([" ", "Ben"]), "In Ben's Hall of Fame")
+        XCTAssertEqual(HallOfFame.friendsLine([" ", "Ben"]), "Ben put this in their Hall of Fame")
+        XCTAssertEqual(HallOfFame.ownerLine("Chris"), "In Chris' Hall of Fame")
         XCTAssertEqual(HallOfFame.ownerLine("Maya"), "In Maya's Hall of Fame")
         XCTAssertEqual(HallOfFame.ownerLine(""), "In their Hall of Fame")
     }
@@ -129,6 +131,17 @@ final class HallOfFameTests: XCTestCase {
         XCTAssertEqual(HallOfFame.sendTitle(["Ben", "Jake", "Sam", "Nia"]), "Send to Ben, Jake, Sam and friends")
         XCTAssertEqual(HallOfFame.shareText(title: "WV Holiday Bar Crawl"), "In my Hall of Fame: WV Holiday Bar Crawl")
         XCTAssertEqual(HallOfFame.shareText(title: " "), "In my Hall of Fame.")
+    }
+
+    /// The approved mockup's words, with "Core memory" renamed.
+    func testTheAskMatchesTheMockup() {
+        XCTAssertEqual(HallOfFame.askTitle, "Hall of Fame?")
+        XCTAssertEqual(HallOfFame.askLine, "Yours to call. Goes on your profile.")
+        XCTAssertEqual(HallOfFame.askYes, "Yes")
+        XCTAssertEqual(HallOfFame.markedTitle, "Hall of Fame")
+        XCTAssertEqual(HallOfFame.markedLine, "On your profile. Tap to undo.")
+        XCTAssertEqual(HallOfFame.youToo, "You did too")
+        XCTAssertEqual(HallOfFame.shelfDetail, "nights you marked")
     }
 
     func testTheCopyIsAnHonourNotAChore() {

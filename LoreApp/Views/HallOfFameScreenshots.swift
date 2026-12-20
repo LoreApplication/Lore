@@ -6,19 +6,21 @@ import LoreCore
 // (`-LoreShotScreen <name>`). Made-up nights and people (no "Priya", no "Tacos and a long walk"),
 // drawn photos (`ProfileShots.photos`), no network, nothing saves. A `-dark` name is dark mode.
 //
-// - `hof-reveal-ask`: the reveal with the quiet "Hall of Fame?" card under the rank.
-// - `hof-reveal-marked`(-dark): the same once it's in: the orb, "In your Hall of Fame", Send to
-//   Ben and Jake.
+// - `hof-reveal-ask`: the reveal with the quiet "Hall of Fame?" card under the rank (the
+//   mockup's dashed slot and Yes).
+// - `hof-reveal-marked`(-dark): the same once it's in: the orb filled, "Hall of Fame", "On your
+//   profile. Tap to undo.", the warm edge and glow.
 // - `hof-reveal-full`: 2026 already holds 5 nights: "Your 2026 Hall of Fame is full", Swap one out.
 // - `hof-swap`: the Make room sheet.
-// - `hof-night`(-dark): your night page: the orb and "Hall of Fame" under the title, "Sam and Ben
-//   put this in their Hall of Fame", Send to Sam, Ben and Maya.
+// - `hof-night`(-dark): your night page: the orb over Sam's and Ben's faces, "Sam and Ben put
+//   this in their Hall of Fame", "You did too", and Send to Sam, Ben and Maya.
 // - `hof-profile`(-dark): your profile with the Hall of Fame shelf under your #1 and Lately.
 // - `hof-profile-friend`: Sam's profile with his Hall of Fame shelf.
 // - `hof-card`: the share card with the orb and "Hall of Fame" on the ticket's stub, and
 //   `hof-card-plain`, the same night's card without it ("Admit two").
 // - `hof-feed`(-dark): friends' nights in the feed: the rank chip ("#4 · 8.9") on a top-10 night,
-//   the score alone on a #14, faces and words for reactions, and "In Maya's Hall of Fame".
+//   in dark glass on the cover, the score alone on a #14, faces and words for reactions, and
+//   "maya and Jake put this in their Hall of Fame".
 // - `hof-orbs`: the orb at every size it's drawn, still and breathing, on dark and light.
 
 enum HallOfFameShots {

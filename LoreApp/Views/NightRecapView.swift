@@ -427,10 +427,6 @@ struct NightRecapView: View {
                         .accessibilityLabel("Score \(String(format: "%.1f", score))")
                 }
             }
-            if hallOfFame.isMarked(eveningId) {
-                HallOfFameTitle(orbSize: 30, font: HallOfFameFont.italic(19, relativeTo: .headline, semibold: true))
-                    .accessibilityIdentifier("hof.night.mark")
-            }
             let m = meta
             (Text(m.lead).foregroundColor(Theme.textSecondary)
              + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator).foregroundColor(Theme.textSecondary)
@@ -608,14 +604,16 @@ struct NightRecapView: View {
         let friends = hallOfFameFriends
         if marked || !friends.isEmpty {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                HallOfFameFriendsLine(people: friends)
+                HallOfFameFriendsLine(people: friends, youToo: marked && !friends.isEmpty, mine: marked,
+                                      me: (id: fixture?.myId ?? SupabaseAPI.shared.userId ?? "me",
+                                           initial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y"))
                 if marked {
                     SecondaryPill(title: HallOfFame.sendTitle(hallOfFameNames), systemImage: "square.and.arrow.up") {
                         hallOfFameSend = HallOfFameSendRequest(data: shareData)
                     }
                 }
             }
-            .padding(.top, Theme.spaceLG)
+            .padding(.top, 22)
         }
     }
 

@@ -728,8 +728,6 @@ struct RevealStepView: View {
     /// False draws the end of the entrance at once, so a screenshot never catches it midway.
     var animatesIn: Bool = true
     @State private var confetti: Double = 0
-    /// "Send to Ben and Jake" from the Hall of Fame card: the card, on its way to the share sheet.
-    @State private var hallOfFameSend: HallOfFameSendRequest?
     @ObservedObject private var hallOfFame = HallOfFameStore.shared
     private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
@@ -756,7 +754,6 @@ struct RevealStepView: View {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
-        .hallOfFameSend($hallOfFameSend)
     }
 
     /// Saved (rank-fun R3): the rank big, "Great night · 9.1" small, the weekly streak (shown
@@ -785,9 +782,7 @@ struct RevealStepView: View {
 
             // Hall of Fame: right after the rank lands, one quiet card. Nothing to dismiss.
             if !result.nightId.isEmpty {
-                HallOfFameAskCard(nightId: result.nightId, day: result.date, people: personNames(result.person),
-                                  titleFor: nightTitle,
-                                  onSend: { hallOfFameSend = HallOfFameSendRequest(data: shareData) },
+                HallOfFameAskCard(nightId: result.nightId, day: result.date, titleFor: nightTitle,
                                   animates: animatesIn && !still)
                     .padding(.top, Theme.spaceSM)
             }

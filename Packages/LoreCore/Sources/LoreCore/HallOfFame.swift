@@ -157,10 +157,10 @@ public enum HallOfFame {
 
     // The ask on the reveal, after the rank lands. It never pulses and there's nothing to dismiss.
     public static let askTitle = "Hall of Fame?"
-    public static let askLine = "A few nights a year make it in."
-    public static let askYes = "Put it in"
-    public static let markedTitle = "In your Hall of Fame"
-    public static let markedLine = "On your profile and your card."
+    public static let askLine = "Yours to call. Goes on your profile."
+    public static let askYes = "Yes"
+    public static let markedTitle = "Hall of Fame"
+    public static let markedLine = "On your profile. Tap to undo."
     public static let undo = "Take it out"
     public static func fullTitle(year: Int) -> String { "Your \(year) Hall of Fame is full" }
     public static func fullLine(limit: Int = perYearLimit) -> String {
@@ -173,27 +173,34 @@ public enum HallOfFame {
     public static let menuAdd = "Put in Hall of Fame"
     public static let menuRemove = "Take out of Hall of Fame"
     public static let shelfTitle = "Hall of Fame"
+    /// The shelf's right-hand label, as the mockup's "nights you marked".
+    public static let shelfDetail = "nights you marked"
     public static let saveFailed = "Couldn't save. Check your connection and try again."
 
-    /// The line naming friends who put their side in their Hall of Fame:
-    /// "In Ben's Hall of Fame", "Ben and Jake put this in their Hall of Fame",
-    /// "Ben, Jake, Sam and friends put this in their Hall of Fame". Nil with nobody to name.
+    /// The line naming friends who put their side in their Hall of Fame, as the mockup's
+    /// "**Ben and Jake** called this a core memory": "Ben put this in their Hall of Fame",
+    /// "Ben and Jake put this in their Hall of Fame", "Ben, Jake, Sam and friends put this in
+    /// their Hall of Fame". Nil with nobody to name.
     public static func friendsLine(_ names: [String]) -> String? {
-        let named = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        switch named.count {
-        case 0: return nil
-        case 1: return "In \(possessive(named[0])) Hall of Fame"
-        default:
-            let shown = Array(named.prefix(namedMax))
-            let who = named.count > namedMax
-                ? shown.joined(separator: ", ") + " and friends"
-                : shown.dropLast().joined(separator: ", ") + " and " + shown[shown.count - 1]
-            return "\(who) put this in their Hall of Fame"
-        }
+        friendsLineParts(names).map { $0.bold + $0.rest }
     }
 
-    /// Under the friends' line when you put your side in yours too.
-    public static let youToo = "Yours too"
+    /// The same line in two parts: the names (drawn bold) and the rest.
+    public static func friendsLineParts(_ names: [String]) -> (bold: String, rest: String)? {
+        let named = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        guard !named.isEmpty else { return nil }
+        let shown = Array(named.prefix(namedMax))
+        let who: String
+        switch named.count {
+        case 1: who = named[0]
+        case _ where named.count > namedMax: who = shown.joined(separator: ", ") + " and friends"
+        default: who = shown.dropLast().joined(separator: ", ") + " and " + shown[shown.count - 1]
+        }
+        return (who, " put this in their Hall of Fame")
+    }
+
+    /// Under the friends' line when you put yours in too (the mockup's "You did too").
+    public static let youToo = "You did too"
 
     /// On a friend's night: their own mark. "In Maya's Hall of Fame".
     public static func ownerLine(_ ownerName: String) -> String {

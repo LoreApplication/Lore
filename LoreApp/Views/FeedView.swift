@@ -911,6 +911,12 @@ struct FeedPostCard: View {
                         .overlay(ProfilePhoto(url: cover))
                         .clipShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
                         .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG))
+                        // Facelift v2's feed card: the rank chip in dark glass, top left of the cover.
+                        .overlay(alignment: .topLeading) {
+                            if friendRankChip != nil {
+                                FeedRankChip(position: post.rankPosition ?? 0, score: chipScore).padding(12)
+                            }
+                        }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
@@ -929,17 +935,13 @@ struct FeedPostCard: View {
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if let chip = friendRankChip {
-                    // A friend's night inside their top 10: "#4 · 8.9" (FriendRank). Outside it,
-                    // and on your own nights, the score alone as before.
-                    Text(chip)
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
-                        .monospacedDigit()
-                        .padding(.horizontal, 10).padding(.vertical, 5)
-                        .background(Theme.accentWash).clipShape(Capsule())
-                        .lineLimit(1).fixedSize()
-                        .accessibilityLabel(FriendRank.feedChipSpoken(position: post.rankPosition,
-                                                                      score: chipScore) ?? chip)
+                if friendRankChip != nil {
+                    // A friend's night inside their top 10: "#4 · 8.9" (FriendRank) carries the
+                    // score, on the cover (or here with no photo). Outside it, and on your own
+                    // nights, the score alone as before.
+                    if photos.first == nil {
+                        FeedRankChip(position: post.rankPosition ?? 0, score: chipScore)
+                    }
                 } else {
                     Text(showScore ? String(format: "%.1f", post.score) : bandForScore(post.score).label)
                         .font(showScore ? Theme.rowScore : Theme.meta)
@@ -1043,18 +1045,16 @@ struct FeedPostCard: View {
         let friends = HallOfFame.friendsToName(post.hallOfFamePeople, ownerId: post.ownerId ?? "", viewerId: me,
                                                blockedIds: SupabaseAPI.shared.blockedIds)
         if isOwnPost {
-            if post.hallOfFame {
-                HallOfFameTitle(orbSize: 26, font: HallOfFameFont.italic(16, relativeTo: .subheadline, semibold: true))
-                    .padding(.top, Theme.spaceSM)
-            }
-            if !friends.isEmpty {
-                HallOfFameFriendsLine(people: friends).padding(.top, Theme.spaceSM)
+            if post.hallOfFame || !friends.isEmpty {
+                HallOfFameFriendsLine(people: friends, youToo: post.hallOfFame && !friends.isEmpty, mine: post.hallOfFame,
+                                      me: (id: me ?? "me", initial: post.initials))
+                    .padding(.top, Theme.spaceMD)
             }
         } else if post.hallOfFame || !friends.isEmpty {
             HallOfFameFriendsLine(people: friends,
                                   youToo: HallOfFame.viewerMarked(post.hallOfFamePeople, viewerId: me),
-                                  ownerName: post.hallOfFame ? post.who : nil)
-                .padding(.top, Theme.spaceSM)
+                                  ownerName: post.hallOfFame ? post.who : nil, ownerId: post.ownerId)
+                .padding(.top, Theme.spaceMD)
         }
     }
 
@@ -1115,6 +1115,45 @@ struct FeedPostCard: View {
             nightDate: post.nightDate ?? "",
             coverURL: cover
         )
+    }
+}
+
+/// The feed's rank chip on a friend's top-10 night (Facelift v2 `.chip.dk`): "#4 · 8.9" in white,
+/// 13 pt bold, 28 tall, in dark glass. On a #1 the "#1" shimmers through the pastel gradient
+/// (3.4 s, still under Reduce Motion).
+struct FeedRankChip: View {
+    let position: Int
+    let score: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var phase = false
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if position == 1 {
+                Text("#1")
+                    .foregroundStyle(LinearGradient(stops: [
+                        .init(color: Color(hex: "F9A8C9"), location: 0), .init(color: Color(hex: "FFCBA4"), location: 0.22),
+                        .init(color: Color(hex: "FFF6EA"), location: 0.32), .init(color: Color(hex: "FFCBA4"), location: 0.42),
+                        .init(color: Color(hex: "CDB4F6"), location: 0.7), .init(color: Color(hex: "F9A8C9"), location: 1)],
+                        startPoint: UnitPoint(x: phase ? -1 : 0, y: 0), endPoint: UnitPoint(x: phase ? 1 : 2, y: 0)))
+            } else {
+                Text("#\(position)")
+            }
+            if let score, !score.isEmpty { Text(" · \(score)") }
+        }
+        .font(.system(size: 13, weight: .bold)).monospacedDigit()
+        .foregroundColor(.white)
+        .lineLimit(1).fixedSize()
+        .padding(.horizontal, 11).frame(height: 28)
+        .background(Capsule().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.66)))
+        .background(.ultraThinMaterial, in: Capsule())
+        .environment(\.colorScheme, .dark)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(FriendRank.feedChipSpoken(position: position, score: score) ?? "#\(position)")
+        .onAppear {
+            guard position == 1, !reduceMotion else { return }
+            withAnimation(.linear(duration: 3.4).repeatForever(autoreverses: false)) { phase = true }
+        }
     }
 }
 

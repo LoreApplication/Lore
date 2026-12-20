@@ -17,12 +17,12 @@ struct ClipPhoto: View {
     let url: URL?
     var focusY: CGFloat = 0.7
 
-    @Environment(\.clipPhotoOverride) private var override
+    @Environment(\.clipPhotoOverride) private var standIn
     @State private var loaded: UIImage?
 
     var body: some View {
         GeometryReader { geo in
-            let image = override ?? loaded
+            let image = standIn ?? loaded
             ZStack(alignment: .topLeading) {
                 Color(hex: 0x2A2224)
                 if let image {
@@ -41,7 +41,7 @@ struct ClipPhoto: View {
             .clipped()
         }
         .task(id: url) {
-            guard override == nil, loaded == nil, let url else { return }
+            guard standIn == nil, loaded == nil, let url else { return }
             guard let answer = try? await URLSession.shared.data(from: url), let image = UIImage(data: answer.0) else { return }
             withAnimation(.easeOut(duration: 0.3)) { loaded = image }
         }
@@ -234,8 +234,8 @@ struct ClipStopList: View {
                             .foregroundStyle(ClipStyle.text2)
                     }
                 }
-                .frame(minHeight: 54)
                 .padding(.vertical, 6)
+                .frame(minHeight: 54)
                 .accessibilityElement(children: .combine)
             }
         }
@@ -321,8 +321,8 @@ struct ClipWhichOneScreen: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 ClipRadio(on: on)
                             }
-                            .frame(minHeight: 64)
                             .padding(.vertical, 8)
+                            .frame(minHeight: 64)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -409,7 +409,7 @@ struct ClipTakeScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 24)
-                .padding(.top, 30)
+                .padding(.top, 28)
 
                 HStack(spacing: 8) {
                     ForEach(ClipGut.allCases, id: \.self) { g in
@@ -443,7 +443,7 @@ struct ClipTakeScreen: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 48)
+                .padding(.top, 32)
 
                 HStack(alignment: .firstTextBaseline) {
                     Text(ClipCopy.favoriteLabel).clipMono()
@@ -578,7 +578,7 @@ struct ClipEndScreen: View {
                 }
             }
             .padding(.horizontal, 22)
-            .padding(.top, 60)
+            .padding(.top, 62)
             .padding(.bottom, 140)
         }
         .scrollIndicators(.hidden)

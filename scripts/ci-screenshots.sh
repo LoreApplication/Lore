@@ -88,6 +88,8 @@ people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-em
 empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
 invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-story-hint
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light"
+night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
+share-card-sky share-card-sky-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2

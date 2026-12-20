@@ -1,0 +1,427 @@
+import SwiftUI
+import UIKit
+import LoreCore
+
+// The sky over your night: the real sky over the night's last stop, drawn only behind its words,
+// never on its photo. The maths and the picture's geometry are LoreCore's (NightSkyAstronomy,
+// NightSkyScene); this file draws them. Mockup: night-sky (V4 "the print", card C1).
+//
+// `NightSkyView(place:time:)` is the sky on its own, for any screen that wants it behind a name
+// (the log-night reveal can use it). `NightSkyPanel` puts it behind a block of words and dims it
+// behind each one marked `.onNightSky()`.
+
+/// A fixed sky ink (0xRRGGBB). The sky is the same dark night in light and dark mode.
+func skyInk(_ hex: UInt32) -> Color {
+    Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+          blue: Double(hex & 0xFF) / 255)
+}
+
+/// The real sky at a place and time, aimed so its hero (the Moon, else the brightest planet) sits
+/// at `slot`. Decoration only: hidden from VoiceOver and taps go through it. Nothing moves, so
+/// Reduce Motion has nothing to turn off.
+struct NightSkyView: View {
+    let sky: NightSkySnapshot
+    var slot: NightSkySlot = NightSkyVariant.current.slot
+    /// The words on the sky, in this view's points: the sky is dimmed behind each.
+    var pockets: [NightSkyPocket] = []
+
+    init(place: NightSkyPlace, time: Date, slot: NightSkySlot = NightSkyVariant.current.slot,
+         pockets: [NightSkyPocket] = []) {
+        self.sky = NightSkySnapshot(place: place, time: time)
+        self.slot = slot
+        self.pockets = pockets
+    }
+
+    init(sky: NightSkySnapshot, slot: NightSkySlot, pockets: [NightSkyPocket] = []) {
+        self.sky = sky
+        self.slot = slot
+        self.pockets = pockets
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let scene = NightSkyScene(sky: sky, width: Double(size.width), height: Double(size.height), slot: slot)
+            NightSkyPainter.paint(&context, size: size, scene: scene, pockets: pockets)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Draws a `NightSkyScene`, as the mockup's SVG does: the sky's gradient, the horizon's glow, then
+/// the lines, halos, stars, planets and moon (cut away behind the words), then a soft shade over
+/// each word's pocket.
+enum NightSkyPainter {
+    static func paint(_ context: inout GraphicsContext, size: CGSize, scene: NightSkyScene, pockets: [NightSkyPocket]) {
+        let rect = CGRect(origin: .zero, size: size)
+        context.fill(Path(rect), with: .color(skyInk(NightSkyInk.base)))
+        let z = CGPoint(x: scene.zenith.x, y: scene.zenith.y)
+        let r = CGFloat(scene.horizonRadius)
+        let gradient = Gradient(stops: NightSkyInk.gradient.map { Gradient.Stop(color: skyInk($0.0), location: $0.1) })
+        context.fill(Path(rect), with: .radialGradient(gradient, center: z, startRadius: 0, endRadius: r))
+
+        // The horizon, where it crosses the block: a soft pastel city glow along it.
+        var horizon = context
+        horizon.opacity = NightSkyInk.horizonOpacity
+        horizon.addFilter(.blur(radius: NightSkyInk.horizonBlur))
+        horizon.stroke(Path(ellipseIn: CGRect(x: z.x - r, y: z.y - r, width: r * 2, height: r * 2)),
+                       with: .linearGradient(Gradient(colors: NightSkyInk.horizon.map(skyInk)),
+                                             startPoint: CGPoint(x: z.x - r, y: z.y),
+                                             endPoint: CGPoint(x: z.x + r, y: z.y)),
+                       lineWidth: NightSkyInk.horizonWidth)
+
+        context.drawLayer { layer in
+            let lineInk = skyInk(NightSkyInk.line)
+            for line in scene.lines {
+                var p = Path()
+                p.move(to: CGPoint(x: line.from.x, y: line.from.y))
+                p.addLine(to: CGPoint(x: line.to.x, y: line.to.y))
+                layer.stroke(p, with: .color(lineInk.opacity(line.opacity)),
+                             style: StrokeStyle(lineWidth: line.width, lineCap: .round))
+            }
+            for disc in scene.halos + scene.dots { draw(disc, in: &layer) }
+            if let moon = scene.moon { draw(moon, in: &layer) }
+
+            // Behind every word, most of the stars, lines and moon are taken away.
+            var cut = layer
+            cut.blendMode = .destinationOut
+            cut.addFilter(.blur(radius: NightSkyInk.pocketBlur))
+            for pocket in pockets {
+                cut.fill(roundedBox(pocket, pad: NightSkyInk.pocketCutPad),
+                         with: .color(.black.opacity(NightSkyInk.pocketCut)))
+            }
+        }
+
+        // Then a soft dark pocket over each.
+        var shade = context
+        shade.addFilter(.blur(radius: NightSkyInk.pocketBlur))
+        for pocket in pockets {
+            shade.fill(roundedBox(pocket, pad: NightSkyInk.pocketShadePad), with: .color(.black.opacity(NightSkyInk.pocketShade)))
+        }
+    }
+
+    static func roundedBox(_ pocket: NightSkyPocket, pad: Double) -> Path {
+        let b = pocket.box(pad: pad)
+        let rect = CGRect(x: b.x, y: b.y, width: b.width, height: b.height)
+        let radius = min(CGFloat(b.radius), rect.height / 2, rect.width / 2)
+        return Path(roundedRect: rect, cornerRadius: radius, style: .circular)
+    }
+
+    private static func draw(_ disc: NightSkyScene.Disc, in layer: inout GraphicsContext) {
+        let c = CGPoint(x: disc.center.x, y: disc.center.y), r = CGFloat(disc.radius)
+        let path = Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2))
+        var g = layer
+        g.opacity = disc.opacity
+        switch disc.fill {
+        case .solid(let hex):
+            g.fill(path, with: .color(skyInk(hex)))
+        case .soft:
+            g.fill(path, with: .radialGradient(Gradient(stops: [
+                .init(color: .white.opacity(0.42), location: 0),
+                .init(color: .white.opacity(0.12), location: 0.25),
+                .init(color: .white.opacity(0), location: 1),
+            ]), center: c, startRadius: 0, endRadius: r))
+        case .moonGlow:
+            g.fill(path, with: .radialGradient(moonGlow, center: c, startRadius: 0, endRadius: r))
+        case .moonCorona:
+            g.fill(path, with: .radialGradient(moonCorona, center: c, startRadius: 0, endRadius: r))
+        }
+    }
+
+    static let moonGlow = Gradient(stops: [
+        .init(color: skyInk(0xFFE6D2).opacity(0.34), location: 0),
+        .init(color: skyInk(0xFFCBA4).opacity(0.15), location: 0.22),
+        .init(color: skyInk(0xF9A8C9).opacity(0.07), location: 0.55),
+        .init(color: skyInk(0xCDB4F6).opacity(0), location: 1),
+    ])
+    static let moonCorona = Gradient(stops: [
+        .init(color: skyInk(0xFFF1E4).opacity(0.45), location: 0.4),
+        .init(color: skyInk(0xFFE6D2).opacity(0), location: 1),
+    ])
+
+    /// The Moon: its big glow, its corona, then the disc with its real phase, lit side toward the Sun.
+    private static func draw(_ moon: NightSkyScene.Moon, in layer: inout GraphicsContext) {
+        let c = CGPoint(x: moon.center.x, y: moon.center.y), mr = CGFloat(moon.radius)
+        let glow = mr * 8, corona = mr * 2.2
+        layer.fill(Path(ellipseIn: CGRect(x: c.x - glow, y: c.y - glow, width: glow * 2, height: glow * 2)),
+                   with: .radialGradient(moonGlow, center: c, startRadius: 0, endRadius: glow))
+        layer.fill(Path(ellipseIn: CGRect(x: c.x - corona, y: c.y - corona, width: corona * 2, height: corona * 2)),
+                   with: .radialGradient(moonCorona, center: c, startRadius: 0, endRadius: corona))
+        var disc = layer
+        disc.translateBy(x: c.x, y: c.y)
+        disc.rotate(by: .degrees(moon.limbAngle))
+        disc.fill(Path(ellipseIn: CGRect(x: -mr, y: -mr, width: mr * 2, height: mr * 2)),
+                  with: .color(skyInk(NightSkyInk.moonDark)))
+        if let outline = NightSkyScene.moonLitOutline(radius: moon.radius, litFraction: moon.litFraction) {
+            var lit = Path()
+            lit.addLines(outline.map { CGPoint(x: $0.x, y: $0.y) })
+            lit.closeSubpath()
+            disc.fill(lit, with: .color(skyInk(NightSkyInk.moonLit)))
+        }
+    }
+}
+
+// MARK: - Words on the sky
+
+/// One block of words on a `NightSkyPanel`, so the sky is dimmed behind it.
+struct NightSkyTextMark {
+    let bounds: Anchor<CGRect>
+    /// The block's line height, to give each line its own pocket. Nil: one pocket.
+    let lineHeight: CGFloat?
+}
+
+struct NightSkyTextKey: PreferenceKey {
+    static let defaultValue: [NightSkyTextMark] = []
+    static func reduce(value: inout [NightSkyTextMark], nextValue: () -> [NightSkyTextMark]) {
+        value += nextValue()
+    }
+}
+
+extension View {
+    /// Marks words that sit on the sky: the sky is dimmed behind them and they get the mockup's
+    /// soft shadow (0 1px 10px, 55%).
+    /// The score's gradient has no shadow (`shadow: false`), as in the mockup.
+    func onNightSky(lineHeight: CGFloat? = nil, shadow: Bool = true) -> some View {
+        self
+            .shadow(color: skyInk(NightSkyInk.textShadow).opacity(shadow ? NightSkyInk.textShadowOpacity : 0),
+                    radius: 5, x: 0, y: 1)
+            .anchorPreference(key: NightSkyTextKey.self, value: .bounds) {
+                [NightSkyTextMark(bounds: $0, lineHeight: lineHeight)]
+            }
+    }
+}
+
+/// Content on the real sky: the sky fills the content's frame, aimed at `slot`, with a pocket
+/// behind every word marked `.onNightSky()`.
+struct NightSkyPanel<Content: View>: View {
+    let sky: NightSkySnapshot
+    let slot: NightSkySlot
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        content
+            .backgroundPreferenceValue(NightSkyTextKey.self) { marks in
+                GeometryReader { geo in
+                    NightSkyView(sky: sky, slot: slot, pockets: marks.flatMap { mark -> [NightSkyPocket] in
+                        let r = geo[mark.bounds]
+                        let pocket = NightSkyPocket(x: Double(r.minX), y: Double(r.minY),
+                                                    width: Double(r.width), height: Double(r.height))
+                        guard let lh = mark.lineHeight, lh > 0 else { return [pocket] }
+                        return pocket.lines(max(1, Int((r.height / lh).rounded())))
+                    })
+                }
+            }
+    }
+}
+
+/// The score on the sky: the number in the pastel gradient, "your score" under it.
+struct NightSkyScore: View {
+    let text: String
+    let caption: String?
+    let size: CGFloat
+    let captionSize: CGFloat
+    var alignment: HorizontalAlignment = .leading
+
+    static let gradient = LinearGradient(colors: NightSkyInk.score.map(skyInk),
+                                         startPoint: UnitPoint(x: 0, y: 0.2), endPoint: UnitPoint(x: 1, y: 0.8))
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 0) {
+            Text(text)
+                .font(.system(size: size, weight: .semibold, design: .serif))
+                .tracking(-size * 0.02)
+                .foregroundStyle(Self.gradient)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+            if let caption {
+                Text(caption)
+                    .font(.system(size: captionSize, design: .monospaced))
+                    .foregroundColor(skyInk(NightSkyInk.date))
+                    .lineLimit(1)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A round glass button on the sky (the mockup's 44 pt circles, white at 12% over a blur).
+struct NightSkyGlassButton<Label: View>: View {
+    let action: () -> Void
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        Button(action: action) { NightSkyGlassCircle { label } }
+            .buttonStyle(.plain)
+    }
+}
+
+struct NightSkyGlassCircle<Label: View>: View {
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        label
+            .foregroundColor(.white)
+            .frame(width: Theme.minTarget, height: Theme.minTarget)
+            .background(Color.white.opacity(0.12), in: Circle())
+            .background(.ultraThinMaterial, in: Circle())
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+            .environment(\.colorScheme, .dark)
+            .contentShape(Circle())
+    }
+}
+
+// MARK: - The share card, C1
+
+/// Share card C1: the photo on top, untouched, then the name, score, people and route on the
+/// real sky over the last stop, with the moon low on the right and "sky over smalls · 1:20 am"
+/// next to the wordmark. Laid out in the mockup's 306 x 544 points and scaled to the card's
+/// 360 x 640 (rendered at 3x: 1080 x 1920).
+struct NightSkyCardView: View {
+    let data: ShareCardData
+    let moment: NightSkyMoment
+    /// The photo on the card (the Main pick), if any.
+    let photo: UIImage?
+    /// The editor's preview has the mockup's rounded corners; the exported image is square-cornered.
+    var rounded: Bool = false
+
+    static let design = CGSize(width: 306, height: 544)
+    static var scale: CGFloat { ShareCardView.size.width / design.width }
+
+    var body: some View {
+        let sky = moment.sky
+        NightSkyPanel(sky: sky, slot: NightSkyCardVariant.c1Slot) {
+            ZStack(alignment: .topLeading) {
+                Color.clear.frame(width: Self.design.width, height: Self.design.height)
+                if let photo {
+                    Color.clear
+                        .frame(width: Self.design.width - 24, height: 262)
+                        .overlay(Image(uiImage: photo).resizable().scaledToFill())
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .offset(x: 12, y: 12)
+                }
+                words
+                    .frame(width: Self.design.width - 40, alignment: .leading)
+                    .offset(x: 20, y: 290)
+                footer
+                    .frame(width: Self.design.width - 40)
+                    .offset(x: 20, y: Self.design.height - 16 - 18)
+            }
+            .frame(width: Self.design.width, height: Self.design.height, alignment: .topLeading)
+        }
+        .frame(width: Self.design.width, height: Self.design.height)
+        .clipShape(RoundedRectangle(cornerRadius: rounded ? 22 : 0, style: .continuous))
+        .scaleEffect(Self.scale, anchor: .topLeading)
+        .frame(width: ShareCardView.size.width, height: ShareCardView.size.height, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText(sky))
+    }
+
+    private var stopTime: String { clockLabel(moment.minutes) }
+
+    private func accessibilityText(_ sky: NightSkySnapshot) -> String {
+        var parts = ["Share card: \(data.title)", data.dayLine]
+        if case .number(let s) = data.scoreDisplay { parts.append("scored \(s)") }
+        if let with = withLine(data.person) { parts.append(with) }
+        return parts.joined(separator: ", ") + ". "
+            + NightSkyWords.voiceOver(sky, stopName: moment.stopName, time: stopTime)
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(NightSkyWords.cardDateLine(date: data.nightDate, area: data.area))
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundColor(skyInk(NightSkyInk.date))
+                .lineLimit(1)
+                .onNightSky()
+            HStack(alignment: .top, spacing: 12) {
+                Text(data.title)
+                    .font(.system(size: 27, weight: .semibold, design: .serif)).italic()
+                    .tracking(-0.54)
+                    .foregroundColor(skyInk(NightSkyInk.title))
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onNightSky(lineHeight: 31)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                score
+            }
+            .padding(.top, 4)
+            if let who = withLine(data.person) {
+                (Text("with ").foregroundColor(skyInk(NightSkyInk.cardWith))
+                 + Text(String(who.dropFirst(5))).fontWeight(.semibold).foregroundColor(skyInk(NightSkyInk.title)))
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .onNightSky()
+                    .padding(.top, 8)
+            }
+            if let route = NightSkyWords.cardRoute(data.venues.map { (name: $0.name, minutes: $0.timeMinutes) }) {
+                Text(route)
+                    .font(.system(size: 12))
+                    .foregroundColor(skyInk(NightSkyInk.route))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onNightSky(lineHeight: 17)
+                    .padding(.top, 5)
+            }
+        }
+    }
+
+    @ViewBuilder private var score: some View {
+        switch data.scoreDisplay {
+        case .number(let s):
+            NightSkyScore(text: s, caption: "score", size: 38, captionSize: 9.5, alignment: .trailing)
+                .onNightSky(shadow: false)
+        case .label(let s):
+            NightSkyScore(text: s, caption: nil, size: 20, captionSize: 9.5, alignment: .trailing)
+                .frame(maxWidth: 110, alignment: .trailing)
+                .onNightSky(shadow: false)
+        case .missing:
+            EmptyView()
+        }
+    }
+
+    private var footer: some View {
+        HStack(alignment: .center) {
+            Image(LoreWordmark.imageName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(height: 15)
+                .foregroundStyle(skyInk(0xF6F1EA))
+            Spacer(minLength: 8)
+            Text(NightSkyWords.caption(stopName: moment.stopName, time: stopTime))
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundColor(skyInk(NightSkyInk.caption))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .onNightSky()
+        }
+        .frame(height: 18)
+    }
+
+    /// The card as a 1080 x 1920 image.
+    @MainActor
+    static func render(data: ShareCardData, moment: NightSkyMoment, photo: UIImage?) -> UIImage? {
+        let renderer = ImageRenderer(content: NightSkyCardView(data: data, moment: moment, photo: photo))
+        renderer.scale = 3
+        return renderer.uiImage
+    }
+}
+
+extension ShareCardData {
+    /// The place and time of the card's sky: the last stop with a place, at its time. Nil when
+    /// the night's date isn't known (the card is then the classic one).
+    var skyMoment: NightSkyMoment? {
+        let stops = venues.enumerated().map { i, v in
+            (name: v.name, minutes: v.timeMinutes,
+             latitude: venuePlaces.indices.contains(i) ? venuePlaces[i]?.latitude : nil,
+             longitude: venuePlaces.indices.contains(i) ? venuePlaces[i]?.longitude : nil)
+        }
+        return NightSkyMoment.of(date: nightDate, stops: stops)
+    }
+
+    /// Which share card this night gets: C1 on the sky when its date is known.
+    var usesSkyCard: Bool { NightSkyCardVariant.current == .c1 && skyMoment != nil }
+}

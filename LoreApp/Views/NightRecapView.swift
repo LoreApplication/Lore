@@ -83,6 +83,12 @@ struct NightRecapView: View {
     @State private var hallOfFamePeople: [HallOfFamePerson] = []
     @State private var hallOfFameSend: HallOfFameSendRequest?
     @State private var hallOfFameSwap: HallOfFameSwapRequest?
+    /// The sky over the night: the page's top safe area, so the sky can run up under it.
+    @State private var skyTopInset: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption) private var skyDateSize: CGFloat = 12
+    @ScaledMetric(relativeTo: .title) private var skyScoreSize: CGFloat = 30
+    @ScaledMetric(relativeTo: .caption2) private var skyCaptionSize: CGFloat = 10.5
+    @ScaledMetric(relativeTo: .subheadline) private var skyPeopleSize: CGFloat = 14.5
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
@@ -215,6 +221,11 @@ struct NightRecapView: View {
                 .overlay(alignment: .top) { topBar(barBottom: barBottom, safeTop: outer.safeAreaInsets.top,
                                                    width: outer.size.width) }
             }
+            .background(GeometryReader { geo in
+                Color.clear
+                    .onAppear { skyTopInset = geo.safeAreaInsets.top }
+                    .onChange(of: geo.safeAreaInsets.top) { _, top in skyTopInset = top }
+            })
             .background(Theme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
             .interactiveDismissDisabled(deleting)
@@ -321,14 +332,21 @@ struct NightRecapView: View {
     private func page(_ ev: Evening, barBottom: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             let cover = photoURLs.first
-            if let cover {
-                coverPhoto(cover)
+            if let moment = skyMoment {
+                // The sky over the night (#367), behind its name (never on its photo). The
+                // facelift's top bar (#365) floats over it with back, Share and •••.
+                skyHeader(ev, moment: moment)
                     .padding(.horizontal, -Self.cardEdge)
+            } else {
+                if let cover {
+                    coverPhoto(cover)
+                        .padding(.horizontal, -Self.cardEdge)
+                }
+                // `#nHead`: 24 pt from the edges, its top 176 pt up into the cover's fade.
+                header(ev)
+                    .padding(.horizontal, Self.textEdge - Self.cardEdge)
+                    .padding(.top, cover == nil ? barBottom + Theme.spaceMD : -CGFloat(NightHeaderChrome.titleOverlap))
             }
-            // `#nHead`: 24 pt from the edges, its top 176 pt up into the cover's fade.
-            header(ev)
-                .padding(.horizontal, Self.textEdge - Self.cardEdge)
-                .padding(.top, cover == nil ? barBottom + Theme.spaceMD : -CGFloat(NightHeaderChrome.titleOverlap))
             hallOfFameSection
             if let line = nudge.message {
                 ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
@@ -346,8 +364,9 @@ struct NightRecapView: View {
                     Task { await shared.leave(nightId: eveningId) }
                 } : nil)
                     .padding(.top, Theme.spaceXL)
-            } else if let line = people.line {
-                // `#nWho`: the faces and the names on a card, 22 pt under the header.
+            } else if skyMoment == nil, let line = people.line {
+                // `#nWho`: the faces and the names on a card, 22 pt under the header. On the sky,
+                // they're on the sky instead (#367).
                 peopleLine(line)
                     .padding(.vertical, 12).padding(.horizontal, 14)
                     .faceliftCard(radius: 24)
@@ -681,23 +700,7 @@ struct NightRecapView: View {
 
     /// The night's one •••: everything secondary.
     private var moreMenu: some View {
-        Menu {
-            ForEach(menuItems, id: \.self) { item in
-                Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
-            }
-            hallOfFameMenuItem
-            // The ways out (main's #243), last and apart from the edits.
-            Divider()
-            // Your copy of a friend's night: take yourself off theirs. Yours stays.
-            if RankedCopies.source(of: eveningId) != nil {
-                Button { confirmLeave = true } label: {
-                    Label("Leave your friend's night", systemImage: "person.crop.circle.badge.minus")
-                }
-            }
-            Button(role: .destructive) { confirmDelete = true } label: {
-                Label("Delete night", systemImage: "trash")
-            }
-        } label: {
+        Menu { moreMenuItems } label: {
             FaceliftCircle(symbol: "ellipsis", glass: true)
         }
         .disabled(deleting)
@@ -764,6 +767,25 @@ struct NightRecapView: View {
         }
     }
 
+    /// The •••'s items (the facelift's ••• circle in the top bar).
+    @ViewBuilder private var moreMenuItems: some View {
+        ForEach(menuItems, id: \.self) { item in
+            Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
+        }
+        hallOfFameMenuItem
+        // The ways out (main's #243), last and apart from the edits.
+        Divider()
+        // Your copy of a friend's night: take yourself off theirs. Yours stays.
+        if RankedCopies.source(of: eveningId) != nil {
+            Button { confirmLeave = true } label: {
+                Label("Leave your friend's night", systemImage: "person.crop.circle.badge.minus")
+            }
+        }
+        Button(role: .destructive) { confirmDelete = true } label: {
+            Label("Delete night", systemImage: "trash")
+        }
+    }
+
     private func run(_ item: NightPageMenuItem) {
         switch item {
         case .addStop: editing = EditNightOpen(focus: .addStop)
@@ -808,7 +830,9 @@ struct NightRecapView: View {
             bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
             nightDate: ev?.date ?? "",
             coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL,
-            hallOfFame: hallOfFame.isMarked(eveningId)
+            hallOfFame: hallOfFame.isMarked(eveningId),
+            venuePlaces: orderedStops.map(Self.skyPlace),
+            area: orderedStops.last?.area
         )
     }
 
@@ -897,6 +921,332 @@ extension NightPageMenuItem {
         case .setCover: return "star"
         case .rerank: return "arrow.up.arrow.down"
         case .editDetails: return "pencil"
+        }
+    }
+}
+
+// MARK: - The sky over the night
+
+/// The night page's top on the real sky over its last stop (`NightSkyVariant.current`: V4 "the
+/// print" today, V2 and V3 one value away). The sky is only behind the words: the photo sits on it
+/// as a print, untouched. Mockup: night-sky.
+extension NightRecapView {
+    /// The place and time of the night's sky: its last stop with a place, at that stop's time.
+    /// Nil only when the night's date can't be read (the page is then drawn as before).
+    var skyMoment: NightSkyMoment? {
+        guard let ev else { return nil }
+        return NightSkyMoment.of(date: ev.date, stops: orderedStops.map {
+            (name: $0.name, minutes: $0.timeMinutes, latitude: $0.latitude, longitude: $0.longitude)
+        })
+    }
+
+    static func skyPlace(_ venue: Venue) -> NightSkyPlace? {
+        guard let lat = venue.latitude, let lon = venue.longitude else { return nil }
+        return NightSkyPlace(latitude: lat, longitude: lon)
+    }
+
+    /// The buttons' top: just under the status bar when there is one, else 16 pt down the sheet.
+    var skyTop: CGFloat { max(16, skyTopInset + 6) }
+
+    /// "Sky over Smalls at 1:20 AM: waxing gibbous moon, Orion.", read after the name.
+    func skyVoiceOver(_ sky: NightSkySnapshot, _ moment: NightSkyMoment) -> String {
+        NightSkyWords.voiceOver(sky, stopName: moment.stopName, time: clockLabel(moment.minutes))
+    }
+
+    @ViewBuilder
+    func skyHeader(_ ev: Evening, moment: NightSkyMoment) -> some View {
+        let sky = moment.sky
+        switch fixture?.skyVariant ?? NightSkyVariant.current {
+        case .print: skyPrint(ev, sky: sky, moment: moment)
+        case .skyHeader: skyBigHeader(ev, sky: sky, moment: moment)
+        case .skyCard: skyCardHeader(ev, sky: sky, moment: moment)
+        }
+    }
+
+    /// The sky block's soft shadow in light mode, so it reads as an inset, not a hole.
+    private var skyShadow: Color {
+        Color(red: 40 / 255, green: 24 / 255, blue: 48 / 255).opacity(colorScheme == .dark ? 0 : 0.2)
+    }
+
+    /// The people on the sky only when the overlapping-nights section isn't showing them.
+    private var skyPeopleLine: String? { sharedDisplay == nil ? people.line : nil }
+
+    private var skyScore: String? {
+        guard model.nightScoresVisible, let score = model.eveningScores[eveningId] else { return nil }
+        return String(format: "%.1f", score)
+    }
+
+    // MARK: V4 · the print
+
+    private func skyPrint(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
+        NightSkyPanel(sky: sky, slot: NightSkySlot(x: 0.5, y: skyTop + 16, xIsFraction: true)) {
+            VStack(alignment: .leading, spacing: 0) {
+                skyButtons(glass: true)
+                    .padding(.top, skyTop)
+                if let cover = photoURLs.first {
+                    skyPhoto(cover, aspect: 361.0 / 276.0, radius: 22)
+                        .padding(.top, 8)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    skyDate
+                    skyTitle(ev, size: 34, lineHeight: 39, sky: sky, moment: moment)
+                        .padding(.top, 6)
+                    skyScoreAndPeople(scoreSize: skyScoreSize, divider: true)
+                        .padding(.top, 16)
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+        }
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
+        .shadow(color: skyShadow, radius: 17, x: 0, y: 14)
+    }
+
+    // MARK: V2 · sky header
+
+    private func skyBigHeader(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NightSkyPanel(sky: sky, slot: NightSkySlot(x: -50, y: skyTop + 66)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    skyButtons(glass: true)
+                        .padding(.horizontal, 16)
+                        .padding(.top, skyTop)
+                    VStack(alignment: .leading, spacing: 0) {
+                        skyDate
+                        skyTitle(ev, size: 40, lineHeight: 44, sky: sky, moment: moment)
+                            .frame(maxWidth: 300, alignment: .leading)
+                            .padding(.top, 8)
+                        if let line = skyPeopleLine {
+                            skyPeople(line).padding(.top, 22)
+                        }
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.top, 12)
+                }
+                .frame(maxWidth: .infinity, minHeight: 332 - 56 + skyTop, alignment: .topLeading)
+                .padding(.bottom, 24)
+            }
+            .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
+            .shadow(color: skyShadow, radius: 17, x: 0, y: 14)
+            if let cover = photoURLs.first {
+                skyPhoto(cover, aspect: 361.0 / 212.0, radius: 26)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+            }
+            if let score = skyScore {
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(score)
+                            .font(.system(size: skyScoreSize + 2, weight: .semibold, design: .serif))
+                            .foregroundStyle(colorScheme == .dark ? NightSkyScore.gradient : Self.lightScoreGradient)
+                        Text("your score")
+                            .font(.system(size: skyCaptionSize, design: .monospaced))
+                            .foregroundColor(Theme.textSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Your score \(score)")
+                    Text(meta.lead)
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 12).padding(.leading, 18).padding(.trailing, 16)
+                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+                .padding(.horizontal, 16)
+                .padding(.top, 14)
+            }
+        }
+    }
+
+    /// The score's gradient in light mode, darker so it clears 4.5:1 on the page (the mockup's).
+    static let lightScoreGradient = LinearGradient(colors: [skyInk(0xB33A6E), skyInk(0xA8521F), skyInk(0x6B43B3)],
+                                                   startPoint: UnitPoint(x: 0, y: 0.2), endPoint: UnitPoint(x: 1, y: 0.8))
+
+    // MARK: V3 · sky card
+
+    private func skyCardHeader(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let cover = photoURLs.first {
+                skyPhoto(cover, aspect: 393.0 / 350.0, radius: 0)
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
+                    .overlay(alignment: .top) {
+                        skyButtons(glass: true)
+                            .padding(.horizontal, 16)
+                            .padding(.top, skyTop)
+                    }
+            } else {
+                skyButtons(glass: false)
+                    .padding(.horizontal, 16)
+                    .padding(.top, skyTop)
+            }
+            NightSkyPanel(sky: sky, slot: NightSkySlot(x: -44, y: 42)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    skyDate
+                    skyTitle(ev, size: 30, lineHeight: 35, sky: sky, moment: moment)
+                        .frame(maxWidth: 270, alignment: .leading)
+                        .padding(.top, 6)
+                    skyScoreAndPeople(scoreSize: skyScoreSize + 4, divider: true)
+                        .padding(.top, 14)
+                        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1) }
+                        .padding(.top, 16)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 20).padding(.trailing, 20).padding(.bottom, 16).padding(.leading, 22)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .shadow(color: skyShadow, radius: 17, x: 0, y: 14)
+            .padding(.horizontal, 12)
+            .padding(.top, 12)
+        }
+    }
+
+    // MARK: Pieces
+
+    /// Room for the top bar's buttons on the sky. Launch 1.1: the facelift's top bar (#365) draws
+    /// back, Share and ••• over the sky as glass circles, so the sky's own back and ••• (#367)
+    /// would be a second set; this keeps their place in the layout.
+    private func skyButtons(glass: Bool) -> some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.minTarget)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func skyCircle<L: View>(glass: Bool, @ViewBuilder label: () -> L) -> some View {
+        if glass {
+            NightSkyGlassCircle { label() }
+        } else {
+            label()
+                .foregroundColor(Theme.text)
+                .frame(width: Theme.minTarget, height: Theme.minTarget)
+                .background(Theme.surface, in: Circle())
+                .contentShape(Circle())
+        }
+    }
+
+    /// The cover as a print on the sky. A tap opens the photos on it.
+    private func skyPhoto(_ url: String, aspect: CGFloat, radius: CGFloat) -> some View {
+        Button { pager = PhotoPage(index: 0) } label: {
+            Color.clear
+                .aspectRatio(aspect, contentMode: .fit)
+                .overlay(NightPagePhoto(url: url))
+                .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(radius > 0 ? 0.08 : 0), lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .shadow(color: .black.opacity(radius > 0 ? 0.45 : 0), radius: 20, x: 0, y: 18)
+        .accessibilityLabel("Cover photo")
+        .accessibilityHint("Opens the photos")
+    }
+
+    /// The night's grey line on the sky: "Sat, Dec 19 · 3 stops · #2 of 40", in the mono.
+    private var skyDate: some View {
+        let m = meta
+        return (Text(m.lead)
+                + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator)
+                + Text(m.rank ?? "").fontWeight(m.isFirst ? .semibold : .regular))
+            .font(.system(size: skyDateSize, design: .monospaced))
+            .foregroundColor(skyInk(NightSkyInk.date))
+            .fixedSize(horizontal: false, vertical: true)
+            .onNightSky(lineHeight: skyDateSize * 4 / 3)
+    }
+
+    /// The name, in the serif italic, then (for VoiceOver only) the sky in words.
+    private func skyTitle(_ ev: Evening, size: CGFloat, lineHeight: CGFloat, sky: NightSkySnapshot,
+                          moment: NightSkyMoment) -> some View {
+        let scaled = Theme.scaledSize(size, relativeTo: .largeTitle, at: typeSize)
+        return Text(ev.title)
+            .font(.system(size: scaled, weight: .semibold, design: .serif)).italic()
+            .tracking(-scaled * 0.02)
+            .foregroundColor(skyInk(NightSkyInk.title))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+            .onNightSky(lineHeight: lineHeight * scaled / size)
+            // The facelift's top bar gets its chrome once the name scrolls up to it (#365).
+            .background {
+                GeometryReader { g in
+                    Color.clear.preference(key: NightTitleFrameKey.self,
+                                           value: g.frame(in: .named(Self.scrollSpace)))
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(skyVoiceOver(sky, moment))
+                    .font(.system(size: 1))
+                    .foregroundColor(.clear)
+                    .frame(width: 1, height: 1)
+                    .clipped()
+                    .accessibilityLabel(skyVoiceOver(sky, moment))
+            }
+    }
+
+    /// The score (when scores show), a hairline, then the faces and who was there.
+    @ViewBuilder
+    private func skyScoreAndPeople(scoreSize: CGFloat, divider: Bool) -> some View {
+        let line = skyPeopleLine
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceMD))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        if skyScore != nil || line != nil {
+            layout {
+                if let score = skyScore {
+                    NightSkyScore(text: score, caption: "your score", size: scoreSize, captionSize: skyCaptionSize)
+                        .onNightSky(shadow: false)
+                        .padding(.trailing, divider && line != nil && !typeSize.isAccessibilitySize ? 14 : 0)
+                        .overlay(alignment: .trailing) {
+                            if divider && line != nil && !typeSize.isAccessibilitySize {
+                                Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1)
+                            }
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Your score \(score)")
+                }
+                if let line { skyPeople(line) }
+            }
+        }
+    }
+
+    /// The faces and "You, Sam and Ava" on the sky (the verdict under it when there is one). A tap
+    /// shows who ranked what, as on the page without the sky.
+    @ViewBuilder
+    private func skyPeople(_ line: String) -> some View {
+        let verdict = nightVerdictLine(sides)
+        let content = HStack(alignment: .center, spacing: 10) {
+            NightFaces(people: people, tagged: tagged,
+                       myInitial: fixture?.myInitial ?? MyNightsSnapshot.shared.initial ?? "Y",
+                       myId: fixture?.myId ?? MyNightsSnapshot.shared.me ?? "me",
+                       ring: skyInk(0x1B1722), scale: 34.0 / 38.0)
+                .padding(.leading, -4)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line)
+                    .font(.system(size: skyPeopleSize, weight: .semibold))
+                    .foregroundColor(skyInk(NightSkyInk.title))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onNightSky()
+                if let verdict {
+                    Text(verdict)
+                        .font(.system(size: skyPeopleSize))
+                        .foregroundColor(skyInk(NightSkyInk.with))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onNightSky()
+                }
+            }
+        }
+        .frame(minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        if compareSourceId != nil {
+            Button { showCompare = true } label: { content }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityHint("Shows who ranked what")
+        } else {
+            content.accessibilityElement(children: .combine)
         }
     }
 }
@@ -1064,14 +1414,18 @@ private struct NightFaces: View {
     let myInitial: String
     let myId: String
     // `facesRow(…, 38)`: 38 pt faces, 8 pt overlap, a 2 pt ring in the card's color.
+    /// The ring around each face: the card's color, or the sky's (#1B1722) on the sky (#367).
+    var ring: Color = Theme.surface
+    /// 34/38 on the sky, as in its mockup.
+    var scale: CGFloat = 1
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 38
 
     var body: some View {
-        let side = min(size, 56)
-        HStack(spacing: -8) {
+        let side = min(size, 56) * scale
+        HStack(spacing: -8 * scale) {
             ForEach(Array(people.names.prefix(5).enumerated()), id: \.offset) { i, name in
                 face(index: i, name: name, side: side)
-                    .overlay(Circle().stroke(Theme.surface, lineWidth: 2))
+                    .overlay(Circle().stroke(ring, lineWidth: 2))
             }
         }
         .accessibilityHidden(true)
@@ -1250,6 +1604,8 @@ struct NightPageFixture {
     var scrollTo: String? = nil
     /// Friends whose side of the night is in their Hall of Fame.
     var hallOfFamePeople: [HallOfFamePerson] = []
+    /// PR screenshots of the other sky layouts (V2, V3). Nil: `NightSkyVariant.current`.
+    var skyVariant: NightSkyVariant? = nil
 }
 
 /// The Hall of Fame's Make room sheet, from the night's •••.
@@ -1278,6 +1634,13 @@ struct HallOfFameSwapRequest: Identifiable {
 enum NightPageShots {
     static let screens = ["night-page", "night-page-scrolled", "night-page-comments",
                           "night-page-tagged", "night-page-solo", "night-page-details"]
+    /// The sky over your night (mockup night-sky): the crawl under its real sky over Smalls at
+    /// 1:20 AM (V4, light and dark, then V2 and V3), and Dinner at Dante with the moon not up yet.
+    static let skyScreens = ["night-page-sky", "night-page-sky-dark", "night-page-sky-v2", "night-page-sky-v3",
+                             "night-page-sky-moonless"]
+
+    static let crawlId = "0de00000-0000-4000-8000-00000000e0a4"
+    static let danteId = "0de00000-0000-4000-8000-00000000e0a5"
 
     static let halloweenId = "0de00000-0000-4000-8000-00000000e0a1"
     static let taggedId = "0de00000-0000-4000-8000-00000000e0a2"
@@ -1289,6 +1652,8 @@ enum NightPageShots {
                               displayName: "Ben Ito", avatarUrl: nil)
     static let maya = SBFriend(id: ProfileShots.mayaId, username: "mayaf",
                                displayName: "Maya Fields", avatarUrl: nil)
+    static let ava = SBFriend(id: "0de00000-0000-4000-8000-00000000a5a1", username: "avakim",
+                              displayName: "Ava Kim", avatarUrl: nil)
 
     private struct Night {
         let id: String
@@ -1298,6 +1663,8 @@ enum NightPageShots {
         let bucket: Bucket
         let stops: [(name: String, cat: Category, area: String, time: Int?, star: Bool)]
         var tags: [SBFriend] = []
+        /// Each stop's latitude and longitude, when the night has them (the sky screens).
+        var places: [(Double, Double)] = []
     }
 
     /// 24 ranked nights: Halloween is #1, the solo night #5, the tagged night #9.
@@ -1317,6 +1684,20 @@ enum NightPageShots {
                                          ("Insa", .club, "Gowanus", 23 * 60 + 45, true),
                                          ("Joe's Pizza", .dinner, "Greenwich Village", 2 * 60 + 30, false)],
                                  tags: [sam, ben, maya]))
+            case 2:
+                out.append(Night(id: crawlId, title: "WV Holiday Bar Crawl", person: "Sam, Ava", date: "2026-12-19",
+                                 bucket: .loved,
+                                 stops: [("Bar Pisellino", .drinks, "West Village", 21 * 60 + 10, false),
+                                         ("Employees Only", .drinks, "West Village", 23 * 60 + 5, true),
+                                         ("Smalls", .club, "West Village", 60 + 20, false)],
+                                 tags: [sam, ava],
+                                 places: [(40.7330, -74.0033), (40.7335, -74.0061), (40.7344, -74.0027)]))
+            case 3:
+                out.append(Night(id: danteId, title: "Dinner at Dante", person: "Ben", date: "2026-12-04",
+                                 bucket: .loved,
+                                 stops: [("Dante", .dinner, "Greenwich Village", 19 * 60, true)],
+                                 tags: [ben],
+                                 places: [(40.7290, -74.0006)]))
             case 5:
                 out.append(Night(id: soloId, title: "Just me and the bar", person: "", date: "2026-12-10",
                                  bucket: .loved,
@@ -1344,9 +1725,11 @@ enum NightPageShots {
             var stopIds: [String] = []
             for (i, stop) in night.stops.enumerated() {
                 let vid = "\(night.id)-v\(i)"
+                let place = night.places.indices.contains(i) ? night.places[i] : nil
                 db.items[vid] = Venue(id: vid, name: stop.name, category: stop.cat, eveningId: night.id,
                                       bucket: night.bucket, area: stop.area, timeMinutes: stop.time,
-                                      latitude: places[stop.name]?.0, longitude: places[stop.name]?.1)
+                                      latitude: place?.0 ?? places[stop.name]?.0,
+                                      longitude: place?.1 ?? places[stop.name]?.1)
                 db.catRanks[stop.cat, default: []].append(vid)
                 if stop.star { db.highlights.insert(vid) }
                 stopIds.append(vid)
@@ -1395,6 +1778,17 @@ enum NightPageShots {
                 canCompare: true))
         case "night-page-solo":
             return (soloId, NightPageFixture(photos: photos(["neon"])))
+        case "night-page-sky", "night-page-sky-dark", "night-page-sky-v2", "night-page-sky-v3":
+            let variant: NightSkyVariant? = name.hasSuffix("-v2") ? .skyHeader : name.hasSuffix("-v3") ? .skyCard : nil
+            return (crawlId, NightPageFixture(
+                photos: photos(["pisellino", "neon", "karaoke"]),
+                tagged: [sam, ava],
+                sides: [CompareSide(name: "You", position: 2, bucket: .loved, isMe: true),
+                        CompareSide(name: "Sam", position: 1, bucket: .loved, isMe: false),
+                        CompareSide(name: "Ava", position: 3, bucket: .loved, isMe: false)],
+                canCompare: true, skyVariant: variant))
+        case "night-page-sky-moonless":
+            return (danteId, NightPageFixture(photos: photos(["dante"]), tagged: [ben]))
         default:
             var fixture = NightPageFixture(
                 photos: photos(["karaoke", "neon", "lucien", "dante", "pisellino", "roof"],
@@ -1428,11 +1822,12 @@ struct NightPageShot: View {
     var body: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
-            if ready {
-                let shown = NightPageShots.screen(name)
-                NightRecapView(eveningId: shown.nightId, model: model, isPresented: .constant(true),
-                               fixture: shown.fixture)
-            }
+        }
+        // On a sheet, as the app opens it.
+        .sheet(isPresented: .constant(ready)) {
+            let shown = NightPageShots.screen(name)
+            NightRecapView(eveningId: shown.nightId, model: model, isPresented: .constant(true),
+                           fixture: shown.fixture)
         }
         .onAppear {
             model.db = NightPageShots.database

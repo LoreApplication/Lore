@@ -123,6 +123,15 @@
 		5A7E0001000000000000A001 /* WhatsNewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A7E0002000000000000A001 /* WhatsNewView.swift */; };
 		4F1C9A2E6B7D4E0C8A3B5D24 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D22 /* LoreCore */; };
 		4F1C9A2E6B7D4E0C8A3B5D25 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */; };
+		FACE11F7000000000000B001 /* FaceliftTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A001 /* FaceliftTheme.swift */; };
+		FACE11F7000000000000B002 /* FaceliftHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A002 /* FaceliftHaptics.swift */; };
+		FACE11F7000000000000B003 /* FaceliftPieces.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A003 /* FaceliftPieces.swift */; };
+		FACE11F7000000000000B004 /* Gelasio-Italic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A004 /* Gelasio-Italic.ttf */; };
+		FACE11F7000000000000B005 /* Gelasio-SemiBoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A005 /* Gelasio-SemiBoldItalic.ttf */; };
+		FACE11F7000000000000B006 /* DMMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A006 /* DMMono-Regular.ttf */; };
+		FACE11F7000000000000B007 /* DMMono-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A007 /* DMMono-Medium.ttf */; };
+		FACE11F7000000000000B008 /* Gelasio-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A008 /* Gelasio-OFL.txt */; };
+		FACE11F7000000000000B009 /* DMMono-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACE11F7000000000000A009 /* DMMono-OFL.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -262,6 +271,15 @@
 		E1A6E0020000000000000002 /* EngagementViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementViews.swift; sourceTree = "<group>"; };
 		E1A6E0020000000000000003 /* EngagementScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementScreenshots.swift; sourceTree = "<group>"; };
 		5A7E0002000000000000A001 /* WhatsNewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewView.swift; sourceTree = "<group>"; };
+		FACE11F7000000000000A001 /* FaceliftTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftTheme.swift; sourceTree = "<group>"; };
+		FACE11F7000000000000A002 /* FaceliftHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftHaptics.swift; sourceTree = "<group>"; };
+		FACE11F7000000000000A003 /* FaceliftPieces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftPieces.swift; sourceTree = "<group>"; };
+		FACE11F7000000000000A004 /* Gelasio-Italic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Gelasio-Italic.ttf; sourceTree = "<group>"; };
+		FACE11F7000000000000A005 /* Gelasio-SemiBoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Gelasio-SemiBoldItalic.ttf; sourceTree = "<group>"; };
+		FACE11F7000000000000A006 /* DMMono-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DMMono-Regular.ttf; sourceTree = "<group>"; };
+		FACE11F7000000000000A007 /* DMMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = DMMono-Medium.ttf; sourceTree = "<group>"; };
+		FACE11F7000000000000A008 /* Gelasio-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Gelasio-OFL.txt; sourceTree = "<group>"; };
+		FACE11F7000000000000A009 /* DMMono-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = DMMono-OFL.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -454,6 +472,7 @@
 				5E7700020000000000000002 /* SettingsLogic.swift */,
 				D51B06ECA2E74EB69F46E38E /* SupabaseAPI.swift */,
 				683A4A5C7FDF4D049C2DFABE /* Theme.swift */,
+				FACE11F7000000000000C001 /* Facelift */,
 				50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */,
 				2B5010D22AAC0C6E1674650A /* RecommendationPlaces.swift */,
 				1A9B7C3E5D2F4A6880C1E3A2 /* NightImportModel.swift */,
@@ -462,6 +481,30 @@
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
 			);
 			path = LoreApp;
+			sourceTree = "<group>";
+		};
+		FACE11F7000000000000C001 /* Facelift */ = {
+			isa = PBXGroup;
+			children = (
+				FACE11F7000000000000A001 /* FaceliftTheme.swift */,
+				FACE11F7000000000000A002 /* FaceliftHaptics.swift */,
+				FACE11F7000000000000A003 /* FaceliftPieces.swift */,
+				FACE11F7000000000000C002 /* Fonts */,
+			);
+			path = Facelift;
+			sourceTree = "<group>";
+		};
+		FACE11F7000000000000C002 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				FACE11F7000000000000A004 /* Gelasio-Italic.ttf */,
+				FACE11F7000000000000A005 /* Gelasio-SemiBoldItalic.ttf */,
+				FACE11F7000000000000A006 /* DMMono-Regular.ttf */,
+				FACE11F7000000000000A007 /* DMMono-Medium.ttf */,
+				FACE11F7000000000000A008 /* Gelasio-OFL.txt */,
+				FACE11F7000000000000A009 /* DMMono-OFL.txt */,
+			);
+			path = Fonts;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -583,6 +626,12 @@
 			files = (
 				A73E4FEE84234C07ABD40389 /* Assets.xcassets in Resources */,
 				PRIVINF02FF7600100395BE1 /* PrivacyInfo.xcprivacy in Resources */,
+				FACE11F7000000000000B004 /* Gelasio-Italic.ttf in Resources */,
+				FACE11F7000000000000B005 /* Gelasio-SemiBoldItalic.ttf in Resources */,
+				FACE11F7000000000000B006 /* DMMono-Regular.ttf in Resources */,
+				FACE11F7000000000000B007 /* DMMono-Medium.ttf in Resources */,
+				FACE11F7000000000000B008 /* Gelasio-OFL.txt in Resources */,
+				FACE11F7000000000000B009 /* DMMono-OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -616,6 +665,9 @@
 				91F7766B7C0B413693E36D61 /* RootView.swift in Sources */,
 				323A3D33085F46909D6473E1 /* SupabaseAPI.swift in Sources */,
 				047CE828163C45938BFE3A61 /* Theme.swift in Sources */,
+				FACE11F7000000000000B001 /* FaceliftTheme.swift in Sources */,
+				FACE11F7000000000000B002 /* FaceliftHaptics.swift in Sources */,
+				FACE11F7000000000000B003 /* FaceliftPieces.swift in Sources */,
 				A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */,
 				E375F21564E44EEF0A5A5D24 /* RecommendationPlaces.swift in Sources */,
 				1A9B7C3E5D2F4A6880C1E3A1 /* NightImportModel.swift in Sources */,

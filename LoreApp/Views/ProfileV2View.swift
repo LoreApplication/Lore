@@ -368,8 +368,9 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(stat.spoken))
+                .accessibilityAddTraits(.isStaticText)
             }
         }
     }

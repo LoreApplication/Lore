@@ -65,6 +65,11 @@ empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
 stop-search-map stop-search-map-dark
+perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
+perm-people-goto-picked perm-places perm-notify perm-notify-on perm-notify-off
+perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
+perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-places-dark
+perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night

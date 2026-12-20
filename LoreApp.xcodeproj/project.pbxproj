@@ -58,6 +58,8 @@
 		EFEC602C5579E4B6C8035509 /* CircleWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FF2846EFE30733584E6DC22 /* CircleWebView.swift */; };
 		2E6FF5811E9DA1DD4B44EF6D /* ProfileV2View.swift in Sources */ = {isa = PBXBuildFile; fileRef = 133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */; };
 		CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2300012FF7504400395BE1 /* MessageComposer.swift */; };
+		CB2400022FF7504400395BE1 /* PermissionStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400012FF7504400395BE1 /* PermissionStepsView.swift */; };
+		CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */; };
 		E7A10F010000000000000002 /* ExploreMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000002 /* ExploreMapView.swift */; };
 		E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A30F020000000000000001 /* ExplorePhotos.swift */; };
 		E7A10F010000000000000003 /* ExploreView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000003 /* ExploreView.swift */; };
@@ -198,6 +200,8 @@
 		7FF2846EFE30733584E6DC22 /* CircleWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CircleWebView.swift; sourceTree = "<group>"; };
 		133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2View.swift; sourceTree = "<group>"; };
 		CB2300012FF7504400395BE1 /* MessageComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageComposer.swift; sourceTree = "<group>"; };
+		CB2400012FF7504400395BE1 /* PermissionStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionStepsView.swift; sourceTree = "<group>"; };
+		CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingBackdrop.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000002 /* ExploreMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreMapView.swift; sourceTree = "<group>"; };
 		E7A30F020000000000000001 /* ExplorePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePhotos.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000003 /* ExploreView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreView.swift; sourceTree = "<group>"; };
@@ -354,6 +358,8 @@
 				7FF2846EFE30733584E6DC22 /* CircleWebView.swift */,
 				133E76C3B111E59B40B54DE5 /* ProfileV2View.swift */,
 				CB2300012FF7504400395BE1 /* MessageComposer.swift */,
+				CB2400012FF7504400395BE1 /* PermissionStepsView.swift */,
+				CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */,
 				E7A10F020000000000000002 /* ExploreMapView.swift */,
 				E7A30F020000000000000001 /* ExplorePhotos.swift */,
 				E7A10F020000000000000003 /* ExploreView.swift */,
@@ -643,6 +649,8 @@
 				EFEC602C5579E4B6C8035509 /* CircleWebView.swift in Sources */,
 				2E6FF5811E9DA1DD4B44EF6D /* ProfileV2View.swift in Sources */,
 				CB2300022FF7504400395BE1 /* MessageComposer.swift in Sources */,
+				CB2400022FF7504400395BE1 /* PermissionStepsView.swift in Sources */,
+				CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */,
 				E7A10F010000000000000002 /* ExploreMapView.swift in Sources */,
 				E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */,
 				E7A10F010000000000000003 /* ExploreView.swift in Sources */,
@@ -838,9 +846,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With Always, Lore can spot places you stop at even when the app is closed, and offer to log them the next morning. It never tracks your route, and your location is only used for these suggestions.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to notice places you stop at, so it can offer to log them for you. It never tracks your route.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you: the places you stopped, kept on your phone until you log them.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
@@ -873,9 +881,9 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "Lore uses your contacts to find friends who are already on the app and to help you invite the ones who aren't. Your contacts are matched privately and never shared or posted.";
-				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "With Always, Lore can spot places you stop at even when the app is closed, and offer to log them the next morning. It never tracks your route, and your location is only used for these suggestions.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Lore uses your location while the app is open to notice places you stop at, so it can offer to log them for you. It never tracks your route.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you: the places you stopped, kept on your phone until you log them.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";

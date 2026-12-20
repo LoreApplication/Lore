@@ -1,0 +1,268 @@
+import XCTest
+import CoreLocation
+import UserNotifications
+import LoreCore
+@testable import LoreApp
+
+/// First run's steps 4 to 6 in the app: the real SHA-256 test vectors, the people step on fake
+/// contacts and a fake server (only hashes are sent), Select all, the five-pick limit, step 5's
+/// While Using then Always, no location ask at a first run's sign-up, and Not now on
+/// notifications. All offline.
+@MainActor
+final class PermissionStepsAppTests: XCTestCase {
+
+    // MARK: Hashing: test vectors
+
+    func testPhoneHashVectors() {
+        XCTAssertEqual(PhoneHash.sha256Hex("+15552010001"),
+                       "74be353cde383ad65d836254153b9d25613fb7fbf989d172a643ce170e44791d")
+        XCTAssertEqual(PhoneHash.sha256Hex("+442079460958"),
+                       "f0bf0228144d9fe2bdf1da2d8ca698f17bf1410ee688b075c27062e47b6f0b6d")
+    }
+
+    func testEverySpellingOfANumberSendsTheSameHash() {
+        let spellings = ["(555) 201-0001", "555.201.0001", "1 555 201 0001", "+1 (555) 201-0001"]
+        let req = ContactHashRequest(contacts: spellings.enumerated().map { (id: "c\($0.offset)", phones: [$0.element]) },
+                                     hash: PhoneHash.sha256Hex)
+        XCTAssertEqual(req.hashes, ["74be353cde383ad65d836254153b9d25613fb7fbf989d172a643ce170e44791d"])
+        XCTAssertEqual(req.contactIdsByHash[req.hashes[0]], ["c0", "c1", "c2", "c3"])
+    }
+
+    // MARK: The people step on fakes
+
+    private let sam = "0de00000-0000-4000-8000-0000000000a1"
+    private let ava = "0de00000-0000-4000-8000-0000000000a2"
+
+    private final class Recorder {
+        var sent: [[String]] = []
+        var followed: [String] = []
+        var unfollowed: [String] = []
+    }
+
+    private func services(_ rec: Recorder, status: ContactPermission = .granted,
+                          following: Set<String> = []) -> PermissionStepsServices {
+        var s = PermissionStepsServices()
+        let sam = self.sam, ava = self.ava
+        s.contactsStatus = { status }
+        s.requestContacts = { true }
+        s.fetchContacts = {
+            [DeviceContact(id: "card-sam", name: "Sam Park", phone: "(555) 201-0001", allPhones: ["(555) 201-0001"]),
+             DeviceContact(id: "card-ava", name: "Ava Brooks", phone: "+44 20 7946 0958", allPhones: ["+44 20 7946 0958"]),
+             DeviceContact(id: "card-dana", name: "Dana Cole", phone: "555-201-0009", allPhones: ["555-201-0009"])]
+        }
+        s.matchHashes = { batches in
+            rec.sent += batches
+            return [
+                SBProfile(id: sam, username: "sam.k", phone: nil, displayName: "Sam", bio: nil, avatarUrl: nil,
+                          tasteTags: nil, inviteCode: nil,
+                          matchedHash: "74be353cde383ad65d836254153b9d25613fb7fbf989d172a643ce170e44791d"),
+                SBProfile(id: ava, username: "ava", phone: nil, displayName: "Ava", bio: nil, avatarUrl: nil,
+                          tasteTags: nil, inviteCode: nil,
+                          matchedHash: "f0bf0228144d9fe2bdf1da2d8ca698f17bf1410ee688b075c27062e47b6f0b6d"),
+            ]
+        }
+        s.followingAmong = { _ in following }
+        s.follow = { id in rec.followed.append(id); return .following }
+        s.unfollow = { id in rec.unfollowed.append(id) }
+        s.inviteCode = { "ABC234" }
+        return s
+    }
+
+    private let fresh = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
+
+    func testFindMyPeopleSendsOnlyHashesAndShowsWhoIsOnLore() async {
+        let rec = Recorder()
+        let model = PermissionStepsModel(flow: fresh, services: services(rec))
+        model.userId = { nil }
+        await model.findMyPeople()
+
+        XCTAssertEqual(model.screen, .peopleFound)
+        let sent = rec.sent.flatMap { $0 }
+        XCTAssertEqual(sent.count, 3, "one hash per number")
+        for h in sent {
+            XCTAssertNotNil(h.range(of: "^[0-9a-f]{64}$", options: .regularExpression), "only hashes leave the phone: \(h)")
+        }
+        // Names come from the contact card on the phone, not from the server.
+        XCTAssertEqual(model.foundPeople.map(\.name), ["Sam Park", "Ava Brooks"])
+        XCTAssertEqual(model.foundPeople.map(\.detail), ["@sam.k", "@ava"])
+        // The go-to grid: on Lore first, then the rest; Dana has Send.
+        XCTAssertEqual(model.gridPeople.map(\.name), ["Sam Park", "Ava Brooks", "Dana Cole"])
+        XCTAssertEqual(model.gridPeople.last?.phone, "555-201-0009")
+    }
+
+    func testSelectAllFollowsEveryoneNotFollowedYet() async {
+        let rec = Recorder()
+        let model = PermissionStepsModel(flow: fresh, services: services(rec, following: [sam]))
+        model.userId = { nil }
+        await model.findMyPeople()
+        XCTAssertTrue(model.found.isFollowed(sam))
+        XCTAssertFalse(model.found.allFollowed)
+
+        await model.selectAll(reduceMotion: true)
+        XCTAssertTrue(model.found.allFollowed)
+        XCTAssertEqual(rec.followed, [ava], "Sam was already followed")
+        XCTAssertEqual(Set(model.landed), [sam, ava])
+        XCTAssertGreaterThan(model.backdrop.pulses, 0)
+
+        // A second tap follows nobody twice.
+        await model.selectAll(reduceMotion: true)
+        XCTAssertEqual(rec.followed, [ava])
+    }
+
+    func testDontAllowGoesToNoRush() async {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder(), status: .denied))
+        await model.findMyPeople()
+        XCTAssertEqual(model.screen, .peopleLater)
+        model.send(.next)
+        XCTAssertEqual(model.screen, .placesPrime)
+    }
+
+    func testLimitedAccessShowsResultsWithAddMore() async {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder(), status: .limited))
+        model.userId = { nil }
+        await model.findMyPeople()
+        XCTAssertEqual(model.screen, .peopleFound)
+        XCTAssertTrue(model.limited)
+    }
+
+    func testGoToPickStopsAtFiveAndSkipMovesOn() async {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        model.userId = { nil }
+        await model.findMyPeople()
+        model.send(.next)
+        XCTAssertEqual(model.screen, .peopleGoTo)
+        let people = (0..<6).map { PermPerson(key: "k\($0)", name: "Person \($0)", detail: "", userId: nil, phone: nil) }
+        for p in people { model.togglePick(p) }
+        XCTAssertEqual(model.pick.picked, ["k0", "k1", "k2", "k3", "k4"])
+        XCTAssertEqual(model.toast, PermissionStepsCopy.goToFull)
+        model.skipGoTo()
+        XCTAssertEqual(model.screen, .placesPrime)
+    }
+
+    func testSendTextsTheNightLinkOrThePlainInvite() async {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        let dana = PermPerson(key: "contact:card-dana", name: "Dana Cole", detail: "", userId: nil, phone: "555-201-0009")
+        let plain = await model.draft(for: dana)
+        XCTAssertEqual(plain?.recipients, ["555-201-0009"])
+        XCTAssertEqual(plain?.message, Invite.message(code: "ABC234"))
+
+        model.latestNightLink = { "https://loreapplication.github.io/Lore/invite.html?night=1" }
+        let night = await model.draft(for: dana)
+        XCTAssertEqual(night?.message, PermissionStepsCopy.nightInvite + "\nhttps://loreapplication.github.io/Lore/invite.html?night=1")
+        if let night { model.messageFinished(night, sent: true) }
+        XCTAssertTrue(model.sent.contains("contact:card-dana"))
+    }
+
+    func testBackStepsThroughHistory() {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        XCTAssertFalse(model.back(), "the first screen hands back to step 3")
+        model.send(.notNow)
+        XCTAssertEqual(model.screen, .peopleLater)
+        XCTAssertTrue(model.back())
+        XCTAssertEqual(model.screen, .peoplePrime)
+    }
+
+    // MARK: Notifications: Not now, and the re-ask
+
+    func testNotificationsNotNowRemembersTheNightCount() {
+        let uid = "perm-steps-test-user"
+        defer { UserDefaults.standard.removeObject(forKey: NotificationFirstRunNotNow.key(userId: uid)) }
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        model.userId = { uid }
+        model.send(.notNow); model.send(.next); model.send(.notNow)
+        XCTAssertEqual(model.screen, .notifyPrime)
+        model.notificationsNotNow(nightCount: 1)
+        XCTAssertEqual(model.screen, .notifyDone(on: false))
+        XCTAssertEqual(NotificationFirstRunNotNow.nights(userId: uid), 1)
+        // The feed's card waits for a night logged after this.
+        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
+                                                       nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: uid),
+                                                       nightCount: 1))
+        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
+                                                      nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: uid),
+                                                      nightCount: 2))
+    }
+
+    func testNotificationStatusMapping() {
+        XCTAssertEqual(PermissionStepsModel.answer(notifications: nil), .notAsked)
+        XCTAssertEqual(PermissionStepsModel.answer(notifications: .notDetermined), .notAsked)
+        XCTAssertEqual(PermissionStepsModel.answer(notifications: .denied), .denied)
+        XCTAssertEqual(PermissionStepsModel.answer(notifications: .authorized), .allowed)
+    }
+}
+
+/// Step 5: While Using, then Always straight after (Ben's pick), and no ask at a first run's
+/// sign-up, so the step's own screen comes first.
+@MainActor
+final class FirstRunLocationAskTests: XCTestCase {
+    private let suiteName = "FirstRunLocationAskTests"
+    private var fake: FakeVisitMonitor!
+    private var realVisits: VisitMonitoring!
+    private var realIsSignedIn: (() -> Bool)!
+    private var realAsks: (() -> Bool)!
+    private var realStore: AlwaysLocationAskStore!
+    private var store: AlwaysLocationAskStore!
+    private var location: LocationManager { LocationManager.shared }
+
+    override func setUp() async throws {
+        UserDefaults().removePersistentDomain(forName: suiteName)
+        store = AlwaysLocationAskStore(defaults: UserDefaults(suiteName: suiteName)!)
+        realVisits = location.visits
+        realIsSignedIn = location.isSignedIn
+        realAsks = location.asksAtSessionStart
+        realStore = location.alwaysAskStore
+        fake = FakeVisitMonitor()
+        fake.authorizationStatus = .notDetermined
+        location.visits = fake
+        location.isSignedIn = { true }
+        location.alwaysAskStore = store
+    }
+
+    override func tearDown() async throws {
+        location.visits = realVisits
+        location.isSignedIn = realIsSignedIn
+        location.asksAtSessionStart = realAsks
+        location.alwaysAskStore = realStore
+        UserDefaults().removePersistentDomain(forName: suiteName)
+    }
+
+    func testFirstRunSignUpDoesNotAsk() {
+        location.asksAtSessionStart = { false }
+        location.sessionDidStart()
+        XCTAssertEqual(fake.permissionRequests, 0, "step 5 asks, after its own screen")
+    }
+
+    func testWhileUsingThenAlwaysRightAfter() {
+        let answers = location.authorizationAnswers
+        XCTAssertTrue(location.requestForFirstRun())
+        XCTAssertEqual(fake.permissionRequests, 1)
+        XCTAssertEqual(fake.alwaysRequests, 0)
+
+        fake.authorizationStatus = .authorizedWhenInUse
+        location.authorizationChanged(.authorizedWhenInUse)
+        XCTAssertEqual(fake.alwaysRequests, 1, "Always is asked straight after While Using")
+        XCTAssertTrue(store.systemPromptShown, "so the BB-25 sheet never asks again")
+        XCTAssertGreaterThan(location.authorizationAnswers, answers)
+
+        // iOS's Always answer doesn't ask a third time.
+        location.authorizationChanged(.authorizedAlways)
+        XCTAssertEqual(fake.alwaysRequests, 1)
+    }
+
+    func testDontAllowAsksNothingMore() {
+        XCTAssertTrue(location.requestForFirstRun())
+        fake.authorizationStatus = .denied
+        location.authorizationChanged(.denied)
+        XCTAssertEqual(fake.alwaysRequests, 0)
+        XCTAssertFalse(store.systemPromptShown)
+    }
+
+    func testAnsweredPhoneSkipsTheAsk() {
+        fake.authorizationStatus = .authorizedWhenInUse
+        XCTAssertFalse(location.requestForFirstRun())
+        XCTAssertEqual(fake.permissionRequests, 0)
+        XCTAssertFalse(FirstRunLocationAsk.asksAlwaysNext(after: .authorizedAlways))
+        XCTAssertEqual(FirstRunLocationAsk.answer(.denied), .denied)
+        XCTAssertEqual(FirstRunLocationAsk.answer(.notDetermined), .notAsked)
+    }
+}

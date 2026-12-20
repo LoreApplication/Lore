@@ -420,11 +420,24 @@ struct NotificationPrompt: View {
     /// The feed lets people wave it off for good. Find Friends only shows it
     /// once you follow someone, so there it stays until answered.
     let dismissible: Bool
+    /// The feed passes your own night count, so after first run's Not now the card waits for the
+    /// next night logged (`NotificationReAsk`). Nil (Find Friends): no wait.
+    let ownNightCount: Int?
     @ObservedObject private var push = PushManager.shared
     @AppStorage("push.promptDismissed") private var dismissed = false
 
-    init(dismissible: Bool = true) {
+    init(dismissible: Bool = true, ownNightCount: Int? = nil) {
         self.dismissible = dismissible
+        self.ownNightCount = ownNightCount
+    }
+
+    /// Whether first run's Not now still holds the card back.
+    private var waitsForANight: Bool {
+        guard let ownNightCount else { return false }
+        return !NotificationReAsk.feedCardShows(
+            notDetermined: true, cardDismissed: false,
+            nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: SupabaseAPI.shared.userId),
+            nightCount: ownNightCount)
     }
 
     static let bodyCopy = "Hear when a friend logs a night or tags you in one, and get a nudge the morning after a night out."
@@ -435,7 +448,7 @@ struct NotificationPrompt: View {
     static let buttonFont = Theme.caption.weight(.semibold)
 
     var body: some View {
-        if push.status == .notDetermined && !(dismissible && dismissed) {
+        if push.status == .notDetermined && !(dismissible && dismissed) && !waitsForANight {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "bell").font(Theme.body).foregroundColor(Theme.accent)
@@ -493,6 +506,24 @@ struct NotificationPrompt: View {
                     .padding(.vertical, 6)
             }
         }
+    }
+}
+
+// MARK: - First run's Not now on notifications
+
+/// Not now on first run's step 6, per account on this phone: how many nights they had then. The
+/// feed's card comes back once they have more (`NotificationReAsk`). Not now means not now.
+enum NotificationFirstRunNotNow {
+    static func key(userId: String) -> String { "push.firstRunNotNow.\(userId)" }
+
+    static func record(nightCount: Int, userId: String?, defaults: UserDefaults = .standard) {
+        guard let userId, !userId.isEmpty else { return }
+        defaults.set(max(0, nightCount), forKey: key(userId: userId))
+    }
+
+    static func nights(userId: String?, defaults: UserDefaults = .standard) -> Int? {
+        guard let userId, !userId.isEmpty else { return nil }
+        return defaults.object(forKey: key(userId: userId)) as? Int
     }
 }
 

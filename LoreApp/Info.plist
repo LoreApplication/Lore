@@ -13,6 +13,11 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>LogNight</key>
+		<string>To pin the exact bar for this night.</string>
+	</dict>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

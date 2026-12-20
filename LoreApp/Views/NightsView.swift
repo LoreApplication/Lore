@@ -317,9 +317,7 @@ struct NightsView: View {
             venues: venues, photoURLs: card.urls, photoStops: card.stops,
             bandLabel: db.eveningBucket[ev.id].map { band(for: $0).label },
             nightDate: ev.date,
-            coverURL: card.cover,
-            venuePlaces: stops.map { NightRecapView.skyPlace($0.venue) },
-            area: stops.last?.venue.area
+            coverURL: card.cover
         )
     }
 }

@@ -94,7 +94,6 @@
 		1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A7E2B000000000000000002 /* LogNightRitual.swift */; };
 		5E0A1E000000000000000003 /* WhoWasThereAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E0A1E000000000000000004 /* WhoWasThereAsk.swift */; };
 		CDAA00010000000000000001 /* ShareCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000001 /* ShareCard.swift */; };
-		5C7A0E5B1D0000000000A001 /* NightSkyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C7A0E5B1D0000000000A002 /* NightSkyView.swift */; };
 		CB2500010000000000000001 /* ProfileStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2500020000000000000001 /* ProfileStats.swift */; };
 		5E1F00000000000000000A01 /* ProfileShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B01 /* ProfileShelfStore.swift */; };
 		4F0F00000000000000000A01 /* HallOfFameStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B01 /* HallOfFameStore.swift */; };
@@ -260,7 +259,6 @@
 		1A7E2B000000000000000002 /* LogNightRitual.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogNightRitual.swift; sourceTree = "<group>"; };
 		5E0A1E000000000000000004 /* WhoWasThereAsk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhoWasThereAsk.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000001 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
-		5C7A0E5B1D0000000000A002 /* NightSkyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightSkyView.swift; sourceTree = "<group>"; };
 		CB2500020000000000000001 /* ProfileStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileStats.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B01 /* ProfileShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfStore.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B01 /* HallOfFameStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameStore.swift; sourceTree = "<group>"; };
@@ -438,7 +436,6 @@
 				1A7E2B000000000000000002 /* LogNightRitual.swift */,
 				5E0A1E000000000000000004 /* WhoWasThereAsk.swift */,
 				CDAA00020000000000000001 /* ShareCard.swift */,
-				5C7A0E5B1D0000000000A002 /* NightSkyView.swift */,
 				CD448A0C2FF7504400395BE1 /* SpotsView.swift */,
 				CB2500020000000000000002 /* YearInReviewView.swift */,
 				CDC240020000000000000001 /* NightSocial.swift */,
@@ -789,7 +786,6 @@
 				1A7E2B000000000000000001 /* LogNightRitual.swift in Sources */,
 				5E0A1E000000000000000003 /* WhoWasThereAsk.swift in Sources */,
 				CDAA00010000000000000001 /* ShareCard.swift in Sources */,
-				5C7A0E5B1D0000000000A001 /* NightSkyView.swift in Sources */,
 				CD448A132FF7504400395BE1 /* AddFlow.swift in Sources */,
 				CD448A142FF7504400395BE1 /* EditProfileView.swift in Sources */,
 				CD448A152FF7504400395BE1 /* MorningDebriefView.swift in Sources */,

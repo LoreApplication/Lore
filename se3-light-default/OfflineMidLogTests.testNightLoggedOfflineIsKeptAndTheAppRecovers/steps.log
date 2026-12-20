@@ -1,0 +1,49 @@
+ 1209.2s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-default
+ 1219.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 1227.4s slow: 5.3 s found the feed's top night (Dumplings, then dancing)
+ 1229.2s tap + Log a night
+ 1239.1s tap Add a stop
+ 1243.6s tap field Search a place
+ 1245.5s type "Wine Bar"
+ 1251.7s tap add stop Wine Bar
+ 1256.8s tap field Name the night
+ 1258.7s type "Offline night"
+ 1259.7s network: OFFLINE
+ 1266.5s tap Add a stop
+ 1270.9s tap field Search a place
+ 1273.1s type "Slice Shop"
+ 1278.8s tap add stop Slice Shop
+ 1280.1s probe logging-offline: 59 elements, snapshot 0.2 s
+ 1280.5s screenshot 01-logging-offline
+ 1283.9s tap Rank this night
+ 1288.4s tap gut take rank.bucket.loved
+ 1293.3s tap gut take rank.bucket.loved
+ 1297.8s tap compare rank.compare.new
+ 1305.6s tap compare rank.compare.new
+ 1313.6s tap compare rank.compare.new
+ 1318.4s tap compare rank.compare.new
+ 1318.8s ranking done after 6 answers
+ 1320.1s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1322.4s tap Done
+ 1326.4s tap Done on Who was there?
+ 1334.5s tap Done on the share card
+ 1337.3s probe offline-banner: 288 elements, snapshot 0.4 s
+ 1337.6s screenshot 02-offline-banner
+ 1337.6s network: online
+ 1339.2s tap dismiss the banner
+ 1341.0s tap tab feed
+ 1345.1s tap React Legendary, back online
+ 1349.4s tap Legendary
+ 1353.7s probe back-online: 173 elements, snapshot 0.3 s
+ 1354.0s screenshot 03-back-online
+ 1355.7s tap tab profile
+ 1363.1s tap Profile's Nights tab
+ 1367.3s revealed "Dec 19, 2026: Offline night" Button after 1 swipes
+ 1368.6s tap Offline night on the Nights calendar
+ 1373.2s tap •••
+ 1378.2s tap Edit details on Offline night
+ 1394.9s offline night reached the server after reconnecting
+ 1395.2s probe offline-night-after-reconnect: 119 elements, snapshot 0.2 s
+ 1395.5s screenshot 04-offline-night-after-reconnect
+ 1398.8s tap Cancel
+ 1398.9s app_errors reported by the app: 16

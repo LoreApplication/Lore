@@ -1,0 +1,94 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-202
+    1.2s chaos seed=202 minutes=10.0 scenario=private
+   14.9s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   17.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   23.4s 1: tap 9 "Profile" id=tab.profile @357,782
+   35.0s 2: swipe up
+   44.1s 3: tap 9 "Gallery" id= @256,197
+   47.9s 4: back (swipe down)
+   52.6s 5: tap 9 "Settings, 2 follow requests" id=gearshape @356,172
+   57.0s 6: tap 75 "" id= @201,360
+   61.7s 7: swipe down (dismiss)
+   67.6s 8: tap 40 "" id= @340,610
+   72.0s 9: tap 9 "Appearance, Light" id= @201,500
+   81.9s 10: tap 9 "Done" id= @349,100
+  103.7s STALL at step 11 (recovered): UI answered in 11.1 s, then 0.1 s; watchdog: 2026-12-20T17:02:58.361Z main thread blocked 11.2 s; after: tap "Done" id=
+  111.7s 11: tap 9 "Nights" id= @156,501
+  119.7s 12: swipe up
+  126.7s 13: tap 9 "with Sam, Dec 14" id= @127,824
+  148.8s 14: tap 9 "Jazz Cellar, the highlight, 8:30 PM · Live music · West Village, NY" id= @201,756
+  167.0s STALL at step 15 (recovered): UI answered in 12.3 s, then 0.4 s; watchdog: 2026-12-20T17:03:48.518Z main thread blocked 9.2 s; 2026-12-20T17:04:09.263Z main thread blocked 7.7 s; after: tap "Jazz Cellar, the highlight, 8:30 PM · Live music · West Village, NY" id=
+  185.4s 15: swipe down
+  191.6s 16: tap 9 "Close" id=chevron.left @38,90
+  198.2s 17: swipe up
+  204.4s 18: tap 9 "Rank 3" id= @43,145
+  210.4s 19: tap 9 "Cover photo" id= @201,272
+  215.6s 20: tap 75 "" id= @201,451
+  220.5s 21: tap 43 "" id= @201,451
+  225.1s 22: swipe up
+  230.6s 23: tap 9 "Close" id=xmark @368,88
+  236.5s 24: tap 43 "" id= @201,272
+  242.4s 25: tap 75 "" id= @201,451
+  247.7s 26: swipe up
+  253.1s 27: tap 75 "" id= @201,451
+  258.1s 28: tap 43 "" id= @201,451
+  263.6s 29: back (Close/Cancel/Done)
+  273.8s 30: tap 9 "Cover photo" id= @201,272
+  279.3s 31: swipe up
+  284.0s 32: swipe down
+  291.0s 33: tap 43 "" id= @201,451
+  297.3s 34: tap 43 "" id= @201,451
+  304.5s 35: tap 9 "Close" id=xmark @368,88
+  311.4s 36: swipe up
+  316.7s 37: swipe up
+  325.3s 38: tap 9 "More" id= @364,90
+  331.3s 39: swipe down
+  338.2s 40: back (swipe down)
+  345.0s 41: swipe up
+  351.4s 42: swipe down
+  356.4s 43: swipe down
+  363.1s 44: tap 43 "" id= @201,272
+  367.5s 45: swipe down (dismiss)
+  372.0s 46: swipe up
+  376.4s 47: swipe up
+  380.8s 48: swipe down (dismiss)
+  386.0s 49: tap 9 "Close" id=xmark @368,88
+  391.4s 50: swipe down (dismiss)
+  396.9s 51: tap 9 "It was fine" id= @340,604
+  402.1s 52: tap 9 "Disco Basement, the highlight, 8:30 PM · Club · Bushwick, NY" id= @201,756
+  418.5s STALL at step 53 (recovered): UI answered in 9.0 s, then 0.4 s; watchdog: 2026-12-20T17:08:21.130Z main thread blocked 7.6 s; after: tap "Disco Basement, the highlight, 8:30 PM · Club · Bushwick, NY" id=
+  425.6s 53: tap 9 "Close" id=chevron.left @38,90
+  432.0s 54: swipe down
+  438.5s 55: tap 9 "Loved it" id= @347,511
+  445.4s 56: tap 9 "Taco Spot, 7 PM · Restaurant · Chelsea, NY" id= @201,681
+  455.7s STALL at step 57 (recovered): UI answered in 4.1 s, then 0.3 s; watchdog: 2026-12-20T17:09:01.202Z main thread blocked 5.2 s; after: tap "Taco Spot, 7 PM · Restaurant · Chelsea, NY" id=
+  461.6s 57: swipe left
+  467.5s 58: tap 9 "Close" id=chevron.left @38,90
+  474.0s 59: tap 9 "Rooftop and ramen" id= @168,497
+  479.8s 60: tap 9 "Close" id=chevron.left @38,90
+  486.3s 61: tap 9 "" id= @358,427
+  493.0s 62: swipe down (dismiss)
+  497.5s 63: tap 9 "Hide last week's recap" id=xmark @354,699
+  502.6s 64: tap 43 "trophy.fill" id=trophy.fill @43,738
+  510.6s 65: tap 9 "More" id= @364,90
+  519.8s 66: tap 75 "" id= @261,225
+  526.2s 67: tap 9 "Add" id=photos.add @98,864
+  543.7s 68: tap 9 "Close" id= @365,203
+  552.6s 69: swipe left
+  561.7s 70: swipe down
+  574.9s 71: tap 9 "3 Photos, Locations Included" id= @197,821
+  582.6s 72: swipe down
+  588.7s 73: swipe down
+  595.7s 74: swipe up
+  609.8s 75: back (Done)
+  623.0s 76: back (Cancel)
+  626.7s chaos finished: 76 steps, no crash, hang or blank screen
+  627.2s probe chaos-end: 167 elements, snapshot 0.5 s
+  628.1s screenshot 01-chaos-end
+  628.1s app_errors reported by the app: 21
+  628.1s hangs: 2026-12-20T17:02:58.361Z main thread blocked 11.2 s
+2026-12-20T17:03:48.518Z main thread blocked 9.2 s
+2026-12-20T17:04:09.263Z main thread blocked 7.7 s
+2026-12-20T17:08:21.130Z main thread blocked 7.6 s
+2026-12-20T17:09:01.202Z main thread blocked 5.2 s
+

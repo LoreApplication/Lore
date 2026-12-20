@@ -1,0 +1,101 @@
+    1.1s start ChaosTests.testRandomWalk cell=chaos-101
+    1.2s chaos seed=101 minutes=10.0 scenario=power
+   13.5s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   15.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   18.1s 1: swipe up
+   23.0s 2: swipe down
+   31.3s 3: tap 9 "Log a night" id=tab.add @201,795
+   39.0s 4: back (Close/Cancel/Done)
+   66.4s 5: tap 9 "Comments" id= @107,697
+   72.6s STALL at step 6 (recovered): UI answered in 0.5 s, then 0.2 s; watchdog: 2026-12-20T16:22:46.529Z main thread blocked 21.7 s; after: tap "Comments" id=
+   80.5s 6: tap 9 "" id= @367,161
+   88.4s 7: tap 9 "Report comment" id=flag @259,175
+   93.5s 8: back (Cancel)
+   99.4s 9: tap 9 "More options for @dana" id= @367,219
+  105.4s 10: tap 9 "Block @dana" id=hand.raised @259,275
+  109.7s 11: swipe left
+  115.0s 12: back (Done)
+  119.3s 13: tap 9 "Activity" id= @364,99
+  124.1s 14: swipe up
+  128.6s 15: tap 9 "Accept" id= @257,294
+  133.4s 16: swipe up
+  139.7s 17: tap 9 "O, Omar Farouk, @omar · 3h" id= @109,226
+  145.3s 18: tap 43 "Love" id=heart @201,367
+  150.2s 19: swipe up
+  155.3s 20: tap 9 "Done" id= @290,100
+  159.7s 21: tap 43 "Photo" id=photo @344,302
+  163.8s 22: tap 43 "Comment Left" id=bubble.left @97,697
+  168.4s 23: back (swipe down)
+  172.1s 24: tap 43 "Share" id=square.and.arrow.up @352,173
+  176.1s 25: tap 43 "Comment Left" id=bubble.left @97,697
+  181.5s 26: tap 9 "Invite friends" id= @201,415
+  187.4s 27: close iOS share sheet
+  191.2s 28: tap 9 "Decline" id= @336,226
+  206.7s 29: tap 9 "Lists" id=tab.lists @281,770
+  212.3s STALL at step 30 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-20T16:25:17.600Z main thread blocked 11.6 s; after: tap "Lists" id=tab.lists
+  215.5s 30: tap 9 "Want to try" id= @201,701
+  220.8s 31: swipe down
+  225.4s 32: tap 9 "Done" id= @349,100
+  229.1s 33: tap 9 "Top bars" id= @73,178
+  233.6s 34: swipe up
+  241.0s 35: tap 9 "West Village, NY" id= @96,317
+  248.3s 36: tap 9 "Open in Maps" id= @71,246
+  284.5s 37: tap 9 "Rooftop and ramen, Dec 13, Score 7.4, Loved it" id= @201,416
+  290.9s STALL at step 38 (recovered): UI answered in 0.6 s, then 0.1 s; watchdog: 2026-12-20T16:26:16.074Z main thread blocked 14.8 s; after: tap "Rooftop and ramen, Dec 13, Score 7.4, Loved it" id=
+  293.8s 38: swipe down
+  316.3s 39: swipe up
+  325.0s 40: swipe down (dismiss)
+  332.2s 41: back (Done)
+  338.7s 42: tap 9 "Done" id= @349,100
+  342.9s 43: tap 9 "Top bars" id= @73,178
+  347.1s 44: tap 9 "Score 8.1, Loved it" id= @362,314
+  352.6s 45: back (Done)
+  356.4s 46: tap 9 "Oysters and a ferry ride, Dana" id= @136,187
+  361.2s 47: tap 43 "Remove Map Pin" id=mappin.and.ellipse @25,246
+  382.6s 48: tap 43 "wineglass" id=wineglass @38,183
+  388.4s STALL at step 49 (recovered): UI answered in 0.2 s, then 0.3 s; watchdog: 2026-12-20T16:28:07.691Z main thread blocked 8.5 s; after: tap "wineglass" id=wineglass
+  391.5s 49: swipe up
+  396.6s 50: swipe up
+  401.7s 51: back (Done)
+  405.5s 52: swipe down
+  409.6s 53: swipe down (dismiss)
+  413.7s 54: tap 9 "Feed" id=tab.feed @44,782
+  417.8s 55: tap 9 "Log a night" id=tab.add @201,795
+  422.2s 56: tap 9 "Comedy Cave, comedy · 15 nights" id= @106,679
+  426.3s 57: tap 9 "Stop 1: Comedy Cave, 7:00 PM. Change" id= @201,525
+  430.5s 58: tap 9 "Sheet Grabber" id= @201,427
+  434.4s 59: back (swipe down)
+  438.3s 60: tap 43 "photo.on.rectangle" id=photo.on.rectangle @81,664
+  446.9s 61: tap 9 "Cancel" id= @38,110
+  456.8s 62: tap 9 "Photos" id= @153,144
+  465.4s 63: back (Cancel)
+  469.6s 64: tap 43 "Trailers" id=ticket @37,566
+  473.6s 65: tap 9 "Sheet Grabber" id= @201,427
+  476.9s 66: swipe left
+  480.2s 67: tap 43 "Trailers" id=ticket @31,224
+  484.1s 68: swipe up
+  488.0s 69: tap 9 "Add photos" id=photos.add @99,326
+  498.8s 70: tap 43 "Photo, March 30, 2018, 7:14 PM" id=PXGGridLayout-Info @66,547
+  510.8s 71: back (Cancel)
+  518.6s 72: tap 43 "photo.on.rectangle" id=photo.on.rectangle @76,326
+  532.2s 73: back (Cancel)
+  537.9s 74: tap 43 "photo.on.rectangle" id=photo.on.rectangle @76,326
+  547.8s 75: swipe left
+  557.8s 76: tap 9 "Photos" id= @153,144
+  567.5s 77: tap 43 "Photo, October 09, 2009, 9:09 PM" id=PXGGridLayout-Info @335,681
+  577.2s 78: tap 43 "Photo, August 08, 2012, 9:29 PM" id=PXGGridLayout-Info @335,547
+  587.8s 79: tap 43 "" id=PickerOnboardingHeaderViewIcon @51,213
+  599.4s 80: back (Cancel)
+  603.9s 81: swipe up
+  607.9s 82: swipe down
+  612.4s 83: tap 43 "Trailers" id=ticket @37,566
+  617.0s 84: tap 43 "Trailers" id=ticket @37,566
+  619.5s chaos finished: 84 steps, no crash, hang or blank screen
+  619.6s probe chaos-end: 37 elements, snapshot 0.1 s
+  620.3s screenshot 01-chaos-end
+  620.4s app_errors reported by the app: 26
+  620.4s hangs: 2026-12-20T16:22:46.529Z main thread blocked 21.7 s
+2026-12-20T16:25:17.600Z main thread blocked 11.6 s
+2026-12-20T16:26:16.074Z main thread blocked 14.8 s
+2026-12-20T16:28:07.691Z main thread blocked 8.5 s
+

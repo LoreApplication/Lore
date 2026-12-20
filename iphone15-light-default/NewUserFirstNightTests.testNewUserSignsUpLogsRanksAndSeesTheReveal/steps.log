@@ -1,0 +1,19 @@
+ 1332.5s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15-light-default
+ 1343.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 1353.2s tap field you@email.com
+ 1355.1s type "casey@fake.lore"
+ 1358.3s tap field yourname
+ 1359.9s type "casey"
+ 1363.4s tap field Password
+ 1365.0s type "lorefake1"
+ 1365.1s probe sign-up-filled: 85 elements, snapshot 0.1 s
+ 1365.4s screenshot 01-sign-up-filled
+ 1367.1s tap Sign up
+ 1368.8s tap I'm 18 or older
+ 1370.6s probe onboarding: 41 elements, snapshot 0.4 s
+ 1370.9s screenshot 02-onboarding
+ 1372.9s tap Log last night →
+ 1381.4s tap Add a stop
+ 1386.1s tap field Search a place
+ 1388.2s type "Taco Spot"
+ 1394.7s tap add stop Taco Spot

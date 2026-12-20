@@ -1,0 +1,4 @@
+STALL at step 11 (recovered): UI answered in 11.1 s, then 0.1 s; watchdog: 2026-12-20T17:02:58.361Z main thread blocked 11.2 s; after: tap "Done" id=
+STALL at step 15 (recovered): UI answered in 12.3 s, then 0.4 s; watchdog: 2026-12-20T17:03:48.518Z main thread blocked 9.2 s; 2026-12-20T17:04:09.263Z main thread blocked 7.7 s; after: tap "Jazz Cellar, the highlight, 8:30 PM · Live music · West Village, NY" id=
+STALL at step 53 (recovered): UI answered in 9.0 s, then 0.4 s; watchdog: 2026-12-20T17:08:21.130Z main thread blocked 7.6 s; after: tap "Disco Basement, the highlight, 8:30 PM · Club · Bushwick, NY" id=
+STALL at step 57 (recovered): UI answered in 4.1 s, then 0.3 s; watchdog: 2026-12-20T17:09:01.202Z main thread blocked 5.2 s; after: tap "Taco Spot, 7 PM · Restaurant · Chelsea, NY" id=

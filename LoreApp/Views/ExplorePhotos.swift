@@ -258,9 +258,20 @@ struct ExplorePlacePhoto: View {
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
-            .task(id: "\(coordinate?.latitude ?? 0),\(coordinate?.longitude ?? 0)@\(Int(geo.size.width))") {
-                guard let coordinate else { return }
-                let loaded = await ExploreLookAround.shared.image(coordinate, size: geo.size, dark: scheme == .dark)
+            .task(id: "\(coordinate?.latitude ?? 0),\(coordinate?.longitude ?? 0)@\(Int(geo.size.width))|\(scheme == .dark)") {
+                // Another place now: its own picture or the placeholder, never the last place's
+                // (a place with no coordinate used to keep whatever was there).
+                guard let coordinate else {
+                    image = nil
+                    return
+                }
+                let size = geo.size
+                if let hit = ExploreLookAround.shared.cached(coordinate, size: size, dark: scheme == .dark) {
+                    image = hit
+                    return
+                }
+                image = nil
+                let loaded = await ExploreLookAround.shared.image(coordinate, size: size, dark: scheme == .dark)
                 withAnimation(.easeOut(duration: 0.25)) { image = loaded }
             }
         }

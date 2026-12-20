@@ -19,13 +19,30 @@ final class WeekNightIndex {
     /// A place's photo (by place key), from the loaded nights' stops.
     private(set) var placePhotos: [String: String] = [:]
 
+    /// The feed's nights as they stand now. The index is replaced, not added to: it used to keep
+    /// every night it had ever seen, so a deleted night, a blocked person's nights, another
+    /// account's nights on the same phone and photo links that had run out all stayed; and
+    /// nights on one date came out of a dictionary in a different order each launch
+    /// (`WeekNightIndexing`).
     func record(_ posts: [FeedPost], me: String?) {
-        var byId = Dictionary(nights.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        for p in posts {
-            byId[p.id] = p.weekNight(me: me)
-            for s in p.stops { if let u = s.photoURLs.first, placePhotos[WeekPlace.key(s.name)] == nil { placePhotos[WeekPlace.key(s.name)] = u } }
+        let blocked = SupabaseAPI.shared.blockedIds
+        let kept = WeekNightIndexing.nights(posts.map { $0.weekNight(me: me) }, blocked: blocked)
+        let keptIds = Set(kept.map { $0.id.lowercased() })
+        var photos: [String: String] = [:]
+        for p in posts where keptIds.contains(p.id.lowercased()) && !blocked.contains((p.ownerId ?? "").lowercased()) {
+            for s in p.stops {
+                let key = WeekPlace.key(s.name)
+                if photos[key] == nil, let url = s.photoURLs.first { photos[key] = url }
+            }
         }
-        nights = Array(byId.values).sorted { $0.nightDate > $1.nightDate }
+        nights = kept
+        placePhotos = photos
+    }
+
+    /// Signing out: the next account starts with none of this one's nights.
+    func clear() {
+        nights = []
+        placePhotos = [:]
     }
 }
 

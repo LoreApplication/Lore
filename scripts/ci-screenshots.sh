@@ -87,9 +87,9 @@ profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
 empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
 invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-story-hint
-invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light"
+invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
-share-card-sky share-card-sky-dark"
+share-card-sky share-card-sky-dark
 week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
 week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark

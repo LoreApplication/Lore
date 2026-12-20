@@ -75,7 +75,7 @@ struct ShareCardEditor: View {
                 VStack(spacing: 18) {
                     // Live preview. The card picks its own layout from the number of photos, and
                     // its background from the main photo. One style (Night mode), so no theme picker.
-                    ShareCardView(data: data, images: images, picked: picks.ids, backdrop: backdrop)
+                    preview
                         .scaleEffect(0.82)
                         .frame(width: 360 * 0.82, height: 640 * 0.82)
                         .overlay {
@@ -143,6 +143,19 @@ struct ShareCardEditor: View {
         }
     }
 
+    /// The sky card's place and time (C1, `NightSkyCardVariant`), or nil for the classic card.
+    private var skyMoment: NightSkyMoment? { data.usesSkyCard ? data.skyMoment : nil }
+
+    /// The card as it will be shared: C1 on the sky over the night's last stop (the Main photo on
+    /// top), or the classic polaroid card.
+    @ViewBuilder private var preview: some View {
+        if let moment = skyMoment {
+            NightSkyCardView(data: data, moment: moment, photo: picks.main.flatMap { images[$0] }, rounded: true)
+        } else {
+            ShareCardView(data: data, images: images, picked: picks.ids, backdrop: backdrop)
+        }
+    }
+
     // MARK: Photo picker
 
     /// Its words use Theme fonts, so they grow with the text size. (The card preview above stays
@@ -195,7 +208,17 @@ struct ShareCardEditor: View {
 
     /// "Pick up to 4. The ★ main photo is the big one…", with the stars and "main" in the accent.
     private var photoHelp: Text {
-        Text("Pick up to \(picks.cap). The ")
+        if skyMoment != nil {
+            // C1 draws the Main photo only.
+            return Text("The ")
+                + Text(Image(systemName: "star.fill")).foregroundColor(Theme.accent)
+                + Text(" main").fontWeight(.semibold).foregroundColor(Theme.accent)
+                + Text(" photo goes on the card, above the sky of your night. Tap ")
+                + Text(Image(systemName: "star")).foregroundColor(Theme.accent)
+                + Text(" Main").fontWeight(.semibold).foregroundColor(Theme.accent)
+                + Text(" on another to swap it in.")
+        }
+        return Text("Pick up to \(picks.cap). The ")
             + Text(Image(systemName: "star.fill")).foregroundColor(Theme.accent)
             + Text(" main").fontWeight(.semibold).foregroundColor(Theme.accent)
             + Text(" photo is the big one, and the background takes its colors from it. Tap ")
@@ -838,6 +861,9 @@ struct ShareCardEditor: View {
         if background == nil, let key = picks.main, let photo = images[key] {
             background = NightBackdrop.make(from: photo)
             if let background { backdrops[key] = background }
+        }
+        if let moment = skyMoment {
+            return NightSkyCardView.render(data: data, moment: moment, photo: picks.main.flatMap { images[$0] })
         }
         return ShareCardView.render(data: data, images: images, picked: picks.ids, backdrop: background)
     }

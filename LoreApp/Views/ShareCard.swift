@@ -32,6 +32,10 @@ struct ShareCardData {
     /// The night's cover (`NightCover`), one of `photoURLs`: the card opens with it as Main.
     /// Nil keeps the usual starting picks.
     var coverURL: String? = nil
+    /// Where each of `venues` is, when known: the sky card's sky is over the last one with a place.
+    var venuePlaces: [NightSkyPlace?] = []
+    /// The neighbourhood on the sky card's date line ("west village"), when known.
+    var area: String? = nil
 
     /// The stops as the route and the receipt see them.
     var stops: [ShareCardStop] { venues.map { ShareCardStop(name: $0.name, timeMinutes: $0.timeMinutes) } }

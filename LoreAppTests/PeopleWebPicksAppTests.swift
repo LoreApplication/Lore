@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import UIKit
 import LoreCore
 @testable import LoreApp
 
@@ -44,7 +45,23 @@ final class PeopleWebPicksAppTests: XCTestCase {
         let maya = try XCTUnwrap(own.first { $0.id == "name:maya" })
         XCTAssertGreaterThan(ben.width, nina.width, "\"Ben 12\" is wider than \"Nina\"")
         XCTAssertGreaterThan(ben.height, 0)
-        XCTAssertEqual(maya.height, ben.height * 2, accuracy: 0.5, "Maya over Invite: two lines")
+        // The fonts the web draws with (`.lab`): the name in the system sans 12.5 semibold, the
+        // count in DM Mono 11 four points after it, and "Invite" under the name at 11.5. Each line
+        // is its font's line height, rounded up.
+        let traits = UITraitCollection(preferredContentSizeCategory: .large)
+        let metrics = UIFontMetrics(forTextStyle: .caption1)
+        let nameFont = metrics.scaledFont(for: .systemFont(ofSize: 12.5, weight: .semibold), compatibleWith: traits)
+        let inviteFont = metrics.scaledFont(for: .systemFont(ofSize: 11.5, weight: .semibold), compatibleWith: traits)
+        let countFont = metrics.scaledFont(for: UIFont(name: Facelift.FontName.mono, size: 11)
+                                           ?? .monospacedSystemFont(ofSize: 11, weight: .regular), compatibleWith: traits)
+        func width(_ s: String, _ f: UIFont) -> Double { Double(ceil((s as NSString).size(withAttributes: [.font: f]).width)) }
+        XCTAssertEqual(ben.height, Double(ceil(nameFont.lineHeight)), accuracy: 0.01)
+        XCTAssertEqual(maya.height, Double(ceil(nameFont.lineHeight) + ceil(inviteFont.lineHeight)), accuracy: 0.01,
+                       "Maya over Invite: a name line and a smaller Invite line")
+        XCTAssertGreaterThan(maya.height, ben.height, "two lines take more room than one")
+        // The name and the count sit side by side, never on top of each other: the label is at
+        // least as wide as both with the gap between.
+        XCTAssertGreaterThanOrEqual(ben.width, width("Ben", nameFont) + 4 + width("12", countFont))
         XCTAssertTrue(maya.roomy)
         XCTAssertNil(own.first { $0.id == PeopleWebLabels.privateCaptionId })
 

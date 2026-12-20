@@ -587,6 +587,8 @@ final class LargestTextAccessibilityTests: SimTestCase {
         openNewNight()
         XCTAssertTrue(button("Close").exists, "New night out's X is labelled Close")
         XCTAssertTrue(button("When").exists, "The date pill reads as When")
+        // Log a night v2 (#366): the stop search is in "Add a stop"'s sheet.
+        tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
         let search = field("log.stopSearch")
         XCTAssertEqual(search.label, "Search a place")
         addStop("Taco Spot")

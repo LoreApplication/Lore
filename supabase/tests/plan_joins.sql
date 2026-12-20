@@ -51,10 +51,8 @@ insert into public.follows (follower_id, following_id) values
 
 insert into public.blocks (blocker_id, blocked_id) values
   ('00000000-0000-4000-a000-000000000e64', '00000000-0000-4000-a000-000000000e61');
--- A block may drop follows both ways; put o's follow of k back, so 5 tests the block itself.
-insert into public.follows (follower_id, following_id) values
-  ('00000000-0000-4000-a000-000000000e61', '00000000-0000-4000-a000-000000000e64')
-  on conflict do nothing;
+-- The block drops o's follow of k (blocks_remove_follows), and following back is refused while
+-- the block stands, so k is out on both counts; join_plan's own block check is defense in depth.
 
 -- 0. Shape ----------------------------------------------------------------------------
 select has_table('public', 'night_plans', '0: night_plans exists');
@@ -172,7 +170,7 @@ reset role;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-a000-000000000e64","role":"authenticated"}', true);
 set local role authenticated;
 
-select is(public.join_plan(current_setting('test.plan_token')), 'unavailable', '5: k blocked o, so k cannot join');
+select is(public.join_plan(current_setting('test.plan_token')), 'unavailable', '5: k blocked o (which dropped o''s follow), so k cannot join');
 select is((select count(*)::int from public.plan_by_token(current_setting('test.plan_token'))), 0,
           '5: k cannot open the plan');
 reset role;

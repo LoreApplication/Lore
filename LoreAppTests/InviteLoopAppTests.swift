@@ -26,7 +26,8 @@ final class InviteLoopAppTests: XCTestCase {
     }
 
     func testTheLinkCarriesTheNightCodeAndShareToken() async throws {
-        let url = try XCTUnwrap(await maker(token: token).make(nightId: night, via: .story))
+        let made = await maker(token: token).make(nightId: night, via: .story)
+        let url = try XCTUnwrap(made)
         XCTAssertEqual(NightLink.nightId(from: url), night)
         XCTAssertEqual(NightShareLink.shareToken(from: url), token)
         XCTAssertEqual(InviteLink.parse(url)?.code, "NOAH9")
@@ -34,7 +35,8 @@ final class InviteLoopAppTests: XCTestCase {
     }
 
     func testBeforeTheMigrationTheLinkStillCarriesTheNight() async throws {
-        let url = try XCTUnwrap(await maker(token: nil).make(nightId: night, via: .messages))
+        let made = await maker(token: nil).make(nightId: night, via: .messages)
+        let url = try XCTUnwrap(made)
         XCTAssertEqual(NightLink.nightId(from: url), night)
         XCTAssertNil(NightShareLink.shareToken(from: url), "no token: nobody can ask from it")
     }

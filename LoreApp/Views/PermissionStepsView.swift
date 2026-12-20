@@ -393,7 +393,7 @@ struct PermToast: View {
             .fixedSize()
             .frame(width: 393)
             .permAt(0, 852 - 156 - 39)
-            .transition(.opacity.combined(with: .offset(y: -8)))
+            .transition(AnyTransition.opacity.combined(with: AnyTransition.offset(y: -8)))
             .accessibilityAddTraits(.updatesFrequently)
     }
 }
@@ -1095,7 +1095,7 @@ struct PermLockPreview: View {
                         .padding(.top, 6)
                     }
                     .padding(.top, 6)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(AnyTransition.opacity.combined(with: AnyTransition.move(edge: .top)))
                 }
             }
             .foregroundColor(.white)
@@ -1159,8 +1159,9 @@ struct PermissionStepsView: View {
             ZStack(alignment: .topLeading) { screen }
                 .frame(width: 393, height: 852, alignment: .topLeading)
                 .id(screenKey)
-                .transition(reduceMotion ? .opacity
-                            : .asymmetric(insertion: .opacity.combined(with: .offset(x: 60)), removal: .opacity))
+                .transition(reduceMotion ? AnyTransition.opacity
+                            : AnyTransition.asymmetric(insertion: AnyTransition.opacity.combined(with: AnyTransition.offset(x: 60)),
+                                                       removal: AnyTransition.opacity))
             if let step = model.screen.step {
                 PermTopBar(step: step) { if !model.back() { onBack() } }
             }

@@ -101,7 +101,16 @@ struct NightAsksSection: View {
     var loads = true
     var now: () -> Date = Date.init
 
-    init(model: @autoclosure @escaping () -> NightAsksModel = NightAsksModel(), loads: Bool = true,
+    /// The live section: its model is made on the main actor, in this initializer's body (a
+    /// default argument would be made off it).
+    @MainActor
+    init(loads: Bool = true, now: @escaping () -> Date = Date.init) {
+        self.init(model: NightAsksModel(), loads: loads, now: now)
+    }
+
+    /// Tests and screenshots pass their own model.
+    @MainActor
+    init(model: @autoclosure @escaping () -> NightAsksModel, loads: Bool = true,
          now: @escaping () -> Date = Date.init) {
         _model = StateObject(wrappedValue: model())
         self.loads = loads

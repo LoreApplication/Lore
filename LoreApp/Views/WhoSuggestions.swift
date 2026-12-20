@@ -150,10 +150,12 @@ final class NightSharer: ObservableObject {
     /// How long the hint stays before Instagram opens.
     var hintDelay: UInt64 = 1_600_000_000
 
-    init(nightId: String?, maker: NightShareLinkMaker = .live, storyOffered: Bool = StoryShareSender.isOffered) {
+    /// `storyOffered` nil: whether this phone can open Instagram Stories with the configured
+    /// Meta app ID, read here on the main actor (a default argument would be read off it).
+    init(nightId: String?, maker: NightShareLinkMaker = .live, storyOffered: Bool? = nil) {
         self.nightId = nightId
         self.maker = maker
-        self.storyOffered = storyOffered
+        self.storyOffered = storyOffered ?? StoryShareSender.isOffered
     }
 
     func link(_ via: NightShareLink.Via) async -> URL? {

@@ -295,6 +295,8 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
     let name: String
     let username: String
     let stats: [ProfileTileStat]
+    /// Your name font (Make it yours, `NameFontChoice`); Glam, the mockups' Playfair, by default.
+    var nameFont: Font = FaceliftProfileHeader.nameFont
     @ViewBuilder let avatar: () -> Avatar
     @ViewBuilder let actions: () -> Actions
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -308,9 +310,9 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
             }
             // Launch 1.1: the facelift's profile header look (#365, the approved mockups): the big
             // Playfair Display Bold Italic name and its handle, on the dusk gradient, with #356's
-            // stats and Share / Settings kept in the tile.
+            // stats and Share / Settings kept in the tile. The name is in the font you picked.
             Text(name)
-                .font(FaceliftProfileHeader.nameFont).kerning(-0.5)
+                .font(nameFont).kerning(-0.5)
                 .foregroundColor(Facelift.Colors.ink)
                 .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(0.45)

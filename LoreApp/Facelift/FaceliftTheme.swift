@@ -286,6 +286,27 @@ extension Facelift {
         static let bodyStrong = Font.system(.body, weight: .semibold)
         /// Secondary lines and names under faces: 15.
         static let meta = Font.system(.subheadline)
+
+        /// Your name in the name font you picked (`NameFontChoice`, Make it yours), at `size`
+        /// points for Glam and scaled by the choice's `sizeScale`. A bundled face that isn't in
+        /// the bundle falls back to the system serif, as `name` does.
+        static func name(_ choice: NameFontChoice, size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
+            let scaled = size * CGFloat(choice.sizeScale)
+            // The system faces grow with the text size the way `Font.custom(relativeTo:)` does.
+            let grown = UIFontMetrics(forTextStyle: WhoFont.uiStyle(style)).scaledValue(for: scaled)
+            switch choice.face {
+            case .bundled(let fontName):
+                guard FontName.isAvailable(fontName) else {
+                    let fallback = Font.system(style, design: .serif, weight: .bold)
+                    return choice.isItalic ? fallback.italic() : fallback
+                }
+                return Font.custom(fontName, size: scaled, relativeTo: style)
+            case .systemSans:
+                return Font.system(size: grown, weight: .semibold)
+            case .systemRounded:
+                return Font.system(size: grown, weight: .semibold, design: .rounded)
+            }
+        }
     }
 }
 

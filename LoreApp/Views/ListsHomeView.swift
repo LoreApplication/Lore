@@ -136,7 +136,8 @@ struct ListsHomeView: View {
                     get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
             case .wantToTry:
                 WantToTryView(isPresented: Binding(
-                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
+                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }),
+                    knownSpots: Array(model.db.items.values))
             case .newList:
                 NewListSheet(model: userLists, isPresented: Binding(
                     get: { sheet != nil }, set: { if !$0 { sheet = nil } }))

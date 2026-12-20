@@ -17,8 +17,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = PushManager.shared
-        // The evening photo nudge's "Turn off photo nudges" action.
-        UNUserNotificationCenter.current().setNotificationCategories([EveningNudgeScheduler.category])
+        // The evening photo nudge's "Turn off photo nudges" action, and "Turn off On this day".
+        UNUserNotificationCenter.current().setNotificationCategories([EveningNudgeScheduler.category,
+                                                                       OnThisDayScheduler.category])
         // The Keychain outlives deleting the app. Only while the phone is unlocked: before its
         // first unlock the saved user id can't be read, and would look like a new install.
         if application.isProtectedDataAvailable { SupabaseAPI.shared.vault.discardLeftovers() }
@@ -374,8 +375,16 @@ enum PushRoute: Equatable {
     /// morning debrief when a detected visit belongs to that night, otherwise the add flow
     /// dated to it (today when there's no date).
     case logLastNight(nightDate: String?)
+    /// "A year ago tonight" (`OnThisDayScheduler`): the memory screen for that Hall of Fame night.
+    case onThisDay(nightId: String)
 
     init?(userInfo: [AnyHashable: Any]) {
+        if userInfo["type"] as? String == OnThisDayScheduler.payloadType {
+            guard let raw = userInfo[OnThisDayScheduler.nightIdKey] as? String,
+                  !raw.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            self = .onThisDay(nightId: raw)
+            return
+        }
         if userInfo["type"] as? String == LastNightReminderScheduler.payloadType {
             let date = userInfo[LastNightReminderScheduler.nightDateKey] as? String
             let valid = date.map { $0.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil } ?? false
@@ -404,6 +413,12 @@ extension PushManager: UNUserNotificationCenterDelegate {
             completionHandler()
             return
         }
+        // "Turn off On this day": the same, for the Hall of Fame anniversary.
+        if response.actionIdentifier == OnThisDayScheduler.turnOffActionId {
+            OnThisDayScheduler.turnOff()
+            completionHandler()
+            return
+        }
         let route = PushRoute(userInfo: response.notification.request.content.userInfo)
         Task { @MainActor in
             if let route { PushManager.shared.pendingRoute = route }
@@ -418,8 +433,10 @@ extension PushManager: UNUserNotificationCenterDelegate {
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         // A push from the server is today's one push: a photo nudge set for later today steps aside.
         let id = notification.request.identifier
-        if id != EveningNudgeScheduler.identifier, id != LastNightReminderScheduler.identifier {
+        if id != EveningNudgeScheduler.identifier, id != LastNightReminderScheduler.identifier,
+           id != OnThisDayScheduler.identifier {
             EveningNudgeScheduler.anotherPushArrived(at: notification.date)
+            OnThisDayScheduler.anotherPushArrived(at: notification.date)
         }
         completionHandler([.banner, .list, .sound])
     }
@@ -852,6 +869,7 @@ enum EveningNudgeScheduler {
         case LastNightReminderScheduler.identifier:
             return LorePush(kind: .lastNightReminder, fireDate: date,
                             nightDate: userInfo[LastNightReminderScheduler.nightDateKey] as? String)
+        case OnThisDayScheduler.identifier: return LorePush(kind: .onThisDay, fireDate: date)
         default: return LorePush(kind: .server, fireDate: date, nightDate: nil)
         }
     }
@@ -1080,7 +1098,8 @@ enum LocalPushLog {
     /// The ones that went off by `now`, as `OnePushADay` reads them.
     static func fired(now: Date, defaults: UserDefaults = .standard) -> [LorePush] {
         [(EveningNudgeScheduler.identifier, LorePushKind.eveningNudge),
-         (LastNightReminderScheduler.identifier, LorePushKind.lastNightReminder)].compactMap { id, kind in
+         (LastNightReminderScheduler.identifier, LorePushKind.lastNightReminder),
+         (OnThisDayScheduler.identifier, LorePushKind.onThisDay)].compactMap { id, kind in
             guard let e = entry(id: id, defaults: defaults), e.fireDate <= now else { return nil }
             return LorePush(kind: kind, fireDate: e.fireDate, nightDate: e.nightDate)
         }

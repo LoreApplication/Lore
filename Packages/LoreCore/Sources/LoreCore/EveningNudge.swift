@@ -203,6 +203,8 @@ public enum LorePushKind: String, Codable {
     case lastNightReminder
     /// Anything the server sent: a friend's night, a tag, a nudge, the digest.
     case server
+    /// "A year ago tonight" (local, `OnThisDay`): a year after a Hall of Fame night.
+    case onThisDay
 }
 
 /// A Lore notification that went off (it's in Notification Center) or is set to.

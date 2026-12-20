@@ -1663,6 +1663,9 @@ struct RootView: View {
     /// the debrief is presented (`presentDebrief`).
     @State private var debriefDraft: AutoDraftModel? = nil
     @State private var showOnboarding = false
+    /// A first run on December 31 or January 1: the New Year's Eve onboarding leads with
+    /// ("yyyy-12-31", `NewYearsEveOnboarding`). Its first step logs that night, not last night.
+    @State private var onboardingNewYearsEve: String? = nil
     /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
     @State private var logLastNightAfterOnboarding = false
     /// Set by onboarding to go on to its past-nights step, which opens once the cover is gone.
@@ -1932,7 +1935,7 @@ struct RootView: View {
                 if logLastNightAfterOnboarding {
                     logLastNightAfterOnboarding = false
                     pastNightsAfterFirstNight = true
-                    openAddFlowForLastNight()
+                    openOnboardingFirstNight()
                 } else if pastNightsAfterOnboarding {
                     pastNightsAfterOnboarding = false
                     showPastNights = true
@@ -1942,7 +1945,8 @@ struct RootView: View {
             }) {
                 OnboardingView(isPresented: $showOnboarding,
                                onLogLastNight: { logLastNightAfterOnboarding = true },
-                               onAddPastNights: { pastNightsAfterOnboarding = true })
+                               onAddPastNights: { pastNightsAfterOnboarding = true },
+                               newYearsEve: onboardingNewYearsEve)
             }
     }
 
@@ -2011,6 +2015,8 @@ struct RootView: View {
                 WhatsNewView(release: shown.release) { whatsNew = nil }
                     .onAppear { whatsNewOnScreen = shown }
             }
+            // A place shared from Maps (lore://save…): "Save to Want to try" (MapsImportViews.swift).
+            .mapsSaveSheet()
             .task {
                 // The bell's dot: checked on launch, and again on coming back to Lore (below).
                 if mainNav.hasActivity { await activity.refreshForDot() }
@@ -2033,6 +2039,7 @@ struct RootView: View {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()
                     permissionStepsPending = true
+                    onboardingNewYearsEve = NewYearsEveOnboarding.night(now: Date(), calendar: .current)
                     showOnboarding = true
                 } else if ImportResumeStore().take() {
                     // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
@@ -2094,6 +2101,9 @@ struct RootView: View {
                 model.connectionCameBack()
             }
             .onReceive(PushManager.shared.$pendingRoute) { route in openPushRoute(route) }
+            // Hall of Fame moments: the Jan 1 pack (once, at a calm moment), the "A year ago
+            // tonight" memory screen, and that push kept in step with your marks.
+            .hallOfFameMoments(model: model, auth: auth, busy: anythingPresented)
     }
 
     // Kept out of `body`: with every sheet and handler inline, the modifier chain was too long
@@ -2109,18 +2119,26 @@ struct RootView: View {
             if mainNav.hasActivity { Task { await activity.refreshForDot() } }
             LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
             let nights = eveningNudgeNights
-            Task { await EveningNudgeScheduler.refresh(nights: nights) }
+            // Then "On this day", which sees the nudge and gives way to it (one push a day).
+            let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
+            Task {
+                await EveningNudgeScheduler.refresh(nights: nights)
+                await OnThisDayScheduler.refresh(nights: hallOfFameNights)
+            }
             presentMorningDebriefIfNeeded()
             newYearsEvePromptSeen()
             scheduleAlwaysAsk()
         case .background:
             // Tonight's photo nudge first, then the morning reminder, which steps aside for a
             // night the nudge has (one push a night). Kept running briefly in the background.
+            // "On this day" last: it gives way to both on their day (one push a day).
             let logged = loggedNightDates
             let nights = eveningNudgeNights
+            let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
             EveningNudgeScheduler.withBackgroundTime {
                 await EveningNudgeScheduler.refresh(nights: nights)
                 await LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: logged)
+                await OnThisDayScheduler.refresh(nights: hallOfFameNights)
             }
         default:
             break
@@ -2136,6 +2154,9 @@ struct RootView: View {
             tab = .feed
             activityOpen = false
             feedReload += 1
+        // "A year ago tonight": the memory screen for that Hall of Fame night (HallOfFameMoments.swift).
+        case .onThisDay(let nightId):
+            OnThisDayRouter.shared.open(nightId)
         // The "Out last night?" reminder: the morning debrief when the phone can draft that
         // night (`autoDraftNight`), otherwise start logging that night.
         case .logLastNight(let nightDate):
@@ -2380,6 +2401,23 @@ struct RootView: View {
     }
 
     /// "Log last night": the add flow with yesterday's date filled in.
+    /// Onboarding's first step: New Year's Eve on a first run on December 31 or January 1 (dated
+    /// Dec 31 and named "New Year's Eve", as the Jan 1 prompt opens it), otherwise last night.
+    /// Add past nights follows either way (`pastNightsAfterFirstNight`).
+    private func openOnboardingFirstNight() {
+        // The night the welcome named, unless it turned out to be logged already (an account
+        // that had Lore on another phone; its nights may have loaded by now).
+        let night = onboardingNewYearsEve.flatMap { loggedNightDates.contains($0) ? nil : $0 }
+        onboardingNewYearsEve = nil
+        guard let night else {
+            openAddFlowForLastNight()
+            return
+        }
+        auth.prefillNightDate = night
+        addFlowIsNewYearsEve = true
+        showAddFlow = true
+    }
+
     private func openAddFlowForLastNight() {
         Task { @MainActor in
             if await openLastNightDraft() { return }
@@ -2496,10 +2534,11 @@ struct RootView: View {
 
     /// At most once per user per day, never over onboarding or the add flow, and only when
     /// there is something to debrief. Never on a January 1 with New Year's Eve still to log: that
-    /// prompt is the day's one.
+    /// prompt is the day's one. Not over the Jan 1 pack either: one full-screen moment at a time.
     private func presentMorningDebriefIfNeeded() {
         guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, openNight == nil,
               whatsNew == nil, whatsNewOnScreen == nil,
+              JanFirstPackPresenter.shared.open == nil, !JanFirstPackPresenter.shared.onScreen,
               !morningDebriefShownToday, unloggedNewYearsEve == nil, shouldShowDebrief() else { return }
         presentDebrief()
     }

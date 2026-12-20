@@ -610,6 +610,8 @@ final class AuthModel: ObservableObject {
         LastNightReminderScheduler.cancel()
         // Tonight's photo nudge, and the nights kept on the phone for it.
         EveningNudgeScheduler.cancel()
+        // "A year ago tonight", and the Hall of Fame nights kept on the phone for it.
+        OnThisDayScheduler.cancel()
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()

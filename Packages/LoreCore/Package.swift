@@ -18,7 +18,8 @@ let package = Package(
     targets: [
         // Resources: bundled data files, read with `Bundle.module` (nyc-recommendations.json).
         .target(name: "LoreCore", resources: [.process("Resources")]),
-        .testTarget(name: "LoreCoreTests", dependencies: ["LoreCore"]),
+        // Test resources: sample files read with `Bundle.module` (a Google Takeout zip for Maps import).
+        .testTarget(name: "LoreCoreTests", dependencies: ["LoreCore"], resources: [.copy("Resources")]),
     ],
     swiftLanguageVersions: [.v5]
 )

@@ -1,9 +1,12 @@
 import SwiftUI
+import LoreCore
 
 /// The signed-in user's want-to-try list, presented as a sheet from Profile.
 /// Open items first, done items in a second group; the sort applies inside each.
 struct WantToTryView: View {
     @Binding var isPresented: Bool
+    /// Your own spots, so Maps import can match saved places to them.
+    var knownSpots: [Venue] = []
     @StateObject private var model = WantToTryModel()
     @StateObject private var searcher = VenueSearcher()
     @AppStorage("wantToTrySort") private var sort: WantToTrySort = .added
@@ -18,6 +21,10 @@ struct WantToTryView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    // Maps import: "Bring your saved spots", and Review while spots wait.
+                    WantToTryMapsImportSection(knownSpots: knownSpots) {
+                        Task { await model.refresh() }
+                    }
                     addSection
                     sortRow
                     listSection

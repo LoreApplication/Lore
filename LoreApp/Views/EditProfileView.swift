@@ -14,6 +14,9 @@ struct EditProfileView: View {
     @State private var began = false
     /// This sheet's own photo upload, stopped if the sheet closes first.
     @State private var ownUpload: Task<Void, Never>? = nil
+    /// Name font (Make it yours): kept on this phone, saved as soon as one is picked.
+    @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
+    @State private var showNameFont = false
 
     private var status: EditProfileStatus {
         EditProfileStatus(savingProfile: saving, uploadingHere: uploading,
@@ -74,6 +77,8 @@ struct EditProfileView: View {
                         FieldLabel(label: "Display name")
                         AppTextField(placeholder: "Your name", text: $profile.displayName)
                     }
+
+                    nameFontRow
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Username")
@@ -173,6 +178,9 @@ struct EditProfileView: View {
                 UIAccessibility.post(notification: .announcement, argument: message)
             }
             .onDisappear { ownUpload?.cancel() }
+            .sheet(isPresented: $showNameFont) {
+                NameFontPicker(name: previewName, isPresented: $showNameFont)
+            }
             // Profile's own load may have failed (offline). Try again here before anything is saved.
             .task { await profile.load() }
             .onChange(of: photoItem) { _, item in
@@ -189,6 +197,156 @@ struct EditProfileView: View {
                 }
             }
         }
+    }
+}
+
+extension EditProfileView {
+    /// Your name as typed, for the name font's preview.
+    private var previewName: String {
+        NameFontCopy.previewName(displayName: profile.displayName, username: auth.currentUsername)
+    }
+
+    /// "Name font": your name in the font you picked; opens the six choices.
+    private var nameFontRow: some View {
+        NameFontRow(choice: NameFontChoice.decode(nameFontRaw), name: previewName) {
+            showNameFont = true
+        }
+    }
+}
+
+// MARK: - Name font (Make it yours)
+
+/// The row in Edit profile: your name in your name font, its label, and a chevron.
+struct NameFontRow: View {
+    let choice: NameFontChoice
+    let name: String
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel(label: NameFontCopy.title)
+            Button(action: action) { rowContent }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(NameFontCopy.title), \(choice.label)")
+                .accessibilityHint("Shows the name fonts.")
+        }
+    }
+
+    private var rowContent: some View {
+        HStack(spacing: Theme.spaceMD) {
+            Text(name)
+                .font(Facelift.Fonts.name(choice, size: 24, relativeTo: .title3))
+                .foregroundColor(Theme.text)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                .minimumScaleFactor(0.6)
+                .padding(.trailing, choice.isItalic ? 4 : 0)
+            Spacer(minLength: Theme.spaceSM)
+            Text(choice.label)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize()
+            Image(systemName: "chevron.right")
+                .font(Theme.caption).fontWeight(.semibold)
+                .foregroundColor(Theme.textSecondary)
+        }
+        .padding(Theme.spaceMD)
+        .frame(maxWidth: .infinity, minHeight: Theme.minTarget, alignment: .leading)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusMD)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+        .contentShape(Rectangle())
+    }
+}
+
+/// Make it yours: the six name fonts, each showing your own name. A tap picks one, and it's kept
+/// on this phone for this account at once (no server change). Your profile header uses it.
+struct NameFontPicker: View {
+    /// The `@AppStorage` key for the signed-in account (`NameFontStore.key`). The profile header
+    /// and Edit profile read the same key, so a pick shows everywhere at once.
+    static var storageKey: String {
+        NameFontStore.key(userId: SupabaseAPI.shared.userId) ?? "lore.nameFont.signedOut"
+    }
+
+    let name: String
+    @Binding var isPresented: Bool
+    @AppStorage(NameFontPicker.storageKey) private var raw = NameFontChoice.standard.rawValue
+
+    private var current: NameFontChoice { NameFontChoice.decode(raw) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    Text(NameFontCopy.subtitle)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(NameFontChoice.allCases) { choice in
+                        NameFontOption(choice: choice, name: name, selected: choice == current) {
+                            raw = choice.rawValue
+                        }
+                    }
+                }
+                .padding(18)
+            }
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(NameFontCopy.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }
+                        .foregroundColor(Theme.accent)
+                }
+            }
+        }
+    }
+}
+
+/// One name font: its label over your name drawn in it, ringed in the accent when it's yours.
+struct NameFontOption: View {
+    let choice: NameFontChoice
+    let name: String
+    let selected: Bool
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Button(action: action) { content }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(choice.label)
+            .accessibilityValue(name)
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            HStack(spacing: Theme.spaceSM) {
+                Text(choice.label)
+                    .font(Theme.caption).fontWeight(.semibold)
+                    .foregroundColor(selected ? Theme.accent : Theme.textSecondary)
+                Spacer(minLength: 0)
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(Theme.caption).fontWeight(.bold)
+                        .foregroundColor(Theme.accent)
+                }
+            }
+            Text(name)
+                .font(Facelift.Fonts.name(choice, size: 34, relativeTo: .title))
+                .foregroundColor(Theme.text)
+                .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                .minimumScaleFactor(0.5)
+                .fixedSize(horizontal: false, vertical: true)
+                // The italics' last letter leans past its advance.
+                .padding(.trailing, choice.isItalic ? 6 : 0)
+        }
+        .padding(Theme.spaceLG)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .cornerRadius(Theme.radiusLG)
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG)
+            .stroke(selected ? Theme.accent : Theme.border, lineWidth: selected ? 2 : 1))
+        .contentShape(Rectangle())
     }
 }
 

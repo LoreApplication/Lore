@@ -18,7 +18,8 @@ public struct OrbitPlanet: Equatable, Sendable {
     public let identifier: String
     /// The SF Symbol drawn on the planet, or nil for Profile, which shows your initial.
     public let symbol: String?
-    /// The planet has a dot (Activity, with something new).
+    /// The planet has a dot: Activity with something new, or you with follow requests waiting
+    /// (the mockup's `.ndot`).
     public let hasDot: Bool
 }
 
@@ -92,11 +93,20 @@ public enum OrbitNav {
     // MARK: Planets
 
     /// The planets for `nav`'s bar, left to right. The sun sits between the two halves.
-    public static func planets(for nav: MainNav, activityUnread: Bool = false) -> [OrbitPlanet] {
-        nav.tabs.map { planet(for: $0, activityUnread: activityUnread) }
+    public static func planets(for nav: MainNav, activityUnread: Bool = false,
+                               followRequests: Int = 0) -> [OrbitPlanet] {
+        nav.tabs.map { planet(for: $0, activityUnread: activityUnread, followRequests: followRequests) }
     }
 
-    public static func planet(for tab: MainTab, activityUnread: Bool = false) -> OrbitPlanet {
+    /// Profile's VoiceOver label: "Profile", or "Profile, 1 follow request" while its dot shows
+    /// (the mockup's `PROFILE_VO`).
+    public static func profileAccessibilityLabel(followRequests: Int) -> String {
+        guard followRequests > 0 else { return "Profile" }
+        return "Profile, \(followRequests) follow \(followRequests == 1 ? "request" : "requests")"
+    }
+
+    public static func planet(for tab: MainTab, activityUnread: Bool = false,
+                              followRequests: Int = 0) -> OrbitPlanet {
         let id = "tab.\(tab.rawValue)"
         switch tab {
         case .feed:
@@ -114,8 +124,9 @@ public enum OrbitNav {
                                identifier: id, symbol: "bell", hasDot: activityUnread)
         case .profile:
             // "you" under your initial; VoiceOver keeps the tab's name.
-            return OrbitPlanet(tab: tab, label: "you", accessibilityLabel: "Profile", identifier: id,
-                               symbol: nil, hasDot: false)
+            return OrbitPlanet(tab: tab, label: "you",
+                               accessibilityLabel: profileAccessibilityLabel(followRequests: followRequests),
+                               identifier: id, symbol: nil, hasDot: followRequests > 0)
         }
     }
 

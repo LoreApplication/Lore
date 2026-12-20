@@ -49,6 +49,18 @@ final class OrbitNavTests: XCTestCase {
         XCTAssertFalse(OrbitNav.planets(for: v2, activityUnread: true).contains { $0.hasDot })
     }
 
+    /// The mockup's dot on you, and its VoiceOver label, while follow requests wait.
+    func testFollowRequestsPutADotOnYou() {
+        XCTAssertFalse(OrbitNav.planet(for: .profile).hasDot)
+        let one = OrbitNav.planet(for: .profile, followRequests: 1)
+        XCTAssertTrue(one.hasDot)
+        XCTAssertEqual(one.accessibilityLabel, "Profile, 1 follow request")
+        XCTAssertEqual(OrbitNav.planet(for: .profile, followRequests: 3).accessibilityLabel, "Profile, 3 follow requests")
+        XCTAssertEqual(OrbitNav.planet(for: .profile, followRequests: 1).label, "you")
+        // Only you takes it.
+        XCTAssertEqual(OrbitNav.planets(for: v2, followRequests: 2).filter(\.hasDot).map(\.tab), [.profile])
+    }
+
     func testOtherFlagsKeepTheirBars() {
         XCTAssertEqual(OrbitNav.planets(for: explore).map(\.tab), [.feed, .explore, .activity, .profile])
         XCTAssertEqual(OrbitNav.planets(for: plain).map(\.tab), [.feed, .profile])

@@ -1739,7 +1739,8 @@ struct RootView: View {
             // stops above the planets.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
-                           activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername))
+                           activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
+                           followRequests: followRequests)
             }
         }
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
@@ -2579,10 +2580,18 @@ struct HeaderView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 44)
-        .padding(.horizontal, Theme.pageEdge)
-        .padding(.top, Theme.spaceLG)
-        .padding(.bottom, Theme.spaceSM)
+        .padding(HeaderView.edges(for: tab))
         .background(Theme.background)
+    }
+
+    /// The header's padding. Feed's is the Orbit mockup's (`.thead`, `.bigt`, `.acts`): the
+    /// wordmark 20 pt from the left and 8 pt under the status bar, the bell 16 pt from the right,
+    /// and 20 pt down to the first card (the feed adds `Theme.spaceSM` of its own).
+    static func edges(for tab: AppTab) -> EdgeInsets {
+        if tab == .feed {
+            return EdgeInsets(top: 8, leading: 20, bottom: 20 - Theme.spaceSM, trailing: 16)
+        }
+        return EdgeInsets(top: Theme.spaceLG, leading: Theme.pageEdge, bottom: Theme.spaceSM, trailing: Theme.pageEdge)
     }
 }
 
@@ -2653,11 +2662,15 @@ struct TabBarView: View {
     var profileV2 = LaunchFlags.profileV2
     /// Your initial, on Profile's planet. Empty shows a person symbol.
     var initial: String = ""
+    /// Follow requests waiting: a dot on your planet, as on the gear.
+    var followRequests: Int = 0
     /// The slots for these flags (LoreCore's MainNav).
     var nav: MainNav { MainNav(exploreTab: fiveSlots, profileV2: profileV2) }
 
     /// The planets, left to right.
-    var planets: [OrbitPlanet] { OrbitNav.planets(for: nav, activityUnread: activityDot) }
+    var planets: [OrbitPlanet] {
+        OrbitNav.planets(for: nav, activityUnread: activityDot, followRequests: followRequests)
+    }
     /// The planet that's filled in for `tab`.
     var selectedIndex: Int? { OrbitNav.selectedIndex(for: tab, in: nav) }
 

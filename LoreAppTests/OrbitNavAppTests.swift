@@ -28,6 +28,12 @@ final class OrbitNavAppTests: XCTestCase {
         XCTAssertEqual(TabBarView(tab: .activity, onTab: { _ in }, onAdd: {}).selectedIndex, 0)
     }
 
+    func testFollowRequestsPutTheDotOnYou() {
+        let bar = TabBarView(tab: .feed, onTab: { _ in }, onAdd: {}, followRequests: 1)
+        XCTAssertTrue(bar.planets[3].hasDot)
+        XCTAssertEqual(bar.planets[3].accessibilityLabel, "Profile, 1 follow request")
+    }
+
     func testFlagOffBarStillHasActivityWithItsDot() {
         let bar = TabBarView(tab: .activity, onTab: { _ in }, onAdd: {}, activityDot: true,
                              fiveSlots: true, profileV2: false)
@@ -164,6 +170,13 @@ final class OrbitNavAppTests: XCTestCase {
         XCTAssertEqual(LoreWordmark.Size.feedTitle.baseHeight, 58)
         XCTAssertEqual(LoreWordmark.Size.header.baseHeight, LoreWordmark.baseHeight)
         XCTAssertEqual(LoreWordmark.Size.feedTitle.height(scaled: 500), LoreWordmark.feedTitleMaxHeight)
+    }
+
+    /// Feed's header spacing is the mockup's; Profile's is unchanged.
+    func testFeedHeaderSpacingIsTheMockups() {
+        XCTAssertEqual(HeaderView.edges(for: .feed), EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 16))
+        XCTAssertEqual(HeaderView.edges(for: .profile),
+                       EdgeInsets(top: Theme.spaceLG, leading: Theme.pageEdge, bottom: Theme.spaceSM, trailing: Theme.pageEdge))
     }
 
     func testFeedTitleDrawsAt58Points() throws {

@@ -61,8 +61,28 @@ enum LN {
 }
 
 /// The mockup's type at its point sizes, scaled with Dynamic Type from the standard size.
-/// Gelasio (the serif) and DM Mono aren't in the app: the system serif and mono stand in.
+/// Gelasio (the serif) and DM Mono when the app bundles them (the facelift groundwork, #350,
+/// adds them under these names); until then the system serif italic and mono stand in.
 struct LNFont: ViewModifier {
+    static let serifItalic = "Gelasio-Italic"
+    static let serifSemiBoldItalic = "Gelasio-SemiBoldItalic"
+    static let mono = "DMMono-Regular"
+    static let monoMedium = "DMMono-Medium"
+
+    /// The bundled font for a face and weight, or nil to use the system one.
+    static func bundledName(_ face: Face, weight: Font.Weight, italic: Bool) -> String? {
+        let name: String
+        switch face {
+        case .sans: return nil
+        case .serif:
+            guard italic else { return nil }
+            name = weight == .regular || weight == .light ? serifItalic : serifSemiBoldItalic
+        case .mono:
+            name = weight == .regular || weight == .light ? mono : monoMedium
+        }
+        return UIFont(name: name, size: 12) != nil ? name : nil
+    }
+
     enum Face { case sans, serif, mono }
     let size: CGFloat
     var weight: Font.Weight = .regular
@@ -73,6 +93,9 @@ struct LNFont: ViewModifier {
     func body(content: Content) -> some View {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
         let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: size, compatibleWith: traits)
+        if let name = Self.bundledName(face, weight: weight, italic: italic) {
+            return content.font(Font.custom(name, fixedSize: scaled))
+        }
         let design: Font.Design = face == .serif ? .serif : (face == .mono ? .monospaced : .default)
         var font = Font.system(size: scaled, weight: weight, design: design)
         if italic { font = font.italic() }
@@ -639,6 +662,82 @@ struct FlyingFace: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Face-off cards (`.fo`)
+
+/// A this-or-that card: the photo (222 pt), then the name in italic serif and a mono line under
+/// it, never over the photo. The winner gets the gradient ring and a check; the other goes grey.
+struct LNFaceOffCard: View {
+    let card: RankCardModel
+    var tag: String? = nil
+    var won = false
+    var lost = false
+    /// Accessibility sizes: a shorter photo, so both cards and the actions fit.
+    var compact = false
+
+    static let photoHeight: CGFloat = 222
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(height: compact ? 120 : Self.photoHeight)
+                .overlay(photo)
+                .clipped()
+                .overlay(alignment: .topLeading) {
+                    if let tag {
+                        Text(tag).ln(11.5, .bold).foregroundColor(.white)
+                            .padding(.horizontal, 9).frame(height: 24)
+                            .background(Capsule().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.92)))
+                            .padding(10)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(card.title).lnSerif(19).foregroundColor(LN.text)
+                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                if !card.sub.isEmpty {
+                    Text(card.sub.replacingOccurrences(of: "\u{00A0}", with: " "))
+                        .lnMono(11).foregroundColor(LN.text2).lineLimit(2)
+                }
+            }
+            .padding(.horizontal, 13).padding(.top, 11).padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(LN.card)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+            .strokeBorder(won ? LN.g1 : LN.glassline, lineWidth: won ? 2.5 : 1))
+        .overlay(alignment: .topTrailing) {
+            if won {
+                Image(systemName: "checkmark").font(.system(size: 15, weight: .heavy)).foregroundColor(LN.ink)
+                    .frame(width: 32, height: 32).background(Circle().fill(LN.gradient))
+                    .padding(10)
+                    .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .saturation(lost ? 0.25 : 1)
+        .shadow(color: won ? LN.g1.opacity(0.25) : .black.opacity(0.35), radius: won ? 20 : 16, y: won ? 18 : 14)
+        .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([card.title, card.sub].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+
+    @ViewBuilder
+    private var photo: some View {
+        if let image = card.image {
+            Image(uiImage: image).resizable().scaledToFill()
+        } else if let url = card.url.flatMap(URL.init(string:)) {
+            AsyncImage(url: url) { phase in
+                if let image = phase.image { image.resizable().scaledToFill() } else { fallback }
+            }
+        } else {
+            fallback
+        }
+    }
+
+    @ViewBuilder
+    private var fallback: some View {
+        if card.isNight { NightArt(seed: card.title) } else { PlaceArt(category: card.category ?? .other) }
     }
 }
 

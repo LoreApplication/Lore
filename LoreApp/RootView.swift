@@ -1651,6 +1651,8 @@ struct RootView: View {
     /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
     /// over another sheet.
     @State private var addFlowOnScreen = false
+    /// Set while the add flow was opened by the nav's sun: whether the nav was folded then.
+    @State private var addFlowSunFolded: Bool? = nil
     /// Set by the Jan 1 prompt: the next add flow says "Log your New Year's Eve".
     @State private var addFlowIsNewYearsEve = false
     /// The New Year's Eve whose prompt was closed while this screen is up. Kept here as well as
@@ -1844,6 +1846,7 @@ struct RootView: View {
                 addPrefill = nil
                 addFlowIsNewYearsEve = false
                 addFlowOnScreen = false
+                addFlowSunFolded = nil
                 // A reminder's date is for that one add flow, never the next "+".
                 auth.prefillNightDate = nil
                 if didLogNight {
@@ -1861,7 +1864,8 @@ struct RootView: View {
                 }
             }) {
                 AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
-                            prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve)
+                            prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve,
+                            sunFolded: addFlowSunFolded)
                     .onAppear { addFlowOnScreen = true }
             }
             // Overlapping nights (flag on): a stop added from a friend's night lands on yours.
@@ -2185,9 +2189,6 @@ struct RootView: View {
         }
     }
 
-    /// A tab button (BB-42): selects the tab; a second tap on Profile scrolls it to the top.
-    /// Not an `.onChange(of: tab)`, because closing the add flow sets the tab, Profile's tab and
-    /// the scroll together.
     /// The page under the nav scrolled (`OrbitScrollProbe`): fold or open it.
     private func navScrolled(_ offset: Double) {
         guard TabBarView.collapsesOnScroll else { return }
@@ -2391,7 +2392,12 @@ struct RootView: View {
     private func openAddFlowFromPlus() {
         Task { @MainActor in
             if await openLastNightDraft(fromPlus: true) { return }
-            showAddFlow = true
+            // The sheet doesn't slide up: the sun flies out of the nav instead. Reduce Motion
+            // keeps the usual sheet.
+            addFlowSunFolded = navCollapsed
+            var opening = Transaction()
+            opening.disablesAnimations = !UIAccessibility.isReduceMotionEnabled
+            withTransaction(opening) { showAddFlow = true }
         }
     }
 

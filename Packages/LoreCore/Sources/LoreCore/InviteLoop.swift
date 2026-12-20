@@ -576,6 +576,13 @@ public enum StoryShare {
 
 // MARK: - Labels the mockup uses
 
+/// The night card's line over the title: "sat, dec 19 · west village". An area like
+/// "Brooklyn, NY" keeps only its place; with no area it is the day alone.
+public func inviteCardDateLine(day: String, area: String?) -> String {
+    let place = area?.split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+    return [day, place].filter { !$0.isEmpty }.joined(separator: " · ").lowercased()
+}
+
 /// "Sat, Dec 19" for a stored yyyy-MM-dd date (the mockup's night line and card), in English
 /// like the rest of Lore's copy. Nil for anything else.
 public func inviteDayLabel(_ stored: String) -> String? {

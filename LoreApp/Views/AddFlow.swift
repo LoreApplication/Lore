@@ -42,6 +42,10 @@ struct AddFlowView: View {
     private let opensDraftOnRanking: Bool
     /// Log a night v2: the sun opens into last night when + is tapped (a new night only).
     @State private var sunOpening: Bool
+    /// Opened from the nav's sun: nothing shows under the opening until the sun covers it.
+    @State private var hiddenUnderSun: Bool
+    /// The nav's sun was folded when tapped. Nil when the flow wasn't opened from it.
+    private let sunFolded: Bool?
     /// People on your web before tonight, for "Ava moved closer" on the end page.
     @State private var webBefore: [WhoPastPerson] = []
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
@@ -56,7 +60,8 @@ struct AddFlowView: View {
     /// `prefill` starts somewhere other than the logging screen ("Rank it too" starts at ranking).
     /// `draftStore` is the phone's own store unless a test passes one.
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, didLogNight: Binding<Bool>,
-         prefill: FlowState? = nil, newYearsEve: Bool = false, draftStore: LogDraftStore? = nil) {
+         prefill: FlowState? = nil, newYearsEve: Bool = false, draftStore: LogDraftStore? = nil,
+         sunFolded: Bool? = nil) {
         self.model = model
         self.auth = auth
         self.newYearsEve = newYearsEve
@@ -75,6 +80,9 @@ struct AddFlowView: View {
         }
         _flow = State(initialValue: start)
         _sunOpening = State(initialValue: prefill == nil)
+        self.sunFolded = sunFolded
+        _hiddenUnderSun = State(initialValue: prefill == nil && sunFolded != nil
+                                && !UIAccessibility.isReduceMotionEnabled)
         let keepsDraft = LogDraftSession.keepsDraft(start)
         _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil))
     }
@@ -195,12 +203,8 @@ struct AddFlowView: View {
         // "Who was there?" (#357) and the page after it (#363's `RankMomentPage`) lay out their own
         // edges, as do Log a night v2's screens (#366).
         .padding(phaseOwnsEdges || flow.phase == "moment" ? 0 : Self.edgePadding)
-        .background(LN.bg)
-        .overlay {
-            if sunOpening {
-                SunOpeningOverlay { sunOpening = false }
-            }
-        }
+        .modifier(LogNightSunOpening(opening: $sunOpening, contentHidden: $hiddenUnderSun,
+                                     folded: sunFolded ?? false))
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
@@ -401,7 +405,9 @@ struct AddFlowView: View {
 
     /// The last screen's card: the reveal's, with who was there as the night has it now.
     private func shareEndData(_ result: RevealResult) -> ShareCardData {
-        Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person)
+        var data = Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person)
+        data.area = NightNameChips.mainArea(flow.stops.map(\.area))
+        return data
     }
 
     /// The card names who was there as the night has it after "Who was there?"; the reveal's

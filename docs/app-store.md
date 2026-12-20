@@ -13,7 +13,7 @@ Counts are characters (keywords: bytes), checked with Python. Limits are from Ap
 | Subtitle | 30 | 24 | Every night out, ranked. |
 | Promotional text | 170 | 166 | Your nights out with friends, ranked. Log each stop, settle a few face-offs, and share the night as a card: your best photo, the route you took and the night's score. |
 | Keywords | 100 bytes | 97 | restaurant,bar,cocktail,night out,diary,journal,places,timeline,collage,friends,map,dinner,review |
-| Description | 4000 | 1682 | below (updated Dec 16 for #185 and #213) |
+| Description | 4000 | 1657 | below (updated Dec 16 for #185 and #213, Dec 20 for open sign-up) |
 
 Old promotional text (Dec 9, 156): "Every night out deserves a rank. Log where you went, pick the better of two, and watch your scores unlock. Then share the best ones as a torn-paper collage."
 
@@ -33,13 +33,14 @@ Old promotional text (Dec 9, 156): "Every night out deserves a rank. Log where y
 - **Privacy Policy URL (required):** https://loreapplication.github.io/Lore/privacy.html
 - **Copyright:** © 2026 Noah Butler
 
-**Description** (1682/4000; 1569 on Dec 9, 1251 before that).
+**Description** (1657/4000; 1682 on Dec 16, 1569 on Dec 9, 1251 before that).
 
 Dec 16 changes, checked against code on `main` (c682824d):
 - **RANK IT** is rewritten for #213's flow (`RankFunCopy`): a gut take per stop (Loved it, Good or Meh), a few "Which was better?" face-offs, then the night's own place. The heading is now "RANK IT IN A FEW TAPS", since a log is capped at 12 taps. Scores still unlock at 10 ranked (`RankingConfig.minRankedBeforeScores`).
 - **SHARE IT** describes #185's card instead of the torn-paper collage: the main photo you pick, a background made from its colors, "The route" and the "Night score" ticket. The ticket shows the verdict instead of the number while scores are locked. The card is story-sized (1080×1920), and Share opens the system share sheet.
 - **PRIVATE BY DESIGN:** Report and Block are now in the menu on a night, a friend's profile and a comment (`ModerationMenu` in `NightView`, `FriendProfileView`, `NightSocial`). The old line said "on their night or in Find Friends". Since Explore, finding people mostly happens in search, so the profile is the clearer place to name.
 - The other paragraphs are unchanged. The features they name are still on `main`: Want to try, Year in review, Search nights, private accounts, invite codes and Delete account. The paths they name are unchanged since the Dec 9 audit.
+- **Dec 20, open sign-up (#361, in launch-1.1):** PRIVATE BY DESIGN no longer says invite-only. Sign-up has no invite code box, and a friend's invite link only credits the friend (and follows them). The server side is `20261220050000_open_signup.sql`, which must be applied before this description ships.
 
 Dec 9 changes (consultant audit, see [consultant-audit.md](consultant-audit.md)):
 - Private accounts and follow requests (#43, live) are now mentioned.
@@ -69,7 +70,7 @@ Dec 9 changes (consultant audit, see [consultant-audit.md](consultant-audit.md))
   Save spots to Want to try, and Lore checks them off when you log a night there.
 
   PRIVATE BY DESIGN
-  Lore is invite-only: join with a friend's invite code. Know someone on Lore? You know what to do. Your nights are shown only to people who follow you, and with a private account, new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
+  Anyone can join Lore, no invite code needed. Your nights are shown only to people who follow you. Keep them to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
 
 **Alternates from the Consultant draft** (accurate and within limits; for Noah's pick, not applied). Promotional text can be swapped any time without a build.
 
@@ -142,7 +143,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [ ] Demo account for the reviewer. Noah creates it and puts the login in App Review → Sign-in information. Sign-up is open (20261220050000_open_signup.sql), so it needs no invite code: sign up in the app like anyone else. Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content.
 - [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. After While Using is allowed, a short sheet ("Let Lore notice your nights out") explains Always, and **Continue** shows iOS's prompt. "Not now" waits 7 days, then asks once more at most. Never shown when location is already Always or denied. Logic and tests: `AlwaysLocationAsk` in `LocationManager.swift`, `AlwaysLocationAskTests`.
 - [ ] Support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fixed on gh-pages in PR `claude/pages-launch` (also fixes the same path on `privacy.html`); tick once it's merged.
-- [ ] **Open sign-up.** #361 opens it (`20261220050000_open_signup.sql`, not applied yet): invite codes only credit the friend, and the demo account item above already assumes it. Once it's applied, update the description ("Lore is invite-only"), the review notes and the support page's "Joining Lore" section together.
+- [ ] **Open sign-up.** #361 opens it (`20261220050000_open_signup.sql`, not applied yet): invite codes only credit the friend, and the demo account item above already assumes it. The description and the review notes now say anyone can join, so apply the migration before submitting, and update the support page's "Joining Lore" section with it.
 - [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
 - [ ] Age rating questionnaire: answers below. Lore is now 18+ at sign up (Ben, Dec 13); decide whether the App Store rating should be 18+ to match.
 - [ ] Someone checks `public.reports` daily: the Terms promise review within 24 hours.

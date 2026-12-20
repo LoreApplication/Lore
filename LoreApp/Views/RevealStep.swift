@@ -770,6 +770,8 @@ struct RevealStepView: View {
     @State private var settled = false
     /// The rank has counted up into place (`RankCountUp`).
     @State private var counted = false
+    /// The night was already in your Hall of Fame when this page came up: the orb doesn't fly.
+    @State private var markedOnArrival = false
     private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
     /// The reveal scales with the night (`RevealTier`): its number, its confetti, its haptics.
@@ -787,6 +789,9 @@ struct RevealStepView: View {
                 revealContent
                     .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 20)
             }
+            .overlayPreferenceValue(HallOfFameFlightKey.self) { anchors in
+                orbOnPhoto(anchors)
+            }
         } actions: {
             actionButtons
         }
@@ -798,7 +803,25 @@ struct RevealStepView: View {
         }
     }
 
+    /// Hall of Fame: once the night is in, its orb sits on the photo (flying there when you say
+    /// yes on this page).
+    private func orbOnPhoto(_ anchors: [String: Anchor<CGRect>]) -> some View {
+        let marked = HallOfFame.isMarked(result.nightId, in: hallOfFame.marks)
+        let flies = animatesIn && !still && !markedOnArrival
+        return GeometryReader { geo in
+            if marked, let photo = anchors["photo"] {
+                let slot: CGRect? = anchors["slot"].map { geo[$0] }
+                HallOfFameOrbFlight(from: slot.map { CGPoint(x: $0.midX, y: $0.midY) },
+                                    to: HallOfFameOrbFlight.landing(in: geo[photo]), flies: flies)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.32), value: marked)
+        .allowsHitTesting(false)
+    }
+
     private func enter() {
+        markedOnArrival = HallOfFame.isMarked(result.nightId, in: hallOfFame.marks)
         LNHaptics.play(tier.haptics, after: still || !animatesIn ? 0.05 : 0.98)
         if !animatesIn || MotionEnv.still { popped = true; settled = true; counted = true; confetti = 1; return }
         guard !still else { popped = true; settled = true; counted = true; return }
@@ -832,6 +855,7 @@ struct RevealStepView: View {
                                             endPoint: UnitPoint(x: 0.5, y: 0.28)))
                     .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous))
                     .accessibilityHidden(true)
+                    .anchorPreference(key: HallOfFameFlightKey.self, value: .bounds) { ["photo": $0] }
                     .zIndex(1)
             }
             header

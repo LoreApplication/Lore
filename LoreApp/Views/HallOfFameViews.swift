@@ -248,6 +248,47 @@ struct HallOfFameTitle: View {
     }
 }
 
+// MARK: - The orb flies onto the photo
+
+/// Where the ask's orb and the night's photo are on the reveal.
+struct HallOfFameFlightKey: PreferenceKey {
+    static var defaultValue: [String: Anchor<CGRect>] = [:]
+    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// You said yes: a second orb lifts off the ask's slot and settles in the photo's bottom right
+/// corner, where it stays. `flies` false (Reduce Motion, screenshots, a night already marked):
+/// it is simply there.
+struct HallOfFameOrbFlight: View {
+    static let size: CGFloat = 56
+    static let inset: CGFloat = 14
+
+    /// The orb's centre on a photo of this frame.
+    static func landing(in photo: CGRect) -> CGPoint {
+        CGPoint(x: photo.maxX - size / 2 - inset, y: photo.maxY - size / 2 - inset)
+    }
+
+    /// The ask's slot, or nil when it isn't on the page.
+    let from: CGPoint?
+    let to: CGPoint
+    let flies: Bool
+    @State private var landed = false
+
+    private var atPhoto: Bool { landed || !flies || from == nil }
+
+    var body: some View {
+        HallOfFameOrb(size: Self.size, breathes: false)
+            .scaleEffect(atPhoto ? 1 : 62 / Self.size)
+            .position(atPhoto ? to : (from ?? to))
+            .onAppear {
+                guard flies else { return }
+                withAnimation(.timingCurve(0.3, 0.9, 0.3, 1, duration: 0.7).delay(0.35)) { landed = true }
+            }
+    }
+}
+
 // MARK: - The reveal's ask
 
 /// The mockup's `#cm`: after the rank lands, one quiet card, 92 pt tall, 30 pt corners, on the
@@ -299,6 +340,7 @@ struct HallOfFameAskCard: View {
                         .opacity(marked || motion ? 1 : 0)
                 }
                 .frame(width: 62, height: 62)
+                .anchorPreference(key: HallOfFameFlightKey.self, value: .bounds) { ["slot": $0] }
                 .scaleEffect(swell ? 1.2 : 1)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(marked ? HallOfFame.markedTitle : HallOfFame.askTitle)

@@ -974,15 +974,17 @@ struct RankNightGutView: View {
                     ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
                         Button(action: { onPick(b) }) {
                             HStack(spacing: Theme.spaceMD) {
-                                Circle().fill(band(for: b).color).frame(width: 10, height: 10)
-                                Text(RankFunCopy.nightBand(b)).font(Theme.body).fontWeight(.medium)
-                                    .foregroundColor(Theme.text)
+                                ReactionFaceView(kind: b, size: 30)
+                                Text(RankFunCopy.nightBand(b)).ln(15.5, .semibold)
+                                    .foregroundColor(LN.text)
                                 Spacer(minLength: 0)
                             }
-                            .padding(.horizontal, Theme.spaceLG).padding(.vertical, 15)
-                            .background(Theme.surface)
-                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border, lineWidth: 1))
+                            .padding(.horizontal, 14).padding(.vertical, 12)
+                            .frame(minHeight: 56)
+                            .background(LN.card)
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(LN.glassline, lineWidth: 1))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -1087,30 +1089,32 @@ struct RankClimbView: View {
     private func rowView(_ row: ClimbInfo.Row, _ p: SpotPlacement) -> some View {
         HStack(spacing: Theme.spaceMD) {
             Text("\(row.position)")
-                .font(.system(.title3, design: .serif))
-                .foregroundColor(row.isNew ? Theme.accent : Theme.textSecondary)
+                .font(.system(.title3, design: .serif, weight: .semibold))
+                .foregroundColor(row.isNew ? LN.faceColor(.loved) : LN.text2)
                 .frame(minWidth: 26)
             if !typeSize.isAccessibilitySize {
                 RankThumb(category: row.category, image: images[row.id], url: urls[row.id])
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.name).font(.system(.body, design: .serif, weight: .semibold))
-                    .foregroundColor(Theme.text)
+                Text(row.name).ln(15.5, .semibold)
+                    .foregroundColor(LN.text)
                     .fixedSize(horizontal: false, vertical: true)
                 rowSub(row, p)
             }
             Spacer(minLength: Theme.spaceSM)
             if row.isNew, let pill = RankFunCopy.pill(p) {
-                Text(pill).font(Theme.caption).fontWeight(.semibold)
-                    .foregroundColor(Theme.onAccent)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Theme.accent).clipShape(Capsule())
+                Text(pill).ln(12, .bold).foregroundColor(LN.ink)
+                    .padding(.horizontal, 10).frame(minHeight: 26)
+                    .background(Capsule().fill(LN.gradient))
                     .fixedSize()
             }
         }
-        .padding(.horizontal, Theme.spaceSM).padding(.vertical, Theme.spaceSM)
-        .background(row.isNew ? Theme.accentWash : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 10).padding(.vertical, Theme.spaceSM)
+        .frame(minHeight: 56)
+        .background(row.isNew ? LN.card : Color.clear)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .strokeBorder(row.isNew ? LN.g1.opacity(0.7) : Color.clear, lineWidth: 1.5))
         .offset(y: row.isNew && !landed ? CGFloat(ClimbMotion.startOffset(reduceMotion: reduceMotion)) : 0)
         .opacity(row.isNew && !landed ? (reduceMotion ? 0 : 0.3) : 1)
         .zIndex(row.isNew ? 1 : 0)
@@ -1122,11 +1126,11 @@ struct RankClimbView: View {
         if row.isNew {
             Text(p.estimated ? RankFunCopy.placedLine(faceOffs: p.faceOffs)
                  : (climb.beatLine ?? RankFunCopy.meta([RankFunCopy.spotBand(row.bucket), "tonight"])))
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .lnMono(11.5).foregroundColor(LN.text2)
         } else {
-            (Text(RankFunCopy.spotBand(row.bucket)).foregroundColor(band(for: row.bucket).color)
-             + Text(row.tonight ? RankFunCopy.dot + "tonight" : "").foregroundColor(Theme.textSecondary))
-                .font(Theme.caption)
+            (Text(RankFunCopy.spotBand(row.bucket)).foregroundColor(LN.faceColor(row.bucket))
+             + Text(row.tonight ? RankFunCopy.dot + "tonight" : "").foregroundColor(LN.text2))
+                .lnMono(11.5)
         }
     }
 

@@ -303,4 +303,11 @@ final class InviteLoopTests: XCTestCase {
         XCTAssertEqual(inviteRankedLine(score: 9.1, date: "2026-12-19"), "ranked · 9.1 · Sat, Dec 19")
         XCTAssertEqual(inviteRankedLine(score: nil, date: "2026-12-19"), "ranked · Sat, Dec 19", "no score while hidden")
     }
+
+    func testInviteCardDateLineNamesTheNeighborhood() {
+        XCTAssertEqual(inviteCardDateLine(day: "Sat, Dec 19", area: "West Village"), "sat, dec 19 · west village")
+        XCTAssertEqual(inviteCardDateLine(day: "Sat, Dec 19", area: "Brooklyn, NY"), "sat, dec 19 · brooklyn")
+        XCTAssertEqual(inviteCardDateLine(day: "Sat, Dec 19", area: nil), "sat, dec 19")
+        XCTAssertEqual(inviteCardDateLine(day: "Sat, Dec 19", area: ""), "sat, dec 19")
+    }
 }

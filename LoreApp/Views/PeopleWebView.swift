@@ -420,21 +420,36 @@ struct PeopleTabView<ListContent: View>: View {
             PeopleCardOverlay(onFinish: finish) { close in
                 PeoplePrivateCard(count: privateCount, onClose: { close(nil) })
             }
-        } else if let id = selected, let row = people.first(where: { $0.id == id }) {
-            let rowNights = nights(for: row)
-            PeopleCardOverlay(onFinish: finish) { close in
-                PeopleCard(row: row, isOwn: isOwn, ownerFirstName: owner.firstName,
-                           face: PeopleFacePhoto.face(for: row, nights: rowNights),
-                           photoNight: PeopleFacePhoto.latestWithPhoto(rowNights),
-                           loadLastNightTitle: loadLastNightTitle,
-                           onClose: { close(nil) },
-                           onOpen: { close { onOpen(row) } },
-                           onSeeNights: { close { onSeeNights(row) } },
-                           onInvite: { close { onInvite(row) } })
+        } else if let id = selected, people.contains(where: { $0.id == id }) {
+            // One card per person, side by side: swipe to the next one.
+            PeopleCardOverlay(maxWidth: .infinity, sidePadding: 0, onFinish: finish) { close in
+                PeopleCardCarousel(ids: people.map(\.id), initialId: id,
+                                   onPage: { select($0) },
+                                   onTapOutside: { close(nil) }) { pageId, near in
+                    card(for: pageId, near: near, close: close)
+                }
             }
         } else {
             // The person left the list while their card was opening: nothing to show.
             Color.clear.onAppear { select(nil) }
+        }
+    }
+
+    /// One person's card in the carousel. `near`: on screen or about to be, so its photo and
+    /// last night's name load.
+    @ViewBuilder
+    private func card(for id: String, near: Bool, close: @escaping ((() -> Void)?) -> Void) -> some View {
+        if let row = people.first(where: { $0.id == id }) {
+            let rowNights = nights(for: row)
+            PeopleCard(row: row, isOwn: isOwn, ownerFirstName: owner.firstName,
+                       face: PeopleFacePhoto.face(for: row, nights: rowNights),
+                       photoNight: PeopleFacePhoto.latestWithPhoto(rowNights),
+                       loadLastNightTitle: loadLastNightTitle,
+                       onClose: { close(nil) },
+                       onOpen: { close { onOpen(row) } },
+                       onSeeNights: { close { onSeeNights(row) } },
+                       onInvite: { close { onInvite(row) } },
+                       loadsMedia: near)
         }
     }
 }
@@ -1086,6 +1101,9 @@ struct PeopleFaceImage: View {
 /// The page dims and a big card rises over it. A tap off the card, ✕, or the escape gesture puts
 /// it away; a button on it runs once it has gone. Reduce Motion: a fade, no rise.
 struct PeopleCardOverlay<Card: View>: View {
+    /// The card's widest, and its gap to the screen's sides. The carousel takes the full width.
+    var maxWidth: CGFloat = 420
+    var sidePadding: CGFloat = 6
     /// Called once the card has gone, with what to do next (a button's action, or nothing).
     let onFinish: ((() -> Void)?) -> Void
     @ViewBuilder let card: (_ close: @escaping ((() -> Void)?) -> Void) -> Card
@@ -1103,8 +1121,8 @@ struct PeopleCardOverlay<Card: View>: View {
                 .onTapGesture { close(nil) }
                 .accessibilityHidden(true)
             card(close)
-                .frame(maxWidth: 420)
-                .padding(.horizontal, 6)
+                .frame(maxWidth: maxWidth)
+                .padding(.horizontal, sidePadding)
                 .scaleEffect(shown || reduceMotion ? 1 : 0.94)
                 .offset(y: shown || reduceMotion ? 0 : 28)
                 .opacity(shown ? 1 : 0)
@@ -1124,6 +1142,74 @@ struct PeopleCardOverlay<Card: View>: View {
         closing = true
         withAnimation(.easeIn(duration: 0.16)) { shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.17) { onFinish(then) }
+    }
+}
+
+/// The cards side by side, one swipe each, with the next one's edge showing. Only the card in
+/// view is read by VoiceOver (a scroll with VoiceOver moves to the next). A tap between or above
+/// the cards puts them away. The swipe is the person's own motion, so Reduce Motion keeps it.
+struct PeopleCardCarousel<Card: View>: View {
+    let ids: [String]
+    let initialId: String
+    /// The card now in view: the web behind highlights that face.
+    let onPage: (String) -> Void
+    let onTapOutside: () -> Void
+    /// A card for an id, and whether it is near enough to load its photo.
+    @ViewBuilder let card: (String, Bool) -> Card
+
+    @State private var current: String?
+
+    init(ids: [String], initialId: String, onPage: @escaping (String) -> Void,
+         onTapOutside: @escaping () -> Void, @ViewBuilder card: @escaping (String, Bool) -> Card) {
+        self.ids = ids
+        self.initialId = initialId
+        self.onPage = onPage
+        self.onTapOutside = onTapOutside
+        self.card = card
+        _current = State(initialValue: initialId)
+    }
+
+    /// The card in view and its two neighbours.
+    static func isNear(_ index: Int, to current: String?, in ids: [String]) -> Bool {
+        guard let current, let at = ids.firstIndex(of: current) else { return false }
+        return abs(index - at) <= 1
+    }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                cards
+            }
+            .contentMargins(.horizontal, 22, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $current, anchor: .center)
+            .onAppear { proxy.scrollTo(initialId, anchor: .center) }
+        }
+        .onChange(of: current) { _, id in
+            if let id { onPage(id) }
+        }
+    }
+
+    private var cards: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+                page(index, id)
+            }
+        }
+        .scrollTargetLayout()
+        .fixedSize(horizontal: false, vertical: true)
+        .background {
+            Color.clear.contentShape(Rectangle())
+                .onTapGesture(perform: onTapOutside)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private func page(_ index: Int, _ id: String) -> some View {
+        card(id, Self.isNear(index, to: current, in: ids))
+            .containerRelativeFrame(.horizontal) { width, _ in min(width, 420) }
+            .id(id)
+            .accessibilityHidden(id != current)
     }
 }
 
@@ -1160,6 +1246,8 @@ struct PeopleCard: View {
     let onOpen: () -> Void
     let onSeeNights: () -> Void
     let onInvite: () -> Void
+    /// False for a card further along the carousel: its photo and last night wait.
+    var loadsMedia = true
 
     @State private var loadedTitle: String?
 
@@ -1192,8 +1280,8 @@ struct PeopleCard: View {
             PeopleCardCloseButton(onPhoto: cover != nil, action: onClose)
                 .padding(.top, 6).padding(.trailing, 6)
         }
-        .task(id: row.id) {
-            guard isOwn, row.kind == .lore, !row.hasNoNights, row.lastNightTitle == nil,
+        .task(id: loadsMedia ? row.id : "") {
+            guard loadsMedia, loadedTitle == nil, isOwn, row.kind == .lore, !row.hasNoNights, row.lastNightTitle == nil,
                   let load = loadLastNightTitle else { return }
             loadedTitle = await load(row)
         }
@@ -1202,7 +1290,7 @@ struct PeopleCard: View {
     /// The night's photo (`.cov`): 136 tall, 31 pt corners, darker at the foot, "most recent ·
     /// Dec 18" in DM Mono and the night's name in Gelasio over it.
     private func photo(_ night: PeopleNightPhoto, _ url: String) -> some View {
-        ProfilePhoto(url: url)
+        photoFill(url)
             .frame(height: 136)
             .frame(maxWidth: .infinity)
             .overlay {
@@ -1230,6 +1318,10 @@ struct PeopleCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 31, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(PeopleWebCopy.photoCaption(night).map { "Photo. \($0)" } ?? "Photo")
+    }
+
+    @ViewBuilder private func photoFill(_ url: String) -> some View {
+        if loadsMedia { ProfilePhoto(url: url) } else { Facelift.Colors.fill }
     }
 
     /// Their face and name in Gelasio 25, the count in DM Mono 12 (`.who`).

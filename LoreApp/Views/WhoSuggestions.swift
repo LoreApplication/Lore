@@ -828,6 +828,7 @@ struct NightInviteCard: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Self.ground
+            NightCardSky(seed: data.title + data.nightDate)
             Group {
                 if let photo {
                     Image(uiImage: photo).resizable().scaledToFill()
@@ -897,7 +898,9 @@ struct NightInviteCard: View {
         .dynamicTypeSize(.large)
     }
 
-    private var dateLine: String { (inviteDayLabel(data.nightDate) ?? data.dateLabel).lowercased() }
+    private var dateLine: String {
+        inviteCardDateLine(day: inviteDayLabel(data.nightDate) ?? data.dateLabel, area: data.area)
+    }
 
     private var withText: some View {
         (Text("with ") + boldNames(withNames, weight: .semibold, color: Self.cream))
@@ -908,6 +911,7 @@ struct NightInviteCard: View {
     static func label(_ data: ShareCardData, withNames: [String]) -> String {
         var parts = ["Night card: \(data.title)"]
         if let day = inviteDayLabel(data.nightDate) { parts.append(day) }
+        if let area = data.area, !area.isEmpty { parts.append("in " + area) }
         if let score = data.score { parts.append(String(format: "scored %.1f", score)) }
         if !withNames.isEmpty { parts.append("with " + sharedNightNameList(withNames.map(inviteFirstName))) }
         let stops = data.venues.prefix(maxStops).map { $0.name }
@@ -919,6 +923,36 @@ struct NightInviteCard: View {
         let renderer = ImageRenderer(content: NightInviteCard(data: data, withNames: withNames))
         renderer.scale = 3
         return renderer.uiImage
+    }
+}
+
+/// The night sky on the card's dark ground, under the photo: faint stars placed the same way for
+/// the same night, and a small crescent moon by the date. Still, as the card is an image.
+struct NightCardSky: View {
+    let seed: String
+
+    private var starSeed: UInt64 {
+        UInt64(seed.unicodeScalars.reduce(UInt32(17)) { ($0 &* 31) &+ $1.value })
+    }
+
+    var body: some View {
+        let size = NightInviteCard.size
+        ZStack(alignment: .topLeading) {
+            StarField(seed: starSeed, count: 46, area: CGRect(x: 0, y: 276, width: size.width, height: size.height - 276))
+                .opacity(0.4)
+            moon.offset(x: size.width - 32, y: 283)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .accessibilityHidden(true)
+    }
+
+    private var moon: some View {
+        ZStack {
+            Circle().fill(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255))
+            Circle().fill(NightInviteCard.ground).offset(x: 4, y: -2)
+        }
+        .frame(width: 13, height: 13)
+        .clipShape(Circle())
     }
 }
 
@@ -1377,6 +1411,7 @@ enum InviteWhoShots {
                                       (name: "Smalls", category: .drinks, timeMinutes: 80)],
                              photoURLs: data.photoURLs, photoStops: data.photoStops, localImages: data.localImages,
                              nightDate: "2026-12-19")
+        data.area = "West Village"
         return data
     }
 }

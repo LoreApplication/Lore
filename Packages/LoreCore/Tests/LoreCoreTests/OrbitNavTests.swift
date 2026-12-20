@@ -275,4 +275,14 @@ final class OrbitNavTests: XCTestCase {
         XCTAssertEqual(OrbitNav.initial(for: ""), "")
         XCTAssertEqual(OrbitNav.initial(for: "_noah"), "N")
     }
+
+    /// Log a night's opening starts at the nav's sun, on either kind of phone, open or folded.
+    func testSunCenterMeasuredFromTheScreensBottom() {
+        XCTAssertEqual(OrbitNav.sunCenterFromBottom(bottomInset: 34, collapsed: false), 65)
+        XCTAssertEqual(OrbitNav.sunCenterFromBottom(bottomInset: 0, collapsed: false), 45)
+        XCTAssertEqual(OrbitNav.sunCenterFromBottom(bottomInset: 34, collapsed: true),
+                       65 - OrbitCollapse.collapsedSunDrop)
+        XCTAssertEqual(OrbitNav.sunCenterFromBottom(bottomInset: 0, collapsed: true),
+                       45 - OrbitCollapse.collapsedSunDrop)
+    }
 }

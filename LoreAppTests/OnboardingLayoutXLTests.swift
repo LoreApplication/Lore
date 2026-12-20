@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import LoreCore
 @testable import LoreApp
 
 /// #134's XL check found onboarding's buttons pinned over its scrolling content (a bottom
@@ -32,5 +33,31 @@ final class OnboardingLayoutXLTests: XCTestCase {
             XCTAssertGreaterThan(main.contentHeight, main.frame.height,
                                  "onboarding at \(size): the content and buttons should scroll")
         }
+    }
+
+    // MARK: Steps 4 to 6
+
+    private func permissionSteps() -> PermissionStepsView {
+        let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
+        return PermissionStepsView(model: PermissionStepsModel(flow: flow), myName: "maya", nightCount: 1,
+                                   animates: false)
+    }
+
+    /// The mockup's canvas has fixed type: at accessibility sizes the step is a scrolling page
+    /// instead, so nothing is clipped.
+    func testPermissionStepsScrollAtAccessibilitySizes() throws {
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+            XCTAssertTrue(PermissionStepsView.usesLargeText(size))
+            let main = try XCTUnwrap(XLLayoutProbe.scrollViews(permissionSteps(), size: size).first, "\(size)")
+            XCTAssertLessThanOrEqual(main.frame.width, XLLayoutProbe.phone.width + 1, "\(size): wider than the phone")
+        }
+        XCTAssertGreaterThan(
+            try XCTUnwrap(XLLayoutProbe.scrollViews(permissionSteps(), size: .accessibility5).first).contentHeight,
+            XLLayoutProbe.phone.height, "at the largest size the words and buttons need scrolling")
+    }
+
+    func testPermissionStepsKeepTheMockupCanvasAtStandardSizes() {
+        XCTAssertFalse(PermissionStepsView.usesLargeText(.large))
+        XCTAssertFalse(PermissionStepsView.usesLargeText(.xxxLarge))
     }
 }

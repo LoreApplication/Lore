@@ -439,6 +439,10 @@ struct SunOpeningOverlay: View {
     var reduceMotionOverride: Bool? = nil
     /// Screenshots hold a frame: 0 the sun, 0.5 it opens, 1 the stars.
     var stillAt: Double? = nil
+    /// The nav was folded when + was tapped: its sun was smaller and lower.
+    var folded = false
+    /// The sun now covers the screen: what's under it can show.
+    var onCovered: () -> Void = {}
     let onDone: () -> Void
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @State private var scale: CGFloat = 1
@@ -448,11 +452,25 @@ struct SunOpeningOverlay: View {
     @State private var gone = false
     private var reduce: Bool { reduceMotionOverride ?? systemReduceMotion }
 
-    static let sunSize: CGFloat = 74
+    static let sunSize = CGFloat(OrbitNav.sunDiameter)
+
+    /// The nav's sun is this much of `sunSize` when you tap it.
+    private var startScale: CGFloat { folded ? CGFloat(OrbitCollapse.collapsedSunScale) : 1 }
+
+    /// The window's home indicator area, which the nav sits above.
+    @MainActor private static var bottomInset: Double {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }
+        return window.map { Double($0.safeAreaInsets.bottom) } ?? OrbitNav.referenceBottomInset
+    }
 
     var body: some View {
-        GeometryReader { geo in
-            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height - 58)
+        // The sun's place on the nav, measured from the screen's bottom edge.
+        let fromBottom = CGFloat(OrbitNav.sunCenterFromBottom(bottomInset: Self.bottomInset, collapsed: folded))
+        return GeometryReader { geo in
+            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height - fromBottom)
             let reach = hypot(max(center.x, geo.size.width - center.x), max(center.y, geo.size.height - center.y))
             let k = reach / (Self.sunSize / 2) + 0.4
             ZStack {
@@ -461,7 +479,7 @@ struct SunOpeningOverlay: View {
                 } else {
                     ForEach(0..<2, id: \.self) { i in
                         Circle().stroke(LN.g1, lineWidth: 2)
-                            .frame(width: Self.sunSize, height: Self.sunSize)
+                            .frame(width: Self.sunSize * startScale, height: Self.sunSize * startScale)
                             .scaleEffect(wave ? 2.3 : 1)
                             .opacity(wave ? 0 : 0.8)
                             .animation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.8).delay(Double(i) * 0.15), value: wave)
@@ -475,14 +493,14 @@ struct SunOpeningOverlay: View {
                         Circle().fill(LN.bg).opacity(dusk)
                     }
                     .frame(width: Self.sunSize, height: Self.sunSize)
-                    .scaleEffect(scale)
+                    .scaleEffect(scale * startScale)
                     .position(center)
                     StarField(seed: 19, count: 34, area: CGRect(x: 0, y: 60, width: geo.size.width, height: 300))
                         .opacity(stars)
                 }
             }
             .opacity(gone && !reduce ? 0 : 1)
-            .onAppear { start(k: k) }
+            .onAppear { start(k: k / startScale) }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
@@ -496,20 +514,49 @@ struct SunOpeningOverlay: View {
             scale = stillAt <= 0 ? 1 : k
             dusk = stillAt >= 1 ? 1 : (stillAt >= 0.5 ? 0.2 : 0)
             stars = stillAt >= 1 ? 1 : 0
+            onCovered()
             return
         }
         if reduce {
+            onCovered()
             withAnimation(.easeOut(duration: 0.3).delay(0.1)) { gone = true }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onDone() }
             return
         }
         wave = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.78) { onCovered() }
         withAnimation(.easeInOut(duration: 0.075).delay(0.14)) { scale = 0.9 }
         withAnimation(.timingCurve(0.55, 0, 0.25, 1, duration: 0.545).delay(0.215)) { scale = k }
         withAnimation(.easeIn(duration: 0.36).delay(0.56)) { dusk = 1 }
         withAnimation(.easeOut(duration: 0.45).delay(0.7)) { stars = 1 }
         withAnimation(.easeOut(duration: 0.42).delay(0.9)) { gone = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) { onDone() }
+    }
+}
+
+/// The add flow's ground and the sun's opening over it. Opened from the nav's sun, the flow is
+/// clear until the sun covers the screen, so the sun is seen flying out of the nav over the page
+/// you were on.
+struct LogNightSunOpening: ViewModifier {
+    @Binding var opening: Bool
+    @Binding var contentHidden: Bool
+    let folded: Bool
+
+    private var ground: Color { contentHidden ? Color.clear : LN.bg }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(contentHidden ? 0 : 1)
+            .background(ground)
+            .presentationBackground(ground)
+            .overlay {
+                if opening {
+                    SunOpeningOverlay(folded: folded, onCovered: { contentHidden = false }) {
+                        contentHidden = false
+                        opening = false
+                    }
+                }
+            }
     }
 }
 

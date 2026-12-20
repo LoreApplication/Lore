@@ -1126,6 +1126,7 @@ struct PermissionStepsView: View {
     var onFinish: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var arrived: Set<String> = []
     @State private var scales: [String: CGFloat] = [:]
     @State private var dropped: Set<Int> = []
@@ -1151,7 +1152,19 @@ struct PermissionStepsView: View {
 
     private var still: Bool { !animates || reduceMotion }
 
-    var body: some View {
+    /// The mockup's canvas has its type at fixed sizes. At accessibility text sizes the same
+    /// steps are a scrolling page instead, with type that grows.
+    static func usesLargeText(_ size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+
+    @ViewBuilder private var stage: some View {
+        if Self.usesLargeText(typeSize) {
+            largeText
+        } else {
+            canvas
+        }
+    }
+
+    private var canvas: some View {
         PermCanvas {
             PermAura()
             OnboardingBackdrop(state: model.backdrop)
@@ -1167,6 +1180,10 @@ struct PermissionStepsView: View {
             }
             if let toast = model.toast { PermToast(text: toast) }
         }
+    }
+
+    var body: some View {
+        stage
         .background(PermStyle.bg.ignoresSafeArea())
         .animation(reduceMotion ? .easeOut(duration: 0.25) : .timingCurve(0.2, 0.9, 0.25, 1, duration: 0.42),
                    value: screenKey)
@@ -1564,23 +1581,33 @@ struct PermissionStepsView: View {
             }
             Spacer(minLength: 0)
             PermPill(title: done ? PermissionStepsCopy.sent : PermissionStepsCopy.send, look: done ? .on : .gradient,
-                     minWidth: 76) {
-                guard !done else { model.show("Already sent to \(p.firstName)"); return }
-                Task {
-                    guard let d = await model.draft(for: p) else { return }
-                    if MessageComposer.canSendText {
-                        draft = d
-                    } else {
-                        shareText = PermShareText(text: d.message)
-                    }
-                }
-            }
+                     minWidth: 76) { sendInvite(p) }
             .accessibilityLabel(done ? "Sent to \(p.name)" : "Send \(p.name) a night")
         }
         .padding(.leading, 12).padding(.trailing, 6)
         .frame(minHeight: 64)
         .overlay(alignment: .top) {
             if !first { Rectangle().fill(PermStyle.line).frame(height: 1).padding(.leading, 68).padding(.trailing, 12) }
+        }
+    }
+
+    private func sendInvite(_ p: PermPerson) {
+        guard !model.sent.contains(p.key) else { model.show("Already sent to \(p.firstName)"); return }
+        Task {
+            guard let d = await model.draft(for: p) else { return }
+            if MessageComposer.canSendText {
+                draft = d
+            } else {
+                shareText = PermShareText(text: d.message)
+            }
+        }
+    }
+
+    private func allowNotifications() {
+        Task {
+            await PushManager.shared.requestPermission()
+            let s = PushManager.shared.status
+            model.notificationsAnswered(granted: s == .authorized || s == .provisional || s == .ephemeral)
         }
     }
 
@@ -1614,13 +1641,7 @@ struct PermissionStepsView: View {
             PermBullets(rows: [("sun.max", PermissionStepsCopy.lateMorningTitle, PermissionStepsCopy.lateMorningDetail),
                                ("person.2", PermissionStepsCopy.friendsTitle, PermissionStepsCopy.friendsDetail)])
                 .permAt(24, 566)
-            PermCTA(title: PermissionStepsCopy.notifyAction) {
-                Task {
-                    await PushManager.shared.requestPermission()
-                    let s = PushManager.shared.status
-                    model.notificationsAnswered(granted: s == .authorized || s == .provisional || s == .ephemeral)
-                }
-            }
+            PermCTA(title: PermissionStepsCopy.notifyAction) { allowNotifications() }
             .permAt(24, 716)
             PermLater(title: PermissionStepsCopy.notNow) { model.notificationsNotNow(nightCount: nightCount) }.permAt(24, 782)
         }
@@ -1637,6 +1658,313 @@ struct PermissionStepsView: View {
                 .permAt(24, 566)
             PermCTA(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }.permAt(24, 716)
         }
+    }
+}
+
+// MARK: - Accessibility text sizes
+
+/// Steps 4 to 6 as one scrolling page each: the same words, buttons and actions as the canvas,
+/// with type that grows, and the buttons after the content so nothing is ever covered. The
+/// drawings (your web, the map, the lock screen) are left out.
+extension PermissionStepsView {
+    private var largeText: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let step = model.screen.step { largeTopBar(step) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) { largeScreen }
+                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            // Each screen starts at its top.
+            .id(screenKey)
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = model.toast { largeToast(toast) }
+        }
+    }
+
+    private func largeTopBar(_ step: PermissionStep) -> some View {
+        Button { if !model.back() { onBack() } } label: {
+            Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold))
+                .foregroundColor(PermStyle.text)
+                .frame(width: 44, height: 44).background(Circle().fill(PermStyle.fill))
+        }
+        .buttonStyle(PermPress(scale: 0.92))
+        .accessibilityLabel("Back")
+        .accessibilityValue(step.progressLabel)
+        .padding(.horizontal, 16)
+    }
+
+    private func largeToast(_ text: String) -> some View {
+        Text(text).font(.system(.footnote, weight: .semibold)).foregroundColor(PermStyle.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 10).padding(.horizontal, 16)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(20)
+            .accessibilityAddTraits(.updatesFrequently)
+    }
+
+    @ViewBuilder private var largeScreen: some View {
+        switch model.screen {
+        case .peoplePrime: largePrime
+        case .peopleLater: largeLater
+        case .peopleFound: largeFound
+        case .peopleGoTo: largeGoTo
+        case .placesPrime: largePlaces
+        case .notifyPrime: largeNotify
+        case .notifyDone(let on): largeNotifyDone(on: on)
+        case .finished: EmptyView()
+        }
+    }
+
+    @ViewBuilder private var largePrime: some View {
+        PermLargeHeader(title: PermissionStepsCopy.peopleTitle + " " + PermissionStepsCopy.peopleTitleEmphasis,
+                        sub: PermissionStepsCopy.peopleSubtitle)
+        PermLargeLine(symbol: "lock", text: [PermissionStepsCopy.privacyLead, PermissionStepsCopy.privacyBold,
+                                             PermissionStepsCopy.privacyDetail].joined(separator: " "))
+        PermLargeButton(title: PermissionStepsCopy.peopleAction, disabled: model.busy) {
+            Task { await model.findMyPeople() }
+        }
+        PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.send(.notNow) }
+    }
+
+    @ViewBuilder private var largeLater: some View {
+        PermLargeHeader(title: PermissionStepsCopy.laterTitle, sub: PermissionStepsCopy.laterSubtitle)
+        PermLargeLine(symbol: "person.2", text: [PermissionStepsCopy.laterLead, PermissionStepsCopy.laterBold,
+                                                 PermissionStepsCopy.laterTail].joined(separator: " "))
+        PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
+    }
+
+    @ViewBuilder private var largeFound: some View {
+        let done = model.found.allFollowed
+        PermLargeHeader(title: PermissionStepsCopy.foundTitle,
+                        sub: model.limited ? PermissionStepsCopy.foundSubtitleLimited : PermissionStepsCopy.foundSubtitle)
+        PermLargeButton(title: done ? PermissionStepsCopy.allFollowed : PermissionStepsCopy.selectAll,
+                        identifier: "perm.selectAll", disabled: model.foundPeople.isEmpty) {
+            Task { await model.selectAll(reduceMotion: still) }
+        }
+        .accessibilityLabel(done ? "Everyone here is followed" : "Select all: follow everyone here")
+        ForEach(model.foundPeople) { p in largeFoundRow(p) }
+        if model.foundPeople.isEmpty {
+            PermLargeLine(symbol: "person.2", text: PermissionStepsCopy.foundNone)
+        }
+        if model.limited {
+            PermLargeLine(symbol: "person.badge.plus",
+                          text: PermissionStepsCopy.addMoreTitle + ". " + PermissionStepsCopy.addMoreDetail)
+            PermLargeQuietButton(title: PermissionStepsCopy.addMore, identifier: "perm.addMore") { addingMore = true }
+        }
+        PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
+    }
+
+    private func largeFoundRow(_ p: PermPerson) -> some View {
+        let on = model.found.isFollowed(p.key)
+        let asked = model.requested.contains(p.key)
+        let title = on ? (asked ? PermissionStepsCopy.requested : PermissionStepsCopy.following) : PermissionStepsCopy.follow
+        return PermLargePerson(person: p, detail: p.detail, button: title,
+                               spoken: (on ? "Following " : "Follow ") + p.name, on: on) {
+            Task { await model.toggleFollow(p) }
+        }
+    }
+
+    @ViewBuilder private var largeGoTo: some View {
+        let invitees = model.invitees
+        PermLargeHeader(title: PermissionStepsCopy.goToTitle + " " + PermissionStepsCopy.goToTitleEmphasis,
+                        sub: PermissionStepsCopy.goToSubtitle)
+        ForEach(model.gridPeople) { p in largePickRow(p) }
+        PermLargeQuietButton(title: PermissionStepsCopy.goToSomeoneElse, identifier: "perm.someoneElse") {
+            searching = true
+        }
+        if invitees.isEmpty {
+            PermLargeLine(symbol: "lock", text: [PermissionStepsCopy.goToHonestLead, PermissionStepsCopy.goToHonestBold,
+                                                 PermissionStepsCopy.goToHonestTail].joined(separator: " "))
+        } else {
+            Text(PermissionStepsCopy.goToInviteHeader).font(.system(.footnote, design: .monospaced))
+                .foregroundColor(PermStyle.text2)
+            ForEach(invitees) { p in largeInviteRow(p) }
+        }
+        PermLargeButton(title: model.pick.buttonTitle, identifier: "perm.next", disabled: !model.pick.canFinish) {
+            Task { await model.finishGoTo(reduceMotion: still) }
+        }
+        PermLargeQuietButton(title: PermissionStepsCopy.goToSkip) { model.skipGoTo() }
+    }
+
+    private func largePickRow(_ p: PermPerson) -> some View {
+        let position = model.pick.position(of: p.key)
+        let on = position != nil
+        let spoken = p.name + (p.isOnLore ? "" : ", not on Lore yet") + (on ? ", picked" : "")
+        return Button { model.togglePick(p) } label: {
+            HStack(spacing: 12) {
+                PermFace(initial: p.initial, color: p.color, size: 44, look: on ? .picked : .plain)
+                Text(p.name).font(.system(.body, weight: .semibold)).foregroundColor(PermStyle.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.system(.title3)).foregroundColor(on ? PermStyle.check : PermStyle.text2)
+            }
+            .frame(minHeight: 56)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PermPress(scale: 0.98))
+        .accessibilityLabel(spoken)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func largeInviteRow(_ p: PermPerson) -> some View {
+        let done = model.sent.contains(p.key)
+        return PermLargePerson(person: p, detail: PermissionStepsCopy.goToInviteDetail,
+                               button: done ? PermissionStepsCopy.sent : PermissionStepsCopy.send,
+                               spoken: done ? "Sent to \(p.name)" : "Send \(p.name) a night", on: done) {
+            sendInvite(p)
+        }
+    }
+
+    @ViewBuilder private var largePlaces: some View {
+        PermLargeHeader(title: PermissionStepsCopy.placesTitle + " " + PermissionStepsCopy.placesTitleEmphasis,
+                        sub: PermissionStepsCopy.placesSubtitle)
+        PermLargeLine(symbol: "mappin",
+                      text: PermissionStepsCopy.whileUsingTitle + ". " + PermissionStepsCopy.whileUsingDetail)
+        PermLargeLine(symbol: "moon", text: PermissionStepsCopy.alwaysTitle + ". " + PermissionStepsCopy.alwaysDetail)
+        PermLargeLine(symbol: "lock", text: PermissionStepsCopy.placesTrust)
+        PermLargeButton(title: PermissionStepsCopy.placesAction, disabled: model.awaitingLocation) {
+            model.turnOnLocation(asked: LocationManager.shared.requestForFirstRun())
+        }
+        PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.placesNotNow() }
+    }
+
+    @ViewBuilder private var largeNotify: some View {
+        PermLargeHeader(title: PermissionStepsCopy.notifyTitle + " " + PermissionStepsCopy.notifyTitleEmphasis,
+                        sub: PermissionStepsCopy.notifySubtitle)
+        PermLargeLine(symbol: "sun.max",
+                      text: PermissionStepsCopy.lateMorningTitle + ". " + PermissionStepsCopy.lateMorningDetail)
+        PermLargeLine(symbol: "person.2",
+                      text: PermissionStepsCopy.friendsTitle + ". " + PermissionStepsCopy.friendsDetail)
+        PermLargeButton(title: PermissionStepsCopy.notifyAction) { allowNotifications() }
+        PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.notificationsNotNow(nightCount: nightCount) }
+    }
+
+    @ViewBuilder private func largeNotifyDone(on: Bool) -> some View {
+        PermLargeHeader(title: on ? PermissionStepsCopy.notifyOnTitle : PermissionStepsCopy.notifyOffTitle,
+                        sub: on ? PermissionStepsCopy.notifyOnSubtitle : PermissionStepsCopy.notifyOffSubtitle)
+        PermLargeLine(symbol: on ? "bell.slash" : "bell",
+                      text: (on ? PermissionStepsCopy.tooMuchTitle : PermissionStepsCopy.settingsTitle) + ". "
+                            + PermissionStepsCopy.settingsDetail)
+        PermLargeButton(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }
+    }
+}
+
+private struct PermLargeHeader: View {
+    let title: String
+    let sub: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(.title, design: .serif, weight: .semibold)).foregroundColor(PermStyle.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(sub).font(.system(.body)).foregroundColor(PermStyle.text2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// An icon over its line, so the words get the full width.
+private struct PermLargeLine: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: symbol).font(.system(.title3, weight: .semibold)).foregroundColor(PermStyle.text)
+                .accessibilityHidden(true)
+            Text(text).font(.system(.body)).foregroundColor(PermStyle.text2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The gradient button, as tall as its words.
+private struct PermLargeButton: View {
+    let title: String
+    var identifier = "perm.cta"
+    var disabled = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(.headline)).foregroundColor(disabled ? PermStyle.text2 : PermStyle.ink)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 16).padding(.vertical, 14)
+                .frame(maxWidth: .infinity, minHeight: 58)
+                .background {
+                    RoundedRectangle(cornerRadius: 29, style: .continuous)
+                        .fill(disabled ? AnyShapeStyle(PermStyle.fill) : AnyShapeStyle(PermStyle.gradient))
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PermPress(scale: 0.97))
+        .disabled(disabled)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// "Not now" and the other quiet buttons.
+private struct PermLargeQuietButton: View {
+    let title: String
+    var identifier = "perm.notNow"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(.body, weight: .semibold)).foregroundColor(PermStyle.text2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PermPress(scale: 1))
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// A person: face, name and line, then their button under them.
+private struct PermLargePerson: View {
+    let person: PermPerson
+    let detail: String
+    let button: String
+    let spoken: String
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PermFace(initial: person.initial, color: person.color, size: 44)
+            Text(person.name).font(.system(.body, weight: .semibold)).foregroundColor(PermStyle.text)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(detail).font(.system(.footnote, design: .monospaced)).foregroundColor(PermStyle.text2)
+                .fixedSize(horizontal: false, vertical: true)
+            PermPillLarge(title: button, on: on, action: action)
+                .accessibilityLabel(spoken)
+        }
+    }
+}
+
+private struct PermPillLarge: View {
+    let title: String
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(.body, weight: .bold)).foregroundColor(PermStyle.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .frame(minHeight: 44)
+                .background(Capsule().fill(on ? Color.clear : PermStyle.fill))
+                .overlay(Capsule().strokeBorder(on ? PermStyle.line : Color.clear, lineWidth: 1.5))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PermPress(scale: 0.95))
     }
 }
 
@@ -1679,7 +2007,7 @@ private struct PermContactSearch: View {
                 Button { onPick(p) } label: {
                     HStack(spacing: 12) {
                         PermFace(initial: p.initial, color: p.color, size: 36)
-                        Text(p.name).font(PermStyle.sans(16, .semibold)).foregroundColor(PermStyle.text)
+                        Text(p.name).font(.system(.callout, weight: .semibold)).foregroundColor(PermStyle.text)
                     }
                 }
             }

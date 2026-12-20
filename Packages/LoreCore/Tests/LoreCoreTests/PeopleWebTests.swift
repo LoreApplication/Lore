@@ -146,7 +146,9 @@ final class PeopleWebTests: XCTestCase {
     }
 
     func testFifteenOnTheOuterRingStillFitThenMore() {
-        let people = (0..<15).map { lore("P\($0)", 1) }
+        // Same nights and no dates, so the order falls back to the name: zero-padded, so P15 is
+        // the 16th closest (with "P9" it sorted after "P15" as text).
+        let people = (0..<15).map { lore(String(format: "P%02d", $0), 1) }
         let layout = PeopleWeb.layout(people: people, width: 353)
         XCTAssertEqual(layout.nodes.count, 15)
         XCTAssertTrue(layout.bubbles.isEmpty)

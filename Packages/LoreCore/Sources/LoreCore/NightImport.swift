@@ -7,7 +7,7 @@ import Foundation
 
 // MARK: - What comes in
 
-/// When and where a photo was taken. Never the picture.
+/// When and where a photo or a video clip was taken. Never the picture.
 public struct ImportPhoto: Equatable, Sendable {
     public let id: String
     public let takenAt: Date
@@ -17,15 +17,23 @@ public struct ImportPhoto: Equatable, Sendable {
     public let accuracy: Double?
     /// How high up it was (`PhotoMetadataSignals`). Nil when the phone didn't say.
     public var altitude: PhotoAltitude?
+    /// Meters per second: how fast the phone was going when it was taken (`CLLocation.speed`, EXIF
+    /// GPSSpeed). Nil or negative when the phone didn't say. One from a cab isn't a stop
+    /// (`PhotoMotion.isRiding`).
+    public var speed: Double?
+    /// A video clip. It counts as one of the night's photos: where and when is all that's read.
+    public var isVideo: Bool
 
     public init(id: String, takenAt: Date, latitude: Double, longitude: Double, accuracy: Double? = nil,
-                altitude: PhotoAltitude? = nil) {
+                altitude: PhotoAltitude? = nil, speed: Double? = nil, isVideo: Bool = false) {
         self.id = id
         self.takenAt = takenAt
         self.latitude = latitude
         self.longitude = longitude
         self.accuracy = accuracy
         self.altitude = altitude
+        self.speed = speed
+        self.isVideo = isVideo
     }
 
     var spot: ImportSpot { ImportSpot(latitude: latitude, longitude: longitude) }
@@ -134,8 +142,24 @@ public struct NightImportConfig: Equatable, Sendable {
     public var maxEventHours = 12.0
     /// Photos this close to a group's middle are the same stop.
     public var sameStopMeters = 120.0
-    /// A stop needs this many photos. One could be taken walking past.
-    public var minPhotosPerStop = 2
+    /// A stop needs this many photos. One is enough: real nights often have one photo a place.
+    /// What keeps a photo taken walking past or from a cab out is `PhotoMotion` (photos on the way
+    /// between two places, and ones whose own fix says the phone was riding), not a photo count.
+    public var minPhotosPerStop = 1
+    /// Telling two places side by side apart still takes this many photos on each side: one photo
+    /// a few doors down stays with the stop it's beside.
+    public var minPhotosPerNeighbor = 2
+    /// A night suggested from the photo library alone ("Add past nights") needs this many photos
+    /// from the night itself, at one stop or several: one stray evening photo isn't a night out.
+    /// A calendar event still makes a night by itself. The Deepvision harness doesn't apply
+    /// this: a folder handed to it is a night.
+    public var minPhotosPerNight = 2
+    /// The morning after. A photo taken the day after a night, before this hour, within
+    /// `nextDayMaxGapHours` of the night's last photo, continues that night as a stop marked
+    /// "next day" (brunch, the walk home). Any other daytime photo is no part of a night, and no
+    /// daytime photo makes a night by itself.
+    public var nextDayEndHour = 15
+    public var nextDayMaxGapHours = 14.0
     /// Two places side by side: photos move at least this far, and twice how vague they are, after
     /// at least this long without one.
     public var minNeighborMeters = 40.0
@@ -204,6 +228,89 @@ public struct SuggestedStop: Equatable, Identifiable, Sendable {
     public var timeZone: TimeZone
     /// Meters: how vague the photos' location is (`PlaceGuess.center`). Nil when they didn't say.
     public var accuracy: Double? = nil
+    /// Photos from the day after the night (`NightImportConfig.nextDayEndHour`): part of the night,
+    /// and shown as "next day".
+    public var isNextDay = false
+}
+
+// MARK: - What happened to each photo
+
+/// What became of one photo or clip of a night: a stop, part of another stop, or left out, and
+/// why. Nothing is left out without one of these, so a report can say where every photo went.
+public struct PhotoOutcome: Equatable, Codable, Sendable {
+    public enum Fate: String, Codable, Sendable {
+        /// One of a stop's own photos.
+        case stop
+        /// Went with a stop it didn't make: taken beside it on the move, or at a stop that turned
+        /// out to be the same place as another.
+        case merged
+        /// Not part of the night.
+        case dropped
+    }
+
+    public enum Reason: String, Codable, Sendable {
+        /// Taken on the move: its own fix says the phone was riding, it was on the way between
+        /// two places, or it's a lone location that can't be right.
+        case moving
+        /// Taken during a ride the phone's motion log shows, or at a visit it rode or walked through.
+        case inTransit
+        /// Its location is too vague to match to a place.
+        case vagueLocation
+        /// Taken in the daytime, and not the morning after a night.
+        case daytime
+        /// Too few photos at its spot to be a stop (`NightImportConfig.minPhotosPerStop`).
+        case tooFewPhotos
+        /// At the same spot, or the same place, as another stop.
+        case samePlace
+        /// The file says no place or no time.
+        case noLocation
+        /// The file couldn't be read as a photo or a video.
+        case unreadable
+        /// Not a kind of file the harness reads.
+        case skippedFileType
+
+        /// "moving", "too vague a location": for a report.
+        public var label: String {
+            switch self {
+            case .moving: return "moving"
+            case .inTransit: return "in transit"
+            case .vagueLocation: return "too vague a location"
+            case .daytime: return "daytime"
+            case .tooFewPhotos: return "too few photos there"
+            case .samePlace: return "same place as another stop"
+            case .noLocation: return "no location"
+            case .unreadable: return "unreadable"
+            case .skippedFileType: return "skipped file type"
+            }
+        }
+    }
+
+    public let photoId: String
+    public var fate: Fate
+    /// Why it was merged or dropped. Nil for a stop's own photo.
+    public var reason: Reason?
+    /// The stop it's part of (`SuggestedStop.id`). Nil when dropped.
+    public var stopId: String?
+    /// Taken outside the night's hours (5 PM to 7 AM).
+    public var isDaytime: Bool
+    /// More to say: "the morning after, kept as a next-day stop", "38 km/h".
+    public var note: String?
+
+    public init(photoId: String, fate: Fate, reason: Reason? = nil, stopId: String? = nil, isDaytime: Bool = false,
+                note: String? = nil) {
+        self.photoId = photoId
+        self.fate = fate
+        self.reason = reason
+        self.stopId = stopId
+        self.isDaytime = isDaytime
+        self.note = note
+    }
+}
+
+/// A night's photo stops, and what became of every photo that went in.
+struct PhotoStops {
+    var stops: [SuggestedStop] = []
+    var outcomes: [PhotoOutcome] = []
 }
 
 public struct SuggestedNight: Equatable, Identifiable, Sendable {
@@ -238,19 +345,31 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
     // Home is worked out from every photo night, logged and skipped ones included.
     let placed = photos.filter { isPlaced($0, config: config) }
     var photosByNight: [String: [ImportPhoto]] = [:]
+    /// Photos from the morning after, under the night they'd continue.
+    var morningAfter: [String: [ImportPhoto]] = [:]
     for p in placed {
         let calendar = local.at(p.spot)
-        guard isNightHour(p.takenAt, calendar: calendar, config: config),
-              let n = night(of: p.takenAt, calendar) else { continue }
-        photosByNight[n, default: []].append(p)
+        switch nightPart(of: p.takenAt, calendar: calendar, config: config) {
+        case .night(let date):
+            guard let n = night(of: p.takenAt, calendar), n == date else { continue }
+            photosByNight[n, default: []].append(p)
+        case .morningAfter(let date):
+            if p.takenAt <= now { morningAfter[date, default: []].append(p) }
+        case .day:
+            continue
+        }
     }
     let homes = likelyHomes(photosByNight, config: config)
+    func away(_ taken: [ImportPhoto]) -> [ImportPhoto] {
+        taken.filter { p in !homes.contains { $0.isWithin(config.homeMeters, of: p.spot) } }
+    }
 
     var stops: [String: [SuggestedStop]] = [:]
     for (n, taken) in photosByNight where !excludedDates.contains(n) {
-        let away = taken.filter { p in !homes.contains { $0.isWithin(config.homeMeters, of: p.spot) } }
-        let found = photoStops(away, config: config)
-        if !found.isEmpty { stops[n] = found }
+        let found = nightPhotoStops(night: away(taken), morningAfter: away(morningAfter[n] ?? []), config: config).stops
+        // One stray evening photo isn't a night out. An event can still make the night, below.
+        let ofTheNight = found.filter { !$0.isNextDay }.reduce(0) { $0 + $1.photoCount }
+        if ofTheNight >= config.minPhotosPerNight { stops[n] = found }
     }
 
     let whereabouts = Whereabouts(placed, config: config)
@@ -422,9 +541,93 @@ func isPlaced(_ p: ImportPhoto, config: NightImportConfig) -> Bool {
 }
 
 /// From 5 PM to 7 AM.
-private func isNightHour(_ date: Date, calendar: Calendar, config: NightImportConfig) -> Bool {
+func isNightHour(_ date: Date, calendar: Calendar, config: NightImportConfig) -> Bool {
     let hour = calendar.component(.hour, from: date)
     return hour >= config.eveningStartHour || hour < nightAfterMidnightEndHour
+}
+
+/// Where a moment falls: in a night, on the morning after one, or in plain daytime.
+enum NightPart: Equatable {
+    /// 5 PM to 7 AM: part of the night with this stored date.
+    case night(String)
+    /// 7 AM up to `nextDayEndHour`: it can continue the night with this stored date (the day before).
+    case morningAfter(String)
+    /// The rest of the day: no part of any night.
+    case day
+}
+
+func nightPart(of date: Date, calendar: Calendar, config: NightImportConfig) -> NightPart {
+    if isNightHour(date, calendar: calendar, config: config) {
+        return .night(visitNightDate(arrivedAt: date, calendar: calendar))
+    }
+    guard calendar.component(.hour, from: date) < config.nextDayEndHour,
+          let dayBefore = calendar.date(byAdding: .day, value: -1, to: date) else { return .day }
+    return .morningAfter(storedDayString(dayBefore, timeZone: calendar.timeZone))
+}
+
+/// The local calendar where `spot` is, for reading a photo's clock time.
+func localCalendar(at spot: ImportSpot) -> Calendar {
+    storedDayCalendar(timeZone: localTimeZone(latitude: spot.latitude, longitude: spot.longitude))
+}
+
+/// One night's photo stops with the morning after's joined on, in time order.
+/// - `night`: the night's own photos (5 PM to 7 AM).
+/// - `morningAfter`: photos from the day after, before `nextDayEndHour`. Each continues the night
+///   when it was taken within `nextDayMaxGapHours` of the night's last photo: at a spot the night
+///   already stopped at it joins that stop (waking up where the night ended isn't another stop),
+///   and anywhere else it's a stop of its own, marked `isNextDay`. With no night to continue, or
+///   too long after it, it's left out as daytime.
+func nightPhotoStops(night: [ImportPhoto], morningAfter: [ImportPhoto] = [],
+                     config: NightImportConfig = .standard) -> PhotoStops {
+    var out = photoStopsAndOutcomes(night, config: config)
+    guard !morningAfter.isEmpty else { return out }
+    func daytime(_ p: ImportPhoto, _ note: String) -> PhotoOutcome {
+        PhotoOutcome(photoId: p.id, fate: .dropped, reason: .daytime, isDaytime: true, note: note)
+    }
+    guard !out.stops.isEmpty, let last = night.map(\.takenAt).max() else {
+        out.outcomes += morningAfter.map { daytime($0, "no night before it to continue") }
+        return out
+    }
+    let reach = config.nextDayMaxGapHours * 3600
+    let continuing = morningAfter.filter { $0.takenAt.timeIntervalSince(last) <= reach }
+    out.outcomes += morningAfter.filter { $0.takenAt.timeIntervalSince(last) > reach }
+        .map { daytime($0, "too long after the night's last photo") }
+
+    let next = photoStopsAndOutcomes(continuing, config: config)
+    var renamed: [String: String] = [:]
+    for var stop in next.stops {
+        // The same spot as one of the night's stops: its photos go with that stop.
+        if let lat = stop.latitude, let lon = stop.longitude,
+           let i = out.stops.indices.filter({ i in
+               guard let sLat = out.stops[i].latitude, let sLon = out.stops[i].longitude else { return false }
+               return distanceMeters(lat, lon, sLat, sLon) <= config.sameStopMeters
+           }).min(by: { a, b in
+               distanceMeters(lat, lon, out.stops[a].latitude ?? 0, out.stops[a].longitude ?? 0)
+                   < distanceMeters(lat, lon, out.stops[b].latitude ?? 0, out.stops[b].longitude ?? 0)
+           }) {
+            out.stops[i].photoCount += stop.photoCount
+            out.stops[i].photoIds += stop.photoIds
+            renamed[stop.id] = out.stops[i].id
+        } else {
+            stop.isNextDay = true
+            out.stops.append(stop)
+        }
+    }
+    out.outcomes += next.outcomes.map { outcome in
+        var o = outcome
+        o.isDaytime = true
+        if let stopId = o.stopId, let joined = renamed[stopId] {
+            o.stopId = joined
+            o.fate = .merged
+            o.reason = .samePlace
+            o.note = "the morning after, where the night already stopped"
+        } else if o.fate == .stop {
+            o.note = "the morning after: kept as a next-day stop"
+        }
+        return o
+    }
+    out.stops.sort { $0.arrivedAt < $1.arrivedAt }
+    return out
 }
 
 /// Photos taken around one spot, in the order they were taken.
@@ -477,7 +680,8 @@ private struct PhotoGroup {
     /// Two places side by side rather than one: each with enough photos to be a stop, further
     /// apart than their locations are vague. Never when the photos don't say how vague they are.
     func isNeighbor(of other: PhotoGroup, config: NightImportConfig) -> Bool {
-        guard count >= config.minPhotosPerStop, other.count >= config.minPhotosPerStop,
+        let enough = max(config.minPhotosPerStop, config.minPhotosPerNeighbor)
+        guard count >= enough, other.count >= enough,
               let a = accuracy, let b = other.accuracy else { return false }
         return meters(to: other) > max(config.minNeighborMeters, 2 * (a * a + b * b).squareRoot())
     }
@@ -518,8 +722,16 @@ private func takenInOrder(_ a: ImportPhoto, _ b: ImportPhoto) -> Bool { (a.taken
 /// stop, unless hours have passed: then it's another visit. Photos taken on the way
 /// (`PhotoMotion`) make no stop. They stay with a stop they were taken beside.
 func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) -> [SuggestedStop] {
+    photoStopsAndOutcomes(photos, config: config).stops
+}
+
+/// `photoStops`, with what became of every photo: one photo that isn't moving is a stop
+/// (`minPhotosPerStop`), and nothing is left out without a reason.
+func photoStopsAndOutcomes(_ photos: [ImportPhoto], config: NightImportConfig = .standard) -> PhotoStops {
     let ordered = photos.sorted(by: takenInOrder)
-    let moving = PhotoMotion.unsettled(ordered.map { ($0.takenAt, $0.fix) })
+    // On the way between places, or (by the photo's own fix) on a ride.
+    var moving = PhotoMotion.unsettled(ordered.map { ($0.takenAt, $0.fix) })
+    for (i, p) in ordered.enumerated() where PhotoMotion.isRiding(speed: p.speed) { moving.insert(i) }
     var runs: [PhotoGroup] = []
     for (i, p) in ordered.enumerated() where !moving.contains(i) {
         if let last = runs.last, last.takes(p, config: config) {
@@ -545,11 +757,30 @@ func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) 
             spots.append(run)
         }
     }
-    // Too few photos for a visit of their own go with one at the same spot, whenever it was.
-    let few = spots.filter { $0.count < config.minPhotosPerStop }
-    spots.removeAll { $0.count < config.minPhotosPerStop }
+    // A lone photo goes with a stop at the same spot, whenever that was: it isn't another visit.
+    // With no stop there it's a stop of its own (`minPhotosPerStop`), lone photos at one spot
+    // together.
+    var outcomes: [PhotoOutcome] = []
+    let lone = max(config.minPhotosPerStop, config.minPhotosPerNeighbor)
+    let few = spots.filter { $0.count < lone }
+    spots.removeAll { $0.count < lone }
+    var alone: [PhotoGroup] = []
     for group in few {
-        if let i = spot(for: group, where: { _ in true }) { spots[i].add(group.photos) }
+        if let i = spot(for: group, where: { _ in true }) {
+            spots[i].add(group.photos)
+        } else if let i = alone.indices.filter({ alone[$0].meters(to: group) <= config.sameStopMeters })
+                    .min(by: { alone[$0].meters(to: group) < alone[$1].meters(to: group) }) {
+            alone[i].add(group.photos)
+        } else {
+            alone.append(group)
+        }
+    }
+    for group in alone {
+        if group.count >= config.minPhotosPerStop {
+            spots.append(group)
+        } else {
+            outcomes += group.photos.map { PhotoOutcome(photoId: $0.id, fate: .dropped, reason: .tooFewPhotos) }
+        }
     }
 
     var beside: [Int: [ImportPhoto]] = [:]
@@ -559,16 +790,28 @@ func photoStops(_ photos: [ImportPhoto], config: NightImportConfig = .standard) 
             p.takenAt >= s.start.addingTimeInterval(-config.besideStopMinutes * 60)
                 && p.takenAt <= s.end.addingTimeInterval(config.besideStopMinutes * 60)
         }
-        if let near { beside[near, default: []].append(p) }
+        let note = PhotoMotion.isRiding(speed: p.speed)
+            ? String(format: "its own fix says %.0f km/h", (p.speed ?? 0) * 3.6) : "on the way between places"
+        if let near {
+            beside[near, default: []].append(p)
+            outcomes.append(PhotoOutcome(photoId: p.id, fate: .merged, reason: .moving,
+                                         stopId: "photo-\(spots[near].photos[0].id)",
+                                         note: note + ", beside this stop"))
+        } else {
+            outcomes.append(PhotoOutcome(photoId: p.id, fate: .dropped, reason: .moving, note: note))
+        }
     }
-    return spots.enumerated().map { i, s in
+    let stops = spots.enumerated().map { i, s -> SuggestedStop in
         let all = (s.photos + (beside[i] ?? [])).sorted(by: takenInOrder)
-        return SuggestedStop(id: "photo-\(s.photos[0].id)", arrivedAt: s.start, photoCount: all.count,
+        let id = "photo-\(s.photos[0].id)"
+        outcomes += s.photos.map { PhotoOutcome(photoId: $0.id, fate: .stop, stopId: id) }
+        return SuggestedStop(id: id, arrivedAt: s.start, photoCount: all.count,
                              photoIds: all.map(\.id), latitude: s.latitude, longitude: s.longitude,
                              timeZone: localTimeZone(latitude: s.latitude, longitude: s.longitude),
                              accuracy: s.accuracy)
     }
     .sorted { $0.arrivedAt < $1.arrivedAt }
+    return PhotoStops(stops: stops, outcomes: outcomes)
 }
 
 /// Spots that look like home: photos there on many nights, and on a good share of all of them.
@@ -707,14 +950,25 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     /// Friends Lore found at the stop, to offer as tags (`Deepvision.tagSuggestions`). Suggestions
     /// only, and empty unless the app asked the server.
     public var friendTags: [Deepvision.TagSuggestion] = []
+    /// The top places the stop could be, best first, the guess among them (`Deepvision.optionCount`
+    /// of them at most). Always filled in for a guessed stop, so a report can measure it; shown as
+    /// one-tap choices only while the guess is unsure (`unsureOptions`).
+    public var topOptions: [DeepvisionOption<ImportPlace>]
+    /// From the day after the night (`SuggestedStop.isNextDay`): shown as "next day".
+    public var isNextDay: Bool
+    /// The person picked the place themselves, so there's nothing left to be unsure of.
+    public private(set) var pickedByHand = false
 
     /// `timeZone` is the place's own unless the stop was read in another one.
     public init(id: String, place: ImportPlace, alternatives: [ImportPlace], arrivedAt: Date,
                 photoCount: Int, eventTitle: String?, timeZone: TimeZone? = nil, photoIds: [String] = [],
-                photoSpot: ImportSpot? = nil, verdict: DeepvisionVerdict? = nil) {
+                photoSpot: ImportSpot? = nil, verdict: DeepvisionVerdict? = nil,
+                topOptions: [DeepvisionOption<ImportPlace>] = [], isNextDay: Bool = false) {
         self.id = id
         self.photoSpot = photoSpot
         self.verdict = verdict
+        self.topOptions = topOptions
+        self.isNextDay = isNextDay
         self.place = place
         self.alternatives = alternatives
         self.arrivedAt = arrivedAt
@@ -729,22 +983,44 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
         guard let i = alternatives.firstIndex(of: other) else { return }
         alternatives[i] = place
         place = other
+        pickedByHand = true
     }
 
     /// Takes a place the person picked: one of the alternatives (as `change(to:)`), or one they
-    /// searched for, which goes in with the old place first among the alternatives.
+    /// searched for, which goes in with the old place first among the alternatives. Picking the
+    /// place it already is confirms the guess.
     public mutating func choose(_ other: ImportPlace) {
         if alternatives.contains(other) { return change(to: other) }
+        pickedByHand = true
         guard other != place else { return }
         alternatives.insert(place, at: 0)
         place = other
     }
 
-    /// Minutes since midnight for the night's timeline, rounded down to a quarter hour. Down, so
-    /// 11:55 PM and 6:55 AM never round into another part of the night.
-    public func timeMinutes() -> Int {
+    /// Deepvision isn't sure of the place (`DeepvisionVerdict.isUnsure`), and the person hasn't
+    /// picked one. False for a stop that was never guessed.
+    public var isUnsure: Bool { !pickedByHand && (verdict?.isUnsure ?? false) }
+
+    /// The one-tap choices for a stop Deepvision isn't sure of: its top options, the guess first.
+    /// Empty when it's sure, when the person has picked, and when there's nothing to choose between.
+    public var unsureOptions: [DeepvisionOption<ImportPlace>] {
+        isUnsure && topOptions.count > 1 ? topOptions : []
+    }
+
+    /// The stop's time on its own clock, rounded down to a quarter hour: what a card shows.
+    public func clockMinutes() -> Int {
         let c = storedDayCalendar(timeZone: timeZone).dateComponents([.hour, .minute], from: arrivedAt)
         return (c.hour ?? 0) * 60 + ((c.minute ?? 0) / 15) * 15
+    }
+
+    /// Minutes since midnight for the night's timeline, rounded down to a quarter hour. Down, so
+    /// 11:55 PM and 6:55 AM never round into another part of the night.
+    ///
+    /// A next-day stop takes the night's last quarter hour (6:45 AM). A stored night runs from
+    /// 7 AM to 7 AM (`nightTimelineKey`), so a real "12:15 PM the next day" would sort before the
+    /// whole night; this keeps it last, in the order it happened. Its real time is `clockMinutes`.
+    public func timeMinutes() -> Int {
+        isNextDay ? nightAfterMidnightEndHour * 60 - 15 : clockMinutes()
     }
 }
 
@@ -769,6 +1045,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
     var signals = clues
     signals.witnessed = stop.photoCount > 0
     var verdict = named.map { _ in DeepvisionVerdict.planned(witnessed: signals.witnessed) }
+    var options: [DeepvisionOption<ImportPlace>] = []
     var photoSpot: ImportSpot?
     if stop.photoCount > 0, let lat = stop.latitude, let lon = stop.longitude {
         photoSpot = ImportSpot(latitude: lat, longitude: lon)
@@ -782,13 +1059,26 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
         } else {
             verdict = ranking.verdict
         }
-        ranked += ranking.guesses.map(\.place).filter { !ranked.contains($0) }
+        // An office that only its location backs is never the guess, nor an alternative.
+        ranked += ranking.offered.map(\.place).filter { !ranked.contains($0) }
+        options = ranking.options(leading: named)
     }
     guard let best = ranked.first else { return nil }
+    // Only the calendar names it (no photos to weigh, or the named place isn't near them): the
+    // options are the places with that name.
+    if options.first?.place != best {
+        let scored = options.filter { $0.place != best }
+        options = [DeepvisionOption(place: best, distance: stop.latitude.flatMap { lat in
+            stop.longitude.map { distanceMeters(lat, $0, best.latitude, best.longitude) }
+        })] + ranked.dropFirst().filter { place in !scored.contains { $0.place == place } }
+            .prefix(scored.isEmpty ? Deepvision.optionCount - 1 : 0).map { DeepvisionOption(place: $0) } + scored
+        options = Array(options.prefix(Deepvision.optionCount))
+    }
     var match = MatchedStop(id: stop.id, place: best,
                             alternatives: Array(ranked.dropFirst().prefix(config.maxAlternatives)),
                             arrivedAt: stop.arrivedAt, photoCount: stop.photoCount, eventTitle: stop.eventTitle,
-                            timeZone: stop.timeZone, photoIds: stop.photoIds, photoSpot: photoSpot, verdict: verdict)
+                            timeZone: stop.timeZone, photoIds: stop.photoIds, photoSpot: photoSpot, verdict: verdict,
+                            topOptions: options, isNextDay: stop.isNextDay)
     match.friendTags = Deepvision.tagSuggestions(signals, place: best.name)
     return match
 }
@@ -801,7 +1091,8 @@ public func photoStopRadius(accuracy: Double?, config: NightImportConfig = .stan
 
 /// Places within reach of a photo stop, likeliest first (`PlaceGuess.rank`): close for how vague
 /// the photos' location is, the kind of place for the `hour`, and your own places.
-/// `Other` (shops, banks, hotels) is never guessed from a photo, unless it's one of your places.
+/// `Other` (shops, banks) is never guessed from a photo, unless it's one of your places or
+/// somewhere people visit (a hotel, a landmark, a place of worship: `PlaceKind`).
 func placesNear(latitude: Double, longitude: Double, in candidates: [ImportPlace], accuracy: Double? = nil,
                 hour: Int? = nil, history: PlaceHistory = .empty, clues: StopClues = .none,
                 config: NightImportConfig = .standard) -> [ImportPlace] {
@@ -887,7 +1178,10 @@ public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig =
             out[i].photoIds += s.photoIds
             out[i].eventTitle = out[i].eventTitle ?? s.eventTitle
             // The surer of the two guesses speaks for the place.
-            if (s.verdict?.confidence ?? 0) > (out[i].verdict?.confidence ?? 0) { out[i].verdict = s.verdict }
+            if (s.verdict?.confidence ?? 0) > (out[i].verdict?.confidence ?? 0) {
+                out[i].verdict = s.verdict
+                out[i].topOptions = s.topOptions
+            }
             let offered = Set(out[i].friendTags.map(\.friend.userId))
             out[i].friendTags += s.friendTags.filter { !offered.contains($0.friend.userId) }
         } else {

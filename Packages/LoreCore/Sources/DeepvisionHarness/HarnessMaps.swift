@@ -1,10 +1,12 @@
+import DeepvisionVision
 import Foundation
 import LoreCore
 import MapKit
 
 // Apple Maps, asked the way the app asks it (LoreApp/VenueSearch.swift, `AppleMapsImportPlaces`):
-// bars first, then every kind of place a night out goes to, within the same radius. Only used when
-// there's no venues fixture. It gets a coordinate, or a place's name and city; never a photo.
+// bars first, then every kind of place a photo stop can be (`DeepvisionMapKinds.photoStop`: a night
+// out's places, and hotels, landmarks and places of worship), within the same radius. Only used
+// when there's no venues fixture. It gets a coordinate, or a place's name and city; never a photo.
 
 @MainActor
 enum HarnessMaps {
@@ -15,11 +17,8 @@ enum HarnessMaps {
     /// The longest one lookup may take, in seconds.
     static let timeout: TimeInterval = 8
 
-    private static let barKinds: [MKPointOfInterestCategory] = [.nightlife, .brewery, .winery]
-    private static let nightKinds: [MKPointOfInterestCategory] = [
-        .restaurant, .cafe, .nightlife, .brewery, .winery, .movieTheater, .museum,
-        .theater, .stadium, .amusementPark, .aquarium,
-    ]
+    private static let barKinds = DeepvisionMapKinds.bars
+    private static let nightKinds = DeepvisionMapKinds.photoStop
 
     /// Places people go at night within `radius` meters of a spot.
     static func near(latitude: Double, longitude: Double, radius: Double) async throws -> [DeepvisionVenue] {
@@ -85,9 +84,13 @@ enum HarnessMaps {
             let street = [mark.subThoroughfare, mark.thoroughfare].compactMap { $0 }.joined(separator: " ")
             let address = [street.isEmpty ? nil : street, mark.locality].compactMap { $0 }.joined(separator: ", ")
             let area = [mark.locality, mark.administrativeArea].compactMap { $0 }.joined(separator: ", ")
-            return DeepvisionVenue(name: name, category: category(item.pointOfInterestCategory).rawValue,
+            // A hotel, a landmark or a place of worship keeps its kind, as in the app.
+            let visitable = DeepvisionMapKinds.visitableKind(item.pointOfInterestCategory)
+            return DeepvisionVenue(name: name,
+                                   category: (visitable?.category ?? category(item.pointOfInterestCategory)).rawValue,
                                    latitude: spot.latitude, longitude: spot.longitude,
-                                   address: address.isEmpty ? nil : address, area: area.isEmpty ? nil : area)
+                                   address: address.isEmpty ? nil : address, area: area.isEmpty ? nil : area,
+                                   kind: visitable?.subtype)
         }
     }
 

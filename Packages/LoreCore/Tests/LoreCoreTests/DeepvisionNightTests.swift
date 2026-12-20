@@ -149,7 +149,7 @@ final class DeepvisionNightTests: XCTestCase {
         let resolved = run(hints: true)
         let report = DeepvisionReport(resolved, photoCount: taken.count, truth: truth)
         XCTAssertEqual(report.stops.map(\.venue), ["Via Carota", "Dante", "Attaboy"])
-        XCTAssertEqual(report.accuracy, DeepvisionReport.Accuracy(correct: 3, total: 3, top1: 1, notFound: []))
+        XCTAssertEqual(report.accuracy, DeepvisionReport.Accuracy(correct: 3, total: 3, top1: 1, correctInTop3: 3, top3: 1, notFound: []))
         XCTAssertEqual(report.stops.map(\.correct), [true, true, true])
 
         // Dinner: the calendar names it and the photos were there: locked.

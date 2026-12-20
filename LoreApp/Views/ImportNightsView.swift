@@ -403,6 +403,10 @@ struct ImportCardView: View {
     static let skipAction = "Not a night out"
     static let notHereAction = "Not here?"
     static let alternativesPrompt = "Was it one of these?"
+    /// Over a stop's top choices, when Lore can't tell which place the photos were at.
+    static let unsurePrompt = "A few places are close by. Which was it?"
+    /// On a stop from the morning after the night (brunch the next day).
+    static let nextDayLabel = "Next day"
     static let searchAction = "Search"
     static let mapCaption = "Tap a photo to see them all"
     static let chooseAction = "Choose"
@@ -549,9 +553,11 @@ struct ImportCardView: View {
         return "\(f.string(from: day)), \(long)"
     }
 
-    /// "9:30 PM · 4 photos"
+    /// "9:30 PM · 4 photos", or "Next day · 12:15 PM · 1 photo" for a stop from the morning
+    /// after. The time is the stop's own clock (`clockMinutes`), not its slot in the night.
     static func stopLine(_ stop: MatchedStop) -> String {
-        let time = shortTime(stop.timeMinutes())
+        let clock = shortTime(stop.clockMinutes())
+        let time = stop.isNextDay ? "\(nextDayLabel) · \(clock)" : clock
         return stop.photoCount > 0 ? "\(time) · \(photoCountLabel(stop.photoCount))" : time
     }
 
@@ -663,10 +669,35 @@ struct ImportCardView: View {
         stop.photoCount > 0 ? Array(stop.alternatives.prefix(quickAlternativeCount)) : []
     }
 
+    /// The stop's top places when Lore isn't sure which it was (`MatchedStop.unsureOptions`): the
+    /// guess first, then the next likeliest, three at most. One tap picks one; tapping the guess
+    /// confirms it. Empty for a sure stop, which keeps the two quick pills.
+    static func unsureChoices(_ stop: MatchedStop) -> [DeepvisionOption<ImportPlace>] {
+        Array(stop.unsureOptions.prefix(Deepvision.optionCount))
+    }
+
+    /// What VoiceOver says for a choice: "Choose Dante, Drinks, 150 ft away", and for the guess
+    /// itself "Keep Dante, Drinks, 150 ft away".
+    static func choiceLabel(_ option: DeepvisionOption<ImportPlace>, for stop: MatchedStop) -> String {
+        "\(option.place == stop.place ? "Keep" : "Choose") \(option.spokenLabel())"
+    }
+
     @ViewBuilder
     private func quickFixes(_ stop: MatchedStop) -> some View {
+        let choices = Self.unsureChoices(stop)
         let quick = Self.quickAlternatives(stop)
-        if !quick.isEmpty {
+        if !choices.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                Text(Self.unsurePrompt)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(Array(choices.enumerated()), id: \.offset) { _, option in
+                    ImportChoiceRow(name: option.place.name, detail: option.detail(),
+                                    isGuess: option.place == stop.place,
+                                    label: Self.choiceLabel(option, for: stop)) { pick(option.place, for: stop) }
+                }
+            }
+        } else if !quick.isEmpty {
             WrapHStack(spacing: Theme.spaceSM) {
                 ForEach(Array(quick.enumerated()), id: \.offset) { _, place in
                     ImportPill(title: place.name, label: "Change to \(place.name)") { pick(place, for: stop) }
@@ -804,6 +835,44 @@ struct ImportPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// One of a stop's top places, as a row to tap: its name, and under it what kind of place it is
+/// and how far from the photos. The current guess is marked, so it's plain which one stands if
+/// nothing is tapped.
+struct ImportChoiceRow: View {
+    let name: String
+    let detail: String
+    /// The place the stop has now.
+    var isGuess = false
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: Theme.spaceMD) {
+                Image(systemName: isGuess ? "largecircle.fill.circle" : "circle")
+                    .font(Theme.body).foregroundColor(isGuess ? Theme.accent : Theme.textSecondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(Theme.background)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isGuess ? .isSelected : [])
     }
 }
 
@@ -998,7 +1067,7 @@ struct ImportPlaceSearchSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                    Text("Instead of \(stop.place.name), at \(shortTime(stop.timeMinutes())).")
+                    Text("Instead of \(stop.place.name), at \(shortTime(stop.clockMinutes())).")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     StopSearchField(stops: $found)

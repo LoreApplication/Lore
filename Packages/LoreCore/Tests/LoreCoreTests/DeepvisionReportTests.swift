@@ -206,7 +206,7 @@ final class DeepvisionReportTests: XCTestCase {
            Signals: GPS: no · OCR text: no · Calendar match: no · Crowd/Friends: no · Co-location: no · Motion/Visit: no · Altitude: no
            Ground truth: Katz's: WRONG
 
-        Accuracy: top-1 25% (1 of 4 right)
+        Accuracy: top-1 25% (1 of 4 right), top-3 25% (1 of 4)
         No stop found for: Home
         Latency: total 0.65 s (photo metadata 0.03 s, Vision 0.41 s, place lookup 0.20 s, Deepvision 0.00 s)
 
@@ -237,9 +237,11 @@ final class DeepvisionReportTests: XCTestCase {
                                       latency: DeepvisionReport.Latency(totalSeconds: 0.647))
         let data = try report.json()
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(object.keys.sorted(), ["accuracy", "latency", "notes", "photoCount", "stops"])
+        // "media" (what became of every file) and "videoCount" came with video clips.
+        XCTAssertEqual(object.keys.sorted(), ["accuracy", "latency", "media", "notes", "photoCount", "stops", "videoCount"])
         let first = try XCTUnwrap((object["stops"] as? [[String: Any]])?.first)
         XCTAssertEqual(first["venue"] as? String, "Dante")
+        XCTAssertEqual((first["topOptions"] as? [Any])?.count, 0, "every stop has the field, even with none to list")
         XCTAssertEqual(first["address"] as? String, "79-81 MacDougal St, New York")
         XCTAssertEqual(first["confidence"] as? Double, 0.971)
         XCTAssertEqual(first["decision"] as? String, "locked")

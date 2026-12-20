@@ -339,9 +339,79 @@ public struct DeepvisionReport: Codable, Equatable {
         public let alternatives: [String]
         /// "@mia (likely)".
         public let friendTags: [String]
+        /// The top places the stop could be, best first, the pick among them. Always listed, sure or
+        /// not, so a run can be graded on them.
+        public let topOptions: [OptionLine]
+        /// The pick isn't locked or confident (or there is none): the top options are what the app
+        /// offers as one-tap choices.
+        public let unsure: Bool
+        /// A daytime stop from the morning after the night: part of the night, marked "next day".
+        public let nextDay: Bool
+        /// The stop's photos and clips, by file name, in the order they were taken.
+        public let media: [String]
         /// The ground truth for this stop, when there is one.
         public var truth: String?
         public var correct: Bool?
+        /// Where the truth is among `topOptions` (1 is the pick). Nil when it isn't there.
+        public var truthRank: Int?
+    }
+
+    /// One of a stop's top options.
+    public struct OptionLine: Codable, Equatable {
+        public let rank: Int
+        public let name: String
+        /// "Dinner", "Drinks": Lore's category.
+        public let category: String?
+        /// "Hotel", "Landmark", "Place of worship", when the place is one.
+        public let kind: String?
+        public let address: String?
+        /// Meters from the stop, rounded.
+        public let distanceMeters: Int?
+        /// The scorer's score (a log likelihood: higher is likelier).
+        public let score: Double?
+        /// 0 to 1: its share of belief.
+        public let confidence: Double?
+    }
+
+    /// One photo or clip of the folder, and what became of it.
+    public struct MediaLine: Codable, Equatable {
+        public let file: String
+        /// "photo", "video" or "other".
+        public let kind: String
+        public let takenAt: Date?
+        /// "Sun Dec 6, 12:15 PM", where it was taken.
+        public let localTime: String?
+        /// Taken outside the night's hours (5 PM to 7 AM).
+        public let daytime: Bool
+        /// "stop" (one of a stop's own), "merged" (went with a stop it didn't make) or "dropped".
+        public let outcome: String
+        /// Why it was merged or dropped: "moving", "in transit", "too vague a location", "daytime",
+        /// "no location", "unreadable", "skipped file type", "same place as another stop".
+        public let reason: String?
+        /// The number of the stop it's part of.
+        public let stop: Int?
+        public let note: String?
+    }
+
+    /// What the harness knows about one file, for `MediaLine`.
+    public struct Media: Equatable {
+        public let file: String
+        public let isVideo: Bool
+        /// False for a file that's neither a photo nor a video.
+        public let isMedia: Bool
+        public let takenAt: Date?
+        public let timeZone: TimeZone?
+        public let outcome: PhotoOutcome
+
+        public init(file: String, isVideo: Bool = false, isMedia: Bool = true, takenAt: Date? = nil,
+                    timeZone: TimeZone? = nil, outcome: PhotoOutcome) {
+            self.file = file
+            self.isVideo = isVideo
+            self.isMedia = isMedia
+            self.takenAt = takenAt
+            self.timeZone = timeZone
+            self.outcome = outcome
+        }
     }
 
     public struct Accuracy: Codable, Equatable {
@@ -349,6 +419,9 @@ public struct DeepvisionReport: Codable, Equatable {
         public let total: Int
         /// `correct / total`: the share of true stops whose first guess was right.
         public let top1: Double
+        /// True stops whose place was among the stop's top options.
+        public let correctInTop3: Int
+        public let top3: Double
         /// True stops no stop was found for.
         public let notFound: [String]
     }
@@ -374,8 +447,13 @@ public struct DeepvisionReport: Codable, Equatable {
         }
     }
 
+    /// Photos and clips with a time and a place: what went into the night.
     public var photoCount: Int
+    /// How many of those were video clips.
+    public var videoCount: Int
     public var stops: [StopLine]
+    /// Every file in the folder and what became of it: nothing is left out without a reason.
+    public var media: [MediaLine]
     /// Nil without ground truth.
     public var accuracy: Accuracy?
     public var latency: Latency
@@ -387,10 +465,11 @@ public struct DeepvisionReport: Codable, Equatable {
     /// The report for a night's resolved stops. `textFound` are the ids of stops whose photos had
     /// words in them.
     public init(_ resolved: [DeepvisionNight.Resolved], photoCount: Int, truth: [DeepvisionTruth]? = nil,
-                latency: Latency = Latency(), notes: [String] = []) {
+                latency: Latency = Latency(), notes: [String] = [], media: [Media] = []) {
         self.photoCount = photoCount
         self.latency = latency
         self.notes = notes
+        func rounded(_ value: Double?, to places: Double) -> Double? { value.map { ($0 * places).rounded() / places } }
         stops = resolved.enumerated().map { i, r in
             StopLine(number: i + 1, venue: r.venue?.name, address: r.venue?.address ?? r.venue?.area,
                      category: r.venue?.category, startsAt: r.stop.arrival, endsAt: r.stop.departure,
@@ -399,14 +478,33 @@ public struct DeepvisionReport: Codable, Equatable {
                      signals: r.verdict.fired.map(\.rawValue), conflicts: r.verdict.conflicts.map(\.rawValue),
                      photoCount: r.stop.photoIds.count, textFound: r.signals.photoText.contains { !$0.isEmpty },
                      companions: r.signals.companions, alternatives: r.alternatives.map(\.name),
-                     friendTags: r.friendTags.map { "@\($0.friend.username)" + ($0.isLikely ? " (likely)" : "") })
+                     friendTags: r.friendTags.map { "@\($0.friend.username)" + ($0.isLikely ? " (likely)" : "") },
+                     topOptions: r.topOptions.enumerated().map { rank, o in
+                         OptionLine(rank: rank + 1, name: o.venue.name, category: o.venue.category,
+                                    kind: PlaceKind.read(name: o.venue.name,
+                                                         category: Category(rawValue: o.venue.category ?? "") ?? .other,
+                                                         subtype: o.venue.kind).label,
+                                    address: o.venue.address ?? o.venue.area,
+                                    distanceMeters: o.distance.map { Int($0.rounded()) },
+                                    score: rounded(o.score, to: 100), confidence: rounded(o.confidence, to: 1000))
+                     },
+                     unsure: r.isUnsure, nextDay: r.stop.isNextDay, media: r.stop.photoIds)
         }
+        let numbers = Dictionary(resolved.enumerated().map { ($1.stop.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
+        self.media = media.map { m in
+            MediaLine(file: m.file, kind: !m.isMedia ? "other" : (m.isVideo ? "video" : "photo"), takenAt: m.takenAt,
+                      localTime: m.takenAt.map { Self.dayAndTime($0, timeZone: m.timeZone ?? .current) },
+                      daytime: m.outcome.isDaytime, outcome: m.outcome.fate.rawValue, reason: m.outcome.reason?.label,
+                      stop: m.outcome.stopId.flatMap { numbers[$0] }, note: m.outcome.note)
+        }
+        videoCount = media.filter { $0.isVideo && $0.takenAt != nil && $0.outcome.reason != .noLocation
+            && $0.outcome.reason != .unreadable }.count
         if let truth, !truth.isEmpty { grade(truth) }
     }
 
     private mutating func grade(_ truth: [DeepvisionTruth]) {
         let found = DeepvisionTruth.assign(truth, to: stops.map { ($0.startsAt, $0.endsAt) })
-        var correct = 0
+        var correct = 0, inTop = 0
         var notFound: [String] = []
         for (t, index) in zip(truth, found) {
             guard let index else {
@@ -416,10 +514,13 @@ public struct DeepvisionReport: Codable, Equatable {
             let right = stops[index].venue.map { PlaceGuess.sameName($0, t.venue) } ?? false
             stops[index].truth = t.venue
             stops[index].correct = right
+            stops[index].truthRank = right ? 1
+                : stops[index].topOptions.first { PlaceGuess.sameName($0.name, t.venue) }?.rank
             if right { correct += 1 }
+            if stops[index].truthRank != nil { inTop += 1 }
         }
         accuracy = Accuracy(correct: correct, total: truth.count, top1: Double(correct) / Double(truth.count),
-                            notFound: notFound)
+                            correctInTop3: inTop, top3: Double(inTop) / Double(truth.count), notFound: notFound)
     }
 
     // MARK: Printing
@@ -438,6 +539,26 @@ public struct DeepvisionReport: Codable, Equatable {
         return start == end ? start : "\(start) – \(end)"
     }
 
+    /// "Sun Dec 6, 12:15 PM".
+    static func dayAndTime(_ date: Date, timeZone: TimeZone) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = storedDayCalendar(timeZone: timeZone)
+        f.timeZone = timeZone
+        f.dateFormat = "EEE MMM d, h:mm a"
+        return f.string(from: date)
+    }
+
+    /// "1. Dante · Drinks · 79-81 MacDougal St, New York · 12 m · 62%"
+    static func optionText(_ o: OptionLine) -> String {
+        var parts = [o.name]
+        if let kind = o.kind ?? o.category { parts.append(kind) }
+        if let address = o.address, !address.isEmpty { parts.append(address) }
+        if let meters = o.distanceMeters { parts.append("\(meters) m") }
+        if let confidence = o.confidence { parts.append(percent(confidence)) }
+        return "\(o.rank). " + parts.joined(separator: " · ")
+    }
+
     static func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
     static func seconds(_ s: Double) -> String { String(format: "%.2f s", s) }
 
@@ -445,12 +566,19 @@ public struct DeepvisionReport: Codable, Equatable {
     public func text() -> String {
         var lines: [String] = []
         let stopsLabel = stops.count == 1 ? "1 stop" : "\(stops.count) stops"
-        let photosLabel = photoCount == 1 ? "1 photo" : "\(photoCount) photos"
+        var photosLabel = photoCount == 1 ? "1 photo" : "\(photoCount) photos"
+        if videoCount > 0 {
+            let stills = photoCount - videoCount
+            photosLabel = (stills == 1 ? "1 photo" : "\(stills) photos") + " and "
+                + (videoCount == 1 ? "1 video" : "\(videoCount) videos")
+        }
         lines.append("Deepvision: \(stopsLabel) from \(photosLabel) in \(Self.seconds(latency.totalSeconds))")
         lines.append("")
         if stops.isEmpty { lines += ["No stops found.", ""] }
         for s in stops {
-            lines.append("\(s.number). \(s.venue ?? "Unknown place")" + (s.category.map { " (\($0))" } ?? ""))
+            lines.append("\(s.number). \(s.venue ?? "Unknown place")"
+                         + ((s.topOptions.first { $0.rank == 1 && $0.name == s.venue }?.kind ?? s.category).map { " (\($0))" } ?? "")
+                         + (s.nextDay ? " · NEXT DAY (daytime)" : ""))
             if let address = s.address, !address.isEmpty { lines.append("   \(address)") }
             let photos = s.photoCount == 1 ? "1 photo" : "\(s.photoCount) photos"
             lines.append("   \(s.timeRange) · confidence \(Self.percent(s.confidence)) (\(s.decision)) · \(photos)")
@@ -461,18 +589,33 @@ public struct DeepvisionReport: Codable, Equatable {
                 return "\(signal.label): \(mark)"
             }
             lines.append("   Signals: " + marks.joined(separator: " · "))
-            if !s.alternatives.isEmpty { lines.append("   Could also be: " + s.alternatives.joined(separator: ", ")) }
+            if !s.topOptions.isEmpty {
+                let count = s.topOptions.count
+                if count == 1 {
+                    lines.append(s.unsure ? "   Not sure, and it's the only place nearby:" : "   The only place nearby:")
+                } else {
+                    lines.append(s.unsure ? "   Not sure. Top \(count) options (offered as one-tap choices):"
+                                 : "   Top \(count) options:")
+                }
+                lines += s.topOptions.map { "     " + Self.optionText($0) }
+            }
+            let listed = Set(s.topOptions.map(\.name))
+            let others = s.alternatives.filter { !listed.contains($0) }
+            if !others.isEmpty { lines.append("   Could also be: " + others.joined(separator: ", ")) }
             if s.companions > 0 {
                 lines.append("   Faces: \(s.companions) " + (s.companions == 1 ? "person" : "people") + " in two or more photos")
             }
             if !s.friendTags.isEmpty { lines.append("   Friends to offer as tags: " + s.friendTags.joined(separator: ", ")) }
             if let truth = s.truth {
-                lines.append("   Ground truth: \(truth): " + (s.correct == true ? "RIGHT" : "WRONG"))
+                var grade = s.correct == true ? "RIGHT" : "WRONG"
+                if s.correct != true, let rank = s.truthRank { grade += " (option \(rank) of the top \(s.topOptions.count))" }
+                lines.append("   Ground truth: \(truth): " + grade)
             }
             lines.append("")
         }
         if let accuracy {
-            lines.append("Accuracy: top-1 \(Self.percent(accuracy.top1)) (\(accuracy.correct) of \(accuracy.total) right)")
+            lines.append("Accuracy: top-1 \(Self.percent(accuracy.top1)) (\(accuracy.correct) of \(accuracy.total) right)"
+                         + ", top-3 \(Self.percent(accuracy.top3)) (\(accuracy.correctInTop3) of \(accuracy.total))")
             if !accuracy.notFound.isEmpty {
                 lines.append("No stop found for: " + accuracy.notFound.joined(separator: ", "))
             }
@@ -484,6 +627,24 @@ public struct DeepvisionReport: Codable, Equatable {
                      + ", Vision \(Self.seconds(latency.visionSeconds))"
                      + ", place lookup \(Self.seconds(latency.lookupSeconds))"
                      + ", Deepvision \(Self.seconds(latency.fusionSeconds)))")
+        if !media.isEmpty {
+            lines.append("")
+            lines.append("Photos and clips (every file, and what became of it):")
+            for m in media {
+                var about = [m.kind]
+                if let time = m.localTime { about.append(time) }
+                if m.daytime { about.append("daytime") }
+                var fate: String
+                switch m.outcome {
+                case "stop": fate = m.stop.map { "stop \($0)" } ?? "a stop"
+                case "merged": fate = "merged into " + (m.stop.map { "stop \($0)" } ?? "another stop")
+                default: fate = "dropped"
+                }
+                if let reason = m.reason { fate += " (\(reason))" }
+                if let note = m.note { fate += ": \(note)" }
+                lines.append("- \(m.file) (\(about.joined(separator: ", "))): \(fate)")
+            }
+        }
         if !notes.isEmpty {
             lines.append("")
             lines.append("Notes:")

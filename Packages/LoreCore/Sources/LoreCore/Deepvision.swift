@@ -27,6 +27,12 @@ import Foundation
 //     chose it (their best vote), so one clean match helps the whole group.
 //   * Disagreement. A sign, a plan or friends naming a different place than the one picked caps the
 //     confidence, and the morning draft asks "Were you here?".
+//   * The kind of place (PlaceKind.swift). A hotel, a landmark or a place of worship is a candidate
+//     like any bar. An office filed as a restaurant is heavily demoted and never picked or offered
+//     on its location alone, and listings that share one pin (a building's directory) share one
+//     place's worth of belief.
+//   * Not sure. When the pick isn't locked or confident, the top few options go with it
+//     (`DeepvisionRanking.options`), so the person picks with one tap instead of searching.
 //
 // Both photo flows call this through `matchStop` (NightImport.swift) and
 // `NightDraftRules.pickVenue` (NightDraft.swift), and so does the Deepvision test harness
@@ -55,6 +61,9 @@ public enum DeepvisionSignal: String, CaseIterable, Codable, Sendable {
     case motion
     /// How high up the photos were.
     case altitude
+    /// The kind of place the listing is: an office, a counter, one of many at one pin
+    /// (`PlaceKind`). Only ever takes away.
+    case kind
 
     /// "Calendar match", for a report.
     public var label: String {
@@ -68,6 +77,7 @@ public enum DeepvisionSignal: String, CaseIterable, Codable, Sendable {
         case .colocation: return "Co-location"
         case .motion: return "Motion/Visit"
         case .altitude: return "Altitude"
+        case .kind: return "Kind of place"
         }
     }
 
@@ -123,6 +133,15 @@ public struct DeepvisionGuess<P: GuessablePlace> {
     /// 0 to 1: this place's share of belief, among the candidates and "none of these".
     public let probability: Double
 
+    /// A hint beyond where it is backs this place: your own places, a sign, a plan, the crowd or
+    /// friends.
+    var isBacked: Bool {
+        [DeepvisionSignal.yourPlaces, .ocr, .calendar, .crowd, .colocation].contains { (parts[$0] ?? 0) > 0 }
+    }
+
+    /// Worth showing as a guess: anything but an office with nothing but its location behind it.
+    var isOffered: Bool { !place.kind.isNotAPlaceToGo || isBacked }
+
     /// The hints that name this place (`DeepvisionSignal.naming`, and a crowd or a correction
     /// behind it): what "agreement" counts.
     var agreeing: [DeepvisionSignal] {
@@ -163,6 +182,10 @@ public struct DeepvisionVerdict: Equatable, Sendable {
         self.agreeing = agreeing
     }
 
+    /// Not locked or confident: the pick comes with the top options to choose from
+    /// (`DeepvisionRanking.options`).
+    public var isUnsure: Bool { decision == .ask || decision == .likely }
+
     /// Sure enough to show without asking, on more than the location: locked, or confident with
     /// two hints naming the place.
     public var upgrades: Bool {
@@ -178,13 +201,76 @@ public struct DeepvisionVerdict: Equatable, Sendable {
     }
 }
 
+/// One of the top places a stop could be, for a one-tap choice and for a report.
+public struct DeepvisionOption<P: GuessablePlace>: Equatable {
+    public let place: P
+    /// Meters from the stop. Nil when the stop has no spot (an event with only a name).
+    public let distance: Double?
+    /// The scorer's score. Nil for a place only the calendar names.
+    public let score: Double?
+    /// 0 to 1: its share of belief. Nil for a place only the calendar names.
+    public let confidence: Double?
+
+    public init(place: P, distance: Double? = nil, score: Double? = nil, confidence: Double? = nil) {
+        self.place = place
+        self.distance = distance
+        self.score = score
+        self.confidence = confidence
+    }
+}
+
+extension DeepvisionOption: Sendable where P: Sendable {}
+
+extension DeepvisionOption {
+    /// "Hotel", "Landmark", or the place's category ("Dinner", "Drinks").
+    public var kindLabel: String { place.kind.label ?? place.category.label }
+
+    /// "Drinks · 150 ft": what kind of place it is and how far from where the photos were, for
+    /// the line under its name on a one-tap choice. Just the kind when there's no distance.
+    public func detail(locale: Locale = .current) -> String {
+        guard let distance else { return kindLabel }
+        return "\(kindLabel) · \(StopSearchMapModel.distanceText(meters: distance, locale: locale))"
+    }
+
+    /// What VoiceOver says for the choice: "Trattoria Nove, Dinner, 150 ft away".
+    public func spokenLabel(locale: Locale = .current) -> String {
+        guard let distance else { return "\(place.name), \(kindLabel)" }
+        return "\(place.name), \(kindLabel), \(StopSearchMapModel.distanceText(meters: distance, locale: locale)) away"
+    }
+}
+
 /// The candidates for one stop, best first, and the verdict on the best.
 public struct DeepvisionRanking<P: GuessablePlace> {
     public let guesses: [DeepvisionGuess<P>]
     let signals: DeepvisionSignals
 
+    /// The guesses worth showing, best first: every one but an office that only its location backs
+    /// (`PlaceKind.isNotAPlaceToGo`). What a stop's place and its alternatives are taken from.
+    public var offered: [DeepvisionGuess<P>] { guesses.filter(\.isOffered) }
+
     /// Nil when nothing nearby fits.
-    public var verdict: DeepvisionVerdict? { guesses.first.map { verdict(at: 0, namedByCalendar: false, of: $0) } }
+    public var verdict: DeepvisionVerdict? {
+        guard let i = guesses.firstIndex(where: \.isOffered) else { return nil }
+        return verdict(at: i, namedByCalendar: false, of: guesses[i])
+    }
+
+    /// The top `count` places the stop could be, best first, each name once: what to offer as
+    /// one-tap choices when the pick is unsure (`DeepvisionVerdict.isUnsure`), and what a report
+    /// lists for every stop. `leading` (the pick, when the calendar named it) goes first.
+    public func options(_ count: Int = Deepvision.optionCount, leading: P? = nil) -> [DeepvisionOption<P>] {
+        var order = offered
+        if let leading, let i = order.firstIndex(where: { $0.place == leading }) {
+            order.insert(order.remove(at: i), at: 0)
+        }
+        var seen = Set<String>()
+        var out: [DeepvisionOption<P>] = []
+        for guess in order where out.count < max(0, count) {
+            guard seen.insert(NightDraftRules.placeKey(guess.place.name)).inserted else { continue }
+            out.append(DeepvisionOption(place: guess.place, distance: guess.distance, score: guess.score,
+                                        confidence: guess.probability))
+        }
+        return out
+    }
 
     /// The verdict if `place` is the pick, whatever its rank: the two flows put a place the
     /// calendar's location names first (`namedByCalendar`). Nil when `place` isn't a candidate.
@@ -268,18 +354,24 @@ public enum Deepvision {
     /// same name this close, and its own pin is off by up to about this much.
     static let crowdSameMeters = 150.0
     static let crowdPinMeters = 75.0
+    /// How many options go with an unsure pick.
+    public static let optionCount = 3
+    /// Listings this close (meters) are on the very same pin: a building's directory, not
+    /// storefronts side by side. From `sharedPinCount` of them, they share one place's belief.
+    static let samePinMeters = 1.5
+    static let sharedPinCount = 3
 
     // MARK: The scorer
 
     /// `candidates`, your own places and the crowd's places near `fix`, best first, each with what
     /// every hint added and its share of belief. A place is considered when it's within `radius`,
-    /// or when you corrected Lore to it from a stop near here. `.other` (shops, banks, hotels) only
-    /// when `allowsOther`, or when it's one of your own places. A sign, a plan and friends favor
-    /// places that are in the running; they never add one.
+    /// or when you corrected Lore to it from a stop near here. `.other` (shops, banks) only when
+    /// `allowsOther`, when it's one of your own places, or when it's somewhere people visit (a
+    /// hotel, a landmark, a place of worship: `PlaceKind.isVisitable`). A sign, a plan and friends
+    /// favor places that are in the running; they never add one.
     public static func rank<P: GuessablePlace>(_ candidates: [P], at fix: StopFix, hour: Int?,
                                                history: PlaceHistory = .empty, signals: DeepvisionSignals = .none,
                                                radius: Double, allowsOther: Bool) -> DeepvisionRanking<P> {
-        let width = PlaceGuess.spread(fix.accuracy)
         let photoText = signals.photoText.map(PlaceText.Photo.init)
         func away(_ lat: Double, _ lon: Double) -> Double {
             distanceMeters(fix.latitude, fix.longitude, lat, lon)
@@ -315,19 +407,31 @@ public enum Deepvision {
             let corrected = corrections.first { PlaceGuess.same(place, $0.place) }
             let known = logged.first { PlaceGuess.same(place, $0) }
             let crowdOnly = fromCrowd.contains(place)
+            let kind = place.kind
             if corrected == nil {
                 guard d <= radius + (crowdOnly ? crowdPinMeters : 0) else { continue }
-                guard place.category != .other || allowsOther || known != nil else { continue }
+                guard place.category != .other || allowsOther || known != nil || kind.isVisitable else { continue }
             } else if d > max(radius, 400) {
                 continue
             }
             // A crowd place's pin is rounded, so it may be further than it looks: counted as half
             // the rounding further away, never nearer.
             let reach = corrected.map { away($0.latitude, $0.longitude) } ?? (crowdOnly ? d + crowdPinMeters / 2 : d)
+            // A big place (a hotel, a landmark) has more room around its pin than a bar.
+            let width = PlaceGuess.spread(fix.accuracy, pin: kind.pinMeters)
             var parts: [DeepvisionSignal: Double] = [
                 .gps: -0.5 * (reach / width) * (reach / width),
-                .hour: PlaceGuess.timeFit(place.category, hour: hour),
+                .hour: kind.timeFit(hour: hour) ?? PlaceGuess.timeFit(place.category, hour: hour),
             ]
+            // What the listing is: an office loses a lot, a counter a little. One of many listings
+            // on the very same pin is one tenant of a building, and they share one place's belief.
+            // Never for a place of your own or the crowd's: someone really went there.
+            if corrected == nil, known == nil, !crowdOnly {
+                let sharing = candidates.filter { other in
+                    other != place && distanceMeters(place.latitude, place.longitude, other.latitude, other.longitude) <= samePinMeters
+                }.count + 1
+                parts[.kind] = kind.prior - (sharing >= sharedPinCount ? log(Double(sharing)) : 0)
+            }
             var own = corrected != nil ? PlaceGuess.correctionBoost : 0
             if let known {
                 own += min(PlaceGuess.loggedMaxBoost,

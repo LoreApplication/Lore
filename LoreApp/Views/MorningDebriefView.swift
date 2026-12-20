@@ -555,6 +555,9 @@ final class AutoDraftModel: ObservableObject {
         var confirmed = false
         /// Other places nearby, for "Change".
         var alternatives: [DraftPlaceCandidate] = []
+        /// The top places it could be, the guess first, while Lore isn't sure which
+        /// (`DraftVenueMatch.unsureOptions`): shown as one-tap choices. Empty once one is picked.
+        var options: [DeepvisionOption<DraftPlaceCandidate>] = []
         /// "Someone's place": saved with no map spot (PrivatePlace).
         var isPrivatePlace = false
         /// The title of the calendar event that named this stop, or nil: the night's title if
@@ -723,6 +726,7 @@ final class AutoDraftModel: ObservableObject {
                                      fromVisit: stop.source == .visit, photoIds: stop.photoIds,
                                      isSure: assessed.isSure,
                                      alternatives: assessed.match?.alternatives ?? [],
+                                     options: assessed.match?.unsureOptions ?? [],
                                      eventTitle: stop.eventTitle,
                                      stopSpot: ImportSpot(latitude: stop.latitude, longitude: stop.longitude)))
         }
@@ -785,7 +789,26 @@ final class AutoDraftModel: ObservableObject {
     /// "Were you here?": Yes keeps the stop, No takes it off.
     func answer(_ id: String, wasThere: Bool) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
-        if wasThere { stops[i].confirmed = true } else { stops.remove(at: i) }
+        if wasThere {
+            stops[i].confirmed = true
+            stops[i].options = []
+        } else {
+            stops.remove(at: i)
+        }
+    }
+
+    /// One of a stop's top choices was tapped. The guess itself: it's confirmed as it is. Another
+    /// place: the stop becomes it (`change`). Either way there's nothing left to ask.
+    func choose(_ id: String, _ place: DraftPlaceCandidate) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        guard Self.isCurrentPlace(place, of: stops[i]) else { return change(id, to: place) }
+        stops[i].confirmed = true
+        stops[i].options = []
+    }
+
+    /// `place` is the one the stop already has.
+    static func isCurrentPlace(_ place: DraftPlaceCandidate, of stop: ReviewStop) -> Bool {
+        place.name == stop.name && place.latitude == stop.latitude && place.longitude == stop.longitude
     }
 
     /// "Change": the stop becomes `place`; the old place goes back on the list.
@@ -801,6 +824,7 @@ final class AutoDraftModel: ObservableObject {
         stops[i].longitude = place.longitude
         stops[i].isPrivatePlace = false
         stops[i].confirmed = true
+        stops[i].options = []
         // The guess was wrong: remembered where the phone was, for next time.
         if let spot = stops[i].stopSpot, let corrections {
             corrections.remember(KnownPlace(place, area: place.area), atLatitude: spot.latitude,
@@ -821,6 +845,7 @@ final class AutoDraftModel: ObservableObject {
         stops[i].area = nil
         stops[i].isPrivatePlace = true
         stops[i].alternatives = []
+        stops[i].options = []
         stops[i].confirmed = true
     }
 
@@ -1241,7 +1266,11 @@ struct DraftStopRow: View {
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if stop.asking { wereYouHere.padding(.top, Theme.spaceXS) }
+                if !stop.options.isEmpty {
+                    topChoices.padding(.top, Theme.spaceXS)
+                } else if stop.asking {
+                    wereYouHere.padding(.top, Theme.spaceXS)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1277,6 +1306,30 @@ struct DraftStopRow: View {
                 .padding(.vertical, -Theme.spaceMD)
         }
         .accessibilityLabel("Change \(stop.name)")
+    }
+
+    /// Over a stop's top choices, when Lore can't tell which place it was.
+    static let unsurePrompt = ImportCardView.unsurePrompt
+
+    /// What VoiceOver says for a choice: "Choose Dante, Drinks, 150 ft away", and for the guess
+    /// itself "Keep Dante, Drinks, 150 ft away".
+    static func choiceLabel(_ option: DeepvisionOption<DraftPlaceCandidate>, for stop: AutoDraftModel.ReviewStop) -> String {
+        "\(AutoDraftModel.isCurrentPlace(option.place, of: stop) ? "Keep" : "Choose") \(option.spokenLabel())"
+    }
+
+    /// The stop's top places while Lore isn't sure which it was, the guess first: one tap picks
+    /// one (tapping the guess keeps it). "Change" still has the rest, and Remove.
+    private var topChoices: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text(Self.unsurePrompt)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(stop.options.enumerated()), id: \.offset) { _, option in
+                ImportChoiceRow(name: option.place.name, detail: option.detail(),
+                                isGuess: AutoDraftModel.isCurrentPlace(option.place, of: stop),
+                                label: Self.choiceLabel(option, for: stop)) { draft.choose(stop.id, option.place) }
+            }
+        }
     }
 
     /// The question, then Yes and No; at accessibility sizes the buttons go under the question.

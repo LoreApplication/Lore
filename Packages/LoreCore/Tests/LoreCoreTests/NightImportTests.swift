@@ -119,11 +119,14 @@ final class NightImportTests: XCTestCase {
         XCTAssertEqual(stops[0].latitude!, (dante.lat + nearDante.lat) / 2, accuracy: 0.00001)
     }
 
-    func testComingBackToAPlaceKeepsOneStopAndDropsThePassingPhoto() {
+    /// This used to drop the one photo at Westlight: a stop needed two photos. One photo an hour
+    /// from the photos on either side is a place you went, so it's a stop of its own now. The one
+    /// from the cab is still left out (PhotoClusteringTests, DeepvisionRealNightTests).
+    func testComingBackToAPlaceKeepsOneStopThereAndTheOnePhotoStopBetween() {
         let stops = photoStops([photo("a", at(12, 5, 20), dante), photo("b", at(12, 5, 21), westlight),
                                 photo("c", at(12, 5, 22), dante)])
-        XCTAssertEqual(stops.map(\.id), ["photo-a"])
-        XCTAssertEqual(stops.map(\.photoCount), [2])
+        XCTAssertEqual(stops.map(\.id), ["photo-a", "photo-b"])
+        XCTAssertEqual(stops.map(\.photoCount), [2, 1])
         XCTAssertEqual(stops.first?.arrivedAt, at(12, 5, 20))
     }
 
@@ -353,11 +356,12 @@ final class NightImportTests: XCTestCase {
     // MARK: Photos on the card
 
     func testPhotoIdsFollowTheirStopInTheOrderTaken() {
-        // Out of order in, back at Dante after a photo walking past Westlight.
+        // Out of order in, back at Dante after one photo at Westlight (a stop of its own now that
+        // one photo is enough: it used to be left out).
         let stops = photoStops([photo("c", at(12, 5, 22), dante), photo("b", at(12, 5, 21), westlight),
                                 photo("a", at(12, 5, 20), dante), photo("d", at(12, 5, 22, 5), nearDante)])
-        XCTAssertEqual(stops.map(\.photoIds), [["a", "c", "d"]])
-        XCTAssertEqual(stops.map(\.photoCount), [3])
+        XCTAssertEqual(stops.map(\.photoIds), [["a", "c", "d"], ["b"]])
+        XCTAssertEqual(stops.map(\.photoCount), [3, 1])
     }
 
     func testPhotoIdsSurviveAnEventAtTheSameSpotAndMatching() throws {

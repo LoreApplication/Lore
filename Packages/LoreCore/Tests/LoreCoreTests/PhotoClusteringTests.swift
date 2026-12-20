@@ -97,8 +97,10 @@ final class PhotoClusteringTests: XCTestCase {
     func testALonePhotoHoursLaterStaysWithItsStop() {
         XCTAssertEqual(stops([photo("a1", -180, east(0)), photo("a2", -170, east(0)), photo("late", 90, east(0))]),
                        [["a1", "a2", "late"]])
-        XCTAssertEqual(stops([photo("early", -180, east(0)), photo("late", 90, east(0))]), [],
-                       "passing a spot twice, hours apart, isn't a stop")
+        // Two lone photos at one spot used to be no stop (a stop needed two photos in one visit).
+        // One photo is a stop now, and two at one spot are one place, shown once.
+        XCTAssertEqual(stops([photo("early", -180, east(0)), photo("late", 90, east(0))]), [["early", "late"]],
+                       "one spot, hours apart: one place")
     }
 
     // MARK: On the way

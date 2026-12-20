@@ -117,25 +117,36 @@ struct PhotoLibraryReader: ImportPhotoReading {
         Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
     }
 
-    /// Only when and where each photo was taken. The card shows a night's photos later, from
-    /// `PhotoLibraryImages`.
+    /// Only when and where each photo and video clip was taken. A clip from the dance floor says
+    /// where you were as well as a photo does, and some stops have nothing else. The card shows a
+    /// night's photos later (a clip as its still frame), from `PhotoLibraryImages`. With limited
+    /// access this reads the photos and clips the person chose, like any other fetch.
     func photos(from start: Date, to end: Date) async -> [ImportPhoto] {
         await Task.detached(priority: .userInitiated) {
             let options = PHFetchOptions()
-            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
-                                            start as NSDate, end as NSDate)
+            options.predicate = Self.mediaPredicate(from: start, to: end)
             var found: [ImportPhoto] = []
-            PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
-                guard !asset.mediaSubtypes.contains(.photoScreenshot),
+            PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
+                guard asset.mediaType == .image || asset.mediaType == .video,
+                      !asset.mediaSubtypes.contains(.photoScreenshot),
                       let taken = asset.creationDate, let spot = asset.location else { return }
-                // How high up, too: it can tell a rooftop bar from the one below it.
+                // How high up, too: it can tell a rooftop bar from the one below it. And how fast
+                // the phone was going: a photo from a cab isn't a stop.
                 found.append(ImportPhoto(id: asset.localIdentifier, takenAt: taken,
                                          latitude: spot.coordinate.latitude, longitude: spot.coordinate.longitude,
                                          accuracy: spot.horizontalAccuracy,
-                                         altitude: PhotoAltitude(meters: spot.altitude, accuracy: spot.verticalAccuracy)))
+                                         altitude: PhotoAltitude(meters: spot.altitude, accuracy: spot.verticalAccuracy),
+                                         speed: spot.speed >= 0 ? spot.speed : nil,
+                                         isVideo: asset.mediaType == .video))
             }
             return found
         }.value
+    }
+
+    /// Photos and video clips taken from `start` to `end`.
+    static func mediaPredicate(from start: Date, to end: Date) -> NSPredicate {
+        NSPredicate(format: "creationDate >= %@ AND creationDate <= %@ AND (mediaType == %d OR mediaType == %d)",
+                    start as NSDate, end as NSDate, PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
     }
 }
 
@@ -251,10 +262,14 @@ struct ImportCard: Equatable, Identifiable {
     private(set) var unchecked: Set<String> = []
     var id: String { date }
 
-    init(date: String, stops: [MatchedStop]) {
+    /// `clipIds`: which of the night's photos are video clips. A clip says where you were, and the
+    /// card shows its still frame, but it starts unchecked: a frame of a video isn't a photo
+    /// anyone chose to take, so it's only added if the person checks it.
+    init(date: String, stops: [MatchedStop], clipIds: Set<String> = []) {
         self.date = date
         self.stops = stops
         title = suggestedNightName(stops) ?? ""
+        unchecked = clipIds.intersection(stops.flatMap(\.photoIds))
     }
 
     /// The name is still the calendar's, so the card says who will see it.
@@ -396,6 +411,8 @@ final class NightImportModel: ObservableObject {
     private var scannedEvents: [ImportEvent] = []
     /// The scanned photos that say how high up they were, for telling floors apart.
     private var altitudes: [LocatedAltitude] = []
+    /// Which of the scanned photos are video clips: they start unchecked on a card (`ImportCard`).
+    private var clipIds: Set<String> = []
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
@@ -461,6 +478,7 @@ final class NightImportModel: ObservableObject {
         let taken = photoAccess.canRead ? await photos.photos(from: start, to: end) : []
         scannedEvents = events
         altitudes = taken.compactMap { LocatedAltitude($0) }
+        clipIds = Set(taken.filter(\.isVideo).map(\.id))
         let excluded = loggedDates().union(skipped.dates)
         let zone = timeZone
         lookback = await Task.detached(priority: .userInitiated) {
@@ -575,7 +593,7 @@ final class NightImportModel: ObservableObject {
                 if !stops.isEmpty {
                     turnedUp += 1
                     showedCard = true
-                    phase = .card(ImportCard(date: night.date, stops: stops))
+                    phase = .card(ImportCard(date: night.date, stops: stops, clipIds: clipIds))
                     return
                 }
                 queue.removeFirst()

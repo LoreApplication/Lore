@@ -131,13 +131,18 @@ public struct DraftPlaceCandidate: Equatable {
     public let latitude: Double
     public let longitude: Double
     public let area: String?
+    /// The kind Apple Maps gave it, when it's one the six categories don't cover ("Hotel",
+    /// "Landmark": `PlaceKind`).
+    public let subtype: String?
 
-    public init(name: String, category: Category, latitude: Double, longitude: Double, area: String? = nil) {
+    public init(name: String, category: Category, latitude: Double, longitude: Double, area: String? = nil,
+                subtype: String? = nil) {
         self.name = name
         self.category = category
         self.latitude = latitude
         self.longitude = longitude
         self.area = area
+        self.subtype = subtype
     }
 }
 
@@ -155,6 +160,9 @@ public struct DraftVenueMatch: Equatable {
     public let verdict: DeepvisionVerdict?
     /// Friends Lore found at the stop, to offer as tags. Empty unless the app asked the server.
     public var friendTags: [Deepvision.TagSuggestion] = []
+    /// The top places the stop could be, best first, `place` among them (`Deepvision.optionCount`
+    /// of them at most). Shown as one-tap choices only while the pick is unsure (`unsureOptions`).
+    public var topOptions: [DeepvisionOption<DraftPlaceCandidate>] = []
 
     public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate],
                 verdict: DeepvisionVerdict? = nil) {
@@ -163,6 +171,16 @@ public struct DraftVenueMatch: Equatable {
         self.isStrong = isStrong
         self.alternatives = alternatives
         self.verdict = verdict
+    }
+
+    /// Deepvision isn't sure of the place (`DeepvisionVerdict.isUnsure`), and nothing else (how
+    /// close it is, a place you picked here before) makes the match strong.
+    public var isUnsure: Bool { !isStrong && (verdict?.isUnsure ?? false) }
+
+    /// The one-tap choices for a stop Deepvision isn't sure of: its top options, the pick first.
+    /// Empty when it's sure, and when there's nothing to choose between.
+    public var unsureOptions: [DeepvisionOption<DraftPlaceCandidate>] {
+        isUnsure && topOptions.count > 1 ? topOptions : []
     }
 }
 
@@ -623,7 +641,8 @@ public enum NightDraftRules {
         signals.witnessed = stop.source != .calendar
         let ranking = Deepvision.rank(candidates, at: fix, hour: hour, history: history, signals: signals,
                                       radius: maxMatchMeters, allowsOther: true)
-        var scored = ranking.guesses
+        // An office that only its location backs is never the guess, nor an alternative.
+        var scored = ranking.offered
         // The place the calendar named wins over anything nearer.
         var namedByCalendar = false
         if let eventKey = stop.eventName.map(placeKey), !eventKey.isEmpty,
@@ -652,6 +671,7 @@ public enum NightDraftRules {
                                     isStrong: (isClose || picked || agreed) && !disputed,
                                     alternatives: alternatives, verdict: verdict)
         match.friendTags = Deepvision.tagSuggestions(signals, place: best.place.name)
+        match.topOptions = ranking.options(leading: best.place)
         return match
     }
 

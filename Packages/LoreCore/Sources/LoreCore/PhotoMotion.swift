@@ -22,6 +22,22 @@ public enum PhotoMotion {
     /// before and after are one place and at most `strayGap` apart.
     static let strayMeters = 120.0
     static let strayGap: TimeInterval = 30 * 60
+    /// A lone photo on the way from one place to the next: the whole hop took at most `hopGap`, and
+    /// covering it took a steady walk or faster the whole time (`hopSpeed`, meters per second), so
+    /// there was no time to have stopped where the photo was taken. One photo can be a stop now
+    /// (`NightImportConfig.minPhotosPerStop`), so this is what keeps the one from the cab out.
+    static let hopGap: TimeInterval = 30 * 60
+    static let hopSpeed = 1.0
+    /// A photo whose own fix says the phone was going this fast (meters per second, about 11 km/h:
+    /// faster than anyone walks) was taken on a ride.
+    public static let rideFixSpeed = 3.0
+
+    /// The phone was riding when this photo was taken, by the speed its own fix recorded
+    /// (`CLLocation.speed`, EXIF GPSSpeed). Nil or negative: the fix didn't say.
+    public static func isRiding(speed: Double?) -> Bool {
+        guard let speed, speed.isFinite else { return false }
+        return speed >= rideFixSpeed
+    }
 
     /// A few photos taken at once.
     private struct Moment {
@@ -59,7 +75,13 @@ public enum PhotoMotion {
                 && across > max(there, back) && apart(before.fix, after.fix) / seconds >= walkSpeed
             let stray = moments[m].indices.count == 1 && across <= strayMeters && seconds <= strayGap
                 && apart(before.fix, first.fix) > strayMeters && apart(last.fix, after.fix) > strayMeters
-            if passing || stray { out.formUnion(moments[m].indices) }
+            // One photo between two other places, with no time to have stayed: the whole hop was
+            // spent moving, and this was taken on the way.
+            let hop = there + back
+            let onTheWay = moments[m].indices.count == 1 && seconds <= hopGap
+                && apart(before.fix, first.fix) > strayMeters && apart(last.fix, after.fix) > strayMeters
+                && across > max(there, back) && hop / seconds >= hopSpeed
+            if passing || stray || onTheWay { out.formUnion(moments[m].indices) }
         }
         return out
     }

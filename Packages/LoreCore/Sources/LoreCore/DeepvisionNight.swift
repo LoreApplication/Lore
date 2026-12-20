@@ -21,25 +21,34 @@ public struct DeepvisionVenue: Equatable, Codable, Sendable {
     public var address: String?
     /// "New York, NY".
     public var area: String?
+    /// The kind Apple Maps gave it, when it's one the six categories don't cover: "Hotel",
+    /// "Landmark", "Place of worship" (`PlaceKind`). As `ImportPlace.subtype` in the app.
+    public var kind: String?
 
     public init(name: String, category: String? = nil, latitude: Double, longitude: Double, address: String? = nil,
-                area: String? = nil) {
+                area: String? = nil, kind: String? = nil) {
         self.name = name
         self.category = category
         self.latitude = latitude
         self.longitude = longitude
         self.address = address
         self.area = area
+        self.kind = kind
     }
 
     var place: ImportPlace {
-        ImportPlace(name: name, category: Category(rawValue: category ?? "") ?? .other, area: area, latitude: latitude,
-                    longitude: longitude)
+        ImportPlace(name: name, category: Category(rawValue: category ?? "") ?? .other, subtype: kind, area: area,
+                    latitude: latitude, longitude: longitude)
     }
 
     init(_ place: ImportPlace, address: String? = nil) {
         self.init(name: place.name, category: place.category.rawValue, latitude: place.latitude,
-                  longitude: place.longitude, address: address, area: place.area)
+                  longitude: place.longitude, address: address, area: place.area, kind: place.subtype)
+    }
+
+    /// "Hotel", "Dinner": the kind when it says more than the category, else the category.
+    public var kindLabel: String? {
+        PlaceKind.read(name: name, category: Category(rawValue: category ?? "") ?? .other, subtype: kind).label ?? category
     }
 }
 
@@ -62,6 +71,9 @@ public enum DeepvisionNight {
         public let timeZone: TimeZone
         /// What the phone's visit at this stop turned out to be, when there was one.
         public var visit: VisitReading?
+        /// From the day after the night (`NightImportConfig.nextDayEndHour`): a daytime stop that
+        /// continues the night.
+        public var isNextDay: Bool { suggested.isNextDay }
         let suggested: SuggestedStop
 
         /// Where to look for a place an event names: the event's own spot, or the night's photos.
@@ -76,20 +88,82 @@ public enum DeepvisionNight {
 
     // MARK: Stops
 
-    /// The night's stops, in the order they happened:
-    /// - photos taken on a ride are left out (`VisitMotionFilter.leavingOutRides`), and so are ones
-    ///   taken on the way (`PhotoMotion`), so transit never makes a stop;
-    /// - the rest group into stops by place and time (`photoStops`), next-door places apart;
-    /// - an evening event with a place joins the photo stop it was at, or becomes a stop of its own;
-    /// - a visit at a stop gives it its real arrival and departure, and a stop whose visit the phone
-    ///   rode or walked through is dropped.
-    /// `timeZone` reads events that don't say where they were.
+    /// The night's stops, and what became of every photo and clip that went in.
+    public struct Plan: Equatable, Sendable {
+        public let stops: [Stop]
+        /// One for each photo given, in the order they were taken.
+        public let outcomes: [PhotoOutcome]
+    }
+
+    /// The night's stops, in the order they happened (`plan`).
     public static func stops(photos: [ImportPhoto], events: [ImportEvent] = [], visits: [DraftVisit] = [],
                              motion: [MotionSample] = [], timeZone: TimeZone = .current,
                              config: NightImportConfig = .standard) -> [Stop] {
-        let placed = VisitMotionFilter.leavingOutRides(photos.filter { isPlaced($0, config: config) }, samples: motion)
+        plan(photos: photos, events: events, visits: visits, motion: motion, timeZone: timeZone, config: config).stops
+    }
+
+    /// The night's stops, in the order they happened, and what became of every photo:
+    /// - a photo with too vague a location is left out;
+    /// - photos taken on a ride are left out (`VisitMotionFilter.leavingOutRides`), and so are ones
+    ///   taken on the way (`PhotoMotion`), so transit never makes a stop;
+    /// - a night is 5 PM to 7 AM. A photo from the morning after continues it as a next-day stop
+    ///   (`nightPhotoStops`); any other daytime photo is left out, and daytime photos alone make no
+    ///   night;
+    /// - the rest group into stops by place and time (`photoStops`), next-door places apart. One
+    ///   photo is enough for a stop;
+    /// - an evening event with a place joins the photo stop it was at, or becomes a stop of its own;
+    /// - a visit at a stop gives it its real arrival and departure, and a stop whose visit the phone
+    ///   rode or walked through is dropped.
+    /// The photos can come in any order. `timeZone` reads events that don't say where they were.
+    public static func plan(photos: [ImportPhoto], events: [ImportEvent] = [], visits: [DraftVisit] = [],
+                            motion: [MotionSample] = [], timeZone: TimeZone = .current,
+                            config: NightImportConfig = .standard) -> Plan {
+        var outcomes: [PhotoOutcome] = []
+        func part(_ p: ImportPhoto) -> NightPart {
+            nightPart(of: p.takenAt, calendar: localCalendar(at: p.spot), config: config)
+        }
+        func isDaytime(_ p: ImportPhoto) -> Bool {
+            if case .night = part(p) { return false }
+            return true
+        }
+        let located = photos.filter { isPlaced($0, config: config) }
+        outcomes += photos.filter { !isPlaced($0, config: config) }.map {
+            PhotoOutcome(photoId: $0.id, fate: .dropped, reason: $0.spot.isReal ? .vagueLocation : .noLocation,
+                         isDaytime: isDaytime($0),
+                         note: $0.accuracy.map { String(format: "accurate to %.0f m", $0) })
+        }
+        let placed = VisitMotionFilter.leavingOutRides(located, samples: motion)
+        let kept = Set(placed.map(\.id))
+        outcomes += located.filter { !kept.contains($0.id) }.map {
+            PhotoOutcome(photoId: $0.id, fate: .dropped, reason: .inTransit, isDaytime: isDaytime($0),
+                         note: "taken during a ride in the phone's motion log")
+        }
         let takenAt = Dictionary(photos.map { ($0.id, $0.takenAt) }, uniquingKeysWith: { first, _ in first })
-        var found = photoStops(placed, config: config)
+
+        // Each night's photos, with the morning after's.
+        var nights: [String: [ImportPhoto]] = [:], mornings: [String: [ImportPhoto]] = [:]
+        for p in placed {
+            switch part(p) {
+            case .night(let date): nights[date, default: []].append(p)
+            case .morningAfter(let date): mornings[date, default: []].append(p)
+            case .day:
+                outcomes.append(PhotoOutcome(photoId: p.id, fate: .dropped, reason: .daytime, isDaytime: true,
+                                             note: "not the morning after a night"))
+            }
+        }
+        var found: [SuggestedStop] = []
+        for date in nights.keys.sorted() {
+            let made = nightPhotoStops(night: nights[date] ?? [], morningAfter: mornings[date] ?? [], config: config)
+            found += made.stops
+            outcomes += made.outcomes
+        }
+        for (date, taken) in mornings where nights[date] == nil {
+            outcomes += taken.map {
+                PhotoOutcome(photoId: $0.id, fate: .dropped, reason: .daytime, isDaytime: true,
+                             note: "no night before it to continue")
+            }
+        }
+        found.sort { ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id) }
 
         let around = found.first.flatMap { s in
             s.latitude.flatMap { lat in s.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
@@ -120,14 +194,28 @@ public enum DeepvisionNight {
             if let visit = visit(at: stop, in: visits), let left = visit.departure {
                 let reading = VisitMotionFilter.read(arrival: visit.arrival, departure: left, samples: motion)
                 // The phone rode or walked through: not a stop, whatever was photographed.
-                if reading.verdict == .rodePast || reading.verdict == .walkedPast { continue }
+                if reading.verdict == .rodePast || reading.verdict == .walkedPast {
+                    for i in outcomes.indices where outcomes[i].stopId == s.id {
+                        outcomes[i].fate = .dropped
+                        outcomes[i].reason = .inTransit
+                        outcomes[i].stopId = nil
+                        outcomes[i].note = reading.verdict == .rodePast
+                            ? "the phone rode through this spot" : "the phone walked through this spot"
+                    }
+                    continue
+                }
                 stop.visit = reading
                 stop.arrival = min(stop.arrival, visit.arrival)
                 stop.departure = max(stop.departure, left)
             }
             out.append(stop)
         }
-        return out.sorted { ($0.arrival, $0.id) < ($1.arrival, $1.id) }
+        let order = Dictionary(photos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        outcomes.sort {
+            let a = takenAt[$0.photoId] ?? .distantPast, b = takenAt[$1.photoId] ?? .distantPast
+            return a != b ? a < b : (order[$0.photoId] ?? 0) < (order[$1.photoId] ?? 0)
+        }
+        return Plan(stops: out.sorted { ($0.arrival, $0.id) < ($1.arrival, $1.id) }, outcomes: outcomes)
     }
 
     /// The visit the phone made at `stop`: close by and overlapping it, the longest overlap first.
@@ -156,6 +244,22 @@ public enum DeepvisionNight {
         /// The hints the scorer was given.
         public let signals: DeepvisionSignals
         public var friendTags: [Deepvision.TagSuggestion]
+        /// The top places it could be, best first, the pick among them. Always listed, so a run can
+        /// be graded on them; offered as one-tap choices when `isUnsure`.
+        public var topOptions: [Option] = []
+
+        /// Deepvision isn't sure of the pick (`DeepvisionVerdict.isUnsure`), or found no place.
+        public var isUnsure: Bool { venue == nil || verdict.isUnsure }
+    }
+
+    /// One of a stop's top options (`DeepvisionOption`), as a venue.
+    public struct Option: Equatable, Sendable {
+        public let venue: DeepvisionVenue
+        /// Meters from the stop.
+        public let distance: Double?
+        public let score: Double?
+        /// 0 to 1.
+        public let confidence: Double?
     }
 
     /// The place for `stop` among `candidates` (what a lookup around it, and by its event's name,
@@ -185,7 +289,10 @@ public enum DeepvisionNight {
         }
         return Resolved(stop: stop, venue: venue(match.place), alternatives: match.alternatives.map(venue),
                         verdict: match.verdict ?? DeepvisionVerdict(confidence: 0, decision: .ask, fired: []),
-                        signals: signals, friendTags: match.friendTags)
+                        signals: signals, friendTags: match.friendTags,
+                        topOptions: match.topOptions.map {
+                            Option(venue: venue($0.place), distance: $0.distance, score: $0.score, confidence: $0.confidence)
+                        })
     }
 
     /// How far around a stop to look for places (meters), as the app asks Apple Maps.
@@ -196,6 +303,13 @@ public enum DeepvisionNight {
     /// Stops that turned out to be the same place become one (`mergingSamePlace`): the earlier
     /// arrival, the later departure, every photo, and the surer verdict. In time order.
     public static func merging(_ stops: [Resolved], config: NightImportConfig = .standard) -> [Resolved] {
+        var unused: [PhotoOutcome] = []
+        return merging(stops, outcomes: &unused, config: config)
+    }
+
+    /// `merging`, noting in `outcomes` each photo whose stop became part of another.
+    public static func merging(_ stops: [Resolved], outcomes: inout [PhotoOutcome],
+                               config: NightImportConfig = .standard) -> [Resolved] {
         var out: [Resolved] = []
         for s in stops.sorted(by: { ($0.stop.arrival, $0.stop.id) < ($1.stop.arrival, $1.stop.id) }) {
             guard let venue = s.venue, let i = out.firstIndex(where: {
@@ -209,7 +323,18 @@ public enum DeepvisionNight {
             out[i].stop.departure = max(out[i].stop.departure, s.stop.departure)
             out[i].stop.photoIds += s.stop.photoIds
             out[i].stop.visit = out[i].stop.visit ?? s.stop.visit
-            if s.verdict.confidence > out[i].verdict.confidence { out[i].verdict = s.verdict }
+            if s.verdict.confidence > out[i].verdict.confidence {
+                out[i].verdict = s.verdict
+                out[i].topOptions = s.topOptions
+            }
+            for o in outcomes.indices where outcomes[o].stopId == s.stop.id {
+                outcomes[o].stopId = out[i].stop.id
+                if outcomes[o].fate == .stop {
+                    outcomes[o].fate = .merged
+                    outcomes[o].reason = .samePlace
+                    outcomes[o].note = "its stop turned out to be the same place as an earlier one"
+                }
+            }
             let offered = Set(out[i].friendTags.map(\.friend.userId))
             out[i].friendTags += s.friendTags.filter { !offered.contains($0.friend.userId) }
         }

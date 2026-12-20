@@ -56,7 +56,8 @@ public struct DeepvisionHarnessOptions: Equatable, Sendable {
     }
 
     public static let usage = """
-    Deepvision test harness: runs a folder of night photos through Lore's place engine.
+    Deepvision test harness: runs a folder of night photos and video clips through Lore's
+    place engine.
 
     USAGE
       swift run --package-path Packages/LoreCore DeepvisionHarness <photo-folder> [options]
@@ -148,14 +149,20 @@ public struct PhotoFileMetadata: Equatable, Sendable {
     /// Meters (EXIF's GPSHPositioningError). Nil when the camera didn't say.
     public let accuracy: Double?
     public let altitude: PhotoAltitude?
+    /// Meters per second: how fast the phone was going (EXIF GPSSpeed). Nil when the file didn't say.
+    public var speed: Double?
+    /// A video clip (`VideoFileMetadata`).
+    public var isVideo: Bool
 
     public init(takenAt: Date?, latitude: Double?, longitude: Double?, accuracy: Double? = nil,
-                altitude: PhotoAltitude? = nil) {
+                altitude: PhotoAltitude? = nil, speed: Double? = nil, isVideo: Bool = false) {
         self.takenAt = takenAt
         self.latitude = latitude
         self.longitude = longitude
         self.accuracy = accuracy
         self.altitude = altitude
+        self.speed = speed
+        self.isVideo = isVideo
     }
 
     /// As the photo library would hand it over. Nil without a time or a place: such a photo can't
@@ -163,7 +170,7 @@ public struct PhotoFileMetadata: Equatable, Sendable {
     public func importPhoto(id: String) -> ImportPhoto? {
         guard let takenAt, let latitude, let longitude else { return nil }
         return ImportPhoto(id: id, takenAt: takenAt, latitude: latitude, longitude: longitude, accuracy: accuracy,
-                           altitude: altitude)
+                           altitude: altitude, speed: speed, isVideo: isVideo)
     }
 
     /// A photo file has no vertical accuracy of its own (the photo library does, on the phone).
@@ -203,7 +210,19 @@ public struct PhotoFileMetadata: Equatable, Sendable {
 
         return PhotoFileMetadata(takenAt: takenAt(gps: gps, exif: exif, tiff: tiff, latitude: latitude,
                                                   longitude: longitude, timeZone: timeZone),
-                                 latitude: latitude, longitude: longitude, accuracy: accuracy, altitude: altitude)
+                                 latitude: latitude, longitude: longitude, accuracy: accuracy, altitude: altitude,
+                                 speed: latitude == nil ? nil : speed(gps: gps))
+    }
+
+    /// EXIF's GPSSpeed in meters per second: its unit is `SpeedRef` (K km/h, M mph, N knots; km/h
+    /// when it doesn't say). Nil when the file has none, or a negative one.
+    static func speed(gps: [String: Any]?) -> Double? {
+        guard let value = number(gps?["Speed"]), value.isFinite, value >= 0 else { return nil }
+        switch (gps?["SpeedRef"] as? String)?.uppercased() {
+        case "M": return value * 0.44704
+        case "N": return value * 0.514444
+        default: return value / 3.6
+        }
     }
 
     private static func takenAt(gps: [String: Any]?, exif: [String: Any]?, tiff: [String: Any]?, latitude: Double?,
@@ -250,7 +269,7 @@ public struct PhotoFileMetadata: Equatable, Sendable {
         return TimeZone(secondsFromGMT: (sign == "-" ? -1 : 1) * (hours * 3600 + minutes * 60))
     }
 
-    private static func number(_ value: Any?) -> Double? {
+    static func number(_ value: Any?) -> Double? {
         switch value {
         case let d as Double: return d
         case let i as Int: return Double(i)
@@ -258,5 +277,132 @@ public struct PhotoFileMetadata: Equatable, Sendable {
         case let s as String: return Double(s)
         default: return nil
         }
+    }
+}
+
+// MARK: - A video file's own record
+
+/// When and where a video clip says it was taken, from its QuickTime metadata: the location as
+/// ISO 6709 ("+40.7331-074.0040+004.332/", `com.apple.quicktime.location.ISO6709`), how good that
+/// was (`…location.accuracy.horizontal`) and the camera's own creation date with its offset
+/// ("2026-12-05T23:53:14-0500", `com.apple.quicktime.creationdate`). AVFoundation reads the file
+/// (DeepvisionVideo, in DeepvisionVision); turning the strings into values is here, so it's tested.
+public enum VideoFileMetadata {
+    /// A place in ISO 6709: latitude, longitude and, when it's there, altitude in meters.
+    /// Degrees ("+40.7331-074.0040"), degrees and minutes ("+4043.99-07400.24") or degrees, minutes
+    /// and seconds. Nil when it isn't one, or it's off the map or 0, 0.
+    public static func location(iso6709 text: String) -> (latitude: Double, longitude: Double, altitude: Double?)? {
+        // Signed numbers, back to back: "+40.7331", "-074.0040", "+004.332". Anything after "/"
+        // or "CRS" isn't part of the place.
+        var body = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let end = body.range(of: "CRS") ?? body.range(of: "/") { body = String(body[..<end.lowerBound]) }
+        var parts: [String] = []
+        for ch in body {
+            if ch == "+" || ch == "-" {
+                parts.append(String(ch))
+            } else if ch.isNumber || ch == "." {
+                guard !parts.isEmpty else { return nil }
+                parts[parts.count - 1].append(ch)
+            } else {
+                return nil
+            }
+        }
+        guard parts.count == 2 || parts.count == 3,
+              let latitude = degrees(parts[0], wholeDigits: 2), let longitude = degrees(parts[1], wholeDigits: 3),
+              abs(latitude) <= 90, abs(longitude) <= 180, !(latitude == 0 && longitude == 0) else { return nil }
+        let altitude = parts.count == 3 ? Double(parts[2]) : nil
+        return (latitude, longitude, altitude.flatMap { $0.isFinite ? $0 : nil })
+    }
+
+    /// "+40.7331" (degrees), "+4043.99" (degrees and minutes) or "+404359.2" (and seconds), by how
+    /// many digits come before the point: `wholeDigits` for degrees alone.
+    private static func degrees(_ text: String, wholeDigits: Int) -> Double? {
+        guard let sign = text.first, sign == "+" || sign == "-" else { return nil }
+        let digits = text.dropFirst()
+        let whole = digits.prefix { $0 != "." }
+        guard !whole.isEmpty, let value = Double(digits), value.isFinite else { return nil }
+        let unsigned: Double
+        switch whole.count - wholeDigits {
+        case ...0:
+            unsigned = value
+        case 2:
+            let d = (value / 100).rounded(.down)
+            unsigned = d + (value - d * 100) / 60
+        case 4:
+            let d = (value / 10_000).rounded(.down)
+            let m = ((value - d * 10_000) / 100).rounded(.down)
+            unsigned = d + m / 60 + (value - d * 10_000 - m * 100) / 3600
+        default:
+            return nil
+        }
+        return sign == "-" ? -unsigned : unsigned
+    }
+
+    /// A QuickTime creation date: "2026-12-05T23:53:14-0500", "…-05:00", "…Z", with or without
+    /// fractions of a second. Without an offset it's read in `timeZone`.
+    public static func date(_ text: String, timeZone: TimeZone? = nil) -> Date? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = storedDayCalendar(timeZone: timeZone ?? .gmt)
+        f.timeZone = timeZone ?? .gmt
+        for format in ["yyyy-MM-dd'T'HH:mm:ssZ", "yyyy-MM-dd'T'HH:mm:ss.SSSZ", "yyyy-MM-dd'T'HH:mm:ssXXXXX",
+                       "yyyy-MM-dd'T'HH:mm:ss.SSSXXXXX"] {
+            f.dateFormat = format
+            if let date = f.date(from: trimmed) { return date }
+        }
+        guard timeZone != nil else { return nil }
+        for format in ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm:ss"] {
+            f.dateFormat = format
+            if let date = f.date(from: trimmed) { return date }
+        }
+        return nil
+    }
+
+    /// A clip's record from what its metadata says.
+    /// - `location`: the ISO 6709 string. Without one the clip has no place.
+    /// - `creationDate`: the camera's own date string. `fallbackDate` is the container's (always
+    ///   UTC, and for an exported clip sometimes the export's), used only without the first.
+    /// - `horizontalAccuracy`: meters, as a number or a string.
+    /// The height is trusted like a photo file's: as good as the horizontal fix, never better than
+    /// `PhotoFileMetadata.bestVerticalAccuracy`.
+    public static func parse(location: String?, creationDate: String?, fallbackDate: Date? = nil,
+                             horizontalAccuracy: Any? = nil, timeZone: TimeZone? = nil) -> PhotoFileMetadata {
+        let spot = location.flatMap { self.location(iso6709: $0) }
+        let accuracy = PhotoFileMetadata.number(horizontalAccuracy).flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+        var altitude: PhotoAltitude?
+        if let meters = spot?.altitude, let accuracy {
+            altitude = PhotoAltitude(meters: meters, accuracy: max(PhotoFileMetadata.bestVerticalAccuracy, accuracy))
+        }
+        let zone = timeZone ?? spot.map { localTimeZone(latitude: $0.latitude, longitude: $0.longitude) }
+        let takenAt = creationDate.flatMap { date($0, timeZone: zone) } ?? fallbackDate
+        return PhotoFileMetadata(takenAt: takenAt, latitude: spot?.latitude, longitude: spot?.longitude,
+                                 accuracy: accuracy, altitude: altitude, isVideo: true)
+    }
+}
+
+// MARK: - Which files are a night's media
+
+/// What kind of file is in a photo folder, by its extension. Videos count as the night's media
+/// just like photos: where and when they were taken.
+public enum HarnessMediaKind: String, Equatable, Sendable {
+    case photo, video, other
+
+    public static let photoExtensions: Set<String> = ["jpg", "jpeg", "heic", "heif", "png", "tif", "tiff"]
+    public static let videoExtensions: Set<String> = ["mov", "mp4", "m4v"]
+    /// The harness's own files in a photo folder: fixtures and notes. Not media, and not reported
+    /// as skipped.
+    public static let fixtureExtensions: Set<String> = ["json", "md", "txt"]
+
+    public static func of(fileName: String) -> HarnessMediaKind {
+        let ext = (fileName as NSString).pathExtension.lowercased()
+        if photoExtensions.contains(ext) { return .photo }
+        if videoExtensions.contains(ext) { return .video }
+        return .other
+    }
+
+    /// One of the harness's own files (calendar.json, README.md): nothing to report.
+    public static func isFixture(fileName: String) -> Bool {
+        fixtureExtensions.contains((fileName as NSString).pathExtension.lowercased())
     }
 }

@@ -26,10 +26,30 @@ Add `--json report.json` to also write the report as JSON.
 
 ## What goes in
 
-**Photos.** Every JPEG or HEIC in the folder (not subfolders). The harness reads each file's own
-record with ImageIO: when it was taken, latitude and longitude, how accurate the fix was
-(horizontal accuracy), and altitude. A photo with no location or no time can't say where the night
-went, so it's left out and the report says how many were.
+**Photos and video clips.** Every JPEG, HEIC, PNG or TIFF and every `.mov`, `.mp4` or `.m4v` in the
+folder (not subfolders), in any order. The harness reads each file's own record: for a photo, with
+ImageIO, when it was taken, latitude and longitude, how accurate the fix was (horizontal accuracy),
+altitude and how fast the phone was going; for a clip, with AVFoundation, the QuickTime creation
+date and location (the ISO 6709 text, with altitude) and its accuracy. A clip counts like a photo,
+and its middle frame is read for words and faces. A file with no location or no time can't say
+where the night went, so it's left out, and the report lists it with the reason. So is any file
+that's neither a photo nor a clip (the fixtures below aside).
+
+**What becomes a stop.**
+
+- One photo or clip is enough for a stop, as long as the phone wasn't moving. Left out as moving:
+  a run of photos from a walk or a cab, a lone photo taken on the way between two places with no
+  time to have stopped, and a photo whose own fix says the phone was going faster than a walk.
+  With `motion.json`, so is anything taken during a ride.
+- A night is 5 PM to 7 AM. A photo from the day after, before 3 PM and within 14 hours of the
+  night's last photo, continues the night as a stop marked `NEXT DAY (daytime)` (or joins the
+  night's stop, if it was taken at the same place). Any other daytime photo is left out, and
+  daytime photos alone make no night. The report says which photos were daytime and what became
+  of each.
+- Candidates are bars, restaurants, cafes and the like, plus hotels, landmarks and places of
+  worship. Offices, management companies, concierge services and other listings that aren't
+  somewhere a night goes are never the pick and never an option, whatever category the map filed
+  them under (`PlaceKind`, read from the words in the name).
 
 To keep the location in your photos, copy the originals off the phone: AirDrop with "All Photos
 Data" on (Options, at the top of the share sheet), or Image Capture, or export "Unmodified
@@ -121,9 +141,18 @@ would do with it (`locked`, `confident`, `likely`, or `ask`), and every hint:
 - **disagrees**: it named a different place. Confidence is capped and the decision is `ask`.
 - **text found, no match** (OCR only): words were read in the photos but named none of the places.
 
-Then top-1 accuracy against the ground truth with each stop marked RIGHT or WRONG, the total time
-and where it went, and notes on anything missing or unavailable. `--json` writes the same report
-with every field (`stops`, `accuracy`, `latency`, `notes`).
+Under each stop, its **top options**: the three likeliest places, best first, each with its
+category or kind, address, distance from the photos and share of belief. When the stop's decision is
+`ask` or `likely` the line reads "Not sure. Top 3 options (offered as one-tap choices)": those are
+the choices the app shows on the card. In the JSON every stop has `topOptions`, sure or not.
+
+Then top-1 and top-3 accuracy against the ground truth with each stop marked RIGHT or WRONG (and
+where the truth ranked among the options), the total time and where it went, notes on anything
+missing or unavailable, and **Photos and clips**: every file in the folder, when it was taken,
+whether it was daytime, and what became of it (`stop`, `merged` into a stop it didn't make, or
+`dropped`, with the reason: moving, in transit, too vague a location, daytime, no location,
+unreadable, or a file type that's skipped). `--json` writes the same report with every field
+(`stops`, `accuracy`, `latency`, `notes`, `media`, `photoCount`, `videoCount`).
 
 ## What runs on the Mac
 
@@ -162,7 +191,8 @@ folder of real photos; keep them outside the repo.
 ## Where the code is
 
 - `Packages/LoreCore/Sources/DeepvisionHarness`: the executable (files, timing, Apple Maps, the sample).
-- `Packages/LoreCore/Sources/DeepvisionVision`: Vision and ImageIO (words, faces, sharpness, EXIF), shared with the app.
+- `Packages/LoreCore/Sources/DeepvisionVision`: Vision, ImageIO and AVFoundation (words, faces, sharpness, EXIF, clip
+  metadata), and the kinds of place asked of Apple Maps (`DeepvisionMapKinds`), shared with the app.
 - `Packages/LoreCore/Sources/LoreCore/DeepvisionNight.swift`, `DeepvisionReport.swift`,
   `DeepvisionHarnessInput.swift`: the night's steps, the fixtures, the report, the options. Tested in
   `DeepvisionNightTests`, `DeepvisionReportTests`, `DeepvisionHarnessInputTests`, `DeepvisionVisionTests`.

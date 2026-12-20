@@ -47,32 +47,72 @@ struct HarnessRun {
         var notes: [String] = []
         var latency = DeepvisionReport.Latency()
 
-        // 1. When and where each photo was taken.
+        // 1. When and where each photo and video clip was taken. The order of the files doesn't
+        //    matter: everything after this goes by when each was taken.
         let folder = URL(fileURLWithPath: options.folder, isDirectory: true)
-        let pictures = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
-            .filter { DeepvisionImage.photoExtensions.contains($0.pathExtension.lowercased()) }
+        let entries = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey],
+                                                    options: [.skipsHiddenFiles])
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         var photos: [ImportPhoto] = []
         var urls: [String: URL] = [:]
-        var unreadable = 0, unplaced = 0
-        for url in pictures {
-            guard let metadata = DeepvisionImage.metadata(url, timeZone: options.timeZone) else {
-                unreadable += 1
+        /// Every file that isn't one of the harness's own, in name order, and what's known of it.
+        var listed: [(name: String, kind: HarnessMediaKind, takenAt: Date?, zone: TimeZone?)] = []
+        /// Files left out before Deepvision saw them, and why.
+        var leftOut: [String: PhotoOutcome] = [:]
+        var unreadable = 0, unplaced = 0, skipped = 0
+        for url in entries {
+            let name = url.lastPathComponent
+            let kind = HarnessMediaKind.of(fileName: name)
+            let metadata: PhotoFileMetadata?
+            switch kind {
+            case .photo: metadata = DeepvisionImage.metadata(url, timeZone: options.timeZone)
+            case .video: metadata = await DeepvisionVideo.metadata(url, timeZone: options.timeZone)
+            case .other:
+                guard !HarnessMediaKind.isFixture(fileName: name) else { continue }
+                skipped += 1
+                listed.append((name, kind, nil, nil))
+                leftOut[name] = PhotoOutcome(photoId: name, fate: .dropped, reason: .skippedFileType,
+                                             note: "not a photo or a video the harness reads")
                 continue
             }
-            guard let photo = metadata.importPhoto(id: url.lastPathComponent) else {
+            guard let metadata else {
+                unreadable += 1
+                listed.append((name, kind, nil, nil))
+                leftOut[name] = PhotoOutcome(photoId: name, fate: .dropped, reason: .unreadable)
+                continue
+            }
+            let zone = metadata.latitude.flatMap { lat in
+                metadata.longitude.map { DeepvisionNight.timeZone(latitude: lat, longitude: $0) }
+            }
+            listed.append((name, kind, metadata.takenAt, zone ?? options.timeZone))
+            guard let photo = metadata.importPhoto(id: name) else {
                 unplaced += 1
+                leftOut[name] = PhotoOutcome(photoId: name, fate: .dropped, reason: .noLocation,
+                                             note: metadata.takenAt == nil ? "the file says no time" : "the file says no place")
                 continue
             }
             photos.append(photo)
             urls[photo.id] = url
         }
+        let videoIds = Set(photos.filter(\.isVideo).map(\.id))
         latency.metadataSeconds = seconds(since: started)
-        if pictures.isEmpty { notes.append("No photos (JPEG or HEIC) in \(options.folder).") }
-        if unreadable > 0 { notes.append("\(unreadable) " + (unreadable == 1 ? "file" : "files") + " couldn't be read as a photo.") }
+        if listed.allSatisfy({ $0.kind == .other }) {
+            notes.append("No photos (JPEG, HEIC) or videos (MOV, MP4) in \(options.folder).")
+        }
+        if unreadable > 0 {
+            notes.append("\(unreadable) " + (unreadable == 1 ? "file" : "files") + " couldn't be read as a photo or a video.")
+        }
         if unplaced > 0 {
-            notes.append("\(unplaced) " + (unplaced == 1 ? "photo has" : "photos have")
-                         + " no location or no time in the file, so can't say where the night went. Left out.")
+            notes.append("\(unplaced) " + (unplaced == 1 ? "file has" : "files have")
+                         + " no location or no time inside, so can't say where the night went. Left out.")
+        }
+        if skipped > 0 {
+            notes.append("\(skipped) " + (skipped == 1 ? "file isn't" : "files aren't") + " a photo or a video. Skipped.")
+        }
+        if !videoIds.isEmpty {
+            notes.append("\(videoIds.count) video " + (videoIds.count == 1 ? "clip counts" : "clips count")
+                         + " as night media: where and when it was taken, and one frame read for words.")
         }
         let zone = options.timeZone
             ?? photos.first.map { DeepvisionNight.timeZone(latitude: $0.latitude, longitude: $0.longitude) } ?? .current
@@ -113,8 +153,17 @@ struct HarnessRun {
 
         // 3. The night's stops.
         var fusionStarted = Date()
-        let stops = DeepvisionNight.stops(photos: photos, events: events, visits: visits, motion: motion, timeZone: zone)
+        let plan = DeepvisionNight.plan(photos: photos, events: events, visits: visits, motion: motion, timeZone: zone)
+        let stops = plan.stops
+        var outcomes = plan.outcomes
         latency.fusionSeconds = seconds(since: fusionStarted)
+        let daytime = outcomes.filter(\.isDaytime)
+        if !daytime.isEmpty {
+            let kept = daytime.filter { $0.fate != .dropped }.count
+            notes.append("\(daytime.count) daytime " + (daytime.count == 1 ? "photo" : "photos")
+                         + " (outside 5 PM to 7 AM): \(kept) kept as the morning after a night, "
+                         + "\(daytime.count - kept) left out. Each is listed under \"Photos and clips\".")
+        }
 
         // 4. Vision: the words in each stop's sharpest photos, and the faces in a few of them.
         let visionStarted = Date()
@@ -126,9 +175,17 @@ struct HarnessRun {
         let toLoad = Array(Set(toMeasure + toFace)).sorted()
         let measured = Set(toMeasure)
         let urlOf = urls
+        // A clip gives one frame, from its middle, to look at like a photo.
+        for id in toLoad where videoIds.contains(id) {
+            guard let url = urlOf[id],
+                  let frame = await DeepvisionVideo.frame(url, longSide: DeepvisionTextReader.longSide) else { continue }
+            images.put(frame, for: id)
+            if measured.contains(id), let sharp = DeepvisionImage.sharpness(frame) { sharpness.put(sharp, for: id) }
+        }
         await Self.concurrently(toLoad.count) { i in
             let id = toLoad[i]
-            guard let url = urlOf[id], let image = DeepvisionImage.load(url, longSide: DeepvisionTextReader.longSide) else { return }
+            guard !videoIds.contains(id), let url = urlOf[id],
+                  let image = DeepvisionImage.load(url, longSide: DeepvisionTextReader.longSide) else { return }
             images.put(image, for: id)
             if measured.contains(id), let sharp = DeepvisionImage.sharpness(image) { sharpness.put(sharp, for: id) }
         }
@@ -235,12 +292,21 @@ struct HarnessRun {
                 crowd: DeepvisionFixtures.crowd(for: stop, in: areas),
                 companions: FaceGroupSuggest.companions(prints).count))
         }
-        resolved = DeepvisionNight.merging(resolved)
+        resolved = DeepvisionNight.merging(resolved, outcomes: &outcomes)
         latency.fusionSeconds += seconds(since: fusionStarted)
         latency.totalSeconds = seconds(since: started)
 
         if truth == nil { quiet.append("No ground truth: nothing to grade against.") }
-        return DeepvisionReport(resolved, photoCount: photos.count, truth: truth, latency: latency, notes: notes + quiet)
+        // Every file, and what became of it.
+        let outcomeOf = Dictionary(outcomes.map { ($0.photoId, $0) }, uniquingKeysWith: { first, _ in first })
+        let media = listed.map { file -> DeepvisionReport.Media in
+            let outcome = leftOut[file.name] ?? outcomeOf[file.name]
+                ?? PhotoOutcome(photoId: file.name, fate: .dropped, note: "not accounted for")
+            return DeepvisionReport.Media(file: file.name, isVideo: file.kind == .video, isMedia: file.kind != .other,
+                                          takenAt: file.takenAt, timeZone: file.zone, outcome: outcome)
+        }
+        return DeepvisionReport(resolved, photoCount: photos.count, truth: truth, latency: latency, notes: notes + quiet,
+                                media: media)
     }
 
     /// A small plain picture, to start Vision up on.

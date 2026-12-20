@@ -2,6 +2,7 @@ import Foundation
 import MapKit
 import Combine
 import LoreCore
+import DeepvisionVision
 
 struct PlaceResult {
     let name: String
@@ -198,12 +199,10 @@ func mergedPlaces<P>(_ first: [P], _ second: [P], name: (P) -> String,
 struct AppleMapsImportPlaces: ImportPlaceSearching {
     struct TimedOut: Error {}
 
-    /// The kinds of place a photo can be matched to. Shops, banks, hotels and grocery stores
-    /// would only be noise.
-    private static let nightKinds: [MKPointOfInterestCategory] = [
-        .restaurant, .cafe, .nightlife, .brewery, .winery, .movieTheater, .museum,
-        .theater, .stadium, .amusementPark, .aquarium,
-    ]
+    /// The kinds of place a photo can be matched to: where a night out goes, and the hotels,
+    /// landmarks and places of worship people visit. The same list the Deepvision test harness
+    /// uses (`DeepvisionMapKinds`). Shops, banks and grocery stores would only be noise.
+    private static var nightKinds: [MKPointOfInterestCategory] { DeepvisionMapKinds.photoStop }
 
     func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
         try await places(nearLatitude: latitude, longitude: longitude,
@@ -268,8 +267,11 @@ struct AppleMapsImportPlaces: ImportPlaceSearching {
         return items.compactMap { item in
             let r = mapItemToResult(item)
             guard !r.name.isEmpty, let lat = r.latitude, let lng = r.longitude else { return nil }
-            return ImportPlace(name: r.name, category: r.category, subtype: r.tag, area: r.area,
-                               latitude: lat, longitude: lng)
+            // A hotel, a landmark or a place of worship keeps its kind (`PlaceKind`), so the
+            // scorer knows it from an office filed under Other, and it isn't called Dinner.
+            let visitable = DeepvisionMapKinds.visitableKind(item.pointOfInterestCategory)
+            return ImportPlace(name: r.name, category: visitable?.category ?? r.category,
+                               subtype: visitable?.subtype ?? r.tag, area: r.area, latitude: lat, longitude: lng)
         }
     }
 }
@@ -506,16 +508,13 @@ func classifyVenue(_ name: String) async -> PlaceResult {
 // MARK: - Nearby places for the morning draft
 
 /// The kinds of place the morning draft looks for around a stop: everything `mapCategory` gives
-/// one of our categories, so a pharmacy or a bank never becomes a stop. Not grocery stores or
+/// one of our categories, and the hotels, landmarks and places of worship people visit
+/// (`DeepvisionMapKinds`), so a pharmacy or a bank never becomes a stop. Not grocery stores or
 /// gyms: they're everywhere in a city and never the night out.
-private let nightDraftPlaceKinds: [MKPointOfInterestCategory] = [
-    .nightlife, .brewery, .winery, .restaurant, .bakery, .cafe,
-    .movieTheater, .museum, .theater, .stadium, .park, .beach, .marina,
-    .amusementPark, .aquarium, .zoo,
-]
+private var nightDraftPlaceKinds: [MKPointOfInterestCategory] { DeepvisionMapKinds.morningDraft }
 
 /// Bars, looked up on their own first (see `mergedPlaces`).
-private let nightlifeKinds: [MKPointOfInterestCategory] = [.nightlife, .brewery, .winery]
+private var nightlifeKinds: [MKPointOfInterestCategory] { DeepvisionMapKinds.bars }
 
 /// How long the morning draft waits for one stop's lookup before going on without it.
 private let nearbyLookupTimeout: TimeInterval = 6
@@ -556,7 +555,9 @@ private func nearbyPlaces(latitude: Double, longitude: Double, radius: CLLocatio
     return items.compactMap { item in
         let place = mapItemToResult(item)
         guard let lat = place.latitude, let lon = place.longitude, !place.name.isEmpty else { return nil }
-        return DraftPlaceCandidate(name: place.name, category: place.category, latitude: lat, longitude: lon,
-                                   area: place.area)
+        let visitable = DeepvisionMapKinds.visitableKind(item.pointOfInterestCategory)
+        return DraftPlaceCandidate(name: place.name, category: visitable?.category ?? place.category,
+                                   latitude: lat, longitude: lon, area: place.area,
+                                   subtype: visitable?.subtype ?? place.tag)
     }
 }

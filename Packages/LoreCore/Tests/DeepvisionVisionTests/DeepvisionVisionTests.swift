@@ -3,12 +3,48 @@ import CoreText
 import DeepvisionVision
 import ImageIO
 import LoreCore
+import MapKit
 import UniformTypeIdentifiers
 import XCTest
 
 /// Deepvision's on-device reading of a picture, on drawn pictures: no photo library, no network,
 /// nobody's real photos. Vision and ImageIO run on the Mac the tests run on.
 final class DeepvisionVisionTests: XCTestCase {
+    // MARK: The kinds of place asked of Apple Maps
+
+    func testHotelsLandmarksAndPlacesOfWorshipAreAskedForAndKeepTheirKind() {
+        for kinds in [DeepvisionMapKinds.photoStop, DeepvisionMapKinds.morningDraft] {
+            XCTAssertTrue(kinds.contains(.hotel))
+            XCTAssertTrue(kinds.contains(DeepvisionMapKinds.religiousSite))
+            XCTAssertTrue(kinds.contains(.restaurant) && kinds.contains(.nightlife))
+            XCTAssertFalse(kinds.contains(.bank) || kinds.contains(.store) || kinds.contains(.pharmacy))
+        }
+        XCTAssertEqual(DeepvisionMapKinds.bars, [.nightlife, .brewery, .winery])
+        let hotel = DeepvisionMapKinds.visitableKind(.hotel)
+        XCTAssertEqual(hotel?.category, .other, "a hotel isn't Dinner")
+        XCTAssertEqual(hotel?.subtype, PlaceKind.hotelSubtype)
+        XCTAssertEqual(DeepvisionMapKinds.visitableKind(DeepvisionMapKinds.religiousSite)?.subtype, PlaceKind.worshipSubtype)
+        if #available(macOS 15.0, iOS 18.0, *) {
+            XCTAssertTrue(DeepvisionMapKinds.photoStop.contains(.landmark))
+            XCTAssertEqual(DeepvisionMapKinds.visitableKind(.landmark)?.category, .activity)
+            XCTAssertEqual(DeepvisionMapKinds.visitableKind(.landmark)?.subtype, PlaceKind.landmarkSubtype)
+        }
+        // Every other kind keeps the caller's own mapping.
+        XCTAssertNil(DeepvisionMapKinds.visitableKind(.restaurant))
+        XCTAssertNil(DeepvisionMapKinds.visitableKind(nil))
+        // And what the scorer reads from it.
+        XCTAssertEqual(PlaceKind.read(name: "The Marlow", category: .other, subtype: hotel?.subtype), .hotel)
+    }
+
+    func testAClipThatCannotBeReadHasNoMetadata() async {
+        // No real clip in the tests: a file that isn't there reads as nothing, without a crash.
+        let url = URL(fileURLWithPath: "/nonexistent-deepvision-folder/clip.mov")
+        let read = await DeepvisionVideo.metadata(url, timeZone: nil)
+        XCTAssertTrue(read == nil || read?.latitude == nil, "nothing to place")
+        let frame = await DeepvisionVideo.frame(url, longSide: 320)
+        XCTAssertNil(frame)
+    }
+
     // MARK: Drawn pictures
 
     private func context(_ width: Int, _ height: Int) throws -> CGContext {

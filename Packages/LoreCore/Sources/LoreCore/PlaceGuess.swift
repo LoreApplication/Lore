@@ -151,6 +151,8 @@ public struct PlaceHistory: Equatable, Sendable {
 public protocol GuessablePlace: Equatable {
     var name: String { get }
     var category: Category { get }
+    /// The kind Apple Maps gave it, when the lookup kept it ("Hotel", "Landmark": `PlaceKind`).
+    var subtype: String? { get }
     var latitude: Double { get }
     var longitude: Double { get }
     init(known: KnownPlace)
@@ -166,14 +168,19 @@ extension ImportPlace: GuessablePlace {
 extension DraftPlaceCandidate: GuessablePlace {
     public init(known: KnownPlace) {
         self.init(name: known.name, category: known.category, latitude: known.latitude,
-                  longitude: known.longitude, area: known.area)
+                  longitude: known.longitude, area: known.area, subtype: known.subtype)
     }
+}
+
+extension GuessablePlace {
+    /// What kind of place the listing is (`PlaceKind.read`).
+    public var kind: PlaceKind { PlaceKind.read(name: name, category: category, subtype: subtype) }
 }
 
 extension KnownPlace {
     /// A place as picked on a card, to remember.
     public init<P: GuessablePlace>(_ place: P, subtype: String? = nil, area: String? = nil) {
-        self.init(name: place.name, category: place.category, subtype: subtype, area: area,
+        self.init(name: place.name, category: place.category, subtype: subtype ?? place.subtype, area: area,
                   latitude: place.latitude, longitude: place.longitude)
     }
 }
@@ -252,9 +259,9 @@ public enum PlaceGuess {
     }
 
     /// How far off the stop's location and a place's pin may be, together (meters).
-    static func spread(_ accuracy: Double?) -> Double {
+    static func spread(_ accuracy: Double?, pin: Double = placePinMeters) -> Double {
         let a = meters(accuracy)
-        return (a * a + placePinMeters * placePinMeters).squareRoot()
+        return (a * a + pin * pin).squareRoot()
     }
 
     // MARK: The hour
@@ -322,7 +329,7 @@ public enum PlaceGuess {
                                                radius: Double, allowsOther: Bool) -> [ScoredGuess<P>] {
         Deepvision.rank(candidates, at: fix, hour: hour, history: history, signals: clues, radius: radius,
                         allowsOther: allowsOther)
-            .guesses.map { ScoredGuess(place: $0.place, distance: $0.distance, score: $0.score) }
+            .offered.map { ScoredGuess(place: $0.place, distance: $0.distance, score: $0.score) }
     }
 
     /// The same place: the same name (`sameName`), within 60 m.

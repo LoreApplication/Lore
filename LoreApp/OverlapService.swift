@@ -1116,7 +1116,7 @@ enum OverlapDemo {
         ownerId: me,
         people: [OverlapPerson(id: me, name: "Riley", isMe: true, rankPosition: 2, rankedNightCount: 24),
                  OverlapPerson(id: sam, name: "Sam", rankPosition: 1, rankedNightCount: 31),
-                 OverlapPerson(id: ben, name: "Ben", rankPosition: 9, rankedNightCount: 40),
+                 OverlapPerson(id: ben, name: "Ben", rankPosition: 12, rankedNightCount: 40),   // outside his top 10: "Ranked"
                  OverlapPerson(id: maya, name: "Maya", rankPosition: 4, rankedNightCount: 9)],
         stops: [OverlapStop(id: "d-dante", name: "Dante", category: .drinks, timeMinutes: 20 * 60 + 30,
                                 peopleIds: [sam, ben], addedBy: sam),

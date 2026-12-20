@@ -35,6 +35,8 @@ struct ShareCardData {
     /// The night is in its owner's Hall of Fame: the ticket's stub carries the orb and "Hall of
     /// Fame" in place of "Admit two". Only the owner's own mark; a friend's never changes your card.
     var hallOfFame: Bool = false
+    /// Where each of `venues` is, when known: the sky card's sky is over the last one with a place.
+    var venuePlaces: [NightSkyPlace?] = []
     /// The neighborhood most stops were in ("West Village"), for the invite card's date line.
     var area: String? = nil
 

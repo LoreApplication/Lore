@@ -245,6 +245,10 @@ struct LoreApp: App {
 ///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
 /// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
 ///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
+///   `night-page-sky…` (`NightPageShots.skyScreens`): the sky over your night, the crawl under
+///   the real sky over Smalls at 1:20 AM (V4, `-dark`, then `-v2` and `-v3`), and `-moonless`
+///   (Dinner at Dante, the moon not up yet). All on a sheet, as the app opens the night.
+/// - `share-card-sky` (and `-dark`): share card C1, the crawl's photo then its name on the sky.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
@@ -1665,7 +1669,8 @@ private struct ShotXLFollowup: View {
         UnfollowPrompt(userId: "0de00000-0000-4000-8000-0000000000d1", username: "alexandra.montgomery",
                        isPrivate: true)
 
-    static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor"]
+    static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor",
+                          "share-card-sky"]
 
     /// The screen for `<screen>[-end|-mid][-dark]`; nil for any other name. `-end` starts scrolled
     /// to the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
@@ -1725,6 +1730,21 @@ private struct ShotXLFollowup: View {
                         bestScore: 8.4, bestNight: night)
     }
 
+    /// The crawl on the sky card (C1): three stops with their places, the last at 1:20 AM.
+    static var skyCardData: ShareCardData {
+        var data = ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Ava", score: 9.1,
+                                 dateLabel: "Dec 19, 2026",
+                                 venues: [("Bar Pisellino", .drinks, 21 * 60 + 10), ("Employees Only", .drinks, 23 * 60 + 5),
+                                          ("Smalls", .club, 80)],
+                                 photoURLs: ["pisellino", "neon", "karaoke"].compactMap { ProfileShots.photos[$0] })
+        data.nightDate = "2026-12-19"
+        data.venuePlaces = [NightSkyPlace(latitude: 40.7330, longitude: -74.0033),
+                            NightSkyPlace(latitude: 40.7335, longitude: -74.0061),
+                            NightSkyPlace(latitude: 40.7344, longitude: -74.0027)]
+        data.area = "West Village"
+        return data
+    }
+
     /// Four drawn photos written to the temporary folder; the editor loads them like any URL.
     private static let photoURLs: [String] = {
         let looks: [(UIColor, String)] = [(.systemOrange, "wineglass"), (.systemTeal, "fork.knife"),
@@ -1774,6 +1794,9 @@ private struct ShotXLFollowup: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.background.ignoresSafeArea())
             .unfollowConfirmation($unfollow) { _ in }
+        case "share-card-sky":
+            // Share card C1: the crawl's photo, then its name on the real sky over Smalls at 1:20 AM.
+            ShareCardEditor(nightId: nil, data: Self.skyCardData, isPresented: .constant(true))
         default:
             ShareCardEditor(nightId: nil,
                             data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,

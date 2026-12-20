@@ -31,7 +31,7 @@ An iOS app in SwiftUI, with a Supabase backend (Postgres, Auth, Storage, Edge Fu
 | `Packages/LoreCore/` | Pure logic (ranking, scores, badges, recaps) with its own tests |
 | `supabase/` | Migrations, Edge Functions and seed scripts |
 | `docs/` | Style guide, App Store notes, privacy policy, runbooks |
-| `scripts/` | Helper scripts, including `scripts/test.sh` |
+| `scripts/` | Helper scripts, including `scripts/test.sh` and the screenshot diff harness (`docs/screenshot-harness.md`) |
 
 **Tests:**
 

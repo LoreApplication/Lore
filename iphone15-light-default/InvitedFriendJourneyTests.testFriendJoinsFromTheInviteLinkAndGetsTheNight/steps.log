@@ -1,0 +1,89 @@
+    1.5s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-light-default
+   23.1s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   24.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   27.8s tap + Log a night
+   35.2s tap field Name the night
+   37.3s type "West Village crawl"
+   45.8s tap field Search a place
+   51.6s type "Dante"
+   57.0s tap add stop Dante
+   62.2s tap field Search a place
+   64.2s type "Bar Pisellino"
+  106.3s tap add stop Bar Pisellino
+  117.3s probe noah-night: 123 elements, snapshot 9.4 s
+  117.9s screenshot 01-noah-night
+  123.5s tap Rank this night
+  128.6s tap gut take rank.bucket.loved
+  133.4s tap gut take rank.bucket.loved
+  138.6s tap compare rank.compare.new
+  142.8s tap compare rank.compare.new
+  151.7s tap compare rank.compare.new
+  151.8s ranking done after 5 answers
+  153.0s reveal: #1, of your nights, Great night
+  155.0s tap Done
+  159.4s tap field Search people
+  161.0s type "Sam"
+  168.0s tap Sam Okafor from Your contacts
+  170.2s probe noah-who-was-there: 53 elements, snapshot 0.1 s
+  170.4s screenshot 02-noah-who-was-there
+  172.2s tap Save
+  173.4s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  173.6s screenshot 03-noah-send-the-night
+  184.2s tap Send the night to Sam
+  184.2s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=d0096b9ac4a5e0eb8350a027c63c2a4b#from=Noah&title=West%20Village%20crawl&when=2026-12-19
+  184.2s invite link: code NOAHFAKE9, token d0096b…
+  193.9s share sheet: Copy
+  198.3s probe noah-after-sending: 42 elements, snapshot 0.1 s
+  198.6s screenshot 04-noah-after-sending
+  211.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  219.5s open lore://invite/NOAHFAKE9?t=d0096b9ac4a5e0…
+  224.1s probe sam-sign-up-from-link: 31 elements, snapshot 0.1 s
+  224.4s screenshot 05-sam-sign-up-from-link
+  228.5s tap field you@email.com
+  230.6s type "sam.okafor@fake.lore"
+  233.8s tap field yourname
+  235.4s type "samokafor"
+  239.3s revealed "Password" SecureTextField after 1 swipes
+  239.8s tap field Password
+  241.4s type "lorefake1"
+  244.2s tap Sign up
+  246.7s tap I'm 18 or older
+  250.9s probe sam-first-run: 39 elements, snapshot 0.1 s
+  251.1s screenshot 06-sam-first-run
+  253.0s tap the intro's Log last night
+  256.2s probe sam-night-claimed: 29 elements, snapshot 0.1 s
+  256.4s screenshot 07-sam-night-claimed
+  258.6s tap Later
+  264.9s tap Close (New night out)
+  270.8s tap Close (first-run step)
+  274.8s claim shown: Noah added you to a night (sheet)
+  276.4s tap tab feed
+  278.6s probe sam-feed-tagged: 103 elements, snapshot 0.1 s
+  278.8s screenshot 08-sam-feed-tagged
+  281.0s tap add the night (+ Add to my night)
+  284.8s probe sam-after-add: 31 elements, snapshot 0.0 s
+  284.9s screenshot 09-sam-after-add
+  289.8s tap gut take rank.bucket.loved
+  293.8s tap gut take rank.bucket.loved
+  298.8s tap compare rank.compare.new
+  298.9s ranking done after 3 answers
+  299.0s probe sam-reveal: 48 elements, snapshot 0.1 s
+  299.3s screenshot 10-sam-reveal
+  301.3s tap Done
+  303.0s tap tab profile
+  304.2s probe sam-nights: 101 elements, snapshot 0.1 s
+  304.4s screenshot 11-sam-nights
+  314.0s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+  320.0s tap tab profile
+  321.2s probe noah-your-people: 108 elements, snapshot 0.1 s
+  321.4s screenshot 12-noah-your-people
+  325.2s tap Profile's Nights tab
+  329.0s revealed "Dec 19, 2026: West Village crawl" Button after 1 swipes
+  329.9s tap West Village crawl on Profile's Nights
+  331.2s probe noah-night-with-sam: 55 elements, snapshot 0.1 s
+  331.4s screenshot 13-noah-night-with-sam
+  331.4s app_errors reported by the app: 30
+  331.4s hangs: 2026-12-20T16:39:55.735Z main thread blocked 5.5 s
+2026-12-20T16:40:25.146Z main thread blocked 5.9 s
+2026-12-20T16:41:40.906Z main thread blocked 8.1 s
+

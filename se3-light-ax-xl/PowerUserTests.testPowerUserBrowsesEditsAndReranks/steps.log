@@ -1,0 +1,43 @@
+ 1564.9s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-light-ax-xl
+ 1575.0s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1580.4s probe feed: 79 elements, snapshot 0.1 s
+ 1580.7s screenshot 01-feed
+ 1585.5s revealed "Like night" Button after 1 swipes
+ 1586.8s tap Like on the top night
+ 1604.7s scrolled the feed
+ 1604.8s probe feed-scrolled: 120 elements, snapshot 0.1 s
+ 1605.0s screenshot 02-feed-scrolled
+ 1607.6s tap tab profile
+ 1611.3s probe profile: 177 elements, snapshot 0.7 s
+ 1611.6s screenshot 03-profile
+ 1642.2s revealed "Nights" Button after 3 swipes
+ 1642.2s slow: 11.9 s scrolling to "Nights" Button
+ 1643.2s tap Profile's Nights tab
+ 1650.3s probe nights-list: 179 elements, snapshot 0.2 s
+ 1650.5s screenshot 04-nights-list
+ 1650.7s probe nights-list size: 179 elements, snapshot 0.2 s
+ 1670.0s tap Profile's Nights tab
+ 1723.5s slow: 52.3 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 1725.4s tap Best night of the year on the Nights calendar
+ 1731.2s tap •••
+ 1736.3s tap Edit details on Best night of the year
+ 1742.3s tap field e.g. WV Holiday Bar Crawl
+ 1747.2s type "Best night, edited"
+ 1751.0s tap Re-rank night
+ 1752.6s probe rerank: 31 elements, snapshot 0.2 s
+ 1752.9s screenshot 05-rerank
+ 1757.9s tap gut take rank.bucket.loved
+ 1762.8s tap compare rank.compare.new
+ 1767.6s tap compare rank.compare.new
+ 1772.6s tap compare rank.compare.new
+ 1777.3s tap compare rank.compare.new
+ 1782.6s tap compare rank.compare.new
+ 1782.9s ranking done after 6 answers
+ 1796.5s revealed "Save changes" Button after 3 swipes
+ 1796.5s slow: 11.8 s scrolling to "Save changes" Button
+ 1798.3s tap Save changes
+ 1799.8s probe nights-after-edit: 63 elements, snapshot 0.1 s
+ 1799.9s screenshot 06-nights-after-edit
+ 1800.0s app_errors reported by the app: 12
+ 1800.0s hangs: 2026-12-20T16:11:45.521Z main thread blocked 6.0 s
+

@@ -27,7 +27,7 @@ final class OverlappingNightsTests: XCTestCase {
     private var diverging: OverlapNight {
         OverlapNight(nightId: "n1", title: "Dante, then Pacha", date: "2026-12-11", ownerId: sam,
                     people: [person(me, "Riley", rank: 2), person(sam, "Sam Kim", rank: 1),
-                             person(ben, "Ben", rank: 9), person(maya, "Maya", rank: 4)],
+                             person(ben, "Ben", rank: 12), person(maya, "Maya", rank: 4)],
                     stops: [stop("s1", "Dante", 20 * 60 + 30, [sam, ben], by: sam),
                             stop("s2", "Bar Pisellino", 22 * 60 + 15, [sam, ben, me], by: sam),
                             stop("s3", "Le Bain", 23 * 60 + 20, [sam, me], by: sam),
@@ -106,20 +106,24 @@ final class OverlappingNightsTests: XCTestCase {
         XCTAssertEqual(nightGroupTitle([]), "")
     }
 
-    // MARK: Top-5 rank rule
+    // MARK: Top-10 rank rule (Noah, Dec 19 2026; was top 5)
 
-    func testRankChipShowsTopFiveElseRanked() {
+    func testRankChipShowsTopTenElseRanked() {
+        XCTAssertEqual(sharedNightRankShowMax, 10)
         XCTAssertEqual(sharedNightRankChip(position: 1), "#1")
         XCTAssertEqual(sharedNightRankChip(position: 5), "#5")
-        XCTAssertEqual(sharedNightRankChip(position: 6), "Ranked")
+        XCTAssertEqual(sharedNightRankChip(position: 6), "#6")
+        XCTAssertEqual(sharedNightRankChip(position: 10), "#10")
+        XCTAssertEqual(sharedNightRankChip(position: 11), "Ranked")
         XCTAssertEqual(sharedNightRankChip(position: 40), "Ranked")
         XCTAssertNil(sharedNightRankChip(position: nil))
         XCTAssertNil(sharedNightRankChip(position: 0))
         XCTAssertNil(person("x", "X", rank: 1, isPrivate: true).rankChip, "a private copy never shows a rank")
-        XCTAssertEqual(person(ben, "Ben", rank: 9).rankChip, "Ranked")
-        XCTAssertEqual(person(me, "Riley", rank: 9).rankChip, "#9", "your own place always shows")
+        XCTAssertEqual(person(ben, "Ben", rank: 14).rankChip, "Ranked")
+        XCTAssertEqual(person(ben, "Ben", rank: 9).rankChip, "#9")
+        XCTAssertEqual(person(me, "Riley", rank: 19).rankChip, "#19", "your own place always shows")
         XCTAssertEqual(OverlapPerson(id: "x", name: "X", ranked: true).rankChip, "Ranked",
-                       "the server sends no position outside the top 5")
+                       "the server sends no position outside the top 10")
         XCTAssertNil(OverlapPerson(id: "x", name: "X").rankChip, "not ranked yet")
     }
 
@@ -405,13 +409,14 @@ final class OverlappingNightsTests: XCTestCase {
                             stops: [stop("a", "A", 20 * 60, people.map(\.id))]).display(for: me)
     }
 
-    func testTheVerdictNamesTheBestTopFivePlaceAndYours() {
+    func testTheVerdictNamesTheBestTopTenPlaceAndYours() {
         XCTAssertEqual(diverging.display(for: me).verdict, "Sam's #1. Your #2.", "the mockup")
         XCTAssertEqual(diverging.display(for: me).verdictSpoken, "Sam's number 1. Your number 2.")
         XCTAssertEqual(ranked(1, [(sam, "Sam", 3)]).verdict, "Your #1. Sam's #3.", "lowest number first")
-        XCTAssertEqual(ranked(9, [(ben, "Ben", 9)]).verdict, "Your #9.", "Ben's 9 is outside his top 5")
+        XCTAssertEqual(ranked(12, [(ben, "Ben", 12)]).verdict, "Your #12.", "Ben's 12 is outside his top 10")
+        XCTAssertEqual(ranked(12, [(ben, "Ben", 9)]).verdict, "Ben's #9. Your #12.", "Ben's 9 is inside his top 10")
         XCTAssertEqual(ranked(nil, [(sam, "Sam", 2)]).verdict, "Sam's #2.")
-        XCTAssertEqual(ranked(nil, [(ben, "Ben", 7)]).verdict, nil, "nothing to show")
+        XCTAssertEqual(ranked(nil, [(ben, "Ben", 17)]).verdict, nil, "nothing to show")
         XCTAssertEqual(ranked(4, [(maya, "Chris", 2)]).verdict, "Chris' #2. Your #4.")
     }
 

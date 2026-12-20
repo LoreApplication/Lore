@@ -373,7 +373,7 @@ public struct ExplorePeekCopy: Equatable {
     }
 
     /// The one quiet row for a map without your people's nights (Noah, Dec 14).
-    public static let tagRow = "Tag your crew in your next night. They'll show up here."
+    public static let tagRow = "Tag your people in your next night. They'll show up here."
     /// The first-run line, dismissible once.
     public static let firstRunNote = "Only posted nights. Never where anyone is right now."
     /// The label on a Pick's card.

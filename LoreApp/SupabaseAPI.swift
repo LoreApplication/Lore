@@ -6738,3 +6738,206 @@ extension SupabaseAPI {
         return shelfTopNight(fromRPCBody: data)
     }
 }
+
+// MARK: - Hall of Fame and reactions
+//
+// Backed by supabase/migrations/20261219200000_hall_of_fame_reactions.sql (NOT APPLIED yet):
+// `nights.hall_of_fame_at`, `night_hall_of_fame(p_night_ids)` and `night_likes.kind`. Until it is
+// applied every read here answers "nothing" and every write says so (`.notOnServer`), so the app
+// keeps your marks on your phone and saves reactions as plain likes.
+
+/// What a Hall of Fame write did.
+enum HallOfFameWrite: Equatable {
+    /// The server has it.
+    case saved
+    /// The server has no such column yet, or the night isn't on the server yet: keep it on the
+    /// phone and try again later.
+    case notOnServer
+    /// That year is already full on the server (`hall_of_fame_full`).
+    case full
+}
+
+/// One `night_hall_of_fame` row.
+struct SBHallOfFameRow: Decodable, Equatable {
+    let nightId: String
+    let userId: String
+    let username: String?
+    let displayName: String?
+    let avatarUrl: String?
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case userId = "user_id"
+        case username
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+    }
+
+    /// First name, else username. Empty when neither can be read.
+    var shownName: String {
+        let display = displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let first = display.split(separator: " ").first { return String(first) }
+        return username ?? ""
+    }
+}
+
+/// One of someone's Hall of Fame nights, as `fetchHallOfFame(userId:)` reads it.
+struct SBHallOfFameNight: Decodable, Equatable {
+    let id: String
+    let date: String
+    let title: String
+    var mark: HallOfFameMark { HallOfFameMark(nightId: id, day: date) }
+}
+
+/// One `night_likes` row with its word.
+struct SBReactionRow: Decodable {
+    let nightId: String
+    let userId: String
+    let kind: String?
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case userId = "user_id"
+        case kind
+    }
+}
+
+extension SupabaseAPI {
+    /// The signed-in user's marked nights: id and day. Nil while the column isn't on the server.
+    func fetchMyHallOfFame() async -> [HallOfFameMark]? {
+        guard let uid = userId else { return nil }
+        return await fetchHallOfFame(userId: uid)?.map(\.mark)
+    }
+
+    /// Someone's marked nights that you can read (row level security on nights decides), newest
+    /// night first. Nil while the column isn't on the server or the answer can't be read.
+    func fetchHallOfFame(userId id: String) async -> [SBHallOfFameNight]? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id), !isBlocked(id) else { return nil }
+        guard let data = try? await call("/rest/v1/nights", params: [
+            "user_id": "eq.\(id)", "hall_of_fame_at": "not.is.null",
+            "select": "id,date,title", "order": "date.desc,id.desc", "limit": "200",
+        ]) else { return nil }
+        return try? decode([SBHallOfFameNight].self, data)
+    }
+
+    /// Which of these nights their owners put in their Hall of Fame (lowercased ids). Empty
+    /// while the column isn't on the server.
+    func fetchHallOfFameFlags(nightIds: [String]) async -> Set<String> {
+        let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
+        guard isLoggedIn, !ids.isEmpty else { return [] }
+        struct Row: Decodable { let id: String }
+        var out = Set<String>()
+        for start in stride(from: 0, to: ids.count, by: 60) {
+            let chunk = ids[start..<min(start + 60, ids.count)]
+            guard let data = try? await call("/rest/v1/nights", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))", "hall_of_fame_at": "not.is.null", "select": "id",
+            ]), let rows = try? decode([Row].self, data) else { return out }
+            for row in rows { out.insert(row.id.lowercased()) }
+        }
+        return out
+    }
+
+    /// Who put their side of each night in their Hall of Fame (`night_hall_of_fame`), keyed by
+    /// lowercased night id. Empty while the function isn't on the server.
+    func fetchHallOfFamePeople(nightIds: [String]) async -> [String: [HallOfFamePerson]] {
+        let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
+        guard isLoggedIn, !ids.isEmpty else { return [:] }
+        var out: [String: [HallOfFamePerson]] = [:]
+        for start in stride(from: 0, to: ids.count, by: 60) {
+            let chunk = Array(ids[start..<min(start + 60, ids.count)])
+            guard let data = try? await call("/rest/v1/rpc/night_hall_of_fame", method: "POST",
+                                             body: ["p_night_ids": chunk]),
+                  let rows = try? decode([SBHallOfFameRow].self, data) else { return out }
+            for row in rows where !isBlocked(row.userId) {
+                out[row.nightId.lowercased(), default: []].append(
+                    HallOfFamePerson(userId: row.userId, name: row.shownName, avatarURL: row.avatarUrl))
+            }
+        }
+        return out
+    }
+
+    /// Puts your night in your Hall of Fame, or takes it out. The server stamps the time and
+    /// checks the yearly limit; row level security lets this touch only your own night.
+    func setHallOfFame(nightId: String, _ on: Bool) async throws -> HallOfFameWrite {
+        guard userId != nil else { throw Err.api("Not signed in.") }
+        guard SupabaseAPI.isServerNightId(nightId) else { return .notOnServer }
+        do {
+            // The server ignores the time sent and stamps its own.
+            let value: Any = on ? (ISO8601DateFormatter().string(from: Date()) as Any) : (NSNull() as Any)
+            let data = try await call("/rest/v1/nights", method: "PATCH", params: ["id": "eq.\(nightId)", "select": "id"],
+                                      body: ["hall_of_fame_at": value], prefer: "return=representation")
+            struct Row: Decodable { let id: String }
+            // No row: the night hasn't reached the server yet.
+            return ((try? decode([Row].self, data)) ?? []).isEmpty ? .notOnServer : .saved
+        } catch let error as Err where error.isMissingColumn {
+            return .notOnServer
+        } catch let error as Err {
+            if case .http(_, let code, let message) = error,
+               code == "P0001" || message.contains("hall_of_fame_full") { return .full }
+            throw error
+        }
+    }
+
+    /// Everyone's reaction to these nights that you can read, newest first. A server without
+    /// `night_likes.kind` yet answers with plain likes, which are Legendary.
+    /// Nil when the answer couldn't be read (the cards keep what they show).
+    func fetchReactions(nightIds: [String]) async -> [String: [NightReaction]]? {
+        let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
+        guard isLoggedIn, !ids.isEmpty else { return nil }
+        var rows: [SBReactionRow] = []
+        for start in stride(from: 0, to: ids.count, by: 60) {
+            let chunk = ids[start..<min(start + 60, ids.count)]
+            var params = ["night_id": "in.(\(chunk.joined(separator: ",")))", "select": "night_id,user_id,kind",
+                          "order": "created_at.desc", "limit": "600"]
+            var data = try? await call("/rest/v1/night_likes", params: params)
+            if data == nil {
+                params["select"] = "night_id,user_id"
+                data = try? await call("/rest/v1/night_likes", params: params)
+            }
+            guard let data, let page = try? decode([SBReactionRow].self, data) else { return nil }
+            rows += page.filter { !isBlocked($0.userId) }
+        }
+        let profiles = await reactionProfiles(Set(rows.map { $0.userId.lowercased() }))
+        var out: [String: [NightReaction]] = [:]
+        for row in rows {
+            guard let kind = ReactionKind(server: row.kind) else { continue }
+            let p = profiles[row.userId.lowercased()]
+            out[row.nightId.lowercased(), default: []].append(
+                NightReaction(userId: row.userId, name: p?.name ?? "", avatarURL: p?.avatar, kind: kind))
+        }
+        return out
+    }
+
+    /// First names (else usernames) and avatars from `public_profiles`.
+    private func reactionProfiles(_ ids: Set<String>) async -> [String: (name: String, avatar: String?)] {
+        guard !ids.isEmpty,
+              let data = try? await call("/rest/v1/public_profiles", params: [
+                  "id": "in.(\(ids.sorted().joined(separator: ",")))", "select": "id,username,display_name,avatar_url",
+              ]),
+              let rows = try? decode([SBProfile].self, data) else { return [:] }
+        var out: [String: (name: String, avatar: String?)] = [:]
+        for row in rows {
+            let first = row.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                .split(separator: " ").first.map(String.init)
+            out[row.id.lowercased()] = (first ?? row.username, row.avatarUrl)
+        }
+        return out
+    }
+
+    /// Saves your reaction (nil takes it back). One per person per night: the old row goes first,
+    /// then the new word. A server without `night_likes.kind` yet saves a plain like.
+    func setReaction(nightId: String, _ kind: ReactionKind?) async throws {
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
+            throw Err.api(Reactions.saveFailed)
+        }
+        _ = try await call("/rest/v1/night_likes", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)", "user_id": "eq.\(uid)"])
+        guard let kind else { return }
+        do {
+            _ = try await call("/rest/v1/night_likes", method: "POST",
+                               params: ["on_conflict": "night_id,user_id"],
+                               body: ["night_id": nightId, "user_id": uid, "kind": kind.rawValue],
+                               prefer: "resolution=ignore-duplicates,return=minimal")
+        } catch let error as Err where error.isMissingColumn {
+            try await likeNight(nightId)
+        }
+    }
+}

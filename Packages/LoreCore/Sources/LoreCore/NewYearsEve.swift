@@ -86,7 +86,7 @@ public struct OurNYERow: Equatable {
 }
 
 /// The place the card may show for `side` (`SharedRank`): always yours, a friend's only in their
-/// top 5, so nobody finds out that a friend put the night at #23. `compare_night` sends every
+/// top 10 (`FriendRank.showMax`), so nobody finds out that a friend put the night at #23. `compare_night` sends every
 /// place, so the rule is applied here.
 private func shownPosition(_ side: CompareSide) -> Int? {
     guard !side.isAnonymous,

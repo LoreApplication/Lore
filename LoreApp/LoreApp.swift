@@ -244,6 +244,8 @@ struct LoreApp: App {
 ///   `ProfileV2Shots.screens` (People, Nights, Gallery, a friend's profile).
 ///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
 /// - `shelf-…`: Profile v2's shelf, your #1 and Lately (`ProfileShelfShots.screens`).
+/// - `hof-…`: Hall of Fame (the orb), reactions as faces and words, and the feed's top-10 rank
+///   chip (`HallOfFameShots.screens`).
 /// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
 ///   with 8 and with 40 people, the list, a new account's empty state, a friend's web with
 ///   "+3 private", and the list an accessibility text size opens on.
@@ -679,6 +681,9 @@ struct ScreenshotHarness: View {
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where HallOfFameShots.screens.contains(name):
+                // Hall of Fame, reactions and the feed's rank chip (HallOfFameScreenshots.swift).
+                HallOfFameShotScreen(name: name, auth: auth)
             case let name where ProfileShelfShots.screens.contains(name):
                 // Profile v2's shelf: your #1 and Lately (ProfileShelfScreenshots.swift).
                 ProfileShelfShotScreen(name: name, auth: auth)

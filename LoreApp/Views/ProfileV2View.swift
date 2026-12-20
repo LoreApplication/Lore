@@ -35,6 +35,8 @@ struct ProfileV2Fixture {
     var togetherNightIds: [String] = []
     /// The friend's #1 for their shelf (nil: no card). ProfileShelf.swift.
     var friendTopNight: ShelfTopNight? = nil
+    /// The friend's Hall of Fame nights (nil: none). HallOfFameViews.swift.
+    var friendHallOfFame: [SBHallOfFameNight]? = nil
     var initialTab: ProfileV2Tab = .people
 }
 
@@ -499,6 +501,8 @@ struct ProfileV2OwnPage: View {
                     .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
                 // Your #1 and Lately (ProfileShelf.swift).
                 OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
+                // Your Hall of Fame: the nights you put in it, with the orb (HallOfFameViews.swift).
+                OwnHallOfFameShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
                 ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true }))
                     .padding(.top, Theme.spaceLG)
                 switch tab {
@@ -652,6 +656,8 @@ struct FriendProfileV2Page: View {
                     // Their #1 and Lately (ProfileShelf.swift).
                     FriendProfileShelf(model: model, myId: myId, togetherIds: together.nightIds,
                                        preview: fixture.map { $0.friendTopNight })
+                    // Their Hall of Fame: their marked nights you can read.
+                    FriendHallOfFameShelf(model: model, preview: fixture.map { $0.friendHallOfFame ?? [] })
                     ProfileV2TabBar(selection: $tab)
                         .padding(.top, Theme.spaceLG)
                     tabContent

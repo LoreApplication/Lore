@@ -43,9 +43,9 @@ final class OurNYETests: XCTestCase {
         ])
     }
 
-    /// A friend's place outside their top 5 is hidden, and so is the rating that would hint at it.
+    /// A friend's place outside their top 10 is hidden, and so is the rating that would hint at it.
     func testAFriendsLowPlaceIsHiddenButYoursIsnt() {
-        let rows = ourNYERows([me(17, .meh), friend("Sam", 6, .meh)])
+        let rows = ourNYERows([me(17, .meh), friend("Sam", 14, .meh)])
         XCTAssertEqual(rows[0].rank, "#17")
         XCTAssertEqual(rows[0].detail, "Meh")
         XCTAssertEqual(rows[1].rank, "Ranked")
@@ -54,7 +54,7 @@ final class OurNYETests: XCTestCase {
 
     /// The card and the shared night (`SharedRank`) show and hide the same places.
     func testPlacesFollowTheSharedNightRule() {
-        for place in 1...8 {
+        for place in 1...14 {
             let rows = ourNYERows([me(place), friend("Sam", place)])
             XCTAssertEqual(rows[0].rank, SharedRank(rankIndex: place - 1, isMe: true).label)
             XCTAssertEqual(rows[1].rank, SharedRank(rankIndex: place - 1, isMe: false).label)

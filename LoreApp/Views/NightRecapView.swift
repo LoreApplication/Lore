@@ -73,6 +73,12 @@ struct NightRecapView: View {
     private let sharedPreview: Bool
     /// "Share this night" from the profile's #1 card: the share card opens once the page is up.
     private let opensShareCard: Bool
+    /// Hall of Fame: your mark (the orb by the title), the friends who put their side of this
+    /// night in theirs, "Send to Ben and Jake", and Make room when the year is full.
+    @ObservedObject private var hallOfFame = HallOfFameStore.shared
+    @State private var hallOfFamePeople: [HallOfFamePerson] = []
+    @State private var hallOfFameSend: HallOfFameSendRequest?
+    @State private var hallOfFameSwap: HallOfFameSwapRequest?
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {
@@ -90,6 +96,7 @@ struct NightRecapView: View {
             person: ev?.person ?? "", score: 0, stops: [], rankContext: "", comments: 0,
             ownerId: SupabaseAPI.shared.userId, nightId: eveningId))
         if let fixture {
+            _hallOfFamePeople = State(initialValue: fixture.hallOfFamePeople)
             _photoRefs = State(initialValue: fixture.photos)
             _sides = State(initialValue: fixture.sides)
             _comments = State(initialValue: fixture.comments)
@@ -242,6 +249,22 @@ struct NightRecapView: View {
             .task(id: compareSourceId ?? "") { await loadSides() }
             .task { await loadComments() }
             .task {
+                guard fixture == nil, onServer else { return }
+                await hallOfFame.load()
+                let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId])
+                hallOfFamePeople = found[eveningId.lowercased()] ?? []
+            }
+            .hallOfFameSend($hallOfFameSend)
+            .sheet(item: $hallOfFameSwap) { swap in
+                HallOfFameSwapSheet(year: swap.year, nights: swap.nights,
+                                    titleFor: { id in model.db.evenings[id]?.title }) { out in
+                    hallOfFameSwap = nil
+                    Task {
+                        if await hallOfFame.swap(out: out, for: eveningId, day: swap.day) { HallOfFameHaptics.marked() }
+                    }
+                }
+            }
+            .task {
                 guard opensShareCard else { return }
                 // Let the page finish appearing (and its photos start loading) first.
                 try? await Task.sleep(nanoseconds: 450_000_000)
@@ -299,6 +322,7 @@ struct NightRecapView: View {
                     .padding(.bottom, Theme.spaceXL)
             }
             header(ev)
+            hallOfFameSection
             if let line = nudge.message {
                 ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                onMakePublic: { Task { await nudge.makePublic { id in
@@ -402,6 +426,10 @@ struct NightRecapView: View {
                         .fixedSize()
                         .accessibilityLabel("Score \(String(format: "%.1f", score))")
                 }
+            }
+            if hallOfFame.isMarked(eveningId) {
+                HallOfFameTitle(orbSize: 30, font: HallOfFameFont.italic(19, relativeTo: .headline, semibold: true))
+                    .accessibilityIdentifier("hof.night.mark")
             }
             let m = meta
             (Text(m.lead).foregroundColor(Theme.textSecondary)
@@ -536,6 +564,7 @@ struct NightRecapView: View {
             ForEach(menuItems, id: \.self) { item in
                 Button { run(item) } label: { Label(item.title, systemImage: item.systemImage) }
             }
+            hallOfFameMenuItem
             // The ways out (main's #243), last and apart from the edits.
             Divider()
             // Your copy of a friend's night: take yourself off theirs. Yours stays.
@@ -554,6 +583,64 @@ struct NightRecapView: View {
         }
         .disabled(deleting)
         .accessibilityLabel("More")
+    }
+
+    // MARK: Hall of Fame
+
+    /// The people on the night by first name, for "Send to Ben and Jake".
+    private var hallOfFameNames: [String] {
+        tagged.map { friend in
+            let display = friend.displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return display.split(separator: " ").first.map(String.init) ?? friend.username
+        }
+    }
+
+    /// Friends whose side of this night is in their Hall of Fame (not you: yours is the orb).
+    private var hallOfFameFriends: [HallOfFamePerson] {
+        let me = fixture?.myId ?? SupabaseAPI.shared.userId
+        return HallOfFame.friendsToName(hallOfFamePeople, ownerId: me ?? "", viewerId: me,
+                                        blockedIds: fixture == nil ? SupabaseAPI.shared.blockedIds : [])
+    }
+
+    /// Under the header: who else put it in theirs, and Send once it's in yours.
+    @ViewBuilder private var hallOfFameSection: some View {
+        let marked = hallOfFame.isMarked(eveningId)
+        let friends = hallOfFameFriends
+        if marked || !friends.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                HallOfFameFriendsLine(people: friends)
+                if marked {
+                    SecondaryPill(title: HallOfFame.sendTitle(hallOfFameNames), systemImage: "square.and.arrow.up") {
+                        hallOfFameSend = HallOfFameSendRequest(data: shareData)
+                    }
+                }
+            }
+            .padding(.top, Theme.spaceLG)
+        }
+    }
+
+    /// "Put in Hall of Fame" or "Take out of Hall of Fame" in the •••. A full year opens Make room.
+    @ViewBuilder private var hallOfFameMenuItem: some View {
+        if let day = ev?.date {
+            switch hallOfFame.ask(nightId: eveningId, day: day) {
+            case .marked:
+                Button {
+                    HallOfFameHaptics.removed()
+                    Task { await hallOfFame.unmark(nightId: eveningId) }
+                } label: { Label(HallOfFame.menuRemove, systemImage: "sparkles") }
+            case .ask:
+                Button {
+                    HallOfFameHaptics.marked()
+                    Task { await hallOfFame.mark(nightId: eveningId, day: day) }
+                } label: { Label(HallOfFame.menuAdd, systemImage: "sparkles") }
+            case .full(let year, let nights):
+                Button { hallOfFameSwap = HallOfFameSwapRequest(year: year, nights: nights, day: day) } label: {
+                    Label(HallOfFame.menuAdd, systemImage: "sparkles")
+                }
+            case .unavailable:
+                EmptyView()
+            }
+        }
     }
 
     private func run(_ item: NightPageMenuItem) {
@@ -599,7 +686,8 @@ struct NightRecapView: View {
                 : cardPhotoStops,
             bandLabel: model.db.eveningBucket[eveningId].map { band(for: $0).label },
             nightDate: ev?.date ?? "",
-            coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL
+            coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL,
+            hallOfFame: hallOfFame.isMarked(eveningId)
         )
     }
 
@@ -936,6 +1024,16 @@ struct NightPageFixture {
     var myInitial = "Y"
     /// A `NightPageAnchor` to scroll to once the page is up.
     var scrollTo: String? = nil
+    /// Friends whose side of the night is in their Hall of Fame.
+    var hallOfFamePeople: [HallOfFamePerson] = []
+}
+
+/// The Hall of Fame's Make room sheet, from the night's •••.
+struct HallOfFameSwapRequest: Identifiable {
+    let id = UUID()
+    let year: Int
+    let nights: [HallOfFameMark]
+    let day: String
 }
 
 #if DEBUG

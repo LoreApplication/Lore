@@ -1,0 +1,3 @@
+cell: smoke-iphone15-light-default
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+result: 1 passed, 0 failed (NO RESULT)

@@ -42,6 +42,15 @@ class SupportJoiningTests(unittest.TestCase):
         self.assertNotIn("invite code", text)
 
 
+class PrivacyInviteTests(unittest.TestCase):
+    # Open sign-up (#361): the privacy page no longer says Lore is invite-only.
+    def test_invite_item_says_anyone_can_join(self):
+        m = re.search(r"<li>Invite:(.*?)</li>", PRIVACY, re.S)
+        self.assertTrue(m, "privacy.html has no Invite item")
+        self.assertIn("Anyone can join", m.group(1))
+        self.assertNotIn("invite-only", m.group(1))
+
+
 class PrivacyDeleteAccountTests(unittest.TestCase):
     def test_path_goes_through_the_gear(self):
         text = section(PRIVACY, "Deleting your account")

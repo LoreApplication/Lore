@@ -68,7 +68,8 @@ struct FeedPost: Identifiable {
     var coverURL: String? = nil
     /// Where the night sits among its owner's nights (1 is their best), when known. The cover's
     /// chip shows "#1 · 9.6" for 1 to 3 (`FeedCoverChips`), and only the score otherwise or
-    /// when it isn't known. From `feed_owner_ranks` (`SBNight.ownerRank`).
+    /// when it isn't known. Only the screenshot fixtures set it here; live cards get their rank from
+    /// #358's `rankPosition` (`FriendRank`, from `rank_index`), which Launch 1.1 combines with this.
     var ownerRank: Int? = nil
     /// The owner's place for this night among their own nights (1 = their best), from
     /// `rank_index`. The feed's rank chip shows it only inside their top 10 (`FriendRank`).
@@ -159,20 +160,6 @@ extension SBNight {
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
         post.coverURL = cover?.url
         post.rankPosition = FriendRank.position(rankIndex: rankIndex)
-        post.ownerRank = ownerRank
         return post
     }
-}
-
-/// `feed_owner_ranks`' rows (`[{"night_id": …, "owner_rank": 1}]`) by lowercased night id. Only
-/// ranks 1 to 3 count; anything else in the reply is skipped.
-func feedOwnerRanks(fromRPCBody data: Data) -> [String: Int] {
-    guard let rows = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [:] }
-    var out: [String: Int] = [:]
-    for row in rows {
-        guard let id = row["night_id"] as? String, let rank = row["owner_rank"] as? Int,
-              (1...3).contains(rank) else { continue }
-        out[id.lowercased()] = rank
-    }
-    return out
 }

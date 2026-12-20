@@ -241,9 +241,6 @@ struct SBNight: Codable, Identifiable {
     var nightTags: [SBNightTag]?
     var bucket: String? = nil
     var rankIndex: Int? = nil
-    /// Where the night sits among its owner's nights (1 to 3), from `feed_owner_ranks` after the
-    /// feed fetch; nil when it isn't a top 3 night, or the server didn't vouch for it. Not a column.
-    var ownerRank: Int? = nil
     /// The friend's night this one was ranked from ("Rank it too"). Null on your own nights,
     /// on rows saved before the column existed, and when the original was deleted.
     /// Only `fetchMyLibrary`'s richest select asks for it.
@@ -3093,32 +3090,7 @@ final class SupabaseAPI {
             }
         }
         await enrichFeed(&nights)
-        // The cover chips' "#1 · 9.6" (the facelift's feed). No ranks just leaves the score.
-        let ranks = await fetchFeedOwnerRanks(nightIds: nights.map(\.id))
-        for i in nights.indices { nights[i].ownerRank = ranks[nights[i].id.lowercased()] }
         return nights
-    }
-
-    /// The server has no `feed_owner_ranks` yet (20261220100000_feed_owner_ranks.sql not applied):
-    /// don't ask again this launch.
-    private var feedOwnerRanksMissing = false
-
-    /// The owners' top 3 ranks for these nights, by lowercased night id, from
-    /// `feed_owner_ranks(p_night_ids)`: only nights the caller may read, only when the owner shows
-    /// their top night and nothing ranked above is hidden from the caller. Empty when the function
-    /// isn't on the server yet, or on any failure: the cards then show their score only.
-    func fetchFeedOwnerRanks(nightIds: [String]) async -> [String: Int] {
-        let ids = Array(Set(nightIds.filter(SupabaseAPI.isUUID).map { $0.lowercased() })).sorted()
-        guard isLoggedIn, !feedOwnerRanksMissing, !ids.isEmpty, ids.count <= 200 else { return [:] }
-        do {
-            let data = try await call("/rest/v1/rpc/feed_owner_ranks", method: "POST", body: ["p_night_ids": ids])
-            return feedOwnerRanks(fromRPCBody: data)
-        } catch {
-            if let e = error as? Err, case .http(_, let code, _) = e, ["PGRST202", "42883"].contains(code ?? "") {
-                feedOwnerRanksMissing = true
-            }
-            return [:]
-        }
     }
 
     /// A select failed because a table, column, relationship, or grant is missing.

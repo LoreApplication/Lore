@@ -83,7 +83,10 @@ struct NightRecapView: View {
     @State private var hallOfFamePeople: [HallOfFamePerson] = []
     @State private var hallOfFameSend: HallOfFameSendRequest?
     @State private var hallOfFameSwap: HallOfFameSwapRequest?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
+    /// Reduce Motion for the rank chip's shimmer (`faceliftReduceMotion` overrides it in tests).
+    private var reduceMotion: Bool { reduceOverride ?? systemReduceMotion }
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {

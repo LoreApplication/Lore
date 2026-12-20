@@ -80,6 +80,21 @@ struct FaceliftAccentGround<S: Shape>: View {
 
 // MARK: - Shimmer and sheen
 
+/// Reduce Motion for the facelift's motion: the system setting, unless a preview or a test sets
+/// `faceliftReduceMotion` (the system's `accessibilityReduceMotion` can't be set from outside).
+private struct FaceliftReduceMotionKey: EnvironmentKey {
+    static let defaultValue: Bool? = nil
+}
+
+extension EnvironmentValues {
+    /// Overrides Reduce Motion for the facelift's shimmer, sheen and pin pop-ins; nil follows the
+    /// system setting.
+    var faceliftReduceMotion: Bool? {
+        get { self[FaceliftReduceMotionKey.self] }
+        set { self[FaceliftReduceMotionKey.self] = newValue }
+    }
+}
+
 /// The mockups' shimmer (`.shim`): a pastel band with a pale highlight slides through the
 /// letters every 3.4 s. With Reduce Motion it holds still at the mockup's resting place (60%).
 enum FaceliftShimmer {
@@ -110,13 +125,19 @@ enum FaceliftShimmer {
 /// Text in the moving shimmer.
 struct ShimmerText: View {
     let text: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
+    private var reduceMotion: Bool { reduceOverride ?? systemReduceMotion }
+
+    /// The band's place at `time`: moving, or at rest with Reduce Motion.
+    static func phase(at time: TimeInterval, reduceMotion: Bool) -> Double {
+        reduceMotion ? FaceliftShimmer.restingPhase : FaceliftShimmer.phase(at: time)
+    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
             Text(text).foregroundStyle(FaceliftShimmer.gradient(
-                phase: reduceMotion ? FaceliftShimmer.restingPhase
-                                    : FaceliftShimmer.phase(at: context.date.timeIntervalSinceReferenceDate)))
+                phase: Self.phase(at: context.date.timeIntervalSinceReferenceDate, reduceMotion: reduceMotion)))
         }
     }
 }
@@ -124,11 +145,16 @@ struct ShimmerText: View {
 /// The night page's rank chip sheen (`#nChip .sh`): a soft white band, skewed, that crosses the
 /// chip once every 3.6 s after a 1.1 s wait. Off with Reduce Motion.
 struct FaceliftSheen: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
+    private var reduceMotion: Bool { reduceOverride ?? systemReduceMotion }
     @State private var start = Date()
 
+    /// The sheen is drawn only with motion allowed.
+    static func shows(reduceMotion: Bool) -> Bool { !reduceMotion }
+
     var body: some View {
-        if !reduceMotion {
+        if Self.shows(reduceMotion: reduceMotion) {
             TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
                 let x = FaceliftSheenPath.offset(seconds: context.date.timeIntervalSince(start))
                 LinearGradient(colors: [.white.opacity(0), .white.opacity(0.14), .white.opacity(0)],
@@ -377,12 +403,17 @@ struct NightRouteMapCard: View {
 struct NightMapPin: View {
     let number: Int
     let name: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
+    private var reduceMotion: Bool { reduceOverride ?? systemReduceMotion }
     @State private var shown = false
+
+    /// The pin's scale before it has popped in: full size straight away with Reduce Motion.
+    static func startScale(reduceMotion: Bool) -> CGFloat { reduceMotion ? 1 : 0.01 }
 
     var body: some View {
         pin
-            .scaleEffect(shown || reduceMotion ? 1 : 0.01)
+            .scaleEffect(shown ? 1 : Self.startScale(reduceMotion: reduceMotion))
             .opacity(shown || reduceMotion ? 1 : 0)
             .onAppear {
                 guard !reduceMotion else { shown = true; return }

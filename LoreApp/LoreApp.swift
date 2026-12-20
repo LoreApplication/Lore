@@ -553,7 +553,7 @@ struct ScreenshotHarness: View {
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
-            case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name)
+            case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name, auth: auth)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,

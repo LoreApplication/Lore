@@ -1733,10 +1733,15 @@ struct RootView: View {
                             }
                         }
                 }
-                // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
-                // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
+            }
+            // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
+            // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
+            // Orbit: an inset, not a row under the page, so the page scrolls under its fade and
+            // stops above the planets.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
-                           activityDot: activity.hasUnread)
+                           activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
+                           followRequests: followRequests)
             }
         }
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
@@ -1745,7 +1750,8 @@ struct RootView: View {
             if let moment = model.overlapMoment, !showAddFlow, !addFlowOnScreen {
                 OverlapMomentToast(moment: moment) { model.overlapMoment = nil }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 84)
+                    // Clear of the Orbit nav's planets.
+                    .padding(.bottom, CGFloat(OrbitNav.heightAboveSafeArea) - 8)
             }
         }
     }
@@ -2569,20 +2575,23 @@ struct HeaderView: View {
     /// The empty space between a header glyph and the edge of its 44 pt tap area. The button moves
     /// this far into the margin so the glyph, not the tap area, lines up with the page's edge.
     static let glyphInset: CGFloat = 11
+    /// The wordmark's size on `tab`: Feed's title, or the header's mark.
+    static func wordmarkSize(for tab: AppTab) -> LoreWordmark.Size { tab == .feed ? .feedTitle : .header }
 
     var body: some View {
         // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
         HStack(alignment: .center, spacing: Theme.spaceSM) {
-            // The app icon's wordmark (main's #187). The padding gives it about the line height
-            // the "Lore" title had, so the header keeps its height.
-            LoreWordmark(isHeader: true)
-                .padding(.vertical, 7)
+            // The app icon's wordmark (main's #187). On Feed it is the page's title, drawn big
+            // (the facelift's "lore." in place of the word "Feed"). Elsewhere the padding gives it
+            // about the line height the "Lore" title had, so the header keeps its height.
+            LoreWordmark(isHeader: true, size: HeaderView.wordmarkSize(for: tab))
+                .padding(.vertical, tab == .feed ? 0 : 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if tab == .feed && activityBell {
                 // 44 pt tap area; the glyph stops growing at XL so it isn't clipped.
-                HeaderCircleButton(symbol: "bell", label: MainNav.activityBellLabel(hasUnread: activityDot),
-                                   dot: activityDot, action: onActivity)
-                    .padding(.trailing, -Self.glyphInset)
+                // The Orbit mockup's bell (FeedBellButton, OrbitNavBar.swift).
+                FeedBellButton(label: MainNav.activityBellLabel(hasUnread: activityDot),
+                               dot: activityDot, action: onActivity)
             }
             if tab == .profile {
                 HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
@@ -2592,10 +2601,18 @@ struct HeaderView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 44)
-        .padding(.horizontal, Theme.pageEdge)
-        .padding(.top, Theme.spaceLG)
-        .padding(.bottom, Theme.spaceSM)
+        .padding(HeaderView.edges(for: tab))
         .background(Theme.background)
+    }
+
+    /// The header's padding. Feed's is the Orbit mockup's (`.thead`, `.bigt`, `.acts`): the
+    /// wordmark 20 pt from the left and 8 pt under the status bar, the bell 16 pt from the right,
+    /// and 20 pt down to the first card (the feed adds `Theme.spaceSM` of its own).
+    static func edges(for tab: AppTab) -> EdgeInsets {
+        if tab == .feed {
+            return EdgeInsets(top: 8, leading: 20, bottom: 20 - Theme.spaceSM, trailing: 16)
+        }
+        return EdgeInsets(top: Theme.spaceLG, leading: Theme.pageEdge, bottom: Theme.spaceSM, trailing: Theme.pageEdge)
     }
 }
 
@@ -2656,6 +2673,8 @@ enum TabBarClearance {
     static let bottom: CGFloat = 90
 }
 
+/// The bottom nav: Orbit (LoreApp/Facelift/OrbitNavBar.swift). The tabs are planets on one arc
+/// and Log a night is the sun in the middle. Which tabs it has is LoreCore's MainNav, as before.
 struct TabBarView: View {
     let tab: AppTab
     /// Called with the tapped tab; RootView pops to that tab's root and selects it.
@@ -2667,87 +2686,23 @@ struct TabBarView: View {
     var fiveSlots = LaunchFlags.exploreTab
     /// Profile v2: Feed · Explore · + · Lists · Profile; Activity is Feed's bell.
     var profileV2 = LaunchFlags.profileV2
+    /// Your initial, on Profile's planet. Empty shows a person symbol.
+    var initial: String = ""
+    /// Follow requests waiting: a dot on your planet, as on the gear.
+    var followRequests: Int = 0
     /// The slots for these flags (LoreCore's MainNav).
     var nav: MainNav { MainNav(exploreTab: fiveSlots, profileV2: profileV2) }
 
-    var body: some View {
-        HStack(spacing: 2) {
-            tabButton(.feed, "newspaper", "Feed")
-            if nav.shows(.explore) {
-                // The compass stays outlined when selected (mockups/people-search, tab name).
-                tabButton(.explore, "safari", "Explore", fills: false)
-            }
-            Button(action: onAdd) {
-                Image(systemName: "plus")
-                    .font(Theme.title)
-                    .foregroundColor(Theme.onAccent)
-                    .frame(width: 52, height: 52)
-                    .background(Theme.accent)
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("Log a night")
-            .accessibilityIdentifier("tab.add")
-            .padding(6)
-            .background(Theme.surface)
-            .clipShape(Circle())
-            .offset(y: -22)
-            .zIndex(1)
-            if nav.shows(.activity) {
-                tabButton(.activity, "bell", "Activity", dot: activityDot)
-            }
-            if nav.shows(.lists) {
-                // A numbered list (Feed.dc.html); SF Symbols has no filled version of it.
-                tabButton(.lists, "list.number", "Lists", fills: false)
-            }
-            tabButton(.profile, "person", "Profile")
-        }
-        .padding(.horizontal, Theme.spaceSM)
-        .padding(.top, Theme.spaceSM)
-        .padding(.bottom, 14)
-        .background {
-            ZStack(alignment: .top) {
-                Theme.surface
-                Rectangle().fill(Theme.border).frame(height: 1)
-            }
-            // Down through the home indicator area: stopping at the safe area left a strip of
-            // the page's background under the bar (white under grey in light mode).
-            .ignoresSafeArea(edges: .bottom)
-        }
-        // Five slots don't fit at accessibility sizes: the bar stops growing at XL, as iOS's own
-        // tab bar does, and a long press shows the large content viewer instead.
-        .dynamicTypeSize(...(nav.bar.count >= 5 ? DynamicTypeSize.xLarge : DynamicTypeSize.accessibility5))
+    /// The planets, left to right.
+    var planets: [OrbitPlanet] {
+        OrbitNav.planets(for: nav, activityUnread: activityDot, followRequests: followRequests)
     }
+    /// The planet that's filled in for `tab`.
+    var selectedIndex: Int? { OrbitNav.selectedIndex(for: tab, in: nav) }
 
-    private func tabButton(_ t: AppTab, _ icon: String, _ label: String, fills: Bool = true,
-                           dot: Bool = false) -> some View {
-        Button(action: { onTab(t) }) {
-            VStack(spacing: 3) {
-                Image(systemName: tab == t && fills ? icon + ".fill" : icon)
-                    .font(Theme.body)
-                    .overlay(alignment: .topTrailing) {
-                        if dot {
-                            Circle().fill(Theme.accent).frame(width: 7, height: 7)
-                                .offset(x: 3, y: -1)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    // Symbols differ in height: one height for all keeps the labels on one line.
-                    .frame(minHeight: 24)
-                Text(label).font(Theme.caption).fontWeight(.semibold)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundColor(tab == t ? Theme.accent : Theme.textSecondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-        }
-        .accessibilityShowsLargeContentViewer {
-            Image(systemName: icon)
-            Text(label)
-        }
-        .accessibilityLabel(dot ? "\(label), new activity" : label)
-        .accessibilityAddTraits(tab == t ? .isSelected : [])
-        // Simulator tests find the tabs by these (LoreAppUITests).
-        .accessibilityIdentifier("tab.\(t.rawValue)")
+    var body: some View {
+        OrbitNavBar(planets: planets, selected: selectedIndex, initial: initial,
+                    onTab: onTab, onSun: onAdd)
     }
 }
 

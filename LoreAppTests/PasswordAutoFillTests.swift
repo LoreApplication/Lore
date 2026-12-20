@@ -136,8 +136,9 @@ final class PasswordAutoFillTests: XCTestCase {
     func testSignUpFormSavesEmailNotUsername() throws {
         for size in [DynamicTypeSize.large, .accessibility3] {
             let fields = inputs(signUpForm(), size: size)
-            // Email, invite code, username, phone, password.
-            XCTAssertEqual(fields.count, 5, "\(size): expected the sign-up form's five fields")
+            // Email, username, phone, password. Open sign-up: no invite code box, even when a link
+            // brought a code.
+            XCTAssertEqual(fields.count, 4, "\(size): expected the sign-up form's four fields")
             let userNames = fields.filter { $0.contentType == .username }
             XCTAssertEqual(userNames.count, 1, "\(size): exactly one field is the AutoFill user name")
             XCTAssertEqual(userNames.first?.keyboard, .emailAddress, "\(size): the user name field is the email")
@@ -148,6 +149,14 @@ final class PasswordAutoFillTests: XCTestCase {
             let password = try XCTUnwrap(fields.first { $0.secure }, "\(size): no password field")
             XCTAssertEqual(password.contentType, .newPassword, "\(size)")
         }
+    }
+
+    /// Open sign-up: someone who came on their own gets the same four fields, and no invite code
+    /// wall (the form used to start with an Invite code box it wouldn't send without).
+    func testColdSignUpFormHasNoInviteCodeBox() {
+        let fields = inputs(LoginView(auth: AuthModel(), startsOn: .signUp), size: .large)
+        XCTAssertEqual(fields.count, 4, "email, username, phone, password")
+        XCTAssertEqual(fields.first?.contentType, .username, "the email is first, nothing above it")
     }
 
     /// The reset screen's two fields are new passwords, as before.

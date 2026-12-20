@@ -298,7 +298,8 @@ enum InvitePreviewLoader {
 // MARK: - An invite link pasted into sign-up
 
 enum PastedInviteHandler {
-    /// An invite link pasted into sign-up's Invite code box (the invite page's "Copy invite"):
+    /// Not used by sign-up since open sign-up removed its Invite code box (20261220050000); kept
+    /// for a code entry that may come back. An invite link pasted into that box:
     /// its claim token is kept for after sign-up (`PendingClaimStore`), and the code it carries is
     /// returned for the box ("" when the link has none). Nil for anything that isn't an invite
     /// link, a typed code included: then the box keeps what was typed.

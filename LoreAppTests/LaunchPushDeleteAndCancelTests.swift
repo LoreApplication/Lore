@@ -353,13 +353,12 @@ final class LaunchPushDeleteAndCancelTests: XCTestCase {
     func testACancelledSignUpShowsASentence() async {
         SlowStubNetwork.start { _ in .init(status: 200, body: "true", delay: 10) }
         let model = AuthModel()
-        // LOREDEV skips the invite check in Debug builds; a Release test build would send it first.
-        let steps: Set<String> = ["POST /rest/v1/rpc/code_is_valid", "POST /rest/v1/rpc/username_is_available",
-                                  "POST /auth/v1/signup"]
+        // Open sign-up: no code (a cold sign-up), so the first step is the username check.
+        let steps: Set<String> = ["POST /rest/v1/rpc/username_is_available", "POST /auth/v1/signup"]
 
         let message = await cancelOnceSent(steps) {
             await model.signUp(email: "dante@example.com", password: "hunter22", username: "dante",
-                               phone: nil, inviteCode: "LOREDEV")
+                               phone: nil, inviteCode: "")
         }
 
         XCTAssertNotNil(message, "never nothing")

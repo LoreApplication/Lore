@@ -197,10 +197,13 @@ final class SignUpAtomicTests: XCTestCase {
         let signUpPaths = SignUpStub.requests.map(\.path).filter {
             $0.hasPrefix("/auth/") || $0.hasPrefix("/rest/v1/rpc/") || $0 == "/rest/v1/users"
         }
+        // Open sign-up: the code is never checked first (no code_is_valid); it is only redeemed.
         XCTAssertEqual(signUpPaths, [
-            "/rest/v1/rpc/code_is_valid", "/rest/v1/rpc/username_is_available", "/auth/v1/signup",
+            "/rest/v1/rpc/username_is_available", "/auth/v1/signup",
             "/rest/v1/rpc/redeem_invite", "/rest/v1/users",
         ])
+        XCTAssertTrue(requests("POST", "/rest/v1/rpc/redeem_invite").first?.body.contains(#""code":"MAYA2345""#) ?? false,
+                      "the link's code is redeemed, so the friend is credited")
         XCTAssertEqual(requests("POST", "/rest/v1/rpc/redeem_invite").map(\.auth), ["Bearer new-access"])
         XCTAssertEqual(requests("POST", "/rest/v1/users").map(\.auth), ["Bearer new-access"],
                        "Later steps use the new login's token from memory.")
@@ -243,14 +246,17 @@ final class SignUpAtomicTests: XCTestCase {
         assertNewSessionSignedOut()
     }
 
-    func testInviteThatCannotBeRedeemedStoresNothing() async {
+    /// Open sign-up: a code the server can't use (an old link) no longer stops the sign-up. It
+    /// used to fail with "That invite code couldn't be used".
+    func testACodeThatCannotBeRedeemedStillSignsUp() async {
         server.redeemReply = (200, "false")
 
         let message = await signUpError()
 
-        XCTAssertEqual(message, "That invite code couldn't be used. Ask a friend for theirs.")
-        assertNothingStored()
-        assertNewSessionSignedOut()
+        XCTAssertNil(message)
+        assertSignedInAsNewAccount()
+        XCTAssertEqual(requests("POST", "/rest/v1/users").count, 1)
+        XCTAssertTrue(requests("POST", "/auth/v1/logout").isEmpty)
     }
 
     func testUsernameTakenAtInsertStoresNothing() async {
@@ -353,29 +359,47 @@ final class SignUpAtomicTests: XCTestCase {
         XCTAssertFalse(Err.api("User already registered").isUserAlreadyRegistered)
     }
 
-    // MARK: Debug LOREDEV
+    // MARK: Open sign-up: no code
 
-    #if DEBUG
-    func testLoredevSkipsTheInviteStepsAndStoresAfterTheProfile() async throws {
-        try await signUp(code: "loredev")
+    /// Someone who came on their own (no friend's link) signs up with no code: nothing about an
+    /// invite is sent, and the account is made.
+    func testNoCodeSignsUpWithoutAnyInviteStep() async throws {
+        try await signUp(code: "")
 
         XCTAssertTrue(requests("POST", "/rest/v1/rpc/code_is_valid").isEmpty)
         XCTAssertTrue(requests("POST", "/rest/v1/rpc/redeem_invite").isEmpty)
         XCTAssertEqual(requests("POST", "/rest/v1/users").map(\.auth), ["Bearer new-access"])
         XCTAssertEqual(server.storedTokenAtInsert, .some(nil))
         assertSignedInAsNewAccount()
+        XCTAssertEqual(api.myInviteCode, "SRVCODE1234", "they get their own code to bring friends")
     }
 
-    func testLoredevProfileRefusedStoresNothing() async {
+    func testABlankCodeIsNoCode() async throws {
+        try await signUp(code: "   ")
+
+        XCTAssertTrue(requests("POST", "/rest/v1/rpc/redeem_invite").isEmpty)
+        assertSignedInAsNewAccount()
+    }
+
+    func testNoCodeThroughAuthModelLogsIn() async {
+        let auth = AuthModel()
+        let message = await auth.signUp(email: "dana@example.com", password: "hunter22", username: "dana",
+                                        phone: nil, inviteCode: "")
+        XCTAssertNil(message)
+        XCTAssertTrue(auth.isLoggedIn)
+        XCTAssertTrue(requests("POST", "/rest/v1/rpc/redeem_invite").isEmpty)
+    }
+
+    /// With no code the profile insert is still the step that can fail, and it still stores nothing.
+    func testNoCodeProfileRefusedStoresNothing() async {
         server.insertReply = (403, #"{"code":"42501","message":"new row violates row-level security policy"}"#)
 
-        let message = await signUpError(code: "LOREDEV")
+        let message = await signUpError(code: "")
 
         XCTAssertEqual(message, signUpUnfinishedMessage)
         assertNothingStored()
         assertNewSessionSignedOut()
     }
-    #endif
 
     // MARK: A stored session with no profile (left by the old bug)
 

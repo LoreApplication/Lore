@@ -15,7 +15,6 @@ struct LoginView: View {
     @State private var username = ""
     @State private var phone = ""
     @State private var password = ""
-    @State private var inviteCode = ""
     @State private var error: String?
     @State private var loading = false
     /// The "Reset password" sheet. Not private so tests can start with it open.
@@ -77,26 +76,9 @@ struct LoginView: View {
                                      input: LoginView.emailInput)
                     }.padding(.bottom, 14)
 
+                    // Open sign-up: no invite code box. A friend's invite link still brings its code
+                    // (`auth.pendingInviteCode`), which credits that friend; see `submit()`.
                     if mode == .signUp {
-                        VStack(alignment: .leading, spacing: 6) {
-                            FieldLabel(label: "Invite code")
-                            AppTextField(placeholder: "From a friend", text: $inviteCode)
-                                .textInputAutocapitalization(.characters)
-                                .autocorrectionDisabled()
-                                .overlay(alignment: .trailing) {
-                                    if AccountForm.codeIsFromLink(code: inviteCode, fromLink: auth.pendingInviteCode) {
-                                        Image(systemName: "checkmark")
-                                            .font(Theme.body.weight(.semibold))
-                                            .foregroundColor(Theme.loved)
-                                            .padding(.trailing, 14)
-                                            .accessibilityHidden(true)
-                                    }
-                                }
-                            Text(AccountForm.inviteCaption(code: inviteCode, fromLink: auth.pendingInviteCode))
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }.padding(.bottom, 14)
-
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Username")
                             AppTextField(placeholder: "yourname", text: $username, singleLine: true,
@@ -185,20 +167,6 @@ struct LoginView: View {
             .onAppear { applyPendingInvite(); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
             .onChange(of: auth.pendingInviteNight) { _, _ in applyPendingInvite() }
-            // An invite link pasted into the Invite code box ("Copy invite" on the invite page, or a
-            // friend's text): the box gets its code, and the night it holds is claimed after sign-up.
-            // `PastedInviteHandler.take` reads both #319's Universal Link form and #308's links.
-            .onChange(of: inviteCode) { _, typed in
-                guard let code = PastedInviteHandler.take(typed) else { return }
-                inviteCode = code
-                if !code.isEmpty { auth.pendingInviteCode = code }
-            }
-            // The night a pasted invite carries after its `#` ("Noah added you to …"), and whether
-            // a spot is held. Runs again once the box holds just the code, after the token is kept.
-            .onChange(of: inviteCode) { _, typed in
-                if let night = InvitedNight.pasted(typed) { auth.pendingInviteNight = night }
-                holdsNight = PendingClaimStore().current() != nil
-            }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
             #if DEBUG
             .onReceive(NotificationCenter.default.publisher(for: ScreenshotHarness.switchFormNotification)) { _ in
@@ -239,16 +207,14 @@ struct LoginView: View {
 
     private func applyPendingInvite() {
         holdsNight = PendingClaimStore().current() != nil
-        let code = auth.pendingInviteCode.trimmingCharacters(in: .whitespaces)
-        guard !code.isEmpty else { return }
-        inviteCode = code
+        guard AccountForm.signUpCode(fromLink: auth.pendingInviteCode) != nil else { return }
         show(.signUp)
     }
 
     private func submit() {
         error = mode == .signIn
             ? AccountForm.logInProblem(email: email, password: password)
-            : AccountForm.signUpProblem(email: email, inviteCode: inviteCode, username: username, password: password)
+            : AccountForm.signUpProblem(email: email, username: username, password: password)
         guard error == nil else { return }
         loading = true
         Task {
@@ -263,7 +229,7 @@ struct LoginView: View {
                 error = await auth.signIn(email: email, password: password)
             } else {
                 let u = username.trimmingCharacters(in: .whitespaces)
-                let code = inviteCode.trimmingCharacters(in: .whitespaces)
+                let code = AccountForm.signUpCode(fromLink: auth.pendingInviteCode) ?? ""
                 error = await auth.signUp(email: email, password: password, username: u,
                                           phone: phone.isEmpty ? nil : phone, inviteCode: code)
             }
@@ -299,7 +265,6 @@ extension LoginView {
         _pickedMode = State(initialValue: .signUp)
         _email = State(initialValue: "maya@example.com")
         _username = State(initialValue: "maya.nights")
-        _inviteCode = State(initialValue: "K7QM4P")
         _password = State(initialValue: "a-long-password")
         _error = State(initialValue: error)
         let gate = AgeGateModel()
@@ -349,26 +314,20 @@ enum AccountForm {
         return password.isEmpty ? "Enter your password." : nil
     }
 
-    static func signUpProblem(email: String, inviteCode: String, username: String, password: String) -> String? {
+    /// Open sign-up: there is no invite code to fill in.
+    static func signUpProblem(email: String, username: String, password: String) -> String? {
         if let problem = emailProblem(email) { return problem }
-        if blank(inviteCode) { return "Enter your invite code. A friend on Lore can send you theirs." }
         if blank(username) { return "Choose a username." }
         if password.isEmpty { return "Choose a password." }
         if password.count < passwordMinimum { return "Use at least \(passwordMinimum) characters for your password." }
         return nil
     }
 
-    /// The line under the invite code: where to get one, or that the link filled it in.
-    static func inviteCaption(code: String, fromLink: String) -> String {
-        codeIsFromLink(code: code, fromLink: fromLink)
-            ? "Filled in from your invite link."
-            : "Lore is invite-only. Ask a friend for their code."
-    }
-
-    /// The code in the box is the one an invite link brought: the box shows a check.
-    static func codeIsFromLink(code: String, fromLink: String) -> Bool {
-        let typed = code.trimmingCharacters(in: .whitespaces)
-        return !typed.isEmpty && typed == fromLink.trimmingCharacters(in: .whitespaces)
+    /// The code sign-up sends: the one a friend's invite link brought, which credits that friend,
+    /// or nil for someone who came on their own (a normal sign-up, no code needed).
+    static func signUpCode(fromLink: String) -> String? {
+        let code = fromLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        return code.isEmpty ? nil : code
     }
 
     /// The button: "Log in", "Sign up", or "Sign up and get the night" when an invite link is

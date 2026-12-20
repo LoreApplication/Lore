@@ -155,7 +155,18 @@ final class UnsavedNightRetryTests: XCTestCase {
         m.addPeople(nightId: night, person: "Maya", friends: [])
         await waitUntil { m.syncMessage?.contains("Who was there") == true }
         XCTAssertTrue(m.bannerRetriesNights)
-        XCTAssertTrue(StubNetwork.requests.isEmpty, "there's no night on the server to write to yet")
+        // Only this night's writes count. `StubNetwork` sees every request in the test process,
+        // and work still running from an earlier test (seen on CI: a GET /rest/v1/users with this
+        // test's made-up token) can land in it. Who was there goes as a PATCH of the night
+        // (`updateNightPerson`) and a POST of its tags, both naming the night.
+        let forThisNight = StubNetwork.requests.filter { rq in
+            rq.method != "GET" && (rq.query.values.contains { $0.contains(night) }
+                || (rq.body.map { String(decoding: $0, as: UTF8.self).contains(night) } ?? false))
+        }
+        XCTAssertTrue(forThisNight.isEmpty, "there's no night on the server to write to yet: "
+                      + forThisNight.map { "\($0.method) \($0.path)" }.joined(separator: ", "))
+        XCTAssertFalse(StubNetwork.requests.contains { $0.method != "GET" && $0.path.hasPrefix("/rest/v1/night") },
+                       "nothing is written to nights or their tags before Try again")
 
         server.error = nil
         m.retryUnsavedNights()

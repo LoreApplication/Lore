@@ -87,6 +87,7 @@ profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
 empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
 invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-story-hint invite-card
+motion-strings motion-strings-dark motion-count-mid
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
 week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
 week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark

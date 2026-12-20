@@ -117,26 +117,22 @@ extension View {
 
 // MARK: - Haptics
 
-/// The mockup's haptic tags, played on the device.
+/// The mockup's haptic tags, played on the device. All of it goes through `FaceliftHaptics`, so
+/// Lore's haptics switch covers the ritual too, and a pattern of two or more taps is one Core
+/// Haptics pattern. Call it on the main thread (every caller is a view).
 enum LNHaptics {
     static func play(_ h: RevealHaptic) {
-        switch h {
-        case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
-        case .heavy(let i): UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: CGFloat(i))
-        case .medium: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        case .light: UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        case .soft: UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-        }
+        MainActor.assumeIsolated { FaceliftHaptics.play(h) }
     }
 
     /// A pattern, one tap after another (`RevealTier.hapticGap` apart).
     static func play(_ pattern: [RevealHaptic], after delay: Double = 0) {
-        for (i, h) in pattern.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay + Double(i) * RevealTier.hapticGap) { play(h) }
-        }
+        MainActor.assumeIsolated { FaceliftHaptics.play(pattern, after: delay) }
     }
 
-    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
+    static func selection() {
+        MainActor.assumeIsolated { FaceliftHaptics.play(.tab) }
+    }
 }
 
 // MARK: - Small parts
@@ -218,12 +214,15 @@ struct LNButton: View {
     }
 }
 
-/// The mockup's press: a quick squeeze.
+/// The mockup's press: a quick squeeze. Reduce Motion dims instead of moving.
 struct LNPressStyle: ButtonStyle {
     var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
@@ -437,14 +436,17 @@ struct NightRibbonView: View {
 
 /// Tapping + flares the sun: it grows to fill the screen, fades into the night ground and last
 /// night's stars come out. 620 ms to cover the screen after a 140 ms beat, the dusk in from
-/// 560 ms, the stars from 700 ms, gone by about 1.3 s. Haptic: medium, then soft. Reduce Motion:
-/// a plain fade, with the same haptics. It never takes a tap.
+/// 560 ms, the stars from 700 ms, gone by about 1.3 s. Haptic: medium, then soft (played by the nav's
+/// sun when + opened it, by this otherwise). Reduce Motion: a plain fade, with the same haptics. It never takes a tap.
 struct SunOpeningOverlay: View {
     var reduceMotionOverride: Bool? = nil
     /// Screenshots hold a frame: 0 the sun, 0.5 it opens, 1 the stars.
     var stillAt: Double? = nil
     /// The nav was folded when + was tapped: its sun was smaller and lower.
     var folded = false
+    /// Play the opening's own medium-then-soft. Off when the nav's sun was tapped: the nav played
+    /// that pair at the tap (`FaceliftHapticPlan.sunOpeningPlaysOwnHaptics`).
+    var playsHaptics = true
     /// The sun now covers the screen: what's under it can show.
     var onCovered: () -> Void = {}
     let onDone: () -> Void
@@ -512,13 +514,22 @@ struct SunOpeningOverlay: View {
     }
 
     private func start(k: CGFloat) {
-        LNHaptics.play(.medium)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { LNHaptics.play(.soft) }
+        if playsHaptics {
+            LNHaptics.play(.medium)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { LNHaptics.play(.soft) }
+        }
         if let stillAt {
             scale = stillAt <= 0 ? 1 : k
             dusk = stillAt >= 1 ? 1 : (stillAt >= 0.5 ? 0.2 : 0)
             stars = stillAt >= 1 ? 1 : 0
             onCovered()
+            return
+        }
+        // Unit tests and the simulator journeys: the opening's end state at once.
+        if MotionEnv.still {
+            gone = true
+            onCovered()
+            onDone()
             return
         }
         if reduce {
@@ -545,6 +556,8 @@ struct LogNightSunOpening: ViewModifier {
     @Binding var opening: Bool
     @Binding var contentHidden: Bool
     let folded: Bool
+    /// The opening plays its own haptic pair (false when the nav's sun already did).
+    var playsHaptics = true
 
     private var ground: Color { contentHidden ? Color.clear : LN.bg }
 
@@ -555,7 +568,8 @@ struct LogNightSunOpening: ViewModifier {
             .presentationBackground(ground)
             .overlay {
                 if opening {
-                    SunOpeningOverlay(folded: folded, onCovered: { contentHidden = false }) {
+                    SunOpeningOverlay(folded: folded, playsHaptics: playsHaptics,
+                                      onCovered: { contentHidden = false }) {
                         contentHidden = false
                         opening = false
                     }
@@ -631,7 +645,7 @@ struct NightSkyBackdrop: View {
         }
         .opacity(twinkle ? 1 : 0.92)
         .onAppear {
-            guard !reduceMotion else { return }
+            guard !reduceMotion, !MotionEnv.still else { return }
             withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { twinkle = true }
         }
         .accessibilityHidden(true)
@@ -982,6 +996,9 @@ struct LogStopsMap: View {
     var shown: Int? = nil
     @State private var position: MapCameraPosition = .automatic
     @State private var pulse = false
+    /// How far the route has drawn, in segments (`PinDropPlan.routeHead`): it reaches each pin
+    /// as the pin lands.
+    @State private var routeHead: Double = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let height: CGFloat = 206
@@ -1003,28 +1020,32 @@ struct LogStopsMap: View {
     var body: some View {
         let all = located
         let visible = Array(all.prefix(shown ?? all.count))
-        Map(position: $position, interactionModes: [.pan, .zoom]) {
-            if visible.count > 1 {
-                MapPolyline(coordinates: visible.map(\.coordinate))
-                    .stroke(LN.g1.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            }
-            ForEach(visible) { item in
-                Annotation("", coordinate: item.coordinate) {
-                    pin(item.stop, number: item.number)
-                        .transition(reduceMotion ? .opacity : .offset(y: -34).combined(with: .scale(scale: 0.4)).combined(with: .opacity))
-                }
-                .annotationTitles(.hidden)
-            }
+        LogStopsRouteMap(head: routeHead, position: $position, visible: visible) { item in
+            pin(item.stop, number: item.number)
+                .transition(reduceMotion ? .opacity : .offset(y: -34).combined(with: .scale(scale: 0.4)).combined(with: .opacity))
         }
-        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
         .frame(height: Self.height)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
         .onAppear {
             frame(all.map(\.coordinate))
-            if !reduceMotion { withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true } }
+            routeHead = PinDropPlan.routeHead(shown: visible.count)
+            if !reduceMotion && !MotionEnv.still {
+                withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true }
+            }
         }
         .onChange(of: all.count) { _, _ in frame(all.map(\.coordinate)) }
+        // A pin landed, or a stop was added or removed: the route draws on to it (or back).
+        .onChange(of: visible.count) { old, new in
+            let head = PinDropPlan.routeHead(shown: new)
+            if reduceMotion || MotionEnv.still || new < old {
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { routeHead = head }
+            } else {
+                withAnimation(.timingCurve(0.5, 0, 0.3, 1, duration: PinDropPlan.gap)) { routeHead = head }
+            }
+        }
         // The rows under it read the same stops; VoiceOver skips the map.
         .accessibilityHidden(true)
     }
@@ -1051,6 +1072,41 @@ struct LogStopsMap: View {
         let span = MKCoordinateSpan(latitudeDelta: max(0.004, (lats.max()! - lats.min()!) * 1.8),
                                     longitudeDelta: max(0.004, (lons.max()! - lons.min()!) * 1.8))
         position = .region(MKCoordinateRegion(center: center, span: span))
+    }
+}
+
+/// The map itself, with the route drawn `head` segments of the way. `head` animates, so the line
+/// grows from pin to pin instead of appearing whole (the mockup's `.rt` stroke drawing in).
+private struct LogStopsRouteMap<PinView: View>: View, Animatable {
+    var head: Double
+    @Binding var position: MapCameraPosition
+    let visible: [LogStopsMap.Pin]
+    @ViewBuilder let pin: (LogStopsMap.Pin) -> PinView
+
+    var animatableData: Double {
+        get { head }
+        set { head = newValue }
+    }
+
+    /// The route so far: whole segments, then part of the next one.
+    private var route: [CLLocationCoordinate2D] {
+        RouteTrim.points(visible.map { CirclePoint(x: $0.coordinate.longitude, y: $0.coordinate.latitude) }, head: head)
+            .map { CLLocationCoordinate2D(latitude: $0.y, longitude: $0.x) }
+    }
+
+    var body: some View {
+        let line = route
+        Map(position: $position, interactionModes: [.pan, .zoom]) {
+            if line.count > 1 {
+                MapPolyline(coordinates: line)
+                    .stroke(LN.g1.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(visible) { item in
+                Annotation("", coordinate: item.coordinate) { pin(item) }
+                    .annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
     }
 }
 
@@ -1424,7 +1480,7 @@ struct LogEndMomentsCard: View {
         .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LN.card))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
         .onAppear {
-            guard animatesIn, !reduceMotion else { settled = true; return }
+            guard animatesIn, !reduceMotion, !MotionEnv.still else { settled = true; return }
             withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.95).delay(0.3)) { settled = true }
             for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 + Double(i) * 0.15) { LNHaptics.play(.soft) } }
         }

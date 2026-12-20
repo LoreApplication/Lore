@@ -97,7 +97,7 @@ struct GlowDot: View {
             }
             .accessibilityHidden(true)
             .onAppear {
-                guard !reduceMotion else { return }
+                guard !reduceMotion, !MotionEnv.still else { return }
                 withAnimation(Facelift.Motion.breathe) { breathing = true }
             }
             .onChange(of: reduceMotion) { _, reduce in
@@ -185,3 +185,145 @@ private struct FaceliftPiecesPreview: View {
 #Preview("Facelift pieces · light") {
     FaceliftPiecesPreview().preferredColorScheme(.light)
 }
+// MARK: - The motion pass: cards rising in, and a press you can feel
+
+/// Where motion is drawn at its end state at once, so a picture or a test never catches an
+/// entrance midway: the screenshot harness, unit tests and the simulator journeys.
+enum MotionEnv {
+    static let still: Bool = {
+        if UserDefaults.standard.string(forKey: "LoreShotScreen") != nil { return true }
+        let env = ProcessInfo.processInfo.environment
+        if env["XCTestConfigurationFilePath"] != nil { return true }
+        if let dir = env["LORE_FAKE_CONTROL_DIR"], !dir.isEmpty { return true }
+        return ProcessInfo.processInfo.arguments.contains("-LoreMotionStill")
+    }()
+
+    /// Which screens' entrances are still playing (`RiseInGate`).
+    @MainActor static var gate = RiseInGate()
+}
+
+/// A card or row rising into place as its screen opens (`RiseIn`): later for a later `index`,
+/// a fade with Reduce Motion, and simply there when it scrolls in after the entrance.
+private struct RiseInModifier: ViewModifier {
+    let index: Int
+    let scope: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var up = MotionEnv.still
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(up ? 1 : 0)
+            .offset(y: up || reduceMotion ? 0 : CGFloat(RiseIn.distance))
+            .onAppear {
+                guard !up else { return }
+                let rises = MotionEnv.gate.shouldRise(scope, at: ProcessInfo.processInfo.systemUptime)
+                let plan = RiseIn.plan(index: index, reduceMotion: reduceMotion, still: !rises)
+                if plan.animates {
+                    withAnimation(Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: plan.duration).delay(plan.delay)) {
+                        up = true
+                    }
+                } else {
+                    up = true
+                }
+            }
+    }
+}
+
+/// Lets a screen's entrance play again the next time it opens.
+private struct RiseInScopeModifier: ViewModifier {
+    let scope: String
+
+    func body(content: Content) -> some View {
+        content.onDisappear { MotionEnv.gate.reset(scope) }
+    }
+}
+
+extension View {
+    /// Rises in with the other cards of `scope` ("feed", "nights"), `index` setting its turn.
+    func riseIn(_ index: Int, scope: String) -> some View {
+        modifier(RiseInModifier(index: index, scope: scope))
+    }
+
+    /// On a screen whose cards use `riseIn`: leaving it re-arms the entrance.
+    func riseInScope(_ scope: String) -> some View {
+        modifier(RiseInScopeModifier(scope: scope))
+    }
+}
+
+/// A card or tile that gives under a finger: it dips to 0.97 with a small overshoot back (the
+/// mockups' `transition: transform .15s` on every card). Reduce Motion dims instead of moving.
+struct PressResponseStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+            .opacity(configuration.isPressed && reduceMotion ? 0.7 : 1)
+            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion),
+                       value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == PressResponseStyle {
+    /// `.buttonStyle(.pressResponse)`.
+    static var pressResponse: PressResponseStyle { PressResponseStyle() }
+}
+
+/// `PressResponseStyle` for a card that opens with a tap gesture instead of a button (a night
+/// card, whose share and ••• buttons sit inside it): the same dip under a finger. The press never
+/// completes, so the card's own tap and its inner buttons still win, and a scroll cancels it.
+private struct PressDipModifier: ViewModifier {
+    var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            .opacity(pressed && reduceMotion ? 0.7 : 1)
+            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: pressed)
+            .onLongPressGesture(minimumDuration: .infinity, maximumDistance: 10, perform: {},
+                                onPressingChanged: { pressed = $0 })
+    }
+}
+
+/// A plain button style that only reports whether a finger is down, so something bigger than the
+/// button's label (the label plus overlays that sit outside it) can dip with it (`pressDip(while:)`).
+struct PressReportingStyle: ButtonStyle {
+    @Binding var pressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, isPressed in pressed = isPressed }
+    }
+}
+
+/// The dip of `PressResponseStyle`, driven by a `pressed` flag from `PressReportingStyle`.
+private struct PressDipWhileModifier: ViewModifier {
+    let pressed: Bool
+    var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            .opacity(pressed && reduceMotion ? 0.7 : 1)
+            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: pressed)
+    }
+}
+
+extension View {
+    /// Dips like a `.pressResponse` button while `pressed` is true (Reduce Motion dims instead).
+    func pressDip(while pressed: Bool) -> some View {
+        modifier(PressDipWhileModifier(pressed: pressed))
+    }
+}
+
+extension View {
+    /// Dips under a finger like a `.pressResponse` button. Put it after the card's `onTapGesture`.
+    func pressDip() -> some View {
+        modifier(PressDipModifier())
+    }
+}
+

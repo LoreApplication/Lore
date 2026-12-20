@@ -320,7 +320,11 @@ struct PeopleTabView<ListContent: View>: View {
                                         isOwn: isOwn, people: people, owner: owner, selected: selected,
                                         faces: faces, fades: [:], labels: labels, ringSpots: [],
                                         memory: memory,
-                                        onTap: { row in select(row.id) },
+                                        onTap: { row in
+                                            // Opening a card: light (the mockup's tag).
+                                            FaceliftHaptics.play(.open)
+                                            select(row.id)
+                                        },
                                         onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
                                         onPrivate: {})
                     }
@@ -356,9 +360,16 @@ struct PeopleTabView<ListContent: View>: View {
                                             isOwn: isOwn, people: people, owner: owner, selected: selected,
                                             faces: faces, fades: fades, labels: labels, ringSpots: still,
                                             memory: memory,
-                                            onTap: { row in select(row.id) },
+                                            onTap: { row in
+                                                // Opening a card: light (the mockup's tag).
+                                                FaceliftHaptics.play(.open)
+                                                select(row.id)
+                                            },
                                             onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
-                                            onPrivate: { select(Self.privateBubbleId) })
+                                            onPrivate: {
+                                                FaceliftHaptics.play(.open)
+                                                select(Self.privateBubbleId)
+                                            })
                         }
                         .onAppear { webWidth = Double(geo.size.width) }
                         .onChange(of: geo.size.width) { _, w in webWidth = Double(w) }
@@ -580,9 +591,9 @@ struct PeopleWebCanvas: View {
         point(PeopleWebOutline.snapped(p, scale: Double(displayScale)))
     }
 
-    /// One light spring, inner ring first. None with Reduce Motion.
+    /// One light spring, inner ring first. None with Reduce Motion, nor in tests and screenshots.
     private func pop(_ ring: Int) -> Animation? {
-        reduceMotion ? nil : Facelift.Motion.bouncy.delay(0.11 * Double(ring))
+        reduceMotion || MotionEnv.still ? nil : Facelift.Motion.bouncy.delay(0.11 * Double(ring))
     }
 
     var body: some View {
@@ -622,7 +633,7 @@ struct PeopleWebCanvas: View {
         .accessibilityElement(children: .contain)
         .onAppear {
             appeared = true
-            guard !reduceMotion else { return }
+            guard !reduceMotion, !MotionEnv.still else { return }
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathing = true }
         }
     }
@@ -649,9 +660,18 @@ struct PeopleWebCanvas: View {
                     .opacity(dark ? PeopleWebStyle.hairOpacityDark : PeopleWebStyle.hairOpacityLight)
             }
             .frame(width: r * 2, height: r * 2)
-            .scaleEffect(appeared || reduceMotion ? 1 : 0.85)
-            .opacity(appeared ? 1 : 0)
-            .animation(pop(ring), value: appeared)
+            // Each ring draws in clockwise from the top, the inner one first (`RingDraw`). With
+            // Reduce Motion it is simply there.
+            .mask {
+                Circle()
+                    .trim(from: 0, to: appeared || reduceMotion ? 1 : 0)
+                    .stroke(Color.black, style: StrokeStyle(lineWidth: band + 4, lineCap: .round))
+                    .rotationEffect(.degrees(RingDraw.startDegrees))
+                    .animation(reduceMotion || MotionEnv.still ? nil
+                               : Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: RingDraw.duration)
+                                   .delay(RingDraw.delay(ring: ring)),
+                               value: appeared)
+            }
             .position(point(layout.center))
             .accessibilityHidden(true)
         }
@@ -1145,6 +1165,7 @@ struct PeopleCardOverlay<Card: View>: View {
         }
         .presentationBackground(.clear)
         .onAppear {
+            guard !MotionEnv.still else { shown = true; return }
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.5, bounce: 0.3)) {
                 shown = true
             }

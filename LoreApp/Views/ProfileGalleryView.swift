@@ -30,14 +30,22 @@ struct ProfileGalleryView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Theme.pageEdge)
+                    .riseInScope("gallery")
                 LazyVGrid(columns: columns, spacing: 2) {
                     ForEach(photos) { photo in
-                        Button { onOpen(photo) } label: {
+                        Button {
+                            // Opening a night: light (the mockup's tag).
+                            FaceliftHaptics.play(.open)
+                            onOpen(photo)
+                        } label: {
                             ProfilePhoto(url: photo.url)
                                 .aspectRatio(1, contentMode: .fit)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        // A tile dips under a finger, and the tiles on screen rise in as the
+                        // Gallery opens.
+                        .buttonStyle(.pressResponse)
+                        .riseIn(0, scope: "gallery")
                         .accessibilityLabel(accessibilityLabel(photo))
                         .accessibilityHint("Opens the night")
                     }

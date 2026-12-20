@@ -61,7 +61,7 @@ struct ShareEndView: View {
         }
         .task {
             picks = Self.startingPicks(data)
-            if !animatesIn || reduceMotion {
+            if !animatesIn || reduceMotion || MotionEnv.still {
                 shown = true
             } else {
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) { shown = true }

@@ -46,6 +46,12 @@ struct AddFlowView: View {
     @State private var hiddenUnderSun: Bool
     /// The nav's sun was folded when tapped. Nil when the flow wasn't opened from it.
     private let sunFolded: Bool?
+    /// The sun opening's own two taps: only when the nav's sun didn't already play them. `sunFolded`
+    /// is set only for the one presentation "+" opens (RootView clears it when the sheet closes),
+    /// so it can't carry over to an opening from anywhere else.
+    private var sunPlaysHaptics: Bool {
+        FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: sunFolded != nil)
+    }
     /// People on your web before tonight, for "Ava moved closer" on the end page.
     @State private var webBefore: [WhoPastPerson] = []
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
@@ -204,7 +210,7 @@ struct AddFlowView: View {
         // edges, as do Log a night v2's screens (#366).
         .padding(phaseOwnsEdges || flow.phase == "moment" ? 0 : Self.edgePadding)
         .modifier(LogNightSunOpening(opening: $sunOpening, contentHidden: $hiddenUnderSun,
-                                     folded: sunFolded ?? false))
+                                     folded: sunFolded ?? false, playsHaptics: sunPlaysHaptics))
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
@@ -819,7 +825,7 @@ struct LogNightView: View {
 
     /// The pins drop in time order, about 430 ms apart, a soft tap as each lands.
     private func dropPins(_ drafts: [StopDraft]) {
-        guard animatesIn, !reduceMotion else {
+        guard animatesIn, !reduceMotion, !MotionEnv.still else {
             flow.stops = drafts
             shownPins = nil
             return
@@ -827,13 +833,12 @@ struct LogNightView: View {
         shownPins = 0
         flow.stops = drafts
         for i in drafts.indices {
-            let d = 0.38 + Double(i) * 0.43
-            DispatchQueue.main.asyncAfter(deadline: .now() + d) {
-                withAnimation(.spring(response: 0.62, dampingFraction: 0.62)) { shownPins = i + 1 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + PinDropPlan.dropTime(i)) {
+                withAnimation(.spring(response: PinDropPlan.dropDuration, dampingFraction: 0.62)) { shownPins = i + 1 }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + d + 0.38) { LNHaptics.play(.soft) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + PinDropPlan.landTime(i)) { LNHaptics.play(.soft) }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38 + Double(drafts.count) * 0.43 + 0.2) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + PinDropPlan.settleTime(count: drafts.count)) {
             withAnimation(.easeOut(duration: 0.4)) { shownPins = nil }
         }
     }

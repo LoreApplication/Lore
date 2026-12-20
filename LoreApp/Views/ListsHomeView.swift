@@ -68,6 +68,7 @@ struct ListsHomeView: View {
                 HStack(alignment: .center, spacing: Theme.spaceSM) {
                     SpruceScreenTitle(title: "Lists")
                         .layoutPriority(1)
+                        .riseInScope("lists")
                     Spacer(minLength: 0)
                     if LaunchFlags.listsV2 {
                         Button { sheet = .newList } label: { FaceliftCircle(symbol: "plus") }
@@ -158,6 +159,7 @@ struct ListsHomeView: View {
             VStack(spacing: Theme.spaceMD) {
                 ForEach(shelves) { shelf in
                     card(shelf, width: nil)
+                        .riseIn(shelves.firstIndex { $0.id == shelf.id } ?? 0, scope: "lists")
                 }
             }
             // Layout spruce-up 2: the cards reach 6 pt from the screen's edge.
@@ -168,6 +170,7 @@ struct ListsHomeView: View {
                     ForEach(shelves) { shelf in
                         // `.shelf`: 262 pt wide.
                         card(shelf, width: 262)
+                            .riseIn(shelves.firstIndex { $0.id == shelf.id } ?? 0, scope: "lists")
                     }
                 }
                 .scrollTargetLayout()
@@ -251,8 +254,10 @@ struct ListShelfCard: View {
             content
                 .accessibilityElement(children: .combine)
         } else {
-            Button(action: onOpen) { content }
-                .buttonStyle(.plain)
+            // Opening a card: light (the mockup's tag).
+            Button(action: { FaceliftHaptics.play(.open); onOpen() }) { content }
+                // A shelf card dips under a finger.
+                .buttonStyle(.pressResponse)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenCard)
                 .accessibilityHint("Opens the full list")

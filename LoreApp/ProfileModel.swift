@@ -175,7 +175,7 @@ final class ProfileModel: ObservableObject {
                 self.avatarChangeError = "Couldn't load that image."
                 return
             }
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            FaceliftHaptics.play(RevealHaptic.light)
             await self.applyAvatarChange(image)
         }
     }

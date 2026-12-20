@@ -150,7 +150,7 @@ final class FaceliftTests: XCTestCase {
 
     func testNothingPlaysWhenHapticsAreOff() {
         let all: [FaceliftHapticMoment] = [.tab, .logTap, .open, .chip, .faceLanded, .saved,
-                                           .reveal(intensity: 1)]
+                                           .reveal(intensity: 1), .hallOfFame]
         for moment in all {
             XCTAssertEqual(FaceliftHapticPlan.steps(for: moment, enabled: false), [], "\(moment)")
             XCTAssertFalse(FaceliftHapticPlan.steps(for: moment, enabled: true).isEmpty, "\(moment)")
@@ -167,6 +167,16 @@ final class FaceliftTests: XCTestCase {
         XCTAssertEqual(FaceliftHapticPlan.steps(for: .chip, enabled: true),
                        [FaceliftHapticStep(.impact(.rigid, intensity: 1))])
         XCTAssertEqual(FaceliftHapticPlan.steps(for: .saved, enabled: true), [FaceliftHapticStep(.success)])
+    }
+
+    func testSunOpeningFromTheNavDoesNotDoubleTheLogTaps() {
+        XCTAssertFalse(FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: true),
+                       "the nav's sun already played medium, then soft")
+        XCTAssertTrue(FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: false),
+                      "any other way into Log a night keeps the opening's two taps")
+        // From the nav exactly one pair plays (the nav's); from elsewhere exactly one (the opening's).
+        let pairSteps = FaceliftHapticPlan.steps(for: .logTap, enabled: true).count
+        XCTAssertEqual(pairSteps, 2)
     }
 
     func testIntensityIsClamped() {

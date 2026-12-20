@@ -126,7 +126,8 @@ struct ProfileV2ShotScreen: View {
     @State private var showFriend = false
 
     private var ownTab: ProfileV2Tab {
-        switch name {
+        // `-dark` takes the same screen in Dark mode.
+        switch name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name {
         case "profile-v2-nights", UntaggedNightShots.nightsScreen: return .nights
         case "profile-v2-gallery": return .gallery
         default: return .people

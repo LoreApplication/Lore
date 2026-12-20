@@ -68,6 +68,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").
 - On a shared night, another person's rank shows only when it flatters the night (their top 5). Otherwise it just says "Ranked" (#228).
 - Ask people to add their side ("You were there. Add yours"); never say "yours is missing".
+- The App Clip (docs/app-clip.md) lists only the names the owner tagged who aren't on Lore yet, by first name, to someone holding the owner's own link (Noah's design, Dec 19). Anyone else asks, and nothing about them shows until the owner adds them. "Asked Noah." reads the same whatever the owner does, so an Ignore is never told. "Get the full app" shows once, after the take, never mid-task.
 
 ### Activity / notifications
 - **Evoke:** being seen. **Avoid:** guilt and nagging.

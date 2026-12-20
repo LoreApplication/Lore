@@ -42,6 +42,9 @@ expect "true true true" LoreApp/Views/NightView.swift
 expect "true true true" LoreApp/LoreApp.swift
 expect "true true true" LoreApp/Assets.xcassets/AppIcon.appiconset/Contents.json
 expect "true true true" LoreApp/Info.plist
+# The App Clip: its own screenshots, and it's built with the app.
+expect "true true true" LoreClip/ClipScreens.swift
+expect "true true true" LoreClip/Info.plist
 expect "true false true" LoreAppTests/FeedPostTests.swift
 expect "true false true" Packages/LoreCore/Sources/LoreCore/Leaderboard.swift
 expect "true false true" Packages/LoreCore/Tests/LoreCoreTests/LeaderboardTests.swift

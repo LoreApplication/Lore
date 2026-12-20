@@ -3,7 +3,8 @@ import XCTest
 
 /// The copy side of docs/emotion-guardrails.md, enforced. Every string literal in the app's
 /// copy is checked against phrases that guilt, pressure, exclude or call someone out:
-/// - Swift under `LoreApp/` and `Packages/LoreCore/Sources/` (LoreCore holds a lot of copy)
+/// - Swift under `LoreApp/`, `LoreClip/` (the App Clip) and `Packages/LoreCore/Sources/` (LoreCore
+///   holds a lot of copy)
 /// - the push templates in `supabase/functions/push-notify/` (not `_test.ts`)
 /// - any Localizable files (`.strings`, `.xcstrings`, `.stringsdict`) under `LoreApp/`
 ///
@@ -68,6 +69,14 @@ final class CopyLintTests: XCTestCase {
                   literal: "Only you see this",
                   reason: "Privacy reassurance on the People tab's \"Not on Lore yet\" names (typed or "
                       + "invited, never shown to anyone else), not a comparison with others."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/AppClip.swift", phrase: "only you",
+                  literal: "your take · only you can see it",
+                  reason: "Privacy reassurance on the App Clip's \"Asked Noah.\" card: the asker's take stays "
+                      + "private until the owner adds them (Noah's claim rule, Dec 19). Not a comparison."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/AppClip.swift", phrase: "only you",
+                  literal: "Until then it's only yours.",
+                  reason: "Privacy reassurance under \"Asked Noah.\" in the App Clip: nothing about the asker "
+                      + "shows until the owner adds them. Not a comparison with others."),
         // "Only you see their number" (WhoWasTherePeople.swift) had an entry tagged pendingPR 205.
         // That line left the app on Dec 13 (91d528ff, one search on Who was there), so with #205
         // merged the entry matched nothing and would fail testAllowlistEntriesAreUsedAndExplained.
@@ -252,6 +261,7 @@ final class CopyLintTests: XCTestCase {
 
     static let copyFiles: [CopyFile] = {
         var paths = CopyLintTests.files(under: "LoreApp", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
+        paths += CopyLintTests.files(under: "LoreClip", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
         paths += CopyLintTests.files(under: "Packages/LoreCore/Sources", extensions: ["swift"])
         paths += CopyLintTests.files(under: "supabase/functions/push-notify", extensions: ["ts"])
             .filter { !$0.hasSuffix("_test.ts") }

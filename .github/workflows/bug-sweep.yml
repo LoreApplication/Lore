@@ -173,8 +173,9 @@ jobs:
           PICKED: ${{ github.event.inputs.screens }}
         run: |
           set -euo pipefail
-          APP=$(find DerivedData/Build/Products/Debug-iphonesimulator -maxdepth 1 -name '*.app' | head -n 1)
-          test -n "$APP"
+          # LoreApp.app by name: the App Clip (LoreClip.app) is built next to it.
+          APP=DerivedData/Build/Products/Debug-iphonesimulator/LoreApp.app
+          test -d "$APP"
           export SCREENS="${PICKED:-$ALL_SCREENS}"
           bash scripts/ci-screenshots.sh "$APP" screenshots 2>&1 | tee screenshots.log
 

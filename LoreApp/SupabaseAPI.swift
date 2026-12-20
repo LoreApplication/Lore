@@ -1255,14 +1255,14 @@ final class SupabaseAPI {
 
     /// The live project. Debug builds launched with `-LoreFakeServer <scenario>` use
     /// `FakeServer.baseURL` instead (see FakeServer.swift), so simulator tests never reach it.
-    static let liveBase = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
+    static let liveBase = SupabaseProject.url
     private var base: String {
         #if DEBUG
         if let fake = FakeServer.activeBaseURL { return fake }
         #endif
         return SupabaseAPI.liveBase
     }
-    private let anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1dm1rbnR6cmlpd25ycWJqZHRnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjY4NDksImV4cCI6MjA5ODI0Mjg0OX0.cQlz33AjVf8l7aCg7lvb01L2c6QjxFGbi_SJQxzkCyA"
+    private let anon = SupabaseProject.anonKey
 
     private let kUsername = "sb.username"
 
@@ -1296,6 +1296,29 @@ final class SupabaseAPI {
         vault.save(Self.tokens(auth))
         // A session is stored again: a refused one held for log out no longer applies.
         refusedSessionLock.withLock { refusedSession = nil }
+    }
+
+    /// The App Clip's session (docs/app-clip.md): someone who added their take in the clip and then
+    /// installed Lore is signed in already. Only called at launch with no session of its own.
+    func adoptClipSession(accessToken: String, refreshToken: String, userId: String, username: String) {
+        guard !isLoggedIn else { return }
+        save(SBAuthResponse(accessToken: accessToken, refreshToken: refreshToken, user: SBUser(id: userId)),
+             username: username)
+    }
+
+    /// The App Clip's hand-off (`ClipHandoff`): read once from the App Group container the clip and
+    /// the app share, then deleted, used or not. Without the App Group capability there's no
+    /// container and nothing happens.
+    func importClipHandoff(now: Date = Date()) {
+        guard !isLoggedIn,
+              let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ClipHandoff.appGroup)
+        else { return }
+        let file = folder.appendingPathComponent(ClipHandoff.fileName)
+        guard let data = try? Data(contentsOf: file) else { return }
+        try? FileManager.default.removeItem(at: file)
+        guard let handoff = ClipHandoff.decode(data, now: now) else { return }
+        adoptClipSession(accessToken: handoff.accessToken, refreshToken: handoff.refreshToken,
+                         userId: handoff.userId, username: handoff.username)
     }
 
     private static func tokens(_ auth: SBAuthResponse) -> SessionVault.Tokens {

@@ -164,10 +164,35 @@ jobs:
           DEVICE: ${{ github.event.inputs.device }}
         run: |
           set -euo pipefail
-          APP=$(find "$DERIVED_DATA/Build/Products/Debug-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
-          test -n "$APP"
+          # LoreApp.app by name: the App Clip (LoreClip.app) is built next to it.
+          APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/LoreApp.app"
+          test -d "$APP"
           [[ -n "${SCREENS:-}" ]] || unset SCREENS
           bash scripts/ci-screenshots.sh "$APP" screenshots
+
+      # The App Clip's screens (ClipShots in LoreClip/LoreClipApp.swift), dark and light, standard
+      # text only, into screenshots/clip. Skipped on a run that picked its own screens.
+      - name: Take App Clip screenshots
+        env:
+          SCREENS: ${{ github.event.inputs.screens }}
+          DEVICE: ${{ github.event.inputs.device }}
+        run: |
+          set -euo pipefail
+          if [[ -n "${SCREENS:-}" ]]; then echo "Screens were picked; skipping the clip."; exit 0; fi
+          CLIP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/LoreClip.app"
+          test -d "$CLIP"
+          du -sh "$CLIP"
+          # An App Clip doesn't run next to its full app: take the app off this job's simulator first.
+          for UDID in $(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for ds in json.load(sys.stdin)["devices"].values():
+              for d in ds:
+                  if d["name"] == sys.argv[1]:
+                      print(d["udid"])' "$SIM_NAME"); do
+            xcrun simctl uninstall "$UDID" com.noahbutler.LoreApp || true
+          done
+          SCREENS="clip-night clip-shared clip-who clip-ask clip-take clip-done clip-asked clip-night-light clip-who-light clip-take-light clip-done-light" \
+            SIZES="large" bash scripts/ci-screenshots.sh "$CLIP" screenshots/clip
 
       - name: Upload screenshots
         id: upload

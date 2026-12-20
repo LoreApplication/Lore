@@ -564,6 +564,8 @@ struct ScreenshotHarness: View {
             // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
+            // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
+            case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             // Log a night v2, every step of the approved mockup (LogNightRitual.swift).
             case let name where LogNightShotScreen.screens.contains(name): LogNightShotScreen(name: name)

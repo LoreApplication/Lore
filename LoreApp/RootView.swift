@@ -1792,7 +1792,9 @@ struct RootView: View {
                     FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                              joinedOffers: model.joinedOffers,
                              onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
-                             ownNightCount: model.db.evenings.count)
+                             ownNightCount: model.db.evenings.count,
+                             onOpenExplore: { tapTab(.explore) },
+                             onAddWeekend: { logLastNight() })
                         .id(feedIdentity)
                 }
             }, profile: {
@@ -2721,6 +2723,8 @@ struct HeaderView: View {
     var activityBell = false
     var activityDot = false
     var onActivity: () -> Void = {}
+    /// The week's kicker's moment: now, or a fixed one on PR screenshots.
+    var kickerNow: Date? = nil
 
     /// The empty space between a header glyph and the edge of its 44 pt tap area. The button moves
     /// this far into the margin so the glyph, not the tap area, lines up with the page's edge.
@@ -2737,9 +2741,15 @@ struct HeaderView: View {
             // The app icon's wordmark (main's #187). On Feed it is the page's title, drawn big
             // (the facelift's "lore." in place of the word "Feed"). Elsewhere the padding gives it
             // about the line height the "Lore" title had, so the header keeps its height.
-            LoreWordmark(isHeader: true, size: HeaderView.wordmarkSize(for: tab))
-                .padding(.vertical, tab == .feed ? 0 : 7)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                LoreWordmark(isHeader: true, size: HeaderView.wordmarkSize(for: tab))
+                    .padding(.vertical, tab == .feed ? 0 : 7)
+                // The week's rhythm: "monday · dec 14" under the wordmark on Feed.
+                if tab == .feed && LaunchFlags.weekRhythm {
+                    WeekKicker(text: WeekRhythm.kicker(at: kickerNow ?? Date(), calendar: .current))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if tab == .feed && activityBell {
                 // 44 pt tap area; the glyph stops growing at XL so it isn't clipped.
                 // The Orbit mockup's bell (FeedBellButton, OrbitNavBar.swift).

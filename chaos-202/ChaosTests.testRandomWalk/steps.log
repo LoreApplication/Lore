@@ -1,0 +1,101 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-202
+    1.3s chaos seed=202 minutes=10.0 scenario=private
+   22.9s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   24.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   29.0s 1: tap 9 "Profile" id=tab.profile @357,782
+   33.4s 2: swipe up
+   37.5s 3: tap 9 "Gallery" id= @256,197
+   69.4s 4: back (swipe down)
+   75.1s STALL at step 5 (recovered): UI answered in 0.1 s, then 0.3 s; watchdog: 2026-12-20T15:14:03.221Z main thread blocked 14.3 s; after: back (swipe down)
+   79.1s 5: tap 9 "Settings, 2 follow requests" id=gearshape @356,172
+   89.1s 6: tap 75 "" id= @201,360
+   93.6s 7: swipe down (dismiss)
+   99.6s 8: tap 40 "" id= @340,610
+  104.5s 9: tap 9 "Appearance, Light" id= @201,500
+  110.9s 10: tap 9 "Done" id= @349,100
+  114.5s 11: tap 9 "Nights" id= @156,501
+  120.4s 12: swipe up
+  127.2s 13: tap 9 "with Sam, Dec 14" id= @127,824
+  134.8s 14: tap 9 "Jazz Cellar, the highlight, 8:30 PM · Live music · West Village, NY" id= @201,756
+  184.6s 15: swipe down
+  190.5s STALL at step 16 (recovered): UI answered in 0.4 s, then 0.2 s; watchdog: 2026-12-20T15:15:40.004Z main thread blocked 37.1 s; after: tap "Jazz Cellar, the highlight, 8:30 PM · Live music · West Village, NY" id=
+  193.1s 16: tap 9 "Close" id=chevron.left @38,90
+  200.2s 17: swipe up
+  218.0s 18: tap 9 "7 PM, Taco Spot, then Disco Basement, the highlight." id= @140,711
+  225.0s STALL at step 19 (recovered): UI answered in 0.6 s, then 0.6 s; watchdog: 2026-12-20T15:16:46.300Z main thread blocked 11.9 s; after: tap "7 PM, Taco Spot, then Disco Basement, the highlight." id=
+  232.4s 19: tap 9 "More" id= @364,90
+  244.3s 20: tap 9 "Re-rank" id=arrow.up.arrow.down @261,183
+  249.2s 21: tap 9 "It was fine, current" id=rank.bucket.fine @201,540
+  254.4s 22: swipe up
+  260.6s 23: tap 9 "Too tough" id= @253,814
+  267.6s 24: tap 9 "Disco Basement, the highlight, 8:30 PM · Club · Bushwick, NY" id= @201,756
+  285.1s STALL at step 25 (recovered): UI answered in 10.8 s, then 0.5 s; watchdog: ; after: tap "Disco Basement, the highlight, 8:30 PM · Club · Bushwick, NY" id=
+  296.8s 25: tap 9 "Share this night" id=square.and.arrow.up @310,90
+  303.2s 26: swipe up
+  310.1s 27: tap 43 "" id= @201,28
+  318.3s 28: tap 9 "Share" id= @201,762
+  328.2s 29: close iOS share sheet
+  337.5s 30: tap 9 "Done" id= @52,110
+  344.3s 31: swipe up
+  350.0s 32: swipe down
+  357.2s 33: tap 9 "More" id= @364,90
+  368.6s 34: tap 75 "" id= @261,99
+  374.5s 35: type "Maya"
+  380.0s 36: swipe up
+  385.3s 37: swipe up
+  391.8s 38: tap 9 "Move Disco Basement 15 minutes later" id=plus @350,171
+  398.4s 39: swipe down
+  406.4s 40: back (Cancel)
+  411.0s 41: swipe up
+  415.6s 42: swipe down
+  420.4s 43: swipe down
+  426.0s 44: tap 43 "the highlight" id=star.fill @208,745
+  437.0s STALL at step 45 (recovered): UI answered in 5.2 s, then 0.4 s; watchdog: ; after: tap "the highlight" id=star.fill
+  443.0s 45: swipe down (dismiss)
+  449.1s 46: swipe up
+  455.4s 47: swipe up
+  462.0s 48: swipe down (dismiss)
+  467.9s 49: tap 9 "Dec 17, 2026: Best night of the year" id= @251,340
+  473.6s 50: swipe down (dismiss)
+  479.6s 51: tap 9 "Photo 1 of 1" id= @104,805
+  484.8s 52: tap 9 "Bushwick. Lively. Shows its nights." id= @321,346
+  489.0s 53: tap 43 "Food" id=fork.knife @176,607
+  493.8s 54: swipe down
+  499.6s 55: tap 43 "More" id=ellipsis @358,100
+  505.4s 56: tap 9 "Block @maya" id=hand.raised @269,148
+  510.1s 57: swipe left
+  514.9s 58: tap 43 "You and Maya, no nights together yet" id= @201,431
+  519.8s 59: tap 9 "Done" id= @290,100
+  523.4s 60: tap 9 "M, Maya · Last night · with Leo" id= @235,583
+  529.0s 61: tap 9 "More options for @maya" id= @358,100
+  533.5s 62: swipe down (dismiss)
+  537.0s 63: tap 9 "Explore" id=tab.explore @120,770
+  540.8s 64: tap 9 "See all nights on the map" id=explore.focus.close @37,478
+  545.6s 65: tap 42 "Legal" id= @92,500
+  555.3s 66: tap 9 "Lower East Side. Lively. Shows its nights." id= @109,280
+  559.7s 67: tap 43 "Search" id=magnifyingglass @42,93
+  563.9s 68: tap 9 "Check my contacts" id= @200,243
+  570.7s 69: swipe left
+  575.0s 70: swipe down
+  577.0s 71: tap 9 "Log a night" id=tab.add @201,795
+  578.8s 72: swipe down
+  582.8s 73: swipe down
+  586.6s 74: swipe up
+  590.3s 75: back (Close/Cancel/Done)
+  593.5s 76: back (swipe down)
+  597.0s 77: back (swipe down)
+  600.7s 78: tap 43 "Sparkle" id=sparkles @176,630
+  604.5s 79: tap 9 "Lists" id=tab.lists @281,770
+  608.3s 80: swipe up
+  612.9s 81: swipe up
+  616.3s 82: swipe left
+  620.1s 83: tap 9 "Top bars. 2 bars. 1, Wine Bar, 10.0. 2, Corner Bar, 6.8. See list" id= @137,326
+  624.8s 84: tap 9 "Karaoke till close, Dana" id= @117,260
+  627.3s chaos finished: 84 steps, no crash, hang or blank screen
+  627.5s probe chaos-end: 57 elements, snapshot 0.2 s
+  633.0s screenshot 01-chaos-end
+  633.1s app_errors reported by the app: 32
+  633.1s hangs: 2026-12-20T15:14:03.221Z main thread blocked 14.3 s
+2026-12-20T15:15:40.004Z main thread blocked 37.1 s
+2026-12-20T15:16:46.300Z main thread blocked 11.9 s
+

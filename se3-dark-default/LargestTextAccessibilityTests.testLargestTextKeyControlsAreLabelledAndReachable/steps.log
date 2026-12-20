@@ -1,0 +1,59 @@
+  468.7s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-dark-default
+  476.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  488.5s revealed "feed.react" Button after 1 swipes
+  488.8s probe feed-largest: 110 elements, snapshot 0.1 s
+  489.1s screenshot 01-feed-largest
+  491.9s tap tab profile
+  494.5s probe profile-largest: 142 elements, snapshot 0.1 s
+  494.9s screenshot 02-profile-largest
+  497.8s tap + Log a night
+  537.0s FAIL: Timed out after 30 s waiting for field "log.stopSearch"
+  537.2s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @12,66
+  48 id= "New night out" @83,64
+  9 id= "When" @237,66
+  48 id= "sat, dec 19" @253,64
+  43 id=chevron.down "Go Down" @366,85
+  43 id= "The night" @31,135
+  43 id=moon "Do Not Disturb" @379,135
+  48 id= "sat, dec 19 · tap where you went" @16,163
+  48 id= "Where did last night take you?" @16,250
+  48 id= "Let last night fill itself in, Lore reads when and where last night's photos were taken. They stay on your phone until you add one." @16,814
+  43 id=photo.on.rectangle "photo.on.rectangle" @39,838
+  48 id= "Let last night fill itself in" @82,827
+  48 id= "Lore reads when and where last night's photos were taken. They stay on your phone until you add one." @82,934
+  9 id= "Use last night's photos" @16,1262
+  48 id= "your places" @16,1388
+  9 id=log.addAStop "Add a stop" @16,1868
+  43 id=plus "Add" @92,1886
+  48 id= "Add a stop" @115,1868
+  9 id= "Rank this night →" @16,1957
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  538.7s screenshot failure
+  539.0s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @12,66
+  48 id= "New night out" @83,64
+  9 id= "When" @237,66
+  48 id= "sat, dec 19" @253,64
+  43 id=chevron.down "Go Down" @366,85
+  43 id= "The night" @31,135
+  43 id=moon "Do Not Disturb" @379,135
+  48 id= "sat, dec 19 · tap where you went" @16,163
+  48 id= "Where did last night take you?" @16,250
+  48 id= "Let last night fill itself in, Lore reads when and where last night's photos were taken. They stay on your phone until you add one." @16,814
+  43 id=photo.on.rectangle "photo.on.rectangle" @39,838
+  48 id= "Let last night fill itself in" @82,827
+  48 id= "Lore reads when and where last night's photos were taken. They stay on your phone until you add one." @82,934
+  9 id= "Use last night's photos" @16,1262
+  48 id= "your places" @16,1388
+  9 id=log.addAStop "Add a stop" @16,1868
+  43 id=plus "Add" @92,1886
+  48 id= "Add a stop" @115,1868
+  9 id= "Rank this night →" @16,1957
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  1 id= "Vertical scroll bar, 3 pages" @369,100
+  539.0s FAILED
+  539.0s app_errors reported by the app: 15

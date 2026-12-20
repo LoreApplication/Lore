@@ -1,0 +1,39 @@
+ 1213.4s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15-light-default
+ 1219.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 1223.2s probe feed-location-denied: 142 elements, snapshot 0.2 s
+ 1223.5s screenshot 01-feed-location-denied
+ 1225.7s tap tab explore
+ 1230.9s tap Explore's search
+ 1235.7s tap contacts in Explore's search
+ 1241.4s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1242.7s slow: 7.0 s found the contacts-off message
+ 1242.8s probe contacts-denied: 128 elements, snapshot 0.1 s
+ 1243.1s screenshot 02-contacts-denied
+ 1244.9s tap Cancel the search
+ 1249.0s tap + Log a night
+ 1260.0s tap Add a stop
+ 1266.4s tap field Search a place
+ 1269.0s type "Taco Spot"
+ 1280.1s tap add stop Taco Spot
+ 1287.1s tap field Name the night
+ 1289.8s type "Denied night"
+ 1296.3s tap stop 1
+ 1299.9s tap photos for stop 1
+ 1314.2s picked photo 1
+ 1315.8s probe photo-picker: 108 elements, snapshot 1.1 s
+ 1316.3s screenshot 03-photo-picker
+ 1321.9s tap picker Done
+ 1329.3s tap Done on the stop's sheet
+ 1333.9s tap Rank this night
+ 1340.8s tap gut take rank.bucket.loved
+ 1347.4s tap compare rank.compare.new
+ 1357.1s tap compare rank.compare.new
+ 1365.5s tap compare rank.compare.new
+ 1366.3s ranking done after 4 answers
+ 1369.1s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1371.5s tap Done
+ 1376.3s tap Done on Who was there?
+ 1384.6s tap Done on the share card
+ 1386.2s probe logged-with-permissions-denied: 36 elements, snapshot 0.1 s
+ 1386.7s screenshot 04-logged-with-permissions-denied
+ 1386.8s app_errors reported by the app: 17

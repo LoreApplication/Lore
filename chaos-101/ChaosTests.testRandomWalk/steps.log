@@ -1,0 +1,114 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-101
+    1.0s chaos seed=101 minutes=10.0 scenario=power
+   16.7s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   18.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   20.1s 1: swipe up
+   24.1s 2: swipe down
+   28.1s 3: tap 9 "Log a night" id=tab.add @201,795
+   32.6s 4: back (Close/Cancel/Done)
+   37.1s 5: tap 9 "Comments" id= @107,697
+   41.4s 6: tap 9 "" id= @367,161
+   47.2s 7: tap 9 "Report comment" id=flag @259,175
+   51.9s 8: back (Cancel)
+   57.4s 9: tap 9 "More options for @dana" id= @367,219
+   63.6s 10: tap 9 "Block @dana" id=hand.raised @259,275
+   67.3s 11: swipe left
+   72.1s 12: back (Done)
+   75.9s 13: tap 9 "Activity" id= @364,99
+   79.9s 14: swipe up
+   83.5s 15: tap 9 "Accept" id= @257,294
+   87.3s 16: swipe up
+   91.4s 17: tap 9 "T, Theo Brooks, @theo · 3h" id= @107,226
+   95.5s 18: tap 43 "" id= @201,461
+   99.8s 19: swipe up
+  103.7s 20: tap 9 "Follow" id= @353,164
+  108.0s 21: tap 9 "Done" id= @290,100
+  111.6s 22: tap 43 "Comment Left" id=bubble.left @97,697
+  115.9s 23: back (swipe down)
+  119.5s 24: tap 43 "Share" id=square.and.arrow.up @352,173
+  122.9s 25: tap 43 "Comment Left" id=bubble.left @97,697
+  127.7s 26: tap 9 "Invite friends" id= @201,415
+  133.6s 27: close iOS share sheet
+  137.6s 28: tap 9 "Decline" id= @336,226
+  141.9s 29: tap 9 "Lists" id=tab.lists @281,770
+  145.4s 30: tap 9 "Want to try" id= @201,701
+  149.1s 31: swipe down
+  153.2s 32: tap 9 "Done" id= @349,100
+  156.6s 33: tap 9 "Top bars" id= @73,178
+  160.7s 34: swipe up
+  164.3s 35: tap 9 "West Village, NY" id= @96,317
+  168.5s 36: tap 9 "Open in Maps" id= @71,246
+  187.6s 37: tap 9 "Rooftop and ramen, Dec 13, Score 7.4, Loved it" id= @201,416
+  193.8s 38: swipe down
+  200.0s 39: swipe up
+  204.6s 40: swipe down (dismiss)
+  209.7s 41: back (Close/Cancel/Done)
+  214.3s 42: tap 9 "Late-night slices 2, Sep 2, Score 4.5, It was fine" id= @201,846
+  220.6s 43: tap 43 "the highlight" id=star.fill @153,725
+  231.9s STALL at step 44 (recovered): UI answered in 5.1 s, then 0.2 s; watchdog: 2026-12-20T14:32:04.054Z main thread blocked 5.9 s; after: tap "the highlight" id=star.fill
+  237.5s 44: tap 9 "Who was there? Add people" id=night.addPeople @201,368
+  243.1s 45: back (Close/Cancel/Done)
+  247.8s 46: tap 9 "Who was there? Add people" id=night.addPeople @201,368
+  252.5s 47: tap 9 "Maya, not on Lore yet, add" id= @266,305
+  256.5s 48: tap 9 "M, Maya" id= @50,225
+  260.7s 49: swipe up
+  266.0s 50: swipe up
+  271.3s 51: back (Close/Cancel/Done)
+  275.8s 52: swipe down
+  280.3s 53: swipe down (dismiss)
+  284.9s 54: tap 9 "Open in Maps" id= @71,246
+  295.5s 55: tap 9 "Brunch that went long, Nov 14, Score 8.1, Loved it" id= @201,488
+  302.1s 56: tap 9 "" id= @364,100
+  310.1s 57: tap 43 "edit" id=pencil @176,235
+  315.9s 58: tap 43 "Sort" id=arrow.up.arrow.down @302,634
+  322.6s 59: back (Close/Cancel/Done)
+  328.9s 60: tap 9 "Re-rank" id= @328,871
+  335.2s 61: tap 9 "It was fine" id=rank.bucket.fine @201,494
+  341.9s 62: tap 9 "Too tough" id= @253,814
+  348.5s 63: back (Cancel)
+  354.7s 64: tap 9 "Taco Spot, 8:30 PM · Restaurant · Chelsea, NY" id= @201,736
+  369.8s 65: tap 9 "Close" id=chevron.left @38,100
+  376.6s 66: swipe left
+  383.2s 67: tap 9 "Cover photo" id= @201,282
+  388.8s 68: swipe up
+  396.1s 69: tap 75 "" id= @201,451
+  403.2s 70: tap 75 "" id= @201,451
+  408.8s 71: back (Close/Cancel/Done)
+  414.7s 72: tap 9 "Share this night" id=square.and.arrow.up @310,100
+  421.4s 73: back (Done)
+  427.2s 74: tap 9 "" id= @364,100
+  432.9s 75: swipe left
+  437.8s 76: tap 75 "" id= @201,451
+  442.7s 77: tap 9 "Close" id=xmark @368,88
+  448.4s 78: tap 43 "" id= @201,282
+  455.4s 79: tap 75 "" id= @201,451
+  461.0s 80: back (Close/Cancel/Done)
+  467.6s 81: swipe up
+  473.8s 82: swipe down
+  480.4s 83: tap 9 "More" id= @364,100
+  489.0s 84: tap 43 "add" id=plus @176,109
+  493.6s 85: type "rooftop"
+  500.1s 86: swipe down
+  504.6s 87: swipe down
+  508.8s 88: type "Maya"
+  512.9s 89: swipe up
+  518.4s 90: tap 43 "cup.and.saucer" id=cup.and.saucer @33,1
+  523.1s 91: tap 43 "Sort" id=arrow.up.arrow.down @302,42
+  529.3s 92: swipe up
+  535.6s 93: swipe up
+  541.3s 94: tap 9 "Activity" id= @299,627
+  547.6s 95: tap 43 "Add" id=plus @98,287
+  562.4s 96: tap 43 "" id=PickerOnboardingHeaderViewIcon @51,213
+  569.6s 97: swipe up
+  580.9s 98: tap 9 "Sort and Filter" id=Sort and Filter @52,822
+  586.5s 99: swipe left
+  594.2s 100: swipe up
+  605.1s 101: tap 9 "Collections" id= @248,144
+  612.4s 102: tap 9 "Favorites" id=1735519F-EA6E-461D-BECA-31041A491CD1 @79,286
+  621.3s 103: swipe up
+  624.2s chaos finished: 103 steps, no crash, hang or blank screen
+  624.6s probe chaos-end: 62 elements, snapshot 0.4 s
+  625.0s screenshot 01-chaos-end
+  625.1s app_errors reported by the app: 23
+  625.1s hangs: 2026-12-20T14:32:04.054Z main thread blocked 5.9 s
+

@@ -1,0 +1,48 @@
+  309.6s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  318.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  325.6s tap + Log a night
+  334.4s tap Add a stop
+  338.1s tap field Search a place
+  339.8s type "Wine Bar"
+  346.2s tap add stop Wine Bar
+  350.8s tap field Name the night
+  352.7s type "Offline night"
+  353.8s network: OFFLINE
+  360.0s tap Add a stop
+  363.5s tap field Search a place
+  365.4s type "Slice Shop"
+  370.2s tap add stop Slice Shop
+  371.4s probe logging-offline: 59 elements, snapshot 0.1 s
+  371.7s screenshot 01-logging-offline
+  375.2s tap Rank this night
+  379.4s tap gut take rank.bucket.loved
+  383.6s tap gut take rank.bucket.loved
+  388.1s tap compare rank.compare.new
+  395.3s tap compare rank.compare.new
+  402.7s tap compare rank.compare.new
+  406.9s tap compare rank.compare.new
+  407.3s ranking done after 6 answers
+  408.6s reveal: #1, of your 9 nights, Great night, New #1 night
+  410.5s tap Done
+  414.4s tap Done on Who was there?
+  421.4s tap Done on the share card
+  424.0s probe offline-banner: 288 elements, snapshot 0.3 s
+  424.1s screenshot 02-offline-banner
+  424.1s network: online
+  425.6s tap dismiss the banner
+  427.3s tap tab feed
+  430.8s tap React Legendary, back online
+  434.4s tap Legendary
+  438.4s probe back-online: 173 elements, snapshot 0.1 s
+  438.7s screenshot 03-back-online
+  440.3s tap tab profile
+  447.3s tap Profile's Nights tab
+  451.4s revealed "Dec 19, 2026: Offline night" Button after 1 swipes
+  452.6s tap Offline night on the Nights calendar
+  458.1s tap •••
+  462.8s tap Edit details on Offline night
+  480.2s offline night reached the server after reconnecting
+  480.4s probe offline-night-after-reconnect: 119 elements, snapshot 0.2 s
+  480.6s screenshot 04-offline-night-after-reconnect
+  483.6s tap Cancel
+  483.7s app_errors reported by the app: 16

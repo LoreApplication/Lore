@@ -136,6 +136,23 @@ final class FaceliftApplyAppTests: XCTestCase {
         XCTAssertEqual(FaceliftShimmer.stops.first?.hex, FaceliftShimmer.stops.last?.hex, "seamless")
     }
 
+    /// With Reduce Motion the shimmer rests, the sheen isn't drawn and the pins are simply there.
+    func testReduceMotionHoldsEverythingStill() {
+        for time in [0.0, 1.0, 2.5, 100] {
+            XCTAssertEqual(ShimmerText.phase(at: time, reduceMotion: true), FaceliftShimmer.restingPhase)
+        }
+        XCTAssertNotEqual(ShimmerText.phase(at: 1.0, reduceMotion: false), ShimmerText.phase(at: 2.5, reduceMotion: false),
+                          "it moves when motion is allowed")
+        XCTAssertFalse(FaceliftSheen.shows(reduceMotion: true))
+        XCTAssertTrue(FaceliftSheen.shows(reduceMotion: false))
+        XCTAssertEqual(NightMapPin.startScale(reduceMotion: true), 1)
+        XCTAssertLessThan(NightMapPin.startScale(reduceMotion: false), 0.1)
+        var env = EnvironmentValues()
+        XCTAssertNil(env.faceliftReduceMotion, "follows the system by default")
+        env.faceliftReduceMotion = true
+        XCTAssertEqual(env.faceliftReduceMotion, true)
+    }
+
     // MARK: Pieces draw
 
     private func renders<V: View>(_ view: V, _ name: String) {
@@ -155,10 +172,10 @@ final class FaceliftApplyAppTests: XCTestCase {
         renders(FeedPostCard(post: .constant(post)), "feed card with a cover")
         renders(FeedRankChip(rank: 1, scoreText: "9.6", scoresVisible: true), "rank chip")
         renders(FeedRankChip(rank: 1, scoreText: "9.6", scoresVisible: true)
-            .environment(\.accessibilityReduceMotion, true), "rank chip, Reduce Motion")
+            .environment(\.faceliftReduceMotion, true), "rank chip, Reduce Motion")
         renders(ShimmerText(text: "#1"), "shimmer")
         renders(FaceliftSheen().frame(width: 200, height: 38), "sheen")
-        renders(NightMapPin(number: 1, name: "Dante").environment(\.accessibilityReduceMotion, true), "map pin")
+        renders(NightMapPin(number: 1, name: "Dante").environment(\.faceliftReduceMotion, true), "map pin")
         renders(FaceliftProfileHeader(avatar: AnyView(Circle().frame(width: 64, height: 64)), name: "Maya",
                                       username: "maya.nyc"), "profile header")
         renders(FaceliftProfileStats(stats: FaceliftProfileStat.own(nights: 31, spots: 47, streakWeeks: 4)), "stats")

@@ -77,7 +77,10 @@ struct NightRecapView: View {
     /// until it's measured, so the bar starts clear.
     @State private var titleFrame = CGRect(x: 0, y: 10_000, width: 0, height: 0)
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
+    /// Reduce Motion for the rank chip's shimmer (`faceliftReduceMotion` overrides it in tests).
+    private var reduceMotion: Bool { reduceOverride ?? systemReduceMotion }
 
     init(eveningId: String, model: AppModel, isPresented: Binding<Bool>, fixture: NightPageFixture? = nil,
          sharedPreview: SharedNightModel? = nil, opensShareCard: Bool = false) {

@@ -53,13 +53,45 @@ struct LoginView: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The message and the button that caused it, for scrolling.
+    static let answerID = "login.answer"
+
+    /// Space above the wordmark. Less at the accessibility sizes, where the form needs the room.
+    static func topSpace(at size: DynamicTypeSize) -> CGFloat {
+        size.isAccessibilitySize ? Theme.spaceLG : 67
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            screen
+                // At the largest text sizes the message can land below the screen, so a failed
+                // try looked like nothing had happened.
+                .onChange(of: error) { _, message in
+                    if message != nil { showAnswer(proxy) }
+                }
+                .onAppear {
+                    if error != nil { showAnswer(proxy, animated: false) }
+                }
+        }
+    }
+
+    /// Scrolls just enough to show the message with its button. Nothing moves if they're in view.
+    private func showAnswer(_ proxy: ScrollViewProxy, animated: Bool = true) {
+        // After the message is laid out.
+        DispatchQueue.main.async {
+            withAnimation(animated ? Animation.default : nil) { proxy.scrollTo(Self.answerID) }
+        }
+    }
+
+    private var screen: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     LoreWordmark(isHeader: true)
-                        .padding(.top, 67).padding(.bottom, Theme.spaceXS + 7)
+                        .padding(.top, Self.topSpace(at: typeSize)).padding(.bottom, Theme.spaceXS + 7)
                     Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil))
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -135,23 +167,26 @@ struct LoginView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                     }
 
-                    if let error = error {
-                        Text(error)
-                            .font(Theme.caption).foregroundColor(Theme.accent)
-                            .padding(.top, Theme.spaceXS).padding(.bottom, Theme.spaceSM)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let error = error {
+                            Text(error)
+                                .font(Theme.caption).foregroundColor(Theme.accent)
+                                .padding(.top, Theme.spaceXS).padding(.bottom, Theme.spaceSM)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
 
-                    PrimaryButton(
-                        title: AccountForm.submitTitle(mode, loading: loading, holdsNight: holdsNight),
-                        disabled: loading
-                    ) { submit() }
-                    .padding(.top, Theme.spaceSM)
+                        PrimaryButton(
+                            title: AccountForm.submitTitle(mode, loading: loading, holdsNight: holdsNight),
+                            disabled: loading
+                        ) { submit() }
+                        .padding(.top, Theme.spaceSM)
+                    }
+                    .id(Self.answerID)
 
                     if mode == .signUp {
                         // App Review guideline 1.2: people agree to the terms (no tolerance for
                         // objectionable content or abusive users) before they can post anything.
-                        Text("By signing up, you agree to the [Terms](https://loreapplication.github.io/Lore/terms.html) and [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html). Lore has no tolerance for objectionable content or abusive users.")
+                        Text("By signing up, you agree to the [Terms](https://loreapplication.github.io/Lore/terms.html) and [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html). Lore has no tolerance for objectionable content or abusive\u{00A0}users.")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .tint(Theme.accent)
                             .multilineTextAlignment(.center)
@@ -172,6 +207,7 @@ struct LoginView: View {
                     .padding(.top, Theme.spaceSM)
                 }
                 .padding(.horizontal, Theme.spaceXL)
+                .padding(.bottom, Theme.spaceLG)
             }
             .sheet(isPresented: $showReset) {
                 ForgotPasswordView(auth: auth, email: email, isPresented: $showReset)
@@ -419,7 +455,7 @@ struct ForgotPasswordView: View {
                         .font(Theme.title).foregroundColor(Theme.text)
                         .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXS)
                     Text(sent
-                         ? "If \(TextBreaks.wrappable(email)) has a Lore account, we sent it a link. Open the email on this phone and tap the link to choose a new password."
+                         ? "If \(TextBreaks.wrappable(email)) has a Lore account, we sent a reset link to that address. Open the email on this phone and tap the link to choose a new password."
                          : "Enter your email and we'll send you a link to reset your password.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -469,7 +505,31 @@ struct SetNewPasswordView: View {
     @State private var error: String?
     @State private var loading = false
 
+    static let newLinkTitle = "Send a new link"
+
     var body: some View {
+        Group {
+            // In this same sheet, so it works over the log in screen and for someone signed in.
+            // When the new link opens Lore, the password fields take its place.
+            if auth.askingForNewResetLink {
+                ForgotPasswordView(auth: auth, email: auth.lastResetEmail, isPresented: askingShown)
+            } else {
+                choosePassword
+            }
+        }
+        .interactiveDismissDisabled()
+    }
+
+    /// Cancel or Done on "Reset password" closes the whole sheet.
+    private var askingShown: Binding<Bool> {
+        Binding(get: { auth.askingForNewResetLink },
+                set: { shown in
+                    guard !shown else { return }
+                    Task { @MainActor in auth.cancelPasswordRecovery() }
+                })
+    }
+
+    private var choosePassword: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             ScrollView {
@@ -493,9 +553,12 @@ struct SetNewPasswordView: View {
                             PrimaryButton(title: loading ? "Checking…" : "Try again",
                                           disabled: loading) { retryLink() }
                                 .padding(.top, 24)
+                        } else {
+                            PrimaryButton(title: Self.newLinkTitle) { auth.askForNewResetLink() }
+                                .padding(.top, 24)
                         }
                     } else {
-                        passwordField("New password", text: $password)
+                        passwordField("New password", text: $password, hint: AccountForm.passwordHint)
                         passwordField("Confirm new password", text: $confirm)
 
                         if let error = error {
@@ -513,17 +576,22 @@ struct SetNewPasswordView: View {
                 .padding(.horizontal, Theme.spaceXL)
             }
         }
-        .interactiveDismissDisabled()
     }
 
-    private func passwordField(_ label: String, text: Binding<String>) -> some View {
+    /// `hint` goes under the box, where sign up has it.
+    private func passwordField(_ label: String, text: Binding<String>, hint: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             FieldLabel(label: label)
-            SecureField("At least 6 characters", text: text)
+            SecureField("", text: text)
                 .textContentType(.newPassword)
-                // VoiceOver names the field by its visible label, not by the placeholder.
+                // The field has no title of its own: VoiceOver names it by its visible label.
                 .accessibilityLabel(label)
                 .modifier(AppFieldBox())
+            if let hint {
+                Text(hint)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }.padding(.bottom, 14)
     }
 
@@ -677,13 +745,7 @@ struct AgeGateDialogView: View {
                 case .askAgain:
                     PrimaryButton(title: AgeGate.shareAction) { onChoose(.shareAgeRange) }
                     outlined(AgeGate.confirmAction) { onChoose(.confirmAdult) }
-                    Button { onChoose(.cancel) } label: {
-                        Text(AgeGate.cancelAction)
-                            .font(Theme.body).foregroundColor(Theme.textSecondary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                    outlined(AgeGate.cancelAction) { onChoose(.cancel) }
                 case .confirm:
                     PrimaryButton(title: AgeGate.confirmAction) { onChoose(.confirmAdult) }
                     outlined(AgeGate.cancelAction) { onChoose(.cancel) }

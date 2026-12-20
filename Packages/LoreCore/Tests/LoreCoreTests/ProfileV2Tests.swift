@@ -363,12 +363,13 @@ final class ProfileV2Tests: XCTestCase {
     // MARK: - Copy
 
     func testYouAndLine() {
+        // The number stays on its word's line: a no-break space after it (audit #335, 169).
         XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 3, nightsTogether: 7),
-                       "You and Ben · 3 weekends in a row")
+                       "You and Ben · 3\u{00A0}weekends in a row")
         XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 1, nightsTogether: 7),
-                       "You and Ben · 7 nights together")
+                       "You and Ben · 7\u{00A0}nights together")
         XCTAssertEqual(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 0, nightsTogether: 1),
-                       "You and Ben · 1 night together")
+                       "You and Ben · 1\u{00A0}night together")
         // Nothing at all rather than "0 nights" or anything that sounds like a miss.
         XCTAssertNil(ProfileV2Copy.youAnd(name: "Ben", weekendStreak: 0, nightsTogether: 0))
     }

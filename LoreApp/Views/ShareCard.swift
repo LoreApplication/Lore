@@ -39,6 +39,8 @@ struct ShareCardData {
     var scoreDisplay: ShareCardScore { ShareCardScore(score: score, bandLabel: bandLabel) }
     /// "Sun, Dec 6, 2026", or `dateLabel` when the stored date isn't known.
     var dayLine: String { formatShareCardDay(nightDate) ?? dateLabel }
+    /// The ticket's "Admit three": you and everyone in the card's "with" line.
+    var admitLine: String { shareAdmitLine(partySize: sharePartySize(person: person)) }
 }
 
 // MARK: - Fixed inks
@@ -512,11 +514,17 @@ private struct Sparkle: View {
     }
 }
 
-/// "Night score / 9.4 / out of 10 / Admit two", on a rose ticket with notches and a perforation.
+/// "Night score / 9.4 / out of 10 / Admit three", on a rose ticket with notches and a perforation.
 /// While scores are locked the band label takes the number's place, with no "out of 10".
 struct ScoreTicket: View {
     let score: ShareCardScore
     let dateLabel: String
+    /// "Admit one", "Admit three": everyone who was there, you included (`shareAdmitLine`).
+    let admitLine: String
+
+    /// The room across the ticket for the two lines under the perforation.
+    static let stubWidth = px(270) - px(28)
+    static let admitFont = Font.system(size: px(22), weight: .semibold)
 
     /// The ticket in mockup pixels (before its tilt).
     static let mockupSize = CGSize(width: 270, height: 420)
@@ -543,7 +551,8 @@ struct ScoreTicket: View {
             .stroke(CardInk.onRose.opacity(0.55),
                     style: StrokeStyle(lineWidth: px(4), lineCap: .round, dash: [0, px(9)]))
             VStack(spacing: px(4)) {
-                Text("Admit two").font(.system(size: px(22), weight: .semibold))
+                Text(admitLine).font(Self.admitFont)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Text(dateLabel).font(.system(size: px(22), weight: .medium)).opacity(0.75)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
@@ -582,8 +591,8 @@ struct ScoreTicket: View {
 struct TicketBandLabel: View {
     let text: String
 
-    /// The room across the ticket for the label.
-    static let width = px(270) - px(36)
+    /// The room across the ticket for the label, with air at both sides.
+    static let width = px(270) - px(64)
 
     var body: some View {
         Text(text)
@@ -796,6 +805,8 @@ struct ShareCardHeader: View {
                 .lineLimit(Self.titleLines)
                 .minimumScaleFactor(Self.minimumTitleScale)
                 .padding(.top, px(12))
+                // A full line stops short of the tilted ticket beside it.
+                .padding(.trailing, px(24))
                 .layoutPriority(-1)
             if let withLine {
                 Text(withLine)
@@ -864,7 +875,7 @@ struct ShareCardView: View {
             background
             photosOrReceipt
             header
-            ScoreTicket(score: data.scoreDisplay, dateLabel: data.dateLabel)
+            ScoreTicket(score: data.scoreDisplay, dateLabel: data.dateLabel, admitLine: data.admitLine)
                 .rotationEffect(.degrees(Self.ticketRotation))
                 .offset(x: px(Self.ticketOrigin.x), y: px(Self.ticketOrigin.y))
             Sparkle(x: 1000, y: 210, size: 40)
@@ -908,6 +919,10 @@ struct ShareCardView: View {
     /// goes right to the edge.
     static let photoSafeInset: CGFloat = 48
 
+    /// How far the main photo's top tape starts above its paper (negative is up). Any higher and it
+    /// runs over the "with Sam and Maya" line, which can sit at the very bottom of the header.
+    static let mainTapeY: CGFloat = -4
+
     /// The polaroids for `layout` and the sparkles around them, in mockup pixels: share card v2
     /// ("bigger photos", mockups/cards-v2/src/r4.py), with every photo pulled in to
     /// `photoSafeInset`. The main photo is drawn first and the others on top of it: with 2 photos
@@ -921,14 +936,14 @@ struct ShareCardView: View {
             return (nil, [], [(960, 900, 40)])
         case .single:
             return (PolaroidSpec(x: 110, y: 632, photoWidth: 820, photoHeight: 750, rotation: -2.5, caption: 56,
-                                 tapes: [TapeSpec(x: 320, y: -26, width: 200, rotation: -3, rose: plain),
+                                 tapes: [TapeSpec(x: 320, y: mainTapeY, width: 200, rotation: -3, rose: plain),
                                          TapeSpec(x: -36, y: 690, width: 130, rotation: -40, rose: rose)]),
                     [], [(52, 1240, 40)])
         case .pair:
             // The mockup's x 56 and 700 ran past the side margins once tilted: the main photo moves
             // in to x 68 and the second (a little smaller, 290x330) to x 680.
             return (PolaroidSpec(x: 68, y: 636, photoWidth: 720, photoHeight: 740, rotation: -2.5, caption: 52,
-                                 tapes: [TapeSpec(x: 270, y: -26, width: 190, rotation: -3, rose: plain)]),
+                                 tapes: [TapeSpec(x: 270, y: mainTapeY, width: 190, rotation: -3, rose: plain)]),
                     [PolaroidSpec(x: 680, y: 880, photoWidth: 290, photoHeight: 330, rotation: 6, caption: 36,
                                   tapes: [TapeSpec(x: 100, y: -22, width: 120, rotation: 6, rose: rose)])],
                     [(960, 1350, 40)])
@@ -943,7 +958,7 @@ struct ShareCardView: View {
     /// cropped from the top.
     private static func stripMain(caption: CGFloat, style: PolaroidCaption) -> PolaroidSpec {
         PolaroidSpec(x: 90, y: 636, photoWidth: 820, photoHeight: 540, rotation: -2, caption: caption,
-                     tapes: [TapeSpec(x: 320, y: -26, width: 190, rotation: -2)],
+                     tapes: [TapeSpec(x: 320, y: mainTapeY, width: 190, rotation: -2)],
                      captionStyle: style, cropAnchorY: 0.3)
     }
 

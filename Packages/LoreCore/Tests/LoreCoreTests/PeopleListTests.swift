@@ -147,6 +147,8 @@ final class PeopleListTests: XCTestCase {
         let list = PeopleList.friend(circle: circle, myId: "u-noah")
         XCTAssertEqual(list.rows.map(\.name), ["You", "Jake"])
         XCTAssertEqual(list.rows.first?.kind, .you)
+        // Your circle has your own letter, as everywhere else (audit #335, 179): not "Y" for "You".
+        XCTAssertEqual(list.rows.map(\.initial), ["N", "J"])
         XCTAssertFalse(list.rows.first?.isMutual ?? true, "you are never marked mutual")
         XCTAssertTrue(list.rows[1].isMutual)
         XCTAssertFalse(list.rows.contains { $0.kind == .notOnLore || $0.kind == .privateAccount })

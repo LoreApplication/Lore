@@ -288,7 +288,9 @@ struct AddedNightSheet: View {
                 }
                 if let line = night.photosLine {
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                        // Out to the card's edge, so a photo cut there reads as "more to the side".
                         PhotoStrip(urls: night.photoURLs)
+                            .padding(.trailing, -Theme.spaceMD)
                         Text(line)
                             .font(Theme.body).foregroundColor(Theme.text)
                             .fixedSize(horizontal: false, vertical: true)
@@ -308,11 +310,10 @@ struct AddedNightSheet: View {
                         .minTapTarget()
                 }
                 .buttonStyle(.plain)
-                .padding(.top, Theme.spaceXS)
+                .padding(.top, Theme.spaceSM)
             }
             .padding(.horizontal, Theme.spaceXL)
-            .padding(.top, Theme.spaceXL)
-            .padding(.bottom, Theme.spaceLG)
+            .padding(.vertical, Theme.spaceXL)
         }
         .background(Theme.background.ignoresSafeArea())
         .presentationDragIndicator(.visible)

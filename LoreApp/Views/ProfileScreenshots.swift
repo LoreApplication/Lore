@@ -12,7 +12,7 @@ import LoreCore
 //   card, Your people, Your nights.
 // - `profile-own-top-dark`: the same in dark mode.
 // - `profile-own-cover`: `profile-own-top` with the #1 night's cover set to its second photo
-//   (Los Tacos), so the hero shows that photo, not the first one added.
+//   (Bar Pisellino), so the hero shows that photo, not the first one added.
 // - `profile-own-scrolled`: scrolled down Your nights to #5 (Your people above it).
 // - `profile-own-spots`: the Spots tab.
 // - `profile-own-stats`: the Stats tab.
@@ -46,7 +46,12 @@ enum ProfileShots {
     static let tryScreens = ["night-menu", "night-menu-own", "try-route-card", "settings-privacy", "hidden-people"]
 
     static let rileyId = "0de00000-0000-4000-8000-0000000000c1"
-    static let samId = "0de00000-0000-4000-8000-0000000000c2"
+    // Sam, Jess, Nia and Maya have the ids the Activity and search screens use, so each has one
+    // face colour on every screenshot.
+    static let samId = "0de00000-0000-4000-8000-0000000000b1"
+    static let jessId = "0de00000-0000-4000-8000-0000000000b3"
+    static let niaId = "0de00000-0000-4000-8000-0000000000d5"
+    static let mayaId = "0de00000-0000-4000-8000-0000000000d3"
     static let jordanId = "0de00000-0000-4000-8000-0000000000c3"
     static let leeId = "0de00000-0000-4000-8000-0000000000c4"
 
@@ -153,21 +158,20 @@ enum ProfileShots {
 
     private static let rileyNights: [ShotNight] = {
         var nights: [ShotNight] = [
-            ShotNight(id: "n1", title: "WV Holiday Bar Crawl", person: "Sam", date: "2026-12-06", bucket: .loved,
-                      stops: [("Los Tacos No. 1", .dinner, "Chelsea Market", 20 * 60, false),
-                              ("High Line", .activity, "Chelsea", nil, false),
-                              ("Dante", .drinks, "West Village", nil, true),
-                              ("Lucien", .dinner, "East Village", nil, false)],
-                      photos: ["dante", "tacos", "lucien"], likes: 21, comments: 4, tagsSam: true),
-            ShotNight(id: "n2", title: "Birthday at Bar Lucia", person: "Jess, Theo +3", date: "2026-11-21", bucket: .loved,
+            ShotNight(id: "n1", title: "WV Holiday Bar Crawl", person: "Sam, Maya", date: "2026-12-12", bucket: .loved,
+                      stops: [("Dante", .drinks, "West Village", 21 * 60 + 15, true),
+                              ("Bar Pisellino", .drinks, "West Village", 22 * 60 + 45, false),
+                              ("Employees Only", .drinks, "West Village", 15, false)],
+                      photos: ["dante", "pisellino", "lucien"], likes: 21, comments: 4, tagsSam: true),
+            ShotNight(id: "n2", title: "Birthday at Bar Lucia", person: "Jess, Theo +3", date: "2026-11-20", bucket: .loved,
                       stops: [("Bar Lucia", .drinks, "East Village", 19 * 60 + 30, false),
                               ("Bar Pisellino", .drinks, "West Village", nil, true)],
                       photos: ["lucia", "pisellino", "karaoke", "neon", "roof", "dante"], likes: 6, comments: 0),
-            ShotNight(id: "n3", title: "Wildair and a nightcap", person: "Nia", date: "2026-11-07", bucket: .loved,
+            ShotNight(id: "n3", title: "Wildair and a nightcap", person: "Nia", date: "2026-10-30", bucket: .loved,
                       stops: [("Wildair", .dinner, "Lower East Side", 19 * 60, true),
                               ("Attaboy", .drinks, "Lower East Side", nil, false)],
                       photos: ["roof", "lucien"], likes: 9, comments: 2),
-            ShotNight(id: "n4", title: "Jazz at Smalls", person: "Sam", date: "2026-10-17", bucket: .loved,
+            ShotNight(id: "n4", title: "Jazz at Smalls", person: "Theo", date: "2026-10-09", bucket: .loved,
                       stops: [("Smalls", .activity, "West Village", 21 * 60, true)],
                       photos: ["neon"], likes: 6, comments: 0),
             ShotNight(id: "n5", title: "Karaoke till close", person: "Sam, Jess", date: "2026-09-25", bucket: .loved,
@@ -180,13 +184,23 @@ enum ProfileShots {
                       stops: [("Dante", .drinks, "West Village", 21 * 60 + 40, false),
                               ("Los Tacos No. 1", .dinner, "Chelsea Market", nil, false)],
                       photos: ["neon"], likes: 3, comments: 1),
+            // With the nights above: a night out in each of the last five weeks ("5-week streak"),
+            // and Sam on three weekends in a row (Nov 28, Dec 5, Dec 12), as on Sam's profile.
+            ShotNight(id: "n8", title: "Noodles and neon", person: "Sam", date: "2026-12-05", bucket: .loved,
+                      stops: [("Nom Wah", .dinner, "Chinatown", 20 * 60, false),
+                              ("Insa", .club, "Gowanus", 22 * 60 + 30, true)],
+                      photos: ["karaoke", "neon"], likes: 8, comments: 1, tagsSam: true),
+            ShotNight(id: "n9", title: "Leftovers, then Le Bain", person: "Sam", date: "2026-11-28", bucket: .loved,
+                      stops: [("Le Bain", .club, "Meatpacking", 23 * 60, false)], likes: 5, tagsSam: true),
+            ShotNight(id: "n10", title: "Rooftop in coats", person: "Nia", date: "2026-11-13", bucket: .loved,
+                      stops: [("Westlight", .drinks, "Williamsburg", 19 * 60, false)], photos: ["roof"], likes: 4),
         ]
         let fillerPlaces: [(String, Category, String)] = [
             ("Bar Pisellino", .drinks, "West Village"), ("Via Carota", .dinner, "West Village"),
             ("Death & Co", .drinks, "East Village"), ("Nowon", .dinner, "East Village"),
             ("Le Bain", .club, "Meatpacking"), ("Comedy Cellar", .activity, "Greenwich Village"),
         ]
-        for i in 8...24 {
+        for i in 11...24 {
             let place = fillerPlaces[i % fillerPlaces.count]
             let month = 3 + (i % 6)
             nights.append(ShotNight(id: "n\(i)", title: "Night out \(i)", person: i % 3 == 0 ? "Sam" : "",
@@ -295,24 +309,29 @@ enum ProfileShots {
                                 ("Lilia", "Dinner", "Williamsburg", nil, false, "loved"),
                                 ("Black Flamingo", "Club", "Williamsburg", nil, false, "loved")],
                         photos: ["roof", "neon", "karaoke"]),
-            serverNight("0de00000-0000-4000-8000-00000000d002", owner: samId, title: "Karaoke for Kemi",
-                        person: "you, Kemi", date: "2026-12-05", score: 9.2,
+            serverNight("0de00000-0000-4000-8000-00000000d002", owner: samId, title: "Noodles and neon",
+                        person: "Riley", date: "2026-12-05", score: 9.2,
                         stops: [("Nom Wah", "Dinner", "Chinatown", 20 * 60, false, "loved"),
                                 ("Insa", "Club", "Gowanus", nil, true, "loved")],
                         photos: ["karaoke", "neon"], tagsRiley: true),
             serverNight("0de00000-0000-4000-8000-00000000d003", owner: samId, title: "WV Holiday Bar Crawl",
-                        person: "Riley", date: "2026-12-06", score: 9.0,
-                        stops: [("Los Tacos No. 1", "Dinner", "Chelsea Market", 20 * 60, false, "loved"),
-                                ("Dante", "Drinks", "West Village", nil, true, "loved"),
-                                ("Lucien", "Dinner", "East Village", nil, false, "fine")],
-                        photos: ["tacos", "dante"]),
+                        person: "Riley, Maya", date: "2026-12-12", score: 9.0,
+                        stops: [("Dante", "Drinks", "West Village", 21 * 60 + 15, true, "loved"),
+                                ("Bar Pisellino", "Drinks", "West Village", 22 * 60 + 45, false, "loved"),
+                                ("Employees Only", "Drinks", "West Village", 15, false, "fine")],
+                        photos: ["pisellino", "dante"], tagsRiley: true),
             serverNight("0de00000-0000-4000-8000-00000000d004", owner: samId, title: "Smalls, then pizza",
                         person: "", date: "2026-10-17", score: 8.4,
                         stops: [("Smalls", "Activity", "West Village", 21 * 60, true, "loved"),
                                 ("Joe's Pizza", "Dinner", "Greenwich Village", nil, false, "fine")],
                         photos: ["neon"]),
+            // The third weekend in a row with Riley ("You and Sam · 3 weekends in a row").
+            serverNight("0de00000-0000-4000-8000-00000000d005", owner: samId, title: "Leftovers, then Le Bain",
+                        person: "Riley", date: "2026-11-28", score: 8.3,
+                        stops: [("Le Bain", "Club", "Meatpacking", 23 * 60, false, "loved")],
+                        tagsRiley: true),
         ]
-        for i in 5...12 {
+        for i in 6...12 {
             nights.append(serverNight(String(format: "0de00000-0000-4000-8000-00000000d%03d", i), owner: samId,
                                       title: "Night out \(i)", person: "", date: String(format: "2026-0%d-1%d", 1 + i % 8, i % 9),
                                       score: 8.2 - Double(i) * 0.3,
@@ -343,7 +362,7 @@ struct CoverPagerShot: View {
     let startIndex: Int
 
     var body: some View {
-        let urls = ["dante", "tacos", "lucien"].compactMap { ProfileShots.photos[$0] }
+        let urls = ["dante", "pisellino", "lucien"].compactMap { ProfileShots.photos[$0] }
         let refs = urls.enumerated().map { i, url in
             NightPhotoRef(id: String(format: "0de00000-0000-4000-8000-0000000000f%d", i), url: url)
         }
@@ -406,8 +425,8 @@ enum TryShots {
     static var people: [ProfilePerson] {
         let sam = PeopleNight.Tagged(userId: ProfileShots.samId, username: "samokafor", displayName: "Sam Okafor")
         return profilePeople([
-            PeopleNight(nightId: "a", date: "2026-12-06", tagged: [sam], withText: "Jess"),
-            PeopleNight(nightId: "b", date: "2026-11-21", tagged: [sam], withText: "Jess, Theo"),
+            PeopleNight(nightId: "a", date: "2026-12-05", tagged: [sam], withText: "Jess"),
+            PeopleNight(nightId: "b", date: "2026-11-20", tagged: [sam], withText: "Jess, Theo"),
             PeopleNight(nightId: "c", date: "2026-10-02", tagged: [sam], withText: ""),
         ])
     }
@@ -490,8 +509,8 @@ struct OwnNightMenuShot: View {
             SimpleSectionHeading(title: "Your nights", count: 24)
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
             VStack(alignment: .leading, spacing: 0) {
-                SimpleNightRow(rank: 2, coverURL: ProfileShots.photos["tacos"], title: "WV Holiday Bar Crawl",
-                               meta: nightRowMeta(person: "Sam, Jess", date: "2026-12-06"), score: "9.1")
+                SimpleNightRow(rank: 2, coverURL: ProfileShots.photos["dante"], title: "WV Holiday Bar Crawl",
+                               meta: nightRowMeta(person: "Sam, Maya", date: "2026-12-12"), score: "9.1")
                     .background(Theme.background)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
@@ -619,9 +638,9 @@ struct ProfileShotScreen: View {
         }
         var riley = ProfileShots.rileyFixture
         if name == "profile-own-top" { riley.followRequests = 2 }
-        if name == "profile-own-cover", let tacos = ProfileShots.photos["tacos"] {
+        if name == "profile-own-cover", let pisellino = ProfileShots.photos["pisellino"] {
             // Fixture photos use their URL as their id.
-            riley.coverPhotoIds["n1"] = tacos
+            riley.coverPhotoIds["n1"] = pisellino
         }
         if name == "profile-avatar-viewer" { riley.avatarURL = ProfileShots.avatars["riley"] }
         if LaunchFlags.profileV2 { riley.v2 = ProfileV2Shots.legacyOwnFixture(name) }

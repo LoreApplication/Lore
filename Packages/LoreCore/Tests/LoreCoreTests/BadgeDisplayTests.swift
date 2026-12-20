@@ -224,6 +224,33 @@ final class BadgeDisplayTests: XCTestCase {
         XCTAssertEqual(ColorMath.contrastRatio(0x767676, 0xFFFFFF), 4.54, accuracy: 0.01)
     }
 
+    /// Audit #335, 80: initials were near-black on mid-tone circles in dark mode. The ink now
+    /// follows the circle's own colour.
+    func testInitialInkReadsOnEveryCircle() {
+        XCTAssertEqual(ColorMath.ink(on: 0x5E4B7E), ColorMath.lightInk)
+        XCTAssertEqual(ColorMath.ink(on: Palette.accent.light), ColorMath.lightInk)
+        XCTAssertEqual(ColorMath.ink(on: Palette.accent.dark), ColorMath.darkInk)
+        let circles = FaceColor.inks + [Palette.accent.light, Palette.accent.dark]
+        for circle in circles {
+            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(ColorMath.ink(on: circle), circle), 4.5,
+                                        String(circle, radix: 16))
+        }
+        for step: UInt32 in 0...255 {
+            let grey = step << 16 | step << 8 | step
+            XCTAssertGreaterThanOrEqual(ColorMath.contrastRatio(ColorMath.ink(on: grey), grey), 4, "\(step)")
+        }
+    }
+
+    /// Audit #335, 199: one person, one colour, whichever way a screen spells their id.
+    func testAPersonHasOneFaceColor() {
+        let id = "0DE00000-0000-4000-8000-00000000C001"
+        XCTAssertEqual(FaceColor.ink(for: id), FaceColor.ink(for: "u:" + id.lowercased()))
+        XCTAssertEqual(FaceColor.ink(for: id), FaceColor.ink(for: "U:" + id))
+        XCTAssertTrue(FaceColor.inks.contains(FaceColor.ink(for: "")))
+        let used = Set((0..<40).map { FaceColor.ink(for: "0de00000-0000-4000-8000-0000000000\(10 + $0)") })
+        XCTAssertGreaterThan(used.count, 2, "people next to each other mostly look different")
+    }
+
     func testDeltaEAndHue() {
         XCTAssertEqual(ColorMath.deltaE(0x123456, 0x123456), 0, accuracy: 0.0001)
         XCTAssertEqual(ColorMath.lab(0xFFFFFF).l, 100, accuracy: 0.1)

@@ -7,8 +7,10 @@ import LoreCore
 // - People: the layered web with a Web / List toggle (PeopleWebView.swift, PeopleListView.swift).
 //   A tap on a face opens a card; its name opens that profile on its People tab, with a
 //   breadcrumb row on top ("Noah › Ben › Dante").
-// - Nights: a month calendar with a dot on each night out, then every night newest first. No #1
-//   hero on top.
+// - Nights: your #1 and Lately (ProfileShelf.swift) on top, then a month calendar with a dot on
+//   each night out, then every night newest first. The #1 and Lately used to sit above the tabs;
+//   Ben and Noah moved them here (Dec 19) so the header is short and the web fits on the first
+//   screen.
 // - Gallery: every photo from their posted nights, newest first.
 //
 // On someone else's profile, "You and Ben · 3 weekends in a row" sits under the header when you
@@ -497,13 +499,14 @@ struct ProfileV2OwnPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 header
                     .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
-                // Your #1 and Lately (ProfileShelf.swift).
-                OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
+                // The #1 and Lately are on Nights now: the header stays short, so the web fits on
+                // the first screen.
                 ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true }))
                     .padding(.top, Theme.spaceLG)
                 switch tab {
                 case .people:
                     OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
+                                     nightTags: model.db.nightTags, photosByNight: photosByNight,
                                      initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
                                      onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
@@ -513,6 +516,8 @@ struct ProfileV2OwnPage: View {
                         EmptyStateBlock(copy: EmptyStates.profileNights, onLogNight: onLogNight)
                             .padding(.top, Theme.spaceMD)
                     } else {
+                    // Your #1 and Lately (ProfileShelf.swift).
+                    OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
                     NightsCalendarView(nights: nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
                                        onOpen: { recap = ProfileV2NightID(value: $0) })
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
@@ -649,9 +654,7 @@ struct FriendProfileV2Page: View {
                         }
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
                     }
-                    // Their #1 and Lately (ProfileShelf.swift).
-                    FriendProfileShelf(model: model, myId: myId, togetherIds: together.nightIds,
-                                       preview: fixture.map { $0.friendTopNight })
+                    // Their #1 and Lately are on Nights now, so the web fits on the first screen.
                     ProfileV2TabBar(selection: $tab)
                         .padding(.top, Theme.spaceLG)
                     tabContent
@@ -686,7 +689,9 @@ struct FriendProfileV2Page: View {
             FriendPeopleSection(circle: circle.circle, loaded: circle.loaded,
                                 owner: CircleOwner(id: model.userId, firstName: firstName, initial: model.initial,
                                                    avatarURL: model.avatarURL),
-                                myId: myId, initialMode: fixture?.peopleMode,
+                                myId: myId, posts: model.canSeeNights ? model.posts : [],
+                                initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
+                                isPreview: fixture != nil,
                                 onOpenProfile: { ref in
                                     if let openProfile { openProfile(ref) } else { shownProfile = ref }
                                 },
@@ -696,6 +701,9 @@ struct FriendProfileV2Page: View {
                                 })
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
         case .nights:
+            // Their #1 and Lately (ProfileShelf.swift).
+            FriendProfileShelf(model: model, myId: myId, togetherIds: together.nightIds,
+                               preview: fixture.map { $0.friendTopNight })
             NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
                                onOpen: { openNight = ProfileV2NightID(value: $0) })
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)

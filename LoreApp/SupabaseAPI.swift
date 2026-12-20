@@ -4509,6 +4509,17 @@ final class SupabaseAPI {
         return AppVersionGate.minimum(fromResponse: data)
     }
 
+    /// The People web's density (`algo_params.people_web_*`, PeopleWebPicks.swift): how many faces
+    /// and how one-night people fade. `standard` on any failure, or before those rows exist
+    /// (supabase/migrations/20261219120000_people_web_density.sql).
+    func fetchPeopleWebDensity() async -> PeopleWebDensity {
+        guard isLoggedIn, let data = try? await call("/rest/v1/algo_params", params: [
+            "key": "in.(\(PeopleWebDensity.keys.joined(separator: ",")))",
+            "select": "key,value",
+        ]) else { return .standard }
+        return PeopleWebDensity.from(algoParamsResponse: data)
+    }
+
     // MARK: Cover photo
 
     /// `ranked_feed` returns photos without `night_photos.id`, so a chosen cover can't be matched

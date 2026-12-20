@@ -139,6 +139,10 @@ struct OwnPeopleSection: View {
     let me: CircleOwner
     /// Your nights, for the night an invite is about.
     let nights: [Evening]
+    /// Who you tagged on each of your nights, and each night's photos (cover first): a face with
+    /// no profile photo shows your latest night together that has one.
+    var nightTags: [String: [NightTag]] = [:]
+    var photosByNight: [String: [String]] = [:]
     var initialMode: PeopleViewMode? = nil
     var initialSelection: String? = nil
     let onOpenProfile: (FriendRef) -> Void
@@ -155,6 +159,8 @@ struct OwnPeopleSection: View {
             } else {
                 PeopleTabView(isOwn: true, owner: me, people: model.shown.all,
                               initialMode: initialMode, initialSelection: initialSelection,
+                              faceNights: faceNights, loggedNights: nights.count,
+                              freezesOrbit: model.isFixture,
                               loadLastNightTitle: titleLoader, onLogNight: onLogNight,
                               onOpen: open, onSeeNights: seeNights, onInvite: { invite = inviteFor($0) }) {
                     list
@@ -170,6 +176,13 @@ struct OwnPeopleSection: View {
         .alert(PeopleListCopy.privateTitle, isPresented: $showsPrivate) {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    /// Your nights by who you tagged on them, from what's on this phone: nothing to load.
+    private var faceNights: [String: [PeopleNightPhoto]] {
+        PeopleFacePhoto.nightsByPerson(nights.map { ev in
+            (id: ev.id, date: ev.date, title: ev.title, tagged: (nightTags[ev.id] ?? []).map(\.friend.id))
+        }, photos: photosByNight)
     }
 
     /// The card's "last: <night>" when the server didn't send it. Screenshots load nothing.
@@ -466,11 +479,24 @@ struct FriendPeopleSection: View {
     let loaded: Bool
     let owner: CircleOwner
     let myId: String?
+    /// Their nights you can open: who they tagged and the photos, for faces with no profile
+    /// photo (never a night you can't open), and how many they've logged.
+    var posts: [FeedPost] = []
     var initialMode: PeopleViewMode? = nil
+    var initialSelection: String? = nil
+    /// Screenshot screens: the web stays still.
+    var isPreview = false
     let onOpenProfile: (FriendRef) -> Void
     let onOpenOwnProfile: () -> Void
 
     @State private var pair: CirclePair?
+
+    /// Their posted nights by who was tagged on them (you included).
+    private var faceNights: [String: [PeopleNightPhoto]] {
+        PeopleFacePhoto.nightsByPerson(posts.map { post in
+            (id: post.nightId ?? post.id, date: post.nightDate ?? "", title: post.title, tagged: post.tagged.map(\.id))
+        }, photos: Dictionary(posts.map { ($0.nightId ?? $0.id, $0.photosCoverFirst) }, uniquingKeysWith: { a, _ in a }))
+    }
 
     var body: some View {
         let list = PeopleList.friend(circle: circle, myId: myId)
@@ -479,7 +505,9 @@ struct FriendPeopleSection: View {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
             } else if !list.isEmpty {
                 PeopleTabView(isOwn: false, owner: owner, people: list.rows, privateCount: list.privateCount,
-                              initialMode: initialMode, onOpen: open, onSeeNights: seeNights, onInvite: { _ in }) {
+                              initialMode: initialMode, initialSelection: initialSelection,
+                              faceNights: faceNights, loggedNights: posts.count, freezesOrbit: isPreview,
+                              onOpen: open, onSeeNights: seeNights, onInvite: { _ in }) {
                     VStack(alignment: .leading, spacing: 0) {
                         PeopleRows(rows: list.rows, onTap: open)
                         if list.privateCount > 0 {

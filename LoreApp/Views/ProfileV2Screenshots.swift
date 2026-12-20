@@ -75,12 +75,15 @@ enum ProfileV2Shots {
         return riley
     }
 
-    static var friendFixture: ProfileV2Fixture {
+    static var friendFixture: ProfileV2Fixture { friendFixtureOpening(.people) }
+
+    /// Sam's profile, opening on `tab` (the shelf is on Nights).
+    static func friendFixtureOpening(_ tab: ProfileV2Tab) -> ProfileV2Fixture {
         ProfileV2Fixture(circle: samCircle, myId: ProfileShots.rileyId,
                          togetherLine: ProfileV2Copy.youAnd(name: "Sam", weekendStreak: 3, nightsTogether: 9),
                          togetherNightIds: ["0de00000-0000-4000-8000-00000000d003"],
                          friendTopNight: ProfileShelfShots.samTopNight,
-                         initialTab: .people)
+                         initialTab: tab)
     }
 
     // MARK: The older profile screens, with the flag on

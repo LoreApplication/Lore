@@ -64,6 +64,14 @@ final class PeopleWebPicksAppTests: XCTestCase {
         XCTAssertLessThan(small[0].width, xxl[0].width)
     }
 
+    // MARK: - Fonts
+
+    /// The upright Gelasio the mockups use for numbers and names is bundled and loads.
+    func testUprightGelasioIsBundled() {
+        XCTAssertTrue(Facelift.FontName.isAvailable(Facelift.FontName.serifSemiBold))
+        XCTAssertNotNil(Bundle.main.url(forResource: "Gelasio-SemiBold.ttf", withExtension: nil))
+    }
+
     // MARK: - Screenshot fixtures
 
     /// Sam has no profile photo, and you tagged him on the WV Holiday Bar Crawl (n1), which has

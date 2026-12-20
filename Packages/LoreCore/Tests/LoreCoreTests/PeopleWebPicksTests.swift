@@ -435,12 +435,54 @@ final class PeopleWebPicksTests: XCTestCase {
 
     func testCardWords() {
         XCTAssertEqual(PeopleWebCopy.viewProfile, "View full profile")
+        XCTAssertEqual(PeopleWebCopy.inviteLine(named("Maya", 3)), "Invite")
+        let rae = PeopleRow(id: "name:rae", userId: nil, name: "Rae", kind: .notOnLore, nightsTogether: 1, invited: true)
+        XCTAssertEqual(PeopleWebCopy.inviteLine(rae), "invited")
         XCTAssertEqual(PeopleWebCopy.photoCaption(night("n1", "2026-12-12", photo: "x")), "From Night n1 · Dec 12")
         XCTAssertEqual(PeopleWebCopy.photoCaption(PeopleNightPhoto(nightId: "n", date: "", title: "Dante", photoURL: "x")),
                        "From Dante")
         XCTAssertEqual(PeopleWebCopy.photoCaption(PeopleNightPhoto(nightId: "n", date: "2026-01-03", photoURL: "x")),
                        "From Jan 3")
         XCTAssertNil(PeopleWebCopy.photoCaption(PeopleNightPhoto(nightId: "n", date: "", title: " ", photoURL: "x")))
+    }
+
+    // MARK: - Ring names
+
+    func testRingNamesSitOnTheirBandsClearOfFacesAndNames() throws {
+        XCTAssertEqual(PeopleWebRingLabels.words, ["5+ nights", "2\u{2013}4 nights", "1 night"])
+        let layout = PeopleWeb.layout(people: eight, width: 377)
+        let inputs = labels(for: eight, isOwn: true)
+        let locked = Set(eight.filter(\.isLocked).map(\.id))
+        let names = PeopleWebLabels.place(inputs, on: layout, locked: locked, turning: false, height: height(layout))
+        let spots = PeopleWebRingLabels.spots(on: layout, names: names, labels: inputs, locked: locked)
+        XCTAssertEqual(spots.count, 3)
+        for (ring, spot) in spots.enumerated() {
+            guard let spot else { continue }
+            XCTAssertEqual(spot.distance(to: layout.center), layout.ringRadii[ring], accuracy: 0.001, "on its band")
+            XCTAssertFalse(PeopleWebRingLabels.isCovered(ring: ring, at: spot, on: layout, names: names,
+                                                         labels: inputs, locked: locked), "ring \(ring) starts clear")
+        }
+        XCTAssertNotNil(spots[2], "the outer band has room on Web-8")
+        XCTAssertEqual(PeopleWebRingLabels.keyRings([nil, CirclePoint(x: 0, y: 0), nil]), [0, 2])
+    }
+
+    func testARingNameFadesWhenAFacePassesOverIt() throws {
+        let layout = PeopleWeb.layout(people: [lore("Ben", 1)], width: 377)
+        let ben = try XCTUnwrap(layout.node("u-ben"))
+        // Right on Ben's face: covered. The far side of the ring: clear.
+        XCTAssertTrue(PeopleWebRingLabels.isCovered(ring: 2, at: ben.center, on: layout, names: [:], labels: []))
+        let far = CirclePoint(x: 2 * layout.center.x - ben.center.x, y: 2 * layout.center.y - ben.center.y)
+        XCTAssertFalse(PeopleWebRingLabels.isCovered(ring: 2, at: far, on: layout, names: [:], labels: []))
+    }
+
+    func testAnEmptyWebNamesEveryRingNearTheTop() throws {
+        let layout = PeopleWeb.layout(people: [], width: 377)
+        let spots = PeopleWebRingLabels.spots(on: layout, names: [:], labels: [])
+        for (ring, spot) in spots.enumerated() {
+            let s = try XCTUnwrap(spot)
+            XCTAssertEqual(s.x, layout.center.x, accuracy: 0.001)
+            XCTAssertEqual(s.y, layout.center.y - layout.ringRadii[ring], accuracy: 0.001, "straight up")
+        }
     }
 
     // MARK: - You and Ben, newest first

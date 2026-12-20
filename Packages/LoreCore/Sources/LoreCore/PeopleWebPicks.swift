@@ -378,6 +378,10 @@ extension PeopleWebCopy {
         return faceCount(row, isOwn: isOwn).map { "\(name) \($0)" } ?? name
     }
 
+    /// Under a not-on-Lore face: "Invite", or "invited" once an invite is out (the mockup's
+    /// "Rae · invited").
+    public static func inviteLine(_ row: PeopleRow) -> String { row.invited ? "invited" : invite }
+
     /// The card's buttons.
     public static let viewProfile = "View full profile"
     public static let seeNights = "See nights"
@@ -394,5 +398,85 @@ extension PeopleWebCopy {
         case let (nil, d?): return "From \(d)"
         default: return nil
         }
+    }
+}
+
+// MARK: - Ring names
+
+/// Each ring's name ("5+ nights", "2–4 nights", "1 night") sits flat on its own band, as near
+/// straight up as it's clear of faces and names (the people-web v3 mockup's `ringLabelSpots`).
+/// While the web turns it stays put and fades when a face or a name passes over it. A ring with
+/// no clear spot goes in the key under the web instead.
+public enum PeopleWebRingLabels {
+    public static let words = ["5+ nights", "2\u{2013}4 nights", "1 night"]
+    /// The mockup's size for a ring's name (DM Mono 9.5): about 6.2 pt a character, 13 tall.
+    public static func width(_ word: String) -> Double { Double(word.count) * 6.2 + 6 }
+    public static let height = 13.0
+
+    /// What a ring's name must keep clear of: every face and bubble (4 pt round it) and every
+    /// shown name.
+    static func blockers(_ layout: PeopleWebLayout, names: [String: PeopleLabelSpot],
+                         labels: [PeopleLabelInput], locked: Set<String>)
+        -> (discs: [(c: CirclePoint, r: Double)], rects: [PeopleRect]) {
+        var discs = layout.nodes.map { (c: $0.center, r: $0.diameter / 2 + 4) }
+        discs += layout.bubbles.map { (c: $0.center, r: $0.diameter / 2 + 4) }
+        let byId = Dictionary(labels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var rects: [PeopleRect] = []
+        for node in layout.nodes {
+            guard let spot = names[node.id], !spot.hidden, let input = byId[node.id] else { continue }
+            rects.append(PeopleWebLabels.rect(for: input, side: spot.side, center: node.center,
+                                              diameter: node.diameter, scale: layout.scale,
+                                              hasBadge: locked.contains(node.id)).0)
+        }
+        return (discs, rects)
+    }
+
+    /// The box a ring's name takes, centred on `point`.
+    public static func rect(ring: Int, at point: CirclePoint) -> PeopleRect {
+        let w = width(words[ring]), h = height
+        return PeopleRect(minX: point.x - w / 2, minY: point.y - h / 2, maxX: point.x + w / 2, maxY: point.y + h / 2)
+    }
+
+    /// Where each ring's name goes on the still web, or nil when no stretch of its band is clear.
+    public static func spots(on layout: PeopleWebLayout, names: [String: PeopleLabelSpot],
+                             labels: [PeopleLabelInput], locked: Set<String> = []) -> [CirclePoint?] {
+        let (discs, rects) = blockers(layout, names: names, labels: labels, locked: locked)
+        func hits(_ x: Double, _ y: Double) -> Bool {
+            let p = CirclePoint(x: x, y: y)
+            if discs.contains(where: { p.distance(to: $0.c) < $0.r + 3 }) { return true }
+            return rects.contains { x > $0.minX - 3 && x < $0.maxX + 3 && y > $0.minY - 3 && y < $0.maxY + 3 }
+        }
+        return layout.ringRadii.indices.map { i -> CirclePoint? in
+            guard i < words.count else { return nil }
+            let r = layout.ringRadii[i], w = width(words[i])
+            for k in 0...180 {
+                for a in (k == 0 ? [-90.0] : [-90.0 - Double(k), -90.0 + Double(k)]) {
+                    let rad = a * .pi / 180
+                    let x = layout.center.x + r * cos(rad), y = layout.center.y + r * sin(rad)
+                    var clear = true
+                    for u in stride(from: -0.5, through: 0.5, by: 0.25) where clear {
+                        for v in [-0.5, 0, 0.5] where clear {
+                            if hits(x + u * w, y + v * height) { clear = false }
+                        }
+                    }
+                    if clear { return CirclePoint(x: x, y: y) }
+                }
+            }
+            return nil
+        }
+    }
+
+    /// Whether a face, a bubble or a name is over a ring's name this moment (it fades out).
+    public static func isCovered(ring: Int, at point: CirclePoint, on layout: PeopleWebLayout,
+                                 names: [String: PeopleLabelSpot], labels: [PeopleLabelInput],
+                                 locked: Set<String> = []) -> Bool {
+        let box = rect(ring: ring, at: point)
+        let (discs, rects) = blockers(layout, names: names, labels: labels, locked: locked)
+        return discs.contains { box.touches($0.c, radius: $0.r) } || rects.contains { $0.intersects(box) }
+    }
+
+    /// The rings the key under the web names: the ones with no spot on the web.
+    public static func keyRings(_ spots: [CirclePoint?]) -> [Int] {
+        spots.indices.filter { spots[$0] == nil }
     }
 }

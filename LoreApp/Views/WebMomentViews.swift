@@ -63,13 +63,14 @@ enum WebLook {
         LinearGradient(stops: gStops, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    /// Gelasio and DM Mono aren't in the app: the system serif and monospaced stand in.
+    /// Gelasio semibold italic and DM Mono are bundled (Facelift.Fonts). Upright Gelasio
+    /// isn't, so the upright titles use the system serif at the mockup's size and weight.
     static func serif(_ size: CGFloat, italic: Bool = false) -> Font {
-        let f = Font.system(size: size, weight: .semibold, design: .serif)
-        return italic ? f.italic() : f
+        italic ? Facelift.Fonts.serif(size, relativeTo: .title)
+            : Font.system(size: size, weight: .semibold, design: .serif)
     }
     static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .monospaced)
+        Facelift.Fonts.mono(size, relativeTo: .caption, medium: weight != .regular)
     }
 
     /// The mockup's timings, in seconds (MO in design/web-tiers).
@@ -156,11 +157,11 @@ struct WebCenterFace: View {
     let diameter: CGFloat
 
     var body: some View {
-        AvatarView(url: owner.avatarURL, initial: owner.initial, size: diameter,
-                   bg: personFaceColor("u:" + owner.id.lowercased()))
-            .overlay(Circle().stroke(WebLook.bg, lineWidth: 2.5))
-            .padding(6)
-            .overlay(Circle().stroke(WebLook.ringGradient, lineWidth: 2.5))
+        PeopleMatteFace(id: owner.id, name: owner.firstName, initial: owner.initial, photo: owner.avatarURL,
+                        size: diameter, ringWidth: 2.5, shadowRadius: 13, shadowY: 10, shadowOpacity: 0.42)
+            .background {
+                Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.5).padding(-6)
+            }
             .accessibilityHidden(true)
     }
 }

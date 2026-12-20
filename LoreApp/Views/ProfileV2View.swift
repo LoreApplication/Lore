@@ -215,24 +215,24 @@ struct ProfileBreadcrumbRow: View {
 /// line so no label is cut.
 struct ProfileV2TabBar: View {
     @Binding var selection: ProfileV2Tab
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The mockups' tabs (`.ptabs`): "people nights gallery", lowercase Gelasio semibold italic
+    /// 21, 26 pt apart, 24 pt in; the one you're on in the text colour with a short gradient bar
+    /// under it. One under the other when they don't fit side by side.
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) {
-                ForEach(ProfileV2Tab.allCases) { tab in
-                    button(tab, stacked: true).frame(maxWidth: .infinity)
-                }
+            HStack(spacing: 26) {
+                ForEach(ProfileV2Tab.allCases) { tab in button(tab) }
+                Spacer(minLength: 0)
             }
-            VStack(spacing: 0) {
-                ForEach(ProfileV2Tab.allCases) { tab in
-                    button(tab, stacked: false).frame(maxWidth: .infinity, alignment: .leading)
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(ProfileV2Tab.allCases) { tab in button(tab) }
             }
         }
-        .padding(.horizontal, Theme.spaceSM)
-        .frame(maxWidth: .infinity)
-        .background(Theme.background)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(Facelift.Colors.background)
         .accessibilityElement(children: .contain)
     }
 
@@ -244,32 +244,188 @@ struct ProfileV2TabBar: View {
         }
     }
 
-    private func button(_ tab: ProfileV2Tab, stacked: Bool) -> some View {
+    private func button(_ tab: ProfileV2Tab) -> some View {
         let selected = tab == selection
-        let layout = stacked
-            ? AnyLayout(VStackLayout(spacing: Theme.spaceXS))
-            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
-        return Button { selection = tab } label: {
-            layout {
-                Image(systemName: Self.symbol(tab))
-                    .font(Theme.body)
-                    .accessibilityHidden(true)
-                Text(tab.title)
-                    .font(Theme.meta.weight(.semibold))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .foregroundColor(selected ? Theme.text : Theme.textSecondary)
-            .padding(.vertical, Theme.spaceSM).padding(.horizontal, Theme.spaceSM)
-            .frame(minHeight: Theme.minTarget)
-            .overlay(alignment: .bottom) {
-                Capsule().fill(selected ? Theme.accent : Color.clear).frame(height: 2)
-            }
-            .contentShape(Rectangle())
+        return Button {
+            withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { selection = tab }
+        } label: {
+            Text(tab.title.lowercased())
+                .font(Facelift.Fonts.serif(21, relativeTo: .title3))
+                .tracking(0.1)
+                .foregroundColor(selected ? Facelift.Colors.text : Facelift.Colors.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 1)
+                .frame(minHeight: Facelift.minTarget)
+                .overlay(alignment: .bottom) {
+                    Capsule().fill(Facelift.Gradients.pastel)
+                        .frame(width: 20, height: 3)
+                        .scaleEffect(x: selected ? 1 : 0, y: 1)
+                        .padding(.bottom, 3)
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+// MARK: - The facelift profile tile
+
+/// One stat in the tile: "32" over "nights".
+struct ProfileTileStat: Identifiable, Equatable {
+    let value: String
+    let label: String
+    var id: String { label }
+}
+
+/// The profile header as the mockups draw it (`.phead`): the pastel gradient with a grain and two
+/// soft blobs, 36 pt corners at the foot; a dark round avatar with its initial in Gelasio; the
+/// name in Gelasio semibold italic 48; @username; and the stats in it, Gelasio numbers over DM
+/// Mono labels with a hairline between. Round glass buttons on the right (share, settings).
+struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
+    let name: String
+    let username: String
+    let stats: [ProfileTileStat]
+    @ViewBuilder let avatar: () -> Avatar
+    @ViewBuilder let actions: () -> Actions
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                avatar()
+                Spacer(minLength: 0)
+                actions()
+            }
+            Text(name)
+                .font(Facelift.Fonts.serif(48, relativeTo: .largeTitle))
+                .foregroundColor(Facelift.Colors.ink)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                .minimumScaleFactor(0.5)
+                .padding(.top, -4).padding(.leading, -1)
+                .accessibilityAddTraits(.isHeader)
+            if !username.isEmpty {
+                Text("@\(username)")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(Facelift.Colors.ink.opacity(0.66))
+                    .lineLimit(1)
+                    .padding(.leading, 1)
+            }
+            if !stats.isEmpty {
+                statsRow.padding(.top, 22)
+            }
+        }
+        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { FaceliftTileBackground() }
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous))
+    }
+
+    private var statsRow: some View {
+        WrapHStack(spacing: 0) {
+            ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(stat.value)
+                            .font(Facelift.Fonts.serifUpright(20, relativeTo: .title3))
+                            .tracking(-0.2)
+                            .foregroundColor(Facelift.Colors.ink)
+                        Text(stat.label)
+                            .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
+                            .foregroundColor(Facelift.Colors.ink.opacity(0.62))
+                    }
+                    .fixedSize()
+                    if index < stats.count - 1 {
+                        Rectangle().fill(Facelift.Colors.ink.opacity(0.14)).frame(width: 1)
+                            .padding(.horizontal, 16)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// The tile's ground: `radial-gradient(130% 120% at 16% 22%, #FFE3EC, #F9A8C9 28%, #FFCBA4 62%,
+/// #CDB4F6)`, two white blobs at 32%, and the grain.
+struct FaceliftTileBackground: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                Color(red: 0xCD / 255, green: 0xB4 / 255, blue: 0xF6 / 255)
+                EllipticalGradient(stops: [
+                    .init(color: Color(red: 0xFF / 255, green: 0xE3 / 255, blue: 0xEC / 255), location: 0),
+                    .init(color: Color(red: 0xF9 / 255, green: 0xA8 / 255, blue: 0xC9 / 255), location: 0.28),
+                    .init(color: Color(red: 0xFF / 255, green: 0xCB / 255, blue: 0xA4 / 255), location: 0.62),
+                    .init(color: Color(red: 0xCD / 255, green: 0xB4 / 255, blue: 0xF6 / 255), location: 1),
+                ], center: .center, startRadiusFraction: 0, endRadiusFraction: 1)
+                .frame(width: w * 2.6, height: h * 2.4)
+                .position(x: w * 0.16, y: h * 0.22)
+                Circle().fill(Color.white.opacity(0.32))
+                    .frame(width: 240, height: 240)
+                    .position(x: w + 90 - 120, y: -120 + 120)
+                Circle().fill(Color.white.opacity(0.32 * 0.55))
+                    .frame(width: 130, height: 130)
+                    .position(x: w - 70 - 65, y: h + 84 - 65)
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .faceliftGrain()
+        .accessibilityHidden(true)
+    }
+}
+
+/// A round glass button on the tile (`.hacts .circ`): 44 pt, white at 42%, ink icon.
+struct FaceliftTileButton: View {
+    let symbol: String
+    let label: String
+    var dot = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(Facelift.Colors.ink)
+                .frame(width: Facelift.minTarget, height: Facelift.minTarget)
+                .background(Circle().fill(Color.white.opacity(0.42)))
+                .overlay(alignment: .topTrailing) {
+                    if dot { Circle().fill(Facelift.Colors.ink).frame(width: 8, height: 8).offset(x: -6, y: 6) }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The tile's avatar (`.hav`): 46 pt, near-black, the initial in Gelasio italic; the photo when
+/// there is one.
+struct FaceliftTileAvatar: View {
+    let initial: String
+    let photoURL: String?
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Facelift.Colors.ink.opacity(0.88))
+            Text(initial)
+                .font(Facelift.Fonts.serif(22, relativeTo: .title3))
+                .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
+            if let photoURL, let url = URL(string: photoURL) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: Color.clear
+                    }
+                }
+            }
+        }
+        .frame(width: 46, height: 46)
+        .clipShape(Circle())
     }
 }
 
@@ -530,7 +686,6 @@ struct ProfileV2OwnPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
                 ForEach(Array(order.enumerated()), id: \.offset) { _, section in
                     sectionView(section, top: top)
                 }
@@ -539,6 +694,7 @@ struct ProfileV2OwnPage: View {
                 }
             }
         }
+        .background(Facelift.Colors.background.ignoresSafeArea())
         // A night just logged comes into view (`NightsView` gives each card `ProfileScrollID.night`).
         .task(id: scrollToNight) {
             guard let id = scrollToNight else { return }

@@ -436,6 +436,48 @@ struct OrbitIconView: View {
     }
 }
 
+/// Feed's Activity bell, as the Orbit mockup draws it (`.circ#bell`): a 44 pt circle in the fill
+/// color with the line bell (22 pt, stroke 1.8) and, while there's something new, the 9 pt
+/// gradient dot 11 pt from its right and 10 pt from its top, ringed in the fill color. It dips to
+/// 0.92 while pressed (`.circ:active`), except with Reduce Motion.
+struct FeedBellButton: View {
+    let label: String
+    var dot = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack(alignment: .topTrailing) {
+                Circle().fill(Facelift.Colors.fill)
+                OrbitIconView(icon: .bell, size: 22, lineWidth: 1.8)
+                    .foregroundStyle(Facelift.Colors.text)
+                    .frame(width: 44, height: 44)
+                if dot {
+                    Circle().fill(Facelift.Gradients.pastel)
+                        .frame(width: 9, height: 9)
+                        .background(Circle().fill(Facelift.Colors.fill).padding(-2))
+                        .padding(.top, 10).padding(.trailing, 11)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+        }
+        .buttonStyle(FeedBellPressStyle())
+        .accessibilityLabel(Text(label))
+    }
+}
+
+private struct FeedBellPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.92 : 1)
+            .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: configuration.isPressed)
+    }
+}
+
 /// One ring: grows from the sun's edge and fades.
 private struct OrbitRingView: View {
     let ring: OrbitRing

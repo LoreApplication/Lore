@@ -2570,8 +2570,9 @@ struct HeaderView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if tab == .feed && activityBell {
                 // 44 pt tap area; the glyph stops growing at XL so it isn't clipped.
-                HeaderCircleButton(symbol: "bell", label: MainNav.activityBellLabel(hasUnread: activityDot),
-                                   dot: activityDot, action: onActivity)
+                // The Orbit mockup's bell (FeedBellButton, OrbitNavBar.swift).
+                FeedBellButton(label: MainNav.activityBellLabel(hasUnread: activityDot),
+                               dot: activityDot, action: onActivity)
             }
             if tab == .profile {
                 HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),

@@ -179,6 +179,17 @@ final class OrbitNavAppTests: XCTestCase {
                        EdgeInsets(top: Theme.spaceLG, leading: Theme.pageEdge, bottom: Theme.spaceSM, trailing: Theme.pageEdge))
     }
 
+    /// Feed's bell is the mockup's 44 pt button, and still says whether there's something new.
+    func testFeedBellIsAButtonWithItsLabel() throws {
+        let header = HeaderView(tab: .feed, activityBell: true, activityDot: true)
+        try ScreenElements.read(header, height: 200) { elements in
+            let bell = try XCTUnwrap(ScreenElements.button("Activity, new activity", in: elements),
+                                     "\(ScreenElements.labels(elements))")
+            XCTAssertGreaterThanOrEqual(bell.accessibilityFrame.width, 43.5)
+            XCTAssertGreaterThanOrEqual(bell.accessibilityFrame.height, 43.5)
+        }
+    }
+
     func testFeedTitleDrawsAt58Points() throws {
         let renderer = ImageRenderer(content: LoreWordmark(isHeader: true, size: .feedTitle)
             .environment(\.dynamicTypeSize, .large))

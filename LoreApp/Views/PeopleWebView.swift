@@ -1251,11 +1251,8 @@ struct PeopleCardPill: View {
 
 // MARK: - Upright Gelasio
 
-extension Facelift.FontName {
-    /// Gelasio SemiBold, upright: the mockups' numbers ("32 nights"), card names and section
-    /// titles. Bundled with the People web picks (LoreApp/Facelift/Fonts, Info.plist).
-    static let serifSemiBold = "Gelasio-SemiBold"
-}
+// `Facelift.FontName.serifSemiBold` ("Gelasio-SemiBold", the mockups' numbers, card names and
+// section titles) is #365's, in FaceliftTheme.swift; #356 declared the same name here.
 
 extension Facelift.Fonts {
     /// Gelasio SemiBold, upright, at `size` points at the standard text size; the system serif if

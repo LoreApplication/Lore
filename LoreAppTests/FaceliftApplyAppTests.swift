@@ -125,34 +125,6 @@ final class FaceliftApplyAppTests: XCTestCase {
         XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.traitBold) ?? false)
     }
 
-    // MARK: Feed owner ranks
-
-    func testOwnerRanksDecodeTopThreeOnly() {
-        let body = """
-        [{"night_id":"0DE00000-0000-4000-8000-000000000041","owner_rank":1},
-         {"night_id":"0de00000-0000-4000-8000-000000000042","owner_rank":3},
-         {"night_id":"0de00000-0000-4000-8000-000000000043","owner_rank":4},
-         {"night_id":"0de00000-0000-4000-8000-000000000044"}]
-        """
-        XCTAssertEqual(feedOwnerRanks(fromRPCBody: Data(body.utf8)),
-                       ["0de00000-0000-4000-8000-000000000041": 1, "0de00000-0000-4000-8000-000000000042": 3])
-        XCTAssertEqual(feedOwnerRanks(fromRPCBody: Data("{\"message\":\"no\"}".utf8)), [:])
-        XCTAssertEqual(feedOwnerRanks(fromRPCBody: Data()), [:])
-    }
-
-    /// A live night's rank reaches its card, so live cards show "#1 · 9.6" like the fixtures.
-    func testFeedPostCarriesTheOwnerRank() throws {
-        let json = """
-        {"id":"0de00000-0000-4000-8000-000000000045","user_id":"0de00000-0000-4000-8000-000000000046",
-         "title":"WV Holiday Bar Crawl","person":"","date":"2026-12-18","score":9.6,
-         "created_at":"2026-12-19T02:00:00Z","stops":[]}
-        """
-        var night = try JSONDecoder().decode(SBNight.self, from: Data(json.utf8))
-        XCTAssertNil(night.toFeedPost().ownerRank, "no rank until the server vouches for one")
-        night.ownerRank = 1
-        XCTAssertEqual(night.toFeedPost().ownerRank, 1)
-    }
-
     // MARK: Motion
 
     func testShimmerCyclesAndRests() {

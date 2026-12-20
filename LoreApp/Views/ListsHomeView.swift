@@ -63,10 +63,9 @@ struct ListsHomeView: View {
         let shelves = ListsShelves.shelves(db: model.db, scores: model.venueScores)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Lists")
-                    .font(Theme.display).foregroundColor(Theme.text)
-                    .padding(.horizontal, Theme.pageEdge).padding(.top, 16)
-                    .accessibilityAddTraits(.isHeader)
+                // Layout spruce-up 1: the big lowercase title.
+                SpruceScreenTitle(title: "Lists")
+                    .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
 
                 if let mapShelf = ListsMap.shelfForMap(shelves, preferred: shelfInView) {
                     ListsMapStrip(shelf: mapShelf) { sheet = .shelf(mapShelf.kind) }
@@ -151,7 +150,8 @@ struct ListsHomeView: View {
                     card(shelf, width: nil)
                 }
             }
-            .padding(.horizontal, Theme.pageEdge)
+            // Layout spruce-up 2: the cards reach 6 pt from the screen's edge.
+            .padding(.horizontal, CGFloat(SpruceCard.screenEdge))
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
@@ -162,7 +162,7 @@ struct ListsHomeView: View {
                 .scrollTargetLayout()
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .contentMargins(.horizontal, Theme.pageEdge, for: .scrollContent)
+            .contentMargins(.horizontal, CGFloat(SpruceCard.screenEdge), for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $shelfInView, anchor: .leading)
         }
@@ -264,11 +264,11 @@ struct ListShelfCard: View {
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
             }
         }
-        .padding(14)
+        .padding(nightCardPadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.surface)
-        .cornerRadius(14)
-        .contentShape(RoundedRectangle(cornerRadius: 14))
+        // Layout spruce-up 2: the night cards' rounder card and hairline.
+        .spruceNightCard()
+        .contentShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.radius), style: .continuous))
     }
 
     /// What the row's score says: the number once stop scores unlock, Loved it / It was fine /

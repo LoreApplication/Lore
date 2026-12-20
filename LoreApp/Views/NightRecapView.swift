@@ -157,6 +157,15 @@ struct NightRecapView: View {
                              total: ranked.count)
     }
 
+    /// Layout spruce-up 3: "the details" (when?, where?, the stops, the times), from what the
+    /// night already has.
+    private var details: [NightDetail] {
+        NightDetails.rows(date: ev?.date ?? "", stops: orderedStops.map {
+            NightDetailStop(name: $0.name, area: $0.area, timeMinutes: $0.timeMinutes,
+                            highlight: model.db.highlights.contains($0.id))
+        })
+    }
+
     private var menuItems: [NightPageMenuItem] {
         nightPageMenuItems(onServer: onServer, photoCount: photoRefs.count, coversAvailable: covers.available,
                            rerankEnabled: model.rerankEnabled)
@@ -299,6 +308,12 @@ struct NightRecapView: View {
                     .padding(.bottom, Theme.spaceXL)
             }
             header(ev)
+            let shownDetails = details
+            if !shownDetails.isEmpty {
+                NightDetailsBlock(rows: shownDetails)
+                    .padding(.top, Theme.spaceLG)
+                    .id(NightPageAnchor.details)
+            }
             if let line = nudge.message {
                 ShareNudgeCard(message: line, saving: nudge.saving, error: nudge.error,
                                onMakePublic: { Task { await nudge.makePublic { id in
@@ -403,13 +418,18 @@ struct NightRecapView: View {
                         .accessibilityLabel("Score \(String(format: "%.1f", score))")
                 }
             }
+            // The date and stops are in "the details" below now; the line keeps the rank. With
+            // no details to show, it's the whole line as before.
             let m = meta
-            (Text(m.lead).foregroundColor(Theme.textSecondary)
-             + Text(m.rank == nil || m.lead.isEmpty ? "" : nightMetaSeparator).foregroundColor(Theme.textSecondary)
-             + Text(m.rank ?? "").foregroundColor(m.isFirst ? Theme.accent : Theme.textSecondary)
-                .fontWeight(m.isFirst ? .semibold : .regular))
-                .font(Theme.meta)
-                .fixedSize(horizontal: false, vertical: true)
+            let lead = details.isEmpty ? m.lead : ""
+            if !lead.isEmpty || m.rank != nil {
+                (Text(lead).foregroundColor(Theme.textSecondary)
+                 + Text(m.rank == nil || lead.isEmpty ? "" : nightMetaSeparator).foregroundColor(Theme.textSecondary)
+                 + Text(m.rank ?? "").foregroundColor(m.isFirst ? Theme.accent : Theme.textSecondary)
+                    .fontWeight(m.isFirst ? .semibold : .regular))
+                    .font(Theme.meta)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -673,6 +693,7 @@ struct EditNightOpen: Identifiable {
 
 /// Where the screenshots scroll the night page to.
 enum NightPageAnchor {
+    static let details = "night-page-details"
     static let route = "night-page-route"
     static let photos = "night-page-photos"
     static let comments = "night-page-comments"
@@ -692,6 +713,69 @@ extension NightPageMenuItem {
 }
 
 // MARK: - Pieces
+
+/// Layout spruce-up 3: "the details", a mono question-and-answer card under the title. DM Mono:
+/// small grey questions, medium answers, two to a row (one at accessibility sizes, so answers
+/// keep the width). Each pair reads as one VoiceOver element ("First stop, Lucien").
+struct NightDetailsBlock: View {
+    let rows: [NightDetail]
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// Two columns, or one at the accessibility sizes.
+    static func columns(at size: DynamicTypeSize) -> Int { size.isAccessibilitySize ? 1 : 2 }
+
+    /// `rows` in reading order, `columns` to a line.
+    static func lines(_ rows: [NightDetail], columns: Int) -> [[NightDetail]] {
+        let n = max(1, columns)
+        return stride(from: 0, to: rows.count, by: n).map { Array(rows[$0..<min($0 + n, rows.count)]) }
+    }
+
+    static let questionFont = Facelift.Fonts.mono(11.5, relativeTo: .caption2)
+    static let answerFont = Facelift.Fonts.mono(15, relativeTo: .subheadline, medium: true)
+
+    var body: some View {
+        let columns = Self.columns(at: typeSize)
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            Text(NightDetails.title)
+                .font(Facelift.Fonts.label).foregroundColor(Theme.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            Grid(alignment: .topLeading, horizontalSpacing: 14, verticalSpacing: Theme.spaceMD) {
+                ForEach(Array(Self.lines(rows, columns: columns).enumerated()), id: \.offset) { _, line in
+                    GridRow {
+                        ForEach(line) { cell($0) }
+                        if line.count < columns {
+                            Color.clear.frame(height: 0).accessibilityHidden(true)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous)
+            .strokeBorder(Theme.border, lineWidth: 1))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func cell(_ row: NightDetail) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(row.question)
+                .font(Self.questionFont).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            (Text(row.answer).foregroundColor(Theme.text)
+             + (row.isHighlight
+                ? Text("\u{00A0}") + Text(Image(systemName: "star.fill")).font(Theme.caption).foregroundColor(Theme.fine)
+                : Text("")))
+                .font(Self.answerFont)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.spoken)
+    }
+}
 
 /// A photo filling its frame, or the soft empty square while it loads.
 private struct NightPagePhoto: View {
@@ -951,9 +1035,11 @@ struct NightPageFixture {
 ///   verdict, no photos.
 /// - `night-page-solo`: a night on your own with one photo: no people line, no verdict, and the
 ///   quiet "Who was there? · Add people" row (E1): nobody is on it.
+/// - `night-page-details`: Halloween scrolled to "the details" (layout spruce-up 3).
+/// Each also takes `-dark` (`night-page-details-dark`).
 enum NightPageShots {
     static let screens = ["night-page", "night-page-scrolled", "night-page-comments",
-                          "night-page-tagged", "night-page-solo"]
+                          "night-page-tagged", "night-page-solo", "night-page-details"]
 
     static let halloweenId = "0de00000-0000-4000-8000-00000000e0a1"
     static let taggedId = "0de00000-0000-4000-8000-00000000e0a2"
@@ -1073,6 +1159,7 @@ enum NightPageShots {
                 canCompare: true)
             switch name {
             case "night-page-scrolled": fixture.scrollTo = NightPageAnchor.route
+            case "night-page-details", "night-page-details-dark": fixture.scrollTo = NightPageAnchor.details
             case "night-page-comments": fixture.scrollTo = NightPageAnchor.comments
             default: break
             }

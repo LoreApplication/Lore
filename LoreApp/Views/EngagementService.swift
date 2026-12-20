@@ -554,6 +554,7 @@ extension LastNightReminderScheduler {
     /// so there is never a second ask that day.
     static func dropPendingReminder(forNight nightDate: String) {
         let id = Self.identifier
+        LocalPushLog.clearIfNotFired(id: id, nightDates: [nightDate])
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: [nightDate]) }) {

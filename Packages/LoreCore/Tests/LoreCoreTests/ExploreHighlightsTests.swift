@@ -208,6 +208,21 @@ final class ExploreHighlightsTests: XCTestCase {
         XCTAssertFalse(ExploreShelves.make(catalog: catalog, area: "Around here").contains { $0.title.hasPrefix("Best in") })
     }
 
+    /// Audit #335, issue 68: "Best in Lower East Side".
+    func testASidesShelfTakesItsArticle() {
+        func title(_ area: String) -> String { ExploreShelf(kind: .bestIn(area), places: []).title }
+        XCTAssertEqual(title("Lower East Side"), "Best in the Lower East Side")
+        XCTAssertEqual(title("Upper West Side"), "Best in the Upper West Side")
+        XCTAssertEqual(title("Williamsburg"), "Best in Williamsburg")
+    }
+
+    /// Audit #335, issue 89: the label has to fit one line of a card and still say it's a suggestion.
+    func testThePicksShortLabelIsShortAndStillSaysSuggested() {
+        XCTAssertTrue(ExplorePeekCopy.pickShortLabel.contains("suggested"))
+        XCTAssertTrue(ExplorePeekCopy.pickLabel.hasPrefix(ExplorePeekCopy.pickShortLabel))
+        XCTAssertLessThanOrEqual(ExplorePeekCopy.pickShortLabel.count, 26)
+    }
+
     func testTheBundledListFillsTheShelvesAndNeverSaysPopular() {
         let shelves = ExploreShelves.make(catalog: .newYork, area: "West Village")
         XCTAssertGreaterThanOrEqual(shelves.count, 5)

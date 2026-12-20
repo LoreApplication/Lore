@@ -491,7 +491,7 @@ struct LockedHero: View {
                 .background(Theme.onScrim.opacity(0.16))
                 .clipShape(Circle())
                 .padding(.bottom, Theme.spaceSM)
-            Text("\(name)’s nights are private")
+            Text("\(name)'s nights are private")
                 .font(Theme.score).foregroundColor(Theme.onScrim)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

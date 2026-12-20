@@ -1257,11 +1257,16 @@ func profilePeopleAvatars(_ db: AppDatabase, tags: NightTagFetch = .idle) -> [St
     return out
 }
 
-/// A face's colour: one of five muted inks, picked from the person's id so it never changes.
+/// A face's colour: one of five muted inks, picked from the person's id so it never changes
+/// (LoreCore's `FaceColor`). Every screen uses this one, so a person looks the same everywhere.
 func personFaceColor(_ id: String) -> Color {
-    let inks = ["5E4B7E", "7A5A2E", "3F6B5A", "7A3B4A", "3F5A7A"]
-    let sum = id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
-    return Color(hex: inks[sum % inks.count])
+    Color(uiColor: personFaceUIColor(id))
+}
+
+func personFaceUIColor(_ id: String) -> UIColor {
+    let hex = FaceColor.ink(for: id)
+    return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
+                   blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
 }
 
 /// Faces with "3 nights" under each, side by side. A tap shows your nights with them; a long

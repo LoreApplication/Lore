@@ -172,4 +172,33 @@ final class StopSearchMapTests: XCTestCase {
         let far = try XCTUnwrap(model.region(userLatitude: 34.05, userLongitude: -118.24))
         XCTAssertEqual(far, pinsOnly)
     }
+
+    /// #335 audit, 37: the picked pin's callout, at the top of the map, covered a pin.
+    func testRegionKeepsRoomAtTheTopForTheCallout() throws {
+        let model = StopSearchMapModel(spots: [macDougal, westVillage, brooklyn])
+        let plainRegion = try XCTUnwrap(model.region())
+        let inset = StopSearchMapModel.calloutInset
+        let roomy = try XCTUnwrap(model.region(topInset: inset))
+        let top = roomy.centerLatitude + roomy.latitudeDelta / 2
+        for pin in model.pins {
+            let fromTop = (top - pin.latitude) / roomy.latitudeDelta
+            XCTAssertGreaterThan(fromTop, inset, "pin \(pin.number) is under the callout")
+            XCTAssertLessThan(fromTop, 1)
+        }
+        XCTAssertEqual(roomy.centerLatitude - roomy.latitudeDelta / 2,
+                       plainRegion.centerLatitude - plainRegion.latitudeDelta / 2, accuracy: 0.000001,
+                       "the bottom edge doesn't move")
+        XCTAssertEqual(roomy.longitudeDelta, plainRegion.longitudeDelta)
+        XCTAssertNil(StopSearchMapModel(spots: [noSpot]).region(topInset: inset))
+    }
+
+    /// #335 audit, 107: at large text the address broke as "551 / Hudson St ·".
+    func testWrappingLineKeepsNumbersAndDotsTogether() {
+        let parts = StopSearchMapModel.detailParts(macDougal, locale: us)
+        XCTAssertEqual(parts, ["79 MacDougal St", "Greenwich Village"])
+        XCTAssertEqual(StopSearchMapModel.wrappingLine(parts), "79\u{00A0}MacDougal St\u{00A0}· Greenwich Village")
+        XCTAssertEqual(StopSearchMapModel.unsplit("0.2 mi"), "0.2\u{00A0}mi")
+        XCTAssertEqual(StopSearchMapModel.unsplit("SoHo"), "SoHo")
+        XCTAssertEqual(StopSearchMapModel.wrappingLine([]), "")
+    }
 }

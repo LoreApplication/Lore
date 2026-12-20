@@ -76,6 +76,17 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(shelf.seeAllLabel, "See all 12", "See all opens the whole list")
     }
 
+    /// "See all 3" under all three places promised more than there was.
+    func testSeeAllOnlyWhenTheCardLeavesSomeOut() {
+        func label(_ count: Int) -> String? {
+            let ids = (1...count).map { "v\($0)" }
+            return ListsShelves.shelf(.bars, db: db(ids.map { venue($0, "Place \($0)", .drinks) }, ranks: [.drinks: ids]),
+                                      scores: [:]).seeAllLabel
+        }
+        XCTAssertEqual(label(3), "See list")
+        XCTAssertEqual(label(4), "See all 4")
+    }
+
     // MARK: Card copy
 
     func testCardCopy() {
@@ -83,7 +94,7 @@ final class ListsShelvesTests: XCTestCase {
         let clubs = ListsShelves.shelf(.clubs, db: d, scores: [:])
         XCTAssertEqual(clubs.kind.title, "Top clubs")
         XCTAssertEqual(clubs.countSpoken, "1 club")
-        XCTAssertEqual(clubs.seeAllLabel, "See all 1")
+        XCTAssertEqual(clubs.seeAllLabel, "See list", "its one place is already on the card")
         let spot = try? XCTUnwrap(clubs.spots.first)
         XCTAssertEqual(spot.map { ListsShelves.spokenRow($0, scoreText: "8.9") }, "1, Le Bain, 8.9")
         XCTAssertEqual(spot.map { ListsShelves.spokenRow($0, scoreText: nil) }, "1, Le Bain")
@@ -196,6 +207,43 @@ final class ListsShelvesTests: XCTestCase {
         XCTAssertEqual(r.latitudeDelta, ListsMap.minimumSpan)
         XCTAssertEqual(r.longitudeDelta, ListsMap.minimumSpan)
         XCTAssertNil(ListsMap.region(for: []))
+    }
+
+    /// Attaboy and Double Chicken Please are a block apart: #5's number was hidden behind #3.
+    func testPinsABlockApartAreNudgedSoBothNumbersShow() throws {
+        func pin(_ n: Int, _ lat: Double, _ lng: Double) -> ListsMapPin {
+            ListsMapPin(number: n, venueId: "v\(n)", name: "Place \(n)", latitude: lat, longitude: lng)
+        }
+        let pins = [pin(1, 40.7323, -74.0036), pin(2, 40.7337, -74.0060), pin(3, 40.7193, -73.9897),
+                    pin(4, 40.7305, -74.0021), pin(5, 40.7197, -73.9888)]
+        let width = 345.0, height = 132.0
+        let nudges = ListsMap.nudges(for: pins, width: width, height: height)
+        let region = try XCTUnwrap(ListsMap.region(for: pins))
+        let squeeze = cos(region.centerLatitude * .pi / 180)
+        let scale = min(height / region.latitudeDelta, width / (region.longitudeDelta * squeeze))
+        let drawn = pins.map { p -> (x: Double, y: Double) in
+            let n = nudges[p.venueId]
+            return (x: p.longitude * squeeze * scale + (n?.dx ?? 0), y: -p.latitude * scale + (n?.dy ?? 0))
+        }
+        for i in drawn.indices {
+            for j in drawn.indices where j > i {
+                let dx = drawn[i].x - drawn[j].x, dy = drawn[i].y - drawn[j].y
+                XCTAssertGreaterThan((dx * dx + dy * dy).squareRoot(), ListsMap.pinGap - 0.5,
+                                     "pins \(i + 1) and \(j + 1)")
+            }
+        }
+        for n in nudges.values { XCTAssertLessThan(abs(n.dx) + abs(n.dy), 30, "still about where the place is") }
+    }
+
+    func testPinsWithRoomStayPutAndTheSameSpotTwiceSplits() {
+        let far = [ListsMapPin(number: 1, venueId: "a", name: "A", latitude: 40.70, longitude: -74.02),
+                   ListsMapPin(number: 2, venueId: "b", name: "B", latitude: 40.74, longitude: -73.98)]
+        XCTAssertEqual(ListsMap.nudges(for: far, width: 345, height: 132), [:])
+        XCTAssertEqual(ListsMap.nudges(for: [], width: 345, height: 132), [:])
+        let same = [ListsMapPin(number: 1, venueId: "a", name: "A", latitude: 40.70, longitude: -74.02),
+                    ListsMapPin(number: 2, venueId: "b", name: "B", latitude: 40.70, longitude: -74.02)]
+        let split = ListsMap.nudges(for: same, width: 345, height: 132)
+        XCTAssertEqual((split["b"]?.dx ?? 0) - (split["a"]?.dx ?? 0), ListsMap.pinGap, accuracy: 0.1)
     }
 
     func testStripCopy() {

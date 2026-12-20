@@ -15,6 +15,11 @@ struct NightSocialRow: View {
     @State private var liking = false
     @State private var likeFailed = false
     @State private var showComments = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The heart symbol has space of its own at its left. At accessibility sizes that's enough to
+    /// look indented from the text above, so the row starts that much further left.
+    private static let largeHeartInset: CGFloat = 5
 
     var body: some View {
         if simple {
@@ -54,6 +59,7 @@ struct NightSocialRow: View {
                 .accessibilityLabel("Comments")
                 .accessibilityValue("\(post.comments)")
             }
+            .padding(.leading, typeSize.isAccessibilitySize ? -Self.largeHeartInset : 0)
             if likeFailed {
                 Text("Couldn't save your like. Try again.")
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
@@ -402,7 +408,7 @@ struct NightCommentsView: View {
             if draft.isEmpty {
                 Text(Self.placeholder)
                     .font(Theme.body)
-                    .foregroundColor(Color(uiColor: .placeholderText))
+                    .foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityHidden(true)

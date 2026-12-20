@@ -145,8 +145,6 @@ struct OwnPeopleSection: View {
     var photosByNight: [String: [String]] = [:]
     var initialMode: PeopleViewMode? = nil
     var initialSelection: String? = nil
-    /// Your profile's web tier (PeopleWebTiers.swift): nil draws People as before.
-    var tier: WebTier? = nil
     let onOpenProfile: (FriendRef) -> Void
     let onLogNight: () -> Void
 
@@ -158,18 +156,12 @@ struct OwnPeopleSection: View {
         Group {
             if !model.loaded {
                 ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
-            } else if tier == .twoOfYou, let closest = PeopleList.ranked(PeopleWeb.tierPeople(model.shown.all)).first {
-                // Two of you: one small card, "You and Sam, 9 nights together".
-                VStack(alignment: .leading, spacing: 0) {
-                    WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: me.firstName))
-                    PeoplePairCard(row: closest, owner: me) { seeNights(closest) }
-                }
             } else {
                 PeopleTabView(isOwn: true, owner: me, people: model.shown.all,
                               initialMode: initialMode, initialSelection: initialSelection,
                               faceNights: faceNights, loggedNights: nights.count,
                               freezesOrbit: model.isFixture,
-                              loadLastNightTitle: titleLoader, onLogNight: onLogNight, tier: tier,
+                              loadLastNightTitle: titleLoader, onLogNight: onLogNight,
                               onOpen: open, onSeeNights: seeNights, onInvite: { invite = inviteFor($0) }) {
                     list
                 }

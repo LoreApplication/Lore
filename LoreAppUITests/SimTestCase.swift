@@ -578,16 +578,6 @@ class SimTestCase: XCTestCase {
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
         tap(done, "Done on Who was there?", file: file, line: line)
-        closeRankMoment(file: file, line: line)
-    }
-
-    /// Launch 1.1: after "Who was there?"'s Done, the page after it (#363's rank and web,
-    /// `RankMomentPage`) comes up with one Done. An imported night has none.
-    func closeRankMoment(file: StaticString = #filePath, line: UInt = #line) {
-        let done = button("moment.done")
-        if exists(done, within: 8) {
-            tap(done, "Done on the page after Who was there?", file: file, line: line)
-        }
     }
 
     /// "Search for someone" on "Who was there?": the full search (people you follow, past

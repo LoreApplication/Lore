@@ -84,9 +84,6 @@ struct PeopleTabView<ListContent: View>: View {
     var loadLastNightTitle: ((PeopleRow) async -> String?)? = nil
     /// Your own web with nobody on it: "Your people show up here" and "Log a night" under it.
     var onLogNight: (() -> Void)? = nil
-    /// Your own profile, as the web tiers mockup draws it (PeopleWebTiers.swift): "Your people"
-    /// with See all, the web at its tier, and one line under it. Nil: the web as before.
-    var tier: WebTier? = nil
     /// "View full profile": their profile, or yours for "You".
     let onOpen: (PeopleRow) -> Void
     let onSeeNights: (PeopleRow) -> Void
@@ -127,11 +124,26 @@ struct PeopleTabView<ListContent: View>: View {
     private var running: Bool { orbits && onScreen && shownMode == .web && selected == nil }
 
     var body: some View {
-        Group {
-            if let tier {
-                tieredBody(tier)
-            } else {
-                plainBody
+        VStack(alignment: .leading, spacing: 0) {
+            header
+                .padding(.leading, PeopleWebStyle.textEdge).padding(.trailing, 14)
+            if shownMode == .list && typeSize.isAccessibilitySize {
+                Text(PeopleWebCopy.largeTextNote)
+                    .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, PeopleWebStyle.textEdge).padding(.top, Facelift.Space.md)
+            }
+            switch shownMode {
+            case .web:
+                web
+                    .padding(.horizontal, PeopleWebStyle.edge).padding(.top, 2)
+                if people.isEmpty && privateCount == 0, let onLogNight {
+                    PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
+                        .padding(.horizontal, Theme.pageEdge)
+                }
+            case .list:
+                list()
+                    .padding(.horizontal, 10).padding(.top, 14)
             }
         }
         .onAppear {
@@ -154,67 +166,6 @@ struct PeopleTabView<ListContent: View>: View {
                              action?()
                          }) {
             cardOverlay
-        }
-    }
-
-    /// The web tiers look (your own profile): "Your people  See all", the web at its tier (on a
-    /// card for a table), and one line under it.
-    private func tieredBody(_ tier: WebTier) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName),
-                              action: (title: shownMode == .web ? PeopleWebCopy.seeAll : PeopleWebCopy.webTitle, run: {
-                                  withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) {
-                                      mode = shownMode == .web ? .list : .web
-                                  }
-                              }))
-            switch shownMode {
-            case .web:
-                if tier == .table {
-                    web
-                        .padding(.top, 4)
-                        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(Facelift.Colors.card))
-                        .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous)
-                            .stroke(Facelift.Colors.glassLine, lineWidth: 1))
-                        .padding(.horizontal, 16)
-                } else {
-                    web.padding(.horizontal, PeopleWebStyle.edge)
-                }
-                Text(PeopleWebCopy.tierCaption(tier))
-                    .font(Facelift.Fonts.mono(12, relativeTo: .caption))
-                    .foregroundColor(Facelift.Colors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 24).padding(.top, 8)
-                    .accessibilityHidden(true)
-            case .list:
-                list()
-                    .padding(.horizontal, 10).padding(.top, 14)
-            }
-        }
-    }
-
-    private var plainBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-                .padding(.leading, PeopleWebStyle.textEdge).padding(.trailing, 14)
-            if shownMode == .list && typeSize.isAccessibilitySize {
-                Text(PeopleWebCopy.largeTextNote)
-                    .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, PeopleWebStyle.textEdge).padding(.top, Facelift.Space.md)
-            }
-            switch shownMode {
-            case .web:
-                web
-                    .padding(.horizontal, PeopleWebStyle.edge).padding(.top, 2)
-                if people.isEmpty && privateCount == 0, let onLogNight {
-                    PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
-                        .padding(.horizontal, Theme.pageEdge)
-                }
-            case .list:
-                list()
-                    .padding(.horizontal, 10).padding(.top, 14)
-            }
         }
     }
 
@@ -289,50 +240,7 @@ struct PeopleTabView<ListContent: View>: View {
         faceNights[(row.userId ?? row.id).lowercased()] ?? []
     }
 
-    /// Your sky (and every web that isn't yours): today's web. A smaller tier: its own layout.
-    @ViewBuilder private var web: some View {
-        if let tier, tier != .sky {
-            tierWeb(tier)
-        } else {
-            skyWeb
-        }
-    }
-
-    /// The web at a smaller tier: its own height, at most 377 wide (345 on a table's card).
-    private func tierWeb(_ tier: WebTier) -> some View {
-        let faces = Dictionary(people.map { ($0.id, PeopleFacePhoto.face(for: $0, nights: nights(for: $0))) },
-                               uniquingKeysWith: { a, _ in a })
-        let labels = memory.labels(for: people, isOwn: isOwn, privateCount: 0, typeSize: typeSize)
-        let pad: Double? = tier == .table ? 16 : nil
-        let height = PeopleWeb.layout(people: [], tier: tier, width: 1, pad: pad).drawnHeight
-        let isOrbiting = self.orbits
-        let isRunning = self.running
-        return Color.clear
-            .frame(height: CGFloat(height))
-            .frame(maxWidth: .infinity)
-            .overlay(alignment: .top) {
-                GeometryReader { geo in
-                    let w = min(Double(geo.size.width), tier == .table ? 345 : Double(PeopleWebStyle.drawnSide))
-                    let base = PeopleWeb.layout(people: people, tier: tier, width: w, pad: pad, density: density)
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
-                        let t = isOrbiting ? clock.elapsed(at: context.date) : 0
-                        PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting,
-                                        isOwn: isOwn, people: people, owner: owner, selected: selected,
-                                        faces: faces, fades: [:], labels: labels, ringSpots: [],
-                                        memory: memory,
-                                        onTap: { row in select(row.id) },
-                                        onMore: { withAnimation(.easeInOut(duration: 0.2)) { mode = .list } },
-                                        onPrivate: {})
-                    }
-                    .frame(width: CGFloat(w))
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .onAppear { onScreen = true }
-            .onDisappear { onScreen = false }
-    }
-
-    private var skyWeb: some View {
+    private var web: some View {
         let faces = Dictionary(people.map { ($0.id, PeopleFacePhoto.face(for: $0, nights: nights(for: $0))) },
                                uniquingKeysWith: { a, _ in a })
         // Never you, on someone else's web: `opacity(for:)` keeps `.you` at full strength.
@@ -553,7 +461,7 @@ struct PeopleWebCanvas: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var scale: CGFloat { CGFloat(layout.scale) }
-    private var height: Double { layout.drawnHeight }
+    private var height: Double { layout.side + PeopleWeb.labelRoom * layout.scale }
     private var dark: Bool { colorScheme == .dark }
 
     private func point(_ p: CirclePoint) -> CGPoint { CGPoint(x: p.x, y: p.y) }
@@ -573,9 +481,6 @@ struct PeopleWebCanvas: View {
         let centerD = CGFloat((pair == nil ? PeopleWebStyle.centerDiameter : PeopleSharedWeb.pairDiameter) * layout.scale)
         ZStack(alignment: .topLeading) {
             rings
-            if layout.tier == .twoOfYou, let node = layout.nodes.first {
-                WebPairLine(layout: layout, node: node)
-            }
             ringNames(spots: spots, locked: locked)
             specks
             glow(centerD)
@@ -607,20 +512,16 @@ struct PeopleWebCanvas: View {
 
     // MARK: Rings, their names, the glow and the specks
 
-    /// Each ring: a soft band of the pastel gradient, a hairline down its middle. Your sky has
-    /// three; your orbit one (as the mockup's middle ring); a table and two of you none, and two
-    /// of you get their shared line instead.
+    /// Each ring: a soft band of the pastel gradient, a hairline down its middle.
     private var rings: some View {
-        ForEach(0..<PeopleWeb.drawnRings(layout.tier), id: \.self) { ring in
-            let single = layout.tier == .orbit
+        ForEach(0..<3, id: \.self) { ring in
             let r = CGFloat(layout.ringRadii[ring])
             let band = CGFloat(PeopleWebStyle.bandWidths[ring] * layout.scale)
             ZStack {
                 Circle()
                     .stroke(LinearGradient(stops: pastelStops, startPoint: .topLeading, endPoint: .bottomTrailing),
                             lineWidth: band)
-                    .opacity(single ? (dark ? 0.13 : 0.26)
-                             : (dark ? PeopleWebStyle.bandOpacityDark[ring] : PeopleWebStyle.bandOpacityLight[ring]))
+                    .opacity(dark ? PeopleWebStyle.bandOpacityDark[ring] : PeopleWebStyle.bandOpacityLight[ring])
                 Circle()
                     .stroke(LinearGradient(stops: pastelStops, startPoint: .topLeading, endPoint: .bottomTrailing),
                             lineWidth: 1)
@@ -685,7 +586,7 @@ struct PeopleWebCanvas: View {
 
     /// The pastel glow behind the middle, three times its width, breathing over 5 s.
     private func glow(_ centerD: CGFloat) -> some View {
-        let d = centerD * (layout.tier == .twoOfYou ? 2.6 : 3)
+        let d = centerD * 3
         let k = dark ? 1.0 : 1.2
         return Circle()
             .fill(RadialGradient(stops: [

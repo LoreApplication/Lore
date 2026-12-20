@@ -167,13 +167,6 @@ extension SimTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
-            // Launch 1.1: the page after "Who was there?" (#363), one Done.
-            let momentDone = button("moment.done")
-            if momentDone.exists {
-                tap(momentDone, "Done on the page after Who was there?")
-                Thread.sleep(forTimeInterval: 1.5)
-                continue
-            }
             if text(containing: title).exists && !whoScreen.exists { return }
             let skip = button("Skip")
             if skip.exists && !whoScreen.exists {

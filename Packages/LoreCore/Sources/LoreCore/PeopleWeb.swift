@@ -331,13 +331,6 @@ public struct PeopleWebLayout: Equatable, Sendable {
     public let nodes: [PeopleWebNode]
     public let bubbles: [PeopleWebBubble]
     public let hiddenIds: [String]
-    /// How big the web is (PeopleWebTiers.swift): your sky (three rings) unless a smaller tier
-    /// drew it. Decides how many rings show, the pair's shared line, and how fast faces turn.
-    public var tier: WebTier = .sky
-    /// The drawn height when it isn't the square plus room for names (the smaller tiers).
-    public var height: Double? = nil
-    /// The height it is drawn at: `height`, else the square plus room for the names.
-    public var drawnHeight: Double { height ?? side + PeopleWeb.labelRoom * scale }
 
     public var moreCount: Int { bubbles.first { $0.kind == .more }?.count ?? 0 }
     public var hasMore: Bool { moreCount > 0 }
@@ -347,10 +340,8 @@ public struct PeopleWebLayout: Equatable, Sendable {
     /// The web `t` seconds into its slow turn (`PeopleWebOrbit`): every face and bubble moved
     /// round its own ring, clockwise. Sizes, rings and who's on it don't change.
     public func turned(at t: Double) -> PeopleWebLayout {
-        // Two of you stays still: the pair and their line.
-        if tier == .twoOfYou { return self }
         func moved(_ ring: PeopleRing, _ angle: Double) -> (CirclePoint, Double) {
-            let a = angle + PeopleWebOrbit.turn(ring: ring, tier: tier, at: t)
+            let a = angle + PeopleWebOrbit.turn(ring: ring, at: t)
             let r = ringRadii.indices.contains(ring.rawValue) ? ringRadii[ring.rawValue] : 0
             let rad = a * .pi / 180
             return (CirclePoint(x: center.x + r * cos(rad), y: center.y + r * sin(rad)), a)
@@ -364,8 +355,7 @@ public struct PeopleWebLayout: Equatable, Sendable {
             return PeopleWebBubble(kind: bubble.kind, count: bubble.count, center: c, diameter: bubble.diameter, angle: a)
         }
         return PeopleWebLayout(side: side, scale: scale, center: center, centerDiameter: centerDiameter,
-                               ringRadii: ringRadii, nodes: n, bubbles: b, hiddenIds: hiddenIds, tier: tier,
-                               height: height)
+                               ringRadii: ringRadii, nodes: n, bubbles: b, hiddenIds: hiddenIds)
     }
 }
 

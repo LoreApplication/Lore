@@ -565,19 +565,20 @@ class SimTestCase: XCTestCase {
         return rank.label
     }
 
-    /// The share card on its own (A1's old last screen; the night's share now lives on "Who was
-    /// there?"). "Not now" closes it.
+    /// The add flow's last screen (#366's end page): the night's card, the web moment and anything
+    /// earned tonight, after "Who was there?". Its one Done closes the flow.
     func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("share.done"), "the share card, the add flow's last screen",
                         timeout: 20, file: file, line: line)
         tap(done, "Done on the share card", file: file, line: line)
     }
 
-    /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done: nothing added,
-    /// and the add flow is done. Done always works.
+    /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done (nothing added),
+    /// then the end page's Done: the add flow is done. Done always works.
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
         tap(done, "Done on Who was there?", file: file, line: line)
+        closeShareCard(file: file, line: line)
     }
 
     /// "Search for someone" on "Who was there?": the full search (people you follow, past

@@ -1316,204 +1316,8 @@ struct LNFaceDot: View {
     }
 }
 
-/// "Who was there?" after the reveal: optional, and one tap each. "Sam and Ava again?" (the people
-/// you go out with most) with Add both, "Jake was at Smalls too" (someone whose own night has one
-/// of your stops) with Add, "Someone else?" for the full search, then "Share the night →".
-struct WhoQuickView: View {
-    @Binding var person: String
-    @Binding var tagged: [SBFriend]
-    let header: WhoQuickHeader
-    let usual: [WhoPastPerson]
-    var alsoThere: WhoAlsoThere? = nil
-    let onSearch: () -> Void
-    let onShare: () -> Void
-    let onClose: () -> Void
-    /// The night before "Add both", so a second tap takes them back off.
-    @State private var beforeUsual: WhoPeople? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var people: WhoPeople { WhoPeople(person: person, tagged: tagged) }
-    private var usualAdded: Bool { !usual.isEmpty && usual.allSatisfy { onNight($0) } }
-    private var alsoAdded: Bool { alsoThere.map { a in tagged.contains { $0.id.lowercased() == a.personId.lowercased() } } ?? false }
-
-    private func onNight(_ p: WhoPastPerson) -> Bool {
-        if let f = p.friend { return tagged.contains { $0.id == f.id } }
-        return people.contains(name: p.name)
-    }
-
-    /// Everyone on the night now, by first name, for "with Sam, Ava and Jake".
-    private var withNames: [String] {
-        WhoPeople(person: person, tagged: tagged).icons().map(\.shortName)
-    }
-
-    var body: some View {
-        LNScreen {
-            VStack(alignment: .leading, spacing: 0) {
-                LNTopBar(label: "log a night") {
-                    Color.clear.frame(width: 44, height: 44)
-                } right: {
-                    LNCircleButton(systemName: "xmark", label: "Close", action: onClose)
-                }
-                HStack(spacing: 12) {
-                    LNThumb(image: header.image, category: .drinks, size: 46, corner: 13)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(header.kicker).lnMono(11.5).foregroundColor(LN.text2)
-                        Text(header.title).lnSerif(18).tracking(-0.18).foregroundColor(LN.text).lineLimit(2)
-                    }
-                }
-                .padding(.horizontal, 22).padding(.top, 2)
-                .accessibilityElement(children: .combine)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(WhoQuick.title).ln(32, .semibold, .serif).tracking(-0.64).foregroundColor(LN.text)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(WhoQuick.sub).lnMono(12).foregroundColor(LN.text2)
-                }
-                .padding(.horizontal, 22).padding(.top, 22)
-                VStack(spacing: 10) {
-                    if let line = WhoQuick.again(usual.map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }) {
-                        option(faces: usual.map(\.name), title: line,
-                               sub: WhoQuick.againSub(nights: usual.map(\.nights).min() ?? 2),
-                               added: usualAdded, addTitle: WhoQuick.addAll(usual.count),
-                               label: usualAdded ? "\(line.replacingOccurrences(of: " again?", with: "")) added. Remove" : "Add \(WhoQuick.andList(usual.map(\.name)))",
-                               action: toggleUsual)
-                    }
-                    if let a = alsoThere {
-                        option(faces: [a.name], title: WhoQuick.alsoThere(a), sub: WhoQuick.alsoThereSub(a),
-                               added: alsoAdded, addTitle: WhoQuick.addAll(1), pin: true,
-                               label: alsoAdded ? "\(a.firstName) added. Remove" : "Add \(a.firstName)",
-                               action: toggleAlsoThere)
-                    }
-                    Button(action: onSearch) {
-                        HStack(spacing: 12) {
-                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundColor(LN.text)
-                                .frame(width: 40, height: 40).background(Circle().fill(LN.fill))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(WhoQuick.someoneElse).ln(15.5, .semibold).foregroundColor(LN.text)
-                                Text(WhoQuick.someoneElseSub).lnMono(11.5).foregroundColor(LN.text2)
-                            }
-                            Spacer(minLength: 4)
-                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LN.text2)
-                        }
-                        .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 8)
-                        .frame(minHeight: 60)
-                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .strokeBorder(LN.line, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(LNPressStyle(scale: 0.98))
-                    .accessibilityLabel(WhoQuick.someoneElse)
-                    .accessibilityHint(WhoQuick.someoneElseSub)
-                    .padding(.top, 2)
-                }
-                .padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 18)
-            }
-        } actions: {
-            VStack(spacing: 10) {
-                Group {
-                    if let line = WhoQuick.withLine(withNames) {
-                        Text(line).lnMono(11.5).foregroundColor(LN.text)
-                    } else {
-                        Text(WhoQuick.shareHint).lnMono(11.5).foregroundColor(LN.text2)
-                    }
-                }
-                .multilineTextAlignment(.center).frame(minHeight: 16)
-                LNButton(title: WhoQuick.share, glow: false, action: onShare)
-                    .accessibilityIdentifier("who.share")
-            }
-        }
-        .background(LN.bg)
-    }
-
-    private func option(faces: [String], title: String, sub: String, added: Bool, addTitle: String,
-                        pin: Bool = false, label: String, action: @escaping () -> Void) -> some View {
-        HStack(spacing: 12) {
-            HStack(spacing: -9) {
-                ForEach(faces, id: \.self) { LNFaceDot(name: $0, size: 36, ringed: added) }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if pin {
-                    Image(systemName: "mappin").font(.system(size: 10, weight: .bold)).foregroundColor(LN.text)
-                        .frame(width: 20, height: 20).background(Circle().fill(LN.card))
-                        .offset(x: 5, y: 4)
-                }
-            }
-            .padding(.leading, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).ln(16, .semibold).tracking(-0.16).foregroundColor(LN.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(sub).lnMono(11.5).foregroundColor(LN.text2)
-            }
-            Spacer(minLength: 4)
-            Button(action: action) {
-                Group {
-                    if added {
-                        Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy)).foregroundColor(LN.ink)
-                            .frame(width: 44, height: 44).background(Circle().fill(LN.gradient))
-                    } else {
-                        Text(addTitle).ln(14.5, .bold).foregroundColor(LN.bg)
-                            .padding(.horizontal, 14).frame(minWidth: 64, minHeight: 44)
-                            .background(Capsule().fill(LN.text))
-                    }
-                }
-                .contentShape(Capsule())
-            }
-            .buttonStyle(LNPressStyle(scale: 0.95))
-            .accessibilityLabel(label)
-        }
-        .frame(minHeight: 48)
-        .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(LN.card))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
-            .strokeBorder(added ? LN.g1.opacity(0.55) : LN.glassline, lineWidth: added ? 1.5 : 1))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: added)
-    }
-
-    private func toggleUsual() {
-        if usualAdded, let before = beforeUsual {
-            person = before.person
-            tagged = before.tagged
-            beforeUsual = nil
-            LNHaptics.play(.soft)
-            return
-        }
-        var p = people
-        beforeUsual = p
-        for u in usual {
-            if let f = u.friend { _ = p.tag(f) } else { _ = p.addPending(u.name) }
-        }
-        person = p.person
-        tagged = p.tagged
-        LNHaptics.play(.light)
-    }
-
-    private func toggleAlsoThere() {
-        guard let a = alsoThere else { return }
-        if alsoAdded {
-            tagged.removeAll { $0.id.lowercased() == a.personId.lowercased() }
-            LNHaptics.play(.soft)
-            return
-        }
-        var p = people
-        _ = p.tag(SBFriend(id: a.personId, username: "", displayName: a.name, avatarUrl: a.avatarUrl))
-        person = p.person
-        tagged = p.tagged
-        LNHaptics.play(.light)
-    }
-}
-
-/// The night at the top of "Who was there?": "ranked · #1 · sat, dec 19" and its name.
-struct WhoQuickHeader {
-    let kicker: String
-    let title: String
-    let image: UIImage?
-
-    static func from(_ r: RevealResult) -> WhoQuickHeader {
-        let day = RankFunCopy.savedDateLine(date: r.date, stopCount: 0).lowercased().replacingOccurrences(of: "\u{00A0}", with: " ")
-        let rank = RevealTier.of(bucket: r.bucket) == .meh ? "ranked" : "ranked · #\(r.position)"
-        return WhoQuickHeader(kicker: [rank, day].filter { !$0.isEmpty }.joined(separator: " · "), title: r.title,
-                              image: r.photos.first?.image)
-    }
-}
+// Launch 1.1: #366's own "Who was there?" (`WhoQuickView`) is replaced by #357's
+// (`WhoSuggestionsView`, in AddFlow), which goes on to the end page below.
 
 // MARK: - The end: the web moment and anything earned, above the card
 
@@ -1596,7 +1400,7 @@ struct LogEndMomentsCard: View {
 struct LogNightShotScreen: View {
     static let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "gut", "gut-guess",
                         "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
-                        "who", "who-added", "end"]
+                        "end"]
     /// Dark (the mockup's default) for every step, and light for the four the mockup shows light.
     static let screens: [String] = steps.map { "lognight-\($0)-dark" }
         + ["stops", "gut", "reveal", "end"].map { "lognight-\($0)" }
@@ -1618,7 +1422,6 @@ struct LogNightShotScreen: View {
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
         .onAppear {
             if step == "named" { flow.title = "WV Holiday Bar Crawl" }
-            if step == "who-added" { person = "Sam, Ava"; tagged = [Self.jake] }
         }
     }
 
@@ -1655,9 +1458,6 @@ struct LogNightShotScreen: View {
         case "reveal-reduce":
             RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
                            doneTitle: RevealTier.next, reduceMotionOverride: true)
-        case "who", "who-added":
-            WhoQuickView(person: $person, tagged: $tagged, header: WhoQuickHeader.from(Self.result(.loved, position: 1)),
-                         usual: Self.usual, alsoThere: Self.alsoThere, onSearch: {}, onShare: {}, onClose: {})
         case "end":
             ShareEndView(data: RevealStepView.shareData(for: Self.result(.loved, position: 1), person: "Sam, Ava and Jake"),
                          savedLine: ShareEnding.savedLine(position: 1, total: 15), onClose: {}, animatesIn: false,
@@ -1807,9 +1607,5 @@ struct LogNightShotScreen: View {
         return r
     }
 
-    static let usual = [WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-12"),
-                        WhoPastPerson(name: "Ava", friend: nil, nights: 3, lastDate: "2026-12-12")]
-    static let jake = SBFriend(id: "0de00000-0000-4000-8000-0000000000c3", username: "", displayName: "Jake", avatarUrl: nil)
-    static let alsoThere = WhoAlsoThere(personId: jake.id, name: "Jake", placeName: "Smalls", timeMinutes: 80)
 }
 #endif

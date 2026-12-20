@@ -75,7 +75,7 @@ perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-d
 perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-places-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-gut-dark lognight-gut-guess-dark
-lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-who-dark lognight-who-added-dark lognight-end-dark lognight-stops lognight-gut lognight-reveal lognight-end
+lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-gut lognight-reveal lognight-end
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night

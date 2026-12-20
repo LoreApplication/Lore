@@ -171,7 +171,7 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
         let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "gut", "gut-guess",
                      "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
-                     "who", "who-added", "end"]
+                     "end"]
         for step in steps {
             XCTAssertTrue(screens.contains("lognight-\(step)-dark"), "lognight-\(step)-dark isn't shot on PRs")
             XCTAssertTrue(shots.contains("\"\(step)\""), "\(step) isn't a LogNightShotScreen step")

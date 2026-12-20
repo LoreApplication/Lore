@@ -303,27 +303,45 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
                 Spacer(minLength: 0)
                 actions()
             }
+            // Launch 1.1: the facelift's profile header look (#365, the approved mockups): the big
+            // Playfair Display Bold Italic name and its handle, on the dusk gradient, with #356's
+            // stats and Share / Settings kept in the tile.
             Text(name)
-                .font(Facelift.Fonts.serif(48, relativeTo: .largeTitle))
+                .font(FaceliftProfileHeader.nameFont).kerning(-0.5)
                 .foregroundColor(Facelift.Colors.ink)
                 .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                .minimumScaleFactor(0.5)
-                .padding(.top, -4).padding(.leading, -1)
+                .minimumScaleFactor(0.45)
+                // The italic's last letter leans past its advance.
+                .padding(.trailing, 6)
+                .padding(.top, 10)
                 .accessibilityAddTraits(.isHeader)
             if !username.isEmpty {
                 Text("@\(username)")
-                    .font(.system(size: 13.5, weight: .semibold))
-                    .foregroundColor(Facelift.Colors.ink.opacity(0.66))
+                    .font(FaceliftProfileHeader.handleFont)
+                    .foregroundColor(Facelift.Colors.ink.opacity(0.72))
                     .lineLimit(1)
-                    .padding(.leading, 1)
+                    .padding(.top, 2)
             }
             if !stats.isEmpty {
                 statsRow.padding(.top, 22)
             }
         }
-        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 18)
+        .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 30)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { FaceliftTileBackground() }
+        .background {
+            GeometryReader { g in
+                ZStack(alignment: .topLeading) {
+                    EllipticalGradient(stops: Facelift.Gradients.duskStops, center: UnitPoint(x: 0.16, y: 0.22),
+                                       startRadiusFraction: 0, endRadiusFraction: 1.25)
+                    Circle().fill(Color.white.opacity(0.35)).frame(width: 260, height: 260)
+                        .offset(x: g.size.width - 170, y: -120)
+                    Circle().fill(Color.white.opacity(0.35 * 0.6)).frame(width: 140, height: 140)
+                        .offset(x: g.size.width - 230, y: g.size.height - 50)
+                }
+                .faceliftGrain()
+            }
+            .accessibilityHidden(true)
+        }
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous))
     }
 

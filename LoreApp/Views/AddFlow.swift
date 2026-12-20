@@ -38,15 +38,11 @@ struct AddFlowView: View {
     private let opensDraftOnRanking: Bool
     /// Log a night v2: the sun opens into last night when + is tapped (a new night only).
     @State private var sunOpening: Bool
-    /// "Jake was at Smalls too", once the saved night links with friends' nights.
-    @State private var alsoThere: WhoAlsoThere? = nil
     /// People on your web before tonight, for "Ava moved closer" on the end page.
     @State private var webBefore: [WhoPastPerson] = []
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
-    /// Who was on the night when it was last saved, so Share the night doesn't write it twice.
-    @State private var savedPeople: String = "|"
     /// Your own past places, for the stops screen's no-photos cards. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
 
@@ -136,7 +132,6 @@ struct AddFlowView: View {
                                 onSave: { person, friends, invitees in
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)
-                                        savedPeople = Self.peopleKey(person, friends)
                                     }
                                     // People who aren't on Lore: one tap sends each of them the night.
                                     if invitees.isEmpty {
@@ -164,6 +159,15 @@ struct AddFlowView: View {
                                 preview: InviteNightPreview(title: flow.result?.title ?? "",
                                                             date: flow.result?.date ?? flow.date,
                                                             drafts: flow.stops))
+            case "share":
+                // #366's end page: one page, one Done: the card, the web moment ("Ava moved
+                // closer") and anything earned tonight. It follows #357's "Who was there?".
+                if let result = flow.result {
+                    ShareEndView(data: shareEndData(result),
+                                 savedLine: ShareEnding.savedLine(position: result.position, total: result.total),
+                                 onClose: finish, moments: endMoments, showsTitle: false)
+                        .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
+                }
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker, onDone: { flow.phase = "who" },
@@ -193,6 +197,7 @@ struct AddFlowView: View {
             if phase == "who", sharer.nightId != flow.result?.nightId {
                 startWhoSuggestions()
             }
+            if phase == "share" { loadRewards() }
         }
         // Starts loading your nights now if the launch load failed, so they are usually in by
         // the time the details are done. Logging the details doesn't need them; ranking does.
@@ -201,8 +206,9 @@ struct AddFlowView: View {
             startRankingIfReady()
             webBefore = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
             pastPlaces = LogPastPlace.from(model.db)
-            // Launch 1.1: #366's end page (and its badge read) isn't in the flow: #357's
-            // "Who was there?" holds the share, and #363's page follows it.
+            if badgesBefore == nil, SupabaseAPI.shared.userId != nil {
+                Task { @MainActor in badgesBefore = (try? await SupabaseAPI.shared.fetchMyBadgeProgress()) ?? [] }
+            }
         }
         .onChange(of: flow.phase) { _, _ in
             startRankingIfReady()
@@ -238,31 +244,6 @@ struct AddFlowView: View {
         case "log", "reveal", "who", "share": return true
         case "rank": return rankSession != nil
         default: return false
-        }
-    }
-
-    static func peopleKey(_ person: String, _ friends: [SBFriend]) -> String {
-        person + "|" + friends.map(\.id).sorted().joined(separator: ",")
-    }
-
-    /// Saves who was there (as "Who was there?" always did) if it changed since the last save.
-    private func savePeople(_ nightId: String) {
-        let key = Self.peopleKey(flow.person, tagged)
-        guard key != savedPeople else { return }
-        model.addPeople(nightId: nightId, person: flow.person, friends: tagged)
-        savedPeople = key
-    }
-
-    /// "Jake was at Smalls too": the saved night as the server links it with friends' nights.
-    /// Best effort and quiet: nothing shows if the link isn't there yet.
-    private func loadAlsoThere() {
-        guard let result = flow.result, let me = SupabaseAPI.shared.userId else { return }
-        let service = model.overlapService
-        let stopNames = result.stops.map(\.name)
-        let onNight = Set(tagged.map(\.id))
-        Task { @MainActor in
-            guard let night = try? await service.fetchSharedNight(nightId: result.nightId) else { return }
-            alsoThere = WhoQuick.alsoThere(night, meId: me, onNightIds: onNight, myStopNames: stopNames)
         }
     }
 
@@ -325,8 +306,9 @@ struct AddFlowView: View {
         isPresented = false
     }
 
-    /// "Who was there?"'s Done (#357) ends the flow. (#363's page after it is paused.)
-    private func whoDone() { finish() }
+    /// "Who was there?"'s Done (#357) goes on to #366's end page (the card, the web moment and
+    /// anything earned tonight), whose one Done ends the flow.
+    private func whoDone() { flow.phase = "share" }
 
     /// The invite step for people who aren't on Lore, from "Search for someone". Someone with only
     /// a name gets the friend to ask for their number, from your own nights only.

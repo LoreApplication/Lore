@@ -167,6 +167,13 @@ extension SimTestCase {
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
+            // Then the end page (#366): the card, the web moment and rewards, one Done.
+            let endDone = button("share.done")
+            if endDone.exists {
+                tap(endDone, "Done on the end page")
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
             if text(containing: title).exists && !whoScreen.exists { return }
             let skip = button("Skip")
             if skip.exists && !whoScreen.exists {

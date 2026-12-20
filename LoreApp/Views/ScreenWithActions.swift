@@ -1,5 +1,21 @@
 import SwiftUI
 
+extension View {
+    /// For a scroll view that stops short of the screen's bottom edge (its page has padding outside
+    /// it): its last `Theme.spaceXL` fades out, so a line or button that runs past the end reads as
+    /// "more below" instead of being sliced by a hard edge above a blank band. Give the content at
+    /// least that much bottom padding, so nothing is faded once it's scrolled to the end.
+    func fadesAtBottom() -> some View {
+        mask {
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Theme.spaceXL)
+            }
+        }
+    }
+}
+
 /// One layout for every screen that has bottom buttons (Share, Done, Rank this night, Log last night...).
 ///
 /// Standard text sizes: the buttons sit in a bar below the scroll view. The scroll view ends where the
@@ -32,6 +48,10 @@ struct ScreenWithActions<Content: View, Actions: View>: View {
     /// True when the buttons scroll with the content instead of being pinned. Tests read this.
     static func actionsScroll(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
+    /// Room either side of the content, so a card's or field's outline (drawn half outside it) isn't
+    /// cut off by the scroll view's edge. The content keeps its width.
+    static var outlineRoom: CGFloat { 1 }
+
     /// Below this a "keyboard" is only the shortcuts bar a hardware keyboard leaves on screen.
     static var keyboardMinHeight: CGFloat { 120 }
 
@@ -55,10 +75,14 @@ struct ScreenWithActions<Content: View, Actions: View>: View {
                     actions
                 }
                 .padding(.bottom, Theme.spaceXL)
+                .padding(.horizontal, Self.outlineRoom)
             }
+            .fadesAtBottom()
+            .padding(.horizontal, -Self.outlineRoom)
         } else {
             VStack(spacing: 0) {
-                ScrollView { content }
+                ScrollView { content.padding(.horizontal, Self.outlineRoom) }
+                    .padding(.horizontal, -Self.outlineRoom)
                 if Self.showsPinnedActions(keyboardHeight: keyboardHeight,
                                            hidesWithKeyboard: hidesActionsWithKeyboard) {
                     actions

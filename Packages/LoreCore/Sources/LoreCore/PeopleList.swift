@@ -53,11 +53,15 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
     public let invited: Bool
     public let inviteToken: String?
     public let inviteNightId: String?
+    /// The letter on their circle when there's no photo. Yours is your own ("R"), though your row
+    /// says "You".
+    public let initial: String
 
-    public init(id: String, userId: String?, username: String = "", name: String, avatarUrl: String? = nil,
-                kind: PeopleRowKind, nightsTogether: Int, lastNightAt: String? = nil, lastNightTitle: String? = nil,
-                isMutual: Bool = false, invited: Bool = false, inviteToken: String? = nil,
-                inviteNightId: String? = nil) {
+    /// `ownName`: the real name behind "You", for the letter.
+    public init(id: String, userId: String?, username: String = "", name: String, ownName: String? = nil,
+                avatarUrl: String? = nil, kind: PeopleRowKind, nightsTogether: Int, lastNightAt: String? = nil,
+                lastNightTitle: String? = nil, isMutual: Bool = false, invited: Bool = false,
+                inviteToken: String? = nil, inviteNightId: String? = nil) {
         self.id = id
         self.userId = userId
         self.username = username
@@ -72,9 +76,8 @@ public struct PeopleRow: Equatable, Hashable, Identifiable, Sendable {
         self.invited = invited
         self.inviteToken = inviteToken
         self.inviteNightId = inviteNightId
+        self.initial = (ownName ?? name).first.map { String($0).uppercased() } ?? "?"
     }
-
-    public var initial: String { name.first.map { String($0).uppercased() } ?? "?" }
 }
 
 /// Your own People tab: friends on Lore, the people you follow with no nights yet, then the
@@ -174,7 +177,7 @@ public enum PeopleList {
         let rows = circle.members.map { m -> PeopleRow in
             let isMe = me != nil && m.userId.lowercased() == me
             return PeopleRow(id: m.userId, userId: m.userId, username: m.username,
-                             name: isMe ? "You" : m.shownName, avatarUrl: m.avatarUrl,
+                             name: isMe ? "You" : m.shownName, ownName: m.shownName, avatarUrl: m.avatarUrl,
                              kind: isMe ? .you : .lore, nightsTogether: m.nightsTogether,
                              lastNightAt: m.lastNightAt, isMutual: !isMe && m.isMutual)
         }

@@ -205,7 +205,8 @@ struct FollowPill: View {
         Button(action: action) {
             Text(title)
                 .font(Theme.caption).fontWeight(.semibold)
-                .foregroundColor(state == .none ? Theme.onAccent : Theme.textSecondary)
+                // "Following" and "Requested" use `text` for the reason RequestPill gives below.
+                .foregroundColor(RequestPill.foreground(filled: state == .none))
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(state == .none ? Theme.accent : Theme.border)
                 .cornerRadius(Theme.radiusLG)
@@ -311,35 +312,30 @@ struct UnfollowPrompt: Identifiable, Equatable {
     var id: String { userId }
 }
 
-/// The confirmation's words. The system dialog cuts a long title to "Ale…" at accessibility
-/// sizes, so there the title is just "Unfollow?" and the message, which wraps, carries the name.
-func unfollowDialogText(username: String, isPrivate: Bool?, accessibility: Bool)
-    -> (title: String, message: String) {
-    let question = username.isEmpty ? "Unfollow?" : "Unfollow @\(username)?"
-    let detail = unfollowConfirmMessage(isPrivate: isPrivate)
-    guard accessibility, !username.isEmpty else { return (question, detail) }
-    return ("Unfollow?", "\(question) \(detail)")
+/// The confirmation's words: the name in the title, once, and what happens under it.
+func unfollowDialogText(username: String, isPrivate: Bool?) -> (title: String, message: String) {
+    (username.isEmpty ? "Unfollow?" : "Unfollow @\(username)?", unfollowConfirmMessage(isPrivate: isPrivate))
 }
 
+/// Asked in the app's question sheet (`QuestionSheet`). The system dialog has no Cancel on iOS 26,
+/// and it broke a long username with hyphens that aren't part of it.
 private struct UnfollowConfirmation: ViewModifier {
     @Binding var prompt: UnfollowPrompt?
     let onConfirm: (UnfollowPrompt) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Set by the Unfollow button; acted on once the sheet has closed.
+    @State private var confirmed: UnfollowPrompt?
 
     func body(content: Content) -> some View {
-        let big = typeSize.isAccessibilitySize
-        let title = prompt.map {
-            unfollowDialogText(username: $0.username, isPrivate: $0.isPrivate, accessibility: big).title
-        } ?? "Unfollow?"
-        return content.confirmationDialog(title,
-                                          isPresented: Binding(get: { prompt != nil },
-                                                               set: { if !$0 { prompt = nil } }),
-                                          titleVisibility: .visible,
-                                          presenting: prompt) { shown in
-            Button("Unfollow", role: .destructive) { onConfirm(shown) }
-        } message: { shown in
-            Text(unfollowDialogText(username: shown.username, isPrivate: shown.isPrivate,
-                                    accessibility: big).message)
+        content.sheet(item: $prompt, onDismiss: {
+            guard let shown = confirmed else { return }
+            confirmed = nil
+            onConfirm(shown)
+        }) { shown in
+            let text = unfollowDialogText(username: shown.username, isPrivate: shown.isPrivate)
+            // `wrappable`: a long username may wrap after its dots, and never gains a hyphen.
+            QuestionSheet(title: TextBreaks.wrappable(text.title), message: text.message, action: "Unfollow",
+                          onConfirm: { confirmed = shown; prompt = nil },
+                          onCancel: { prompt = nil })
         }
     }
 }
@@ -735,29 +731,26 @@ struct FriendProfileView: View {
                             header: AnyView(v2Header), status: v2Status, fixture: v2Fixture)
     }
 
-    /// Avatar, name, @username, "31 nights", bio, Follow, and a request to answer.
+    /// The slim bar (people-core, friend profiles lead with your shared web): their face, name
+    /// and @username, and Following; then a request to answer and any error. Their Top % sits in
+    /// "Sam's top nights", and the people you both go out with in the web when you have no
+    /// nights together yet.
     private var v2Header: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            // Name line with their Top %, bio, and "You and Ben both go out with …" (FriendTopPercent.swift).
-            FriendHeaderTop(userId: model.userId, firstName: profileFirstName(model.shownName),
-                             avatar: AnyView(avatar), name: model.shownName, username: model.username,
-                             nightsLine: model.canSeeNights && !model.posts.isEmpty
-                                ? (model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
-                                : nil,
-                             isPrivate: model.isPrivate, bio: model.profile?.bio,
-                             me: SupabaseAPI.shared.userId,
-                             loads: !model.isMe && !model.blocked && model.profile != nil,
-                             refreshKey: model.canSeeNights ? "reads" : "no-reads")
-            if !model.isMe && model.profile != nil {
-                FollowPill(state: model.state, busy: model.busy) { followTapped() }
-            }
-            if model.requestedMe { theirRequestCard }
+        VStack(alignment: .leading, spacing: Facelift.Space.md) {
+            FriendSlimBar(id: model.userId, name: model.shownName, username: model.username, initial: model.initial,
+                          avatarURL: model.avatarURL,
+                          follow: !model.isMe && model.profile != nil
+                            ? AnyView(FaceliftFollowPill(state: model.state, busy: model.busy) { followTapped() })
+                            : nil)
+            if model.requestedMe { theirRequestCard.padding(.horizontal, Theme.pageEdge) }
             if let actionError = model.actionError {
                 Text(actionError)
-                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 24)
             }
         }
+        .padding(.top, Facelift.Space.xs)
     }
 
     /// Blocked, loading, failed, or nights you can't see: what shows instead of the tabs. Nil

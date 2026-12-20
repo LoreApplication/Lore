@@ -115,6 +115,21 @@ struct TimelineStopCard: View {
         .accessibilityLabel("Remove \(stop.name)")
     }
 
+    /// At accessibility sizes it's on a line of its own, where a bare ✕ between the name and the
+    /// address didn't say what it was for.
+    private var labelledRemoveButton: some View {
+        Button(action: onRemove) {
+            HStack(spacing: Theme.spaceXS) {
+                Image(systemName: "xmark")
+                Text("Remove").fontWeight(.semibold)
+            }
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Remove \(stop.name)")
+    }
+
     /// Height of one line of the stop's name (`Theme.body`) at the current text size.
     private var bodyLineHeight: CGFloat {
         UIFont.preferredFont(forTextStyle: .body,
@@ -167,10 +182,8 @@ struct TimelineStopCard: View {
                         }
                         if !large { Spacer(minLength: 4) }
                         // No best-stop star (rank-fun R3): every stop is ranked, and a new #1 is the highlight.
-                        if large {
-                            // Under the name, on its own line.
-                            removeButton
-                        } else {
+                        // At accessibility sizes it goes under the place's details, below.
+                        if !large {
                             // Negative padding keeps the row its old height and the ✕ near the
                             // card's edge: the extra target reaches into the card's padding and
                             // the gap below.
@@ -183,6 +196,7 @@ struct TimelineStopCard: View {
                     if !stop.pending && (stop.area != nil || stop.price != nil) {
                         PlaceMeta(area: stop.area, price: stop.price, compact: true)
                     }
+                    if large { labelledRemoveButton }
 
                     // Visible re-rank control (EditNightView only, saved stops only).
                     if let onRerank = onRerank {
@@ -235,6 +249,9 @@ struct TimelineStopCard: View {
                     }
                 }
             }
+            // The row's full width even when nothing in the card asks for it: at accessibility sizes
+            // a stop with no photos hugged its words and sat indented.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(Theme.surface)
             .cornerRadius(12)

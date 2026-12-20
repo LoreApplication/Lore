@@ -21,15 +21,48 @@ final class ScreenshotTourTests: XCTestCase {
     }
 
     /// The names in the script's `DEFAULT_SCREENS="…"`.
-    private func defaultScreens() throws -> [String] {
+    private func defaultScreens() throws -> [String] { try screens(in: "DEFAULT_SCREENS") }
+
+    /// The names in one of the script's lists: `DEFAULT_SCREENS`, or `XL_SCREENS` (only shot at the
+    /// accessibility sizes).
+    private func screens(in list: String) throws -> [String] {
         let script = try text("scripts/ci-screenshots.sh")
-        guard let start = script.range(of: "DEFAULT_SCREENS=\""),
+        guard let start = script.range(of: "\n\(list)=\""),
               let end = script.range(of: "\"", range: start.upperBound..<script.endIndex) else {
-            XCTFail("no DEFAULT_SCREENS in scripts/ci-screenshots.sh")
+            XCTFail("no \(list) in scripts/ci-screenshots.sh")
             return []
         }
         return script[start.upperBound..<end.lowerBound]
             .split(whereSeparator: { $0 == " " || $0 == "\n" }).map(String.init)
+    }
+
+    /// The #335 audit found no picture of the weekly recap, Year in Review or ranking, so nobody
+    /// could see that streaks show on the recap card, its sheet, the image it shares and Year in
+    /// Review (Ben, Dec 17 2026). They're shot on every PR, at standard and XL text.
+    func testTheRecapYearAndRankingAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift")
+        for name in ["rank-recapcard", "rank-recap", "rank-recapimage", "rank-year", "rank-reveal",
+                     "rank-board-top10", "rank-profile-top10", "rank-gut", "rank-showdown", "rank-compare",
+                     "rank-night"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            let view = String(name.split(separator: "-")[1])
+            XCTAssertTrue(harness.contains("\"\(view)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Each XL-only shot is a further page (`@2`) of a screen that is also shot from the top, and
+    /// no screen is shot twice.
+    func testXLPagesAreOfScreensInTheTour() throws {
+        let standard = try defaultScreens()
+        let xl = try screens(in: "XL_SCREENS")
+        XCTAssertFalse(xl.isEmpty)
+        XCTAssertEqual(Set(standard + xl).count, standard.count + xl.count, "a screen is listed twice")
+        for name in xl {
+            let parts = name.split(separator: "@")
+            XCTAssertEqual(parts.count, 2, "\(name) has no page")
+            XCTAssertTrue(standard.contains(String(parts[0])), "\(name)'s first page isn't shot")
+        }
     }
 
     func testTheAutoLinkSettingIsInTheTour() throws {
@@ -48,6 +81,20 @@ final class ScreenshotTourTests: XCTestCase {
         let harness = try text("LoreApp/LoreApp.swift") + text("LoreApp/Views/EmptyStateScreenshots.swift")
         for name in ["feed-quiet", "feed-quiet-own", "empty-profile-nights", "empty-profile-gallery",
                      "empty-profile-gallery-solo", "empty-activity", "empty-contacts-none", "empty-contacts-off"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// The People web in the facelift (Ben and Noah's picks, #356) is shot on PRs, at standard and
+    /// XL text: your web, the card over it, the 40-person web, a friend's web and their profile
+    /// leading with your shared web (many, one and no nights), and the list.
+    func testThePeopleWebScreensAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/PeopleListScreenshots.swift") + text("LoreApp/Views/ProfileV2Screenshots.swift")
+        for name in ["people-web-8", "people-web-40", "people-web-private-card", "people-web-sam-card",
+                     "people-web-friend", "people-web-follows", "people-list", "people-list-empty", "people-web-xl",
+                     "profile-v2-people", "profile-v2-friend", "profile-v2-friend-one", "profile-v2-friend-zero"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

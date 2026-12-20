@@ -500,7 +500,7 @@ struct ProfileView: View {
                         .clipShape(Circle())
                 } else {
                     AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 72,
-                               bg: personFaceColor("u:" + handle))
+                               bg: personFaceColor(myId))
                 }
             }
             .contentShape(Circle())
@@ -694,7 +694,8 @@ struct ProfileView: View {
                         .frame(width: 64, height: 64)
                         .clipShape(Circle())
                 } else {
-                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 64)
+                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 64,
+                               bg: personFaceColor(myId))
                 }
             }
             .padding(3)

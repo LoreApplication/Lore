@@ -112,8 +112,14 @@ public struct StopSearchMapModel: Equatable {
     /// You're framed in with the pins only when you're this close to one (a search near home).
     public static let userFramingMeters: Double = 10_000
 
-    /// Fits every pin, and you when you're near them. Nil with no pins.
-    public func region(userLatitude: Double? = nil, userLongitude: Double? = nil) -> ListsMapRegion? {
+    /// The share of the map's height kept clear at its top for the picked pin's callout, so the
+    /// callout never sits on a pin (or on you).
+    public static let calloutInset: Double = 0.3
+
+    /// Fits every pin, and you when you're near them. Nil with no pins. `topInset` (0 up to 0.8) is
+    /// the share of the map's height to leave empty above them.
+    public func region(userLatitude: Double? = nil, userLongitude: Double? = nil,
+                       topInset: Double = 0) -> ListsMapRegion? {
         var points = pins.map { ListsMapPin(number: $0.number, venueId: "", name: "",
                                             latitude: $0.latitude, longitude: $0.longitude) }
         guard !points.isEmpty else { return nil }
@@ -125,7 +131,12 @@ public struct StopSearchMapModel: Equatable {
             points.append(ListsMapPin(number: 0, venueId: "", name: "", latitude: userLatitude,
                                       longitude: userLongitude))
         }
-        return ListsMap.region(for: points)
+        guard let fitted = ListsMap.region(for: points), topInset > 0 else { return ListsMap.region(for: points) }
+        // Taller at the top only: the bottom edge stays where it was.
+        let tall = min(180, fitted.latitudeDelta / (1 - min(topInset, 0.8)))
+        let center = min(90, fitted.centerLatitude + (tall - fitted.latitudeDelta) / 2)
+        return ListsMapRegion(centerLatitude: center, centerLongitude: fitted.centerLongitude,
+                              latitudeDelta: tall, longitudeDelta: fitted.longitudeDelta)
     }
 
     // MARK: The row's second line
@@ -134,6 +145,25 @@ public struct StopSearchMapModel: Equatable {
     /// when there's none), and how far it is when we know where you are. Missing parts drop out.
     public static func detailLine(_ spot: Spot, userLatitude: Double? = nil, userLongitude: Double? = nil,
                                   locale: Locale = .current) -> String {
+        detailParts(spot, userLatitude: userLatitude, userLongitude: userLongitude, locale: locale)
+            .joined(separator: " · ")
+    }
+
+    /// The same line as drawn, so it only wraps in good places: the dot stays with the part before
+    /// it, and a house number ("79 MacDougal") and a distance ("0.2 mi") are never split.
+    public static func wrappingLine(_ parts: [String]) -> String {
+        parts.map(unsplit).joined(separator: "\u{00A0}· ")
+    }
+
+    /// One part of the line with a no-break space after a number that starts it.
+    public static func unsplit(_ part: String) -> String {
+        guard let gap = part.firstIndex(of: " "), part.first?.isNumber == true else { return part }
+        return part.replacingCharacters(in: gap...gap, with: "\u{00A0}")
+    }
+
+    /// The line's parts in order. At accessibility text sizes each is drawn on its own line.
+    public static func detailParts(_ spot: Spot, userLatitude: Double? = nil, userLongitude: Double? = nil,
+                                   locale: Locale = .current) -> [String] {
         var distance: String? = nil
         if let userLatitude, let userLongitude, spot.isPinned, let lat = spot.latitude, let lng = spot.longitude,
            ListsMap.isUsable(latitude: userLatitude, longitude: userLongitude) {
@@ -146,7 +176,7 @@ public struct StopSearchMapModel: Equatable {
                   !parts.contains(text) else { continue }
             parts.append(text)
         }
-        return parts.joined(separator: " · ")
+        return parts
     }
 
     /// What VoiceOver reads for a row: "2, Dante, 79 MacDougal St, Greenwich Village, 0.2 mi".

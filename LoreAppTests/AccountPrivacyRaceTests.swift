@@ -138,6 +138,28 @@ final class AccountPrivacyRaceTests: XCTestCase {
         XCTAssertEqual(model.note, AccountPrivacyModel.loadFailed)
     }
 
+    // #335 finding 63: private accounts are always on, so an answer without the setting is a setting
+    // that didn't load, never "Private accounts aren't switched on yet."
+    func testAnAnswerWithoutTheSettingReadsAsNotLoaded() async {
+        let model = AccountPrivacyModel()
+        model.fetch = { nil }
+        model.fetchIncomingCount = { 0 }
+        await model.load()
+        XCTAssertFalse(model.available)
+        XCTAssertEqual(model.note, AccountPrivacyModel.loadFailed)
+    }
+
+    // A refusal from the server (LORE2 carries that old sentence) shows the app's own words.
+    func testAServerRefusalNeverShowsItsOwnSentence() async {
+        let model = await loadedPrivate()
+        model.save = { _ in
+            throw SupabaseAPI.Err.http(status: 400, code: "LORE2", message: "Private accounts aren't switched on yet.")
+        }
+        await model.set(false)
+        XCTAssertTrue(model.isPrivate)
+        XCTAssertEqual(model.failure, AccountPrivacyModel.saveFailed)
+    }
+
     // Flip to public, then back to private before the first save answers: the second flip is
     // shown at once and sent after the first, so the server ends private.
     func testAFlipDuringASaveIsQueuedNotDropped() async {

@@ -61,22 +61,8 @@ enum ExploreInk {
     /// The glow and the lights.
     static func glow(_ dark: Bool) -> UIColor { dark ? heat : hex(0xE2553A) }
 
-    /// A person's fallback face color, from their id, so it stays the same everywhere.
-    static func face(for id: String) -> UIColor {
-        let palette: [UInt32] = [0x7A5A2E, 0x5B4A7A, 0x8A4F6B, 0x4F6B8A, 0x6B6B2E, 0x5A7A3E, 0x2E5A7A, 0x8A5A3E]
-        let hex = palette[Int(ExplorePicksHash.value(id) % UInt32(palette.count))]
-        return UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                       blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-}
-
-/// FNV-1a, stable across launches (Swift's `hashValue` isn't).
-enum ExplorePicksHash {
-    static func value(_ s: String) -> UInt32 {
-        var h: UInt32 = 2_166_136_261
-        for b in s.lowercased().utf8 { h ^= UInt32(b); h = h &* 16_777_619 }
-        return h
-    }
+    /// A person's fallback face color, from their id: the same one as on Profile and everywhere else.
+    static func face(for id: String) -> UIColor { personFaceUIColor(id) }
 }
 
 /// What the map shows around an open neighbourhood or night.
@@ -117,6 +103,11 @@ struct ExploreMapView: UIViewRepresentable {
     var showsLights: Bool = true
     /// Off with Reduce Motion: the lights stay still.
     var animatesLights: Bool = true
+    /// The areas' names: off while the sheet leaves too little map for them (`ExploreView.showsPins`).
+    var showsLabels: Bool = true
+    /// What the status bar and the search bar cover at the top, so what the camera frames sits
+    /// below them and never behind them.
+    var topInset: CGFloat = 0
     /// How much of the map's bottom the sheet covers. Apple's Maps logo and its "Legal" link sit
     /// in the map's bottom margin, and Apple's terms require them to stay visible, so the margin
     /// is raised above the sheet.
@@ -147,6 +138,8 @@ struct ExploreMapView: UIViewRepresentable {
         map.pointOfInterestFilter = .excludingAll
         map.isPitchEnabled = false
         map.isRotateEnabled = false
+        // `topInset` already counts the status bar, so the margins are exactly what's set below.
+        map.insetsLayoutMarginsFromSafeArea = false
         map.delegate = context.coordinator
         map.register(ExploreStopView.self, forAnnotationViewWithReuseIdentifier: ExploreStopView.reuseId)
         map.register(ExploreVenueView.self, forAnnotationViewWithReuseIdentifier: ExploreVenueView.reuseId)
@@ -167,11 +160,19 @@ struct ExploreMapView: UIViewRepresentable {
         c.parent = self
         map.overrideUserInterfaceStyle = dark ? .dark : .light
         map.showsUserLocation = showsUserLocation
-        if map.layoutMargins.bottom != bottomInset {
-            map.layoutMargins = UIEdgeInsets(top: 0, left: 8, bottom: bottomInset, right: 8)
+        let insets = [topInset, bottomInset]
+        let insetsChanged = c.lastInsets != insets
+        if insetsChanged {
+            c.lastInsets = insets
+            map.layoutMargins = UIEdgeInsets(top: topInset, left: 8, bottom: bottomInset, right: 8)
         }
         if let camera, camera.id != c.lastCameraId {
             c.lastCameraId = camera.id
+            c.lastCameraAt = Date()
+            map.setRegion(Self.mkRegion(camera.region), animated: camera.animated)
+        } else if insetsChanged, let camera, Self.reframes(sinceCamera: Date().timeIntervalSince(c.lastCameraAt)) {
+            // The sheet is measured just after a night opens, so the camera was framed for the old
+            // height: frame it again for the map that's really open.
             map.setRegion(Self.mkRegion(camera.region), animated: camera.animated)
         }
         c.apply(to: map)
@@ -185,6 +186,10 @@ struct ExploreMapView: UIViewRepresentable {
     static func cl(_ c: ExploreCoordinate) -> CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: c.latitude, longitude: c.longitude)
     }
+
+    /// A change of insets moves the camera only right after it was sent somewhere, never once
+    /// you've had time to move the map yourself.
+    static func reframes(sinceCamera seconds: TimeInterval) -> Bool { seconds >= 0 && seconds < 1 }
 
     /// The most areas named on the city map.
     static let maxLabels = 5
@@ -200,6 +205,9 @@ struct ExploreMapView: UIViewRepresentable {
     final class Coordinator: NSObject, MKMapViewDelegate, UIGestureRecognizerDelegate {
         var parent: ExploreMapView
         var lastCameraId: Int?
+        /// When the camera was last sent somewhere, and the top and bottom insets it has now.
+        var lastCameraAt = Date.distantPast
+        var lastInsets: [CGFloat] = []
         private var glowSignature = ""
         private var focusSignature = ""
         /// The glows on the map now, and the ones fading out.
@@ -224,7 +232,7 @@ struct ExploreMapView: UIViewRepresentable {
                 ExploreMapView.glowAlpha(highlight: h.id, focus: p.focus).map { (h, $0) }
             }
             let sig = shown.map { h, a in "\(h.id)@\(h.center.latitude),\(h.center.longitude)/\(h.level)/\(Int(h.radiusMeters))/\(a)" }
-                .joined(separator: ";") + "|\(p.dark)|\(p.showsLights)|\(p.animatesLights)|\(p.focus == nil)|"
+                .joined(separator: ";") + "|\(p.dark)|\(p.showsLights)|\(p.animatesLights)|\(p.showsLabels)|\(p.focus == nil)|"
                 + p.faces.map { "\($0.routeId)/\($0.avatarURL ?? "")" }.joined(separator: ",")
             guard sig != glowSignature else { return }
             glowSignature = sig
@@ -254,10 +262,14 @@ struct ExploreMapView: UIViewRepresentable {
                     ExploreLightPin(highlight: h, delay: d, animates: p.animatesLights, dark: p.dark)
                 }
             }
-            pins += p.highlights.filter { $0.name != nil }.prefix(ExploreMapView.maxLabels).map { h -> MKAnnotation in
-                ExploreHoodLabelPin(highlight: h, dark: p.dark)
+            if p.showsLabels {
+                let named = p.highlights.filter { $0.name != nil }.prefix(ExploreMapView.maxLabels)
+                for (i, h) in named.enumerated() {
+                    pins.append(ExploreHoodLabelPin(highlight: h, face: p.faces.first { $0.highlightId == h.id },
+                                                    rank: i, dark: p.dark))
+                }
             }
-            pins += p.faces.map { f -> MKAnnotation in ExploreFacePin(spot: f) }
+            for (i, f) in p.faces.enumerated() { pins.append(ExploreFacePin(spot: f, rank: i)) }
             map.addAnnotations(pins)
         }
 
@@ -727,7 +739,8 @@ final class ExploreLightView: MKAnnotationView {
         dot.shadowOpacity = 1
         dot.shadowRadius = 6
         dot.shadowOffset = .zero
-        collisionMode = .circle
+        // Never collides: a light is drawn under the faces and names and must not hide them.
+        collisionMode = MKAnnotationView.CollisionMode.none
         displayPriority = .required
         isAccessibilityElement = true
         accessibilityTraits = .button
@@ -744,6 +757,8 @@ final class ExploreLightView: MKAnnotationView {
         halo.backgroundColor = ink.withAlphaComponent(pin.dark ? 0.35 : 0.25).cgColor
         ring.borderColor = ink.withAlphaComponent(0.8).cgColor
         accessibilityLabel = pin.label
+        // Under the faces and the names, never on top of someone's initial.
+        zPriority = .min
         startPulse()
     }
 
@@ -812,12 +827,13 @@ struct ExploreFaceSpot: Equatable {
     let stacked: Bool
 
     /// Up to `limit` faces, one per area, liveliest areas first: the first of your people's nights
-    /// there in `order`.
+    /// there in `order`. A night that crosses two areas has its face in one of them only, so the
+    /// same face is never drawn twice side by side for one night.
     static func make(highlights: [ExploreHighlight], order: [ExploreRoute], limit: Int = 4) -> [ExploreFaceSpot] {
         var out: [ExploreFaceSpot] = []
         for h in highlights where out.count < limit {
             let nights = ExploreHighlights.routes(in: h, from: order).filter { $0.kind == .friend }
-            guard let r = nights.first else { continue }
+            guard let r = nights.first(where: { n in !out.contains { $0.routeId == n.id } }) else { continue }
             let at = r.stops.first { ExploreNeighbourhoods.area(for: $0.coordinate).id == h.id } ?? r.stops.first
             guard let at else { continue }
             let name = r.ownerShortName
@@ -842,8 +858,12 @@ final class ExploreFacePin: NSObject, MKAnnotation {
     let avatarURL: String?
     let label: String
     let stacked: Bool
+    /// Its place among the faces, liveliest area first: where two would overlap, MapKit hides the
+    /// later one until the map is zoomed in.
+    let rank: Int
 
-    init(spot: ExploreFaceSpot) {
+    init(spot: ExploreFaceSpot, rank: Int = 0) {
+        self.rank = rank
         highlightId = spot.highlightId
         routeId = spot.routeId
         coordinate = ExploreMapView.cl(spot.coordinate)
@@ -858,6 +878,7 @@ final class ExploreFacePin: NSObject, MKAnnotation {
 /// A person's face at their night's first stop: a 40 pt photo (or initial) in a white ring.
 final class ExploreFaceView: MKAnnotationView {
     static let reuseId = "explore.face"
+    static let diameter: CGFloat = 44
     private let photo = UIImageView()
     private let initialLabel = UILabel()
     private var loadingURL: String?
@@ -895,7 +916,6 @@ final class ExploreFaceView: MKAnnotationView {
         photo.contentMode = .scaleAspectFill
         disc.addSubview(photo)
         collisionMode = .circle
-        displayPriority = .required
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -908,6 +928,9 @@ final class ExploreFaceView: MKAnnotationView {
         initialLabel.text = pin.initial
         viewWithTag(2)?.isHidden = !pin.stacked
         accessibilityLabel = pin.label
+        // Above the names (740 down) and under 1000 (`.required`), which would let faces overlap.
+        displayPriority = MKFeatureDisplayPriority(rawValue: Float(900 - pin.rank))
+        zPriority = .max
         photo.image = nil
         loadingURL = pin.avatarURL
         guard let s = pin.avatarURL, let url = URL(string: s) else { return }
@@ -930,12 +953,22 @@ final class ExploreHoodLabelPin: NSObject, MKAnnotation {
     let name: String
     let label: String
     let dark: Bool
+    /// The area has a face on the map: the name sits just above it instead of behind it.
+    let aboveFace: Bool
+    /// Its place among the names, liveliest first: the later of two that would collide is hidden.
+    let rank: Int
 
-    init(highlight: ExploreHighlight, dark: Bool) {
+    init(highlight: ExploreHighlight, face: ExploreFaceSpot? = nil, rank: Int = 0, dark: Bool) {
         highlightId = highlight.id
-        // Just north of the glow's middle, so the name doesn't sit on the light.
-        coordinate = CLLocationCoordinate2D(latitude: highlight.center.latitude + highlight.radiusMeters * 0.5 / 111_000,
-                                            longitude: highlight.center.longitude)
+        if let face {
+            coordinate = ExploreMapView.cl(face.coordinate)
+        } else {
+            // Just north of the glow's middle, so the name doesn't sit on the light.
+            coordinate = CLLocationCoordinate2D(latitude: highlight.center.latitude + highlight.radiusMeters * 0.5 / 111_000,
+                                                longitude: highlight.center.longitude)
+        }
+        aboveFace = face != nil
+        self.rank = rank
         name = highlight.title
         label = highlight.accessibilityLabel
         self.dark = dark
@@ -968,10 +1001,21 @@ final class ExploreHoodLabelView: MKAnnotationView {
             .font: UIFont.systemFont(ofSize: 12, weight: .semibold), .kern: 1.6, .foregroundColor: color])
         text.layer.shadowColor = (pin.dark ? UIColor.black : UIColor.white).cgColor
         text.sizeToFit()
-        // 44 pt tall to tap.
+        // 44 pt tall to tap; shorter above a face, which opens the same area.
         let w = text.bounds.width + 16
-        frame = CGRect(x: 0, y: 0, width: w, height: 44)
-        text.center = CGPoint(x: w / 2, y: 22)
+        let h = Self.height(aboveFace: pin.aboveFace)
+        bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        text.center = CGPoint(x: w / 2, y: h / 2)
+        centerOffset = CGPoint(x: 0, y: Self.offset(aboveFace: pin.aboveFace))
+        displayPriority = MKFeatureDisplayPriority(rawValue: Float(740 - pin.rank))
         accessibilityLabel = pin.label
+    }
+
+    static func height(aboveFace: Bool) -> CGFloat { aboveFace ? 24 : 44 }
+
+    /// How far the name's middle sits from its coordinate: above a face (44 pt across, a little more
+    /// with its second ring), clear of it; on its own spot otherwise.
+    static func offset(aboveFace: Bool) -> CGFloat {
+        aboveFace ? -(ExploreFaceView.diameter / 2 + 6 + height(aboveFace: true) / 2) : 0
     }
 }

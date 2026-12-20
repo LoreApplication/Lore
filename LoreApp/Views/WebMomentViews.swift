@@ -63,11 +63,9 @@ enum WebLook {
         LinearGradient(stops: gStops, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    /// Gelasio semibold italic and DM Mono are bundled (Facelift.Fonts). Upright Gelasio
-    /// isn't, so the upright titles use the system serif at the mockup's size and weight.
+    /// Gelasio SemiBold (upright or italic) and DM Mono, as bundled (Facelift.Fonts).
     static func serif(_ size: CGFloat, italic: Bool = false) -> Font {
-        italic ? Facelift.Fonts.serif(size, relativeTo: .title)
-            : Font.system(size: size, weight: .semibold, design: .serif)
+        italic ? Facelift.Fonts.serif(size, relativeTo: .title) : Facelift.Fonts.serifUpright(size, relativeTo: .title3)
     }
     static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         Facelift.Fonts.mono(size, relativeTo: .caption, medium: weight != .regular)
@@ -604,7 +602,7 @@ struct RankMomentPage: View {
                     }
                     .padding(n.isTonight ? -4 : 0)
                     Text(n.title)
-                        .font(.system(size: 17, design: .serif)).foregroundColor(n.isTonight ? WebLook.text : WebLook.text2)
+                        .font(WebLook.serif(17)).foregroundColor(n.isTonight ? WebLook.text : WebLook.text2)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let s = n.score {
@@ -1040,7 +1038,7 @@ struct OwnTopTenSection: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.night.title)
-                        .font(.system(size: 17, weight: .semibold, design: .serif)).foregroundColor(WebLook.text)
+                        .font(WebLook.serif(17)).foregroundColor(WebLook.text)
                         .lineLimit(2)
                     Text([ProfileShelf.shortDay(item.night.date), item.withLine].compactMap { $0 }.joined(separator: " · "))
                         .font(WebLook.mono(11.5)).foregroundColor(WebLook.text2)
@@ -1087,7 +1085,7 @@ struct OwnTopTenSection: View {
                 VStack(alignment: .leading, spacing: 9) {
                     Spacer(minLength: 0)
                     Text(item.night.title)
-                        .font(.system(size: 14, weight: .semibold, design: .serif)).foregroundColor(.white)
+                        .font(WebLook.serif(14)).foregroundColor(.white)
                         .lineLimit(2).multilineTextAlignment(.leading)
                     Text(ProfileShelf.shortDay(item.night.date) ?? "")
                         .font(WebLook.mono(10.5)).foregroundColor(.white.opacity(0.72))

@@ -149,7 +149,9 @@ struct ExplorePhotoPlaceholder: View {
     var glyphSize: CGFloat = 28
 
     var body: some View {
-        let ink = Color(uiColor: ExploreInk.place(type))
+        // A place with no known type takes the map's glow: in grey it looked like a picture that
+        // didn't load.
+        let ink = Color(uiColor: type == .other ? ExploreInk.heat : ExploreInk.place(type))
         ZStack {
             LinearGradient(colors: [ink.opacity(0.55), ink.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
             Image(systemName: type.symbolName)

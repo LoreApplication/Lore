@@ -752,8 +752,9 @@ struct WhoWasThereView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            ScrollView {
+        // Save and Skip are pinned under the list at standard sizes; at accessibility sizes they
+        // follow it, where a pinned pair took a third of the screen and cut the list off.
+        ScreenWithActions {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
                     StepHeader(title: "Who was there?",
                                sub: "Optional. Anyone not on Lore yet gets the night when they join.")
@@ -817,14 +818,17 @@ struct WhoWasThereView: View {
 
                     followSection
                 }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty) { save() }
-            Button(action: skip) {
-                Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
-                    .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } actions: {
+            VStack(spacing: Theme.spaceMD) {
+                PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty) { save() }
+                Button(action: skip) {
+                    Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                        .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(ContactPicker(isPresented: $pickingContacts) { addPicked($0) })
         .task {
             if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
@@ -1329,6 +1333,11 @@ struct StopSearchField: View {
     @State private var pendingPin: Int?
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// The category and + squares beside the field: they grow a little with the text, and their
+    /// symbols are sized from them (body-size symbols filled a fixed square to its edges at XL).
+    @ScaledMetric(relativeTo: .body) private var scaledControl: CGFloat = 46
+    private var controlSide: CGFloat { min(max(46, scaledControl), 56) }
+    private var controlGlyph: CGFloat { controlSide * 0.4 }
 
     init(stops: Binding<[StopDraft]>, onSearchActive: @escaping () -> Void = {}) {
         self.init(stops: stops, onSearchActive: onSearchActive, query: "",
@@ -1383,7 +1392,7 @@ struct StopSearchField: View {
                         .onSubmit(addStop)
                         .padding(Theme.spaceMD).padding(.trailing, searcher.isSearching ? 24 : 0)
                         .background(Theme.surface).cornerRadius(Theme.radiusMD)
-                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.fieldBorder, lineWidth: 1))
                         .onChange(of: name) { oldVal, newVal in
                             searcher.update(query: newVal)
                             if oldVal.trimmingCharacters(in: .whitespaces).isEmpty,
@@ -1401,13 +1410,15 @@ struct StopSearchField: View {
                             ForEach(Category.allCases) { c in Label(c.label, systemImage: c.icon).tag(c) }
                         }
                     } label: {
-                        Image(systemName: cat.icon).foregroundColor(Theme.accent)
-                            .frame(width: 46, height: 46).background(Theme.accentWash).cornerRadius(Theme.radiusMD)
+                        Image(systemName: cat.icon).font(.system(size: controlGlyph)).foregroundColor(Theme.accent)
+                            .frame(width: controlSide, height: controlSide)
+                            .background(Theme.accentWash).cornerRadius(Theme.radiusMD)
                     }
                     .accessibilityLabel("Category: \(cat.label)")
                     Button(action: addStop) {
-                        Image(systemName: "plus").foregroundColor(Theme.onAccent)
-                            .frame(width: 46, height: 46).background(Theme.accent).cornerRadius(Theme.radiusMD)
+                        Image(systemName: "plus").font(.system(size: controlGlyph)).foregroundColor(Theme.onAccent)
+                            .frame(width: controlSide, height: controlSide)
+                            .background(Theme.accent).cornerRadius(Theme.radiusMD)
                     }
                     .accessibilityLabel("Add \(name) as a stop")
                     .accessibilityIdentifier("log.addStop")
@@ -1423,6 +1434,8 @@ struct StopSearchField: View {
                     .minTapTarget(alignment: .leading)
             }
             .buttonStyle(.plain)
+            // Wrapped text fills the tap area at accessibility sizes and sat tight under the field.
+            .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceSM : 0)
             .accessibilityLabel(name.trimmingCharacters(in: .whitespaces).isEmpty
                                 ? "Add someone's place, like a house party"
                                 : "Add \(name) as someone's place")
@@ -1470,7 +1483,8 @@ struct StopSearchField: View {
             mapModel.tapPin(pin)
             pendingPin = nil
         }
-        guard let r = mapModel.region(userLatitude: user?.latitude, userLongitude: user?.longitude) else { return }
+        guard let r = mapModel.region(userLatitude: user?.latitude, userLongitude: user?.longitude,
+                                      topInset: StopSearchMapModel.calloutInset) else { return }
         mapPosition = .region(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: r.centerLatitude, longitude: r.centerLongitude),
             span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta)))
@@ -1546,6 +1560,11 @@ struct StopSearchField: View {
         let number = mapModel.spots.indices.contains(index) ? mapModel.number(at: index) : nil
         let detail = StopSearchMapModel.detailLine(r.mapSpot, userLatitude: user?.latitude,
                                                    userLongitude: user?.longitude)
+        let parts = StopSearchMapModel.detailParts(r.mapSpot, userLatitude: user?.latitude,
+                                                   userLongitude: user?.longitude)
+        // One line that wraps between its parts; at accessibility sizes, a line for each part.
+        let lines = typeSize.isAccessibilitySize ? parts.map(StopSearchMapModel.unsplit)
+                                                 : [StopSearchMapModel.wrappingLine(parts)]
         return HStack(spacing: 0) {
             Button(action: { pickSuggestion(r) }) {
                 HStack(spacing: Theme.spaceMD) {
@@ -1563,7 +1582,7 @@ struct StopSearchField: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                         if !detail.isEmpty {
-                            Text(detail)
+                            Text(lines.joined(separator: "\n"))
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -1645,6 +1664,8 @@ struct StopSearchPin: View {
             .frame(width: selected ? side + 4 : side, height: selected ? side + 4 : side)
             .background(Circle().fill(selected ? Theme.accent : Theme.surface))
             .overlay(Circle().stroke(selected ? Theme.background : Theme.accent, lineWidth: 2))
+            // The same room picked or not, so a picked row's text stays in line with the others.
+            .frame(width: side + 4, height: side + 4)
     }
 }
 

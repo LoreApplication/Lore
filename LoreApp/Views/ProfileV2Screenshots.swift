@@ -25,7 +25,8 @@ import LoreCore
 // - `nav-lists`: the Lists tab (layout A with its small map), as `lists` (`ListsShots`) draws it.
 
 enum ProfileV2Shots {
-    static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend"]
+    static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend",
+                          "profile-v2-friend-one", "profile-v2-friend-zero"]
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000000e%d", n) }
 
@@ -37,14 +38,14 @@ enum ProfileV2Shots {
 
     /// Riley's circle. Nobody is mutual on your own circle (the server never marks it there).
     static var rileyCircle: CirclePayload {
-        let jess = id(1), nia = id(2), theo = id(3), kemi = id(4), dev = id(5)
+        let jess = ProfileShots.jessId, nia = ProfileShots.niaId, theo = id(3), kemi = id(4), dev = id(5)
         return CirclePayload(
             userId: ProfileShots.rileyId,
             members: [
-                member(ProfileShots.samId, "samokafor", "Sam Okafor", nights: 9, weight: 14, last: "2026-12-06"),
-                member(jess, "jessmoreau", "Jess Moreau", nights: 6, weight: 9, last: "2026-11-21"),
+                member(ProfileShots.samId, "samokafor", "Sam Okafor", nights: 9, weight: 14, last: "2026-12-12"),
+                member(jess, "jessr", "Jess Rivera", nights: 6, weight: 9, last: "2026-11-20"),
                 member(nia, "niabrooks", "Nia Brooks", nights: 5, weight: 7, last: "2026-12-10"),
-                member(theo, "theolam", "Theo Lam", nights: 4, weight: 5, last: "2026-11-21"),
+                member(theo, "theolam", "Theo Lam", nights: 4, weight: 5, last: "2026-11-20"),
                 member(kemi, "kemi.a", "Kemi Adeyemi", nights: 3, weight: 4, last: "2026-09-25"),
                 member(dev, "devshah", "Dev Shah", nights: 2, weight: 2, last: "2026-08-14"),
             ],
@@ -56,14 +57,14 @@ enum ProfileV2Shots {
 
     /// Sam's circle, with you (Riley) in it.
     static var samCircle: CirclePayload {
-        let kemi = id(4), ade = id(6), jess = id(1)
+        let kemi = id(4), ade = id(6), jess = ProfileShots.jessId
         return CirclePayload(
             userId: ProfileShots.samId,
             members: [
-                member(ProfileShots.rileyId, "rileypark", "Riley Park", nights: 9, weight: 14, last: "2026-12-06"),
-                member(kemi, "kemi.a", "Kemi Adeyemi", nights: 7, weight: 11, last: "2026-12-05", mutual: true),
+                member(ProfileShots.rileyId, "rileypark", "Riley Park", nights: 9, weight: 14, last: "2026-12-12"),
+                member(kemi, "kemi.a", "Kemi Adeyemi", nights: 7, weight: 11, last: "2026-11-21", mutual: true),
                 member(ade, "adebello", "Ade Bello", nights: 5, weight: 6, last: "2026-11-14"),
-                member(jess, "jessmoreau", "Jess Moreau", nights: 3, weight: 4, last: "2026-11-21", mutual: true),
+                member(jess, "jessr", "Jess Rivera", nights: 3, weight: 4, last: "2026-09-25", mutual: true),
             ],
             edges: [CircleEdge(a: kemi, b: ade, nightsTogether: 4)],
             privateCount: 1)
@@ -77,13 +78,59 @@ enum ProfileV2Shots {
 
     static var friendFixture: ProfileV2Fixture { friendFixtureOpening(.people) }
 
-    /// Sam's profile, opening on `tab` (the shelf is on Nights).
+    /// Who came along on your nights with Sam (the shared web): Kemi and Jess twice, Ade and Theo
+    /// once.
+    static var samSharedPeople: [PeopleRow] {
+        func row(_ id: String, _ name: String, _ n: Int) -> PeopleRow {
+            PeopleRow(id: id, userId: id, username: name.lowercased(), name: name, kind: .lore, nightsTogether: n)
+        }
+        return [row(id(4), "Kemi Adeyemi", 2), row(id(1), "Jess Moreau", 2), row(id(6), "Ade Bello", 1),
+                row(id(3), "Theo Lam", 1)]
+    }
+
+    /// Sam's profile, opening on `tab` (the shelf is on Nights): three nights together, on three
+    /// weekends in a row.
     static func friendFixtureOpening(_ tab: ProfileV2Tab) -> ProfileV2Fixture {
         ProfileV2Fixture(circle: samCircle, myId: ProfileShots.rileyId,
                          togetherLine: ProfileV2Copy.youAnd(name: "Sam", weekendStreak: 3, nightsTogether: 9),
-                         togetherNightIds: ["0de00000-0000-4000-8000-00000000d003"],
+                         // Nov 28, Dec 5 and Dec 12: the three weekends.
+                         togetherNightIds: ["0de00000-0000-4000-8000-00000000d005",
+                                            "0de00000-0000-4000-8000-00000000d002",
+                                            "0de00000-0000-4000-8000-00000000d003"],
+                         sharedPeople: samSharedPeople,
                          friendTopNight: ProfileShelfShots.samTopNight,
                          initialTab: tab)
+    }
+
+    /// `profile-v2-friend-one`: one night together (WV Holiday Bar Crawl), Jess came along.
+    static var friendOneFixture: ProfileV2Fixture {
+        var f = friendFixtureOpening(.people)
+        f.togetherNightIds = ["0de00000-0000-4000-8000-00000000d003"]
+        f.sharedPeople = [PeopleRow(id: id(1), userId: id(1), username: "jessmoreau", name: "Jess Moreau",
+                                    kind: .lore, nightsTogether: 1)]
+        return f
+    }
+
+    /// `profile-v2-friend-zero`: no nights together yet; you both go out with Kemi and Jess.
+    static var friendZeroFixture: ProfileV2Fixture {
+        var f = friendFixtureOpening(.people)
+        f.togetherNightIds = []
+        f.sharedPeople = []
+        return f
+    }
+
+    static var friendZeroMutuals: [MutualPerson] {
+        [MutualPerson(userId: id(4), username: "kemi.a", displayName: "Kemi Adeyemi", nightsWithYou: 3, nightsWithThem: 7),
+         MutualPerson(userId: id(1), username: "jessmoreau", displayName: "Jess Moreau", nightsWithYou: 6, nightsWithThem: 3)]
+    }
+
+    /// The friend sheet's v2 data and header extras for a `profile-v2-friend…` screen.
+    static func friendScreen(_ name: String) -> (fixture: ProfileV2Fixture, extras: FriendExtrasFixture) {
+        switch name {
+        case "profile-v2-friend-one": return (friendOneFixture, FriendExtrasFixture(cityRank: .top5))
+        case "profile-v2-friend-zero": return (friendZeroFixture, FriendExtrasFixture(mutuals: friendZeroMutuals, cityRank: .top5))
+        default: return (friendFixture, FriendExtrasFixture(cityRank: .top5))
+        }
     }
 
     // MARK: The older profile screens, with the flag on
@@ -150,8 +197,9 @@ struct ProfileV2ShotScreen: View {
             NavigationStack {
                 FriendProfileView(ref: FriendRef(id: ProfileShots.samId, username: "samokafor"),
                                   fixture: ProfileShots.samFixture, crumbDepth: 1,
-                                  v2Fixture: ProfileV2Shots.friendFixture)
+                                  v2Fixture: ProfileV2Shots.friendScreen(name).fixture)
                     .environment(\.nightScoresVisible, model.nightScoresVisible)
+                    .environment(\.friendExtrasFixture, ProfileV2Shots.friendScreen(name).extras)
                     .environment(\.profileTrail, ProfileTrail(names: ["Riley", "Sam"], jump: { _ in }))
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
@@ -168,7 +216,7 @@ struct ProfileV2ShotScreen: View {
             MyNightsSnapshot.shared.db = db
             MyNightsSnapshot.shared.userId = ProfileShots.rileyId
             MyNightsSnapshot.shared.initial = "R"
-            if name == "profile-v2-friend" {
+            if name.hasPrefix("profile-v2-friend") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFriend = true }
             }
         }
@@ -190,10 +238,10 @@ enum NavV2Shots {
             ActivityEvent(id: "like:1", kind: .like, createdAt: ago(1), actorId: ProfileShots.samId,
                           actorUsername: "samokafor", actorDisplayName: "Sam Okafor", nightId: crawl,
                           nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl"),
-            ActivityEvent(id: "like:2", kind: .like, createdAt: ago(1.5), actorId: id(1),
-                          actorUsername: "jessmoreau", actorDisplayName: "Jess Moreau", nightId: crawl,
+            ActivityEvent(id: "like:2", kind: .like, createdAt: ago(1.5), actorId: ProfileShots.jessId,
+                          actorUsername: "jessr", actorDisplayName: "Jess Rivera", nightId: crawl,
                           nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl"),
-            ActivityEvent(id: "comment:1", kind: .comment, createdAt: ago(2), actorId: id(2),
+            ActivityEvent(id: "comment:1", kind: .comment, createdAt: ago(2), actorId: ProfileShots.niaId,
                           actorUsername: "niabrooks", actorDisplayName: "Nia Brooks", nightId: crawl,
                           nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl",
                           detail: "Bar Pisellino was the right call"),
@@ -205,8 +253,9 @@ enum NavV2Shots {
             ActivityEvent(id: "request:1", kind: .followRequest, createdAt: ago(100), actorId: ProfileShots.jordanId,
                           actorUsername: "jordan_r", actorDisplayName: "Jordan Reyes-Castillo"),
             ActivityEvent(id: "photos:1", kind: .photos, createdAt: ago(240), actorId: ProfileShots.samId,
-                          actorUsername: "samokafor", actorDisplayName: "Sam Okafor", nightId: crawl,
-                          nightOwnerId: ProfileShots.rileyId, nightTitle: "WV Holiday Bar Crawl", detail: "3"),
+                          actorUsername: "samokafor", actorDisplayName: "Sam Okafor",
+                          // An earlier night: photos from before the Dec 12 crawl can't be its own.
+                          nightId: id(8), nightOwnerId: ProfileShots.niaId, nightTitle: "Karaoke for Kemi", detail: "3"),
         ]
     }
 }

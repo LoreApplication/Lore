@@ -1,0 +1,177 @@
+  184.1s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  192.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  198.8s tap + Log a night
+  205.7s tap field Name the night
+  208.3s type "Offline night"
+  212.5s tap field Search a place
+  214.5s type "Wine Bar"
+  219.7s tap add stop Wine Bar
+  221.0s network: OFFLINE
+  224.6s tap field Search a place
+  226.5s type "Slice Shop"
+  230.9s tap add stop Slice Shop
+  232.2s probe logging-offline: 127 elements, snapshot 0.2 s
+  232.4s screenshot 01-logging-offline
+  236.4s tap Rank this night
+  240.5s tap gut take rank.bucket.loved
+  245.1s tap gut take rank.bucket.loved
+  249.7s tap compare rank.compare.new
+  257.8s tap compare rank.compare.new
+  265.9s tap compare rank.compare.new
+  271.0s tap compare rank.compare.new
+  271.7s ranking done after 6 answers
+  273.2s reveal: #1, of your nights, Great night
+  275.8s tap Done
+  279.4s tap Skip on Who was there?
+  287.6s tap Not now on the share card
+  290.7s probe offline-banner: 255 elements, snapshot 0.4 s
+  290.9s screenshot 02-offline-banner
+  290.9s network: online
+  292.6s tap dismiss the banner
+  295.0s tap tab feed
+  319.4s FAIL: Timed out after 20 s waiting for Button (First Match)
+  319.6s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=bell "Activity" @334,78
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  9 id= "Invite friends to Lore" @24,138
+  43 id=envelope.fill "Get Mail" @42,156
+  48 id= "Invite friends to Lore" @72,152
+  43 id=square.and.arrow.up "Share" @345,153
+  9 id= "A, alex" @24,208
+  48 id= "A" @32,213
+  48 id= "alex" @60,211
+  1 id= "Dec 19, 1m" @298,213
+  48 id= "Dec 19" @298,213
+  48 id= "·" @350,213
+  48 id= "1m" @358,213
+  48 id= "Offline night" @24,260
+  48 id= "Loved it" @324,264
+  48 id= "Wine Bar → Slice Shop" @24,288
+  9 id= "React" @24,314
+  43 id=face.smiling "face.smiling" @24,314
+  9 id= "Comments" @84,314
+  43 id=bubble.left "Comment Left" @86,326
+  48 id= "0" @118,324
+  9 id= "More options" @334,314
+  43 id=ellipsis "More" @334,314
+  9 id= "M, maya with Leo" @24,398
+  48 id= "M" @31,403
+  48 id= "maya with Leo" @60,401
+  1 id= "Dec 19, 2h" @300,403
+  48 id= "Dec 19" @300,403
+  48 id= "·" @352,403
+  48 id= "2h" @360,403
+  9 id= "Photos, 2" @24,442
+  48 id= "Dumplings, then dancing" @24,723
+  48 id= "Their number 1" @342,726
+  48 id= "Dumpling House → Corner Bar → Disco Basement" @24,754
+  9 id= "+ Add to my night" @24,776
+  9 id= "React" @24,828
+  43 id=face.smiling "face.smiling" @24,828
+  9 id= "Comments" @84,828
+  43 id=bubble.left "Comment Left" @86,840
+  48 id= "2" @118,838
+  1 id= "Jordan: Legendary. Leo: Legendary. And others." @23,876
+  48 id= "J" @33,888
+  48 id= "L" @48,888
+  48 id= "D" @63,888
+  48 id= "Jordan Legendary · Leo Legendary and others" @88,876
+  9 id= "More options for @maya" @334,828
+  43 id=ellipsis "More" @334,828
+  9 id= "M, maya" @24,954
+  48 id= "M" @31,960
+  48 id= "maya" @60,958
+  1 id= "Dec 18, 18h" @293,959
+  48 id= "Dec 18" @293,959
+  48 id= "·" @344,959
+  48 id= "18h" @353,959
+  9 id= "Photos, 3" @24,998
+  48 id= "Pasta and a play" @24,1280
+  48 id= "Their number 1" @342,1282
+  320.4s screenshot failure
+  320.5s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,87
+  9 id=bell "Activity" @334,78
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  1 id= "Vertical scroll bar, 5 pages" @369,130
+  9 id= "Invite friends to Lore" @24,138
+  43 id=envelope.fill "Get Mail" @42,156
+  48 id= "Invite friends to Lore" @72,152
+  43 id=square.and.arrow.up "Share" @345,153
+  9 id= "A, alex" @24,208
+  48 id= "A" @32,213
+  48 id= "alex" @60,211
+  1 id= "Dec 19, 1m" @298,213
+  48 id= "Dec 19" @298,213
+  48 id= "·" @350,213
+  48 id= "1m" @358,213
+  48 id= "Offline night" @24,260
+  48 id= "Loved it" @324,264
+  48 id= "Wine Bar → Slice Shop" @24,288
+  9 id= "React" @24,314
+  43 id=face.smiling "face.smiling" @24,314
+  9 id= "Comments" @84,314
+  43 id=bubble.left "Comment Left" @86,326
+  48 id= "0" @118,324
+  9 id= "More options" @334,314
+  43 id=ellipsis "More" @334,314
+  9 id= "M, maya with Leo" @24,398
+  48 id= "M" @31,403
+  48 id= "maya with Leo" @60,401
+  1 id= "Dec 19, 2h" @300,403
+  48 id= "Dec 19" @300,403
+  48 id= "·" @352,403
+  48 id= "2h" @360,403
+  9 id= "Photos, 2" @24,442
+  48 id= "Dumplings, then dancing" @24,723
+  48 id= "Their number 1" @342,726
+  48 id= "Dumpling House → Corner Bar → Disco Basement" @24,754
+  9 id= "+ Add to my night" @24,776
+  9 id= "React" @24,828
+  43 id=face.smiling "face.smiling" @24,828
+  9 id= "Comments" @84,828
+  43 id=bubble.left "Comment Left" @86,840
+  48 id= "2" @118,838
+  1 id= "Jordan: Legendary. Leo: Legendary. And others." @23,876
+  48 id= "J" @33,888
+  48 id= "L" @48,888
+  48 id= "D" @63,888
+  48 id= "Jordan Legendary · Leo Legendary and others" @88,876
+  9 id= "More options for @maya" @334,828
+  43 id=ellipsis "More" @334,828
+  9 id= "M, maya" @24,954
+  48 id= "M" @31,960
+  48 id= "maya" @60,958
+  1 id= "Dec 18, 18h" @293,959
+  48 id= "Dec 18" @293,959
+  48 id= "·" @344,959
+  48 id= "18h" @353,959
+  9 id= "Photos, 3" @24,998
+  48 id= "Pasta and a play" @24,1280
+  48 id= "Their number 1" @342,1282
+  48 id= "Ramen House → Night Market" @24,1311
+  9 id= "React" @24,1337
+  43 id=face.smiling "face.smiling" @24,1337
+  9 id= "Comments" @84,1337
+  43 id=bubble.left "Comment Left" @86,1348
+  48 id= "0" @118,1347
+  1 id= "Leo: Legendary. Dana: Legendary. And others." @23,1385
+  48 id= "L" @32,1396
+  48 id= "D" @47,1396
+  48 id= "S" @64,1396
+  48 id= "Leo Legendary · Dana Legendary and others" @88,1385
+  9 id= "More options for @maya" @334,1337
+  43 id=ellipsis "More" @334,1337
+  1 id= "Vertical scroll bar, 17 pages" @369,130
+  1 id= "Vertical scroll bar, 17 pages" @369,130
+  9 id=tab.feed "Feed" @8,769
+  43 id=newspaper.fill "newspaper.fill" @38,776
+  48 id= "Feed" @32,798
+  9 id=tab.explore "Explore" @88,770
+  43 id=safari "Safari" @119,777
+  320.5s FAILED
+  320.5s app_errors reported by the app: 12

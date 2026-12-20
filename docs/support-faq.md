@@ -61,7 +61,7 @@ Only two kinds: when someone you follow logs a night, and when someone you follo
 On the login screen, tap **Forgot password?**, enter your email and tap **Send reset link**. Open the link on your iPhone to choose a new password.
 
 ### 19. Do I have to share my location?
-No. Lore works with location off. If you allow it, Lore can notice a place you spent a while and, the next time you open the app, ask whether you want to log that night. The place it noticed is kept on your phone and isn't sent to Lore (Apple's map service looks up its name).
+No. Lore works with location off. If you allow it, Lore can notice a place you spent a while and, the next time you open the app, ask whether you want to log that night. The place it noticed is kept on your phone. To name it, Apple's map service looks it up, and Lore checks where it was (rounded to about 11 m) against the places people on Lore and your friends have logged right there, without saving it.
 
 ### Still stuck?
 Email nbutler070@gmail.com, or use **Settings → Send feedback** in the app.

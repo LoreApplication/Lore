@@ -13,12 +13,22 @@ let package = Package(
         .macOS(.v13),
     ],
     products: [
-        .library(name: "LoreCore", targets: ["LoreCore"]),
+        // DeepvisionVision rides along in the same product, so the app can `import DeepvisionVision`
+        // without a second package product in the Xcode project.
+        .library(name: "LoreCore", targets: ["LoreCore", "DeepvisionVision"]),
+        // The Deepvision test harness, for a Mac's command line (docs/deepvision-harness.md):
+        //   swift run --package-path Packages/LoreCore DeepvisionHarness <photo-folder>
+        .executable(name: "DeepvisionHarness", targets: ["DeepvisionHarness"]),
     ],
     targets: [
         // Resources: bundled data files, read with `Bundle.module` (nyc-recommendations.json).
         .target(name: "LoreCore", resources: [.process("Resources")]),
+        // Deepvision's on-device reading of a photo (words, faces, sharpness, EXIF) with Apple's
+        // Vision and ImageIO. Shared by the app and the harness. No UIKit, no network.
+        .target(name: "DeepvisionVision", dependencies: ["LoreCore"]),
+        .executableTarget(name: "DeepvisionHarness", dependencies: ["LoreCore", "DeepvisionVision"]),
         .testTarget(name: "LoreCoreTests", dependencies: ["LoreCore"]),
+        .testTarget(name: "DeepvisionVisionTests", dependencies: ["LoreCore", "DeepvisionVision"]),
     ],
     swiftLanguageVersions: [.v5]
 )

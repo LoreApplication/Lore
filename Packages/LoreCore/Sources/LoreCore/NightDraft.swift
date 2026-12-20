@@ -26,31 +26,65 @@ public struct DraftVisit: Codable, Equatable {
     public var departure: Date?
     public var latitude: Double
     public var longitude: Double
+    /// Meters (`CLVisit.horizontalAccuracy`). Nil when Core Location didn't say (it gives a
+    /// negative number), and for visits logged before this was kept.
+    public fileprivate(set) var accuracy: Double?
 
-    public init(arrival: Date, departure: Date?, latitude: Double, longitude: Double) {
+    public init(arrival: Date, departure: Date?, latitude: Double, longitude: Double, accuracy: Double? = nil) {
         self.arrival = arrival
         self.departure = departure
         self.latitude = latitude
         self.longitude = longitude
+        // Only a real number: the log is saved as JSON, which has no infinity.
+        self.accuracy = accuracy.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
     }
 }
 
-/// A photo from the photo library: when and (if the camera knew) where it was taken.
+/// A photo or a video clip from the photo library: when and (if the camera knew) where it was taken.
 public struct DraftPhoto: Equatable {
     /// The library's id for it (PHAsset `localIdentifier`).
     public let id: String
     public let takenAt: Date
     public let latitude: Double?
     public let longitude: Double?
+    /// Meters (`CLLocation.horizontalAccuracy`). Nil or negative when the camera didn't say.
+    public let accuracy: Double?
+    /// A screenshot: where the phone was, but not a photo of the night. Never in a draft.
+    public let isScreenshot: Bool
+    /// How high up it was (`PhotoMetadataSignals`). Nil when the camera didn't say.
+    public var altitude: PhotoAltitude?
+    /// A video clip. It says when and where the night went, and how high up, exactly as a photo
+    /// does, and its sharpest frames are read like one. It is never carried into the log flow:
+    /// only photos are uploaded with a night (`DraftStop.clipIds`).
+    public var isVideo: Bool
+    /// Meters per second: how fast the phone was going (`CLLocation.speed`). Nil or negative when
+    /// the camera didn't say.
+    public var speed: Double?
 
-    public init(id: String, takenAt: Date, latitude: Double? = nil, longitude: Double? = nil) {
+    public init(id: String, takenAt: Date, latitude: Double? = nil, longitude: Double? = nil,
+                accuracy: Double? = nil, isScreenshot: Bool = false, altitude: PhotoAltitude? = nil,
+                isVideo: Bool = false, speed: Double? = nil) {
+        self.isScreenshot = isScreenshot
+        self.altitude = altitude
+        self.isVideo = isVideo
+        self.speed = speed
         self.id = id
         self.takenAt = takenAt
         self.latitude = latitude
         self.longitude = longitude
+        self.accuracy = accuracy
     }
 
-    var hasLocation: Bool { latitude != nil && longitude != nil }
+    /// Located, and well enough to place: a fix vaguer than `PlaceGuess.maxAccuracy` goes by its
+    /// time only, like a photo with no location.
+    var hasLocation: Bool {
+        latitude != nil && longitude != nil && (accuracy ?? 0) <= PlaceGuess.maxAccuracy
+    }
+
+    var fix: LocationFix? {
+        guard let latitude, let longitude else { return nil }
+        return LocationFix(latitude: latitude, longitude: longitude, accuracy: accuracy)
+    }
 }
 
 /// One stop in a draft, before a place is chosen for it.
@@ -78,9 +112,19 @@ public struct DraftStop: Equatable {
     /// That event's own title ("WV Holiday Bar Crawl"), or nil. It names the night only if this
     /// stop is kept: a "Were you here?" answered No doesn't title the night after the plan.
     public var eventTitle: String?
+    /// Meters: how vague the stop's location is, from its photos (`PlaceGuess.center`) or its
+    /// visit (`DraftVisit.accuracy`). Nil when they didn't say, and for an event.
+    public var accuracy: Double? = nil
+    /// The video clips taken at this stop, oldest first. They count as the stop's media (where,
+    /// when, how high, and what their frames show), but they aren't photos: nothing here is ever
+    /// uploaded with the night.
+    public var clipIds: [String]
 
     public init(source: Source, arrival: Date, departure: Date, latitude: Double, longitude: Double,
-                photoIds: [String] = [], eventName: String? = nil, eventTitle: String? = nil) {
+                photoIds: [String] = [], eventName: String? = nil, eventTitle: String? = nil,
+                accuracy: Double? = nil, clipIds: [String] = []) {
+        self.accuracy = accuracy
+        self.clipIds = clipIds
         self.source = source
         self.arrival = arrival
         self.departure = departure
@@ -93,6 +137,10 @@ public struct DraftStop: Equatable {
 
     /// How long the phone was there (for a photo cluster, first to last photo).
     public var dwell: TimeInterval { departure.timeIntervalSince(arrival) }
+
+    /// Everything taken at the stop, photos then clips: what Deepvision reads. Only `photoIds`
+    /// goes on to the log flow.
+    public var mediaIds: [String] { photoIds + clipIds }
 }
 
 /// A place a nearby-places lookup found around a stop.
@@ -102,13 +150,18 @@ public struct DraftPlaceCandidate: Equatable {
     public let latitude: Double
     public let longitude: Double
     public let area: String?
+    /// The kind Apple Maps gave it, when it's one the six categories don't cover ("Hotel",
+    /// "Landmark": `PlaceKind`).
+    public let subtype: String?
 
-    public init(name: String, category: Category, latitude: Double, longitude: Double, area: String? = nil) {
+    public init(name: String, category: Category, latitude: Double, longitude: Double, area: String? = nil,
+                subtype: String? = nil) {
         self.name = name
         self.category = category
         self.latitude = latitude
         self.longitude = longitude
         self.area = area
+        self.subtype = subtype
     }
 }
 
@@ -121,12 +174,32 @@ public struct DraftVenueMatch: Equatable {
     public let isStrong: Bool
     /// The next best places, best first (at most `NightDraftRules.maxAlternatives`).
     public let alternatives: [DraftPlaceCandidate]
+    /// How sure Deepvision is of `place`, and which hints were behind it. Nil for a match that was
+    /// never guessed (a test's).
+    public let verdict: DeepvisionVerdict?
+    /// Friends Lore found at the stop, to offer as tags. Empty unless the app asked the server.
+    public var friendTags: [Deepvision.TagSuggestion] = []
+    /// The top places the stop could be, best first, `place` among them (`Deepvision.optionCount`
+    /// of them at most). Shown as one-tap choices only while the pick is unsure (`unsureOptions`).
+    public var topOptions: [DeepvisionOption<DraftPlaceCandidate>] = []
 
-    public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate]) {
+    public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate],
+                verdict: DeepvisionVerdict? = nil) {
         self.place = place
         self.distance = distance
         self.isStrong = isStrong
         self.alternatives = alternatives
+        self.verdict = verdict
+    }
+
+    /// Deepvision isn't sure of the place (`DeepvisionVerdict.isUnsure`), and nothing else (how
+    /// close it is, a place you picked here before) makes the match strong.
+    public var isUnsure: Bool { !isStrong && (verdict?.isUnsure ?? false) }
+
+    /// The one-tap choices for a stop Deepvision isn't sure of: its top options, the pick first.
+    /// Empty when it's sure, and when there's nothing to choose between.
+    public var unsureOptions: [DeepvisionOption<DraftPlaceCandidate>] {
+        isUnsure && topOptions.count > 1 ? topOptions : []
     }
 }
 
@@ -192,6 +265,12 @@ public enum NightVisitLog {
         if let i = result.firstIndex(where: { same($0, visit) }) {
             // The departure report wins; an arrival report never takes a known departure away.
             if let departure = visit.departure { result[i].departure = departure }
+            // The better location of the two.
+            if let accuracy = visit.accuracy, accuracy < result[i].accuracy ?? .infinity {
+                result[i].latitude = visit.latitude
+                result[i].longitude = visit.longitude
+                result[i].accuracy = accuracy
+            }
         } else {
             result.append(visit)
         }
@@ -346,12 +425,12 @@ public enum NightDraftRules {
         .sorted { $0.arrival < $1.arrival }
         return merge(kept.map { v in
             DraftStop(source: .visit, arrival: v.arrival, departure: v.departure ?? v.arrival,
-                      latitude: v.latitude, longitude: v.longitude)
+                      latitude: v.latitude, longitude: v.longitude, accuracy: v.accuracy)
         })
     }
 
     /// Back-to-back stops at one place (within `mergeMeters`, no more than `mergeGap` apart) as
-    /// one: the earliest arrival, the latest departure, and the longer stay's coordinate.
+    /// one: the earliest arrival, the latest departure, and the longer stay's location.
     /// `stops` oldest first.
     public static func merge(_ stops: [DraftStop]) -> [DraftStop] {
         var result: [DraftStop] = []
@@ -362,10 +441,12 @@ public enum NightDraftRules {
                 if stop.dwell > last.dwell {
                     last.latitude = stop.latitude
                     last.longitude = stop.longitude
+                    last.accuracy = stop.accuracy
                 }
                 last.arrival = min(last.arrival, stop.arrival)
                 last.departure = max(last.departure, stop.departure)
                 last.photoIds += stop.photoIds
+                last.clipIds += stop.clipIds
                 result[result.count - 1] = last
             } else {
                 result.append(stop)
@@ -381,20 +462,28 @@ public enum NightDraftRules {
     ///   (at least `minPhotosForPhotoStop`).
     /// - A photo with no location goes to the stop it was taken during, or the nearest in time
     ///   within `unlocatedPhotoReach`.
-    /// Photos outside the night, and ones that fit no stop, are left out. Stops oldest first.
+    /// Photos outside the night, screenshots, and ones that fit no stop are left out. So are ones
+    /// taken on the way somewhere (`PhotoMotion`), unless they were taken at a visit.
+    /// Stops oldest first.
     public static func candidateStops(visits log: [DraftVisit], photos: [DraftPhoto], nightDate: String,
                                       now: Date, calendar: Calendar) -> [DraftStop] {
         guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
         var stops = nightVisits(log, nightDate: nightDate, now: now, calendar: calendar)
         let nightPhotos = photos
-            .filter { $0.takenAt >= window.start && $0.takenAt < window.end }
+            .filter { !$0.isScreenshot && $0.takenAt >= window.start && $0.takenAt < window.end }
             .sorted { $0.takenAt < $1.takenAt }
 
+        let located = nightPhotos.filter(\.hasLocation)
+        let moving = PhotoMotion.unsettled(located.compactMap { p in p.fix.map { (p.takenAt, $0) } })
         var leftover: [DraftPhoto] = []
-        for photo in nightPhotos where photo.hasLocation {
+        // A clip is one of the stop's media, kept apart from its photos: it's never uploaded.
+        func add(_ photo: DraftPhoto, to i: Int) {
+            if photo.isVideo { stops[i].clipIds.append(photo.id) } else { stops[i].photoIds.append(photo.id) }
+        }
+        for (n, photo) in located.enumerated() {
             if let i = nearestStop(for: photo, in: stops) {
-                stops[i].photoIds.append(photo.id)
-            } else {
+                add(photo, to: i)
+            } else if !moving.contains(n) {
                 leftover.append(photo)
             }
         }
@@ -402,12 +491,13 @@ public enum NightDraftRules {
         stops.sort { $0.arrival < $1.arrival }
 
         for photo in nightPhotos where !photo.hasLocation {
-            if let i = stopInTime(for: photo.takenAt, in: stops) { stops[i].photoIds.append(photo.id) }
+            if let i = stopInTime(for: photo.takenAt, in: stops) { add(photo, to: i) }
         }
         // Photos went in located first, then unlocated: put each stop's back in time order.
         let order = Dictionary(nightPhotos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         for i in stops.indices {
             stops[i].photoIds.sort { (order[$0] ?? 0) < (order[$1] ?? 0) }
+            stops[i].clipIds.sort { (order[$0] ?? 0) < (order[$1] ?? 0) }
         }
         return stops
     }
@@ -452,7 +542,10 @@ public enum NightDraftRules {
             if let last = groups.last, let tail = last.last,
                photo.takenAt.timeIntervalSince(tail.takenAt) <= photoClusterGap {
                 let c = center(last)
-                if draftDistanceMeters(c.lat, c.lon, lat, lon) <= photoClusterMeters {
+                // A vague fix from inside the room can land across the street: within its own
+                // accuracy of the group, it's still the group.
+                let reach = max(photoClusterMeters, min(photo.accuracy ?? 0, PlaceGuess.maxAccuracy))
+                if draftDistanceMeters(c.lat, c.lon, lat, lon) <= reach {
                     groups[groups.count - 1].append(photo)
                     continue
                 }
@@ -462,18 +555,20 @@ public enum NightDraftRules {
         return groups.filter { $0.count >= minPhotosForPhotoStop }.map { group in
             let c = center(group)
             return DraftStop(source: .photos, arrival: group.first!.takenAt, departure: group.last!.takenAt,
-                             latitude: c.lat, longitude: c.lon, photoIds: group.map(\.id))
+                             latitude: c.lat, longitude: c.lon, photoIds: group.filter { !$0.isVideo }.map(\.id),
+                             accuracy: c.accuracy, clipIds: group.filter(\.isVideo).map(\.id))
         }
     }
 
-    private static func center(_ photos: [DraftPhoto]) -> (lat: Double, lon: Double) {
-        let located = photos.compactMap { p -> (Double, Double)? in
-            guard let lat = p.latitude, let lon = p.longitude else { return nil }
-            return (lat, lon)
+    /// The photos' middle, the better fixes counting for more (`PlaceGuess.center`). Its accuracy
+    /// is nil when no photo said.
+    private static func center(_ photos: [DraftPhoto]) -> (lat: Double, lon: Double, accuracy: Double?) {
+        let fixes = photos.compactMap(\.fix)
+        guard let c = PlaceGuess.center(fixes, arrivalFirst: true) else {
+            guard let first = fixes.first else { return (0, 0, nil) }
+            return (first.latitude, first.longitude, nil)
         }
-        guard !located.isEmpty else { return (0, 0) }
-        let n = Double(located.count)
-        return (located.reduce(0.0) { $0 + $1.0 } / n, located.reduce(0.0) { $0 + $1.1 } / n)
+        return (c.latitude, c.longitude, fixes.contains { ($0.accuracy ?? -1) > 0 } ? c.accuracy : nil)
     }
 
     /// True when the phone has something worth drafting the night from: a visit stop long
@@ -552,43 +647,124 @@ public enum NightDraftRules {
 
     // MARK: Places
 
-    /// How much a category is preferred for a stop on a night out, in meters taken off its
-    /// distance: bars and clubs most, then dinner and things to do; a coffee shop barely; an
-    /// unknown kind of place is pushed back.
-    static func categoryBonus(_ category: Category) -> Double {
-        switch category {
-        case .drinks, .club: return 40
-        case .dinner: return 30
-        case .activity: return 20
-        case .coffee: return 5
-        case .other: return -30
+    /// The place for `stop` from `candidates` (a nearby-places lookup around it) and your own
+    /// places (`history`), within `maxMatchMeters`: the best by `PlaceGuess.rank`, which weighs
+    /// distance against how vague the stop's location is, the kind of place for the hour the stop
+    /// started (in `calendar`; nil: a night out in general), and places you've logged or picked
+    /// here before, and `clues` like the text in the stop's photos. The place a calendar event
+    /// names wins over all of them. Strong when it's within `strongMatchMeters` of a stop that isn't
+    /// vaguer than `PlaceGuess.maxAccuracy`, or when you picked it from near here before. Nil when
+    /// nothing is close enough.
+    public static func pickVenue(for stop: DraftStop, candidates: [DraftPlaceCandidate],
+                                 calendar: Calendar? = nil, history: PlaceHistory = .empty,
+                                 clues: StopClues = .none) -> DraftVenueMatch? {
+        let accuracy = PlaceGuess.meters(stop.accuracy)
+        let fix = StopFix(latitude: stop.latitude, longitude: stop.longitude,
+                          accuracy: min(accuracy, PlaceGuess.maxAccuracy))
+        let hour = calendar.map { $0.component(.hour, from: stop.arrival) }
+        var signals = clues
+        // The phone was there: a visit, or photos. A calendar stop is only a plan.
+        signals.witnessed = stop.source != .calendar
+        let ranking = Deepvision.rank(candidates, at: fix, hour: hour, history: history, signals: signals,
+                                      radius: maxMatchMeters, allowsOther: true)
+        // An office that only its location backs is never the guess, nor an alternative.
+        var scored = ranking.offered
+        // The place the calendar named wins over anything nearer.
+        var namedByCalendar = false
+        if let eventKey = stop.eventName.map(placeKey), !eventKey.isEmpty,
+           let i = scored.firstIndex(where: { samePlace(placeKey($0.place.name), eventKey) }) {
+            scored.insert(scored.remove(at: i), at: 0)
+            namedByCalendar = true
         }
-    }
-
-    /// The place for `stop` from `candidates` (a nearby-places lookup around it): the closest,
-    /// after `categoryBonus`, of those within `maxMatchMeters`. Strong when it's within
-    /// `strongMatchMeters`. Nil when nothing is close enough.
-    public static func pickVenue(for stop: DraftStop, candidates: [DraftPlaceCandidate]) -> DraftVenueMatch? {
-        let eventKey = stop.eventName.map(placeKey)
-        let scored = candidates.compactMap { place -> (place: DraftPlaceCandidate, distance: Double, score: Double)? in
-            let d = draftDistanceMeters(stop.latitude, stop.longitude, place.latitude, place.longitude)
-            guard d <= maxMatchMeters, !place.name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
-            // The place the calendar named wins over anything nearer.
-            if let eventKey, !eventKey.isEmpty, samePlace(placeKey(place.name), eventKey) {
-                return (place, d, -10_000 + d)
-            }
-            return (place, d, d - categoryBonus(place.category))
-        }
-        .sorted { $0.score != $1.score ? $0.score < $1.score : $0.place.name < $1.place.name }
         guard let best = scored.first else { return nil }
+        let verdict = ranking.verdict(picking: best.place, namedByCalendar: namedByCalendar)
         var seen: Set<String> = [best.place.name.lowercased()]
         var alternatives: [DraftPlaceCandidate] = []
         for s in scored.dropFirst() where alternatives.count < maxAlternatives {
             guard seen.insert(s.place.name.lowercased()).inserted else { continue }
             alternatives.append(s.place)
         }
-        return DraftVenueMatch(place: best.place, distance: best.distance,
-                               isStrong: best.distance <= strongMatchMeters, alternatives: alternatives)
+        let picked = history.corrections.contains {
+            draftDistanceMeters($0.latitude, $0.longitude, stop.latitude, stop.longitude) <= PlaceGuess.correctionMeters
+                && PlaceGuess.same(best.place, $0.place)
+        }
+        let isClose = best.distance <= strongMatchMeters && accuracy <= PlaceGuess.maxAccuracy
+        // Deepvision's say: two hints naming the place (or a plan the phone kept) make it strong
+        // from further away, and hints that name another place make it one to ask about.
+        let agreed = verdict?.upgrades ?? false
+        let disputed = verdict?.isDisputed ?? false
+        var match = DraftVenueMatch(place: best.place, distance: best.distance,
+                                    isStrong: (isClose || picked || agreed) && !disputed,
+                                    alternatives: alternatives, verdict: verdict)
+        match.friendTags = Deepvision.tagSuggestions(signals, place: best.place.name)
+        match.topOptions = ranking.options(leading: best.place)
+        return match
+    }
+
+    /// Deepvision's hints for a draft stop, from what the phone read: the words in its photos,
+    /// the evening's calendar, the night's photos that say how high up they were, what Lore's
+    /// server said, and how the phone was moving (`motion`, which reads a visit as a stop or as
+    /// passing through). Anything left out is a hint that isn't there. `calendar` is the night's.
+    /// `scene` is what its photos and clips look like, `position` where it comes among the draft's
+    /// stops and `earlier` what the ones before it turned out to be, `enrichments` what a
+    /// `PlaceEnrichmentProvider` said about the places nearby, and `transit` whether it may have
+    /// been a ride (`transitReading`).
+    public static func signals(for stop: DraftStop, photoText: [[String]] = [], events: [ImportEvent] = [],
+                               altitudes: [LocatedAltitude] = [], crowd: DeepvisionCrowd? = nil,
+                               motion: [MotionSample] = [], companions: Int = 0, scene: StopScene? = nil,
+                               position: (index: Int, count: Int) = (0, 1), earlier: [StopStay.Earlier] = [],
+                               enrichments: [PlaceEnrichment] = [],
+                               transit: DeepvisionTransit.Reading = .venue,
+                               calendar: Calendar) -> DeepvisionSignals {
+        let visit = stop.source == .visit && !motion.isEmpty
+            ? VisitMotionFilter.read(arrival: stop.arrival, departure: stop.departure, samples: motion) : nil
+        // A visit's two ends are real; a photo stop was at least as long as its photos span; a
+        // plan is a moment.
+        let measure: StopStay.Measure = stop.dwell <= 0 || stop.source == .calendar ? .moment
+            : (stop.source == .visit ? .visit : .photos)
+        let stay = StopStay(arrival: stop.arrival, departure: stop.departure, timeZone: calendar.timeZone,
+                            measure: measure, index: position.index, count: position.count, earlier: earlier)
+        return Deepvision.signals(arrival: stop.arrival, departure: stop.departure, latitude: stop.latitude,
+                                  longitude: stop.longitude, timeZone: calendar.timeZone, photoIds: stop.mediaIds,
+                                  photoText: photoText, events: events, crowd: crowd, altitudes: altitudes,
+                                  visit: visit, companions: companions, scene: scene, stay: stay,
+                                  enrichments: enrichments, transit: transit)
+    }
+
+    /// Whether a draft stop may be a moment on a ride (`DeepvisionTransit.read`): only ever a photo
+    /// stop, from what its photos look like (`scene`) and how fast their own fixes say the phone
+    /// was going (`speed`, the fastest). A visit is the phone's own word that it stopped, and a
+    /// plan is a plan.
+    public static func transitReading(for stop: DraftStop, among stops: [DraftStop], scene: StopScene?,
+                                      speed: Double? = nil) -> DeepvisionTransit.Reading {
+        guard stop.source == .photos else { return .venue }
+        func elsewhere(_ other: DraftStop) -> Bool {
+            draftDistanceMeters(stop.latitude, stop.longitude, other.latitude, other.longitude) > mergeMeters
+        }
+        let between = stops.contains { $0.arrival < stop.arrival && elsewhere($0) }
+            && stops.contains { $0.arrival > stop.arrival && elsewhere($0) }
+        return DeepvisionTransit.read(TransitEvidence(photoCount: stop.mediaIds.count, span: stop.dwell,
+                                                      vehicle: scene?.vehicle, speed: speed,
+                                                      planned: stop.eventName != nil, betweenPlaces: between,
+                                                      venueScene: scene.map { s in
+                                                          [SceneCategory.dining, .bar, .club, .hotel].map { s[$0] }.max() ?? 0
+                                                      } ?? 0))
+    }
+
+    /// The question to ask Lore's server about a draft's stops (`deepvision_signals`), each under
+    /// its place in `stops` ("0", "1", …).
+    public static func crowdQuery(for stops: [DraftStop], calendar: Calendar) -> DeepvisionCrowdQuery {
+        DeepvisionCrowdQuery(stops.enumerated().compactMap { i, stop in
+            DeepvisionCrowdQuery.Stop(key: String(i), latitude: stop.latitude, longitude: stop.longitude,
+                                      arrival: stop.arrival, departure: stop.departure, calendar: calendar)
+        })
+    }
+
+    /// How far around a stop to ask Apple Maps for places (`PlaceGuess.radius`): one and a half
+    /// times how vague its location is (its photos' fixes, or its visit's), from 50 m, plus 30 m
+    /// for the block-sized places, up to `maxMatchMeters`.
+    public static func lookupRadius(for stop: DraftStop) -> Double {
+        PlaceGuess.radius(accuracy: stop.accuracy, cap: maxMatchMeters)
     }
 
     // MARK: Confidence
@@ -596,14 +772,23 @@ public enum NightDraftRules {
     /// Whether the draft is sure of a stop. A visit: at least `sureDwell` long and a strong place
     /// match. A photo stop: a strong match (it already has `minPhotosForPhotoStop` photos).
     /// Anything else is "Were you here?".
+    ///
+    /// Deepvision can make a shorter visit sure (`DraftVenueMatch.verdict`): a calendar plan the
+    /// phone kept (locked), or a visit the phone stayed still for (`motionSureDwell`).
     public static func isSure(_ stop: DraftStop, match: DraftVenueMatch?) -> Bool {
         guard let match, match.isStrong else { return false }
         switch stop.source {
-        case .visit: return stop.dwell >= sureDwell
-        case .photos: return stop.photoIds.count >= minPhotosForPhotoStop
+        case .visit:
+            if stop.dwell >= sureDwell || match.verdict?.decision == .locked { return true }
+            return stop.dwell >= motionSureDwell && (match.verdict?.fired.contains(.motion) ?? false)
+        case .photos: return stop.mediaIds.count >= minPhotosForPhotoStop
         case .calendar: return false
         }
     }
+
+    /// A visit this long is sure when Core Motion says the phone stayed still for it
+    /// (`VisitMotionFilter`): standing at a bar isn't waiting at a light.
+    public static let motionSureDwell: TimeInterval = 15 * 60
 
     /// A place name for matching: lowercased, letters and digits only, without a leading "the".
     static func placeKey(_ name: String) -> String {

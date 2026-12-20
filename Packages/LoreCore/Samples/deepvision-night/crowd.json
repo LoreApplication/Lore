@@ -1,0 +1,12 @@
+[
+  {"latitude": 40.73259, "longitude": -74.00301,
+   "crowd": [
+     {"name": "The Velvet Fox", "category": "Drinks", "latitude": 40.732, "longitude": -74.003, "strength": 3, "friends": 2},
+     {"name": "Blue Door Bar", "category": "Drinks", "latitude": 40.733, "longitude": -74.003, "strength": 1, "friends": 0}
+   ],
+   "friends": [
+     {"user_id": "00000000-0000-0000-0000-0000000000a1", "username": "sam", "display_name": "Sam", "at_venue": true},
+     {"user_id": "00000000-0000-0000-0000-0000000000a2", "username": "jo", "display_name": "Jo", "at_venue": true}
+   ],
+   "venue": {"name": "The Velvet Fox", "people": 2, "confident": true, "weight": 4}}
+]

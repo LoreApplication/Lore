@@ -59,8 +59,16 @@ struct CalendarEventReader: ImportEventReading {
         await Task.detached(priority: .userInitiated) { Self.readEvents(from: start, to: end) }.value
     }
 
-    /// The events between `start` and `end` that have a place, read on the phone. Empty without
-    /// full calendar access (it never asks). Synchronous: a night's window is a quick read.
+    /// The most of an event's notes kept: a booking's place is near the top, and the rest is
+    /// boilerplate.
+    static let maxNotes = 600
+
+    /// The events between `start` and `end`, read on the phone. Empty without full calendar access
+    /// (it never asks). Synchronous: a night's window is a quick read.
+    /// Only an event with a place in its location can become a stop (`venueHint`,
+    /// `NightDraftRules.nightEvents`). One that names its place only in its title or notes
+    /// ("Resy: Dante", a Partiful invite) is kept as a plan Deepvision can line up with a stop the
+    /// phone was at (`CalendarVenueMatch`). Titles and notes stay on the phone.
     static func readEvents(from start: Date, to end: Date) -> [ImportEvent] {
         guard access(EKEventStore.authorizationStatus(for: .event)) == .allowed else { return [] }
         do {
@@ -71,13 +79,17 @@ struct CalendarEventReader: ImportEventReading {
             return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: calendars))
                 .filter(Self.went)
                 .compactMap { e in
-                    guard let location = e.location, !location.isEmpty else { return nil }
+                    let location = e.location ?? ""
+                    let title = e.title ?? ""
+                    let notes = e.notes.map { String($0.prefix(Self.maxNotes)) }
+                    // Nothing that could name a place: not a plan.
+                    guard !location.isEmpty || !title.isEmpty else { return nil }
                     let spot = e.structuredLocation?.geoLocation?.coordinate
                     // A repeating event shares one identifier, so its start keeps each one apart.
                     return ImportEvent(id: "\(e.eventIdentifier ?? "event")-\(Int(e.startDate.timeIntervalSince1970))",
-                                       title: e.title ?? "", startsAt: e.startDate, endsAt: e.endDate,
+                                       title: title, startsAt: e.startDate, endsAt: e.endDate,
                                        isAllDay: e.isAllDay, location: location,
-                                       latitude: spot?.latitude, longitude: spot?.longitude)
+                                       latitude: spot?.latitude, longitude: spot?.longitude, notes: notes)
                 }
         }
     }
@@ -105,23 +117,36 @@ struct PhotoLibraryReader: ImportPhotoReading {
         Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
     }
 
-    /// Only when and where each photo was taken. The card shows a night's photos later, from
-    /// `PhotoLibraryImages`.
+    /// Only when and where each photo and video clip was taken. A clip from the dance floor says
+    /// where you were as well as a photo does, and some stops have nothing else. The card shows a
+    /// night's photos later (a clip as its still frame), from `PhotoLibraryImages`. With limited
+    /// access this reads the photos and clips the person chose, like any other fetch.
     func photos(from start: Date, to end: Date) async -> [ImportPhoto] {
         await Task.detached(priority: .userInitiated) {
             let options = PHFetchOptions()
-            options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate <= %@",
-                                            start as NSDate, end as NSDate)
+            options.predicate = Self.mediaPredicate(from: start, to: end)
             var found: [ImportPhoto] = []
-            PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
-                guard !asset.mediaSubtypes.contains(.photoScreenshot),
+            PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
+                guard asset.mediaType == .image || asset.mediaType == .video,
+                      !asset.mediaSubtypes.contains(.photoScreenshot),
                       let taken = asset.creationDate, let spot = asset.location else { return }
+                // How high up, too: it can tell a rooftop bar from the one below it. And how fast
+                // the phone was going: a photo from a cab isn't a stop.
                 found.append(ImportPhoto(id: asset.localIdentifier, takenAt: taken,
                                          latitude: spot.coordinate.latitude, longitude: spot.coordinate.longitude,
-                                         accuracy: spot.horizontalAccuracy))
+                                         accuracy: spot.horizontalAccuracy,
+                                         altitude: PhotoAltitude(meters: spot.altitude, accuracy: spot.verticalAccuracy),
+                                         speed: spot.speed >= 0 ? spot.speed : nil,
+                                         isVideo: asset.mediaType == .video))
             }
             return found
         }.value
+    }
+
+    /// Photos and video clips taken from `start` to `end`.
+    static func mediaPredicate(from start: Date, to end: Date) -> NSPredicate {
+        NSPredicate(format: "creationDate >= %@ AND creationDate <= %@ AND (mediaType == %d OR mediaType == %d)",
+                    start as NSDate, end as NSDate, PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
     }
 }
 
@@ -175,6 +200,30 @@ struct SkippedNightStore {
     func clear() { defaults.removeObject(forKey: key) }
 }
 
+/// The places picked over Lore's guess (`PlaceCorrection`), per account on this phone, for both
+/// photo flows: "Add past nights" and the morning draft. Each is where the stop was (rounded to
+/// about 11 m) and the place picked. Never uploaded; someone's place is never kept.
+struct PlaceCorrectionStore {
+    var defaults: UserDefaults = .standard
+    var userId: () -> String? = { SupabaseAPI.shared.userId }
+
+    private var key: String { "lore.placeGuess.corrections.\(userId() ?? "")" }
+
+    var all: [PlaceCorrection] {
+        guard let data = defaults.data(forKey: key) else { return [] }
+        return (try? JSONDecoder().decode([PlaceCorrection].self, from: data)) ?? []
+    }
+
+    /// The stop at `latitude`, `longitude` was `place`.
+    func remember(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double, now: Date = Date()) {
+        let next = PlaceHistory.remembering(place, atLatitude: latitude, longitude: longitude, in: all, now: now)
+        guard let data = try? JSONEncoder().encode(next) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    func clear() { defaults.removeObject(forKey: key) }
+}
+
 /// Brings "Add past nights" back after a trip to iOS Settings. iOS closes an app when its
 /// calendar or photo access changes there, so the next launch would land on the feed.
 /// Per account, and only for a short while.
@@ -213,10 +262,14 @@ struct ImportCard: Equatable, Identifiable {
     private(set) var unchecked: Set<String> = []
     var id: String { date }
 
-    init(date: String, stops: [MatchedStop]) {
+    /// `clipIds`: which of the night's photos are video clips. A clip says where you were, and the
+    /// card shows its still frame, but it starts unchecked: a frame of a video isn't a photo
+    /// anyone chose to take, so it's only added if the person checks it.
+    init(date: String, stops: [MatchedStop], clipIds: Set<String> = []) {
         self.date = date
         self.stops = stops
         title = suggestedNightName(stops) ?? ""
+        unchecked = clipIds.intersection(stops.flatMap(\.photoIds))
     }
 
     /// The name is still the calendar's, so the card says who will see it.
@@ -342,6 +395,47 @@ final class NightImportModel: ObservableObject {
     private let timeZone: TimeZone
     /// Nights already logged. Read each time, so a library that loads late still counts.
     var loggedDates: () -> Set<String> = { [] }
+    /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
+    var loggedPlaces: () -> [KnownPlace] = { [] }
+    /// Where a stop's place changed by hand is remembered, so the next guess near there gets it
+    /// right. Nil: nothing is remembered (tests that don't ask).
+    var corrections: PlaceCorrectionStore?
+    /// Reads the signs in a stop's photos, for the guess, and reads them once more, closer, when
+    /// the guess is still unsure (`DeepvisionCloserRead`). Nil: the photos aren't opened (tests
+    /// that don't ask).
+    var photoText: PhotoTextReading?
+    /// Asks Lore's server what the crowd and your friends logged around a night's stops
+    /// (`deepvision_signals`). Nil: not asked, and nothing about the night leaves the phone
+    /// before it's kept. Only set behind `LaunchFlags.deepvisionCrowd`, which is on.
+    var crowd: ((DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd])?
+    /// Looks at what a stop's photos and clips show, for the guess, and so a lone photo from the
+    /// back of a cab isn't offered as a stop (`DeepvisionTransit`). Nil: the photos aren't looked
+    /// at (tests that don't ask).
+    var photoScenes: PhotoSceneReading?
+    /// Where opening hours and popularity come from (`PlaceEnrichmentProvider`). The one here is on
+    /// the phone: no key, no network. The app's own (`DeepvisionPlaces.shared`, set behind
+    /// `LaunchFlags.deepvisionPlaces`) also takes a closer look at a stop the guess can't call:
+    /// that sends Lore's server the names and pins of the stop's top three places, so swapping one
+    /// in is a privacy decision as well as wiring.
+    var enricher: PlaceEnrichmentProvider = DeepvisionPlaceEnricher()
+    /// Where an answer about a stop's place waits until its night is kept (`DeepvisionFeedback`).
+    /// Nil: answers aren't held (tests that don't ask). Held and sent only while
+    /// `LaunchFlags.deepvisionFeedback` is on, which it is.
+    var feedback: DeepvisionFeedbackOutbox?
+    /// The calendar as last scanned, for plans at a stop's time and place (`Deepvision.signals`).
+    private var scannedEvents: [ImportEvent] = []
+    /// The scanned photos that say how high up they were, for telling floors apart.
+    private var altitudes: [LocatedAltitude] = []
+    /// Which of the scanned photos are video clips: they start unchecked on a card (`ImportCard`).
+    private var clipIds: Set<String> = []
+    /// The scanned photos whose own fix says the phone was drifting along (`DeepvisionTransit.driftSpeed`),
+    /// with how fast: one sign that a lone photo was taken on a ride.
+    private var speeds: [String: Double] = [:]
+    /// What Lore guessed for each stop on the card, and where its photos were, by stop id: what an
+    /// answer about the stop is made from (`DeepvisionFeedbackContext`). Stays on the phone.
+    private var asked: [String: DeepvisionFeedbackContext] = [:]
+    /// How vague each of the night's stops' locations was, by stop id, for the same.
+    private var accuracies: [String: Double] = [:]
 
     init(calendar: ImportEventReading = CalendarEventReader(), photos: ImportPhotoReading = PhotoLibraryReader(),
          places: ImportPlaceSearching? = nil, skipped: SkippedNightStore = SkippedNightStore(),
@@ -405,6 +499,12 @@ final class NightImportModel: ObservableObject {
             .date(byAdding: DateComponents(month: -months, day: -1), to: end) ?? end
         let events = calendarAccess.canRead ? await calendar.events(from: start, to: end) : []
         let taken = photoAccess.canRead ? await photos.photos(from: start, to: end) : []
+        scannedEvents = events
+        altitudes = taken.compactMap { LocatedAltitude($0) }
+        clipIds = Set(taken.filter(\.isVideo).map(\.id))
+        speeds = Dictionary(taken.compactMap { p in
+            p.speed.flatMap { $0 >= DeepvisionTransit.driftSpeed ? (p.id, $0) : nil }
+        }, uniquingKeysWith: { first, _ in first })
         let excluded = loggedDates().union(skipped.dates)
         let zone = timeZone
         lookback = await Task.detached(priority: .userInitiated) {
@@ -455,6 +555,8 @@ final class NightImportModel: ObservableObject {
     func skip() async {
         guard case .card(let card) = phase else { return }
         skipped.add(card.date)
+        // A skipped night's answers are forgotten: nothing about it is ever sent.
+        feedback?.discard(nightDate: card.date)
         await finishCard(card)
     }
 
@@ -477,10 +579,23 @@ final class NightImportModel: ObservableObject {
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
     func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
     /// To one of the stop's alternatives, or a place found with Search.
+    /// The guess was wrong, so the pick is remembered where the photos were (`corrections`).
+    /// Either way it's the person's answer about the stop (the guess kept, the second or third
+    /// choice, another place), held for Lore's crowd data until the night is kept (`feedback`).
     func change(_ id: String, to place: ImportPlace) {
+        var spot: ImportSpot?
+        var fromSearch = false
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
+            spot = card.stops[i].photoSpot
+            fromSearch = place != card.stops[i].place && !card.stops[i].alternatives.contains(place)
+                && !card.stops[i].topOptions.contains { $0.place == place }
             card.stops[i].choose(place)
+        }
+        feedback?.hold(asked[id]?.answer(picked: place, fromSearch: fromSearch))
+        if let spot, let corrections {
+            corrections.remember(KnownPlace(place, subtype: place.subtype, area: place.area),
+                                 atLatitude: spot.latitude, longitude: spot.longitude, now: now())
         }
     }
 
@@ -512,7 +627,8 @@ final class NightImportModel: ObservableObject {
                 if !stops.isEmpty {
                     turnedUp += 1
                     showedCard = true
-                    phase = .card(ImportCard(date: night.date, stops: stops))
+                    asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: accuracies)
+                    phase = .card(ImportCard(date: night.date, stops: stops, clipIds: clipIds))
                     return
                 }
                 queue.removeFirst()
@@ -524,19 +640,115 @@ final class NightImportModel: ObservableObject {
         phase = .done
     }
 
+    /// What an answer about each of a card's stops is made from: where its photos were (the
+    /// stop's own spot, how high, how vague), when, and what Lore guessed and offered.
+    static func asked(_ stops: [MatchedStop], nightDate: String, altitudes: [LocatedAltitude],
+                      accuracies: [String: Double]) -> [String: DeepvisionFeedbackContext] {
+        var out: [String: DeepvisionFeedbackContext] = [:]
+        for stop in stops {
+            out[stop.id] = DeepvisionFeedbackContext(
+                nightDate: nightDate, pin: stop.photoSpot,
+                altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.photoIds, among: altitudes),
+                accuracy: accuracies[stop.id], arrival: stop.arrivedAt, timeZone: stop.timeZone,
+                guess: stop.place.name, options: stop.topOptions.map(\.place.name))
+        }
+        return out
+    }
+
     private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
+        let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
+        let reader = photoText
+        let looks = photoScenes
+        let enricher = self.enricher
+        // Every hint about a stop goes into the one scorer (`Deepvision.rank`, through
+        // `matchStop`): the words in its photos and what they show, the calendar's plans at its
+        // time and place, how high up its photos were, how long the stay was and where it came in
+        // the night and, when asked, what Lore's crowd and your friends logged there.
+        let events = scannedEvents
+        let heights = altitudes
+        // A lone photo from the back of a cab isn't a stop. The few photos that would be a stop
+        // all by themselves are looked at first, and the ones that plainly show a ride left out.
+        var seen: [String: [PhotoScene]] = [:]
+        if let looks {
+            for stop in night.stops where stop.placeHint == nil && (1...DeepvisionTransit.maxPhotos).contains(stop.photoIds.count) {
+                seen[stop.id] = await looks.scenes(of: stop.photoIds, alone: true)
+            }
+        }
+        let sceneOf = Dictionary(seen.values.flatMap { $0 }.map { ($0.photoId, $0) }, uniquingKeysWith: { first, _ in first })
+        let readings = DeepvisionTransit.readings(night.stops, scenes: sceneOf, speeds: speeds)
+        let stops = night.stops.filter { readings[$0.id] != .transit }
+        accuracies = Dictionary(stops.compactMap { stop in stop.accuracy.map { (stop.id, $0) } },
+                                uniquingKeysWith: { first, _ in first })
+        var answers: [String: DeepvisionCrowd] = [:]
+        if let crowd {
+            let query = Deepvision.crowdQuery(for: stops)
+            if !query.stops.isEmpty { answers = await crowd(query) }
+        }
         var found: [MatchedStop] = []
-        for stop in night.stops {
+        // What the stops so far turned out to be: a night rarely has two dinners.
+        var earlier: [StopStay.Earlier] = []
+        for (index, stop) in stops.enumerated() {
+            // Read while Apple Maps looks, so the card comes up no later.
+            async let text = reader?.text(in: stop.photoIds) ?? []
+            let first = seen[stop.id]
+            async let looked = Self.scenes(of: stop, alreadySeen: first, with: looks)
             var candidates: [ImportPlace] = []
             if let hint = stop.placeHint {
                 candidates += try await places.places(named: hint, city: stop.city, near: stop.near)
             }
             if stop.photoCount > 0, let lat = stop.latitude, let lng = stop.longitude {
-                candidates += try await places.places(nearLatitude: lat, longitude: lng)
+                candidates += try await places.places(nearLatitude: lat, longitude: lng,
+                                                      radius: photoStopRadius(accuracy: stop.accuracy))
             }
-            if let m = matchStop(stop, candidates: candidates) { found.append(m) }
+            let stay = DateInterval(start: stop.arrivedAt, end: max(stop.arrivedAt, stop.departedAt ?? stop.arrivedAt))
+            let enrichments = await enricher.enrichments(for: candidates.map { PlaceEnrichmentRequest($0) }, during: stay)
+            var clues = Deepvision.signals(for: stop, photoText: await text, events: events, altitudes: heights,
+                                           crowd: answers[stop.id], scene: StopScene.pooling(await looked),
+                                           position: (index, stops.count), earlier: earlier,
+                                           enrichments: enrichments, transit: readings[stop.id] ?? .venue)
+            var guess = matchStop(stop, candidates: candidates, history: history, clues: clues)
+            // A stop the first read left unsure gets one closer read of the same photos, on the
+            // phone: bigger, for smaller letters, and mirrored when the words look it
+            // (`DeepvisionCloserRead`). It comes before the closer look below, so a sign that
+            // settles the stop means nothing is asked of the server at all.
+            if let reader, let first = guess,
+               DeepvisionCloserRead.isWorthIt(verdict: first.verdict, photoCount: stop.photoIds.count) {
+                let more = await reader.closerText(in: stop.photoIds, alreadyRead: clues.photoText)
+                let fuller = DeepvisionCloserRead.adding(more, to: clues.photoText)
+                if fuller != clues.photoText {
+                    clues.photoText = fuller
+                    guess = matchStop(stop, candidates: candidates, history: history, clues: clues) ?? first
+                }
+            }
+            // A stop the guess can't call gets one closer look: the listed hours of its top three
+            // places. Never for a stop it's sure of (the ask is empty), and once per stop at most
+            // (`SupabasePlaceEnrichmentProvider`). Whatever comes back goes ahead of the phone's
+            // own guess at usual hours; nothing back, and the first guess stands.
+            if let first = guess {
+                let ask = PlaceEnrichmentAsk(
+                    stopKey: PlaceEnrichmentAsk.stopKey(latitude: stop.latitude, longitude: stop.longitude,
+                                                        arrival: stop.arrivedAt),
+                    verdict: first.verdict, options: first.topOptions, stay: stay)
+                let listed = ask.isWorthAsking ? await enricher.closerLook(ask) : []
+                if !listed.isEmpty {
+                    clues.enrichments = listed + enrichments
+                    guess = matchStop(stop, candidates: candidates, history: history, clues: clues) ?? first
+                }
+            }
+            if let m = guess {
+                found.append(m)
+                earlier.append(StopStay.Earlier(m.place))
+            }
         }
         return mergingSamePlace(found)
+    }
+
+    /// What a stop's photos and clips show: what the first look found, or a look now.
+    private static func scenes(of stop: SuggestedStop, alreadySeen: [PhotoScene]?,
+                               with looks: PhotoSceneReading?) async -> [PhotoScene] {
+        if let alreadySeen { return alreadySeen }
+        guard let looks, !stop.photoIds.isEmpty else { return [] }
+        return await looks.scenes(of: stop.photoIds, alone: false)
     }
 }
 

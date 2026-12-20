@@ -1,0 +1,8 @@
+[
+  {"name": "Osteria Luna", "category": "Dinner", "latitude": 40.72898, "longitude": -74.00100, "address": "12 Sample St, New York"},
+  {"name": "Corner Tap", "category": "Drinks", "latitude": 40.72912, "longitude": -74.00100, "address": "14 Sample St, New York"},
+  {"name": "The Velvet Fox", "category": "Drinks", "latitude": 40.73248, "longitude": -74.00300, "address": "200 Example Ave, New York"},
+  {"name": "Blue Door Bar", "category": "Drinks", "latitude": 40.73262, "longitude": -74.00300, "address": "202 Example Ave, New York"},
+  {"name": "Night Owl Club", "category": "Club", "latitude": 40.73598, "longitude": -74.00600, "address": "31 Made Up Ln, New York"},
+  {"name": "Moonlight Diner", "category": "Dinner", "latitude": 40.73611, "longitude": -74.00600, "address": "33 Made Up Ln, New York"}
+]

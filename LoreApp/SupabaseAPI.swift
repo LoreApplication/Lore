@@ -6377,6 +6377,49 @@ extension SupabaseAPI {
                                          trends: await trends)
     }
 
+    /// Deepvision's crowd and friends hints for a night's stops, by each stop's key: one call to
+    /// `deepvision_signals` (supabase/migrations/20261219140000_deepvision_signals.sql) for the
+    /// whole night. Asked while `LaunchFlags.deepvisionCrowd` is on (it is); off, nothing, without
+    /// asking: the question carries where each stop was. Any failure (offline, slow, the function
+    /// not on the server yet) is the same as no hints, so a guess never waits on it for long or
+    /// fails for it.
+    func fetchDeepvisionSignals(_ query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
+        guard LaunchFlags.deepvisionCrowd, isLoggedIn, !query.stops.isEmpty else { return [:] }
+        guard let data = try? await call("/rest/v1/rpc/deepvision_signals", method: "POST", body: query.body,
+                                         timeout: 2) else { return [:] }
+        return DeepvisionCrowd.decodingBatch(data)
+    }
+
+    /// Tells Lore's crowd data what the stops of a kept night turned out to be, when the person
+    /// settled it: one call to `deepvision_feedback`
+    /// (supabase/migrations/20261220120000_deepvision_feedback.sql), after the night is saved.
+    /// Sent only while `LaunchFlags.deepvisionFeedback` is on (it is): it is a new kind of data
+    /// on the server. Fire and forget: the answer isn't read, and any failure (offline, slow, the
+    /// function not on the server yet) loses the feedback and nothing else.
+    func sendDeepvisionFeedback(_ batch: DeepvisionFeedbackBatch) async {
+        guard LaunchFlags.deepvisionFeedback, isLoggedIn, !batch.stops.isEmpty else { return }
+        _ = try? await call("/rest/v1/rpc/deepvision_feedback", method: "POST", body: batch.body, timeout: 5)
+    }
+
+    /// Deepvision's closer look at one stop: the listed opening hours of its top places (three at
+    /// most), from the deepvision-place-enrich Edge Function
+    /// (supabase/functions/deepvision-place-enrich), which answers from a shared cache and asks
+    /// Google Places only for what isn't in it, inside a monthly and a per-account daily budget.
+    /// Returns the reply's bytes for `PlaceEnrichmentAnswer.decoding`. Throws when it isn't asked
+    /// (`LaunchFlags.deepvisionPlaces` off, logged out: the question carries the places' names and
+    /// pins) and on any failure (offline, slow, the function not deployed yet).
+    ///
+    /// Never call this directly: `DeepvisionPlaces.shared` (`SupabasePlaceEnrichmentProvider`) is
+    /// the only caller. It decides whether a stop is worth asking about at all, asks once per stop,
+    /// and stops asking once the server says the budget is spent. Waits `timeout` at most.
+    func fetchPlaceEnrichment(_ query: PlaceEnrichmentQuery) async throws -> Data {
+        guard LaunchFlags.deepvisionPlaces, isLoggedIn, !query.candidates.isEmpty else {
+            throw Err.api("Place lookup isn't on.")
+        }
+        return try await call("/functions/v1/deepvision-place-enrich", method: "POST", body: query.body,
+                              timeout: SupabasePlaceEnrichmentProvider.timeout)
+    }
+
     /// One read-only RPC's rows, or none on any failure.
     private func rpcRows<T: Decodable>(_ name: String, _ body: [String: Any], as type: T.Type) async -> [T] {
         guard let data = try? await call("/rest/v1/rpc/\(name)", method: "POST", body: body) else { return [] }

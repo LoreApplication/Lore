@@ -592,6 +592,11 @@ final class AuthModel: ObservableObject {
         LocationManager.shared.clearPending()
         // This account's rankings of nights friends tagged it in (Compare with friends).
         RankedCopies.removeAll()
+        // Answers about a stop's place waiting for a night to be kept (Deepvision's feedback).
+        DeepvisionFeedbackOutbox.shared.removeAll()
+        // What this account's session asked about the places near its stops (Deepvision's closer
+        // look), and whether its budget for the day was spent.
+        DeepvisionPlaces.forgetSession()
         // The covers this account chose for its nights.
         NightCoverStore.shared.removeAll()
         // The friends' nights this account left.

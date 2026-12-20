@@ -366,10 +366,12 @@ final class AutoDraftTests: XCTestCase {
 
         location.isSignedIn = { true }
         location.logVisit(latitude: leBain.lat, longitude: leBain.lon, arrival: Date().addingTimeInterval(-3600),
-                          departure: nil)
+                          departure: nil, accuracy: -1)
+        XCTAssertNil(location.visitLog.first?.accuracy, "negative: Core Location doesn't know")
         location.logVisit(latitude: leBain.lat, longitude: leBain.lon, arrival: Date().addingTimeInterval(-3590),
-                          departure: Date())
+                          departure: Date(), accuracy: 24)
         XCTAssertEqual(location.visitLog.count, 1, "arrival, then departure: one visit")
+        XCTAssertEqual(location.visitLog.first?.accuracy, 24)
         XCTAssertNotNil(location.visitLog.first?.departure)
         location.logVisit(latitude: pacha.lat, longitude: pacha.lon, arrival: .distantPast, departure: Date())
         XCTAssertEqual(location.visitLog.count, 1, "a visit with no known arrival is dropped")

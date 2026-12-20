@@ -149,4 +149,15 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
+
+    /// The invite loop (Dec 19): "Who was there?" (returning, added, new user, picked contacts,
+    /// light and dark) and the ask rows are shot on PRs, and each is a harness screen.
+    func testTheInviteLoopIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/WhoSuggestions.swift") + text("LoreApp/Views/NightAsks.swift")
+        for name in ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new", "invite-who-new-picked", "invite-who-new-dark", "invite-who-story-hint", "invite-activity-ask", "invite-activity-ask-light", "invite-night-ask", "invite-night-asked", "invite-night-ask-light"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
 }

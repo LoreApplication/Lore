@@ -41,6 +41,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoSearch()
 
         type("Sam", into: field("Search people"))
         let contactRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@",
@@ -241,6 +242,11 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if isUsable(button("tab.profile")) && !text(containing: "Send the night").exists { return }
+            // Back on "Who was there?" after the invite step: Done closes the flow.
+            if button("who.done").exists && !text(containing: "Send the night").exists {
+                tap(button("who.done"), "Done on Who was there?")
+                continue
+            }
             handleSystemAlerts()
             Thread.sleep(forTimeInterval: 1)
         }

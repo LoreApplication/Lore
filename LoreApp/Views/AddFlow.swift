@@ -2,8 +2,9 @@ import SwiftUI
 import MapKit
 import LoreCore
 
-/// Logging a night: one screen (name + stops), ranking, the reveal, "Who was there?", then the
-/// night's share card (A1, Dec 17). Per Noah's Dec 9 call, who you were with is optional and asked
+/// Logging a night: one screen (name + stops), ranking, the reveal, then "Who was there?" with the
+/// invite loop's one-tap suggestions and the night's share card in it (Dec 19; it replaces A1's
+/// separate share card at the end). Per Noah's Dec 9 call, who you were with is optional and asked
 /// after the reveal.
 struct AddFlowView: View {
     @ObservedObject var model: AppModel
@@ -24,6 +25,12 @@ struct AddFlowView: View {
     /// its Done goes on to.
     @State private var momentPage: RankMomentData?
     @State private var afterMoment: (() -> Void)?
+    /// "Jake was at Smalls too": friends whose own logged night overlaps this one.
+    @StateObject private var overlapSuggestions = WhoOverlapModel()
+    /// The share option on "Who was there?": the night's link with its share token.
+    @State private var sharer = NightSharer(nightId: nil)
+    /// "Sam and Ava again?", worked out once when "Who was there?" opens.
+    @State private var usual: UsualPeopleSuggestion?
     /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
     @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
@@ -90,22 +97,39 @@ struct AddFlowView: View {
                     nightTitle: { id in model.db.evenings[id]?.title })
                 }
             case "who":
+                // The invite loop (Dec 19): three optional one-tap ways, and Done always works.
+                if let result = flow.result {
+                    WhoSuggestionsView(person: $flow.person, tagged: $tagged,
+                                       header: WhoNightHeader.from(result),
+                                       usual: usual, overlap: overlapSuggestions,
+                                       card: shareEndData(result), sharer: sharer,
+                                       tokenMaker: tokenMaker,
+                                       preview: InviteNightPreview(title: result.title,
+                                                                   date: result.date.isEmpty ? flow.date : result.date,
+                                                                   drafts: flow.stops),
+                                       onBack: { flow.phase = "reveal" },
+                                       onSearch: { flow.phase = "who-search" },
+                                       onDone: {
+                                           model.addPeople(nightId: result.nightId, person: flow.person, friends: tagged)
+                                           whoDone()
+                                       })
+                }
+            case "who-search":
+                // The full search, from "Search for someone". Save or Skip comes back to
+                // "Who was there?", where Done ends the flow.
                 WhoWasThereView(person: $flow.person, tagged: $tagged,
                                 onSave: { person, friends, invitees in
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)
                                     }
-                                    let next = { afterWho(friends: friends, invitees: invitees) }
-                                    // The rank, then the web under it, before the next step.
-                                    if let page = rankMoment(person: person, friends: friends) {
-                                        afterMoment = next
-                                        momentPage = page
-                                        flow.phase = "moment"
+                                    // People who aren't on Lore: one tap sends each of them the night.
+                                    if invitees.isEmpty {
+                                        flow.phase = "who"
                                     } else {
-                                        next()
+                                        startInvites(friends: friends, invitees: invitees)
                                     }
                                 },
-                                onSkip: { go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight)) },
+                                onSkip: { flow.phase = "who" },
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker,
                                 past: whoPastPeople(evenings: Array(model.db.evenings.values),
@@ -130,28 +154,23 @@ struct AddFlowView: View {
                         let next = afterMoment
                         afterMoment = nil
                         momentPage = nil
-                        if let next { next() } else { go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight)) }
+                        if let next { next() } else { finish() }
                     })
                 }
             case "invite":
                 BatchInviteView(invitees: invitees, nightTitle: flow.result?.title ?? "",
-                                tokenMaker: tokenMaker, onDone: { go(ShareEnding.afterInvite(hasNight: hasNight)) },
+                                tokenMaker: tokenMaker, onDone: { flow.phase = "who" },
                                 askFriends: askFriends,
                                 preview: InviteNightPreview(title: flow.result?.title ?? "",
                                                             date: flow.result?.date ?? flow.date,
                                                             drafts: flow.stops))
-            case "share":
-                // A1: the card, saying who was there now that "Who was there?" is done.
-                if let result = flow.result {
-                    ShareEndView(data: shareEndData(result),
-                                 savedLine: ShareEnding.savedLine(position: result.position, total: result.total),
-                                 onClose: finish)
-                }
             default:
                 EmptyView()
             }
         }
-        .padding(flow.phase == "moment" ? 0 : Self.edgePadding)
+        // "Who was there?" lays out its own edges, as in the mockup (12 pt cards, 22 pt titles),
+        // and so does the page after it (`RankMomentPage`).
+        .padding(flow.phase == "who" || flow.phase == "moment" ? 0 : Self.edgePadding)
         .background(Theme.background)
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
@@ -159,6 +178,9 @@ struct AddFlowView: View {
             if phase == "reveal" { draft.nightSaved() }
             if phase == "who", tokenMaker.nightId != flow.result?.nightId {
                 tokenMaker = PendingTokenMaker(nightId: flow.result?.nightId)
+            }
+            if phase == "who", sharer.nightId != flow.result?.nightId {
+                startWhoSuggestions()
             }
         }
         // Starts loading your nights now if the launch load failed, so they are usually in by
@@ -174,6 +196,24 @@ struct AddFlowView: View {
             if flow.phase == "rank" && rankSession == nil { model.loadLibraryForRanking() }
         }
         .onChange(of: model.rankGate) { _, _ in startRankingIfReady() }
+    }
+
+    /// "Who was there?" opens: your usual people, the night's share link, and (once the save has
+    /// linked the night with friends' stops) anyone whose own night overlaps.
+    private func startWhoSuggestions() {
+        let nightId = flow.result?.nightId
+        sharer = NightSharer(nightId: nightId)
+        usual = UsualPeople.suggestion(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
+                                       excludingNight: nightId, nightDate: flow.result?.date ?? flow.date,
+                                       onNight: WhoPeople(person: flow.person, tagged: tagged))
+        let taggedIds = Set(tagged.map(\.id))
+        let overlap = overlapSuggestions
+        let model = self.model
+        Task { @MainActor in
+            await overlap.load(nightId: nightId, meId: SupabaseAPI.shared.userId, taggedIds: taggedIds,
+                               blockedIds: SupabaseAPI.shared.blockedIds,
+                               isLinkPending: { nightId.map { model.willLink($0) } ?? false })
+        }
     }
 
     /// Makes the rank step's session once the flow is on ranking and your nights have loaded.
@@ -211,26 +251,27 @@ struct AddFlowView: View {
         isPresented = false
     }
 
-    /// The flow has a logged night, so the share card has something to show.
-    private var hasNight: Bool { flow.result != nil }
+    /// "Who was there?"'s Done (#357): the page after it (#363's rank, then the web), then the
+    /// flow ends.
+    @MainActor
+    private func whoDone() {
+        guard let page = rankMoment(person: flow.person, friends: tagged) else { finish(); return }
+        afterMoment = { finish() }
+        momentPage = page
+        flow.phase = "moment"
+    }
 
-    /// After "Who was there?" was saved (and the page after it): the invites, else the card.
-    private func afterWho(friends: [SBFriend], invitees: [PendingPerson]) {
-        // People who aren't on Lore: one tap sends each of them the night.
-        if invitees.isEmpty {
-            go(ShareEnding.afterWho(hasInvitees: false, hasNight: hasNight))
-        } else {
-            // Someone with only a name: the friend to ask for their number, from your own
-            // nights only.
-            askFriends = [:]
-            for p in invitees where p.phone == nil {
-                askFriends[p.key] = askForNumberFriend(
-                    for: p.name, tagged: friends, evenings: Array(model.db.evenings.values),
-                    nightTags: model.db.nightTags, excludingNight: flow.result?.nightId)
-            }
-            self.invitees = invitees
-            flow.phase = "invite"
+    /// The invite step for people who aren't on Lore, from "Search for someone". Someone with only
+    /// a name gets the friend to ask for their number, from your own nights only.
+    private func startInvites(friends: [SBFriend], invitees: [PendingPerson]) {
+        askFriends = [:]
+        for p in invitees where p.phone == nil {
+            askFriends[p.key] = askForNumberFriend(
+                for: p.name, tagged: friends, evenings: Array(model.db.evenings.values),
+                nightTags: model.db.nightTags, excludingNight: flow.result?.nightId)
         }
+        self.invitees = invitees
+        flow.phase = "invite"
     }
 
     /// The page after "Who was there?" (web tiers pick): the rank first, the web small under it,
@@ -283,15 +324,6 @@ struct AddFlowView: View {
                                                  initial: name.first.map { String($0).uppercased() } ?? "Y",
                                                  avatarURL: nil),
                               neighbours: neighbours)
-    }
-
-    /// The next step after "Who was there?" or the invite step (`ShareEnding`).
-    private func go(_ step: ShareEnding.Step) {
-        switch step {
-        case .invite: flow.phase = "invite"
-        case .shareCard: flow.phase = "share"
-        case .close: finish()
-        }
     }
 
     /// The last screen's card: the reveal's, with who was there as the night has it now.

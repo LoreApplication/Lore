@@ -78,7 +78,9 @@ rank-gut rank-showdown rank-compare rank-night
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
-empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2"
+empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
+invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-story-hint
+invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
@@ -95,7 +97,8 @@ profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 pe
 people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people-list@4
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
-empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3"
+empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
+invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2"
 if [[ -n "${SCREENS:-}" ]]; then
   XL_SCREENS=""
 else

@@ -30,6 +30,10 @@ final class CopyLintTests: XCTestCase {
         "removed you", "untagged you", "you weren't tagged", "nobody tagged you",
         // Shared nights: invite people to add their side, never scold them for not having.
         "yours is missing", "side is missing",
+        // The invite loop (Dec 19): no guilt and no counts of who's waiting on someone's take.
+        "haven't added", "everyone's waiting", "everyone is waiting",
+        // An ask that was ignored is never told.
+        "ignored your", "declined your request",
     ]
 
     /// One justified exception to `bannedPhrases`.

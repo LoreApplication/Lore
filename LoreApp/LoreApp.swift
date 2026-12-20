@@ -210,6 +210,11 @@ struct LoreApp: App {
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
 /// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
+/// - `invite-who` (`-dark`, `-light`), `invite-who-added`, `invite-who-new` (`-dark`),
+///   `invite-who-new-picked`, `invite-who-story-hint`: "Who was there?" after ranking, as in the
+///   invite mockup (the invite loop, WhoSuggestions.swift). Dark unless `-light`.
+/// - `invite-activity-ask` (`-light`), `invite-night-ask` (`-light`), `invite-night-asked`:
+///   "Jules asked to be added" with Add and Ignore, and the asker's side (NightAsks.swift).
 /// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
 ///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
@@ -556,6 +561,9 @@ struct ScreenshotHarness: View {
             // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
+            // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
+            case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
+            case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
             case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name, auth: auth)
             case "who", "who-search", "who-add":

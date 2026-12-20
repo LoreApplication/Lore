@@ -144,18 +144,18 @@ extension SimTestCase {
         log("tap \(what)")
     }
 
-    /// After Save on "Who was there?": people not on Lore get an invite step; skip it, as
-    /// someone sending the link later would, then close the share card ("Not now"). Returns once
-    /// the add flow has closed.
+    /// After Save on the full search: people not on Lore get an invite step; skip it, as
+    /// someone sending the link later would. Back on "Who was there?", Done closes the flow.
+    /// Returns once the add flow has closed.
     func finishWhoWasThere(landingOn title: String) {
         let deadline = Date().addingTimeInterval(40)
         Thread.sleep(forTimeInterval: 1.5)
         // The screen's own title, not an untagged night's "Who was there? Add people" row (E1).
         let whoScreen = app.staticTexts.matching(NSPredicate(format: "label == %@", "Who was there?")).firstMatch
         while Date() < deadline {
-            let notNow = button("share.notNow")
-            if notNow.exists {
-                tap(notNow, "Not now on the share card")
+            let done = button("who.done")
+            if done.exists {
+                tap(done, "Done on Who was there?")
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
@@ -254,16 +254,18 @@ final class NewUserFirstNightTests: SimTestCase {
 
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
+        // The invite loop's "Who was there?": the share option, and Done always works.
+        wait(button("who.done"), "Done on Who was there?")
+        shot("share-the-night")
         // Maya's invite made the new account follow her, so searching finds her on Lore.
+        openWhoSearch()
         type("maya", into: field("Search people"))
         let inviter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maya Chen, on Lore")).firstMatch
         XCTAssertTrue(exists(inviter, within: 10), "The inviter is found on Lore")
         shot("who-was-there-search")
         tap(button("Skip"))
-        // A1: the night's share card is the last screen.
-        wait(button("share.notNow"), "the share card")
-        shot("share-the-night")
-        tap(button("share.notNow"), "Not now")
+        // Back on "Who was there?": Done always works.
+        skipWhoWasThere()
 
         wait(text(containing: "First night out"), "the new night on Profile → Nights")
         shot("nights-after-first-night")
@@ -359,6 +361,7 @@ final class MultiStopNightTests: SimTestCase {
         shot("reveal")
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoSearch()
         addPersonOnLore("maya", shownName: "Maya Chen")
         addPersonNotOnLore("Grandma Rose")
         dismissKeyboard()
@@ -550,11 +553,10 @@ final class LargestTextAccessibilityTests: SimTestCase {
         shot("reveal-largest")
         report += unlabeledButtons().map { "reveal: \($0)" }
         tap(button("reveal.done"), "Done")
-        tap(button("Skip"))
-        wait(button("share.notNow"), "the share card")
-        shot("share-card-largest")
-        report += unlabeledButtons().map { "share card: \($0)" }
-        closeShareCard()
+        wait(button("who.done"), "Who was there?")
+        shot("who-was-there-largest")
+        report += unlabeledButtons().map { "who was there: \($0)" }
+        skipWhoWasThere()
 
         let file = Self.resultsRoot.appendingPathComponent(Self.cell)
             .appendingPathComponent("unlabeled-buttons.txt")

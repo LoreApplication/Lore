@@ -69,6 +69,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").
 - On a shared night, another person's rank shows only when it flatters the night (their top 10; it was their top 5 until Dec 19 2026). Otherwise it just says "Ranked" (#228). The feed's rank chip and "Our NYE, ranked" follow the same rule.
 - Ask people to add their side ("You were there. Add yours"); never say "yours is missing".
+- The invite loop (Noah, Dec 19): people you tagged claim their spot at once. Anyone else who opened your share link can only "Ask Noah to add you", once per night. Nothing about them shows on the night, in anyone's takes or on the People web until you tap Add. You get one quiet Activity row (no push); Ignore is silent and the asker is never told; asks expire after 7 days. No counts of who's waiting ("everyone's waiting" is in copy lint).
 
 ### Hall of Fame
 - **Evoke:** pride, and an honour ("this one made it"). **Avoid:** a sticker, a chore or a tally.

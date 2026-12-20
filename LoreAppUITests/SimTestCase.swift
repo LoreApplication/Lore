@@ -269,6 +269,14 @@ class SimTestCase: XCTestCase {
         return wait(hit, "field \"\(name)\"", timeout: timeout)
     }
 
+    /// The same field, without waiting for it (to ask whether it's on screen yet).
+    func fieldIfThere(_ name: String) -> XCUIElement {
+        let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView, .searchField]
+        let predicate = NSPredicate(format: "elementType IN %@ AND (identifier == %@ OR label == %@)",
+                                    types.map { NSNumber(value: $0.rawValue) }, name, name)
+        return app.descendants(matching: .any).matching(predicate).firstMatch
+    }
+
     /// Waits for `element`, answering permission alerts meanwhile.
     @discardableResult
     func wait(_ element: XCUIElement, _ what: String? = nil, timeout: TimeInterval = 20,
@@ -484,6 +492,11 @@ class SimTestCase: XCTestCase {
 
     /// Adds a typed stop on New night out.
     func addStop(_ name: String) {
+        // Log a night v2: the search is in "Add a stop".
+        if !exists(fieldIfThere("log.stopSearch"), within: 2) {
+            dismissKeyboard()
+            tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
+        }
         let search = field("log.stopSearch")
         type(name, into: search)
         // The + names what the box holds ("Add Dante as a stop"). On a slow runner the keyboard can
@@ -495,7 +508,8 @@ class SimTestCase: XCTestCase {
             type(name, into: search, clearing: true)
         }
         tap(wait(add, "+ for \(name) in the search box"), "add stop \(name)")
-        wait(button("Remove \(name)"), "stop \(name) on the timeline")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Stop ", name)).firstMatch
+        wait(row, "stop \(name) on the night")
     }
 
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
@@ -554,9 +568,9 @@ class SimTestCase: XCTestCase {
     /// The share card on its own (A1's old last screen; the night's share now lives on "Who was
     /// there?"). "Not now" closes it.
     func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
-        let notNow = wait(button("share.notNow"), "the share card, the add flow's last screen",
-                          timeout: 20, file: file, line: line)
-        tap(notNow, "Not now on the share card", file: file, line: line)
+        let done = wait(button("share.done"), "the share card, the add flow's last screen",
+                        timeout: 20, file: file, line: line)
+        tap(done, "Done on the share card", file: file, line: line)
     }
 
     /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done: nothing added,
@@ -564,6 +578,16 @@ class SimTestCase: XCTestCase {
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
         let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
         tap(done, "Done on Who was there?", file: file, line: line)
+        closeRankMoment(file: file, line: line)
+    }
+
+    /// Launch 1.1: after "Who was there?"'s Done, the page after it (#363's rank and web,
+    /// `RankMomentPage`) comes up with one Done. An imported night has none.
+    func closeRankMoment(file: StaticString = #filePath, line: UInt = #line) {
+        let done = button("moment.done")
+        if exists(done, within: 8) {
+            tap(done, "Done on the page after Who was there?", file: file, line: line)
+        }
     }
 
     /// "Search for someone" on "Who was there?": the full search (people you follow, past

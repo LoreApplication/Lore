@@ -24,6 +24,11 @@ struct StopDraft: Identifiable {
     var photosInLibrary: Int = 0
     /// A suggested past night only: this stop's own take, picked on the card. Nil copies the night's.
     var take: Bucket? = nil
+    /// Log a night v2: the photos' best guess at this stop's place ("Smalls?"). It never blocks
+    /// Rank; rating the stop confirms it, and its gut card offers "Not Smalls?".
+    var bestGuess: Bool = false
+    /// The other places near a best guess, for "Where were you?" and "Not Smalls?".
+    var guessAlternatives: [DraftPlaceCandidate] = []
     var id: String { tmpId }
 }
 

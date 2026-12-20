@@ -565,6 +565,8 @@ struct ScreenshotHarness: View {
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
+            // Log a night v2, every step of the approved mockup (LogNightRitual.swift).
+            case let name where LogNightShotScreen.screens.contains(name): LogNightShotScreen(name: name)
             case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name, auth: auth)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},

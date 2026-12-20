@@ -40,6 +40,19 @@ struct AddFlowView: View {
     /// A drafted night opened straight on ranking ("Rank it →"): ranking's X goes back to the
     /// night's details, filled in, rather than closing.
     private let opensDraftOnRanking: Bool
+    /// Log a night v2: the sun opens into last night when + is tapped (a new night only).
+    @State private var sunOpening: Bool
+    /// "Jake was at Smalls too", once the saved night links with friends' nights.
+    @State private var alsoThere: WhoAlsoThere? = nil
+    /// People on your web before tonight, for "Ava moved closer" on the end page.
+    @State private var webBefore: [WhoPastPerson] = []
+    /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
+    @State private var badgesBefore: [BadgeProgress]? = nil
+    @State private var rewards: [BadgeProgress] = []
+    /// Who was on the night when it was last saved, so Share the night doesn't write it twice.
+    @State private var savedPeople: String = "|"
+    /// Your own past places, for the stops screen's no-photos cards. Read once.
+    @State private var pastPlaces: [LogPastPlace] = []
 
     /// The space around every step of the flow.
     static let edgePadding: CGFloat = 18
@@ -65,6 +78,7 @@ struct AddFlowView: View {
                 model.db.evenings.values, calendar: .current))
         }
         _flow = State(initialValue: start)
+        _sunOpening = State(initialValue: prefill == nil)
         let keepsDraft = LogDraftSession.keepsDraft(start)
         _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil))
     }
@@ -74,19 +88,23 @@ struct AddFlowView: View {
             switch flow.phase {
             case "log":
                 LogNightView(flow: $flow, auth: auth, draft: draft, newYearsEve: newYearsEve,
-                             onClose: { isPresented = false })
+                             onClose: { isPresented = false },
+                             photoSource: flow.isImport || flow.taggedFromNightId != nil ? nil : DeviceNightDraftSources.shared,
+                             pastPlaces: pastPlaces)
             case "rank":
                 if let session = rankSession {
                     // "Rank it too" and a suggested past night open straight on ranking, so they
                     // need their own way out.
                     RankStepView(flow: $flow, session: session, model: model,
                                  onClose: opensOnRanking ? closeFlow : (opensDraftOnRanking ? backToDetails : nil))
+                        .padding(session.ranker == nil ? Self.edgePadding : 0)
                 } else {
                     // Your nights haven't loaded yet: ranking now would rank against an empty list.
                     RankWaitView(gate: model.rankGate,
                                  onRetry: { model.loadLibraryForRanking() },
                                  onBack: flow.taggedFromNightId == nil ? backToDetails : nil,
                                  onClose: opensOnRanking ? closeFlow : nil)
+                        .padding(Self.edgePadding)
                 }
             case "reveal":
                 if let result = flow.result {
@@ -94,7 +112,8 @@ struct AddFlowView: View {
                     RevealStepView(result: result, onDone: {
                         if flow.taggedFromNightId == nil { flow.phase = "who" } else { finish() }
                     }, offersShareLink: ShareEnding.revealOffersShareLink(asksWhoWasThere: flow.taggedFromNightId == nil),
-                    nightTitle: { id in model.db.evenings[id]?.title })
+                    nightTitle: { id in model.db.evenings[id]?.title },
+                    doneTitle: flow.taggedFromNightId == nil ? RevealTier.next : nil)
                 }
             case "who":
                 // The invite loop (Dec 19): three optional one-tap ways, and Done always works.
@@ -121,6 +140,7 @@ struct AddFlowView: View {
                                 onSave: { person, friends, invitees in
                                     if let id = flow.result?.nightId {
                                         model.addPeople(nightId: id, person: person, friends: friends)
+                                        savedPeople = Self.peopleKey(person, friends)
                                     }
                                     // People who aren't on Lore: one tap sends each of them the night.
                                     if invitees.isEmpty {
@@ -168,10 +188,15 @@ struct AddFlowView: View {
                 EmptyView()
             }
         }
-        // "Who was there?" lays out its own edges, as in the mockup (12 pt cards, 22 pt titles),
-        // and so does the page after it (`RankMomentPage`).
-        .padding(flow.phase == "who" || flow.phase == "moment" ? 0 : Self.edgePadding)
-        .background(Theme.background)
+        // "Who was there?" (#357) and the page after it (#363's `RankMomentPage`) lay out their own
+        // edges, as do Log a night v2's screens (#366).
+        .padding(phaseOwnsEdges || flow.phase == "moment" ? 0 : Self.edgePadding)
+        .background(LN.bg)
+        .overlay {
+            if sunOpening {
+                SunOpeningOverlay { sunOpening = false }
+            }
+        }
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
@@ -188,6 +213,10 @@ struct AddFlowView: View {
         .onAppear {
             model.loadLibraryForRanking()
             startRankingIfReady()
+            webBefore = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
+            pastPlaces = LogPastPlace.from(model.db)
+            // Launch 1.1: #366's end page (and its badge read) isn't in the flow: #357's
+            // "Who was there?" holds the share, and #363's page follows it.
         }
         .onChange(of: flow.phase) { _, _ in
             startRankingIfReady()
@@ -214,6 +243,65 @@ struct AddFlowView: View {
                                blockedIds: SupabaseAPI.shared.blockedIds,
                                isLinkPending: { nightId.map { model.willLink($0) } ?? false })
         }
+    }
+
+    /// The new screens (stops, capped ranking, reveal, Who was there, the end) set their own edges,
+    /// as in the mockup; the rest keep the flow's padding.
+    private var phaseOwnsEdges: Bool {
+        switch flow.phase {
+        case "log", "reveal", "who", "share": return true
+        case "rank": return rankSession != nil
+        default: return false
+        }
+    }
+
+    static func peopleKey(_ person: String, _ friends: [SBFriend]) -> String {
+        person + "|" + friends.map(\.id).sorted().joined(separator: ",")
+    }
+
+    /// Saves who was there (as "Who was there?" always did) if it changed since the last save.
+    private func savePeople(_ nightId: String) {
+        let key = Self.peopleKey(flow.person, tagged)
+        guard key != savedPeople else { return }
+        model.addPeople(nightId: nightId, person: flow.person, friends: tagged)
+        savedPeople = key
+    }
+
+    /// "Jake was at Smalls too": the saved night as the server links it with friends' nights.
+    /// Best effort and quiet: nothing shows if the link isn't there yet.
+    private func loadAlsoThere() {
+        guard let result = flow.result, let me = SupabaseAPI.shared.userId else { return }
+        let service = model.overlapService
+        let stopNames = result.stops.map(\.name)
+        let onNight = Set(tagged.map(\.id))
+        Task { @MainActor in
+            guard let night = try? await service.fetchSharedNight(nightId: result.nightId) else { return }
+            alsoThere = WhoQuick.alsoThere(night, meId: me, onNightIds: onNight, myStopNames: stopNames)
+        }
+    }
+
+    /// The end page's badges: the tiers that went up tonight.
+    private func loadRewards() {
+        guard let before = badgesBefore, SupabaseAPI.shared.userId != nil else { return }
+        Task { @MainActor in
+            guard let after = try? await SupabaseAPI.shared.fetchMyBadgeProgress() else { return }
+            rewards = LogEnd.rewards(before: before, after: after)
+        }
+    }
+
+    /// "Ava moved closer" and anything earned tonight, for the end page.
+    private var endMoments: [LogEndMoment] {
+        var out: [LogEndMoment] = []
+        let after = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
+        if let m = LogEnd.webMoment(before: webBefore, after: after) {
+            let names = WhoPeople(person: flow.person, tagged: tagged).icons().map(\.shortName)
+            out.append(LogEndMoment(kind: .web(names: names), title: m.title, sub: m.sub))
+        }
+        for r in rewards.prefix(2) {
+            out.append(LogEndMoment(kind: .badge, title: LogEnd.rewardTitle(r, name: r.kind.displayName),
+                                    sub: r.nextThreshold.map { "next tier at \($0)" } ?? "earned tonight"))
+        }
+        return out
     }
 
     /// Makes the rank step's session once the flow is on ranking and your nights have loaded.
@@ -339,8 +427,13 @@ struct AddFlowView: View {
     }
 }
 
-// MARK: - One screen: name and stops
+// MARK: - A · the map fills in: the stops
 
+/// Log a night v2, direction A (the pick): last night's photos become stops with nothing to
+/// type. The pins drop in time order on a muted map, the route draws, and the ribbon along the
+/// top fills in from the real times. The auto name is already set, with suggestions as chips.
+/// A best guess ("Smalls?") never blocks Rank. With no photo access: one line on why, then
+/// cards of your own past places. "Add a stop" opens the search, the only typing in the flow.
 struct LogNightView: View {
     @Binding var flow: FlowState
     @ObservedObject var auth: AuthModel
@@ -350,104 +443,129 @@ struct LogNightView: View {
     /// Opened from the Jan 1 prompt (see `asksAboutNewYearsEve`).
     var newYearsEve: Bool = false
     var onClose: () -> Void
+    /// Where last night's photos come from. Nil (tests, screenshots) reads nothing.
+    var photoSource: NightDraftSources? = nil
+    /// Your own past places, for the no-photos cards.
+    var pastPlaces: [LogPastPlace] = []
+    /// Screenshots: the pins already down.
+    var animatesIn: Bool = true
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
     @State private var photosLoading = false
     /// "Discard this night?" is showing.
     @State private var confirmDiscard = false
+    /// Reading last night's photos.
+    @State private var drafting = false
+    @State private var triedPhotos = false
+    @State private var photoAccess: DraftPhotoAccess? = nil
+    /// How many photos the stops came from ("from 14 photos").
+    @State private var photoCount = 0
+    /// The calendar event that named a stop, for the name chips.
+    @State private var eventTitle: String? = nil
+    /// Pins dropped so far while the map fills in; nil once they're all down.
+    @State private var shownPins: Int? = nil
+    @State private var sheet: LogStopsSheet? = nil
+    @FocusState private var nameFocused: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var ready: Bool {
-        !flow.stops.isEmpty && !flow.stops.contains(where: { $0.pending }) && !photosLoading
+    enum LogStopsSheet: Identifiable {
+        case guess(String), add, replace(String), edit(String)
+        var id: String {
+            switch self {
+            case .guess(let t): return "guess-\(t)"
+            case .add: return "add"
+            case .replace(let t): return "replace-\(t)"
+            case .edit(let t): return "edit-\(t)"
+            }
+        }
     }
 
-    /// The New Year's Eve wording. Only while the form is dated Dec 31: changing the
-    /// date, or getting back a draft of another night, makes it an ordinary New night out.
+    /// Rank is on once there's a stop and nothing is being looked up. A best guess never blocks.
+    private var ready: Bool {
+        !drafting && BestGuess.canRank(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
+                                       photosLoading: photosLoading)
+    }
+
+    /// The New Year's Eve wording. Only while the form is dated Dec 31: changing the date, or
+    /// getting back a draft of another night, makes it an ordinary night.
     static func asksAboutNewYearsEve(openedFromPrompt: Bool, date: String) -> Bool {
         openedFromPrompt && isNewYearsEve(date)
     }
     private var isNYE: Bool { Self.asksAboutNewYearsEve(openedFromPrompt: newYearsEve, date: flow.date) }
 
-    static let newYearsEveNote = "Same as any night out."
+    static let newYearsEveNote = "Same as any night."
     static let newYearsEveName = "New Year's Eve"
 
-    /// The Stops section, which the form scrolls to the top while a stop is being searched.
+    /// The stops, which the screen scrolls to while a stop is being searched.
     static let stopsSectionID = "log.stopsSection"
 
-    /// Under the stops once there are some (it said "Star the stop…", but there is no star).
+    /// Kept for the stop cards' old hint (QuietLogFormTests).
     static let stopsHint = "Add them in the order you went."
 
-    /// The name the night gets if the field is left empty ("Noah's Saturday night"), shown as
-    /// the field's placeholder.
-    private var namePlaceholder: String {
+    /// The empty screen's headline (the mockup's "no photo access").
+    static let emptyTitle = "Where did last night take you?"
+
+    /// The name the night gets if nothing is picked ("Noah's Saturday night").
+    private var autoName: String {
         isNYE ? Self.newYearsEveName : autoTitle(date: flow.date, username: auth.currentUsername)
     }
 
-    private var subtitle: String? {
-        if draft.restored { return LogDraftSession.restoredNote }
-        return isNYE ? Self.newYearsEveNote : nil
+    /// The stops in the night's order (after-midnight last).
+    private var ordered: [StopDraft] {
+        flow.stops.sorted { nightTimelineKey($0.timeMinutes) < nightTimelineKey($1.timeMinutes) }
+    }
+
+    private var chips: [String] {
+        Array(NightNameChips.suggestions(autoName: autoName, date: flow.date, areas: flow.stops.map(\.area),
+                                         categories: flow.stops.map(\.category), eventTitle: eventTitle).dropFirst())
+    }
+
+    /// "from 14 photos · west village", "sat, dec 19 · tap where you went".
+    private var kicker: String {
+        let area = NightNameChips.mainArea(flow.stops.map(\.area))?.lowercased()
+        if draft.restored { return LogDraftSession.restoredNote.lowercased() }
+        if isNYE { return Self.newYearsEveNote.lowercased() }
+        if photoCount > 0 { return ["from \(photoCount) photos", area].compactMap { $0 }.joined(separator: " · ") }
+        let day = RankFunCopy.savedDateLine(date: flow.date, stopCount: 0).lowercased()
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+        if flow.stops.isEmpty { return "\(day) · tap where you went" }
+        return [day, area].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var ribbonStops: [NightRibbonStop] { ordered.map { NightRibbonStop(name: $0.name, minutes: $0.timeMinutes) } }
+
+    private var showsMap: Bool {
+        !typeSize.isAccessibilitySize && flow.stops.contains { $0.latitude != nil && $0.longitude != nil }
     }
 
     var body: some View {
-        // Standard text: the form scrolls above "Rank this night", which sits in a bar with a
-        // hairline, so it never covers a stop or a photo. Accessibility text: the button follows
-        // the form inside the scroll view, so the helper text is never cut by a pinned bar.
-        // While typing a stop, the form scrolls the search box up to the top, so the box, the map
-        // and the results sit above the keyboard; the Rank bar steps aside until it goes down.
-        ScrollViewReader { scroller in
-            ScreenWithActions(hidesActionsWithKeyboard: true) {
-                VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    StepHeader(title: isNYE ? NewYearsEvePromptCard.title : "New night out",
-                               sub: subtitle,
-                               onClose: closeTapped)
-
-                    dateRow
-
-                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                        FieldLabel(label: "Stops")
-                        StopSearchField(stops: $flow.stops, onSearchActive: {
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                scroller.scrollTo(Self.stopsSectionID, anchor: .top)
-                            }
-                        })
-                        if flow.stops.isEmpty {
-                            Text("Search each place the night took you.")
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text(Self.stopsHint)
-                                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            TimelineSection(stops: $flow.stops, quiet: true)
-                        }
-                    }
-                    .id(Self.stopsSectionID)
-
-                    // Optional, so under the stops. Left empty, the night is saved as the name shown.
-                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                        FieldLabel(label: "Name (optional)")
-                        AppTextField(placeholder: namePlaceholder, text: $flow.title, wraps: true,
-                                     label: "Name the night")
-                            // Simulator tests find the field by this, not its example (LoreAppUITests).
-                            .accessibilityIdentifier("night.name")
+        LNScreen(hidesActionsWithKeyboard: true) {
+            VStack(alignment: .leading, spacing: 0) {
+                LNTopBar(label: "log a night", spoken: isNYE ? NewYearsEvePromptCard.title : "New night out") {
+                    LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
+                } right: {
+                    LNDatePill(date: $flow.date)
+                }
+                VStack(alignment: .leading, spacing: 9) {
+                    NightRibbonView(stops: ribbonStops, shown: shownPins)
+                        .padding(.horizontal, -LN.edge)
+                    if flow.stops.isEmpty && !drafting {
+                        emptyState
+                    } else {
+                        nameBlock
+                        if showsMap { LogStopsMap(stops: ordered, shown: shownPins) }
+                        stopRows
                     }
                 }
+                .padding(.horizontal, LN.edge)
                 .padding(.bottom, Theme.spaceLG)
-            } actions: {
-                // A non-breaking space, so at XL the arrow never wraps onto a line of its own.
-                PrimaryButton(title: "Rank this night\u{00A0}→", disabled: !ready) {
-                    // A night name is one line: no newline is ever saved (see `singleLineText`).
-                    flow.title = singleLineText(flow.title)
-                    if flow.title.isEmpty {
-                        flow.title = isNYE ? Self.newYearsEveName
-                            : autoTitle(date: flow.date, username: auth.currentUsername)
-                    }
-                    flow.phase = "rank"
-                }
             }
+        } actions: {
+            LNButton(title: "Rank this night\u{00A0}→", disabled: !ready, glow: ready) { rank() }
         }
+        .background(LN.bg)
         .scrollDismissesKeyboard(.interactively)
-        // Not the system dialog: iOS 26 draws that as a see-through glass popover, and the form's
-        // title and date showed through its text. This card is solid, at every text size.
+        // Not the system dialog: iOS 26 draws that as a see-through glass popover. This card is solid.
         .overlay {
             if confirmDiscard {
                 DiscardNightDialog(onDiscard: discardAndClose, onKeepEditing: { confirmDiscard = false })
@@ -456,11 +574,17 @@ struct LogNightView: View {
         }
         .animation(.easeOut(duration: 0.2), value: confirmDiscard)
         .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
+        .sheet(item: $sheet) { which in sheetView(which) }
         .onAppear {
             // Morning debrief's date, then a saved draft (which wins) on an empty new night.
             draft.begin(&flow, prefillDate: auth.prefillNightDate)
             // Only when set: writing nil again still publishes, re-rendering the whole app.
             if auth.prefillNightDate != nil { auth.prefillNightDate = nil }
+            if let photoSource { photoAccess = photoSource.photoAccess }
+        }
+        .task {
+            guard let photoSource, flow.stops.isEmpty, flow.taggedFromNightId == nil else { return }
+            await fillFromPhotos(photoSource)
         }
         // Every change (name, date, a stop, its time, star or photos) updates the draft.
         .onChange(of: LogDraftSignature(flow)) { _, _ in draft.flowChanged(flow) }
@@ -477,39 +601,257 @@ struct LogNightView: View {
         #endif
     }
 
+    // MARK: The name: chips, the auto name as the default
+
+    /// The kicker, the night's name as the headline (a field: the pencil types), then the chips.
+    private var nameBlock: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
+                TextField("", text: $flow.title, prompt: Text(autoName).foregroundColor(LN.text), axis: .vertical)
+                    .lnSerif(31).tracking(-0.62)
+                    .foregroundColor(LN.text)
+                    .lineLimit(1...3)
+                    .focused($nameFocused)
+                    .submitLabel(.done)
+                    .onChange(of: flow.title) { _, t in
+                        // A name is one line: Return puts the keyboard away instead.
+                        if t.contains("\n") { flow.title = singleLineText(t); nameFocused = false }
+                    }
+                    .accessibilityLabel("Name the night")
+                    // Simulator tests find the field by this (LoreAppUITests).
+                    .accessibilityIdentifier("night.name")
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(chips, id: \.self) { chip in
+                        LNNameChip(title: chip, on: flow.title == chip) {
+                            LNHaptics.selection()
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.46)) {
+                                flow.title = flow.title == chip ? "" : chip
+                            }
+                        }
+                    }
+                    Button { nameFocused = true } label: {
+                        Image(systemName: "pencil").font(.system(size: 16, weight: .semibold)).foregroundColor(LN.text2)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(LN.card))
+                            .overlay(Circle().stroke(LN.line, lineWidth: 1))
+                    }
+                    .buttonStyle(LNPressStyle(scale: 0.95))
+                    .accessibilityLabel("Type a name")
+                }
+                .padding(.horizontal, LN.edge)
+            }
+            .padding(.horizontal, -LN.edge)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Name the night: suggestions")
+        }
+    }
+
+    // MARK: The stops
+
+    private var stopRows: some View {
+        VStack(spacing: 6) {
+            ForEach(Array(ordered.enumerated()), id: \.element.tmpId) { i, stop in
+                if shownPins.map({ i < $0 }) ?? true {
+                    LNStopRow(stop: stop, number: i + 1) {
+                        sheet = stop.bestGuess ? LogStopsSheet.guess(stop.tmpId) : LogStopsSheet.edit(stop.tmpId)
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
+            if shownPins == nil {
+                LNAddStopButton { sheet = .add }
+            }
+            if drafting {
+                HStack(spacing: Theme.spaceSM) {
+                    ProgressView()
+                    Text("Reading last night's photos").lnMono(11.5).foregroundColor(LN.text2)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .id(Self.stopsSectionID)
+    }
+
+    /// Nothing yet: one line on why the photos help (and the in-context ask), then your places.
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
+                Text(isNYE ? NewYearsEvePromptCard.title : Self.emptyTitle)
+                    .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if photoSource != nil, photoAccess != .allowed {
+                LNPhotoAskCard()
+                LNButton(title: "Use last night's photos", glow: false) { usePhotos() }
+            }
+            if !pastPlaces.isEmpty {
+                Text("your places").lnMono(11.5).foregroundColor(LN.text2).padding(.top, 2)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(pastPlaces) { p in
+                        LNTileCard(name: p.name, meta: p.meta, category: p.category, big: true,
+                                   on: flow.stops.contains { $0.name == p.name }) { togglePlace(p) }
+                    }
+                }
+            }
+            LNAddStopButton { sheet = .add }
+        }
+        .id(Self.stopsSectionID)
+    }
+
+    @ViewBuilder
+    private func sheetView(_ which: LogStopsSheet) -> some View {
+        switch which {
+        case .guess(let id):
+            if let stop = flow.stops.first(where: { $0.tmpId == id }) {
+                BestGuessSheet(stop: stop, onPick: { place in confirm(id, as: place) },
+                               onSomewhereElse: {
+                                   sheet = nil
+                                   DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .replace(id) }
+                               },
+                               onNotAStop: {
+                                   flow.stops.removeAll { $0.tmpId == id }
+                                   sheet = nil
+                               })
+            }
+        case .add:
+            AddStopSheet(stops: $flow.stops, onDone: { sheet = nil })
+        case .replace(let id):
+            AddStopSheet(stops: $flow.stops, replacing: id, onDone: { sheet = nil })
+        case .edit(let id):
+            StopEditSheet(stops: $flow.stops, tmpId: id, photosLoading: $photosLoading, onDone: { sheet = nil })
+        }
+    }
+
+    // MARK: Actions
+
+    private func rank() {
+        // A night name is one line: no newline is ever saved (see `singleLineText`).
+        flow.title = singleLineText(flow.title)
+        if flow.title.isEmpty { flow.title = autoName }
+        flow.phase = "rank"
+    }
+
+    /// "Where were you?": the guess itself (nil) or another place. Either way it's checked.
+    private func confirm(_ id: String, as place: DraftPlaceCandidate?) {
+        LNHaptics.play(.soft)
+        guard let i = flow.stops.firstIndex(where: { $0.tmpId == id }) else { return }
+        if let place {
+            flow.stops[i].guessAlternatives = [DraftPlaceCandidate(
+                name: flow.stops[i].name, category: flow.stops[i].category,
+                latitude: flow.stops[i].latitude ?? place.latitude, longitude: flow.stops[i].longitude ?? place.longitude,
+                area: flow.stops[i].area)] + flow.stops[i].guessAlternatives.filter { $0 != place }
+            flow.stops[i].name = place.name
+            flow.stops[i].category = place.category
+            flow.stops[i].area = place.area
+            flow.stops[i].latitude = place.latitude
+            flow.stops[i].longitude = place.longitude
+        }
+        flow.stops[i].bestGuess = false
+        sheet = nil
+    }
+
+    /// A past place card: on the night, or off it again.
+    private func togglePlace(_ p: LogPastPlace) {
+        LNHaptics.selection()
+        if let i = flow.stops.firstIndex(where: { $0.name == p.name }) {
+            flow.stops.remove(at: i)
+        } else {
+            flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
+                                        pending: false, timeMinutes: defaultStopTime(flow.stops.count),
+                                        latitude: p.latitude, longitude: p.longitude))
+        }
+    }
+
+    /// "Use last night's photos": the Photos prompt here, in context. Denied before: Settings.
+    private func usePhotos() {
+        guard let photoSource else { return }
+        if photoAccess == .denied {
+            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+            return
+        }
+        Task { @MainActor in
+            photoAccess = await photoSource.requestPhotoAccess()
+            triedPhotos = false
+            await fillFromPhotos(photoSource)
+        }
+    }
+
+    /// Last night's photos as stops (`AutoDraftModel`, the morning draft's rules): every stop it
+    /// found, a best guess marked as one. Then the pins drop in, a soft tap each.
+    @MainActor
+    private func fillFromPhotos(_ source: NightDraftSources) async {
+        guard !triedPhotos else { return }
+        triedPhotos = true
+        photoAccess = source.photoAccess
+        guard photoAccess == .allowed else { return }
+        drafting = true
+        let model = AutoDraftModel(nightDate: flow.date, sources: source)
+        await model.build()
+        guard model.phase == .ready, flow.stops.isEmpty else { drafting = false; return }
+        var drafts: [StopDraft] = []
+        for s in model.stops.sorted(by: { $0.arrival < $1.arrival }) {
+            var photos: [UIImage] = []
+            for id in NightDraftRules.pickPhotos(s.photoIds) {
+                if let image = await source.image(for: id) { photos.append(image) }
+            }
+            var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
+                              subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
+                              timeMinutes: NightDraftRules.timelineMinutes(s.arrival, calendar: .current),
+                              latitude: s.latitude, longitude: s.longitude, photos: photos,
+                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count))
+            d.bestGuess = s.asking
+            d.guessAlternatives = s.alternatives
+            drafts.append(d)
+        }
+        drafting = false
+        guard flow.stops.isEmpty, !drafts.isEmpty else { return }
+        photoCount = model.stops.reduce(0) { $0 + $1.photoIds.count }
+        eventTitle = model.stops.compactMap(\.eventTitle).first
+        dropPins(drafts)
+    }
+
+    /// The pins drop in time order, about 430 ms apart, a soft tap as each lands.
+    private func dropPins(_ drafts: [StopDraft]) {
+        guard animatesIn, !reduceMotion else {
+            flow.stops = drafts
+            shownPins = nil
+            return
+        }
+        shownPins = 0
+        flow.stops = drafts
+        for i in drafts.indices {
+            let d = 0.38 + Double(i) * 0.43
+            DispatchQueue.main.asyncAfter(deadline: .now() + d) {
+                withAnimation(.spring(response: 0.62, dampingFraction: 0.62)) { shownPins = i + 1 }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + d + 0.38) { LNHaptics.play(.soft) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.38 + Double(drafts.count) * 0.43 + 0.2) {
+            withAnimation(.easeOut(duration: 0.4)) { shownPins = nil }
+        }
+    }
+
     private func discardAndClose() {
         confirmDiscard = false
         draft.discard()
         onClose()
     }
 
-    /// The X: an empty form closes straight away; anything entered asks first.
+    /// The X: an empty night closes straight away; anything entered asks first.
     private func closeTapped() {
         switch draft.closeAction(for: flow) {
         case .closeNow:
             draft.discard()
             onClose()
         case .confirmDiscard:
-            // `DiscardNightDialog` is part of this screen, so a keyboard left up would cover its
-            // buttons and keep typing into the form behind it.
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
                                             to: nil, from: nil, for: nil)
             confirmDiscard = true
-        }
-    }
-
-    /// "When" and the date pill on one row; at accessibility text sizes the pill gets a full-width
-    /// row under the label, so it stays one line instead of wrapping into a tall oval.
-    private var dateRow: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
-        return layout {
-            FieldLabel(label: "When")
-            if !typeSize.isAccessibilitySize { Spacer(minLength: Theme.spaceSM) }
-            // One fixed format ("Dec 6, 2026"). A real button: the invisible compact picker that
-            // used to sit on top of the pill took no taps on iOS 26 devices.
-            DatePillButton(date: $flow.date, fullWidth: typeSize.isAccessibilitySize)
         }
     }
 }

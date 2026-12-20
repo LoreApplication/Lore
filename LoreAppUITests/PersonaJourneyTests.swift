@@ -34,9 +34,12 @@ extension SimTestCase {
     /// Picks `count` photos for the `index`th stop with the system photo picker (no library
     /// permission needed: Lore uses the out-of-process picker).
     func addPhotos(toStop index: Int, count: Int) {
+        // Log a night v2: a stop's photos are in its sheet (tap its row).
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Stop \(index + 1):")).firstMatch
+        tap(wait(row, "stop \(index + 1)'s row"), "stop \(index + 1)")
         let tiles = app.buttons.matching(NSPredicate(format: "identifier == %@", "photos.add"))
-        wait(tiles.element(boundBy: index), "the photo tile of stop \(index + 1)")
-        let tile = tiles.element(boundBy: index)
+        wait(tiles.firstMatch, "the photo tile of stop \(index + 1)")
+        let tile = tiles.firstMatch
         tap(tile, "photos for stop \(index + 1)")
         // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
         let photos = app.images.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
@@ -112,10 +115,14 @@ extension SimTestCase {
             pickAndConfirm()
         }
         wait(removeButton, "a picked photo on the stop", timeout: 30)
+        // Close the stop's sheet.
+        app.swipeDown(velocity: .fast)
+        Thread.sleep(forTimeInterval: 1)
     }
 
     /// "Who was there?" (#200): search for someone on Lore and add them from the "On Lore" row.
     func addPersonOnLore(_ query: String, shownName: String) {
+        openWhoSearch()
         type(query, into: field("Search people"))
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(shownName), on Lore")).firstMatch
         tapWhoResult(row, "add \(shownName) (on Lore)")
@@ -124,6 +131,7 @@ extension SimTestCase {
     /// "Who was there?": add a name that isn't on Lore (they get the night when they join), with
     /// the last row of the results, "Add “Grandma Rose” as just a name" (WhoJustANameRow).
     func addPersonNotOnLore(_ name: String) {
+        openWhoSearch()
         type(name, into: field("Search people"))
         tapWhoResult(button("Add \(name) as just a name"), "add \(name) (not on Lore)")
     }
@@ -156,6 +164,13 @@ extension SimTestCase {
             let done = button("who.done")
             if done.exists {
                 tap(done, "Done on Who was there?")
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
+            // Launch 1.1: the page after "Who was there?" (#363), one Done.
+            let momentDone = button("moment.done")
+            if momentDone.exists {
+                tap(momentDone, "Done on the page after Who was there?")
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
@@ -242,9 +257,9 @@ final class NewUserFirstNightTests: SimTestCase {
         tap(logLastNight)
 
         wait(text(containing: "New night out"), "New night out")
+        addStop("Taco Spot")
         type("First night out", into: field("night.name"))
         dismissKeyboard()
-        addStop("Taco Spot")
         addStop("Corner Bar")
         shot("first-night-filled")
 
@@ -349,9 +364,9 @@ final class MultiStopNightTests: SimTestCase {
         launch("regular")
         waitForFeed()
         openNewNight()
+        for stop in ["Ramen House", "Corner Bar", "Jazz Cellar", "Bagel Place"] { addStop(stop) }
         type("Four stop Friday", into: field("night.name"))
         dismissKeyboard()
-        for stop in ["Ramen House", "Corner Bar", "Jazz Cellar", "Bagel Place"] { addStop(stop) }
         shot("four-stops")
         addPhotos(toStop: 0, count: 2)
         addPhotos(toStop: 1, count: 1)
@@ -425,9 +440,9 @@ final class OfflineMidLogTests: SimTestCase {
         launch("regular")
         waitForFeed()
         openNewNight()
+        addStop("Wine Bar")
         type("Offline night", into: field("night.name"))
         dismissKeyboard()
-        addStop("Wine Bar")
         setOffline(true)
         addStop("Slice Shop")
         shot("logging-offline")
@@ -497,9 +512,9 @@ final class PermissionsDeniedTests: SimTestCase {
         tap(button("Cancel"), "Cancel the search")
 
         openNewNight()
+        addStop("Taco Spot")
         type("Denied night", into: field("night.name"))
         dismissKeyboard()
-        addStop("Taco Spot")
         addPhotos(toStop: 0, count: 1)
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")

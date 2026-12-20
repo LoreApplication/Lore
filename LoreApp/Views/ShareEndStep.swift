@@ -14,6 +14,10 @@ struct ShareEndView: View {
     let onClose: () -> Void
     /// False draws the card in place at once, so a screenshot never catches it midway.
     var animatesIn: Bool = true
+    /// Log a night v2's one page: "Ava moved closer" and anything earned tonight, above the card.
+    var moments: [LogEndMoment] = []
+    /// The "Share the night" heading (the v2 page has none: the card is the page).
+    var showsTitle: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -32,7 +36,8 @@ struct ShareEndView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Theme.spaceLG) {
                         savedLabel(Self.stackedSavedLine(savedLine))
-                        title
+                        if !moments.isEmpty { LogEndMomentsCard(moments: moments, animatesIn: animatesIn) }
+                        if showsTitle { title }
                         card(scale: 0.72).frame(maxWidth: .infinity)
                         actions
                     }
@@ -41,7 +46,8 @@ struct ShareEndView: View {
                 .fadesAtBottom()
             } else {
                 topRow
-                title
+                if !moments.isEmpty { LogEndMomentsCard(moments: moments, animatesIn: animatesIn) }
+                if showsTitle { title }
                 // The card takes the room left between the title and the buttons.
                 GeometryReader { geo in
                     let scale = min(geo.size.width / ShareCardView.size.width,
@@ -84,22 +90,24 @@ struct ShareEndView: View {
 
     private func savedLabel(_ line: String) -> some View {
         Label {
-            Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+            Text(line.lowercased()).lnMono(12).foregroundColor(LN.text2)
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
-            Image(systemName: "checkmark").font(Theme.caption.weight(.bold)).foregroundColor(Theme.fine)
+            Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundColor(LN.faceColor(.loved))
         }
     }
 
     private var notNowButton: some View {
-        Button(action: onClose) {
-            Text(ShareEnding.notNow)
-                .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+        // The only Done in the flow (Log a night v2, `.edone`).
+        Button(action: { LNHaptics.play(.success); onClose() }) {
+            Text(LogEnd.done)
+                .ln(16, .bold).foregroundColor(LN.bg)
+                .padding(.horizontal, 20).frame(minHeight: 44)
+                .background(Capsule().fill(LN.text))
                 .fixedSize()
-                .minTapTarget()
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("share.notNow")
+        .buttonStyle(LNPressStyle())
+        .accessibilityIdentifier("share.done")
     }
 
     /// "Saved" over "#2 of your nights", where the line is too long for one row: it breaks at the

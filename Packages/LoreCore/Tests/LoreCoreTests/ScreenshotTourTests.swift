@@ -173,4 +173,23 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
+
+    /// Log a night v2: every step of the approved mockup is shot on PRs (dark, plus the light
+    /// ones the mockup shows), and each is a step of the harness's LogNightShotScreen.
+    func testEveryLogANightStepIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let shots = try text("LoreApp/Views/LogNightRitual.swift")
+        let harness = try text("LoreApp/LoreApp.swift")
+        XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
+        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "gut", "gut-guess",
+                     "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                     "who", "who-added", "end"]
+        for step in steps {
+            XCTAssertTrue(screens.contains("lognight-\(step)-dark"), "lognight-\(step)-dark isn't shot on PRs")
+            XCTAssertTrue(shots.contains("\"\(step)\""), "\(step) isn't a LogNightShotScreen step")
+        }
+        for light in ["stops", "gut", "reveal", "end"] {
+            XCTAssertTrue(screens.contains("lognight-\(light)"), "lognight-\(light) isn't shot on PRs")
+        }
+    }
 }

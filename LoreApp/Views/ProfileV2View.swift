@@ -12,8 +12,7 @@ import LoreCore
 // - Gallery: every photo from their posted nights, newest first.
 //
 // On someone else's profile, "You and Ben · 3 weekends in a row" sits under the header when you
-// share nights. No follower counts anywhere; a friend's profile says how many people they follow
-// beside "Following" (docs/emotion-guardrails.md).
+// share nights. No follower or following counts anywhere (docs/emotion-guardrails.md).
 //
 // ProfileView and FriendProfileView switch to these with the flag (or a screenshot fixture);
 // with it off they are exactly as on main.

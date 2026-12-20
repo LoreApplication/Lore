@@ -11,8 +11,6 @@ struct FriendProfileFixture {
     let profile: SBFriendProfile
     var nights: [SBNight] = []
     var moreToLoad: Bool = false
-    /// How many people they follow ("12 following").
-    var followingCount: Int? = nil
 }
 
 private struct CloseFriendProfileKey: EnvironmentKey {

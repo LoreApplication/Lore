@@ -1,0 +1,50 @@
+    1.1s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   31.0s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   32.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   41.8s tap field you@email.com
+   44.5s type "casey@fake.lore"
+   47.7s tap field From a friend
+   49.6s type "LOREFAKE"
+   52.7s tap field yourname
+   54.8s type "casey"
+   62.4s revealed "Password" SecureTextField after 1 swipes
+   64.2s tap field Password
+   66.2s type "lorefake1"
+   66.6s probe sign-up-filled: 86 elements, snapshot 0.4 s
+   67.1s screenshot 01-sign-up-filled
+   70.7s tap Sign up
+   75.1s tap I'm 18 or older
+   78.0s probe onboarding: 39 elements, snapshot 0.2 s
+   78.5s screenshot 02-onboarding
+   80.7s tap Log last night →
+   92.1s tap field Name the night
+   94.3s type "First night out"
+  100.1s tap field Search a place
+  102.1s type "Taco Spot"
+  108.1s tap add stop Taco Spot
+  113.7s tap field Search a place
+  116.2s type "Corner Bar"
+  121.9s tap add stop Corner Bar
+  123.4s probe first-night-filled: 127 elements, snapshot 0.1 s
+  123.6s screenshot 03-first-night-filled
+  128.1s tap Rank this night
+  132.5s tap gut take rank.bucket.loved
+  137.4s tap gut take rank.bucket.loved
+  137.8s ranking done after 2 answers
+  139.0s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  139.3s probe reveal: 53 elements, snapshot 0.1 s
+  139.5s screenshot 04-reveal
+  141.2s tap Done
+  146.6s tap field Search people
+  148.7s type "maya"
+  150.1s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  150.4s screenshot 05-who-was-there-search
+  153.2s tap Skip
+  154.5s probe share-the-night: 39 elements, snapshot 0.1 s
+  154.8s screenshot 06-share-the-night
+  162.0s tap Not now
+  164.3s probe nights-after-first-night: 30 elements, snapshot 0.4 s
+  164.5s screenshot 07-nights-after-first-night
+  164.5s app_errors reported by the app: 12
+  164.5s hangs: 2026-12-20T04:58:31.567Z main thread blocked 5.2 s
+

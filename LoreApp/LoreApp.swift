@@ -210,9 +210,10 @@ struct LoreApp: App {
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
 /// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
-/// - `invite-who`, `invite-who-dark`, `invite-who-added`, `invite-who-new`, `invite-who-new-picked`,
-///   `invite-who-new-dark`: "Who was there?" after ranking (the invite loop, WhoSuggestions.swift).
-/// - `invite-activity-ask`, `invite-activity-ask-dark`, `invite-night-ask`, `invite-night-asked`:
+/// - `invite-who` (`-dark`, `-light`), `invite-who-added`, `invite-who-new` (`-dark`),
+///   `invite-who-new-picked`, `invite-who-story-hint`: "Who was there?" after ranking, as in the
+///   invite mockup (the invite loop, WhoSuggestions.swift). Dark unless `-light`.
+/// - `invite-activity-ask` (`-light`), `invite-night-ask` (`-light`), `invite-night-asked`:
 ///   "Jules asked to be added" with Add and Ignore, and the asker's side (NightAsks.swift).
 /// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
 ///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.

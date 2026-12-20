@@ -98,6 +98,7 @@ final class NightAsksModel: ObservableObject {
 
 struct NightAsksSection: View {
     @StateObject private var model: NightAsksModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var loads = true
     var now: () -> Date = Date.init
 
@@ -119,104 +120,156 @@ struct NightAsksSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(model.asks) { ask in
-                NightAskRow(ask: ask, detail: NightAskRules.activityDetail(ask, now: now()),
-                            busy: model.busy.contains(ask.id),
-                            onAdd: { Task { await model.answer(ask, add: true) } },
-                            onIgnore: { Task { await model.answer(ask, add: false) } })
+            if !model.asks.isEmpty {
+                // .acl: the rows on one card, 28 pt round, hairlines between them.
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(model.asks.enumerated()), id: \.element.id) { i, ask in
+                        if i > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
+                        NightAskRow(ask: ask, detail: NightAskRules.activityDetail(ask, now: now()),
+                                    busy: model.busy.contains(ask.id),
+                                    onAdd: {
+                                        FaceliftHaptics.play(.saved)
+                                        Task { await model.answer(ask, add: true) }
+                                    },
+                                    onIgnore: { Task { await model.answer(ask, add: false) } })
+                        .transition(.opacity)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Facelift.Colors.card))
+                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
             }
             if let note = model.note {
-                Text(note).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Text(note).font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.spaceSM)
+                    .padding(.top, Facelift.Space.sm).padding(.horizontal, 14)
             }
             if let failure = model.failure {
-                Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
+                Text(failure).font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.spaceSM)
+                    .padding(.top, Facelift.Space.sm).padding(.horizontal, 14)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.top, model.asks.isEmpty && model.note == nil ? 0 : 14)
+        .padding(.horizontal, Facelift.Space.pageEdge)
+        .padding(.top, model.asks.isEmpty && model.note == nil && model.failure == nil ? 0 : 18)
+        .animation(Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion), value: model.asks.map(\.id))
         .task { if loads { await model.load() } }
     }
 }
 
-/// "Jules asked to be added to WV Holiday Bar Crawl" · "from your story · 2h", with Add and Ignore.
+/// .acr: "**Jules** asked to be added to **WV Holiday Bar Crawl**" · "from your story · 2h", and
+/// Add (text-coloured) and Ignore (the fill) under the words.
 struct NightAskRow: View {
     let ask: NightAsk
     let detail: String
     var busy = false
     let onAdd: () -> Void
     let onIgnore: () -> Void
-    @ScaledMetric(relativeTo: .body) private var avatar: CGFloat = 38
+    @ScaledMetric(relativeTo: .body) private var face: CGFloat = 40
 
     var body: some View {
         let parts = NightAskRules.activityParts(ask)
-        HStack(alignment: .top, spacing: Theme.spaceMD) {
-            AvatarView(url: ask.askerAvatarURL, initial: String(ask.askerName.prefix(1)).uppercased(),
-                       size: min(avatar, 64))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                VStack(alignment: .leading, spacing: 2) {
-                    (Text(parts.name).fontWeight(.semibold).foregroundColor(Theme.text)
-                     + Text(parts.middle).foregroundColor(Theme.textSecondary)
-                     + Text(parts.title).fontWeight(.semibold).foregroundColor(Theme.text))
-                        .font(Theme.body)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 12) {
+                MatteFace(id: ask.askerId, name: ask.askerName, photoURL: ask.askerAvatarURL.flatMap(URL.init(string:)),
+                          size: min(face, 60))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    (Text(parts.name).fontWeight(.semibold).foregroundColor(Facelift.Colors.text)
+                     + Text(parts.middle)
+                     + Text(parts.title).fontWeight(.semibold).foregroundColor(Facelift.Colors.text))
+                        .font(.system(size: 15)).lineSpacing(1)
+                        .foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(detail).font(Theme.caption.monospaced()).foregroundColor(Theme.textSecondary)
+                    Text(detail).font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
-                HStack(spacing: Theme.spaceSM) {
-                    WhoPillButton(title: "Add", filled: true, selected: false, busy: busy,
-                                  label: "Add \(ask.askerName) to \(parts.title)", action: onAdd)
-                        .accessibilityIdentifier("ask.add")
-                    WhoPillButton(title: "Ignore", filled: false, selected: false,
-                                  label: "Ignore", action: onIgnore)
-                        .disabled(busy)
-                        .accessibilityIdentifier("ask.ignore")
-                }
             }
+            HStack(spacing: 8) {
+                WhoAddButton(title: "Add", done: false, busy: busy, minWidth: 88,
+                             label: "Add \(ask.askerName) to \(parts.title)", action: onAdd)
+                    .accessibilityIdentifier("ask.add")
+                WhoAddButton(title: "Ignore", done: false, quiet: true, minWidth: 88,
+                             label: "Ignore \(ask.askerName)'s request", action: onIgnore)
+                    .disabled(busy)
+                    .accessibilityIdentifier("ask.ignore")
+            }
+            .padding(.leading, min(face, 60) + 12)
         }
-        .padding(.vertical, Theme.spaceMD)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 }
 
 // MARK: - The asker's side, on the night a share link opened
 
-/// "Were you here?" · "Ask Noah to add you", then "Asked Noah." Only for someone who opened the
-/// owner's share link and isn't on the night.
+/// 15-clip-shared and 22/23 (the ask, then asked), in the app: the owner's face, "Were you
+/// here?" and "noah shared this night", then the gradient "Ask Noah to add you"; after it,
+/// "Asked Noah." Only for someone who opened the owner's share link and isn't on the night.
 struct NightAskCard: View {
     let ownerName: String?
+    var ownerId: String? = nil
     let state: NightAskRules.ViewerState
     var busy = false
     var failure: String? = nil
     let onAsk: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var landed = false
 
     var body: some View {
         switch state {
         case .canAsk:
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                Text(NightAskRules.askHeading).font(Theme.title).foregroundColor(Theme.text)
-                    .accessibilityAddTraits(.isHeader)
-                Text(NightAskRules.askNote(owner: ownerName)).font(Theme.meta).foregroundColor(Theme.textSecondary)
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    MatteFace(id: ownerId, name: ownerName ?? "Lore", size: 44).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(NightAskRules.askHeading).font(WhoFont.upright(23, relativeTo: .title2))
+                            .tracking(-0.35).foregroundColor(Facelift.Colors.text)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(NightAskRules.sharedLine(owner: ownerName)).font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                            .foregroundColor(Facelift.Colors.textSecondary)
+                    }
+                }
+                Text(NightAskRules.askNote(owner: ownerName)).font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                    .foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let failure {
-                    Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
+                    Text(failure).font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                PrimaryButton(title: NightAskRules.askTitle(owner: ownerName), busy: busy, action: onAsk)
-                    .disabled(busy)
-                    .accessibilityIdentifier("night.ask")
+                Button(action: onAsk) {
+                    HStack(spacing: 8) {
+                        if busy { ProgressView().tint(Facelift.Colors.ink) }
+                        Text(NightAskRules.askTitle(owner: ownerName))
+                    }
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundColor(Facelift.Colors.ink)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Capsule().fill(Facelift.Gradients.pastel).faceliftGrain().clipShape(Capsule()))
+                    .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .clear],
+                                                                   startPoint: .top, endPoint: .center), lineWidth: 1))
+                    .shadow(color: Color(red: 0xF9 / 255, green: 0xA8 / 255, blue: 0xC9 / 255).opacity(0.22), radius: 15, y: 10)
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(WhoPressStyle(scale: 0.97))
+                .disabled(busy)
+                .accessibilityIdentifier("night.ask")
             }
         case .asked:
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Label(NightAskRules.askedTitle(owner: ownerName), systemImage: "checkmark")
-                    .font(Theme.title).foregroundColor(Theme.text)
-                Text(NightAskRules.askedNote(owner: ownerName)).font(Theme.meta).foregroundColor(Theme.textSecondary)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(NightAskRules.askedTitle(owner: ownerName)).font(WhoFont.upright(36, relativeTo: .largeTitle))
+                    .tracking(-0.72).foregroundColor(Facelift.Colors.text)
+                    .accessibilityAddTraits(.isHeader)
+                Text(NightAskRules.askedNote(owner: ownerName)).font(.system(size: 15.5)).lineSpacing(3)
+                    .foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            .opacity(landed || reduceMotion ? 1 : 0)
+            .offset(y: landed || reduceMotion ? 0 : 16)
+            .onAppear {
+                FaceliftHaptics.play(.saved)
+                withAnimation(Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion)) { landed = true }
             }
             .accessibilityElement(children: .combine)
         case .nothing, .owner, .onNight:
@@ -229,7 +282,8 @@ struct NightAskCard: View {
 // MARK: - Screenshots (`invite-activity-ask`, `invite-night-ask`, `invite-night-asked`, `-dark`)
 
 enum NightAskShots {
-    static let screens = ["invite-activity-ask", "invite-activity-ask-dark", "invite-night-ask", "invite-night-asked"]
+    static let screens = ["invite-activity-ask", "invite-activity-ask-light", "invite-night-ask", "invite-night-asked",
+                          "invite-night-ask-light"]
     static let now = Date(timeIntervalSince1970: 1_797_000_000)
     static let jules = NightAsk(id: "0de00000-0000-4000-8000-0000000000c1", nightId: "0de00000-0000-4000-8000-0000000000b1",
                                 nightTitle: "WV Holiday Bar Crawl", askerId: "0de00000-0000-4000-8000-0000000000c3",
@@ -245,8 +299,8 @@ struct NightAskShotScreen: View {
             if name.hasPrefix("invite-activity-ask") {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text("Activity").font(Theme.display).foregroundColor(Theme.text)
-                            .padding(.horizontal, 24).padding(.top, 16)
+                        Text("Activity").font(WhoFont.upright(32, relativeTo: .largeTitle)).foregroundColor(Facelift.Colors.text)
+                            .padding(.horizontal, 22).padding(.top, 60)
                         NightAsksSection(model: NightAsksModel(service: FakeNightAskService(), preloaded: [NightAskShots.jules],
                                                                now: { NightAskShots.now }),
                                          loads: false, now: { NightAskShots.now })
@@ -254,17 +308,19 @@ struct NightAskShotScreen: View {
                 }
             } else {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                        Text("WV Holiday Bar Crawl").font(Theme.display).foregroundColor(Theme.text)
-                        NightAskCard(ownerName: "Noah", state: name == "invite-night-asked" ? .asked : .canAsk, onAsk: {})
+                    VStack(alignment: .leading, spacing: 24) {
+                        Text("WV Holiday Bar Crawl").font(Facelift.Fonts.serif(31, relativeTo: .largeTitle))
+                            .foregroundColor(Facelift.Colors.text)
+                        NightAskCard(ownerName: "Noah", ownerId: "0de00000-0000-4000-8000-0000000000a1",
+                                     state: name == "invite-night-asked" ? .asked : .canAsk, onAsk: {})
                     }
-                    .padding(18)
+                    .padding(.horizontal, 22).padding(.top, 60)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }
-        .background(Theme.background.ignoresSafeArea())
-        .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
+        .background(Facelift.Colors.background.ignoresSafeArea())
+        .preferredColorScheme(name.hasSuffix("-light") ? .light : .dark)
     }
 }
 #endif

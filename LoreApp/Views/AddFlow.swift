@@ -102,6 +102,7 @@ struct AddFlowView: View {
                                        preview: InviteNightPreview(title: result.title,
                                                                    date: result.date.isEmpty ? flow.date : result.date,
                                                                    drafts: flow.stops),
+                                       onBack: { flow.phase = "reveal" },
                                        onSearch: { flow.phase = "who-search" },
                                        onDone: {
                                            model.addPeople(nightId: result.nightId, person: flow.person, friends: tagged)
@@ -162,7 +163,8 @@ struct AddFlowView: View {
                 EmptyView()
             }
         }
-        .padding(Self.edgePadding)
+        // "Who was there?" lays out its own edges, as in the mockup (12 pt cards, 22 pt titles).
+        .padding(flow.phase == "who" ? 0 : Self.edgePadding)
         .background(Theme.background)
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.

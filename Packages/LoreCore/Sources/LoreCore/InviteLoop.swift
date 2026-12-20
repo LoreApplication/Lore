@@ -20,7 +20,7 @@ import Foundation
 // MARK: - Names
 
 /// "Sam" for "Sam Park"; the whole name when it has no space.
-func inviteFirstName(_ name: String) -> String {
+public func inviteFirstName(_ name: String) -> String {
     let spaced = whoSpaced(name)
     return spaced.split(separator: " ").first.map(String.init) ?? spaced
 }
@@ -449,6 +449,11 @@ public enum NightAskRules {
 
     public static let askHeading = "Were you here?"
 
+    /// "noah shared this night", under the owner's face.
+    public static func sharedLine(owner: String?) -> String {
+        owner.map { "\(inviteFirstName($0).lowercased()) shared this night" } ?? "shared with you"
+    }
+
     /// Under the ask: what happens, and that nothing shows before it does.
     public static func askNote(owner: String?) -> String {
         "Nothing about you shows on the night until \(owner.map(inviteFirstName) ?? "they") \(owner == nil ? "add" : "adds") you."
@@ -567,4 +572,33 @@ public enum StoryShare {
         let k = min(1, maxBrightness / top)
         return hex(red: red * k, green: green * k, blue: blue * k)
     }
+}
+
+// MARK: - Labels the mockup uses
+
+/// "Sat, Dec 19" for a stored yyyy-MM-dd date (the mockup's night line and card), in English
+/// like the rest of Lore's copy. Nil for anything else.
+public func inviteDayLabel(_ stored: String) -> String? {
+    let head = String(stored.prefix(10))
+    guard head.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return nil }
+    let parts = head.split(separator: "-").compactMap { Int($0) }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+    guard parts.count == 3,
+          let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.calendar = calendar
+    f.timeZone = calendar.timeZone
+    f.dateFormat = "EEE, MMM d"
+    return f.string(from: date)
+}
+
+/// "ranked · 9.1 · Sat, Dec 19": the night's line over "Who was there?". No score while scores
+/// are still hidden.
+public func inviteRankedLine(score: Double?, date: String) -> String {
+    var parts = ["ranked"]
+    if let score, score.isFinite { parts.append(String(format: "%.1f", score)) }
+    if let day = inviteDayLabel(date) { parts.append(day) }
+    return parts.joined(separator: " · ")
 }

@@ -434,7 +434,7 @@ struct NightView: View {
     /// someone not on the night. Nothing about them shows on it until the owner adds them.
     @ViewBuilder private func ask(_ night: LinkedNight) -> some View {
         NightAskCard(ownerName: night.owner.isPrivate ? nil : NightLink.shownName(night.owner),
-                     state: model.askState(viewerId: viewerId), busy: model.askBusy,
+                     ownerId: night.ownerId, state: model.askState(viewerId: viewerId), busy: model.askBusy,
                      failure: model.askFailure) {
             Task { await model.askToBeAdded() }
         }

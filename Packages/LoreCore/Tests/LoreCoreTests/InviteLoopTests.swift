@@ -231,6 +231,7 @@ final class InviteLoopTests: XCTestCase {
 
     func testAskCopyNeverSaysItWasIgnored() {
         XCTAssertEqual(NightAskRules.askTitle(owner: "Noah Butler"), "Ask Noah to add you")
+        XCTAssertEqual(NightAskRules.sharedLine(owner: "Noah Butler"), "noah shared this night")
         XCTAssertEqual(NightAskRules.askedTitle(owner: "Noah"), "Asked Noah.")
         XCTAssertEqual(NightAskRules.askNote(owner: "Noah"), "Nothing about you shows on the night until Noah adds you.")
         XCTAssertEqual(NightAskRules.askedNote(owner: nil), "If they add you, the night shows up on your Lore.")
@@ -292,5 +293,14 @@ final class InviteLoopTests: XCTestCase {
         XCTAssertEqual(StoryShare.shade(red: 0.1, green: 0.05, blue: 0), StoryShare.hex(red: 0.1, green: 0.05, blue: 0),
                        "already dark stays")
         XCTAssertEqual(StoryShare.shade(red: 0, green: 0, blue: 0), StoryShare.defaultBottom)
+    }
+
+    // MARK: Labels
+
+    func testTheNightLineReadsLikeTheMockup() {
+        XCTAssertEqual(inviteDayLabel("2026-12-19"), "Sat, Dec 19")
+        XCTAssertNil(inviteDayLabel("Dec 19"))
+        XCTAssertEqual(inviteRankedLine(score: 9.1, date: "2026-12-19"), "ranked · 9.1 · Sat, Dec 19")
+        XCTAssertEqual(inviteRankedLine(score: nil, date: "2026-12-19"), "ranked · Sat, Dec 19", "no score while hidden")
     }
 }

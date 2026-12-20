@@ -480,3 +480,171 @@ public enum PeopleWebRingLabels {
         spots.indices.filter { spots[$0] == nil }
     }
 }
+
+// MARK: - A friend's profile: your shared web first (people-core pick 2)
+
+/// Someone on one of your nights together.
+public struct PeopleSharedPerson: Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let username: String
+    public let avatarUrl: String?
+
+    public init(id: String, name: String, username: String = "", avatarUrl: String? = nil) {
+        self.id = id
+        self.name = name
+        self.username = username
+        self.avatarUrl = avatarUrl
+    }
+}
+
+/// One of your nights with a friend, and who was on it (as tagged).
+public struct PeopleSharedNight: Equatable, Sendable {
+    public let id: String
+    public let people: [PeopleSharedPerson]
+
+    public init(id: String, people: [PeopleSharedPerson]) {
+        self.id = id
+        self.people = people
+    }
+}
+
+/// A friend's profile leads with "N nights together" and your shared web: the two of you in the
+/// middle, and around you the people who came along on those nights, closer for more (counted on
+/// those nights). No nights yet: the two of you a little apart, and the people you both go out
+/// with on the middle ring.
+public enum PeopleSharedWeb {
+    /// The two faces in the middle, at the reference width: each 40, overlapping by 11 down and
+    /// across, or 35 either side of the middle (with a dotted line between) when you have no
+    /// nights together yet. The middle's tap target is 68.
+    public static let pairFaceDiameter = 40.0
+    public static let pairOffset = 11.0
+    public static let apartOffset = 35.0
+    public static let pairDiameter = 68.0
+    /// No nights yet: the people you both go out with sit on the middle ring at this size.
+    public static let apartFaceDiameter = 40.0
+    /// The shared web is drawn 340 wide on the mockups' 393 pt phone.
+    public static let drawnSide = 340.0
+
+    /// The people on your nights together (never you or the friend), each counted once a night,
+    /// as Lore rows for the web. The same night given twice counts once.
+    public static func people(on nights: [PeopleSharedNight], me: String?, friend: String) -> [PeopleRow] {
+        let skip = Set([me?.lowercased(), friend.lowercased()].compactMap { $0 })
+        var counts: [String: Int] = [:]
+        var who: [String: PeopleSharedPerson] = [:]
+        var seenNights = Set<String>()
+        for night in nights where seenNights.insert(night.id.lowercased()).inserted {
+            var onThisNight = Set<String>()
+            for p in night.people {
+                let key = p.id.lowercased()
+                guard !key.isEmpty, !skip.contains(key), onThisNight.insert(key).inserted else { continue }
+                counts[key, default: 0] += 1
+                if who[key] == nil || (who[key]?.name.isEmpty ?? true) { who[key] = p }
+            }
+        }
+        return counts.compactMap { key, n -> PeopleRow? in
+            guard let p = who[key] else { return nil }
+            let name = p.name.trimmingCharacters(in: .whitespaces).isEmpty ? (p.username.isEmpty ? "Someone" : p.username) : p.name
+            return PeopleRow(id: p.id, userId: p.id, username: p.username, name: name, avatarUrl: p.avatarUrl,
+                             kind: .lore, nightsTogether: n)
+        }
+        .sorted { a, b in a.nightsTogether != b.nightsTogether ? a.nightsTogether > b.nightsTogether : a.name < b.name }
+    }
+
+    /// No nights together yet: the people you both go out with, evenly round the middle ring at
+    /// 40 (from the middle ring's start), as many as fit with their names. No counts.
+    public static func apartLayout(people input: [PeopleRow], width: Double) -> PeopleWebLayout {
+        let side = width.isFinite ? min(max(width, 0), 440) : 0
+        let scale = side / PeopleWeb.referenceSide
+        let centre = CirclePoint(x: side / 2, y: side / 2)
+        let radii = PeopleWeb.ringRadii.map { $0 * scale }
+        let people = PeopleList.ranked(input, keepsNoNights: true)
+        let shown = Array(people.prefix(PeopleWeb.capacity(ring: .middle, widest: apartFaceDiameter)))
+        let step = 360 / Double(max(shown.count, 1))
+        let nodes = shown.enumerated().map { i, p -> PeopleWebNode in
+            let angle = PeopleWeb.startAngles[PeopleRing.middle.rawValue] + step * Double(i)
+            let a = angle * .pi / 180
+            return PeopleWebNode(id: p.id, ring: .middle,
+                                 center: CirclePoint(x: centre.x + radii[1] * cos(a), y: centre.y + radii[1] * sin(a)),
+                                 diameter: apartFaceDiameter * scale, angle: angle)
+        }
+        return PeopleWebLayout(side: side, scale: scale, center: centre, centerDiameter: pairDiameter * scale,
+                               ringRadii: radii, nodes: nodes, bubbles: [], hiddenIds: people.dropFirst(shown.count).map(\.id))
+    }
+
+    /// Where your face and theirs go, from the middle: up-left and down-right, overlapping; or
+    /// side by side, apart.
+    public static func pairCenters(center: CirclePoint, scale: Double, apart: Bool) -> (you: CirclePoint, them: CirclePoint) {
+        let off = (apart ? apartOffset : pairOffset) * scale
+        let offY = apart ? 0 : off
+        return (CirclePoint(x: center.x - off, y: center.y - offY), CirclePoint(x: center.x + off, y: center.y + offY))
+    }
+}
+
+public enum PeopleSharedCopy {
+    /// "you & sam", or "you & dana · no nights yet" (DM Mono, lowercase).
+    public static func kicker(friendFirstName: String, nights: Int) -> String {
+        let base = "you & \(friendFirstName.lowercased())"
+        return nights > 0 ? base : base + " · no nights yet"
+    }
+
+    /// "12 nights together", "1 night together".
+    public static func title(nights: Int) -> String { PeopleListCopy.nightsTogether(nights) }
+
+    /// "Ben", "Ben and Jake", "Ben, Jake and Ava"; past three, "Ben, Jake, Ava and more".
+    public static func andList(_ names: [String]) -> String {
+        let n = names.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        switch n.count {
+        case 0: return ""
+        case 1: return n[0]
+        case 2: return "\(n[0]) and \(n[1])"
+        case 3: return "\(n[0]), \(n[1]) and \(n[2])"
+        default: return "\(n[0]), \(n[1]), \(n[2]) and more"
+        }
+    }
+
+    /// No nights yet, with people in common: "You both go out with Ben and Jake". With nobody in
+    /// common: "No nights together yet".
+    public static func zeroTitle(mutualFirstNames: [String]) -> String {
+        let list = andList(mutualFirstNames)
+        return list.isEmpty ? PeopleListCopy.noNightsTogetherYet : "You both go out with \(list)"
+    }
+
+    /// Under the web with no nights yet.
+    public static func zeroBody(friendFirstName: String) -> String {
+        "Your nights with \(friendFirstName) will show up here."
+    }
+
+    /// The button with no nights yet: opens Log with them already tagged.
+    public static func logWith(friendFirstName: String) -> String { "Log a night with \(friendFirstName)" }
+
+    /// Your one night: "Dec 19 · your first with Jules".
+    public static func firstWith(friendFirstName: String, date: String?) -> String {
+        let first = "your first with \(friendFirstName)"
+        return PeopleWebCopy.shortDate(date).map { "\($0) · \(first)" } ?? first
+    }
+
+    public static let seeAll = "See all"
+
+    /// What VoiceOver reads for a face on the shared web: "Ben, 6 nights with you and Sam"; with
+    /// no nights yet, just the name.
+    public static func accessibilityLabel(_ row: PeopleRow, friendFirstName: String, apart: Bool) -> String {
+        apart ? row.name : "\(row.name), \(PeopleListCopy.nights(row.nightsTogether)) with you and \(friendFirstName)"
+    }
+
+    /// The middle: "You and Sam, 12 nights together" or "You and Dana, no nights together yet".
+    public static func centerLabel(friendFirstName: String, nights: Int) -> String {
+        "You and \(friendFirstName), " + (nights > 0 ? PeopleListCopy.nightsTogether(nights) : "no nights together yet")
+    }
+
+    /// A night on the film strip: "WV Holiday Bar Crawl, Dec 19, you scored it 9.1".
+    public static func tileLabel(title: String, date: String?, score: String?) -> String {
+        var parts = [title.isEmpty ? "A night out" : title]
+        if let d = PeopleWebCopy.shortDate(date) { parts.append(d) }
+        if let score { parts.append("you scored it \(score)") }
+        return parts.joined(separator: ", ")
+    }
+
+    /// "Sam’s top nights".
+    public static func topNightsTitle(friendFirstName: String) -> String { "\(friendFirstName)\u{2019}s top nights" }
+}

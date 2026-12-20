@@ -64,6 +64,23 @@ final class PeopleWebPicksAppTests: XCTestCase {
         XCTAssertLessThan(small[0].width, xxl[0].width)
     }
 
+    // MARK: - A friend's shared web
+
+    /// Your nights with Sam from your own library: each night once, newest first, with who you
+    /// tagged (names from their circle when it has them). Ids nobody has are skipped.
+    func testSharedNightsFromYourLibrary() {
+        let db = ProfileShots.rileyDatabase
+        let members = [CircleMember(userId: ProfileShots.jordanId, username: "jordan_r", displayName: "Jordan R.",
+                                    nightsTogether: 1, weight: 1)]
+        let built = friendSharedNights(ids: ["n5", "N1", "n1", "missing"], posts: [], db: db, members: members,
+                                       showScores: true)
+        XCTAssertEqual(built.rows.map(\.id), ["n1", "n5"], "newest first, each once")
+        XCTAssertEqual(built.nights.count, 2)
+        let people = PeopleSharedWeb.people(on: built.nights, me: ProfileShots.rileyId, friend: ProfileShots.samId)
+        XCTAssertEqual(people.map(\.id), [ProfileShots.jordanId], "Sam is the friend; Jordan came along on n5")
+        XCTAssertEqual(people.first?.name, "Jordan R.", "the circle's name")
+    }
+
     // MARK: - Fonts
 
     /// The upright Gelasio the mockups use for numbers and names is bundled and loads.

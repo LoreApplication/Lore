@@ -485,6 +485,90 @@ final class PeopleWebPicksTests: XCTestCase {
         }
     }
 
+    // MARK: - A friend's profile: your shared web
+
+    private func sp(_ name: String) -> PeopleSharedPerson {
+        PeopleSharedPerson(id: "u-" + name.lowercased(), name: name + " Surname", username: name.lowercased())
+    }
+
+    func testSharedWebCountsWhoCameAlongOnYourNightsTogether() {
+        let me = PeopleSharedPerson(id: "U-ME", name: "Maya")
+        let sam = PeopleSharedPerson(id: "u-sam", name: "Sam Park")
+        let nights = [
+            PeopleSharedNight(id: "n1", people: [me, sam, sp("Ben"), sp("Jake"), sp("Ben")]),
+            PeopleSharedNight(id: "n2", people: [sp("Ben"), sp("Ava")]),
+            PeopleSharedNight(id: "N1", people: [sp("Ben")]),   // the same night again: counts once
+            PeopleSharedNight(id: "n3", people: [sp("Ben"), PeopleSharedPerson(id: "", name: "Nobody")]),
+        ]
+        let rows = PeopleSharedWeb.people(on: nights, me: "u-me", friend: "U-SAM")
+        XCTAssertEqual(rows.map(\.id), ["u-ben", "u-ava", "u-jake"], "most nights first, then by name")
+        XCTAssertEqual(rows.map(\.nightsTogether), [3, 1, 1])
+        XCTAssertTrue(rows.allSatisfy { $0.kind == .lore })
+        XCTAssertFalse(rows.contains { $0.id.lowercased() == "u-me" || $0.id.lowercased() == "u-sam" },
+                       "never you or the friend")
+        XCTAssertEqual(rows.first?.name, "Ben Surname")
+        XCTAssertTrue(PeopleSharedWeb.people(on: [], me: nil, friend: "u-sam").isEmpty)
+    }
+
+    func testNoNightsYetPutsThePeopleYouShareOnTheMiddleRingApart() throws {
+        let mutuals = [lore("Ben", 0), lore("Jake", 0)]
+        let layout = PeopleSharedWeb.apartLayout(people: mutuals, width: 340)
+        XCTAssertEqual(layout.nodes.count, 2)
+        for node in layout.nodes {
+            XCTAssertEqual(node.ring, .middle)
+            XCTAssertEqual(node.center.distance(to: layout.center), layout.ringRadii[1], accuracy: 0.001)
+            XCTAssertEqual(node.diameter, 40 * layout.scale, accuracy: 0.001)
+        }
+        XCTAssertEqual(layout.nodes.first?.angle ?? 0, -100, accuracy: 0.001, "from the middle ring's start")
+        // The two of you, apart, stay clear of the middle ring's faces.
+        let pair = PeopleSharedWeb.pairCenters(center: layout.center, scale: layout.scale, apart: true)
+        let r = PeopleSharedWeb.pairFaceDiameter * layout.scale / 2
+        for node in layout.nodes {
+            XCTAssertGreaterThan(node.center.distance(to: pair.you), r + node.diameter / 2)
+            XCTAssertGreaterThan(node.center.distance(to: pair.them), r + node.diameter / 2)
+        }
+        let many = PeopleSharedWeb.apartLayout(people: (0..<30).map { lore("M\($0)", 0) }, width: 340)
+        XCTAssertLessThan(many.nodes.count, 30, "as many as fit with their names")
+        XCTAssertEqual(many.nodes.count + many.hiddenIds.count, 30)
+    }
+
+    func testThePairSitsOverlappingOrApart() {
+        let c = CirclePoint(x: 100, y: 100)
+        let together = PeopleSharedWeb.pairCenters(center: c, scale: 1, apart: false)
+        XCTAssertEqual(together.you, CirclePoint(x: 89, y: 89))
+        XCTAssertEqual(together.them, CirclePoint(x: 111, y: 111))
+        XCTAssertLessThan(together.you.distance(to: together.them), PeopleSharedWeb.pairFaceDiameter, "they overlap")
+        let apart = PeopleSharedWeb.pairCenters(center: c, scale: 1, apart: true)
+        XCTAssertEqual(apart.you, CirclePoint(x: 65, y: 100))
+        XCTAssertEqual(apart.them, CirclePoint(x: 135, y: 100))
+        XCTAssertGreaterThan(apart.you.distance(to: apart.them), PeopleSharedWeb.pairFaceDiameter, "a gap between")
+    }
+
+    func testSharedWebWords() {
+        XCTAssertEqual(PeopleSharedCopy.kicker(friendFirstName: "Sam", nights: 12), "you & sam")
+        XCTAssertEqual(PeopleSharedCopy.kicker(friendFirstName: "Dana", nights: 0), "you & dana · no nights yet")
+        XCTAssertEqual(PeopleSharedCopy.title(nights: 12), "12 nights together")
+        XCTAssertEqual(PeopleSharedCopy.title(nights: 1), "1 night together")
+        XCTAssertEqual(PeopleSharedCopy.zeroTitle(mutualFirstNames: ["Ben", "Jake"]), "You both go out with Ben and Jake")
+        XCTAssertEqual(PeopleSharedCopy.zeroTitle(mutualFirstNames: []), "No nights together yet")
+        XCTAssertEqual(PeopleSharedCopy.andList(["Ben"]), "Ben")
+        XCTAssertEqual(PeopleSharedCopy.andList(["Ben", "Jake", "Ava"]), "Ben, Jake and Ava")
+        XCTAssertEqual(PeopleSharedCopy.andList(["Ben", "Jake", "Ava", "Eli", " "]), "Ben, Jake, Ava and more")
+        XCTAssertEqual(PeopleSharedCopy.zeroBody(friendFirstName: "Dana"), "Your nights with Dana will show up here.")
+        XCTAssertEqual(PeopleSharedCopy.logWith(friendFirstName: "Dana"), "Log a night with Dana")
+        XCTAssertEqual(PeopleSharedCopy.firstWith(friendFirstName: "Jules", date: "2026-12-19"), "Dec 19 · your first with Jules")
+        XCTAssertEqual(PeopleSharedCopy.firstWith(friendFirstName: "Jules", date: nil), "your first with Jules")
+        XCTAssertEqual(PeopleSharedCopy.accessibilityLabel(lore("Ben", 6), friendFirstName: "Sam", apart: false),
+                       "Ben, 6 nights with you and Sam")
+        XCTAssertEqual(PeopleSharedCopy.accessibilityLabel(lore("Ben", 0), friendFirstName: "Dana", apart: true), "Ben")
+        XCTAssertEqual(PeopleSharedCopy.centerLabel(friendFirstName: "Sam", nights: 12), "You and Sam, 12 nights together")
+        XCTAssertEqual(PeopleSharedCopy.centerLabel(friendFirstName: "Dana", nights: 0), "You and Dana, no nights together yet")
+        XCTAssertEqual(PeopleSharedCopy.tileLabel(title: "WV Holiday Bar Crawl", date: "2026-12-19", score: "9.1"),
+                       "WV Holiday Bar Crawl, Dec 19, you scored it 9.1")
+        XCTAssertEqual(PeopleSharedCopy.tileLabel(title: "", date: nil, score: nil), "A night out")
+        XCTAssertEqual(PeopleSharedCopy.topNightsTitle(friendFirstName: "Sam"), "Sam\u{2019}s top nights")
+    }
+
     // MARK: - You and Ben, newest first
 
     func testNightsTogetherNewestFirst() {

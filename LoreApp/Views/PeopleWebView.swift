@@ -448,6 +448,12 @@ struct PeopleWebCanvas: View {
     let onTap: (PeopleRow) -> Void
     let onMore: () -> Void
     let onPrivate: () -> Void
+    /// A friend's shared web: you and them in the middle (`owner` is them).
+    var pair: PeopleWebPair? = nil
+    /// Counts beside names ("Ben 12"). Nil: on your own web only.
+    var showsCounts: Bool? = nil
+    /// What VoiceOver reads for a face. Nil: "Sam, 12 nights together".
+    var faceAccessibility: ((PeopleRow) -> String)? = nil
 
     @State private var appeared = false
     @State private var breathing = false
@@ -472,13 +478,17 @@ struct PeopleWebCanvas: View {
                                           previous: memory.sides)
         let inputs = Dictionary(labels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let _ = (memory.sides = spots.mapValues(\.side))
-        let centerD = CGFloat(PeopleWebStyle.centerDiameter * layout.scale)
+        let centerD = CGFloat((pair == nil ? PeopleWebStyle.centerDiameter : PeopleSharedWeb.pairDiameter) * layout.scale)
         ZStack(alignment: .topLeading) {
             rings
             ringNames(spots: spots, locked: locked)
             specks
             glow(centerD)
-            centerFace(centerD)
+            if let pair {
+                pairFaces(pair)
+            } else {
+                centerFace(centerD)
+            }
             ForEach(layout.nodes, id: \.id) { node in
                 if let row = byId[node.id] {
                     face(row, node, spot: spots[node.id], input: inputs[node.id])
@@ -603,6 +613,33 @@ struct PeopleWebCanvas: View {
             .accessibilityHidden(true)
     }
 
+    /// You and them in the middle (`.pair`): 40 pt each, overlapping down and across, or apart
+    /// with a dotted line between when you have no nights together yet.
+    private func pairFaces(_ pair: PeopleWebPair) -> some View {
+        let fd = CGFloat(PeopleSharedWeb.pairFaceDiameter * layout.scale)
+        let at = PeopleSharedWeb.pairCenters(center: layout.center, scale: layout.scale, apart: pair.apart)
+        return ZStack(alignment: .topLeading) {
+            if pair.apart {
+                Path { p in
+                    p.move(to: CGPoint(x: at.you.x + Double(fd) / 2 + 3, y: at.you.y))
+                    p.addLine(to: CGPoint(x: at.them.x - Double(fd) / 2 - 3, y: at.them.y))
+                }
+                .stroke(Facelift.Colors.textSecondary, style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 4]))
+            }
+            ForEach(Array([(pair.me, at.you), (owner, at.them)].enumerated()), id: \.offset) { _, item in
+                PeopleMatteFace(id: item.0.id, name: item.0.firstName, initial: item.0.initial, photo: item.0.avatarURL,
+                                size: fd, ringWidth: 2.5, shadowRadius: 13, shadowY: 10, shadowOpacity: 0.42)
+                    .background { Circle().strokeBorder(Facelift.Gradients.pastel, lineWidth: 2.5).padding(-6) }
+                    .position(point(item.1))
+            }
+        }
+        .frame(width: CGFloat(layout.side), height: CGFloat(height), alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pair.label)
+        .accessibilityAddTraits(.isImage)
+    }
+
     // MARK: Faces
 
     private func badgeOffset(center: CirclePoint, diameter: Double) -> CGSize {
@@ -641,8 +678,8 @@ struct PeopleWebCanvas: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(PeopleListCopy.accessibilityLabel(row))
-            .accessibilityHint("Shows a card")
+            .accessibilityLabel(faceAccessibility?(row) ?? PeopleListCopy.accessibilityLabel(row))
+            .accessibilityHint(pair == nil ? "Shows a card" : "Opens their profile")
             .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             .position(point(node.center))
             if let spot, let input {
@@ -672,7 +709,7 @@ struct PeopleWebCanvas: View {
                 } else {
                     Text(row.firstName).foregroundColor(dim ? Facelift.Colors.textSecondary : Facelift.Colors.text)
                 }
-                if let count = PeopleWebCopy.faceCount(row, isOwn: isOwn) {
+                if let count = PeopleWebCopy.faceCount(row, isOwn: showsCounts ?? isOwn) {
                     Text("\(count)")
                         .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
                         .foregroundColor(Facelift.Colors.textSecondary)
@@ -734,6 +771,81 @@ struct PeopleWebCanvas: View {
         }
         .opacity(appeared ? 1 : 0)
         .animation(pop(2), value: appeared)
+    }
+}
+
+/// The middle of a friend's shared web: you (`me`) beside them, overlapping or apart.
+struct PeopleWebPair {
+    let me: CircleOwner
+    let apart: Bool
+    /// "You and Sam, 12 nights together".
+    let label: String
+}
+
+// MARK: - A friend's shared web
+
+/// A friend's profile leads with this (people-core pick 2): the two of you in the middle and the
+/// people who came along on your nights together around you, closer for more, with their counts.
+/// No nights yet: the two of you apart and the people you both go out with on the middle ring,
+/// no counts, no ring names. It turns slowly like every web; a tap on a face opens that profile.
+struct PeopleSharedWebView: View {
+    let people: [PeopleRow]
+    let friend: CircleOwner
+    let me: CircleOwner
+    let nights: Int
+    var freezesOrbit = false
+    let onOpen: (PeopleRow) -> Void
+
+    @State private var clock = PeopleOrbitClock()
+    @State private var onScreen = false
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @State private var memory = PeopleWebFrameMemory()
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var apart: Bool { nights == 0 }
+    private var orbits: Bool {
+        !freezesOrbit && PeopleWebOrbit.isTurning(reduceMotion: reduceMotion, lowPower: lowPower,
+                                                  voiceOver: voiceOver, cardOpen: false)
+    }
+    private var running: Bool { orbits && onScreen }
+
+    var body: some View {
+        let apart = self.apart
+        let labels = memory.labels(for: people, isOwn: !apart, privateCount: 0, typeSize: typeSize)
+        let faces = Dictionary(people.map { ($0.id, PeopleFacePhoto.face(for: $0, nights: [])) },
+                               uniquingKeysWith: { a, _ in a })
+        let isOrbiting = orbits, isRunning = running
+        let pair = PeopleWebPair(me: me, apart: apart,
+                                 label: PeopleSharedCopy.centerLabel(friendFirstName: friend.firstName, nights: nights))
+        let friendName = friend.firstName
+        return Color.clear
+            .aspectRatio(PeopleWeb.referenceSide / (PeopleWeb.referenceSide + PeopleWeb.labelRoom), contentMode: .fit)
+            .frame(maxWidth: CGFloat(PeopleSharedWeb.drawnSide))
+            .overlay(alignment: .topLeading) {
+                GeometryReader { geo in
+                    let base = apart ? PeopleSharedWeb.apartLayout(people: people, width: Double(geo.size.width))
+                                     : PeopleWeb.layout(people: people, width: Double(geo.size.width))
+                    let still: [CirclePoint?] = apart ? [nil, nil, nil] : memory.stillSpots(base: base, labels: labels, people: people)
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isRunning)) { context in
+                        let t = isOrbiting ? clock.elapsed(at: context.date) : 0
+                        PeopleWebCanvas(layout: base.turned(at: t), time: t, turning: isOrbiting, isOwn: false,
+                                        people: people, owner: friend, selected: nil, faces: faces, fades: [:],
+                                        labels: labels, ringSpots: still, memory: memory,
+                                        onTap: onOpen, onMore: {}, onPrivate: {},
+                                        pair: pair, showsCounts: !apart,
+                                        faceAccessibility: { PeopleSharedCopy.accessibilityLabel($0, friendFirstName: friendName, apart: apart) })
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .onAppear { onScreen = true }
+            .onDisappear { onScreen = false }
+            .onChange(of: running, initial: true) { _, now in clock.set(running: now) }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
     }
 }
 

@@ -85,4 +85,18 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
     }
+
+    /// The People web in the facelift (Ben and Noah's picks, #356) is shot on PRs, at standard and
+    /// XL text: your web, the card over it, the 40-person web, a friend's web and their profile
+    /// leading with your shared web (many, one and no nights), and the list.
+    func testThePeopleWebScreensAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/PeopleListScreenshots.swift") + text("LoreApp/Views/ProfileV2Screenshots.swift")
+        for name in ["people-web-8", "people-web-40", "people-web-private-card", "people-web-sam-card",
+                     "people-web-friend", "people-web-follows", "people-list", "people-list-empty", "people-web-xl",
+                     "profile-v2-people", "profile-v2-friend", "profile-v2-friend-one", "profile-v2-friend-zero"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
 }

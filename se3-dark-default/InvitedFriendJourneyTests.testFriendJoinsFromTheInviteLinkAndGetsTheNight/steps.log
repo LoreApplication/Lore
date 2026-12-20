@@ -1,0 +1,61 @@
+    2.0s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-dark-default
+   15.7s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+   17.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   23.7s tap + Log a night
+   40.3s tap Add a stop
+   47.3s tap field Search a place
+   50.8s type "Dante"
+   60.1s tap add stop Dante
+   66.5s tap field Name the night
+   68.7s type "West Village crawl"
+   78.7s tap Add a stop
+   82.9s tap field Search a place
+   84.9s type "Bar Pisellino"
+   90.8s tap add stop Bar Pisellino
+   92.4s probe noah-night: 57 elements, snapshot 0.2 s
+   93.0s screenshot 01-noah-night
+   97.1s tap Rank this night
+  102.3s tap gut take rank.bucket.loved
+  107.2s tap gut take rank.bucket.loved
+  113.0s tap compare rank.compare.new
+  117.1s tap compare rank.compare.new
+  125.4s tap compare rank.compare.new
+  126.0s ranking done after 5 answers
+  127.3s reveal: #1, of your 3 nights, Great night, New #1 night
+  130.5s tap Done
+  138.7s tap Search for someone
+  143.3s tap field Search people
+  145.0s type "Sam"
+  147.6s tap Sam Okafor from Your contacts
+  149.6s probe noah-who-was-there: 55 elements, snapshot 0.1 s
+  149.8s screenshot 02-noah-who-was-there
+  157.7s slow: 6.7 s scrolling to "Save" Button
+  158.5s tap Save
+  159.9s probe noah-send-the-night: 29 elements, snapshot 0.2 s
+  160.1s screenshot 03-noah-send-the-night
+  162.3s tap Send the night to Sam
+  162.3s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=408e382b2af8ad1f548ad6875a73e8f4#from=Noah&title=West%20Village%20crawl&when=2026-12-20
+  162.3s invite link: code NOAHFAKE9, token 408e38…
+  170.1s share sheet: Copy
+  171.8s probe noah-after-sending: 52 elements, snapshot 0.2 s
+  172.0s screenshot 04-noah-after-sending
+  187.6s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  195.1s open lore://invite/NOAHFAKE9?t=408e382b2af8ad…
+  198.7s probe sam-sign-up-from-link: 30 elements, snapshot 0.3 s
+  198.9s screenshot 05-sam-sign-up-from-link
+  202.6s tap field you@email.com
+  204.6s type "sam.okafor@fake.lore"
+  207.7s tap field yourname
+  209.3s type "samokafor"
+  216.2s tap field Password
+  217.8s type "lorefake1"
+  220.4s tap Sign up
+  222.9s tap I'm 18 or older
+  228.3s probe sam-first-run: 41 elements, snapshot 0.1 s
+  228.6s screenshot 06-sam-first-run
+  230.5s tap the intro's Log last night
+  238.4s tap Close (New night out)
+  250.6s tap Close (first-run step)
+  259.7s tap Not now on a first-run permission step
+  269.3s tap Next on a first-run permission step
+  279.7s tap Not now on a first-run permission step

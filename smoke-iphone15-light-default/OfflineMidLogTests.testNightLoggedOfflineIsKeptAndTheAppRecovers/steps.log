@@ -1,0 +1,50 @@
+  330.1s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  340.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  345.6s tap + Log a night
+  354.7s tap Add a stop
+  359.0s tap field Search a place
+  361.0s type "Wine Bar"
+  367.2s tap add stop Wine Bar
+  372.5s tap field Name the night
+  374.9s type "Offline night"
+  375.8s network: OFFLINE
+  382.9s tap Add a stop
+  386.9s tap field Search a place
+  389.0s type "Slice Shop"
+  396.2s tap add stop Slice Shop
+  398.0s probe logging-offline: 59 elements, snapshot 0.4 s
+  398.5s screenshot 01-logging-offline
+  403.1s tap Rank this night
+  408.7s tap gut take rank.bucket.loved
+  414.6s tap gut take rank.bucket.loved
+  422.1s tap compare rank.compare.new
+  430.8s tap compare rank.compare.new
+  438.8s tap compare rank.compare.new
+  443.5s tap compare rank.compare.new
+  444.0s ranking done after 6 answers
+  445.4s reveal: #1, of your 9 nights, Great night, New #1 night
+  447.5s tap Done
+  452.0s tap Done on Who was there?
+  465.6s tap Done on the share card
+  469.1s probe offline-banner: 288 elements, snapshot 0.5 s
+  469.4s screenshot 02-offline-banner
+  469.4s network: online
+  471.3s tap dismiss the banner
+  473.0s tap tab feed
+  477.1s tap React Legendary, back online
+  480.8s tap Legendary
+  484.4s probe back-online: 173 elements, snapshot 0.2 s
+  484.7s screenshot 03-back-online
+  486.4s tap tab profile
+  494.0s tap Profile's Nights tab
+  498.5s revealed "Dec 20, 2026: Offline night" Button after 1 swipes
+  500.7s tap Offline night on the Nights calendar
+  504.7s tap •••
+  521.7s tap Edit details on Offline night
+  539.7s offline night reached the server after reconnecting
+  540.1s probe offline-night-after-reconnect: 119 elements, snapshot 0.4 s
+  540.5s screenshot 04-offline-night-after-reconnect
+  544.0s tap Cancel
+  544.1s app_errors reported by the app: 16
+  544.1s hangs: 2026-12-20T18:58:12.137Z main thread blocked 13.8 s
+

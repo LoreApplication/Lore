@@ -732,29 +732,26 @@ struct FriendProfileView: View {
                             header: AnyView(v2Header), status: v2Status, fixture: v2Fixture)
     }
 
-    /// Avatar, name, @username, "31 nights", bio, Follow, and a request to answer.
+    /// The slim bar (people-core, friend profiles lead with your shared web): their face, name
+    /// and @username, and Following; then a request to answer and any error. Their Top % sits in
+    /// "Sam's top nights", and the people you both go out with in the web when you have no
+    /// nights together yet.
     private var v2Header: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            // Name line with their Top %, bio, and "You and Ben both go out with …" (FriendTopPercent.swift).
-            FriendHeaderTop(userId: model.userId, firstName: profileFirstName(model.shownName),
-                             avatar: AnyView(avatar), name: model.shownName, username: model.username,
-                             nightsLine: model.canSeeNights && !model.posts.isEmpty
-                                ? (model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
-                                : nil,
-                             isPrivate: model.isPrivate, bio: model.profile?.bio,
-                             me: SupabaseAPI.shared.userId,
-                             loads: !model.isMe && !model.blocked && model.profile != nil,
-                             refreshKey: model.canSeeNights ? "reads" : "no-reads")
-            if !model.isMe && model.profile != nil {
-                FollowPill(state: model.state, busy: model.busy) { followTapped() }
-            }
-            if model.requestedMe { theirRequestCard }
+        VStack(alignment: .leading, spacing: Facelift.Space.md) {
+            FriendSlimBar(id: model.userId, name: model.shownName, username: model.username, initial: model.initial,
+                          avatarURL: model.avatarURL,
+                          follow: !model.isMe && model.profile != nil
+                            ? AnyView(FaceliftFollowPill(state: model.state, busy: model.busy) { followTapped() })
+                            : nil)
+            if model.requestedMe { theirRequestCard.padding(.horizontal, Theme.pageEdge) }
             if let actionError = model.actionError {
                 Text(actionError)
-                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 24)
             }
         }
+        .padding(.top, Facelift.Space.xs)
     }
 
     /// Blocked, loading, failed, or nights you can't see: what shows instead of the tabs. Nil

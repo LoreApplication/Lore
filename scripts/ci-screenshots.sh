@@ -44,12 +44,12 @@ share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 sha
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark lists lists-all lists-empty lists-bars-only
-profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
+profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-one profile-v2-friend-zero
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
 friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
 friend-extras-top friend-extras-top-dark friend-extras-none
-people-web-follows
+people-web-follows people-web-private-card people-web-sam-card
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
 explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
 explore-sheet-up explore-new-here explore-new-here-dark explore-first-run

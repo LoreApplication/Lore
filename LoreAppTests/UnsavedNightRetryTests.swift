@@ -155,7 +155,8 @@ final class UnsavedNightRetryTests: XCTestCase {
         m.addPeople(nightId: night, person: "Maya", friends: [])
         await waitUntil { m.syncMessage?.contains("Who was there") == true }
         XCTAssertTrue(m.bannerRetriesNights)
-        XCTAssertTrue(StubNetwork.requests.isEmpty, "there's no night on the server to write to yet")
+        XCTAssertTrue(StubNetwork.requests.isEmpty, "there's no night on the server to write to yet; sent: "
+                      + StubNetwork.requests.map { "\($0.method) \($0.path)" }.joined(separator: ", "))
 
         server.error = nil
         m.retryUnsavedNights()

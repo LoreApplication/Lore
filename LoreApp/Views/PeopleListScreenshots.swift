@@ -6,9 +6,13 @@ import LoreCore
 // as if `LaunchFlags.profileV2` were on. Made-up people, no network calls.
 //
 // - `people-web-8`: your web with 8 people ("Web-8"): Ben, Jake, Sam, Ava, Theo (private, a lock),
-//   Nina, and Gwen and Leo (not on Lore: dashed, Invite). Ben's card is open.
-// - `people-web-40`: about 40 people ("Web-40"): the outer ring collapsed into "+18", and a
-//   private account's card ("Private account", nothing more).
+//   Nina, and Gwen and Leo (not on Lore: dashed, Invite). Ben's card is open over the page.
+// - `people-web-40`: about 40 people ("Web-40"): your closest 15, "More" for the rest (no number),
+//   "Ben 12" counts, Sam's face from your latest night together, and no name on a face.
+// - `people-web-private-card`: the same web with a private account's card open ("Private
+//   account", nothing more).
+// - `people-web-sam-card`: Sam's card: no profile photo, so the photo from your latest night
+//   together (WV Holiday Bar Crawl) is his face and the card's photo.
 // - `people-list`: the same 8 as the list ("Web-List").
 // - `people-list-empty`: a brand-new account: the web with just you, "Your people show up here"
 //   and "Log a night".
@@ -19,7 +23,8 @@ import LoreCore
 
 enum PeopleListShots {
     static let screens = ["people-web-8", "people-web-40", "people-list", "people-list-empty",
-                          "people-web-friend", "people-web-xl", "people-web-follows"]
+                          "people-web-friend", "people-web-xl", "people-web-follows",
+                          "people-web-private-card", "people-web-sam-card"]
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000d%04d", n) }
 
@@ -116,7 +121,13 @@ struct PeopleListShotScreen: View {
         case "people-web-40":
             v2.people = PeopleListShots.forty
             v2.peopleMode = .web
+        case "people-web-private-card":
+            v2.people = PeopleListShots.forty
+            v2.peopleMode = .web
             v2.peopleSelection = "0de00000-0000-4000-8000-0000000d0006"   // Nina, private
+        case "people-web-sam-card":
+            v2.peopleMode = .web
+            v2.peopleSelection = ProfileShots.samId
         case "people-list":
             v2.peopleMode = .list
         case "people-web-follows":

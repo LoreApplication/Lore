@@ -13,6 +13,7 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SUPPORT = (ROOT / "index.html").read_text(encoding="utf-8")
 PRIVACY = (ROOT / "privacy.html").read_text(encoding="utf-8")
+TERMS = (ROOT / "terms.html").read_text(encoding="utf-8")
 
 
 def section(page, heading):
@@ -49,6 +50,21 @@ class PrivacyInviteTests(unittest.TestCase):
         self.assertTrue(m, "privacy.html has no Invite item")
         self.assertIn("Anyone can join", m.group(1))
         self.assertNotIn("invite-only", m.group(1))
+
+
+class TermsOpenSignupTests(unittest.TestCase):
+    # Open sign-up (#361): the Terms no longer say sign-up is invite-only, and keep the rule
+    # against misusing invite codes.
+    def test_terms_say_anyone_can_join_and_keep_the_misuse_rule(self):
+        self.assertIn("Anyone can join.", TERMS)
+        self.assertIn("misuse invite codes", TERMS)
+
+    def test_no_invite_only_or_waitlist_on_support_privacy_or_terms(self):
+        # invite.html is left to Ben's #320, which edits the same lines.
+        for name, page in (("index.html", SUPPORT), ("privacy.html", PRIVACY), ("terms.html", TERMS)):
+            low = page.lower()
+            for phrase in ("invite-only", "invite only", "waitlist", "wait list"):
+                self.assertNotIn(phrase, low, name + " still says " + phrase)
 
 
 class PrivacyDeleteAccountTests(unittest.TestCase):

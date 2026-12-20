@@ -1,0 +1,94 @@
+    0.8s start ChaosTests.testRandomWalk cell=chaos-101
+    0.9s chaos seed=101 minutes=10.0 scenario=power
+   15.9s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   17.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   23.3s 1: swipe up
+   31.0s 2: swipe down
+   35.5s 3: tap 9 "Feed" id=tab.feed @44,782
+   39.5s 4: back (swipe down)
+   44.2s 5: tap 9 "Comments" id= @107,697
+   84.9s 6: tap 9 "" id= @367,161
+   92.9s STALL at step 7 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-20T11:36:25.528Z main thread blocked 33.8 s; after: tap "" id=
+  101.3s 7: tap 9 "Report comment" id=flag @259,175
+  110.4s 8: back (Cancel)
+  116.1s 9: tap 9 "More options for @dana" id= @367,219
+  123.4s 10: tap 9 "Block @dana" id=hand.raised @259,275
+  127.5s 11: swipe left
+  133.0s 12: back (Done)
+  138.2s 13: tap 9 "Activity" id= @364,99
+  142.3s 14: swipe up
+  146.3s 15: tap 9 "Accept" id= @257,294
+  150.5s 16: swipe up
+  159.2s 17: tap 9 "O, Omar Farouk, @omar · 3h" id= @109,226
+  163.4s 18: tap 43 "Love" id=heart @201,367
+  167.6s 19: swipe up
+  172.6s 20: tap 9 "Done" id= @290,100
+  177.1s 21: tap 43 "Photo" id=photo @344,302
+  181.3s 22: tap 43 "Comment Left" id=bubble.left @97,697
+  185.4s 23: back (swipe down)
+  189.4s 24: tap 43 "Share" id=square.and.arrow.up @352,173
+  194.2s 25: tap 43 "Comment Left" id=bubble.left @97,697
+  199.9s 26: tap 9 "Invite friends" id= @201,415
+  205.8s 27: close iOS share sheet
+  210.3s 28: tap 9 "Decline" id= @336,226
+  218.1s 29: tap 9 "Lists" id=tab.lists @281,770
+  222.8s 30: tap 9 "Want to try" id= @201,701
+  231.0s 31: swipe down
+  235.6s 32: tap 9 "Done" id= @349,100
+  239.3s 33: tap 9 "Top bars" id= @73,178
+  243.6s 34: swipe up
+  248.1s 35: tap 9 "West Village, NY" id= @96,317
+  253.1s 36: tap 9 "Open in Maps" id= @71,246
+  285.5s 37: tap 9 "Rooftop and ramen, Dec 13, Score 7.4, Loved it" id= @201,416
+  298.8s 38: swipe down
+  304.6s STALL at step 39 (recovered): UI answered in 0.3 s, then 0.3 s; watchdog: 2026-12-20T11:40:25.631Z main thread blocked 5.6 s; after: tap "Rooftop and ramen, Dec 13, Score 7.4, Loved it" id=
+  309.2s 39: swipe up
+  314.4s 40: swipe down (dismiss)
+  322.4s 41: back (Close/Cancel/Done)
+  332.5s 42: tap 9 "Late-night slices 2, Sep 2, Score 4.5, It was fine" id= @201,846
+  338.5s 43: tap 43 "the highlight" id=star.fill @153,725
+  353.0s 44: tap 9 "Who was there? Add people" id=night.addPeople @201,368
+  361.3s 45: back (Close/Cancel/Done)
+  366.0s 46: tap 9 "Who was there? Add people" id=night.addPeople @201,368
+  370.8s 47: tap 9 "Maya, not on Lore yet, add" id= @266,305
+  375.9s 48: tap 9 "M, Maya" id= @50,225
+  381.5s 49: swipe up
+  389.3s 50: swipe up
+  396.7s 51: back (Close/Cancel/Done)
+  402.6s 52: swipe down
+  411.2s 53: swipe down (dismiss)
+  417.3s 54: tap 9 "Open in Maps" id= @71,246
+  452.6s 55: tap 9 "Brunch that went long, Nov 14, Score 8.1, Loved it" id= @201,488
+  460.3s STALL at step 56 (recovered): UI answered in 1.0 s, then 0.4 s; watchdog: 2026-12-20T11:42:37.377Z main thread blocked 21.0 s; after: tap "Brunch that went long, Nov 14, Score 8.1, Loved it" id=
+  466.8s 56: tap 9 "" id= @364,100
+  475.9s 57: tap 43 "edit" id=pencil @176,235
+  482.6s 58: tap 43 "Sort" id=arrow.up.arrow.down @302,634
+  489.2s 59: back (Close/Cancel/Done)
+  494.9s 60: tap 9 "Re-rank" id= @328,871
+  501.3s 61: tap 9 "It was fine" id=rank.bucket.fine @201,494
+  508.0s 62: tap 9 "Too tough" id= @253,814
+  514.8s 63: back (Cancel)
+  522.0s 64: tap 9 "Taco Spot, 8:30 PM · Restaurant · Chelsea, NY" id= @201,736
+  540.6s 65: tap 9 "Close" id=chevron.left @38,100
+  540.6s 66: left the app, coming back
+  549.8s 66: swipe left
+  554.6s 67: tap 43 "Add" id=plus @31,368
+  560.2s 68: swipe up
+  566.5s 69: tap 49 "Search people" id= @215,214
+  572.2s 70: tap 49 "Search people" id= @215,214
+  578.7s 71: back (Close/Cancel/Done)
+  584.8s 72: tap 9 "More" id= @364,100
+  592.3s 73: back (swipe down)
+  599.4s 74: tap 75 "" id= @261,340
+  604.5s 75: swipe left
+  609.7s 76: tap 9 "Cancel" id= @201,804
+  616.3s 77: tap 9 "Share this night" id=square.and.arrow.up @310,100
+  624.2s 78: tap 43 "" id= @201,412
+  627.3s chaos finished: 78 steps, no crash, hang or blank screen
+  627.8s probe chaos-end: 81 elements, snapshot 0.5 s
+  628.4s screenshot 01-chaos-end
+  628.5s app_errors reported by the app: 23
+  628.5s hangs: 2026-12-20T11:36:25.528Z main thread blocked 33.8 s
+2026-12-20T11:40:25.631Z main thread blocked 5.6 s
+2026-12-20T11:42:37.377Z main thread blocked 21.0 s
+

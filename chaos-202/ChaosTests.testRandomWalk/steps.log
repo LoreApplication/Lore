@@ -1,0 +1,128 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-202
+    1.0s chaos seed=202 minutes=10.0 scenario=private
+   35.8s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   38.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   41.9s 1: tap 9 "Profile" id=tab.profile @357,782
+   46.0s 2: swipe up
+   50.0s 3: tap 43 "Lock" id=lock @360,565
+   54.5s 4: back (Close/Cancel/Done)
+   58.0s 5: tap 9 "Following" id= @70,145
+   61.9s 6: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   66.8s 7: swipe down (dismiss)
+   70.7s 8: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   74.7s 9: tap 43 "You and Kai, no nights together yet" id= @201,441
+  120.4s 10: tap 9 "" id= @358,110
+  126.3s STALL at step 11 (recovered): UI answered in 0.3 s, then 0.3 s; watchdog: 2026-12-20T12:16:18.791Z main thread blocked 40.5 s; after: tap "" id=
+  134.6s 11: tap 43 "flag" id=flag @184,116
+  140.5s 12: swipe up
+  144.3s 13: tap 9 "Spam" id= @45,196
+  148.9s 14: tap 9 "Cancel" id= @58,110
+  153.0s 15: swipe down
+  158.9s 16: tap 9 "More options for @kai" id= @358,110
+  163.6s 17: swipe up
+  169.0s 18: tap 9 "More options for @kai" id= @358,110
+  176.7s 19: tap 43 "block" id=hand.raised @184,158
+  182.0s 20: tap 9 "Block" id= @272,284
+  185.8s 21: tap 43 "Block" id=hand.raised @202,280
+  189.6s 22: swipe up
+  193.4s 23: tap 9 "Unblock @kai" id= @201,399
+  199.0s 24: tap 9 "More options for @kai" id= @358,110
+  204.5s 25: tap 75 "" id= @269,116
+  208.6s 26: swipe up
+  212.4s 27: tap 9 "Inappropriate content" id= @256,196
+  216.7s 28: tap 9 "Something else" id= @74,231
+  221.4s 29: back (Cancel)
+  225.4s 30: tap 9 "Done" id= @290,110
+  229.1s 31: swipe up
+  232.4s 32: swipe down
+  236.5s 33: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  241.9s 34: tap 9 "Following" id= @333,174
+  247.6s 35: tap 9 "Cancel" id= @201,804
+  252.4s 36: swipe up
+  257.4s 37: swipe up
+  262.6s 38: tap 9 "Kai's number 3, Late brunch, Nov 17, Loved it" id= @201,704
+  266.9s 39: swipe down
+  272.0s 40: back (Done)
+  276.9s 41: swipe up
+  281.3s 42: swipe down
+  285.2s 43: swipe down
+  290.5s 44: tap 9 "More options for @kai" id= @358,110
+  295.2s 45: swipe down (dismiss)
+  298.9s 46: swipe up
+  302.7s 47: swipe up
+  306.2s 48: swipe down (dismiss)
+  309.5s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  313.0s 50: swipe down (dismiss)
+  316.5s 51: tap 9 "Maya Chen, 1 night together" id= @344,727
+  320.3s 52: tap 9 "Close" id=xmark @368,392
+  323.4s 53: tap 9 "Web" id=circle.dotted.circle @53,586
+  327.0s 54: swipe down
+  330.8s 55: tap 9 "Leo Park, 1 night together" id= @259,653
+  334.6s 56: tap 9 "Close" id=xmark @368,392
+  337.6s 57: swipe left
+  340.8s 58: tap 9 "Log a night" id=tab.add @201,795
+  344.1s 59: tap 43 "photo.on.rectangle" id=photo.on.rectangle @50,302
+  347.5s 60: tap 43 "Do Not Disturb" id=moon @386,142
+  351.2s 61: tap 9 "Wine Bar, bar · 3 nights" id= @295,533
+  354.8s 62: swipe down (dismiss)
+  358.1s 63: tap 9 "West Village, NY night" id= @106,252
+  361.5s 64: tap 43 "Do Not Disturb" id=moon @386,142
+  366.6s 65: tap 9 "Type a name" id=pencil @227,252
+  374.0s 66: tap 43 "wineglass" id=wineglass @43,525
+  379.8s 67: tap 9 "Add photos" id=photos.add @103,637
+  392.6s 68: tap 9 "Close" id= @365,203
+  399.3s 69: swipe left
+  405.0s 70: swipe down
+  414.1s 71: tap 9 "3 Photos, Locations Included" id= @197,821
+  425.3s STALL at step 72 (recovered): UI answered in 5.7 s, then 0.3 s; watchdog: ; after: tap "3 Photos, Locations Included" id=
+  427.5s 72: swipe down
+  431.6s 73: swipe down
+  435.5s 74: swipe up
+  440.2s 75: back (Done)
+  448.5s 76: back (Cancel)
+  457.5s 77: back (swipe down)
+  463.8s 78: tap 9 "Stop 1: Wine Bar, 7:00 PM. Change" id= @201,525
+  472.0s 79: tap 9 "Sheet Grabber" id= @201,427
+  476.2s 80: swipe up
+  480.7s 81: swipe up
+  484.0s 82: swipe left
+  487.6s 83: tap 9 "Wine Bar time" id= @104,248
+  491.5s 84: tap 9 "Add photos" id=photos.add @99,298
+  502.0s 85: tap 9 "Photos" id= @153,144
+  509.1s 86: swipe down (dismiss)
+  512.6s 87: tap 9 "Move Wine Bar 15 minutes earlier" id=minus @90,248
+  515.9s 88: tap 9 "Move Wine Bar 15 minutes earlier" id=minus @90,248
+  519.5s 89: tap 9 "Move Wine Bar 15 minutes earlier" id=minus @90,248
+  523.3s 90: swipe up
+  526.9s 91: tap 9 "Move Wine Bar 15 minutes later" id=plus @352,248
+  532.8s 92: tap 43 "photo.on.rectangle" id=photo.on.rectangle @76,298
+  544.2s 93: back (Cancel)
+  547.9s 94: tap 9 "Remove Wine Bar" id=xmark @364,189
+  551.6s 95: swipe down
+  555.8s 96: tap 49 "Name the night" id=night.name @201,201
+  560.1s 97: tap 43 "wineglass" id=wineglass @295,521
+  563.9s 98: swipe up
+  567.5s 99: tap 43 "wineglass" id=wineglass @43,525
+  571.3s 100: tap 9 "Sheet Grabber" id= @201,427
+  574.5s 101: swipe left
+  577.8s 102: tap 9 "Wine Bar time" id= @104,248
+  581.4s 103: swipe down (dismiss)
+  585.4s 104: tap 9 "Add photos" id=photos.add @103,637
+  594.4s 105: tap 43 "Photo, March 13, 2011, 12:17 AM" id=PXGGridLayout-Info @201,519
+  602.8s 106: tap 9 "Cancel" id=Cancel @38,144
+  606.6s 107: tap 9 "Move Wine Bar 15 minutes later" id=plus @345,589
+  610.5s 108: tap 9 "Sheet Grabber" id= @201,427
+  614.5s 109: tap 9 "Remove Wine Bar" id=xmark @364,189
+  618.1s 110: tap 43 "Add" id=plus @159,794
+  621.2s 111: tap 9 "Add a stop" id=log.addAStop @201,794
+  624.4s 112: tap 43 "Trailers" id=ticket @106,521
+  628.0s 113: tap 43 "Add" id=plus @159,580
+  632.2s 114: swipe up
+  635.7s 115: tap 43 "Food" id=fork.knife @295,351
+  639.5s 116: tap 9 "Stop 2: Jazz Cellar, 7:00 PM. Change" id= @201,585
+  641.8s chaos finished: 116 steps, no crash, hang or blank screen
+  641.9s probe chaos-end: 36 elements, snapshot 0.1 s
+  642.6s screenshot 01-chaos-end
+  642.6s app_errors reported by the app: 19
+  642.6s hangs: 2026-12-20T12:16:18.791Z main thread blocked 40.5 s
+

@@ -1,0 +1,4 @@
+STALL at step 23 (recovered): UI answered in 0.6 s, then 0.2 s; watchdog: 2026-12-20T12:34:03.056Z main thread blocked 19.6 s; after: tap "Settings" id=gearshape
+STALL at step 25 (recovered): UI answered in 0.7 s, then 0.5 s; watchdog: 2026-12-20T12:34:37.548Z main thread blocked 14.4 s; after: tap "Edit profile" id=
+STALL at step 34 (recovered): UI answered in 0.3 s, then 0.1 s; watchdog: 2026-12-20T12:35:34.000Z main thread blocked 33.2 s; after: tap "Search a place" id=log.stopSearch
+STALL at step 38 (recovered): UI answered in 6.0 s, then 0.2 s; watchdog: ; after: tap "Add 🎉 as a stop" id=log.addStop

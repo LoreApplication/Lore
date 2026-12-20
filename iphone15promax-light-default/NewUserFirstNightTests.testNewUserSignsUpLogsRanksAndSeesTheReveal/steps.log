@@ -1,0 +1,49 @@
+ 1011.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15promax-light-default
+ 1021.1s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 1030.5s tap field you@email.com
+ 1032.4s type "casey@fake.lore"
+ 1035.9s tap field yourname
+ 1037.4s type "casey"
+ 1041.2s tap field Password
+ 1042.7s type "lorefake1"
+ 1042.8s probe sign-up-filled: 85 elements, snapshot 0.1 s
+ 1043.2s screenshot 01-sign-up-filled
+ 1045.0s tap Sign up
+ 1047.8s tap I'm 18 or older
+ 1049.0s probe onboarding: 41 elements, snapshot 0.1 s
+ 1049.4s screenshot 02-onboarding
+ 1051.4s tap Log last night →
+ 1059.4s tap Add a stop
+ 1064.1s tap field Search a place
+ 1066.0s type "Taco Spot"
+ 1072.9s tap add stop Taco Spot
+ 1078.9s tap field Name the night
+ 1081.5s type "First night out"
+ 1090.3s tap Add a stop
+ 1094.9s tap field Search a place
+ 1097.1s type "Corner Bar"
+ 1102.8s tap add stop Corner Bar
+ 1104.2s probe first-night-filled: 59 elements, snapshot 0.2 s
+ 1104.6s screenshot 03-first-night-filled
+ 1108.7s tap Rank this night
+ 1113.9s tap gut take rank.bucket.loved
+ 1119.8s tap gut take rank.bucket.loved
+ 1120.2s ranking done after 2 answers
+ 1122.1s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1122.5s probe reveal: 51 elements, snapshot 0.1 s
+ 1123.0s screenshot 04-reveal
+ 1125.5s tap Done
+ 1127.9s probe share-the-night: 50 elements, snapshot 0.1 s
+ 1128.1s screenshot 05-share-the-night
+ 1133.4s tap Search for someone
+ 1139.0s tap field Search people
+ 1140.9s type "maya"
+ 1147.6s probe who-was-there-search: 104 elements, snapshot 0.2 s
+ 1148.0s screenshot 06-who-was-there-search
+ 1151.0s tap Skip
+ 1154.8s tap Done on Who was there?
+ 1163.3s slow: 5.2 s scrolling to "share.done" Button
+ 1164.5s tap Done on the share card
+ 1166.8s probe nights-after-first-night: 30 elements, snapshot 0.2 s
+ 1167.1s screenshot 07-nights-after-first-night
+ 1167.1s app_errors reported by the app: 9

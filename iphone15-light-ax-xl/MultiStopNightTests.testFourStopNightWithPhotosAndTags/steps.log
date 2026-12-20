@@ -1,0 +1,59 @@
+  532.4s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-light-ax-xl
+  543.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  548.3s tap + Log a night
+  559.8s revealed "log.addAStop" Button after 1 swipes
+  560.9s tap Add a stop
+  565.6s tap field Search a place
+  568.1s type "Ramen House"
+  573.4s tap add stop Ramen House
+  580.5s tap Add a stop
+  584.8s tap field Search a place
+  586.8s type "Corner Bar"
+  592.9s tap add stop Corner Bar
+  600.7s tap Add a stop
+  604.5s tap field Search a place
+  606.7s type "Jazz Cellar"
+  611.9s tap add stop Jazz Cellar
+  620.7s tap Add a stop
+  624.7s tap field Search a place
+  626.8s type "Bagel Place"
+  631.9s tap add stop Bagel Place
+  636.8s tap field Name the night
+  638.8s type "Four stop Friday"
+  640.4s probe four-stops: 142 elements, snapshot 0.5 s
+  640.8s screenshot 01-four-stops
+  644.0s tap stop 1
+  649.1s revealed "photos.add" Button after 1 swipes
+  650.2s tap photos for stop 1
+  682.1s picked photo 1
+  688.4s picked photo 2
+  690.4s probe photo-picker: 112 elements, snapshot 1.4 s
+  693.2s screenshot 02-photo-picker
+  700.2s tap picker Done
+  743.0s slow: 33.8 s scrolling to "Stop 2: Corner Bar, 8:30 PM. Change" Button
+  751.2s screenshot failure
+  751.4s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id= "Sheet Grabber" @163,67
+  48 id= "change the place or the time" @22,96
+  48 id= "Ramen House" @22,166
+  43 id=fork.knife "Food" @33,378
+  48 id= "Ramen House" @86,364
+  48 id= "Restaurant" @86,414
+  48 id= "East Village, NY  ·  $$" @86,458
+  9 id= "Remove Ramen House" @86,542
+  43 id=xmark "Close" @89,551
+  48 id= "Remove" @123,545
+  9 id= "Ramen House time" @86,592
+  48 id= "Photos" @86,648
+  9 id=photos.add "Add" @86,695
+  43 id=plus "Add" @112,701
+  48 id= "Add" @101,740
+  9 id=xmark.circle.fill "Remove photo 1" @207,695
+  9 id=xmark.circle.fill "Remove photo 2" @299,695
+  1 id= "Vertical scroll bar, 1 page" @369,106
+  1 id= "Vertical scroll bar, 1 page" @369,106
+  751.4s FAILED
+  751.4s app_errors reported by the app: 12
+  751.4s hangs: 2026-12-20T12:43:19.353Z main thread blocked 7.2 s
+

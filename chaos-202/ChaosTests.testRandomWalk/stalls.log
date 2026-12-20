@@ -1,0 +1,2 @@
+STALL at step 11 (recovered): UI answered in 0.3 s, then 0.3 s; watchdog: 2026-12-20T12:16:18.791Z main thread blocked 40.5 s; after: tap "" id=
+STALL at step 72 (recovered): UI answered in 5.7 s, then 0.3 s; watchdog: ; after: tap "3 Photos, Locations Included" id=

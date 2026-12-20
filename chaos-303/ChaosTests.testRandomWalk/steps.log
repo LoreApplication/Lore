@@ -1,0 +1,160 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-303
+    1.4s chaos seed=303 minutes=10.0 scenario=empty
+   33.1s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   35.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   41.4s 1: swipe up
+   53.2s 2: tap 9 "React" id=feed.react @46,173
+   59.0s 3: back (swipe down)
+   62.6s 4: tap 9 "Feed" id=tab.feed @44,782
+   67.8s 5: swipe up
+   73.2s 6: swipe down
+   77.2s 7: tap 9 "Lists" id=tab.lists @281,770
+   80.2s 8: tap 9 "Profile" id=tab.profile @357,782
+   83.4s 9: tap 9 "Profile" id=tab.profile @357,782
+   86.9s 10: swipe down
+   90.1s 11: swipe left
+   93.3s 12: swipe left
+   97.8s 13: tap 9 "People" id= @59,439
+  101.5s 14: tap 9 "List" id=list.bullet @105,524
+  108.2s 15: tap 9 "Profile" id=tab.profile @357,782
+  112.9s 16: tap 9 "Dana Kim, no nights together yet" id= @201,700
+  118.3s 17: tap 9 "Back to Nia" id= @35,154
+  122.2s 18: swipe up
+  125.5s 19: tap 9 "List" id=list.bullet @359,500
+  129.1s 20: swipe up
+  132.2s 21: swipe left
+  158.0s 22: tap 9 "Settings" id=gearshape @356,172
+  164.2s STALL at step 23 (recovered): UI answered in 0.6 s, then 0.2 s; watchdog: 2026-12-20T12:34:03.056Z main thread blocked 19.6 s; after: tap "Settings" id=gearshape
+  166.4s 23: swipe left
+  187.5s 24: tap 9 "Edit profile" id= @201,198
+  194.0s STALL at step 25 (recovered): UI answered in 0.7 s, then 0.5 s; watchdog: 2026-12-20T12:34:37.548Z main thread blocked 14.4 s; after: tap "Edit profile" id=
+  199.9s 25: back (Cancel)
+  205.0s 26: tap 43 "Lock" id=lock @44,610
+  210.5s 27: back (Done)
+  214.2s 28: tap 9 "Log a night" id=tab.add @201,795
+  217.4s 29: swipe left
+  221.0s 30: back (swipe down)
+  224.9s 31: tap 9 "Add a stop" id=log.addAStop @201,460
+  263.5s 32: tap 49 "Search a place" id=log.stopSearch @201,190
+  268.5s 33: type "🎉"
+  274.2s STALL at step 34 (recovered): UI answered in 0.3 s, then 0.1 s; watchdog: 2026-12-20T12:35:34.000Z main thread blocked 33.2 s; after: tap "Search a place" id=log.stopSearch
+  275.6s 34: tap 9 "Sheet Grabber" id= @201,79
+  285.3s 35: swipe left
+  289.8s 36: tap 49 "Search a place" id=log.stopSearch @147,190
+  294.6s 37: tap 9 "Add 🎉 as a stop" id=log.addStop @363,190
+  306.1s STALL at step 38 (recovered): UI answered in 6.0 s, then 0.2 s; watchdog: ; after: tap "Add 🎉 as a stop" id=log.addStop
+  307.6s 38: swipe up
+  310.7s 39: tap 9 "Rank this night →" id= @201,804
+  314.1s 40: tap 43 "The night so far: 🎉, 7:00 PM" id= @212,135
+  319.2s 41: tap 43 "The night so far: 🎉, 7:00 PM" id= @212,135
+  322.4s 42: swipe down (dismiss)
+  325.4s 43: swipe up
+  331.0s 44: tap 9 "Loved it" id=rank.bucket.loved @74,734
+  334.5s 45: tap 43 "Food" id=fork.knife @78,566
+  337.9s 46: swipe up
+  341.6s 47: tap 9 "Who was there? →" id=reveal.done @201,792
+  345.2s 48: tap 43 "person.badge.plus" id=person.badge.plus @44,565
+  348.4s 49: tap 43 "Message" id=message.fill @133,485
+  352.3s 50: tap 9 "Done" id=who.done @201,802
+  356.0s 51: tap 75 "b" id= @201,362
+  359.5s 52: tap 75 "John Appleseed" id= @194,313
+  362.9s 53: back (Back)
+  366.5s 54: tap 43 "" id= @201,473
+  369.7s 55: swipe left
+  373.8s 56: tap 43 "account" id=person.crop.circle.fill @201,459
+  378.9s 57: tap 9 "Done" id= @364,110
+  383.0s 58: tap 9 "Messages" id=who.messages @174,485
+  390.3s screenshot no-elements-step-0059
+  393.7s screen (no elements at step 59):
+  2 id= "Lore" @0,0
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-750
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-874
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  9 id= "Sheet Grabber" @164,415
+  21 id=UIActivityContentView "" @8,435
+  43 id=safari "safari" @34,447
+  9 id=header.closeButton "close" @340,439
+  1 id=LP.CaptionBar.BottomCaption "loreapplication.github.io" @110,468
+  1 id=shareSheet.activity.contentView "" @8,420
+  32 id=activityCollectionView "" @8,420
+  75 id=shareCell "" @29,524
+  48 id=cellTitleLabel "Reminders" @29,612
+  48 id=cellTitleLabel "Apple Inc" @29,612
+  43 id=activityImageView "" @35,539
+  75 id=shareCell "" @117,524
+  48 id=cellTitleLabel "More" @117,612
+  48 id=cellTitleLabel "Apple Inc" @117,612
+  43 id=activityImageView "" @124,539
+  75 id=actionGroupCell "" @29,643
+  48 id=cellTitleLabel "Copy" @29,731
+  48 id=cellTitleLabel "Apple Inc" @29,731
+  43 id=activityImageView "" @47,671
+  75 id=actionGroupCell "" @117,643
+  48 id=cellTitleLabel "Add to Reading List" @117,731
+  48 id=cellTitleLabel "Apple Inc" @117,731
+  43 id=activityImageView "" @136,671
+  1 id=collectionView.footerView "" @34,642
+  393.7s 59: no accessibility elements but the screen shows content (spread 233); going back
+  398.0s 59: back (Close)
+  403.2s 59: tap 9 "Pick from contacts, only the people you choose" id=who.contacts @201,565
+  408.3s 60: tap 43 "" id= @78,411
+  413.1s 61: tap 43 "circle" id=circle @29,509
+  419.3s 62: tap 75 "John Appleseed" id= @194,313
+  423.7s 63: tap 75 "John Appleseed" id= @194,313
+  428.2s 64: swipe down
+  433.1s 65: tap 43 "" id= @78,313
+  437.0s 66: tap 9 "Done" id= @364,110
+  440.8s 67: swipe up
+  444.6s 68: tap 9 "Night card: Newbie's Saturday night, Sat, Dec 19, with Kate, Annie and John. Stops: 🎉" id=who.card @76,192
+  448.7s 69: tap 9 "More ways to share" id=ellipsis @366,88
+  453.6s 70: swipe down (dismiss)
+  457.7s 71: tap 9 "Close" id=xmark @36,88
+  461.6s 72: swipe down
+  465.2s 73: tap 43 "Message" id=message.fill @133,485
+  469.1s 74: close iOS share sheet
+  472.5s 75: swipe left
+  476.5s 76: swipe up
+  480.0s 77: tap 43 "Close" id=xmark @120,400
+  483.6s 78: swipe up
+  487.0s 79: tap 9 "Pick from contacts, only the people you choose" id=who.contacts @201,646
+  492.0s 80: back (Back)
+  496.5s 81: swipe down (dismiss)
+  499.9s 82: tap 9 "John, added. Remove" id= @215,452
+  503.9s 83: back (Close/Cancel/Done)
+  507.5s 84: tap 43 "Share card: Newbie's Saturday night, with Annie, Sat, Dec 19, 2026" id= @202,428
+  511.2s 85: back (Close/Cancel/Done)
+  515.1s 86: tap 43 "More" id=ellipsis @352,164
+  519.8s 87: tap 9 "Hide from my profile" id=eye.slash @249,174
+  523.1s 88: tap 43 "trophy.fill" id=trophy.fill @43,769
+  527.2s 89: tap 43 "Photo" id=photo @344,495
+  530.9s 90: tap 75 "" id= @201,451
+  534.9s 91: tap 9 "Close" id=xmark @368,88
+  543.3s 92: tap 43 "Share" id=square.and.arrow.up @352,173
+  550.2s 93: close iOS share sheet
+  554.3s 94: back (swipe down)
+  558.8s 95: tap 9 "" id= @46,363
+  563.1s 96: swipe left
+  568.6s 97: swipe up
+  572.5s 98: tap 9 "+ Add to my night" id= @94,16
+  577.2s 99: tap 9 "" id= @375,363
+  582.7s 100: tap 9 "Try this night" id=paperplane @269,372
+  586.9s 101: close iOS share sheet (swipe down)
+  590.9s 102: swipe left
+  596.2s 103: tap 9 "" id= @46,363
+  601.7s 104: swipe up
+  606.6s 105: tap 9 "" id= @46,366
+  611.2s 106: swipe down (dismiss)
+  615.8s 107: tap 9 "Explore" id=tab.explore @120,770
+  624.2s 108: tap 9 "Feed" id=tab.feed @44,782
+  629.3s 109: tap 9 "" id= @46,363
+  634.8s 110: swipe up
+  638.6s 111: tap 9 "React" id=feed.react @46,85
+  641.2s chaos finished: 111 steps, no crash, hang or blank screen
+  641.5s probe chaos-end: 189 elements, snapshot 0.2 s
+  641.9s screenshot 01-chaos-end
+  642.0s app_errors reported by the app: 34
+  642.0s hangs: 2026-12-20T12:34:03.056Z main thread blocked 19.6 s
+2026-12-20T12:34:37.548Z main thread blocked 14.4 s
+2026-12-20T12:35:34.000Z main thread blocked 33.2 s
+

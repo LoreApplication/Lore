@@ -1,0 +1,145 @@
+  492.0s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15promax-dark-default
+  501.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  506.4s tap + Log a night
+  516.3s tap Add a stop
+  522.0s tap field Search a place
+  524.8s type "Ramen House"
+  533.6s tap add stop Ramen House
+  541.9s tap Add a stop
+  546.6s tap field Search a place
+  548.7s type "Corner Bar"
+  554.6s tap add stop Corner Bar
+  561.9s tap Add a stop
+  565.8s tap field Search a place
+  568.2s type "Jazz Cellar"
+  573.3s tap add stop Jazz Cellar
+  581.3s tap Add a stop
+  585.5s tap field Search a place
+  588.0s type "Bagel Place"
+  594.1s tap add stop Bagel Place
+  599.7s tap field Name the night
+  601.8s type "Four stop Friday"
+  603.6s probe four-stops: 74 elements, snapshot 0.2 s
+  604.1s screenshot 01-four-stops
+  608.1s tap stop 1
+  612.5s tap photos for stop 1
+  642.5s picked photo 1
+  647.5s picked photo 2
+  649.2s probe photo-picker: 108 elements, snapshot 1.1 s
+  649.9s screenshot 02-photo-picker
+  655.7s tap picker Done
+  666.6s tap stop 2
+  670.4s tap photos for stop 2
+  680.9s picked photo 1
+  682.4s probe photo-picker: 108 elements, snapshot 1.0 s
+  682.9s screenshot 03-photo-picker
+  692.0s tap picker Done
+  698.6s probe photos-added: 74 elements, snapshot 0.2 s
+  699.0s screenshot 04-photos-added
+  705.6s tap Rank this night
+  712.1s tap gut take rank.bucket.loved
+  716.3s tap gut take rank.bucket.loved
+  720.6s tap gut take rank.bucket.loved
+  724.8s tap gut take rank.bucket.fine
+  729.0s tap compare rank.compare.new
+  737.0s tap compare rank.compare.new
+  744.4s tap compare rank.compare.new
+  751.7s tap compare rank.compare.new
+  759.6s tap compare rank.compare.new
+  764.6s tap compare rank.compare.new
+  765.3s ranking done after 10 answers
+  766.8s reveal: #1, of your 9 nights, Great night, New #1 night
+  767.4s probe reveal: 68 elements, snapshot 0.2 s
+  767.8s screenshot 05-reveal
+  769.8s tap Done
+  775.4s tap Search for someone
+  800.5s FAIL: Timed out after 20 s waiting for Search for someone
+  800.6s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  48 id= "Ramen House" @34,183
+  9 id= "New group from Corner Bar" @18,199
+  43 id=plus "Add" @149,216
+  48 id= "New group from here" @18,199
+  48 id= "Corner Bar" @34,245
+  9 id= "New group from Jazz Cellar" @18,261
+  43 id=plus "Add" @149,278
+  48 id= "New group from here" @18,261
+  48 id= "Jazz Cellar" @34,307
+  9 id= "New group from Bagel Place" @18,324
+  43 id=plus "Add" @149,340
+  48 id= "New group from here" @18,324
+  48 id= "Bagel Place" @34,370
+  49 id= "Search people" @58,414
+  48 id= "You go out with" @18,464
+  9 id= "Dana, not on Lore yet, add" @18,482
+  9 id= "D, Dana" @18,482
+  48 id= "D" @32,499
+  48 id= "Dana" @25,536
+  9 id= "Maya, not on Lore yet, add" @90,482
+  9 id= "M, Maya" @90,482
+  48 id= "M" @103,499
+  48 id= "Maya" @96,536
+  9 id= "Leo, not on Lore yet, add" @162,482
+  9 id= "L, Leo" @162,482
+  48 id= "L" @178,499
+  48 id= "Leo" @173,536
+  9 id= "Sam, not on Lore yet, add" @234,482
+  9 id= "S, Sam" @234,482
+  48 id= "S" @250,499
+  48 id= "Sam" @243,536
+  9 id= "Add from Contacts" @18,567
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,570
+  48 id= "From Contacts" @18,567
+  1 id= "Vertical scroll bar, 1 page" @390,100
+  1 id= "Vertical scroll bar, 1 page" @390,100
+  9 id= "Save" @18,797
+  9 id= "Skip" @18,860
+  800.9s screenshot failure
+  801.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Who was there?" @18,91
+  48 id= "Optional. Anyone not on Lore yet gets the night when they join." @18,136
+  48 id= "Ramen House" @34,183
+  9 id= "New group from Corner Bar" @18,199
+  43 id=plus "Add" @149,216
+  48 id= "New group from here" @18,199
+  48 id= "Corner Bar" @34,245
+  9 id= "New group from Jazz Cellar" @18,261
+  43 id=plus "Add" @149,278
+  48 id= "New group from here" @18,261
+  48 id= "Jazz Cellar" @34,307
+  9 id= "New group from Bagel Place" @18,324
+  43 id=plus "Add" @149,340
+  48 id= "New group from here" @18,324
+  48 id= "Bagel Place" @34,370
+  49 id= "Search people" @58,414
+  48 id= "You go out with" @18,464
+  9 id= "Dana, not on Lore yet, add" @18,482
+  9 id= "D, Dana" @18,482
+  48 id= "D" @32,499
+  48 id= "Dana" @25,536
+  9 id= "Maya, not on Lore yet, add" @90,482
+  9 id= "M, Maya" @90,482
+  48 id= "M" @103,499
+  48 id= "Maya" @96,536
+  9 id= "Leo, not on Lore yet, add" @162,482
+  9 id= "L, Leo" @162,482
+  48 id= "L" @178,499
+  48 id= "Leo" @173,536
+  9 id= "Sam, not on Lore yet, add" @234,482
+  9 id= "S, Sam" @234,482
+  48 id= "S" @250,499
+  48 id= "Sam" @243,536
+  9 id= "Add from Contacts" @18,567
+  43 id=person.crop.circle.badge.plus "Add People/Follow" @17,570
+  48 id= "From Contacts" @18,567
+  1 id= "Vertical scroll bar, 1 page" @390,100
+  1 id= "Vertical scroll bar, 1 page" @390,100
+  9 id= "Save" @18,797
+  9 id= "Skip" @18,860
+  801.0s FAILED
+  801.0s app_errors reported by the app: 13
+  801.0s hangs: 2026-12-20T13:52:37.740Z main thread blocked 8.7 s
+

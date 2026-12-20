@@ -51,6 +51,8 @@ struct OrbitNavBar: View {
         OrbitCollapse.isFolded(collapsed: collapsed, selected: selected, count: planets.count)
     }
 
+    private var scrimAlpha: Double { folded ? 0.35 : 1 }
+
     var body: some View {
         GeometryReader { geo in
             Group {
@@ -83,7 +85,7 @@ struct OrbitNavBar: View {
         .padding(.bottom, CGFloat(OrbitNav.extraBottomPadding(bottomInset: Double(bottomInset))))
         .background(alignment: .top) {
             // Folded, the page shows through: only a light fade stays under the sun.
-            scrim.opacity(folded ? 0.35 : 1).ignoresSafeArea(edges: .bottom)
+            scrim.opacity(scrimAlpha).ignoresSafeArea(edges: .bottom)
         }
         .accessibilityElement(children: .contain)
     }
@@ -91,34 +93,54 @@ struct OrbitNavBar: View {
     /// The nav, open or folded (`OrbitCollapse` places everything). `shown` false: the layer
     /// Reduce Motion fades out, invisible, untappable and silent to VoiceOver.
     private func layer(width: Double, folded: Bool, shown: Bool) -> some View {
-        let labelTop = OrbitNav.labelTop(count: planets.count, width: width)
-        let visible = Set(OrbitCollapse.shownPlanets(count: planets.count, selected: selected, collapsed: folded))
+        let labelTop: Double = OrbitNav.labelTop(count: planets.count, width: width)
+        let visible: Set<Int> = Set(OrbitCollapse.shownPlanets(count: planets.count, selected: selected, collapsed: folded))
+        let arcAlpha: Double = folded ? 0 : 1
+        let layerAlpha: Double = shown ? 1 : 0
         return ZStack(alignment: .topLeading) {
             OrbitArc(width: width)
                 .stroke(OrbitColors.arc, style: StrokeStyle(lineWidth: OrbitNav.arcLineWidth, lineCap: .round,
                                                             dash: OrbitNav.arcDash.map { CGFloat($0) }))
-                .opacity(folded ? 0 : 1)
+                .opacity(arcAlpha)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            ForEach(Array(planets.enumerated()), id: \.element.tab) { i, planet in
-                let center = OrbitCollapse.planetCenter(index: i, count: planets.count, selected: selected,
-                                                        width: width, collapsed: folded)
-                let isShown = visible.contains(i)
-                planetButton(planet, isOn: i == selected, center: center, labelTop: labelTop,
-                             folded: folded)
-                    .scaleEffect(isShown ? 1 : 0.2)
-                    .opacity(isShown ? 1 : 0)
-                    .allowsHitTesting(isShown && shown)
-                    .accessibilityHidden(!isShown || !shown)
-                    // VoiceOver reads left to right with the sun in its place, not by height.
-                    .accessibilitySortPriority(Double(planets.count + 1 - sortRank(i)))
+            ForEach(planets.indices, id: \.self) { (i: Int) in
+                planetSlot(i, planets[i], width: width, labelTop: labelTop, folded: folded,
+                           isShown: visible.contains(i), layerShown: shown)
             }
-            sunButton(center: OrbitCollapse.sunCenter(width: width, collapsed: folded), folded: folded)
-                .allowsHitTesting(shown)
-                .accessibilityHidden(!shown)
-                .accessibilitySortPriority(Double(planets.count + 1 - (planets.count + 1) / 2))
+            sunSlot(width: width, folded: folded, layerShown: shown)
         }
-        .opacity(shown ? 1 : 0)
+        .opacity(layerAlpha)
+    }
+
+    /// One planet in a layer: on the arc, or folded beside the sun or into it.
+    private func planetSlot(_ i: Int, _ planet: OrbitPlanet, width: Double, labelTop: Double, folded: Bool,
+                            isShown: Bool, layerShown: Bool) -> some View {
+        let center: OrbitPoint = OrbitCollapse.planetCenter(index: i, count: planets.count, selected: selected,
+                                                            width: width, collapsed: folded)
+        let scale: CGFloat = isShown ? 1 : 0.2
+        let alpha: Double = isShown ? 1 : 0
+        let priority: Double = Double(planets.count + 1 - sortRank(i))
+        let button: AnyView = AnyView(planetButton(planet, isOn: i == selected, center: center, labelTop: labelTop,
+                                                   folded: folded))
+        return button
+            .scaleEffect(scale)
+            .opacity(alpha)
+            .allowsHitTesting(isShown && layerShown)
+            .accessibilityHidden(!isShown || !layerShown)
+            // VoiceOver reads left to right with the sun in its place, not by height.
+            .accessibilitySortPriority(priority)
+    }
+
+    /// The sun in a layer: in the middle, a little smaller and lower folded.
+    private func sunSlot(width: Double, folded: Bool, layerShown: Bool) -> some View {
+        let center: OrbitPoint = OrbitCollapse.sunCenter(width: width, collapsed: folded)
+        let priority: Double = Double(planets.count + 1 - (planets.count + 1) / 2)
+        let button: AnyView = AnyView(sunButton(center: center, folded: folded))
+        return button
+            .allowsHitTesting(layerShown)
+            .accessibilityHidden(!layerShown)
+            .accessibilitySortPriority(priority)
     }
 
     /// The sun sits after the left half in VoiceOver's order.
@@ -140,10 +162,15 @@ struct OrbitNavBar: View {
 
     private func planetButton(_ planet: OrbitPlanet, isOn: Bool, center: OrbitPoint, labelTop: Double,
                               folded: Bool = false) -> some View {
-        let top = center.y - OrbitNav.planetButtonTopAboveCenter
-        let planetTop = OrbitNav.planetButtonTopAboveCenter - OrbitNav.planetDiameter / 2
+        let top: Double = center.y - OrbitNav.planetButtonTopAboveCenter
+        let planetTop: Double = OrbitNav.planetButtonTopAboveCenter - OrbitNav.planetDiameter / 2
         // Folded, the tab you're on is the control that opens every tab again.
-        let opens = folded && isOn
+        let opens: Bool = folded && isOn
+        let labelAlpha: Double = folded ? 0 : 1
+        let voiceLabel: String = opens ? OrbitCollapse.collapsedAccessibilityLabel(current: planet.accessibilityLabel)
+                                       : planet.accessibilityLabel
+        let hint: String = opens ? "Opens the tabs" : ""
+        let traits: AccessibilityTraits = isOn && !opens ? .isSelected : []
         return Button {
             if opens {
                 onExpand()
@@ -162,17 +189,16 @@ struct OrbitNavBar: View {
                 OrbitLabel(text: planet.label, isOn: isOn)
                     .padding(.top, CGFloat(labelTop - top - planetTop - OrbitNav.planetDiameter))
                     .padding(.bottom, 4)
-                    .opacity(folded ? 0 : 1)
+                    .opacity(labelAlpha)
             }
             .frame(width: CGFloat(OrbitNav.planetButtonWidth))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .offset(x: CGFloat(center.x - OrbitNav.planetButtonWidth / 2), y: CGFloat(top))
-        .accessibilityLabel(Text(opens ? OrbitCollapse.collapsedAccessibilityLabel(current: planet.accessibilityLabel)
-                                       : planet.accessibilityLabel))
-        .accessibilityHint(Text(opens ? "Opens the tabs" : ""))
-        .accessibilityAddTraits(isOn && !opens ? .isSelected : [])
+        .accessibilityLabel(Text(voiceLabel))
+        .accessibilityHint(Text(hint))
+        .accessibilityAddTraits(traits)
         .accessibilityIdentifier(planet.identifier)
         .accessibilityShowsLargeContentViewer {
             Image(systemName: planet.symbol ?? "person")
@@ -181,13 +207,14 @@ struct OrbitNavBar: View {
     }
 
     private func sunButton(center: OrbitPoint, folded: Bool = false) -> some View {
-        Button {
+        let sunScale: CGFloat = folded ? CGFloat(OrbitCollapse.collapsedSunScale) : 1
+        return Button {
             FaceliftHaptics.play(.logTap)
             sunTaps += 1
             onSun()
         } label: {
             OrbitSun(taps: sunTaps)
-                .scaleEffect(folded ? CGFloat(OrbitCollapse.collapsedSunScale) : 1)
+                .scaleEffect(sunScale)
         }
         .buttonStyle(.plain)
         .offset(x: CGFloat(center.x - OrbitNav.sunDiameter / 2), y: CGFloat(center.y - OrbitNav.sunDiameter / 2))

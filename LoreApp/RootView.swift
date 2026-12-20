@@ -1755,13 +1755,7 @@ struct RootView: View {
                            followRequests: followRequests,
                            collapsed: navCollapsed, onExpand: { setNav(expanded: true) })
             }
-            // The page under the nav scrolled (`OrbitScrollProbe`): fold or open it.
-            .onPreferenceChange(OrbitScrollOffsetKey.self) { offsets in
-                guard TabBarView.collapsesOnScroll, let offset = offsets[tab] else { return }
-                if navCollapse.state.scrolled(to: offset) { showNav(collapsed: navCollapse.state.isCollapsed) }
-            }
-            // Another tab: the nav opens (each page starts counting afresh).
-            .onChange(of: tab) { _, _ in setNav(expanded: true) }
+            .modifier(OrbitFoldWatcher(tab: tab, onOffset: navScrolled, onTab: { setNav(expanded: true) }))
         }
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
@@ -2194,6 +2188,12 @@ struct RootView: View {
     /// A tab button (BB-42): selects the tab; a second tap on Profile scrolls it to the top.
     /// Not an `.onChange(of: tab)`, because closing the add flow sets the tab, Profile's tab and
     /// the scroll together.
+    /// The page under the nav scrolled (`OrbitScrollProbe`): fold or open it.
+    private func navScrolled(_ offset: Double) {
+        guard TabBarView.collapsesOnScroll else { return }
+        if navCollapse.state.scrolled(to: offset) { showNav(collapsed: navCollapse.state.isCollapsed) }
+    }
+
     /// Opens the nav now (the folded planet, a tab change).
     private func setNav(expanded: Bool) {
         guard expanded, navCollapse.state.expand() || navCollapsed else { return }
@@ -2603,6 +2603,23 @@ struct RootView: View {
 /// tab not shown is invisible, takes no taps and is hidden from VoiceOver.
 // MARK: - The nav folds as a page scrolls (#370)
 
+/// Watches the shown page's scroll offset (`OrbitScrollOffsetKey`) and tab changes for the nav's
+/// fold. Its own modifier, so RootView's body stays simple for the type checker.
+struct OrbitFoldWatcher: ViewModifier {
+    let tab: AppTab
+    let onOffset: (Double) -> Void
+    let onTab: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(OrbitScrollOffsetKey.self) { (offsets: [AppTab: Double]) in
+                if let offset = offsets[tab] { onOffset(offset) }
+            }
+            // Another tab: the nav opens (each page starts counting afresh).
+            .onChange(of: tab) { (_: AppTab, _: AppTab) in onTab() }
+    }
+}
+
 /// RootView's fold state, kept out of SwiftUI's change tracking (it moves with every point scrolled).
 final class OrbitCollapseBox {
     var state = OrbitCollapse()
@@ -2634,10 +2651,15 @@ struct OrbitScrollProbe: View {
     static let space = "orbitScrollPages"
     @Environment(\.orbitScrollTab) private var tab
 
+    private func offsets(_ g: GeometryProxy) -> [AppTab: Double] {
+        guard let tab else { return [:] }
+        let top: CGFloat = g.frame(in: .named(Self.space)).minY
+        return [tab: Double(-top)]
+    }
+
     var body: some View {
         GeometryReader { g in
-            Color.clear.preference(key: OrbitScrollOffsetKey.self,
-                                   value: tab.map { [$0: Double(-g.frame(in: .named(Self.space)).minY)] } ?? [:])
+            Color.clear.preference(key: OrbitScrollOffsetKey.self, value: offsets(g))
         }
         .frame(height: 0)
         .allowsHitTesting(false)

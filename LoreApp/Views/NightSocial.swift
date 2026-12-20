@@ -59,6 +59,8 @@ struct NightSocialRow: View {
                 }
                 .accessibilityLabel(Reactions.buttonLabel(mine: post.myReaction))
                 .accessibilityHint("Pick a word")
+                // Sim tests find it here (LoreAppUITests `react`).
+                .accessibilityIdentifier("feed.react")
                 Button(action: { showComments = true }) {
                     HStack(spacing: Theme.spaceSM) {
                         Image(systemName: "bubble.left")

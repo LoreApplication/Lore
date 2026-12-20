@@ -279,9 +279,7 @@ final class PowerUserTests: SimTestCase {
         launch("power")
         waitForFeed()
         shot("feed")
-        tap(button("Like night"), "Like on the top night")
-        wait(button("Unlike night"), "the like to stick")
-        XCTAssertFalse(text(containing: "Couldn't save your like").exists)
+        react(.legendary, "React Legendary on the top night")
         for _ in 0..<6 { app.swipeUp(velocity: .fast) }
         log("scrolled the feed")
         shot("feed-scrolled")
@@ -447,10 +445,9 @@ final class OfflineMidLogTests: SimTestCase {
         tap(button("Dismiss"), "dismiss the banner")
         goToTab("feed")
         waitForFeed()
-        tap(button("Like night"), "Like, back online")
-        wait(button("Unlike night"), "the like to stick")
+        react(.legendary, "React Legendary, back online")
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(text(containing: "Couldn't save your like").exists, "Back online, writes work")
+        XCTAssertFalse(text(containing: "Couldn't save your reaction").exists, "Back online, writes work")
         shot("back-online")
 
         // Back online, does the night logged offline reach the server? The banner said "Try
@@ -524,7 +521,7 @@ final class LargestTextAccessibilityTests: SimTestCase {
             XCTAssertFalse(tab.label.isEmpty, "\(id) has a VoiceOver label")
             XCTAssertTrue(tab.isHittable, "\(id) can be tapped at the largest size")
         }
-        reveal(button("Like night"))
+        reveal(button("feed.react"))
         XCTAssertTrue(button("Comments").exists, "Comments has a label")
         shot("feed-largest")
         report += unlabeledButtons().map { "feed: \($0)" }

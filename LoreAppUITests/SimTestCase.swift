@@ -237,6 +237,20 @@ class SimTestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
     }
 
+    /// Reactions (faces and words, Dec 19 2026, in place of the heart): opens the top card's
+    /// react button, picks `word`, and waits for the card to say it's yours. Fails if the save
+    /// didn't stick ("Couldn't save your reaction").
+    enum ReactionWord: String { case legendary = "Legendary", next = "Take me next time" }
+
+    func react(_ word: ReactionWord, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("feed.react"), what, file: file, line: line)
+        tap(app.buttons[word.rawValue].firstMatch, word.rawValue, file: file, line: line)
+        _ = wait(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "feed.react",
+                                              "Your reaction: \(word.rawValue)")).firstMatch,
+             "the reaction to stick", file: file, line: line)
+        XCTAssertFalse(text(containing: "Couldn't save your reaction").exists, "the reaction saved", file: file, line: line)
+    }
+
     func buttonStarting(_ prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }

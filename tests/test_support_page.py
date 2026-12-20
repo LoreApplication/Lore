@@ -1,0 +1,44 @@
+"""Checks the support page and the privacy page give the real Delete account path.
+
+In the app it's Profile -> the gear in the header (Settings) -> Delete account, the last row
+(LoreApp/RootView.swift header gear, LoreApp/Views/SettingsView.swift deleteSection).
+It is not under a Log out menu.
+
+Run from the repo root:  python3 tests/test_support_page.py   (no installs needed)
+"""
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SUPPORT = (ROOT / "index.html").read_text(encoding="utf-8")
+PRIVACY = (ROOT / "privacy.html").read_text(encoding="utf-8")
+
+
+def section(page, heading):
+    m = re.search(r"<h2>" + re.escape(heading) + r"</h2>(.*?)(?=<h2>|</main>)", page, re.S)
+    assert m, "no section " + heading
+    return m.group(1)
+
+
+class SupportDeleteAccountTests(unittest.TestCase):
+    def test_path_goes_through_the_gear(self):
+        text = section(SUPPORT, "Delete your account")
+        self.assertIn("Profile", text)
+        self.assertIn("gear", text)
+        self.assertIn("Settings", text)
+        self.assertIn("<strong>Delete account</strong>", text)
+
+    def test_not_under_log_out(self):
+        self.assertNotIn("under Log out", section(SUPPORT, "Delete your account"))
+
+
+class PrivacyDeleteAccountTests(unittest.TestCase):
+    def test_path_goes_through_the_gear(self):
+        text = section(PRIVACY, "Deleting your account")
+        self.assertIn("gear (Settings)", text)
+        self.assertNotIn("under Log out", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

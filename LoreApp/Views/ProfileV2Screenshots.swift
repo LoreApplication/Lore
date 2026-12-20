@@ -119,6 +119,9 @@ enum ProfileV2Shots {
 struct ProfileV2ShotScreen: View {
     let name: String
     @ObservedObject var auth: AuthModel
+    /// The Orbit nav screenshot (`OrbitShots`): Riley's initial and a follow request, so the dot
+    /// on "you" shows, as in the mockup.
+    var orbit = false
     @StateObject private var model = AppModel()
     @State private var tab: ProfileTab = .nights
     @State private var scroll: ProfileScrollRequest? = nil
@@ -137,10 +140,14 @@ struct ProfileV2ShotScreen: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                HeaderView(tab: .profile, followRequests: 0)
+                HeaderView(tab: .profile, followRequests: orbit ? 1 : 0)
                 ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
                             headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: ownTab))
-                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+            }
+            // As RootView places the Orbit nav: an inset, so the page scrolls under its fade.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {}, initial: orbit ? "R" : "",
+                           followRequests: orbit ? 1 : 0)
             }
         }
         .sheet(isPresented: $showFriend) {
@@ -170,6 +177,14 @@ struct ProfileV2ShotScreen: View {
             }
         }
     }
+}
+
+// MARK: - Orbit nav
+
+/// The Orbit nav's screenshots, as the mockup's sheet shows it (nav round 2): Feed with the
+/// lore. title, and you (Profile) with a follow request's dot, in light and dark.
+enum OrbitShots {
+    static let screens = ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark"]
 }
 
 // MARK: - Nav v2
@@ -212,6 +227,8 @@ enum NavV2Shots {
 /// on. `ScreenshotHarness` opens it for any `nav-` name.
 struct NavV2ShotScreen: View {
     let name: String
+    /// For the Orbit screens on Profile.
+    var auth: AuthModel? = nil
     @StateObject private var model = AppModel()
     @StateObject private var activity = ActivityModel(events: NavV2Shots.activityEvents())
 
@@ -228,10 +245,15 @@ struct NavV2ShotScreen: View {
             case "nav-lists":
                 // The Lists tab's own screenshot (layout A, `ListsShots`, ListsHomeView.swift).
                 ListsShotScreen(name: "lists")
+            case "nav-orbit-you", "nav-orbit-you-dark":
+                if let auth { ProfileV2ShotScreen(name: "profile-v2-nights", auth: auth, orbit: true) }
+            case "nav-orbit-feed", "nav-orbit-feed-dark":
+                FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true, initial: "R")
             default:
                 FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true)
             }
         }
+        .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
         .onAppear {
             let db = ProfileShots.rileyDatabase
             model.db = db

@@ -169,6 +169,16 @@ final class FaceliftTests: XCTestCase {
         XCTAssertEqual(FaceliftHapticPlan.steps(for: .saved, enabled: true), [FaceliftHapticStep(.success)])
     }
 
+    func testSunOpeningFromTheNavDoesNotDoubleTheLogTaps() {
+        XCTAssertFalse(FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: true),
+                       "the nav's sun already played medium, then soft")
+        XCTAssertTrue(FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: false),
+                      "any other way into Log a night keeps the opening's two taps")
+        // From the nav exactly one pair plays (the nav's); from elsewhere exactly one (the opening's).
+        let pairSteps = FaceliftHapticPlan.steps(for: .logTap, enabled: true).count
+        XCTAssertEqual(pairSteps, 2)
+    }
+
     func testIntensityIsClamped() {
         XCTAssertEqual(FaceliftHapticPlan.clampedIntensity(-0.5), 0)
         XCTAssertEqual(FaceliftHapticPlan.clampedIntensity(0.3), 0.3)

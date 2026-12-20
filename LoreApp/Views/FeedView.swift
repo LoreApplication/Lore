@@ -885,6 +885,8 @@ struct FeedPostCard: View {
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The night's photos full screen, from a tap on the cover.
     @State private var showPhotos = false
+    /// A finger is down on the cover: the cover and its chips dip together.
+    @State private var coverPressed = false
     /// Whether your own nights are private, for "Try this night" on a night of yours.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
     /// "You left this night." and the way back.
@@ -903,6 +905,46 @@ struct FeedPostCard: View {
         return feedRouteLine(stops.map { name in
             name.count <= 24 ? name.replacingOccurrences(of: " ", with: "\u{00A0}") : name
         })
+    }
+
+    /// The facelift's photo-led card (`.cover`): the cover big, a soft shade at its top and
+    /// bottom, "#1 · 9.6" at the top left and the photo count at the top right. The chips sit over
+    /// the button (so VoiceOver and taps are as before), and the whole stack dips under a finger
+    /// together, so the photo never slides out from under them.
+    private func feedCover(_ cover: String, photoCount: Int) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous)
+        return Button { showPhotos = true } label: {
+            Color.clear
+                .aspectRatio(4.0 / 3.0, contentMode: .fit)
+                .overlay(ProfilePhoto(url: cover))
+                .overlay(Self.coverShade)
+                .clipShape(shape)
+                .contentShape(shape)
+        }
+        .buttonStyle(PressReportingStyle(pressed: $coverPressed))
+        .accessibilityLabel(photoCount == 1 ? "Photo" : "Photos, \(photoCount)")
+        .accessibilityHint("Opens the photos")
+        .overlay(alignment: .topLeading) { coverRankChip }
+        .overlay(alignment: .topTrailing) {
+            FeedPhotoCountChip(count: photoCount)
+                .padding(12).allowsHitTesting(false)
+        }
+        .pressDip(while: coverPressed)
+        .onDisappear { coverPressed = false }
+    }
+
+    /// The rank is #358's call (its Top 10 rule, its "#1" shimmer, never on your own night): a
+    /// friend's night inside their top 10 shows "#4 · 8.9". Every other card shows the facelift's
+    /// chip with the score alone (#365's look).
+    private var coverRankChip: some View {
+        Group {
+            if friendRankChip != nil {
+                FeedTopTenChip(position: post.rankPosition ?? 0, score: chipScore)
+            } else {
+                FeedRankChip(rank: nil, scoreText: scoreText, scoresVisible: showScore)
+            }
+        }
+        .padding(12).allowsHitTesting(false)
     }
 
     /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
@@ -947,37 +989,8 @@ struct FeedPostCard: View {
             .padding(.horizontal, textInset).padding(.vertical, Theme.spaceXS)
 
             if let cover = photos.first {
-                // The facelift's photo-led card (`.cover`): the cover big, a soft shade at its top
-                // and bottom, "#1 · 9.6" at the top left and the photo count at the top right.
-                Button { showPhotos = true } label: {
-                    Color.clear
-                        .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                        .overlay(ProfilePhoto(url: cover))
-                        .overlay(Self.coverShade)
-                        .clipShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(photos.count == 1 ? "Photo" : "Photos, \(photos.count)")
-                .accessibilityHint("Opens the photos")
-                .overlay(alignment: .topLeading) {
-                    // The rank is #358's call (its Top 10 rule, its "#1" shimmer, never on your own
-                    // night): a friend's night inside their top 10 shows "#4 · 8.9". Every other
-                    // card shows the facelift's chip with the score alone (#365's look).
-                    Group {
-                        if friendRankChip != nil {
-                            FeedTopTenChip(position: post.rankPosition ?? 0, score: chipScore)
-                        } else {
-                            FeedRankChip(rank: nil, scoreText: scoreText, scoresVisible: showScore)
-                        }
-                    }
-                    .padding(12).allowsHitTesting(false)
-                }
-                .overlay(alignment: .topTrailing) {
-                    FeedPhotoCountChip(count: photos.count)
-                        .padding(12).allowsHitTesting(false)
-                }
-                .padding(.top, Theme.spaceXS)
+                feedCover(cover, photoCount: photos.count)
+                    .padding(.top, Theme.spaceXS)
             }
 
             // At accessibility text sizes the score goes under the title, so the title keeps the

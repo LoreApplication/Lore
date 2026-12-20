@@ -436,14 +436,17 @@ struct NightRibbonView: View {
 
 /// Tapping + flares the sun: it grows to fill the screen, fades into the night ground and last
 /// night's stars come out. 620 ms to cover the screen after a 140 ms beat, the dusk in from
-/// 560 ms, the stars from 700 ms, gone by about 1.3 s. Haptic: medium, then soft. Reduce Motion:
-/// a plain fade, with the same haptics. It never takes a tap.
+/// 560 ms, the stars from 700 ms, gone by about 1.3 s. Haptic: medium, then soft (played by the nav's
+/// sun when + opened it, by this otherwise). Reduce Motion: a plain fade, with the same haptics. It never takes a tap.
 struct SunOpeningOverlay: View {
     var reduceMotionOverride: Bool? = nil
     /// Screenshots hold a frame: 0 the sun, 0.5 it opens, 1 the stars.
     var stillAt: Double? = nil
     /// The nav was folded when + was tapped: its sun was smaller and lower.
     var folded = false
+    /// Play the opening's own medium-then-soft. Off when the nav's sun was tapped: the nav played
+    /// that pair at the tap (`FaceliftHapticPlan.sunOpeningPlaysOwnHaptics`).
+    var playsHaptics = true
     /// The sun now covers the screen: what's under it can show.
     var onCovered: () -> Void = {}
     let onDone: () -> Void
@@ -511,8 +514,10 @@ struct SunOpeningOverlay: View {
     }
 
     private func start(k: CGFloat) {
-        LNHaptics.play(.medium)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { LNHaptics.play(.soft) }
+        if playsHaptics {
+            LNHaptics.play(.medium)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { LNHaptics.play(.soft) }
+        }
         if let stillAt {
             scale = stillAt <= 0 ? 1 : k
             dusk = stillAt >= 1 ? 1 : (stillAt >= 0.5 ? 0.2 : 0)
@@ -551,6 +556,8 @@ struct LogNightSunOpening: ViewModifier {
     @Binding var opening: Bool
     @Binding var contentHidden: Bool
     let folded: Bool
+    /// The opening plays its own haptic pair (false when the nav's sun already did).
+    var playsHaptics = true
 
     private var ground: Color { contentHidden ? Color.clear : LN.bg }
 
@@ -561,7 +568,8 @@ struct LogNightSunOpening: ViewModifier {
             .presentationBackground(ground)
             .overlay {
                 if opening {
-                    SunOpeningOverlay(folded: folded, onCovered: { contentHidden = false }) {
+                    SunOpeningOverlay(folded: folded, playsHaptics: playsHaptics,
+                                      onCovered: { contentHidden = false }) {
                         contentHidden = false
                         opening = false
                     }

@@ -288,6 +288,38 @@ private struct PressDipModifier: ViewModifier {
     }
 }
 
+/// A plain button style that only reports whether a finger is down, so something bigger than the
+/// button's label (the label plus overlays that sit outside it) can dip with it (`pressDip(while:)`).
+struct PressReportingStyle: ButtonStyle {
+    @Binding var pressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, isPressed in pressed = isPressed }
+    }
+}
+
+/// The dip of `PressResponseStyle`, driven by a `pressed` flag from `PressReportingStyle`.
+private struct PressDipWhileModifier: ViewModifier {
+    let pressed: Bool
+    var scale: CGFloat = 0.97
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(pressed && !reduceMotion ? scale : 1)
+            .opacity(pressed && reduceMotion ? 0.7 : 1)
+            .animation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion), value: pressed)
+    }
+}
+
+extension View {
+    /// Dips like a `.pressResponse` button while `pressed` is true (Reduce Motion dims instead).
+    func pressDip(while pressed: Bool) -> some View {
+        modifier(PressDipWhileModifier(pressed: pressed))
+    }
+}
+
 extension View {
     /// Dips under a finger like a `.pressResponse` button. Put it after the card's `onTapGesture`.
     func pressDip() -> some View {

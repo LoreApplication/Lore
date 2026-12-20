@@ -231,6 +231,13 @@ public enum FaceliftHapticPlan {
         return min(maxRevealTaps, 1 + Int((i * Double(maxRevealTaps - 1)).rounded()))
     }
 
+    /// Whether Log a night's sun opening plays its own medium-then-soft pair. Opened from the
+    /// nav's sun (+), the nav already played `.logTap` the moment it was tapped, so the opening
+    /// stays quiet (one pair, not four taps). From any other way in, the opening plays its pair.
+    public static func sunOpeningPlaysOwnHaptics(openedFromNavSun: Bool) -> Bool {
+        !openedFromNavSun
+    }
+
     /// The steps for `moment`, or none when haptics are off (`enabled` false).
     public static func steps(for moment: FaceliftHapticMoment, enabled: Bool) -> [FaceliftHapticStep] {
         guard enabled else { return [] }

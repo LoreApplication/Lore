@@ -230,6 +230,9 @@ struct NightsView: View {
                                fresh: model.justAdded == ev.id,
                                widestRank: model.db.eveningRank.count)
                     .onTapGesture { recapId = ev.id }
+                    // Dips under a finger like the cards do (it never completes, so the tap and
+                    // the long-press menu below still win).
+                    .pressDip()
                     .accessibilityAddTraits(.isButton)
                     .accessibilityHint("Opens the night's recap")
                     .contextMenu {
@@ -252,6 +255,8 @@ struct NightsView: View {
                     .accessibilityAction(named: "Share") { prepareShare(ev) }
                     .accessibilityAction(named: "Edit night") { editingId = ev.id }
                     .id(ProfileScrollID.night(ev.id))
+                    // The rows on screen when Nights opens rise in together, like the cards.
+                    .riseIn(0, scope: "nights")
                 StopPhotoRetryBanner(nightId: ev.id)
             }
         }

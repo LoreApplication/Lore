@@ -9,6 +9,9 @@
 #     this screenshot pipeline (scripts/ci-screenshots.sh, this file). The Linux `gate` job decides
 #     with .github/scripts/ci-changes.sh (ui=true); any other PR skips the macOS job, which still
 #     reports its check as skipped (passing). See docs/ci.md, "What a PR skips".
+#   - on a push to main that changes the app or this pipeline, to refresh the baseline
+#     the Ubuntu diff job compares PRs against.
+# After shots are captured, a Linux job runs scripts/screenshot_harness.py (docs/screenshot-harness.md).
 #
 # Runner: with the repo variable USE_NOAH_MAC=true, non-fork runs go to Noah's self-hosted Mac
 # (labels self-hosted, macOS, noah-mac) unless USE_NOAH_MAC_SCREENSHOTS is 'false'; otherwise, and
@@ -29,6 +32,14 @@ on:
         default: ''
   pull_request:
     types: [ opened, synchronize, reopened, labeled ]
+  # main's screenshots are the baseline the Ubuntu diff job compares PRs against.
+  push:
+    branches: [ main ]
+    paths:
+      - 'LoreApp/**'
+      - 'scripts/ci-screenshots.sh'
+      - 'scripts/screenshot_harness.py'
+      - '.github/workflows/screenshots.yml'
 
 concurrency:
   # Adding some other label to a PR starts a run that only skips; it gets its own group so it
@@ -76,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           run=false
-          if [[ "$EVENT" == "workflow_dispatch" ]]; then
+          if [[ "$EVENT" == "workflow_dispatch" || "$EVENT" == "push" ]]; then
             run=true
           elif [[ "$ACTION" == "labeled" ]]; then
             # Only the screenshots label itself starts a run; other labels don't.
@@ -210,3 +221,123 @@ jobs:
             xcrun simctl erase "$UDID" || echo "::warning::Couldn't erase $SIM_NAME ($UDID)"
           done
           true
+
+  # Cheap Linux tests for the zero-AI screenshot harness. Always runs: the
+  # Screenshots workflow already starts on every PR, and these tests need no Mac.
+  harness-tests:
+    name: Screenshot harness tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Pillow
+        run: python3 -m pip install pillow
+
+      - name: Run harness tests
+        run: python3 scripts/tests/test_screenshot_harness.py
+
+  # After shots are captured: compare with main on a free Ubuntu runner, upload
+  # the lightweight report, and post one sticky PR comment. This job never lands
+  # on Noah's Mac. The capture job above stays read-only.
+  diff:
+    name: Screenshot diff report
+    needs: [gate, screenshots]
+    if: github.event_name == 'pull_request' && needs.gate.outputs.run == 'true' && needs.screenshots.result != 'skipped' && needs.screenshots.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Pillow
+        run: python3 -m pip install pillow
+
+      - name: Download this PR's screenshots
+        uses: actions/download-artifact@v4
+        with:
+          name: screenshots
+          path: pr-shots
+
+      - name: Download main's baseline screenshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p baseline
+          found=false
+          while IFS= read -r run_id; do
+            [[ -z "$run_id" ]] && continue
+            if gh run download "$run_id" -n screenshots -D baseline; then
+              if find baseline -name '*.png' | grep -q .; then
+                echo "Baseline from main Screenshots run $run_id"
+                found=true
+                break
+              fi
+            fi
+            rm -rf baseline
+            mkdir -p baseline
+          done < <(gh run list --workflow screenshots.yml --branch main --status success --limit 15 --json databaseId --jq '.[].databaseId')
+          if [[ "$found" != true ]]; then
+            echo "No main baseline artifact yet; the harness will mark every screen as new."
+            rm -rf baseline
+            mkdir -p baseline
+          fi
+
+      - name: Run the screenshot harness
+        run: |
+          set -euo pipefail
+          python3 scripts/screenshot_harness.py --pr-dir pr-shots --baseline-dir baseline --out screenshot-diff-report
+
+      - name: Upload screenshot-diff-report
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-diff-report
+          path: screenshot-diff-report
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Post or update the sticky PR comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          body=$(cat screenshot-diff-report/summary.md)
+          body="$body
+
+          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          Artifact: \`screenshot-diff-report\` (contact sheets + summaries; not the full-res PNGs)."
+          marker='<!-- lore-screenshot-diff-report -->'
+          existing=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" --paginate \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | tail -n 1)
+          if [[ -n "$existing" ]]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${existing}" -f body="$body" >/dev/null
+            echo "Updated comment $existing"
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -f body="$body" >/dev/null
+            echo "Posted a new screenshot diff comment"
+          fi
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Screenshot diff"
+            echo
+            if [[ -f screenshot-diff-report/summary.md ]]; then
+              cat screenshot-diff-report/summary.md
+            else
+              echo "No summary.md (the harness did not finish)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

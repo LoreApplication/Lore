@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""Offline synthetic-PNG tests for scripts/screenshot_harness.py."""
+
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import screenshot_harness as harness  # noqa: E402
+
+# Phone-like canvas so chrome masking has real pixels to cover.
+W, H = 180, 390
+
+
+def phone(color=(32, 96, 160), clock=(240, 240, 240), body_mark=None) -> Image.Image:
+    im = Image.new("RGB", (W, H), color)
+    draw = ImageDraw.Draw(im)
+    # Status-bar clock blob (inside the masked top strip).
+    draw.rectangle((12, 6, 48, 18), fill=clock)
+    # Home indicator blob (inside the masked bottom strip).
+    draw.rounded_rectangle((70, H - 12, 110, H - 6), radius=2, fill=(230, 230, 230))
+    # Real UI content below the status bar.
+    draw.rectangle((20, 80, 160, 200), fill=(250, 250, 250))
+    draw.rectangle((20, 220, 160, 260), fill=(20, 20, 20))
+    if body_mark:
+        draw.rectangle(body_mark, fill=(220, 40, 40))
+    return im
+
+
+def save(im: Image.Image, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    im.save(path, format="PNG")
+
+
+class ScreenshotHarnessTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.pr = self.root / "pr"
+        self.base = self.root / "baseline"
+        self.out = self.root / "out"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def run_harness(self, baseline: Path | None = None) -> dict:
+        return harness.run(self.pr, baseline if baseline is not None else self.base, self.out)
+
+    def screen(self, summary: dict, key: str) -> dict:
+        for item in summary["screens"]:
+            if item["key"] == key:
+                return item
+        self.fail(f"missing screen {key} in {summary['screens']}")
+
+    def test_identical_screens_are_unchanged(self) -> None:
+        save(phone(), self.base / "large" / "01-who.png")
+        save(phone(), self.pr / "large" / "01-who.png")
+        summary = self.run_harness()
+        self.assertEqual(summary["counts"]["unchanged"], 1)
+        self.assertEqual(summary["counts"]["changed"], 0)
+        self.assertEqual(self.screen(summary, "large/who")["status"], "unchanged")
+        sheets = list((self.out / "contact-sheets").glob("*.png"))
+        self.assertEqual(sheets, [])
+
+    def test_status_bar_clock_change_is_unchanged(self) -> None:
+        save(phone(clock=(240, 240, 240)), self.base / "large" / "02-feed.png")
+        save(phone(clock=(10, 200, 40)), self.pr / "large" / "02-feed.png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/feed")
+        self.assertEqual(item["status"], "unchanged")
+        self.assertEqual(summary["counts"]["changed"], 0)
+        self.assertLess(item["percent_changed"], 0.15)
+
+    def test_real_ui_diff_is_changed(self) -> None:
+        save(phone(), self.base / "large" / "03-log.png")
+        save(phone(body_mark=(30, 100, 90, 150)), self.pr / "large" / "03-log.png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/log")
+        self.assertEqual(item["status"], "changed")
+        self.assertGreater(item["percent_changed"], 0.15)
+        self.assertEqual(summary["counts"]["changed"], 1)
+        self.assertTrue((self.out / item["contact_sheet"]).is_file())
+
+    def test_blank_frame_is_flagged(self) -> None:
+        save(phone(), self.base / "large" / "04-blank.png")
+        save(Image.new("RGB", (W, H), (255, 255, 255)), self.pr / "large" / "04-blank.png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/blank")
+        self.assertEqual(item["status"], "flagged")
+        self.assertIn("blank", item["flags"])
+        self.assertEqual(summary["counts"]["flagged"], 1)
+
+    def test_corrupt_image_is_flagged(self) -> None:
+        save(phone(), self.base / "large" / "05-bad.png")
+        bad = self.pr / "large" / "05-bad.png"
+        bad.parent.mkdir(parents=True, exist_ok=True)
+        bad.write_bytes(b"this is not a png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/bad")
+        self.assertEqual(item["status"], "flagged")
+        self.assertIn("corrupt", item["flags"])
+
+    def test_new_screen(self) -> None:
+        save(phone(), self.base / "large" / "01-who.png")
+        save(phone(), self.pr / "large" / "01-who.png")
+        save(phone(), self.pr / "large" / "09-fresh.png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/fresh")
+        self.assertEqual(item["status"], "new")
+        self.assertIn("new", item["flags"])
+        self.assertEqual(summary["counts"]["new"], 1)
+
+    def test_missing_screen(self) -> None:
+        save(phone(), self.base / "large" / "01-who.png")
+        save(phone(), self.base / "large" / "02-gone.png")
+        save(phone(), self.pr / "large" / "01-who.png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/gone")
+        self.assertEqual(item["status"], "missing")
+        self.assertIn("missing", item["flags"])
+        self.assertEqual(summary["counts"]["missing"], 1)
+
+    def test_missing_baseline_marks_all_new(self) -> None:
+        save(phone(), self.pr / "large" / "01-who.png")
+        save(phone(), self.pr / "large" / "02-feed.png")
+        summary = harness.run(self.pr, self.root / "no-such-baseline", self.out)
+        self.assertTrue(summary["baseline_missing"])
+        self.assertEqual(summary["counts"]["new"], 2)
+        self.assertEqual(summary["counts"]["unchanged"], 0)
+
+    def test_numbered_prefix_does_not_break_matching(self) -> None:
+        save(phone(), self.base / "large" / "11-who.png")
+        save(phone(), self.pr / "large" / "04-who.png")
+        summary = self.run_harness()
+        self.assertEqual(self.screen(summary, "large/who")["status"], "unchanged")
+
+    def test_resolution_mismatch_is_flagged(self) -> None:
+        save(phone(), self.base / "large" / "01-who.png")
+        save(phone().resize((W, H + 20)), self.pr / "large" / "01-who.png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/who")
+        self.assertEqual(item["status"], "flagged")
+        self.assertIn("resolution", item["flags"])
+
+    def test_contact_sheet_and_reports(self) -> None:
+        save(phone(), self.base / "large" / "01-who.png")
+        save(phone(body_mark=(40, 110, 120, 180)), self.pr / "large" / "01-who.png")
+        save(phone(), self.base / "accessibility-extra-large" / "01-who.png")
+        save(phone(), self.pr / "accessibility-extra-large" / "01-who.png")
+        summary = self.run_harness()
+        self.assertTrue((self.out / "summary.json").is_file())
+        self.assertTrue((self.out / "summary.md").is_file())
+        self.assertTrue((self.out / "report.html").is_file())
+        loaded = json.loads((self.out / "summary.json").read_text())
+        self.assertEqual(loaded["counts"]["changed"], 1)
+        self.assertEqual(loaded["counts"]["unchanged"], 1)
+        self.assertEqual(loaded["counts"]["new"], 0)
+        md = (self.out / "summary.md").read_text()
+        self.assertIn("1 changed", md)
+        self.assertIn("lore-screenshot-diff-report", md)
+        html = (self.out / "report.html").read_text()
+        self.assertIn("data:image/png;base64,", html)
+        self.assertIn("large/who", html)
+        with Image.open(self.out / "contact-sheets" / "large__who.png") as sheet:
+            self.assertGreater(sheet.size[0], sheet.size[1] // 2)
+        # Unchanged screens stay out of the gallery.
+        self.assertNotIn("accessibility-extra-large/who", html)
+
+    def test_cli_exit_zero(self) -> None:
+        save(phone(), self.base / "large" / "01-who.png")
+        save(phone(), self.pr / "large" / "01-who.png")
+        rc = harness.main(
+            ["--pr-dir", str(self.pr), "--baseline-dir", str(self.base), "--out", str(self.out)]
+        )
+        self.assertEqual(rc, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

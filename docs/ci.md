@@ -7,7 +7,7 @@ Lore builds, tests and takes simulator screenshots on GitHub's macOS runners. Th
 | Workflow | File | When | Jobs |
 | --- | --- | --- | --- |
 | Swift | `.github/workflows/swift.yml` | Every PR into any branch (stacked PRs too), and every push to `main`. On a PR the macOS job is skipped when the PR can't affect it (see "What a PR skips"); pushes to `main` skip it only when just `docs/` or `.md` files change. | `Detect changes` (Linux, seconds), then `LoreCore + app tests`: the LoreCore tests (`swift test`), then the app build and LoreAppTests (xcodebuild on an iPhone simulator), on one runner: `macos-latest`, or Noah's Mac when `USE_NOAH_MAC` is on and `USE_NOAH_MAC_SCREENSHOTS` is `false` (see "Noah's Mac runner"). |
-| Screenshots | `.github/workflows/screenshots.yml` | PRs that change `LoreApp/**`, `scripts/ci-screenshots.sh` or the workflow; PRs with the `screenshots` label (adding the label starts a run); or by hand. | `gate` (Linux, seconds), then `Screenshots (standard + XL text)`: every screen of the Debug-only screenshot harness, at standard text and at the XL accessibility size (`accessibility-extra-large`), on Noah's Mac when `USE_NOAH_MAC` is on (the default choice), else `macos-latest` (see "Noah's Mac runner"). |
+| Screenshots | `.github/workflows/screenshots.yml` | PRs that change `LoreApp/**`, `scripts/ci-screenshots.sh` or the workflow; PRs with the `screenshots` label (adding the label starts a run); pushes to `main` that change the app or this pipeline (baseline shots); or by hand. | `gate` (Linux, seconds), `Screenshot harness tests` (Linux), then `Screenshots (standard + XL text)`: every screen of the Debug-only screenshot harness, at standard text and at the XL accessibility size (`accessibility-extra-large`), on Noah's Mac when `USE_NOAH_MAC` is on (the default choice), else `macos-latest` (see "Noah's Mac runner"). On a PR, a Linux `Screenshot diff report` job then compares the shots with `main` (see [screenshot-harness.md](screenshot-harness.md)). |
 | Bug sweep | `.github/workflows/bug-sweep.yml` | Every hour on `main`, every push to `main`, by hand (`gh workflow run bug-sweep.yml`), and PRs that change the sweep itself. Not a required check. | `Full-app sweep (tests + every screenshot)`: LoreCore tests, every testable in the LoreApp scheme, every harness screen (the full list, not the PR default) at standard and XL text, and a check for app crash reports, on one runner. Uploads `TestResults`, `screenshots` and `sweep-report`. On `main`, a failure opens or comments on the issue "Bug sweep failure on main" (with the failing tests and run link); the next green run closes it. |
 | Retry jobs that never got a runner | `.github/workflows/retry-unassigned-runners.yml` | When a Swift, Screenshots or Bug sweep run fails. | Reruns the failed jobs (up to 2 extra attempts) only when a job never got a macOS runner (ran no steps). Real build or test failures are left alone. |
 | Cache cleanup | `.github/workflows/cache-cleanup.yml` | Mondays, or by hand. | Deletes repo caches created more than 7 days ago. |
@@ -71,7 +71,7 @@ runs-on: ${{ fromJSON((vars.USE_NOAH_MAC == 'true' && vars.USE_NOAH_MAC_SCREENSH
 
 `swift.yml` is the same with `vars.USE_NOAH_MAC_SCREENSHOTS == 'false'`, so exactly one of the two can match.
 
-**Both jobs stay read-only**, because they can land on a machine that isn't GitHub's: `permissions: contents: read`, no secrets, no token passed to any step, and checkout runs with `persist-credentials: false` so the token isn't left in `.git/config` on the Mac. Neither workflow uses secrets, grants write permissions or has a `pull_request_target` trigger. (Screenshots' Linux `gate` job reads the PR's file list with the read-only token; it never runs on the Mac.) `.github/scripts/ci-runner-test.sh` (run by Swift's `Detect changes` on every PR) checks all of this, the exact `runs-on` expressions, that no other workflow names the self-hosted runner, and the Screenshots clean-up below, so a later edit that breaks it turns the check red. Don't add secrets, write permissions or a `pull_request_target` trigger to either workflow.
+**Both jobs stay read-only**, because they can land on a machine that isn't GitHub's: `permissions: contents: read`, no secrets, no token passed to any step, and checkout runs with `persist-credentials: false` so the token isn't left in `.git/config` on the Mac. Neither workflow uses secrets or has a `pull_request_target` trigger. Screenshots' Linux `gate` and `Screenshot harness tests` jobs stay read-only too. The Linux `Screenshot diff report` job is the one exception: it needs `pull-requests: write` to post a sticky comment, and it never runs on the Mac. `.github/scripts/ci-runner-test.sh` (run by Swift's `Detect changes` on every PR) checks all of this, the exact `runs-on` expressions, that no other workflow names the self-hosted runner, and the Screenshots clean-up below, so a later edit that breaks it turns the check red. Don't add secrets, write permissions on a Mac job, or a `pull_request_target` trigger to either workflow.
 
 **Screenshots on a Mac that isn't wiped between jobs.** A GitHub runner is a fresh machine every time; Noah's Mac isn't. So the Screenshots job:
 
@@ -132,6 +132,14 @@ gh run download <run-id> -n screenshots -D shots
 ```
 
 `shots/large/` has standard text size; `shots/accessibility-extra-large/` has the XL size. Files are numbered in harness order, e.g. `shots/large/11-who.png`. The run's summary page lists every file and links the artifact.
+
+For a PR, prefer the lightweight diff report (contact sheets of changed screens only, plus `summary.md`):
+
+```sh
+scripts/fetch-pr-screenshots.sh <pr-number>
+```
+
+See [screenshot-harness.md](screenshot-harness.md). The Screenshots run also posts one sticky PR comment with the changed / unchanged / flagged counts.
 
 The screens come from `ScreenshotHarness` in `LoreApp/LoreApp.swift` (launch argument `-LoreShotScreen <name>`; made-up data, no sign-in, no network). To add a screen, add a case there and add its name to `DEFAULT_SCREENS` in `scripts/ci-screenshots.sh`. Any name can end in `@2`, `@3`… to shoot the same screen scrolled down that many pages; pages needed only at XL text go in `XL_SCREENS`. To change the text sizes, set `SIZES` (simctl `content_size` names) in the workflow.
 

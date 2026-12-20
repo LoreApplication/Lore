@@ -28,7 +28,14 @@ check() { # check "<description>" <command...>
     fails=$((fails + 1))
   fi
 }
-absent() { ! grep -Eq "$@"; }
+absent() {
+  # grep -Eq pattern file   OR   absent pattern <(content) via a file path
+  if [[ $# -eq 2 && -e "$2" ]]; then
+    ! grep -Eq "$1" "$2"
+  else
+    ! grep -Eq "$@"
+  fi
+}
 
 # job_block <file> <job id>: that job's block (up to the next job or the end of the file), without
 # comment lines (so the comments explaining the rules can't trip the checks).
@@ -62,15 +69,23 @@ guard_job() {
 guard_job "Swift tests" "$tests_code" "$want_tests_runs_on" $'    permissions:\n      contents: read\n    timeout-minutes'
 guard_job "Screenshots" "$shots_code" "$want_shots_runs_on" $'    permissions:\n      contents: read\n    timeout-minutes'
 
-# Workflow-wide rules for both files.
+# Workflow-wide rules for both files. Screenshots' Linux `diff` job may write a
+# PR comment; every job that can land on Noah's Mac stays read-only.
 for f in "$swift" "$shots"; do
   name=$(basename "$f")
   check "$name uses no secrets" absent 'secrets\.' "$f"
-  check "$name grants no write permission" absent '^[[:space:]]+[a-z-]+:[[:space:]]*write' "$f"
   check "$name has no pull_request_target trigger" absent 'pull_request_target' "$f"
   check "$name names noah-mac only in one runs-on" \
     test "$(grep -v '^[[:space:]]*#' "$f" | grep -c 'noah-mac')" -eq 1
 done
+check "swift.yml grants no write permission" absent '^[[:space:]]+[a-z-]+:[[:space:]]*write' "$swift"
+shots_without_diff=$(awk '$0 == "  diff:" {skip=1; next} skip && /^  [A-Za-z0-9_-]+:/ {skip=0} !skip' "$shots")
+check "screenshots.yml grants write only on the Linux diff job" \
+  absent '^[[:space:]]+[a-z-]+:[[:space:]]*write' <(printf '%s\n' "$shots_without_diff")
+diff_code=$(job_block "$shots" diff)
+check "Screenshots diff job exists" test -n "$diff_code"
+check "Screenshots diff job runs on ubuntu-latest" has "$diff_code" "runs-on: ubuntu-latest"
+check "Screenshots diff job never names the self-hosted Mac" lacks "$diff_code" 'noah-mac|self-hosted'
 swift_text=$(cat "$swift")
 shots_text=$(cat "$shots")
 check "swift.yml workflow permissions are contents: read" has "$swift_text" $'\npermissions:\n  contents: read\n\njobs:'

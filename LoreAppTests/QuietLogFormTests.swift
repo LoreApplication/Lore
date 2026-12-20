@@ -39,7 +39,10 @@ final class QuietLogFormTests: XCTestCase {
         }
     }
 
-    func testTheNameFieldSitsUnderTheStops() throws {
+    /// Log a night v2 (the approved mockup): the night's name is the headline over the map and
+    /// the stops, with the auto name as its default and suggestions as chips, so nothing needs
+    /// typing. (It replaces B2's optional name field under the stops.)
+    func testTheNameLeadsWithTheAutoNameAndChips() throws {
         var flow = FlowState()
         flow.date = "2026-12-12"
         flow.stops = stops()
@@ -47,13 +50,36 @@ final class QuietLogFormTests: XCTestCase {
         auth.currentUsername = "noah"
         let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: auth, onClose: {}))
         try ScreenElements.read(view, height: 2_400) { elements in
-            let name = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Name the night" },
-                                     "\(ScreenElements.labels(elements))")
-            let lastStop = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: elements))
-            XCTAssertGreaterThan(name.accessibilityFrame.minY, lastStop.accessibilityFrame.maxY,
-                                 "the optional name comes after the stops")
+            let labels = ScreenElements.labels(elements)
+            let name = try XCTUnwrap(elements.first { $0.accessibilityLabel == "Name the night" }, "\(labels)")
+            let firstStop = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").hasPrefix("Stop 1: Dante") },
+                                          "\(labels)")
+            XCTAssertLessThan(name.accessibilityFrame.minY, firstStop.accessibilityFrame.minY,
+                              "the name leads, over the stops")
+            XCTAssertTrue(labels.contains("WV Holiday Bar Crawl"), "a name chip: \(labels)")
+            XCTAssertTrue(labels.contains("Type a name"), "the pencil: \(labels)")
         }
-        // Left empty, the night is saved under the name the field shows.
+        // Nothing picked, the night is saved under the auto name the headline shows.
         XCTAssertEqual(autoTitle(date: "2026-12-12", username: "noah"), "Noah's Saturday night")
+        XCTAssertEqual(NightNameChips.suggestions(autoName: "Noah's Saturday night", date: flow.date,
+                                                  areas: flow.stops.map(\.area),
+                                                  categories: flow.stops.map(\.category)).first,
+                       "Noah's Saturday night")
+    }
+
+    /// A best guess ("Smalls?") never blocks Rank: the screen's button is on with one standing.
+    func testABestGuessLeavesRankOn() throws {
+        var flow = FlowState()
+        flow.date = "2026-12-19"
+        var smalls = StopDraft(tmpId: "g1", name: "Smalls", category: .club, timeMinutes: 80)
+        smalls.bestGuess = true
+        flow.stops = [StopDraft(tmpId: "g0", name: "Bar Pisellino", category: .drinks, timeMinutes: 21 * 60 + 10), smalls]
+        let view = XLLayoutProbe.flowPage(LogNightView(flow: .constant(flow), auth: AuthModel(), onClose: {}))
+        try ScreenElements.read(view) { elements in
+            let rank = try XCTUnwrap(ScreenElements.button("Rank this night\u{00A0}→", in: elements),
+                                     "\(ScreenElements.labels(elements))")
+            XCTAssertFalse(rank.accessibilityTraits.contains(.notEnabled), "Smalls? doesn't hold up Rank")
+            XCTAssertTrue(ScreenElements.labels(elements).contains { $0.contains("best guess Smalls") })
+        }
     }
 }

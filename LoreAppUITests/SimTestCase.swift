@@ -471,6 +471,11 @@ class SimTestCase: XCTestCase {
     /// Adds a typed stop on New night out.
     func addStop(_ name: String) {
         let search = field("log.stopSearch")
+        // Log a night v2: the search is in "Add a stop".
+        if !exists(search, within: 2) {
+            dismissKeyboard()
+            tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
+        }
         type(name, into: search)
         // The + names what the box holds ("Add Dante as a stop"). On a slow runner the keyboard can
         // lose the last keys while the suggestions appear (run 50242428411 added "Da"), so type it
@@ -481,7 +486,8 @@ class SimTestCase: XCTestCase {
             type(name, into: search, clearing: true)
         }
         tap(wait(add, "+ for \(name) in the search box"), "add stop \(name)")
-        wait(button("Remove \(name)"), "stop \(name) on the timeline")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Stop ", name)).firstMatch
+        wait(row, "stop \(name) on the night")
     }
 
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
@@ -540,14 +546,24 @@ class SimTestCase: XCTestCase {
     /// The add flow's last screen (A1): the night's share card. "Not now" closes the flow, to
     /// Profile → Nights on the night.
     func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
-        let notNow = wait(button("share.notNow"), "the share card, the add flow's last screen",
-                          timeout: 20, file: file, line: line)
-        tap(notNow, "Not now on the share card", file: file, line: line)
+        let done = wait(button("share.done"), "the share card, the add flow's last screen",
+                        timeout: 20, file: file, line: line)
+        tap(done, "Done on the share card", file: file, line: line)
+    }
+
+    /// Log a night v2: "Who was there?" opens on one-tap suggestions; "Someone else?" is the search.
+    func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
+        if !exists(field("Search people"), within: 2) {
+            tap(wait(button("Someone else?"), "Someone else? on Who was there?", file: file, line: line),
+                "Someone else?", file: file, line: line)
+        }
     }
 
     /// "Who was there?" skipped, then the share card closed: the add flow is done.
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
-        tap(button("Skip"), "Skip on Who was there?", file: file, line: line)
+        // Nobody added: "Share the night →" moves on to the card.
+        tap(wait(button("who.share"), "Share the night on Who was there?", file: file, line: line),
+            "Share the night", file: file, line: line)
         closeShareCard(file: file, line: line)
     }
 }

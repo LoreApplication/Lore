@@ -53,7 +53,8 @@ struct RankStepView: View {
     var body: some View {
         Group {
             if session.ranker != nil {
-                RankFunFlowView(session: session, onClose: onClose)
+                RankFunFlowView(session: session, onClose: onClose, guesses: guesses,
+                                onNotGuess: { venueId, place in replaceGuess(venueId, with: place) })
             } else {
                 // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.
                 VStack(alignment: .leading, spacing: 0) {
@@ -117,6 +118,41 @@ struct RankStepView: View {
             }
         }
         .onChange(of: session.climbs.count) { _, _ in revealWhenClimbsAreDone() }
+        // Rating a best guess confirms it (`BestGuess.standing`).
+        .onChange(of: session.ranker?.bands) { _, bands in
+            guard let bands else { return }
+            let rated = Set(bands.keys)
+            for m in Self.matchedStops(session, drafts: flow.stops) where m.draft.bestGuess && rated.contains(m.venue.id) {
+                if let i = flow.stops.firstIndex(where: { $0.tmpId == m.draft.tmpId }) { flow.stops[i].bestGuess = false }
+            }
+        }
+    }
+
+    /// Tonight's best guesses by venue id, with the places of the same kind nearby ("Not Smalls?").
+    /// Same kind only: a stop keeps its list while it's ranked.
+    private var guesses: [String: [DraftPlaceCandidate]] {
+        var out: [String: [DraftPlaceCandidate]] = [:]
+        for m in Self.matchedStops(session, drafts: flow.stops) where m.draft.bestGuess {
+            out[m.venue.id] = m.draft.guessAlternatives.filter { $0.category == m.venue.category }
+        }
+        return out
+    }
+
+    /// "Not Smalls?": the stop becomes the place picked, on the night and in the ranking.
+    private func replaceGuess(_ venueId: String, with place: DraftPlaceCandidate) {
+        let matched = Self.matchedStops(session, drafts: flow.stops).first { $0.venue.id == venueId }
+        session.work.items[venueId]?.name = place.name
+        session.work.items[venueId]?.area = place.area
+        session.work.items[venueId]?.latitude = place.latitude
+        session.work.items[venueId]?.longitude = place.longitude
+        if let m = matched, let i = flow.stops.firstIndex(where: { $0.tmpId == m.draft.tmpId }) {
+            flow.stops[i].name = place.name
+            flow.stops[i].area = place.area
+            flow.stops[i].latitude = place.latitude
+            flow.stops[i].longitude = place.longitude
+            flow.stops[i].bestGuess = false
+        }
+        session.revision += 1
     }
 
     /// Saved first, then the reveal once the climb on screen (if any) has moved on.
@@ -715,10 +751,12 @@ struct RevealStepView: View {
     let onDone: () -> Void
     /// False when the share card comes at the end of the flow anyway (A1): no "Share the card" here.
     var offersShareLink: Bool = true
+    /// "Who was there? →" when that comes next (Log a night v2); "Done" otherwise.
+    var doneTitle: String? = nil
     @State private var showShareCard = false
     @State private var popped = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The big "#2", scaled with the text size.
+    /// The big number's scale with the text size (60 at the standard size).
     @ScaledMetric(relativeTo: .largeTitle) private var rankSize: CGFloat = 60
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Screenshots of the Reduce Motion version (the environment value can't be set).
@@ -726,210 +764,95 @@ struct RevealStepView: View {
     /// False draws the end of the entrance at once, so a screenshot never catches it midway.
     var animatesIn: Bool = true
     @State private var confetti: Double = 0
+    @State private var settled = false
     private var still: Bool { reduceMotionOverride ?? reduceMotion }
 
+    /// The reveal scales with the night (`RevealTier`): its number, its confetti, its haptics.
+    private var tier: RevealTier { RevealTier.of(bucket: result.bucket) }
+    private var isNewNumberOne: Bool { RevealTier.isNewNumberOne(position: result.position, total: result.total) }
+    /// How much the entrance moves: 1 for a great night, 0.5 good, 0.15 meh (the mockup's `k`).
+    private var k: Double { tier == .great ? 1 : (tier == .good ? 0.5 : 0.15) }
+
+    static let photoHeight: CGFloat = 318
+
     var body: some View {
-        let band = displayBand(bucket: result.bucket, score: result.nightScore,
-                               scoresVisible: result.showNightScore)
-        // Standard text: the content scrolls above a bar with Share and Done, so the buttons never
-        // cover the ranking. Accessibility text: the buttons come after the content in the same
-        // scroll view, so the cards get the whole screen (see ScreenWithActions).
-        ScreenWithActions {
-            revealContent(band: band)
-                .padding(.bottom, Theme.spaceLG)
+        LNScreen(actionsBottom: 20) {
+            VStack(alignment: .leading, spacing: 0) {
+                nightBlock
+                revealContent
+                    .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 20)
+            }
         } actions: {
             actionButtons
         }
-        .onAppear {
-            if !animatesIn { popped = true; confetti = 1; return }
-            guard !still else { popped = true; return }
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.7)) { popped = true }
-            // The first log's "Your first #1!": about 250 ms of ink-line confetti.
-            if result.isFirstLog { withAnimation(.easeOut(duration: 0.25)) { confetti = 1 } }
-        }
+        .background(LN.bg)
+        .onAppear(perform: enter)
         .sheet(isPresented: $showShareCard) {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
         }
     }
 
-    /// Saved (rank-fun R3): the rank big, "Great night · 9.1" small, the weekly streak (shown
-    /// only here), tonight's spots with their new ranks. Done is the only accent action.
-    private func revealContent(band: Band) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceLG) {
-            Text("Saved").font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .accessibilityAddTraits(.isHeader)
+    private func enter() {
+        LNHaptics.play(tier.haptics, after: still || !animatesIn ? 0.05 : 0.98)
+        if !animatesIn { popped = true; settled = true; confetti = 1; return }
+        guard !still else { popped = true; settled = true; return }
+        withAnimation(.easeOut(duration: 1.4 + 0.6 * k)) { settled = true }
+        withAnimation(.spring(response: 0.5 + 0.2 * k, dampingFraction: 0.62).delay(0.52)) { popped = true }
+        if tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: result.isFirstLog) {
+            withAnimation(.easeOut(duration: 1.1).delay(0.98)) { confetti = 1 }
+        }
+    }
+
+    // MARK: The night: its photo clean on top, the sky behind its name only
+
+    private var dayLine: String {
+        ["saved", RankFunCopy.savedDateLine(date: result.date, stopCount: result.stopCount)
+            .replacingOccurrences(of: "\u{00A0}", with: " ").lowercased()]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var nightBlock: some View {
+        let photo = result.photos.first?.image
+        let skyTop = photo == nil ? 0 : Self.photoHeight - 58
+        return ZStack(alignment: .topLeading) {
+            if let photo {
+                Color.clear.frame(height: Self.photoHeight)
+                    .overlay(Image(uiImage: photo).resizable().scaledToFill()
+                        .scaleEffect(settled || still ? 1 : 1 + 0.1 * k)
+                        .brightness(settled || still ? 0 : -0.25))
+                    .overlay(LinearGradient(colors: [.black.opacity(0.32), .clear], startPoint: .top,
+                                            endPoint: UnitPoint(x: 0.5, y: 0.28)))
+                    .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 28, bottomTrailingRadius: 28, style: .continuous))
+                    .accessibilityHidden(true)
+                    .zIndex(1)
+            }
             header
-            Group {
-                if result.isFirstLog { firstLogRow } else { rankRow }
-            }
-            // Simulator tests read the rank from this (LoreAppUITests).
-            .accessibilityIdentifier("reveal.rank")
-            if let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
-                // The chip and its line side by side; the line goes under the chip when they don't fit.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Theme.spaceSM) { streakChip(streak); streakLine.fixedSize() }
-                    VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                        streakChip(streak)
-                        streakLine.fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-
-
-            if !result.spots.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("TONIGHT'S SPOTS").font(Theme.caption).fontWeight(.semibold)
-                        .foregroundColor(Theme.textSecondary)
-                        .padding(.bottom, Theme.spaceSM)
-                    ForEach(result.spots) { spot in spotRow(spot) }
-                }
-                .padding(.top, Theme.spaceSM)
-            }
-
-            // First night ever, and every night until scores unlock (design/v3 First5Reveal). Under
-            // tonight's spots, so the rank, the streak and the spots come first.
-            if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
-                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights))
-            }
-
-            if result.anyEstimated {
-                Label(RankFunCopy.sharpen, systemImage: "sparkle")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                .padding(.top, (photo == nil ? 36 : Self.photoHeight) + 15)
+                .padding(.horizontal, 22).padding(.bottom, 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .opacity(settled || still ? 1 : 0)
+                .offset(y: settled || still ? 0 : 14)
+                .zIndex(2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// The first log (no history to compare against): a celebration instead of "#1 of 1".
-    /// Ink-line confetti for about 250 ms; under Reduce Motion the headline alone, no confetti.
-    private var firstLogRow: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            // The confetti bursts in the space after the headline, never over text.
-            HStack(spacing: 0) {
-                Text(RankFunCopy.firstLogTitle)
-                    .font(.system(size: rankSize * 0.6, weight: .semibold, design: .serif))
-                    .foregroundColor(Theme.accent)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            // Pinned to the headline's bottom, so it only rises into the space above.
-            .overlay(alignment: .bottomTrailing) {
-                // None at accessibility sizes, where the headline wraps into that space.
-                if !still && !typeSize.isAccessibilitySize {
-                    RankInkConfetti(progress: confetti)
-                        .frame(width: 96, height: 90)
-                        .allowsHitTesting(false)
-                }
-            }
-            if let bucket = result.bucket {
-                Text(RankFunCopy.nightBand(bucket)).font(Theme.body).fontWeight(.semibold)
-                    .foregroundColor(band(for: bucket).color)
-            }
-            Text(RankFunCopy.firstLogSub).font(Theme.body).foregroundColor(Theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+        .background(alignment: .topLeading) {
+            NightSkyBackdrop(seed: result.title + result.date)
+                .frame(height: 230)
+                .padding(.top, skyTop)
+                .opacity(settled || still ? 1 : 0)
         }
-        .padding(.vertical, Theme.spaceSM)
-        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
-        .opacity(popped || still ? 1 : 0)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func streakChip(_ streak: String) -> some View {
-        Label(streak, systemImage: "flame")
-            .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(Theme.accentWash).clipShape(Capsule())
-            .fixedSize()
-    }
-
-    private var streakLine: some View {
-        Text(RankFunCopy.streakSub).font(Theme.caption).foregroundColor(Theme.textSecondary)
-    }
-
-    /// "#2" big, with "of your nights" and "Great night · 9.1" beside it.
-    private var rankRow: some View {
-        let label = result.bucket.map(RankFunCopy.nightBand)
-        let color = result.bucket.map { band(for: $0).color } ?? Theme.textSecondary
-        return HStack(alignment: .center, spacing: Theme.spaceMD) {
-            Text("#\(result.position)")
-                .font(.system(size: rankSize, weight: .semibold, design: .serif))
-                .foregroundColor(Theme.accent)
-                .fixedSize()
-            VStack(alignment: .leading, spacing: 2) {
-                Text(RankFunCopy.savedRankSub(total: result.total))
-                    .font(Theme.body).foregroundColor(Theme.textSecondary)
-                if let label = label {
-                    RevealScoreLine(label: label, color: color,
-                                    score: result.showNightScore ? String(format: "%.1f", result.nightScore) : nil)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
-        .opacity(popped || still ? 1 : 0)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func spotRow(_ spot: RevealSpot) -> some View {
-        let p = spot.placement
-        let isNewOne = p.isNewNumberOne
-        return HStack(spacing: Theme.spaceMD) {
-            Text(p.estimated ? "~\(p.position)" : "\(p.position)")
-                .font(.system(.title3, design: .serif))
-                .foregroundColor(isNewOne ? Theme.accent : Theme.textSecondary)
-                .frame(minWidth: 26)
-            if !typeSize.isAccessibilitySize {
-                RankThumb(category: spot.category, image: result.spotImages[spot.id], url: nil)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(spot.name).font(.system(.body, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(RankFunCopy.savedSpotLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: Theme.spaceSM)
-            if isNewOne {
-                Text("New #1").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(Theme.accent).clipShape(Capsule())
-                    .fixedSize()
-            }
-        }
-        .padding(Theme.spaceSM)
-        .background(isNewOne ? Theme.accentWash : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-
-    private var actionButtons: some View {
-        VStack(spacing: Theme.spaceSM) {
-            PrimaryButton(title: "Done", action: onDone)
-                .accessibilityIdentifier("reveal.done")
-            if offersShareLink {
-                Button { showShareCard = true } label: {
-                    Text("Share the card").font(Theme.body).fontWeight(.medium).foregroundColor(Theme.textSecondary)
-                        .padding(.vertical, 8).frame(maxWidth: .infinity)
-                }
-            }
-        }
+        .background(LN.nightGround)
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            let sub = RankFunCopy.savedDateLine(date: result.date, stopCount: result.stopCount)
-            if !sub.isEmpty {
-                ChoiceCardView.MetaLine(line: sub, centered: true)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(.center)
-            }
+        VStack(alignment: .leading, spacing: 5) {
+            Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
             Text(result.title)
-                .font(Theme.display).foregroundColor(Theme.text)
+                .lnSerif(31).tracking(-0.47).foregroundColor(LN.nightText)
                 .fixedSize(horizontal: false, vertical: true)
             if let who = withLine(result.person) {
-                Text(who).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Text(who).lnMono(12).foregroundColor(LN.nightText2)
             }
         }
         // Read with commas and the full date: "Friday dinner, Dec 4, 2026, with Sam, 1 stop".
@@ -939,8 +862,191 @@ struct RevealStepView: View {
                                             person: result.person).replacingOccurrences(of: " · ", with: ", "),
                              result.stopCount > 0 ? "\(result.stopCount) stop\(result.stopCount == 1 ? "" : "s")" : ""]
             .filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityAddTraits(.isHeader)
     }
 
+    // MARK: The rank, scaled to the night
+
+    private var revealContent: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                if result.isFirstLog { firstLogRow } else if tier.showsNumber { rankRow } else { mehRow }
+            }
+            // Simulator tests read the rank from this (LoreAppUITests).
+            .accessibilityIdentifier("reveal.rank")
+            if tier != .meh, let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
+                HStack(spacing: 10) {
+                    Label(streak, systemImage: "flame")
+                        .ln(13, .bold).foregroundColor(LN.text)
+                        .padding(.horizontal, 12).frame(height: 30)
+                        .background(Capsule().fill(LN.g1.opacity(0.22)))
+                        .fixedSize()
+                    Text(RankFunCopy.streakSub.lowercased()).lnMono(11.5).foregroundColor(LN.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, 16)
+                .accessibilityElement(children: .combine)
+                .opacity(popped || still ? 1 : 0)
+            }
+            if !result.spots.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("tonight's spots").lnMono(11.5).foregroundColor(LN.text2).padding(.bottom, 4)
+                    ForEach(result.spots) { spot in spotRow(spot) }
+                }
+                .padding(.top, 22)
+            }
+            // Every night until scores unlock (design/v3 First5Reveal), after tonight's spots.
+            if revealShowsScoreUnlock(total: result.total, scoresVisible: result.showNightScore) {
+                unlockCard(ScoreUnlockProgress(rankedCount: result.rankedNights)).padding(.top, 16)
+            }
+            if result.anyEstimated {
+                Label(RankFunCopy.sharpen, systemImage: "sparkle")
+                    .lnMono(11.5).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The number's size: 94 pt for a great night, 82 for a good one, scaled with the text size.
+    private var numberSize: CGFloat { CGFloat(tier.numberPoints ?? 82) * rankSize / 60 }
+
+    /// "of your 15 nights", or "of your nights" when the count would read as a low grade.
+    private var ofLine: String {
+        result.total > 1 && result.position < result.total ? "of your \(result.total) nights"
+            : RankFunCopy.savedRankSub(total: result.total)
+    }
+
+    private var bandLine: Text {
+        let label = result.bucket.map(RankFunCopy.nightBand) ?? ""
+        let score = result.showNightScore ? Text(" · " + String(format: "%.1f", result.nightScore)).foregroundColor(LN.text2).fontWeight(.medium) : Text("")
+        return Text(label).foregroundColor(LN.text) + score
+    }
+
+    /// Great and good: the big "#1" in the gradient, "of your 15 nights", the band and score, and
+    /// "New #1 night" for a new #1 (with the confetti).
+    private var rankRow: some View {
+        HStack(alignment: .center, spacing: 16) {
+            Text("#\(result.position)")
+                .font(.system(size: numberSize, weight: .semibold, design: .serif).italic())
+                .tracking(-0.04 * numberSize)
+                .foregroundStyle(LN.gradient)
+                .padding(.trailing, 8).padding(.bottom, 8)
+                .fixedSize()
+                .scaleEffect(popped || still ? 1 : 0.3)
+                .opacity(popped || still ? 1 : 0)
+                .overlay {
+                    if tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: false), !still {
+                        LNConfetti(progress: confetti).frame(width: 260, height: 220).allowsHitTesting(false)
+                    }
+                }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ofLine).ln(15).foregroundColor(LN.text2)
+                if result.bucket != nil {
+                    bandLine.ln(17, .bold)
+                }
+                if isNewNumberOne {
+                    Text(RevealTier.newNumberOnePill).ln(12, .bold).foregroundColor(LN.ink)
+                        .padding(.horizontal, 10).frame(height: 26)
+                        .background(Capsule().fill(LN.gradient))
+                        .fixedSize()
+                        .padding(.top, 6)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .opacity(popped || still ? 1 : 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Meh: no number. The night leads, and it's still a story.
+    private var mehRow: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ReactionFaceView(kind: .meh, size: 30)
+                Text(RevealTier.mehTitle).lnSerif(34).foregroundColor(LN.text)
+            }
+            Text(RevealTier.mehLine).ln(15.5).foregroundColor(LN.text2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+            if result.total > 1 && result.position < result.total {
+                Text("#\(result.position) of your \(result.total) nights"
+                     + (result.showNightScore ? " · " + String(format: "%.1f", result.nightScore) : ""))
+                    .lnMono(11.5).foregroundColor(LN.text2).padding(.top, 8)
+            }
+        }
+        .padding(.vertical, 4)
+        .opacity(popped || still ? 1 : 0)
+        .offset(y: popped || still ? 0 : 10)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The first log (no history to compare against): a celebration instead of "#1 of 1".
+    private var firstLogRow: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text(RankFunCopy.firstLogTitle)
+                .font(.system(size: numberSize * 0.5, weight: .semibold, design: .serif).italic())
+                .foregroundStyle(LN.gradient)
+                .fixedSize(horizontal: false, vertical: true)
+                .overlay {
+                    if tier.confetti(isNewNumberOne: false, isFirstLog: true), !still {
+                        LNConfetti(progress: confetti).frame(width: 260, height: 200).allowsHitTesting(false)
+                    }
+                }
+            if let bucket = result.bucket {
+                Text(RankFunCopy.nightBand(bucket)).ln(17, .bold).foregroundColor(LN.text)
+            }
+            Text(RankFunCopy.firstLogSub).ln(15).foregroundColor(LN.text2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.vertical, Theme.spaceSM)
+        .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
+        .opacity(popped || still ? 1 : 0)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func spotRow(_ spot: RevealSpot) -> some View {
+        let p = spot.placement
+        return HStack(spacing: 12) {
+            Text(p.estimated ? "~\(p.position)" : "\(p.position)")
+                .font(.system(size: 20, weight: .semibold, design: .serif))
+                .foregroundColor(LN.text2)
+                .frame(width: 24)
+            if !typeSize.isAccessibilitySize {
+                LNThumb(image: result.spotImages[spot.id], category: spot.category, size: 40, corner: 12)
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(spot.name).ln(15.5, .semibold).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(RankFunCopy.savedSpotLine(p).replacingOccurrences(of: "\u{00A0}", with: " "))
+                    .lnMono(11.5).foregroundColor(LN.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: Theme.spaceSM)
+            if p.isNewNumberOne {
+                Text("New #1").ln(12, .bold).foregroundColor(LN.ink)
+                    .padding(.horizontal, 10).frame(height: 26)
+                    .background(Capsule().fill(LN.gradient))
+                    .fixedSize()
+            }
+        }
+        .frame(minHeight: 56)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: Theme.spaceSM) {
+            LNButton(title: doneTitle ?? "Done", style: .solid, action: onDone)
+                .accessibilityIdentifier("reveal.done")
+            if offersShareLink {
+                Button { showShareCard = true } label: {
+                    Text("Share the card").ln(15, .medium).foregroundColor(LN.text2)
+                        .padding(.vertical, 8).frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
     /// Why there's no number yet: the threshold, how far along, and how ranks become scores.
     /// The title and the count share a row when the title fits on one line; otherwise (large
     /// text) the count goes under the title, so the title keeps the card's full width.

@@ -1,0 +1,1716 @@
+import SwiftUI
+import MapKit
+import UIKit
+import LoreCore
+
+// Log a night, v2: the approved "Log a night, made fun" mockup (log-night/index.html, Dec 19),
+// built to its sizes, colors and motion. The sun opens into last night, the photos fill in the
+// map, a gut take per stop lands on the ribbon, the reveal scales with the night, then Who was
+// there and one page with one Done. Pure rules are LoreCore's `LogNightRitual.swift`.
+
+// MARK: - The mockup's tokens
+
+/// The mockup's colors (`#phone` and `#phone.light`), exactly.
+enum LN {
+    static let bg = rfAdaptive(0xFFFFFF, 0x141312)
+    static let text = rfAdaptive(0x1A1614, 0xF3EEE6)
+    static let text2 = rfAdaptive(0x6B635C, 0x9E968E)
+    static let line = rfAdaptive(0xE4E0DC, 0x2D2A27)
+    static let fill = rfAdaptive(0xEEEBE7, 0x2B2826)
+    static let card = rfAdaptive(0xF6F4F1, 0x1F1D1B)
+    static let glassline = Color(uiColor: UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor(white: 1, alpha: 0.10) : UIColor(white: 0, alpha: 0.08)
+    })
+    static let ink = Color(red: 0x1A / 255, green: 0x16 / 255, blue: 0x14 / 255)
+    static let g1 = Color(red: 0xF9 / 255, green: 0xA8 / 255, blue: 0xC9 / 255)
+    static let g2 = Color(red: 0xFF / 255, green: 0xCB / 255, blue: 0xA4 / 255)
+    static let g3 = Color(red: 0xCD / 255, green: 0xB4 / 255, blue: 0xF6 / 255)
+    /// `linear-gradient(120deg, #F9A8C9 0%, #FFCBA4 52%, #CDB4F6 100%)`.
+    static let gradient = LinearGradient(stops: [.init(color: g1, location: 0), .init(color: g2, location: 0.52),
+                                                 .init(color: g3, location: 1)],
+                                         startPoint: UnitPoint(x: 0.07, y: 0.25), endPoint: UnitPoint(x: 0.93, y: 0.75))
+    /// The pin ring on the map.
+    static let pinRing = rfAdaptive(0xFFFFFF, 0xF6F1EA)
+    /// The dark ground under the night's name on the reveal (`.nb`).
+    static let nightGround = Color(red: 0x0E / 255, green: 0x0C / 255, blue: 0x0B / 255)
+    static let nightText = Color(red: 0xF3 / 255, green: 0xEE / 255, blue: 0xE6 / 255)
+    static let nightText2 = Color(red: 0xB9 / 255, green: 0xB0 / 255, blue: 0xA8 / 255)
+
+    /// The gut faces' colors: Loved it pink, Good peach, Meh lilac (darker in light mode).
+    static func faceColor(_ b: Bucket) -> Color {
+        switch b {
+        case .loved: return rfAdaptive(0xD4578E, 0xF9A8C9)
+        case .fine: return rfAdaptive(0xC9692E, 0xFFCBA4)
+        case .meh: return rfAdaptive(0x8B62D6, 0xCDB4F6)
+        }
+    }
+
+    /// The ribbon dot's fill once a stop has its gut take.
+    static func dotColor(_ b: Bucket) -> Color {
+        switch b {
+        case .loved: return g1
+        case .fine: return g2
+        case .meh: return g3
+        }
+    }
+
+    /// The mockup's left and right edge for content, and for the top bar.
+    static let edge: CGFloat = 16
+    static let barEdge: CGFloat = 12
+    static let ctaHeight: CGFloat = 56
+}
+
+/// The mockup's type at its point sizes, scaled with Dynamic Type from the standard size.
+/// Gelasio (the serif) and DM Mono aren't in the app: the system serif and mono stand in.
+struct LNFont: ViewModifier {
+    enum Face { case sans, serif, mono }
+    let size: CGFloat
+    var weight: Font.Weight = .regular
+    var face: Face = .sans
+    var italic = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(typeSize))
+        let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: size, compatibleWith: traits)
+        let design: Font.Design = face == .serif ? .serif : (face == .mono ? .monospaced : .default)
+        var font = Font.system(size: scaled, weight: weight, design: design)
+        if italic { font = font.italic() }
+        return content.font(font)
+    }
+}
+
+extension View {
+    func ln(_ size: CGFloat, _ weight: Font.Weight = .regular, _ face: LNFont.Face = .sans, italic: Bool = false) -> some View {
+        modifier(LNFont(size: size, weight: weight, face: face, italic: italic))
+    }
+
+    /// The mockup's headings: Gelasio italic 600.
+    func lnSerif(_ size: CGFloat) -> some View { ln(size, .semibold, .serif, italic: true) }
+
+    /// The mockup's mono lines (DM Mono 400).
+    func lnMono(_ size: CGFloat) -> some View { ln(size, .regular, .mono) }
+}
+
+// MARK: - Haptics
+
+/// The mockup's haptic tags, played on the device.
+enum LNHaptics {
+    static func play(_ h: RevealHaptic) {
+        switch h {
+        case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case .heavy(let i): UIImpactFeedbackGenerator(style: .heavy).impactOccurred(intensity: CGFloat(i))
+        case .medium: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        case .light: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .soft: UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+        }
+    }
+
+    /// A pattern, one tap after another (`RevealTier.hapticGap` apart).
+    static func play(_ pattern: [RevealHaptic], after delay: Double = 0) {
+        for (i, h) in pattern.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay + Double(i) * RevealTier.hapticGap) { play(h) }
+        }
+    }
+
+    static func selection() { UISelectionFeedbackGenerator().selectionChanged() }
+}
+
+// MARK: - Small parts
+
+/// `.circ`: a 44 pt round button on the fill.
+struct LNCircleButton: View {
+    let systemName: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(LN.text)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(LN.fill))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// `.lgtop`: a button, a mono label in the middle and a button, 52 pt tall.
+struct LNTopBar<Left: View, Right: View>: View {
+    let label: String
+    var spoken: String? = nil
+    @ViewBuilder let left: Left
+    @ViewBuilder let right: Right
+
+    var body: some View {
+        HStack(spacing: 0) {
+            left
+            Spacer(minLength: 8)
+            Text(label).lnMono(12.5).foregroundColor(LN.text2)
+                .lineLimit(1)
+                .accessibilityLabel(spoken ?? label)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            right
+        }
+        .frame(height: 52)
+        .padding(.horizontal, LN.barEdge)
+    }
+}
+
+/// `.cta` (the gradient, ink text, a soft glow) and `.done2` (text-colored, for "Who was there? →").
+struct LNButton: View {
+    enum Style { case gradient, solid }
+    let title: String
+    var style: Style = .gradient
+    var disabled = false
+    var glow = true
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .ln(17, .bold)
+                .foregroundColor(style == .gradient ? LN.ink : LN.bg)
+                .lineLimit(2).multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity, minHeight: LN.ctaHeight)
+                .background(
+                    Capsule().fill(style == .gradient ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.text))
+                )
+                .overlay(alignment: .top) {
+                    if style == .gradient {
+                        Capsule().stroke(Color.white.opacity(0.55), lineWidth: 1).mask(
+                            LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .center))
+                    }
+                }
+                .shadow(color: LN.g1.opacity(style == .gradient && glow && !disabled ? 0.4 : 0), radius: 17, y: 10)
+                .opacity(disabled ? 0.45 : 1)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(LNPressStyle())
+        .disabled(disabled)
+    }
+}
+
+/// The mockup's press: a quick squeeze.
+struct LNPressStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+/// The flow's screens: content that scrolls, with the bottom button under it (no hairline, as in
+/// the mockup). At accessibility text sizes the button follows the content inside the scroll
+/// view, so nothing is pinned over it (the same rule as `ScreenWithActions`).
+struct LNScreen<Content: View, Actions: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var hidesActionsWithKeyboard = false
+    /// Room under the bottom button (the reveal leaves more, as `.rvs` does).
+    var actionsBottom: CGFloat = 8
+    @ViewBuilder let content: Content
+    @ViewBuilder let actions: Actions
+    @State private var keyboardUp = false
+
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            ScrollView {
+                VStack(spacing: Theme.spaceXL) {
+                    content
+                    actions.padding(.horizontal, LN.edge)
+                }
+                .padding(.bottom, Theme.spaceXL)
+            }
+        } else {
+            VStack(spacing: 0) {
+                ScrollView { content }
+                if !(hidesActionsWithKeyboard && keyboardUp) {
+                    actions
+                        .padding(.horizontal, LN.edge)
+                        .padding(.top, 10)
+                        .padding(.bottom, actionsBottom)
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                if hidesActionsWithKeyboard { keyboardUp = true }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                keyboardUp = false
+            }
+        }
+    }
+}
+
+// MARK: - The faces (drawn, never emoji)
+
+/// The mockup's `face()`: a ring, two eyes and a mouth on a 24 pt grid. Loved it smiles with
+/// closed eyes, Good smiles, Meh is flat.
+struct ReactionFace: Shape {
+    let kind: Bucket
+
+    func path(in rect: CGRect) -> Path {
+        let s = min(rect.width, rect.height) / 24
+        let o = CGPoint(x: rect.midX - 12 * s, y: rect.midY - 12 * s)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: o.x + x * s, y: o.y + y * s) }
+        var path = Path()
+        path.addEllipse(in: CGRect(x: o.x + 2.4 * s, y: o.y + 2.4 * s, width: 19.2 * s, height: 19.2 * s))
+        if kind == .loved {
+            path.move(to: p(7.6, 10.4)); path.addQuadCurve(to: p(10.6, 10.4), control: p(9.1, 8.3))
+            path.move(to: p(13.4, 10.4)); path.addQuadCurve(to: p(16.4, 10.4), control: p(14.9, 8.3))
+        }
+        switch kind {
+        case .loved:
+            path.move(to: p(7.4, 13.6))
+            path.addCurve(to: p(16.6, 13.6), control1: p(8.5, 17.2), control2: p(15.5, 17.2))
+            path.closeSubpath()
+        case .fine:
+            path.move(to: p(8.4, 14.3))
+            path.addCurve(to: p(15.6, 14.3), control1: p(10.1, 16.2), control2: p(13.9, 16.2))
+        case .meh:
+            path.move(to: p(8.8, 15.2)); path.addLine(to: p(15.2, 15.2))
+        }
+        return path
+    }
+}
+
+/// A face at `size`, in `color`, with the Loved it mouth softly filled and dots for open eyes.
+struct ReactionFaceView: View {
+    let kind: Bucket
+    var size: CGFloat = 40
+    var color: Color? = nil
+
+    var body: some View {
+        let c = color ?? LN.faceColor(kind)
+        ZStack {
+            ReactionFace(kind: kind)
+                .stroke(c, style: StrokeStyle(lineWidth: 1.6 * size / 24, lineCap: .round, lineJoin: .round))
+            if kind == .loved {
+                LovedMouth().fill(c.opacity(0.16))
+            } else {
+                EyeDots().fill(c)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private struct LovedMouth: Shape {
+        func path(in rect: CGRect) -> Path {
+            let s = min(rect.width, rect.height) / 24
+            let o = CGPoint(x: rect.midX - 12 * s, y: rect.midY - 12 * s)
+            var path = Path()
+            path.move(to: CGPoint(x: o.x + 7.4 * s, y: o.y + 13.6 * s))
+            path.addCurve(to: CGPoint(x: o.x + 16.6 * s, y: o.y + 13.6 * s),
+                          control1: CGPoint(x: o.x + 8.5 * s, y: o.y + 17.2 * s),
+                          control2: CGPoint(x: o.x + 15.5 * s, y: o.y + 17.2 * s))
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    private struct EyeDots: Shape {
+        func path(in rect: CGRect) -> Path {
+            let s = min(rect.width, rect.height) / 24
+            let o = CGPoint(x: rect.midX - 12 * s, y: rect.midY - 12 * s)
+            var path = Path()
+            for x in [9.1, 14.9] as [CGFloat] {
+                path.addEllipse(in: CGRect(x: o.x + (x - 0.95) * s, y: o.y + 9.05 * s, width: 1.9 * s, height: 1.9 * s))
+            }
+            return path
+        }
+    }
+}
+
+// MARK: - The ribbon
+
+/// The night so far along the top, 9 PM to 1 AM, from the real times (`NightRibbonLayout`). A dot
+/// per stop that happened, the line between them, and each dot's face after its gut take. It
+/// never shows what's left. Full width, 40 pt tall, as `.rib`.
+struct NightRibbonView: View {
+    /// Every stop of the night (the range comes from all of them).
+    let stops: [NightRibbonStop]
+    /// How many have landed so far (pins dropping in); nil for all.
+    var shown: Int? = nil
+    /// The stop being ranked: a bigger dot with a ring.
+    var highlight: Int? = nil
+    /// A face still flying up: its dot waits for it.
+    var landing: Int? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let height: CGFloat = 40
+    static let inset: CGFloat = 30
+
+    var body: some View {
+        let layout = NightRibbonLayout(stopMinutes: stops.map(\.minutes))
+        let order = stops.indices.sorted { nightTimelineKey(stops[$0].minutes) < nightTimelineKey(stops[$1].minutes) }
+        let visible = Array(order.prefix(shown ?? order.count))
+        GeometryReader { geo in
+            let w = geo.size.width - Self.inset * 2
+            let x: (Int) -> CGFloat = { m in Self.inset + w * CGFloat(layout?.fraction(m) ?? 0) }
+            ZStack(alignment: .topLeading) {
+                // The dotted track (`.tr`): 2.2 pt dots every 6 pt.
+                Path { p in
+                    var cx = Self.inset + 3
+                    while cx < geo.size.width - Self.inset {
+                        p.addEllipse(in: CGRect(x: cx - 1.1, y: 26.9, width: 2.2, height: 2.2))
+                        cx += 6
+                    }
+                }
+                .fill(LN.line)
+                if let layout {
+                    ForEach(layout.ticks, id: \.key) { t in
+                        Text(t.label).lnMono(10).foregroundColor(LN.text2).fixedSize()
+                            .position(x: Self.inset + w * CGFloat(t.fraction), y: 8)
+                    }
+                }
+                // The filled line between the first and the last dot (`.fl`).
+                if let first = visible.map({ x(stops[$0].minutes) }).min(),
+                   let last = visible.map({ x(stops[$0].minutes) }).max(), last > first {
+                    Capsule().fill(LN.gradient)
+                        .frame(width: last - first, height: 5)
+                        .shadow(color: LN.g1.opacity(0.35), radius: 6)
+                        .offset(x: first, y: 25.5)
+                }
+                ForEach(visible, id: \.self) { i in
+                    dot(i).position(x: x(stops[i].minutes), y: 28)
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.2).combined(with: .opacity))
+                }
+                Image(systemName: "moon").font(.system(size: 13, weight: .regular))
+                    .foregroundColor(LN.text2)
+                    .position(x: geo.size.width - 16, y: 28)
+            }
+        }
+        .frame(height: Self.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(NightRibbonText.spoken(visible.map { stops[$0] }))
+        .accessibilityAddTraits(.isImage)
+    }
+
+    @ViewBuilder
+    private func dot(_ i: Int) -> some View {
+        let s = stops[i]
+        let hi = highlight == i
+        let band = landing == i ? nil : s.band
+        let d: CGFloat = hi ? 18 : (band != nil ? 16 : 12)
+        ZStack {
+            Circle().fill(band.map { AnyShapeStyle(LN.dotColor($0)) } ?? AnyShapeStyle(LN.gradient))
+            if let band, !hi {
+                ReactionFaceView(kind: band, size: 12, color: LN.ink)
+            }
+        }
+        .frame(width: d, height: d)
+        .background(Circle().fill(LN.bg).padding(-3))
+        .overlay(Circle().stroke(hi ? LN.g1 : .clear, lineWidth: 2).padding(-4))
+        .shadow(color: LN.g1.opacity(hi ? 0.7 : 0.6), radius: hi ? 9 : 6)
+    }
+}
+
+// MARK: - The sun opens into last night
+
+/// Tapping + flares the sun: it grows to fill the screen, fades into the night ground and last
+/// night's stars come out. 620 ms to cover the screen after a 140 ms beat, the dusk in from
+/// 560 ms, the stars from 700 ms, gone by about 1.3 s. Haptic: medium, then soft. Reduce Motion:
+/// a plain fade, with the same haptics. It never takes a tap.
+struct SunOpeningOverlay: View {
+    var reduceMotionOverride: Bool? = nil
+    /// Screenshots hold a frame: 0 the sun, 0.5 it opens, 1 the stars.
+    var stillAt: Double? = nil
+    let onDone: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @State private var scale: CGFloat = 1
+    @State private var dusk: Double = 0
+    @State private var stars: Double = 0
+    @State private var wave: Bool = false
+    @State private var gone = false
+    private var reduce: Bool { reduceMotionOverride ?? systemReduceMotion }
+
+    static let sunSize: CGFloat = 74
+
+    var body: some View {
+        GeometryReader { geo in
+            let center = CGPoint(x: geo.size.width / 2, y: geo.size.height - 58)
+            let reach = hypot(max(center.x, geo.size.width - center.x), max(center.y, geo.size.height - center.y))
+            let k = reach / (Self.sunSize / 2) + 0.4
+            ZStack {
+                if reduce {
+                    LN.bg.opacity(gone ? 0 : 1)
+                } else {
+                    ForEach(0..<2, id: \.self) { i in
+                        Circle().stroke(LN.g1, lineWidth: 2)
+                            .frame(width: Self.sunSize, height: Self.sunSize)
+                            .scaleEffect(wave ? 2.3 : 1)
+                            .opacity(wave ? 0 : 0.8)
+                            .animation(.timingCurve(0.2, 0.7, 0.3, 1, duration: 0.8).delay(Double(i) * 0.15), value: wave)
+                            .position(center)
+                    }
+                    ZStack {
+                        Circle().fill(RadialGradient(stops: [
+                            .init(color: Color(red: 1, green: 0xF1 / 255, blue: 0xE6 / 255), location: 0),
+                            .init(color: LN.g2, location: 0.26), .init(color: LN.g1, location: 0.58),
+                            .init(color: LN.g3, location: 1)], center: .center, startRadius: 0, endRadius: Self.sunSize / 2))
+                        Circle().fill(LN.bg).opacity(dusk)
+                    }
+                    .frame(width: Self.sunSize, height: Self.sunSize)
+                    .scaleEffect(scale)
+                    .position(center)
+                    StarField(seed: 19, count: 34, area: CGRect(x: 0, y: 60, width: geo.size.width, height: 300))
+                        .opacity(stars)
+                }
+            }
+            .opacity(gone && !reduce ? 0 : 1)
+            .onAppear { start(k: k) }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func start(k: CGFloat) {
+        LNHaptics.play(.medium)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { LNHaptics.play(.soft) }
+        if let stillAt {
+            scale = stillAt <= 0 ? 1 : k
+            dusk = stillAt >= 1 ? 1 : (stillAt >= 0.5 ? 0.2 : 0)
+            stars = stillAt >= 1 ? 1 : 0
+            return
+        }
+        if reduce {
+            withAnimation(.easeOut(duration: 0.3).delay(0.1)) { gone = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { onDone() }
+            return
+        }
+        wave = true
+        withAnimation(.easeInOut(duration: 0.075).delay(0.14)) { scale = 0.9 }
+        withAnimation(.timingCurve(0.55, 0, 0.25, 1, duration: 0.545).delay(0.215)) { scale = k }
+        withAnimation(.easeIn(duration: 0.36).delay(0.56)) { dusk = 1 }
+        withAnimation(.easeOut(duration: 0.45).delay(0.7)) { stars = 1 }
+        withAnimation(.easeOut(duration: 0.42).delay(0.9)) { gone = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) { onDone() }
+    }
+}
+
+/// The sun's stars (`.fxstars i`): small warm dots with a glow, placed the same way every time.
+struct StarField: View {
+    let seed: UInt64
+    var count = 34
+    var area: CGRect? = nil
+
+    var body: some View {
+        Canvas { ctx, size in
+            let r = area ?? CGRect(origin: .zero, size: size)
+            var state = seed &* 0x9E3779B97F4A7C15 &+ 1
+            func next() -> CGFloat {
+                state = state &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat((state >> 33) % 10_000) / 10_000
+            }
+            for _ in 0..<count {
+                let d = 1 + next() * 2
+                let p = CGPoint(x: r.minX + next() * r.width, y: r.minY + next() * r.height)
+                let rect = CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)
+                ctx.fill(Path(ellipseIn: rect.insetBy(dx: -2, dy: -2)),
+                         with: .color(Color(red: 1, green: 0xF1 / 255, blue: 0xE4 / 255).opacity(0.18)))
+                ctx.fill(Path(ellipseIn: rect), with: .color(Color(red: 1, green: 0xF1 / 255, blue: 0xE4 / 255)))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The night sky behind the night's name on the reveal (and only there): the dark ground with
+/// stars in the mockup's star colors and the moon low on the right. The mockup computes the real
+/// sky over the last stop with astronomy-engine; the app has no sky component yet, so this draws a
+/// sky seeded by the night, the same every time for the same night.
+struct NightSkyBackdrop: View {
+    let seed: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var twinkle = false
+
+    private static let starColors: [Color] = [
+        Color(red: 0xDC / 255, green: 0xCF / 255, blue: 0xFB / 255), Color(red: 0xF6 / 255, green: 0xF1 / 255, blue: 0xEA / 255),
+        Color(red: 1, green: 0xEB / 255, blue: 0xD0 / 255), Color(red: 1, green: 0xD2 / 255, blue: 0xB2 / 255),
+        Color(red: 0xFB / 255, green: 0xBC / 255, blue: 0xD4 / 255),
+    ]
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(LN.nightGround))
+            var state = UInt64(seed.unicodeScalars.reduce(UInt32(17)) { ($0 &* 31) &+ $1.value })
+            func next() -> CGFloat {
+                state = state &* 6364136223846793005 &+ 1442695040888963407
+                return CGFloat((state >> 33) % 10_000) / 10_000
+            }
+            for k in 0..<70 {
+                let d = 0.8 + next() * next() * 2.6
+                let p = CGPoint(x: next() * size.width, y: next() * size.height)
+                let c = Self.starColors[k % Self.starColors.count]
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)),
+                         with: .color(c.opacity(0.55 + 0.45 * Double(next()))))
+            }
+            // The moon, low on the right.
+            let m = CGRect(x: size.width - 46, y: size.height * 0.18, width: 18, height: 18)
+            ctx.fill(Path(ellipseIn: m.insetBy(dx: -8, dy: -8)),
+                     with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255).opacity(0.08)))
+            ctx.fill(Path(ellipseIn: m), with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255)))
+            ctx.fill(Path(ellipseIn: m.offsetBy(dx: 5, dy: -2)),
+                     with: .color(Color(red: 0x2A / 255, green: 0x24 / 255, blue: 0x30 / 255).opacity(0.55)))
+        }
+        .opacity(twinkle ? 1 : 0.92)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { twinkle = true }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Confetti, only for a new #1
+
+/// The mockup's confetti: 26 short strips in the pastel gradient's colors and cream, bursting up
+/// and out from the number, then falling away. Reduce Motion: none (the caller leaves it out).
+struct LNConfetti: View, Animatable {
+    var progress: Double
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    private static let colors: [Color] = [LN.g1, LN.g2, LN.g3, Color(red: 0xF6 / 255, green: 0xF1 / 255, blue: 0xEA / 255)]
+
+    var body: some View {
+        Canvas { ctx, size in
+            let t = min(max(progress, 0), 1)
+            guard t > 0, t < 1 else { return }
+            let c = CGPoint(x: size.width * 0.5, y: size.height * 0.45)
+            var state: UInt64 = 0xC0FFEE
+            func next() -> Double {
+                state = state &* 6364136223846793005 &+ 1442695040888963407
+                return Double((state >> 33) % 10_000) / 10_000
+            }
+            for i in 0..<26 {
+                let a = (-160 + next() * 140) * .pi / 180
+                let d = 70 + next() * 110
+                let h = 8 + next() * 9
+                let rot = next() * 360
+                // Out to 70% of the way, then 8% further while it drops 30 pt and fades.
+                let out = min(t / 0.7, 1)
+                let fall = max(0, (t - 0.7) / 0.3)
+                let dist = d * (out + 0.08 * fall)
+                let p = CGPoint(x: c.x + cos(a) * dist, y: c.y + sin(a) * dist + 30 * fall)
+                var g = ctx
+                g.opacity = 1 - fall
+                g.translateBy(x: p.x, y: p.y)
+                g.rotate(by: .degrees(rot + 260 * t))
+                let s = 0.4 + 0.6 * out
+                g.fill(Path(roundedRect: CGRect(x: -2.5 * s, y: -h / 2 * s, width: 5 * s, height: h * s), cornerRadius: 1.5),
+                       with: .color(Self.colors[i % 4]))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - The flying face
+
+/// The face you tap flies up and lands on its stop's dot on the ribbon (`.flyf`: 44 pt, the
+/// gradient, ink). Reduce Motion: none.
+struct FlyingFace: View {
+    let kind: Bucket
+    let from: CGPoint
+    let to: CGPoint
+    @State private var landed = false
+
+    var body: some View {
+        ZStack {
+            Circle().fill(LN.gradient)
+            ReactionFaceView(kind: kind, size: 30, color: LN.ink)
+        }
+        .frame(width: 44, height: 44)
+        .shadow(color: LN.g1.opacity(0.45), radius: 10, y: 8)
+        .scaleEffect(landed ? 16.0 / 44.0 : 1)
+        .position(landed ? to : from)
+        .opacity(landed ? 0.0 : 1)
+        .onAppear {
+            withAnimation(.timingCurve(0.3, 1.3, 0.5, 1, duration: 0.55)) { landed = true }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Place art for the stop thumbnails
+
+/// A stop's photo, or its drawn place card.
+struct LNThumb: View {
+    let image: UIImage?
+    let category: LoreCore.Category
+    var size: CGFloat = 40
+    var corner: CGFloat = 13
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                PlaceArt(category: category, compact: true)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
+/// `.sn`: a stop's number on its thumbnail.
+struct LNStopNumber: View {
+    let number: Int
+    var body: some View {
+        Text("\(number)").ln(10, .bold).foregroundColor(.white)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Capsule().fill(LN.ink))
+    }
+}
+
+// MARK: - A · the map fills in: the stops screen's parts
+
+/// One of your own past places, for the no-photos screen ("your places").
+struct LogPastPlace: Identifiable, Equatable {
+    var id: String { name.lowercased() }
+    let name: String
+    let category: LoreCore.Category
+    let area: String?
+    let latitude: Double?
+    let longitude: Double?
+    /// "wine bar · you were here Dec 5", "cocktail bar · 3 nights".
+    let meta: String
+
+    /// Your places, most nights first (then the latest), at most `limit`. Only your own nights.
+    static func from(_ db: AppDatabase, limit: Int = 4) -> [LogPastPlace] {
+        struct Tally { var venue: Venue; var nights: Set<String>; var last: String }
+        var byName: [String: Tally] = [:]
+        for v in db.items.values {
+            guard let ev = db.evenings[v.eveningId], !v.name.isEmpty, v.subtype != PrivatePlace.subtype else { continue }
+            let key = v.name.lowercased()
+            var t = byName[key] ?? Tally(venue: v, nights: [], last: ev.date)
+            t.nights.insert(ev.id)
+            if ev.date >= t.last { t.last = ev.date; t.venue = v }
+            byName[key] = t
+        }
+        let sorted = byName.values.sorted {
+            $0.nights.count != $1.nights.count ? $0.nights.count > $1.nights.count
+                : ($0.last != $1.last ? $0.last > $1.last : $0.venue.name < $1.venue.name)
+        }
+        return sorted.prefix(limit).map { t in
+            let kind = (t.venue.subtype ?? t.venue.category.label).lowercased()
+            let when = t.nights.count == 1
+                ? "you were here \(RankFunCopy.savedDateLine(date: t.last, stopCount: 0).split(separator: ",").last.map { $0.trimmingCharacters(in: .whitespaces) } ?? "")"
+                : "\(t.nights.count) nights"
+            return LogPastPlace(name: t.venue.name, category: t.venue.category, area: t.venue.area,
+                                latitude: t.venue.latitude, longitude: t.venue.longitude, meta: "\(kind) · \(when)")
+        }
+    }
+}
+
+/// `.datep`: the night's date as a pill ("sat, dec 19 ⌄"), 44 pt. Opens the calendar; VoiceOver
+/// reads "When, Dec 19, 2026", as the old pill did.
+struct LNDatePill: View {
+    @Binding var date: String
+    @State private var picking = false
+
+    var body: some View {
+        Button { picking = true } label: {
+            HStack(spacing: 6) {
+                Text(RankFunCopy.savedDateLine(date: date, stopCount: 0).lowercased().replacingOccurrences(of: "\u{00A0}", with: " "))
+                    .ln(12.5, .medium, .mono).foregroundColor(LN.text).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundColor(LN.text)
+            }
+            .padding(.leading, 16).padding(.trailing, 12)
+            .frame(height: 44)
+            .background(Capsule().fill(LN.fill))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(LNPressStyle())
+        .accessibilityLabel(NightDate.accessibilityLabel)
+        .accessibilityValue(formatDateLabelLong(date))
+        .accessibilityHint(NightDate.accessibilityHint)
+        .sheet(isPresented: $picking) { NightDateSheet(date: $date) }
+    }
+}
+
+/// `.nch`: a name chip, 44 pt; the picked one wears the gradient.
+struct LNNameChip: View {
+    let title: String
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).ln(14, .semibold).foregroundColor(on ? LN.ink : LN.text)
+                .lineLimit(1)
+                .padding(.horizontal, 16).frame(height: 44)
+                .background(Capsule().fill(on ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card)))
+                .overlay(Capsule().stroke(on ? Color.clear : LN.line, lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(LNPressStyle(scale: 0.95))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// `.srow`: a stop on the stops screen, 54 pt: its photo with its number, its name and a mono
+/// line ("9:10 pm · 3 photos"), and a chevron, or "Smalls?" with an optional Check.
+struct LNStopRow: View {
+    let stop: StopDraft
+    let number: Int
+    let action: () -> Void
+
+    private var photosLine: String {
+        let n = stop.photos.count + stop.photosInLibrary
+        return n == 0 ? "" : " · \(n) photo\(n == 1 ? "" : "s")"
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                LNThumb(image: stop.photos.first, category: stop.category)
+                    .overlay(alignment: .topLeading) { LNStopNumber(number: number).padding(3) }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(stop.bestGuess ? BestGuess.label(stop.name) : stop.name)
+                        .ln(15.5, .semibold).foregroundColor(LN.text).lineLimit(1)
+                    Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + photosLine)
+                        .lnMono(11.5).foregroundColor(LN.text2).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if stop.pending {
+                    ProgressView().scaleEffect(0.8)
+                } else if stop.bestGuess {
+                    Text(BestGuess.check).ln(13, .bold).foregroundColor(LN.ink)
+                        .padding(.horizontal, 13).frame(height: 30)
+                        .background(Capsule().fill(LN.gradient))
+                } else {
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LN.text2)
+                }
+            }
+            .padding(.leading, 7).padding(.trailing, 12)
+            .frame(minHeight: 54)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(LN.card))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(stop.bestGuess ? LN.g1.opacity(0.7) : LN.glassline, lineWidth: stop.bestGuess ? 1.5 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LNPressStyle(scale: 0.98))
+        .accessibilityLabel(stop.bestGuess
+            ? "Stop \(number), \(fullClockLabel(stop.timeMinutes)): best guess \(stop.name). Check where you were"
+            : "Stop \(number): \(stop.name), \(fullClockLabel(stop.timeMinutes))\(photosLine.replacingOccurrences(of: " · ", with: ", ")). Change")
+    }
+}
+
+/// `.addr`: "+ Add a stop", dashed, 44 pt.
+struct LNAddStopButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 15, weight: .bold))
+                Text("Add a stop").ln(14.5, .semibold)
+            }
+            .foregroundColor(LN.text2)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .overlay(Capsule().strokeBorder(LN.line, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(LNPressStyle())
+        .accessibilityIdentifier("log.addAStop")
+    }
+}
+
+/// `.mapc`: the night on a muted map. The pins (each stop's photo in a ring) drop in time order,
+/// the route draws between them, and a best guess pulses.
+struct LogStopsMap: View {
+    let stops: [StopDraft]
+    /// How many pins have dropped; nil for all.
+    var shown: Int? = nil
+    @State private var position: MapCameraPosition = .automatic
+    @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let height: CGFloat = 206
+
+    struct Pin: Identifiable {
+        var id: String { stop.tmpId }
+        let number: Int
+        let stop: StopDraft
+        let coordinate: CLLocationCoordinate2D
+    }
+
+    private var located: [Pin] {
+        stops.enumerated().compactMap { i, s in
+            guard let lat = s.latitude, let lon = s.longitude else { return nil }
+            return Pin(number: i + 1, stop: s, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon))
+        }
+    }
+
+    var body: some View {
+        let all = located
+        let visible = Array(all.prefix(shown ?? all.count))
+        Map(position: $position, interactionModes: [.pan, .zoom]) {
+            if visible.count > 1 {
+                MapPolyline(coordinates: visible.map(\.coordinate))
+                    .stroke(LN.g1.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            }
+            ForEach(visible) { item in
+                Annotation("", coordinate: item.coordinate) {
+                    pin(item.stop, number: item.number)
+                        .transition(reduceMotion ? .opacity : .offset(y: -34).combined(with: .scale(scale: 0.4)).combined(with: .opacity))
+                }
+                .annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+        .frame(height: Self.height)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
+        .onAppear {
+            frame(all.map(\.coordinate))
+            if !reduceMotion { withAnimation(.easeOut(duration: 1.8).repeatForever(autoreverses: false)) { pulse = true } }
+        }
+        .onChange(of: all.count) { _, _ in frame(all.map(\.coordinate)) }
+        // The rows under it read the same stops; VoiceOver skips the map.
+        .accessibilityHidden(true)
+    }
+
+    private func pin(_ s: StopDraft, number: Int) -> some View {
+        ZStack {
+            if s.bestGuess {
+                Circle().stroke(LN.g1, lineWidth: 2).frame(width: 50, height: 50)
+                    .scaleEffect(pulse && !reduceMotion ? 1.5 : 0.85)
+                    .opacity(pulse && !reduceMotion ? 0 : 0.9)
+            }
+            Circle().fill(LN.pinRing).frame(width: 42, height: 42)
+                .shadow(color: .black.opacity(0.4), radius: 4, y: 4)
+            LNThumb(image: s.photos.first, category: s.category, size: 36, corner: 18)
+            LNStopNumber(number: number).offset(x: 14, y: -14)
+        }
+    }
+
+    private func frame(_ coords: [CLLocationCoordinate2D]) {
+        guard !coords.isEmpty else { return }
+        let lats = coords.map(\.latitude), lons = coords.map(\.longitude)
+        let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2,
+                                            longitude: (lons.min()! + lons.max()!) / 2)
+        let span = MKCoordinateSpan(latitudeDelta: max(0.004, (lats.max()! - lats.min()!) * 1.8),
+                                    longitudeDelta: max(0.004, (lons.max()! - lons.min()!) * 1.8))
+        position = .region(MKCoordinateRegion(center: center, span: span))
+    }
+}
+
+/// A sheet's heading: a mono kicker and the italic title (`.sk`, `.sh2`).
+struct LNSheetHeader: View {
+    let kicker: String
+    let title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(kicker).lnMono(12).foregroundColor(LN.text2).padding(.horizontal, 6)
+            Text(title).lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 6).padding(.top, 2).padding(.bottom, 14)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
+/// `.pcard`: a big place card, 78 pt, nothing to type.
+struct LNPlaceCard: View {
+    let name: String
+    let meta: String
+    let category: LoreCore.Category
+    var image: UIImage? = nil
+    var best = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                LNThumb(image: image, category: category, size: 62, corner: 19)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).lnSerif(21).foregroundColor(LN.text).lineLimit(2)
+                    Text(meta).lnMono(11.5).foregroundColor(LN.text2).lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                if best {
+                    Text(BestGuess.bestGuessTag).ln(10.5, .regular, .mono).foregroundColor(LN.ink)
+                        .padding(.horizontal, 9).frame(height: 24)
+                        .background(Capsule().fill(LN.gradient))
+                }
+            }
+            .padding(.leading, 8).padding(.trailing, 14).padding(.vertical, 8)
+            .frame(minHeight: 78)
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LN.fill))
+            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .strokeBorder(best ? LN.g1 : .clear, lineWidth: 1.5))
+            .shadow(color: best ? LN.g1.opacity(0.16) : .black.opacity(0.18), radius: best ? 11 : 7, y: best ? 8 : 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LNPressStyle())
+        .accessibilityLabel("\(name), \(meta)\(best ? ", best guess" : "")")
+    }
+}
+
+/// `.tcard`: a small place card in a two-column grid (add a stop, your places).
+struct LNTileCard: View {
+    let name: String
+    let meta: String
+    let category: LoreCore.Category
+    var big = false
+    var on = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                PlaceArt(category: category)
+                    .frame(maxWidth: .infinity).frame(height: big ? 72 : 84)
+                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .overlay(alignment: .topTrailing) {
+                        if on {
+                            Image(systemName: "checkmark").font(.system(size: 12, weight: .heavy)).foregroundColor(LN.ink)
+                                .frame(width: 26, height: 26).background(Circle().fill(LN.gradient)).padding(7)
+                        }
+                    }
+                    .padding(.bottom, 7)
+                Text(name).lnSerif(18).foregroundColor(LN.text).lineLimit(1).padding(.horizontal, 5)
+                Text(meta).lnMono(11).foregroundColor(LN.text2).lineLimit(1).padding(.horizontal, 5)
+            }
+            .padding(.horizontal, 7).padding(.top, 7).padding(.bottom, 11)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(big ? LN.card : LN.fill))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(on ? LN.g1 : (big ? LN.glassline : .clear), lineWidth: on ? 2 : 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(LNPressStyle())
+        .accessibilityLabel("\(name), \(meta)")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// `.perm`: one line on why the photos help, before the Photos prompt (asked in context).
+struct LNPhotoAskCard: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "photo.on.rectangle").font(.system(size: 18, weight: .regular)).foregroundColor(LN.text)
+                .frame(width: 40, height: 40).background(Circle().fill(LN.fill))
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Let last night fill itself in").ln(15.5, .semibold).foregroundColor(LN.text)
+                Text("Lore reads when and where last night's photos were taken. They stay on your phone until you add one.")
+                    .ln(13).foregroundColor(LN.text2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(LN.card))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "Where were you?": a best guess's place cards, the guess first. Picking one is the Check.
+struct BestGuessSheet: View {
+    let stop: StopDraft
+    let onPick: (DraftPlaceCandidate?) -> Void
+    let onSomewhereElse: () -> Void
+    let onNotAStop: () -> Void
+
+    private func meta(_ p: DraftPlaceCandidate) -> String {
+        var parts = [p.category.label.lowercased()]
+        if let lat = stop.latitude, let lon = stop.longitude {
+            let m = Int(draftDistanceMeters(lat, lon, p.latitude, p.longitude).rounded())
+            parts.append(m < 40 ? "next door" : "\(m) m")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                let n = stop.photos.count + stop.photosInLibrary
+                LNSheetHeader(kicker: NightRibbonText.clockLabelLower(stop.timeMinutes)
+                              + (n > 0 ? " · \(n) photo\(n == 1 ? "" : "s")" : "") + (stop.area.map { " · \($0.lowercased())" } ?? ""),
+                              title: BestGuess.sheetTitle)
+                VStack(spacing: 8) {
+                    LNPlaceCard(name: stop.name, meta: "\(stop.category.label.lowercased()) · from your photos",
+                                category: stop.category, image: stop.photos.first, best: true) { onPick(nil) }
+                    ForEach(Array(stop.guessAlternatives.prefix(2).enumerated()), id: \.offset) { _, p in
+                        LNPlaceCard(name: p.name, meta: meta(p), category: p.category) { onPick(p) }
+                    }
+                }
+                HStack(spacing: 8) {
+                    sheetButton(BestGuess.somewhereElse, icon: "magnifyingglass", action: onSomewhereElse)
+                    sheetButton(BestGuess.notAStop, icon: nil, action: onNotAStop)
+                }
+                .padding(.top, 12)
+            }
+            .padding(.horizontal, LN.edge).padding(.top, 24).padding(.bottom, 20)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(34)
+        .presentationBackground(LN.card)
+    }
+
+    private func sheetButton(_ title: String, icon: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if let icon { Image(systemName: icon).font(.system(size: 15, weight: .semibold)) }
+                Text(title).ln(14.5, .semibold)
+            }
+            .foregroundColor(LN.text)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Capsule().fill(LN.fill))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(LNPressStyle())
+    }
+}
+
+/// "Anywhere else?": add a stop. Places near the first and the last stop as cards, and the search
+/// (the only place in the flow with typing).
+struct AddStopSheet: View {
+    @Binding var stops: [StopDraft]
+    /// "Somewhere else" on a best guess: the new place takes that stop's time and photos.
+    var replacing: String? = nil
+    let onDone: () -> Void
+    @State private var before: [DraftPlaceCandidate] = []
+    @State private var after: [DraftPlaceCandidate] = []
+
+    private var ordered: [StopDraft] { stops.sorted { nightTimelineKey($0.timeMinutes) < nightTimelineKey($1.timeMinutes) } }
+
+    /// The stops as the search sees them: a new one either joins the night, or (Somewhere else)
+    /// takes the place of the best guess, keeping its time and photos.
+    private var searchStops: Binding<[StopDraft]> {
+        Binding(get: { stops }, set: { new in
+            let added = new.filter { n in !stops.contains { $0.tmpId == n.tmpId } }
+            var next = new
+            if let r = replacing, let old = stops.first(where: { $0.tmpId == r }), let fresh = added.first,
+               let i = next.firstIndex(where: { $0.tmpId == fresh.tmpId }) {
+                next[i].timeMinutes = old.timeMinutes
+                next[i].photos = old.photos
+                next[i].photosInLibrary = old.photosInLibrary
+                next.removeAll { $0.tmpId == r }
+            }
+            stops = next
+            if !added.isEmpty { onDone() }
+        })
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                LNSheetHeader(kicker: "add a stop · optional", title: "Anywhere else?")
+                StopSearchField(stops: searchStops)
+                if replacing == nil {
+                    if let first = ordered.first, !before.isEmpty {
+                        group("before \(first.name.lowercased()) · \(NightRibbonText.clockLabelLower(steppedTime(first.timeMinutes, by: -60)))",
+                              before, at: steppedTime(first.timeMinutes, by: -60))
+                    }
+                    if let last = ordered.last, !after.isEmpty {
+                        group("after \(last.name.lowercased()) · \(NightRibbonText.clockLabelLower(steppedTime(last.timeMinutes, by: 40)))",
+                              after, at: steppedTime(last.timeMinutes, by: 40))
+                    }
+                }
+            }
+            .padding(.horizontal, LN.edge).padding(.top, 24).padding(.bottom, 20)
+        }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(34)
+        .presentationBackground(LN.card)
+        .task { await loadNearby() }
+    }
+
+    private func group(_ title: String, _ places: [DraftPlaceCandidate], at minutes: Int) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).lnMono(11.5).foregroundColor(LN.text2).padding(.horizontal, 6).padding(.top, 14)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(Array(places.enumerated()), id: \.offset) { _, p in
+                    LNTileCard(name: p.name, meta: p.category.label.lowercased() + (p.area.map { " · \($0.lowercased())" } ?? ""),
+                               category: p.category) { add(p, at: minutes) }
+                }
+            }
+        }
+    }
+
+    private func add(_ p: DraftPlaceCandidate, at minutes: Int) {
+        LNHaptics.selection()
+        stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
+                               pending: false, timeMinutes: minutes, latitude: p.latitude, longitude: p.longitude))
+        onDone()
+    }
+
+    private func loadNearby() async {
+        let names = Set(stops.map { $0.name.lowercased() })
+        func pick(_ s: StopDraft?) async -> [DraftPlaceCandidate] {
+            guard let s, let lat = s.latitude, let lon = s.longitude else { return [] }
+            let found = await nearbyPlaces(latitude: lat, longitude: lon, radius: 300)
+            return Array(found.filter { !names.contains($0.name.lowercased()) && $0.category != .other }.prefix(2))
+        }
+        before = await pick(ordered.first)
+        let a = await pick(ordered.last)
+        after = a.filter { p in !before.contains { $0.name == p.name } }
+    }
+}
+
+/// A sure stop's sheet: change its time or photos, or take it off (the old stop card).
+struct StopEditSheet: View {
+    @Binding var stops: [StopDraft]
+    let tmpId: String
+    @Binding var photosLoading: Bool
+    let onDone: () -> Void
+
+    private var one: Binding<[StopDraft]> {
+        Binding(get: { stops.filter { $0.tmpId == tmpId } }, set: { new in
+            guard let i = stops.firstIndex(where: { $0.tmpId == tmpId }) else { return }
+            if let s = new.first { stops[i] = s } else { stops.remove(at: i); onDone() }
+        })
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                LNSheetHeader(kicker: "change the place or the time", title: stops.first { $0.tmpId == tmpId }?.name ?? "")
+                TimelineSection(stops: one, quiet: true)
+            }
+            .padding(.horizontal, LN.edge).padding(.top, 24).padding(.bottom, 20)
+        }
+        .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(34)
+        .presentationBackground(LN.card)
+    }
+}
+
+// MARK: - Who was there: one tap each
+
+/// `.fc`: a person's face: their initial on a matte color.
+struct LNFaceDot: View {
+    let name: String
+    var size: CGFloat = 36
+    var ringed = false
+
+    private static let mattes: [UInt32] = [0xC27C93, 0xC4835E, 0x6F977D, 0x8E7DB6, 0xBB9553, 0xBC7272, 0x5F9095, 0x8DA05E]
+
+    var body: some View {
+        let key = name.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value }
+        let hex = Self.mattes[Int(key % UInt32(Self.mattes.count))]
+        Text(name.first.map { String($0).uppercased() } ?? "?")
+            .font(.system(size: size * 0.38, weight: .semibold))
+            .foregroundColor(Color(red: 1, green: 0xF8 / 255, blue: 0xF1 / 255))
+            .frame(width: size, height: size)
+            .background(Circle().fill(Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                                             blue: Double(hex & 0xFF) / 255)))
+            .overlay(Circle().stroke(ringed ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card), lineWidth: ringed ? 2.2 : 1.5).padding(-2))
+            .accessibilityHidden(true)
+    }
+}
+
+/// "Who was there?" after the reveal: optional, and one tap each. "Sam and Ava again?" (the people
+/// you go out with most) with Add both, "Jake was at Smalls too" (someone whose own night has one
+/// of your stops) with Add, "Someone else?" for the full search, then "Share the night →".
+struct WhoQuickView: View {
+    @Binding var person: String
+    @Binding var tagged: [SBFriend]
+    let header: WhoQuickHeader
+    let usual: [WhoPastPerson]
+    var alsoThere: WhoAlsoThere? = nil
+    let onSearch: () -> Void
+    let onShare: () -> Void
+    let onClose: () -> Void
+    /// The night before "Add both", so a second tap takes them back off.
+    @State private var beforeUsual: WhoPeople? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var people: WhoPeople { WhoPeople(person: person, tagged: tagged) }
+    private var usualAdded: Bool { !usual.isEmpty && usual.allSatisfy { onNight($0) } }
+    private var alsoAdded: Bool { alsoThere.map { a in tagged.contains { $0.id.lowercased() == a.personId.lowercased() } } ?? false }
+
+    private func onNight(_ p: WhoPastPerson) -> Bool {
+        if let f = p.friend { return tagged.contains { $0.id == f.id } }
+        return people.contains(name: p.name)
+    }
+
+    /// Everyone on the night now, by first name, for "with Sam, Ava and Jake".
+    private var withNames: [String] {
+        WhoPeople(person: person, tagged: tagged).icons().map(\.shortName)
+    }
+
+    var body: some View {
+        LNScreen {
+            VStack(alignment: .leading, spacing: 0) {
+                LNTopBar(label: "log a night") {
+                    Color.clear.frame(width: 44, height: 44)
+                } right: {
+                    LNCircleButton(systemName: "xmark", label: "Close", action: onClose)
+                }
+                HStack(spacing: 12) {
+                    LNThumb(image: header.image, category: .drinks, size: 46, corner: 13)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(header.kicker).lnMono(11.5).foregroundColor(LN.text2)
+                        Text(header.title).lnSerif(18).tracking(-0.18).foregroundColor(LN.text).lineLimit(2)
+                    }
+                }
+                .padding(.horizontal, 22).padding(.top, 2)
+                .accessibilityElement(children: .combine)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(WhoQuick.title).ln(32, .semibold, .serif).tracking(-0.64).foregroundColor(LN.text)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(WhoQuick.sub).lnMono(12).foregroundColor(LN.text2)
+                }
+                .padding(.horizontal, 22).padding(.top, 22)
+                VStack(spacing: 10) {
+                    if let line = WhoQuick.again(usual.map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }) {
+                        option(faces: usual.map(\.name), title: line,
+                               sub: WhoQuick.againSub(nights: usual.map(\.nights).min() ?? 2),
+                               added: usualAdded, addTitle: WhoQuick.addAll(usual.count),
+                               label: usualAdded ? "\(line.replacingOccurrences(of: " again?", with: "")) added. Remove" : "Add \(WhoQuick.andList(usual.map(\.name)))",
+                               action: toggleUsual)
+                    }
+                    if let a = alsoThere {
+                        option(faces: [a.name], title: WhoQuick.alsoThere(a), sub: WhoQuick.alsoThereSub(a),
+                               added: alsoAdded, addTitle: WhoQuick.addAll(1), pin: true,
+                               label: alsoAdded ? "\(a.firstName) added. Remove" : "Add \(a.firstName)",
+                               action: toggleAlsoThere)
+                    }
+                    Button(action: onSearch) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundColor(LN.text)
+                                .frame(width: 40, height: 40).background(Circle().fill(LN.fill))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(WhoQuick.someoneElse).ln(15.5, .semibold).foregroundColor(LN.text)
+                                Text(WhoQuick.someoneElseSub).lnMono(11.5).foregroundColor(LN.text2)
+                            }
+                            Spacer(minLength: 4)
+                            Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundColor(LN.text2)
+                        }
+                        .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 8)
+                        .frame(minHeight: 60)
+                        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .strokeBorder(LN.line, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(LNPressStyle(scale: 0.98))
+                    .accessibilityLabel(WhoQuick.someoneElse)
+                    .accessibilityHint(WhoQuick.someoneElseSub)
+                    .padding(.top, 2)
+                }
+                .padding(.horizontal, 12).padding(.top, 18).padding(.bottom, 18)
+            }
+        } actions: {
+            VStack(spacing: 10) {
+                Group {
+                    if let line = WhoQuick.withLine(withNames) {
+                        Text(line).lnMono(11.5).foregroundColor(LN.text)
+                    } else {
+                        Text(WhoQuick.shareHint).lnMono(11.5).foregroundColor(LN.text2)
+                    }
+                }
+                .multilineTextAlignment(.center).frame(minHeight: 16)
+                LNButton(title: WhoQuick.share, glow: false, action: onShare)
+                    .accessibilityIdentifier("who.share")
+            }
+        }
+        .background(LN.bg)
+    }
+
+    private func option(faces: [String], title: String, sub: String, added: Bool, addTitle: String,
+                        pin: Bool = false, label: String, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: -9) {
+                ForEach(faces, id: \.self) { LNFaceDot(name: $0, size: 36, ringed: added) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if pin {
+                    Image(systemName: "mappin").font(.system(size: 10, weight: .bold)).foregroundColor(LN.text)
+                        .frame(width: 20, height: 20).background(Circle().fill(LN.card))
+                        .offset(x: 5, y: 4)
+                }
+            }
+            .padding(.leading, 2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).ln(16, .semibold).tracking(-0.16).foregroundColor(LN.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(sub).lnMono(11.5).foregroundColor(LN.text2)
+            }
+            Spacer(minLength: 4)
+            Button(action: action) {
+                Group {
+                    if added {
+                        Image(systemName: "checkmark").font(.system(size: 16, weight: .heavy)).foregroundColor(LN.ink)
+                            .frame(width: 44, height: 44).background(Circle().fill(LN.gradient))
+                    } else {
+                        Text(addTitle).ln(14.5, .bold).foregroundColor(LN.bg)
+                            .padding(.horizontal, 14).frame(minWidth: 64, minHeight: 44)
+                            .background(Capsule().fill(LN.text))
+                    }
+                }
+                .contentShape(Capsule())
+            }
+            .buttonStyle(LNPressStyle(scale: 0.95))
+            .accessibilityLabel(label)
+        }
+        .frame(minHeight: 48)
+        .padding(.leading, 16).padding(.trailing, 14).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(LN.card))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+            .strokeBorder(added ? LN.g1.opacity(0.55) : LN.glassline, lineWidth: added ? 1.5 : 1))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: added)
+    }
+
+    private func toggleUsual() {
+        if usualAdded, let before = beforeUsual {
+            person = before.person
+            tagged = before.tagged
+            beforeUsual = nil
+            LNHaptics.play(.soft)
+            return
+        }
+        var p = people
+        beforeUsual = p
+        for u in usual {
+            if let f = u.friend { _ = p.tag(f) } else { _ = p.addPending(u.name) }
+        }
+        person = p.person
+        tagged = p.tagged
+        LNHaptics.play(.light)
+    }
+
+    private func toggleAlsoThere() {
+        guard let a = alsoThere else { return }
+        if alsoAdded {
+            tagged.removeAll { $0.id.lowercased() == a.personId.lowercased() }
+            LNHaptics.play(.soft)
+            return
+        }
+        var p = people
+        _ = p.tag(SBFriend(id: a.personId, username: "", displayName: a.name, avatarUrl: a.avatarUrl))
+        person = p.person
+        tagged = p.tagged
+        LNHaptics.play(.light)
+    }
+}
+
+/// The night at the top of "Who was there?": "ranked · #1 · sat, dec 19" and its name.
+struct WhoQuickHeader {
+    let kicker: String
+    let title: String
+    let image: UIImage?
+
+    static func from(_ r: RevealResult) -> WhoQuickHeader {
+        let day = RankFunCopy.savedDateLine(date: r.date, stopCount: 0).lowercased().replacingOccurrences(of: "\u{00A0}", with: " ")
+        let rank = RevealTier.of(bucket: r.bucket) == .meh ? "ranked" : "ranked · #\(r.position)"
+        return WhoQuickHeader(kicker: [rank, day].filter { !$0.isEmpty }.joined(separator: " · "), title: r.title,
+                              image: r.photos.first?.image)
+    }
+}
+
+// MARK: - The end: the web moment and anything earned, above the card
+
+/// One row of the end page's moment card (`.emr`): the mini web or a badge, a title and a line.
+struct LogEndMoment: Identifiable, Equatable {
+    enum Kind: Equatable { case web(names: [String]), badge }
+    var id: String { title }
+    let kind: Kind
+    let title: String
+    let sub: String
+}
+
+/// `.emo`: "Ava moved closer" with a small web, and "Night owl · silver" with its badge.
+struct LogEndMomentsCard: View {
+    let moments: [LogEndMoment]
+    var animatesIn = true
+    @State private var settled = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(moments.enumerated()), id: \.element.id) { i, m in
+                HStack(spacing: 12) {
+                    switch m.kind {
+                    case .web(let names): miniWeb(names)
+                    case .badge:
+                        Image(systemName: "moon").font(.system(size: 17, weight: .regular)).foregroundColor(LN.ink)
+                            .frame(width: 40, height: 40).background(Circle().fill(LN.gradient))
+                            .padding(.horizontal, 10)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m.title).lnSerif(17).foregroundColor(LN.text).lineLimit(2)
+                        Text(m.sub).lnMono(11).foregroundColor(LN.text2).lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 64)
+                .overlay(alignment: .top) { if i > 0 { Rectangle().fill(LN.line).frame(height: 1) } }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.leading, 8).padding(.trailing, 14).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LN.card))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
+        .onAppear {
+            guard animatesIn, !reduceMotion else { settled = true; return }
+            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.95).delay(0.3)) { settled = true }
+            for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 + Double(i) * 0.15) { LNHaptics.play(.soft) } }
+        }
+    }
+
+    /// You in the middle and tonight's people, gliding one ring in.
+    private func miniWeb(_ names: [String]) -> some View {
+        let rings: [CGFloat] = [11, 19, 27]
+        let spots: [(CGFloat, CGFloat, Int)] = [(0.05, -1, 0), (0.87, 0.5, 1), (-0.87, 0.5, 1)]
+        return ZStack {
+            ForEach(0..<3, id: \.self) { i in
+                Circle().stroke(i == 0 ? LN.g1.opacity(0.7) : LN.line, lineWidth: 1)
+                    .frame(width: rings[i] * 2, height: rings[i] * 2)
+            }
+            LNFaceDot(name: "You", size: 20, ringed: true)
+            ForEach(Array(names.prefix(3).enumerated()), id: \.offset) { k, n in
+                let s = spots[k]
+                let r = settled ? rings[s.2] : rings[min(2, s.2 + 1)]
+                LNFaceDot(name: n, size: 17)
+                    .offset(x: s.0 * r, y: s.1 * r)
+                    .opacity(settled ? 1 : 0.2)
+            }
+        }
+        .frame(width: 60, height: 60)
+        .accessibilityHidden(true)
+    }
+}
+
+#if DEBUG
+// MARK: - Screenshots: every step of the mockup, made-up data, no network
+
+/// The mockup's night, step by step: WV Holiday Bar Crawl, Sat Dec 19, with Bar Pisellino at
+/// 9:10 PM, Employees Only at 11:05 PM and Smalls (a best guess) at 1:20 AM. `-dark` in Dark mode.
+struct LogNightShotScreen: View {
+    static let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "gut", "gut-guess",
+                        "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                        "who", "who-added", "end"]
+    /// Dark (the mockup's default) for every step, and light for the four the mockup shows light.
+    static let screens: [String] = steps.map { "lognight-\($0)-dark" }
+        + ["stops", "gut", "reveal", "end"].map { "lognight-\($0)" }
+
+    let name: String
+    @State private var person = ""
+    @State private var tagged: [SBFriend] = []
+    @State private var flow = LogNightShotScreen.flow(named: false)
+
+    private var step: String {
+        String(name.dropFirst("lognight-".count)).replacingOccurrences(of: "-dark", with: "")
+    }
+
+    var body: some View {
+        ZStack {
+            LN.bg.ignoresSafeArea()
+            content
+        }
+        .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
+        .onAppear {
+            if step == "named" { flow.title = "WV Holiday Bar Crawl" }
+            if step == "who-added" { person = "Sam, Ava"; tagged = [Self.jake] }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch step {
+        case "sun", "stars":
+            ZStack {
+                LogNightView(flow: $flow, auth: AuthModel(), onClose: {}, animatesIn: false)
+                SunOpeningOverlay(stillAt: step == "sun" ? 0.5 : 1, onDone: {})
+            }
+        case "stops", "named":
+            LogNightView(flow: $flow, auth: Self.auth, onClose: {}, animatesIn: false)
+        case "guess":
+            BestGuessSheet(stop: Self.stops[2], onPick: { _ in }, onSomewhereElse: {}, onNotAStop: {})
+                .background(LN.card)
+        case "add":
+            AddStopSheet(stops: $flow.stops, onDone: {}).background(LN.card)
+        case "nophotos":
+            LogNightView(flow: .constant(FlowState()), auth: Self.auth, onClose: {},
+                         photoSource: FixtureNightDraftSources(photoAccess: .notAsked),
+                         pastPlaces: Self.pastPlaces, animatesIn: false)
+        case "gut", "gut-guess", "showdown", "faceoff":
+            RankShot(step: step)
+        case "reveal":
+            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
+                           doneTitle: RevealTier.next, animatesIn: false)
+        case "reveal-good":
+            RevealStepView(result: Self.result(.fine, position: 6), onDone: {}, offersShareLink: false,
+                           doneTitle: RevealTier.next, animatesIn: false)
+        case "reveal-meh":
+            RevealStepView(result: Self.result(.meh, position: 11), onDone: {}, offersShareLink: false,
+                           doneTitle: RevealTier.next, animatesIn: false)
+        case "reveal-reduce":
+            RevealStepView(result: Self.result(.loved, position: 1), onDone: {}, offersShareLink: false,
+                           doneTitle: RevealTier.next, reduceMotionOverride: true)
+        case "who", "who-added":
+            WhoQuickView(person: $person, tagged: $tagged, header: WhoQuickHeader.from(Self.result(.loved, position: 1)),
+                         usual: Self.usual, alsoThere: Self.alsoThere, onSearch: {}, onShare: {}, onClose: {})
+        case "end":
+            ShareEndView(data: RevealStepView.shareData(for: Self.result(.loved, position: 1), person: "Sam, Ava and Jake"),
+                         savedLine: ShareEnding.savedLine(position: 1, total: 15), onClose: {}, animatesIn: false,
+                         moments: [LogEndMoment(kind: .web(names: ["Sam", "Ava", "Jake"]), title: "Ava moved closer",
+                                                sub: "you and Ava · 5 nights · on your web"),
+                                   LogEndMoment(kind: .badge, title: "Night owl · silver", sub: "your 5th stop after midnight")],
+                         showsTitle: false)
+                .padding(.horizontal, LN.edge).padding(.top, 6)
+        default:
+            EmptyView()
+        }
+    }
+
+    // MARK: The made-up night
+
+    private static let auth: AuthModel = {
+        let a = AuthModel()
+        a.currentUsername = "noah"
+        return a
+    }()
+
+    private static func photo(_ key: String) -> UIImage? {
+        ProfileShots.photos[key].flatMap(URL.init(string:)).flatMap { UIImage(contentsOfFile: $0.path) }
+    }
+
+    static let stops: [StopDraft] = {
+        var smalls = StopDraft(tmpId: "shot-sm", name: "Smalls", category: .club, subtype: "Jazz club", area: "West Village",
+                               timeMinutes: 80, latitude: 40.7344, longitude: -74.0027,
+                               photos: [photo("lucien")].compactMap { $0 }, photosInLibrary: 4)
+        smalls.bestGuess = true
+        smalls.guessAlternatives = [
+            DraftPlaceCandidate(name: "Mezzrow", category: .club, latitude: 40.73445, longitude: -74.00265, area: "West Village"),
+            DraftPlaceCandidate(name: "Village Vanguard", category: .club, latitude: 40.7360, longitude: -74.0017, area: "West Village"),
+        ]
+        return [
+            StopDraft(tmpId: "shot-pis", name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", area: "West Village",
+                      timeMinutes: 21 * 60 + 10, latitude: 40.7330, longitude: -74.0033,
+                      photos: [photo("pisellino")].compactMap { $0 }, photosInLibrary: 2),
+            StopDraft(tmpId: "shot-eo", name: "Employees Only", category: .drinks, subtype: "Cocktail bar", area: "West Village",
+                      timeMinutes: 23 * 60 + 5, latitude: 40.7335, longitude: -74.0061,
+                      photos: [photo("neon")].compactMap { $0 }, photosInLibrary: 5),
+            smalls,
+        ]
+    }()
+
+    static func flow(named: Bool) -> FlowState {
+        var f = FlowState()
+        f.date = "2026-12-19"
+        f.stops = stops
+        if named { f.title = "WV Holiday Bar Crawl" }
+        return f
+    }
+
+    static let pastPlaces: [LogPastPlace] = [
+        LogPastPlace(name: "Bar Pisellino", category: .drinks, area: "West Village", latitude: nil, longitude: nil,
+                     meta: "wine bar · you were here Dec 5"),
+        LogPastPlace(name: "Employees Only", category: .drinks, area: "West Village", latitude: nil, longitude: nil,
+                     meta: "cocktail bar · 3 nights"),
+        LogPastPlace(name: "Smalls", category: .club, area: "West Village", latitude: nil, longitude: nil,
+                     meta: "jazz club · 2 nights"),
+        LogPastPlace(name: "Via Carota", category: .dinner, area: "West Village", latitude: nil, longitude: nil,
+                     meta: "dinner · 2 nights"),
+    ]
+
+    /// A history to rank against: drinks and club spots, and a few nights.
+    private static var db: AppDatabase {
+        var db = AppDatabase()
+        func spot(_ id: String, _ name: String, _ c: LoreCore.Category, _ b: Bucket, _ night: String) {
+            db.items[id] = Venue(id: id, name: name, category: c, eveningId: night, bucket: b, area: "West Village")
+            db.catRanks[c, default: []].append(id)
+        }
+        for (i, n) in ["Summer Friday at Westlight", "Dante's birthday", "Rooftop Fridays"].enumerated() {
+            db.evenings["shot-n\(i)"] = Evening(id: "shot-n\(i)", title: n, person: "", date: "2026-11-2\(i)", stopIds: [])
+            db.eveningRank.append("shot-n\(i)")
+            db.eveningBucket["shot-n\(i)"] = i == 2 ? .fine : .loved
+        }
+        spot("shot-attaboy", "Attaboy", .drinks, .loved, "shot-n0")
+        spot("shot-lb", "Little Branch", .drinks, .loved, "shot-n1")
+        spot("shot-bem", "Bemelmans Bar", .drinks, .fine, "shot-n2")
+        spot("shot-vg", "Village Vanguard", .club, .loved, "shot-n1")
+        return db
+    }
+
+    /// A rank step with its own session, made once.
+    struct RankShot: View {
+        let step: String
+        @StateObject private var session: RankSession
+
+        init(step: String) {
+            self.step = step
+            _session = StateObject(wrappedValue: LogNightShotScreen.session(step))
+        }
+
+        var body: some View {
+            RankFunFlowView(session: session, onClose: {}, loadsPhotos: false,
+                            guesses: step == "gut-guess"
+                                ? [LogNightShotScreen.smallsId(session): LogNightShotScreen.stops[2].guessAlternatives] : [:])
+        }
+    }
+
+    static func session(_ step: String) -> RankSession {
+        var f = flow(named: true)
+        if step != "gut-guess" { f.stops[2].bestGuess = false }
+        let s = RankSession(flow: f, db: db)
+        switch step {
+        case "gut-guess":
+            s.logGut(.loved); s.logGut(.loved)
+        case "showdown":
+            s.logGut(.loved); s.logGut(.loved); s.logGut(.loved)
+        case "faceoff":
+            s.logGut(.loved); s.logGut(.loved); s.logGut(.loved)
+            s.answerCompare(newIsBetter: true)
+            s.climbs = []
+        default:
+            break
+        }
+        return s
+    }
+
+    static func smallsId(_ s: RankSession) -> String {
+        s.work.items.values.first { $0.name == "Smalls" && $0.eveningId == s.eveningId }?.id ?? ""
+    }
+
+    static func result(_ bucket: Bucket, position: Int) -> RevealResult {
+        let infos = stops.map {
+            RevealStopInfo(name: $0.name, category: $0.category, subtype: $0.subtype, score: 9, highlight: false,
+                           bucket: .loved, timeMinutes: $0.timeMinutes)
+        }
+        let score: Double = bucket == .loved ? 9.1 : (bucket == .fine ? 7.4 : 3.1)
+        var r = RevealResult(nightScore: score, position: position, total: 15, aggregate: score, stops: infos,
+                             person: "", title: "WV Holiday Bar Crawl", bucket: bucket,
+                             showNightScore: true, showStopScores: true, date: "2026-12-19")
+        r.stopCount = 3
+        r.streakWeeks = 3
+        r.photos = [photo("neon"), photo("pisellino")].compactMap { $0 }.enumerated().map { RevealPhoto(image: $1, stop: $0 == 0 ? 1 : 0) }
+        func placed(_ id: String, _ name: String, _ c: LoreCore.Category, _ i: Int, _ total: Int, _ b: Bucket) -> RevealSpot {
+            RevealSpot(id: id, name: name, category: c,
+                       placement: SpotPlacement(stopId: id, category: c, bucket: b, index: i, total: total,
+                                                estimated: false, faceOffs: 1, firstInList: false))
+        }
+        r.spots = bucket == .meh
+            ? [placed("eo", "Employees Only", .drinks, 6, 11, .fine), placed("pis", "Bar Pisellino", .drinks, 8, 11, .meh),
+               placed("sm", "Smalls", .club, 4, 6, .meh)]
+            : [placed("eo", "Employees Only", .drinks, 1, 11, .loved), placed("sm", "Smalls", .club, 2, 6, .loved),
+               placed("pis", "Bar Pisellino", .drinks, bucket == .fine ? 5 : 3, 11, bucket == .fine ? .fine : .loved)]
+        r.spotImages = ["eo": photo("neon"), "pis": photo("pisellino"), "sm": photo("lucien")].compactMapValues { $0 }
+        return r
+    }
+
+    static let usual = [WhoPastPerson(name: "Sam", friend: nil, nights: 3, lastDate: "2026-12-12"),
+                        WhoPastPerson(name: "Ava", friend: nil, nights: 3, lastDate: "2026-12-12")]
+    static let jake = SBFriend(id: "0de00000-0000-4000-8000-0000000000c3", username: "", displayName: "Jake", avatarUrl: nil)
+    static let alsoThere = WhoAlsoThere(personId: jake.id, name: "Jake", placeName: "Smalls", timeMinutes: 80)
+}
+#endif

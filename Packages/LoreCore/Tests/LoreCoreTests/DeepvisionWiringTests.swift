@@ -22,10 +22,10 @@ final class DeepvisionWiringTests: XCTestCase {
 
     // MARK: Flags
 
-    /// Both send or read something new, so neither is on until it's decided.
-    func testTheCrowdAndMotionHintsAreOffUntilTurnedOn() {
-        XCTAssertFalse(LaunchFlags.deepvisionCrowd)
-        XCTAssertFalse(LaunchFlags.deepvisionMotion)
+    /// Both send or read something new, so each was a decision: Ben turned them on on Dec 19.
+    func testTheCrowdAndMotionHintsAreTurnedOn() {
+        XCTAssertTrue(LaunchFlags.deepvisionCrowd)
+        XCTAssertTrue(LaunchFlags.deepvisionMotion)
     }
 
     // MARK: The morning draft

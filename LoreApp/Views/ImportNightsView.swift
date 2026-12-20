@@ -65,8 +65,8 @@ struct ImportNightsView: View {
             if imports.corrections == nil { imports.corrections = PlaceCorrectionStore() }
             // The name on a sign in the photos settles which of two neighbors it was.
             if imports.photoText == nil { imports.photoText = PhotoTextReader() }
-            // What Lore's crowd and your friends logged around a stop. Off until the flag is on:
-            // asking sends where the stop was, before the night is kept (`LaunchFlags.deepvisionCrowd`).
+            // What Lore's crowd and your friends logged around a stop. Asking sends where the stop
+            // was, before the night is kept, so it's behind `LaunchFlags.deepvisionCrowd` (on).
             if LaunchFlags.deepvisionCrowd, imports.crowd == nil {
                 imports.crowd = { query in await SupabaseAPI.shared.fetchDeepvisionSignals(query) }
             }

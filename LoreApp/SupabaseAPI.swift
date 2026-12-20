@@ -6354,9 +6354,10 @@ extension SupabaseAPI {
 
     /// Deepvision's crowd and friends hints for a night's stops, by each stop's key: one call to
     /// `deepvision_signals` (supabase/migrations/20261219140000_deepvision_signals.sql) for the
-    /// whole night. Nothing, without asking, unless `LaunchFlags.deepvisionCrowd` is on: the
-    /// question carries where each stop was. Any failure (offline, slow, the function not on the
-    /// server yet) is the same as no hints, so a guess never waits on it for long or fails for it.
+    /// whole night. Asked while `LaunchFlags.deepvisionCrowd` is on (it is); off, nothing, without
+    /// asking: the question carries where each stop was. Any failure (offline, slow, the function
+    /// not on the server yet) is the same as no hints, so a guess never waits on it for long or
+    /// fails for it.
     func fetchDeepvisionSignals(_ query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
         guard LaunchFlags.deepvisionCrowd, isLoggedIn, !query.stops.isEmpty else { return [:] }
         guard let data = try? await call("/rest/v1/rpc/deepvision_signals", method: "POST", body: query.body,

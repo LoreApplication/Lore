@@ -390,7 +390,7 @@ final class NightImportModel: ObservableObject {
     var photoText: PhotoTextReading?
     /// Asks Lore's server what the crowd and your friends logged around a night's stops
     /// (`deepvision_signals`). Nil: not asked, and nothing about the night leaves the phone
-    /// before it's kept. Only set behind `LaunchFlags.deepvisionCrowd`.
+    /// before it's kept. Only set behind `LaunchFlags.deepvisionCrowd`, which is on.
     var crowd: ((DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd])?
     /// The calendar as last scanned, for plans at a stop's time and place (`Deepvision.signals`).
     private var scannedEvents: [ImportEvent] = []

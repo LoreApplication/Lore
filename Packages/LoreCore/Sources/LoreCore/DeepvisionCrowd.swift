@@ -23,9 +23,9 @@ import Foundation
 // without a database.
 //
 // Asking is a product decision, not only wiring: for a night that isn't saved yet, the spot comes
-// from a visit or a photo, and docs/privacy-policy.md says those stay on the phone. So the app asks
-// only behind `LaunchFlags.deepvisionCrowd`. The spot is rounded to about 11 m, which is all the
-// server's 50 m needs.
+// from a visit or a photo, which until now stayed on the phone. So the app asks only behind
+// `LaunchFlags.deepvisionCrowd` (on since Dec 19, Ben's call), and docs/privacy-policy.md says so.
+// The spot is rounded to about 11 m, which is all the server's 50 m needs.
 
 /// The arguments of `deepvision_signals`: up to `maxStops` of one night's stops.
 public struct DeepvisionCrowdQuery: Equatable, Sendable {

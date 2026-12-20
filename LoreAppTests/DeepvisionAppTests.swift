@@ -21,13 +21,14 @@ final class DeepvisionAppTests: XCTestCase {
 
     // MARK: Flags
 
-    /// Nothing new is sent or read until it's turned on.
-    func testTheCrowdAndMotionHintsShipTurnedOff() async {
-        XCTAssertFalse(LaunchFlags.deepvisionCrowd)
-        XCTAssertFalse(LaunchFlags.deepvisionMotion)
+    /// Both are on (Ben, Dec 19). A night that hasn't started has nothing to read, so Core Motion
+    /// isn't asked: the reader gives up before it would make iOS show the Motion & Fitness ask.
+    func testTheCrowdAndMotionHintsShipTurnedOn() async {
+        XCTAssertTrue(LaunchFlags.deepvisionCrowd)
+        XCTAssertTrue(LaunchFlags.deepvisionMotion)
         let window = DateInterval(start: at(12, 17), end: at(13, 7))
-        let samples = await MotionActivityReader.samples(in: window)
-        XCTAssertEqual(samples, [], "Core Motion isn't asked while the flag is off")
+        let samples = await MotionActivityReader.samples(in: window, now: window.start)
+        XCTAssertEqual(samples, [], "Core Motion isn't asked about a night that hasn't started")
     }
 
     // MARK: The morning draft

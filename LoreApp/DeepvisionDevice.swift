@@ -16,7 +16,7 @@ import LoreCore
 ///
 /// Read on the phone, used for the draft and dropped: never saved, logged or sent.
 ///
-/// Off unless `LaunchFlags.deepvisionMotion` is on. Turned on, the first read makes iOS ask for
+/// On while `LaunchFlags.deepvisionMotion` is (it is). The first read makes iOS ask for
 /// Motion & Fitness (the app's NSMotionUsageDescription says why); after a No it's never read.
 /// Core Motion keeps about a week, so this is for the morning draft, not for "Add past nights".
 enum MotionActivityReader {

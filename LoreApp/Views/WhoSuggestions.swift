@@ -671,7 +671,8 @@ struct WhoSuggestionsView: View {
             guard !name.isEmpty else { continue }
             let card = WhoContact(id: pick.id, name: name, phone: pick.textPhone ?? pick.phones.first ?? "",
                                   allPhones: pick.phones)
-            let found = card.phone.isEmpty ? [] : await ContactsOnLore.accounts(for: [card], followed: friends)
+            var found: [SBFriend] = []
+            if !card.phone.isEmpty { found = await ContactsOnLore.accounts(for: [card], followed: friends) }
             if let account = found.first {
                 _ = p.tag(account)
             } else if p.addPending(name) {

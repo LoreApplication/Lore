@@ -26,7 +26,7 @@ final class ScreenshotHarnessTests: XCTestCase {
         let model = AppModel()
         model.db = RankShotScreen.demoDatabase()
         let recap = try XCTUnwrap(model.lastWeekRecap())
-        let streak = model.recapStreak(for: recap, nightsInDates: [])
+        let streak = model.recapStreak(for: recap)
         XCTAssertGreaterThanOrEqual(streak, 2)
         XCTAssertNotNil(WeeklyRecapCard.streakLine(streak))
         XCTAssertNotNil(WeeklyRecapView.shareImage(recap: recap, streak: streak, colorScheme: .light, scale: 1))

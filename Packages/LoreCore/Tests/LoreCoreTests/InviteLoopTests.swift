@@ -283,7 +283,7 @@ final class InviteLoopTests: XCTestCase {
         let noLink = StoryShare.pasteboardItem(sticker: Data(), topColor: "#000000", bottomColor: "#000000", link: nil)
         XCTAssertNil(noLink[StoryShare.plainTextKey])
         XCTAssertEqual(StoryShare.copiedHint,
-                       "Link copied. Add it as a link sticker so friends who were there can add theirs.")
+                       "Link copied. Add it to your story as a link so friends who were there can add theirs.")
     }
 
     func testStoryColoursAreDarkHexShades() {

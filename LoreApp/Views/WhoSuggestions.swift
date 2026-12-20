@@ -138,7 +138,7 @@ struct SharedItems: Identifiable {
 final class NightSharer: ObservableObject {
     @Published var compose: WhoInviteDraft?
     @Published var shareItems: SharedItems?
-    /// "Link copied. Add it as a link sticker…": the one hint, shown before Instagram opens.
+    /// "Link copied. Add it to your story as a link…": the one hint, shown before Instagram opens.
     @Published private(set) var hint: String?
     @Published private(set) var busy = false
     @Published private(set) var note: String?
@@ -1006,7 +1006,7 @@ struct NightCardShareView: View {
     }
 }
 
-/// #note: "Link copied. Add it as a link sticker…" on glass, the link in a circle.
+/// #note: "Link copied. Add it to your story as a link…" on glass, the link in a circle.
 struct WhoHint: View {
     let text: String
 

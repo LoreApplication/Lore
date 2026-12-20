@@ -108,12 +108,10 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.
 - Lore may collect as much as it needs to make the product better (Ben, Dec 14). Keep the checkpoints between install and the feed few: every screen and every permission before the feed counts.
 - **Disclosure must match collection.** Before any PR that collects a new kind of data ships, the privacy policy (`docs/privacy-policy.md` and the live page) and the App Store privacy labels (`docs/app-store.md`) are updated to say so. The PR description flags it as **New data type: <what>** so the policy can be updated. Nothing is collected that those documents don't describe.
-- Ask for every permission (contacts, photos, location, notifications) in context, at the moment it helps, with one line saying why. Never ask for several at once, and never at sign-up itself.
+- Permissions are asked during onboarding (the owners, Dec 2026, overruling the old rule against asking at sign-up), one at a time and in this order: **Contacts**, then location **While Using**, then **Always** right after it, then **notifications**. Each screen has one line saying why and a guilt-free **Not now** that skips it, with no warning and no "are you sure". Never ask for several in one screen.
   - Contacts, location and notifications: one screen each in first run, steps 4 to 6 of 6 (Noah and Ben, Dec 19; onboarding-perms mockup). Each screen shows what you get, then Apple's prompt. Not now is always fine and costs nothing. Contacts are matched as hashed numbers only.
-  - Contacts later: in Find Friends or Who was there.
+  - Outside onboarding, ask only in context, at the moment it helps: contacts later in Find Friends or Who was there, location once a night is logged, and notifications from the feed card, which asks again after Not now only once another night is logged.
   - Photos: when adding photos. The picker needs no permission.
-  - Location: While Using, then Always straight after (Ben's pick).
-  - Notifications: after Not now in first run, the feed card asks again only once another night is logged.
 - Don't ask for what Lore can get another way. Age comes from Apple's Declared Age Range: a one-tap system sheet, with no birthday typed, stored only as an age band.
 - No age-based recommendation weighting. Suggestions use behavior signals only: who you go out with, where you go, what you rank.
 - Don't infer sensitive traits (health, religion, sexuality, politics, finances) from nights or places.

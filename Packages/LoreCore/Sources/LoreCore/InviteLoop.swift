@@ -512,14 +512,14 @@ public enum StoryShare {
     public static let stickerKey = "com.instagram.sharedSticker.stickerImage"
     public static let topColorKey = "com.instagram.sharedSticker.backgroundTopColor"
     public static let bottomColorKey = "com.instagram.sharedSticker.backgroundBottomColor"
-    /// The night's link rides on the same pasteboard item, so it pastes into a link sticker.
+    /// The night's link rides on the same pasteboard item, so it pastes into the story's link.
     public static let plainTextKey = "public.utf8-plain-text"
     public static let urlKey = "public.url"
     /// How long the pasteboard keeps it.
     public static let pasteboardLifetime: TimeInterval = 5 * 60
 
     public static let buttonTitle = "Add to your story"
-    public static let copiedHint = "Link copied. Add it as a link sticker so friends who were there can add theirs."
+    public static let copiedHint = "Link copied. Add it to your story as a link so friends who were there can add theirs."
 
     /// When there's no photo to take colours from: Lore's night sky.
     public static let defaultTop = "#2B190D"

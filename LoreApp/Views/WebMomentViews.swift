@@ -358,7 +358,7 @@ struct WebMomentWeb: View {
     private func face(_ row: PeopleRow, _ node: PeopleWebNode, matched: Bool) -> some View {
         let d = CGFloat(node.diameter)
         let label = named[row.id]
-        return PeopleFaceImage(row: row, face: row.avatarUrl.map { .avatar($0) } ?? .initial, size: d)
+        return PeopleFaceImage(row: row, face: row.avatarUrl.map { PeopleFace.avatar($0) } ?? PeopleFace.initial, size: d)
             .overlay(alignment: .top) {
                 if let label {
                     Text(label)
@@ -371,7 +371,7 @@ struct WebMomentWeb: View {
             .matchedGeometryEffect(id: matched ? row.id : "still." + row.id, in: space)
             .position(x: CGFloat(node.center.x), y: CGFloat(node.center.y))
             .transition(.asymmetric(insertion: .offset(y: 80).combined(with: .opacity), removal: .opacity))
-            .animation(matched ? .timingCurve(0.22, 1, 0.36, 1, duration: WebLook.flyDur) : nil, value: showsTo)
+            .animation(matched ? Animation.timingCurve(0.22, 1, 0.36, 1, duration: WebLook.flyDur) : nil, value: showsTo)
     }
 }
 
@@ -707,7 +707,7 @@ struct ImportWebMomentView: View {
                         WebBands(layout: layout, trim: drawn)
                         ForEach(layout.nodes, id: \.id) { node in
                             if let p = people.first(where: { $0.key == node.id }) {
-                                PeopleFaceImage(row: p.row, face: p.avatarUrl.map { .avatar($0) } ?? .initial,
+                                PeopleFaceImage(row: p.row, face: p.avatarUrl.map { PeopleFace.avatar($0) } ?? PeopleFace.initial,
                                                 size: CGFloat(node.diameter))
                                     .scaleEffect(facesIn ? 1 : 0.3)
                                     .opacity(facesIn ? 1 : 0)
@@ -882,7 +882,7 @@ struct PeoplePairCard: View {
                     WebGlow(layout: layout)
                     WebBands(layout: layout)
                     if let node = layout.nodes.first {
-                        PeopleFaceImage(row: row, face: row.avatarUrl.map { .avatar($0) } ?? .initial,
+                        PeopleFaceImage(row: row, face: row.avatarUrl.map { PeopleFace.avatar($0) } ?? PeopleFace.initial,
                                         size: CGFloat(node.diameter))
                             .position(x: CGFloat(node.center.x), y: CGFloat(node.center.y))
                     }

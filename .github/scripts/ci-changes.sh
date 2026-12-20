@@ -29,11 +29,10 @@ classify() {
   while IFS= read -r path || [[ -n "$path" ]]; do
     [[ -z "$path" ]] && continue
 
-    # Screenshots: only the app's and the App Clip's sources and assets (the harnesses are
-    # ScreenshotHarness in LoreApp/LoreApp.swift and ClipShots in LoreClip/LoreClipApp.swift) and
-    # the screenshot pipeline itself.
+    # Screenshots: only the app's sources and assets (the harness is ScreenshotHarness in
+    # LoreApp/LoreApp.swift) and the screenshot pipeline itself.
     case "$path" in
-      LoreApp/* | LoreClip/* | scripts/ci-screenshots.sh | .github/workflows/screenshots.yml) ui=true ;;
+      LoreApp/* | scripts/ci-screenshots.sh | .github/workflows/screenshots.yml) ui=true ;;
     esac
 
     # Sim tests: their own test target, script, fixtures and workflow (plus `code`, below).

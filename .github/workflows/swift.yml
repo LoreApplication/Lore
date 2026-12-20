@@ -162,28 +162,6 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build-for-testing
 
-      # The App Clip (LoreClip) is built with the app above (it's embedded in it); this builds its
-      # own scheme too and prints its size. Keep it well under 10 MB (docs/app-clip.md).
-      - name: Build the App Clip
-        run: |
-          set -euo pipefail
-          xcodebuild \
-            -project LoreApp.xcodeproj \
-            -scheme LoreClip \
-            -sdk iphonesimulator \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -configuration Debug \
-            -derivedDataPath DerivedData \
-            -clonedSourcePackagesDirPath SourcePackages \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
-          CLIP=DerivedData/Build/Products/Debug-iphonesimulator/LoreClip.app
-          test -d "$CLIP"
-          test -d DerivedData/Build/Products/Debug-iphonesimulator/LoreApp.app/AppClips/LoreClip.app
-          echo "LoreClip.app (Debug, simulator, not thinned): $(du -sh "$CLIP" | cut -f1)"
-
       - name: Run unit tests
         run: |
           set -euo pipefail

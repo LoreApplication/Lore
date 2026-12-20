@@ -58,15 +58,6 @@ public struct AppVersion: Comparable, Hashable, CustomStringConvertible {
     }
 }
 
-/// The line over the What's New title: "LORE 1.0". Always the version of the app that's running
-/// (its `CFBundleShortVersionString`), never the catalog entry's or the sample's, so the sheet
-/// can't name a version the person doesn't have. Just "LORE" if the app has no version.
-public func whatsNewOverline(appVersion: String) -> String {
-    let version = AppVersion(appVersion)?.description
-        ?? appVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-    return version.isEmpty ? "LORE" : "LORE \(version)"
-}
-
 // MARK: - A release's popup
 
 /// One line on the popup: an SF Symbol, a short headline and one sentence under it.
@@ -144,8 +135,7 @@ public enum WhatsNewCatalog {
     public static let releases: [WhatsNewRelease] = []
 
     /// A made-up release for the `whats-new` screenshot screen and tests while `releases` is
-    /// empty. Never put it in `releases`. Its version is never shown: the sheet names the app's own
-    /// (`whatsNewOverline`).
+    /// empty. Never put it in `releases`.
     public static let sample = WhatsNewRelease(
         id: "sample-2.0",
         version: "2.0",

@@ -31,11 +31,7 @@ final class WhatsNewViewTests: XCTestCase {
         XCTAssertEqual(WhatsNewView.detailFont, Theme.meta)
     }
 
-    /// #335 finding 57: the sheet said "LORE 2.0" (the sample's version) in a 1.0 app. It names
-    /// the version in the app's own Info.plist.
-    func testOverlineNamesThisAppsVersion() throws {
-        let version = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-        let parsed = try XCTUnwrap(AppVersion(version))
-        XCTAssertEqual(WhatsNewView.overline, "LORE \(parsed)")
+    func testOverlineNamesTheVersion() {
+        XCTAssertEqual(WhatsNewView.overline(WhatsNewCatalog.sample), "LORE 2.0")
     }
 }

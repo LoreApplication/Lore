@@ -155,6 +155,8 @@
 		FACEA771000000000000B102 /* Syne-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A102 /* Syne-ExtraBold.ttf */; };
 		FACEA771000000000000B103 /* Syne-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A103 /* Syne-OFL.txt */; };
 		FACEA771000000000000B104 /* FaceliftScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A104 /* FaceliftScreens.swift */; };
+		FACEA771000000000000B105 /* PlayfairDisplay-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */; };
+		FACEA771000000000000B106 /* PlayfairDisplay-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -344,6 +346,8 @@
 		FACEA771000000000000A104 /* FaceliftScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftScreens.swift; sourceTree = "<group>"; };
 		C11C00000000000000000020 /* SupabaseProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseProject.swift; sourceTree = "<group>"; };
 		C11C00000000000000000003 /* LoreClip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = PlayfairDisplay-BoldItalic.ttf; sourceTree = "<group>"; };
+		FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = PlayfairDisplay-OFL.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -615,6 +619,8 @@
 				FACEA771000000000000A101 /* Gelasio-SemiBold.ttf */,
 				FACEA771000000000000A102 /* Syne-ExtraBold.ttf */,
 				FACEA771000000000000A103 /* Syne-OFL.txt */,
+				FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */,
+				FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */,
 			);
 			path = Fonts;
 			sourceTree = "<group>";
@@ -776,6 +782,8 @@
 				FACEA771000000000000B101 /* Gelasio-SemiBold.ttf in Resources */,
 				FACEA771000000000000B102 /* Syne-ExtraBold.ttf in Resources */,
 				FACEA771000000000000B103 /* Syne-OFL.txt in Resources */,
+				FACEA771000000000000B105 /* PlayfairDisplay-BoldItalic.ttf in Resources */,
+				FACEA771000000000000B106 /* PlayfairDisplay-OFL.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

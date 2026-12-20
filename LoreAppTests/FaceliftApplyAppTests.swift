@@ -71,7 +71,7 @@ final class FaceliftApplyAppTests: XCTestCase {
 
     func testScreenFontsAreBundled() {
         for name in [Facelift.FontName.serifSemiBold, Facelift.FontName.wide, Facelift.FontName.mono,
-                     Facelift.FontName.serifSemiBoldItalic] {
+                     Facelift.FontName.serifSemiBoldItalic, Facelift.FontName.nameItalic] {
             XCTAssertTrue(Facelift.FontName.isAvailable(name), name)
         }
     }
@@ -116,6 +116,54 @@ final class FaceliftApplyAppTests: XCTestCase {
         XCTAssertTrue(Facelift.FontName.isAvailable(Facelift.FontName.wide))
     }
 
+    /// The profile name is the mockups' Playfair Display Bold Italic.
+    func testProfileNameIsPlayfair() {
+        XCTAssertEqual(Facelift.FontName.nameItalic, "PlayfairDisplay-BoldItalic")
+        let font = UIFont(name: Facelift.FontName.nameItalic, size: 50)
+        XCTAssertNotNil(font)
+        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.traitItalic) ?? false)
+        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.traitBold) ?? false)
+    }
+
+    // MARK: Feed owner ranks
+
+    func testOwnerRanksDecodeTopThreeOnly() {
+        let body = """
+        [{"night_id":"0DE00000-0000-4000-8000-000000000041","owner_rank":1},
+         {"night_id":"0de00000-0000-4000-8000-000000000042","owner_rank":3},
+         {"night_id":"0de00000-0000-4000-8000-000000000043","owner_rank":4},
+         {"night_id":"0de00000-0000-4000-8000-000000000044"}]
+        """
+        XCTAssertEqual(feedOwnerRanks(fromRPCBody: Data(body.utf8)),
+                       ["0de00000-0000-4000-8000-000000000041": 1, "0de00000-0000-4000-8000-000000000042": 3])
+        XCTAssertEqual(feedOwnerRanks(fromRPCBody: Data("{\"message\":\"no\"}".utf8)), [:])
+        XCTAssertEqual(feedOwnerRanks(fromRPCBody: Data()), [:])
+    }
+
+    /// A live night's rank reaches its card, so live cards show "#1 · 9.6" like the fixtures.
+    func testFeedPostCarriesTheOwnerRank() throws {
+        let json = """
+        {"id":"0de00000-0000-4000-8000-000000000045","user_id":"0de00000-0000-4000-8000-000000000046",
+         "title":"WV Holiday Bar Crawl","person":"","date":"2026-12-18","score":9.6,
+         "created_at":"2026-12-19T02:00:00Z","stops":[]}
+        """
+        var night = try JSONDecoder().decode(SBNight.self, from: Data(json.utf8))
+        XCTAssertNil(night.toFeedPost().ownerRank, "no rank until the server vouches for one")
+        night.ownerRank = 1
+        XCTAssertEqual(night.toFeedPost().ownerRank, 1)
+    }
+
+    // MARK: Motion
+
+    func testShimmerCyclesAndRests() {
+        XCTAssertEqual(FaceliftShimmer.phase(at: 0), 0, accuracy: 0.0001)
+        XCTAssertEqual(FaceliftShimmer.phase(at: 1.7), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(FaceliftShimmer.phase(at: 3.4 + 0.34), 0.1, accuracy: 0.0001)
+        XCTAssertGreaterThanOrEqual(FaceliftShimmer.phase(at: -1), 0)
+        XCTAssertEqual(FaceliftShimmer.restingPhase, 0.3, "the mockup's 60% resting place")
+        XCTAssertEqual(FaceliftShimmer.stops.first?.hex, FaceliftShimmer.stops.last?.hex, "seamless")
+    }
+
     // MARK: Pieces draw
 
     private func renders<V: View>(_ view: V, _ name: String) {
@@ -134,6 +182,11 @@ final class FaceliftApplyAppTests: XCTestCase {
         post.ownerRank = 1
         renders(FeedPostCard(post: .constant(post)), "feed card with a cover")
         renders(FeedRankChip(rank: 1, scoreText: "9.6", scoresVisible: true), "rank chip")
+        renders(FeedRankChip(rank: 1, scoreText: "9.6", scoresVisible: true)
+            .environment(\.accessibilityReduceMotion, true), "rank chip, Reduce Motion")
+        renders(ShimmerText(text: "#1"), "shimmer")
+        renders(FaceliftSheen().frame(width: 200, height: 38), "sheen")
+        renders(NightMapPin(number: 1, name: "Dante").environment(\.accessibilityReduceMotion, true), "map pin")
         renders(FaceliftProfileHeader(avatar: AnyView(Circle().frame(width: 64, height: 64)), name: "Maya",
                                       username: "maya.nyc"), "profile header")
         renders(FaceliftProfileStats(stats: FaceliftProfileStat.own(nights: 31, spots: 47, streakWeeks: 4)), "stats")

@@ -63,9 +63,19 @@ struct ListsHomeView: View {
         let shelves = ListsShelves.shelves(db: model.db, scores: model.venueScores)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                // Layout spruce-up 1: the big lowercase title.
-                SpruceScreenTitle(title: "Lists")
-                    .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
+                // Layout spruce-up 1: the big lowercase title. The facelift's + beside it opens
+                // the same New list sheet as the "New list" row (Lists v2).
+                HStack(alignment: .center, spacing: Theme.spaceSM) {
+                    SpruceScreenTitle(title: "Lists")
+                        .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    if LaunchFlags.listsV2 {
+                        Button { sheet = .newList } label: { FaceliftCircle(symbol: "plus") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("New list")
+                    }
+                }
+                .padding(.leading, Theme.pageEdge).padding(.trailing, 16).padding(.top, Theme.spaceSM)
 
                 if let mapShelf = ListsMap.shelfForMap(shelves, preferred: shelfInView) {
                     ListsMapStrip(shelf: mapShelf) { sheet = .shelf(mapShelf.kind) }

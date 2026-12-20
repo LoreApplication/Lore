@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LoreCore
 
 // The one search (Explore v1, mockups/people-search "Search: one screen, people first"; behind
@@ -47,6 +48,7 @@ struct PeopleSearchView: View {
     @State private var inviteNote: String?
     @ObservedObject private var blocks = BlockList.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.openURL) private var openURL
 
     private var trimmed: String { PeopleSearch.cleaned(query) }
 
@@ -210,7 +212,7 @@ struct PeopleSearchView: View {
             ProfileLink(ref: FriendRef(id: id, username: username, displayName: displayName, avatarURL: avatarURL)) {
                 rowShell {
                     AvatarView(url: avatarURL, initial: person.initial, size: 40,
-                               bg: Color(uiColor: ExploreInk.face(for: id)))
+                               bg: personFaceColor(id))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(person.name).font(.system(.body, design: .serif, weight: .semibold))
                             .foregroundColor(Theme.text)
@@ -360,15 +362,19 @@ struct PeopleSearchView: View {
         Button(action: { contactsOpen = false }) {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")
-                Text("Search")
+                Text("Back")
             }
             .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
             .padding(.horizontal, 24).padding(.vertical, 8)
         }
-        Text("Matched privately. Lore never posts or keeps your contacts.")
-            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            .padding(.horizontal, 24).padding(.bottom, 8)
-            .fixedSize(horizontal: false, vertical: true)
+        .accessibilityLabel("Back to search")
+        // Nothing is matched while contact access is off.
+        if contactState != .denied {
+            Text("Matched privately. Lore never posts or keeps your contacts.")
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .padding(.horizontal, 24).padding(.bottom, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         switch contactState {
         case .notDetermined:
             VStack(alignment: .leading, spacing: 10) {
@@ -379,10 +385,13 @@ struct PeopleSearchView: View {
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
         case .denied:
-            Text("Contact access is off. Turn it on in Settings → Lore → Contacts.")
-                .font(Theme.body).foregroundColor(Theme.textSecondary)
-                .padding(.horizontal, 24).padding(.vertical, 12)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Contact access is off. Turn on Contacts in Settings to find friends already on Lore.")
+                    .font(Theme.body).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextLinkButton(title: "Open Settings", action: openSettings)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 12)
             // Not a dead end: your invite link works without contacts.
             inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
         case .granted, .limited:
@@ -414,6 +423,11 @@ struct PeopleSearchView: View {
         }
     }
 
+    /// Lore's own page in the Settings app, where the Contacts switch is.
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    }
+
     // MARK: Rows
 
     /// At the accessibility sizes the Follow pill goes under the name, so a name never breaks
@@ -421,13 +435,13 @@ struct PeopleSearchView: View {
     private func personRow(_ p: SearchPerson, highlight: String?) -> some View {
         let link = ProfileLink(ref: FriendRef(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL)) {
             HStack(spacing: 12) {
-                AvatarView(url: p.avatarURL, initial: p.initial, size: 40,
-                           bg: Color(uiColor: ExploreInk.face(for: p.id)))
+                AvatarView(url: p.avatarURL, initial: p.initial, size: Self.faceSize,
+                           bg: personFaceColor(p.id))
                 VStack(alignment: .leading, spacing: 2) {
                     highlighted(p.name, query: highlight)
                         .font(.system(.body, design: .serif, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(personLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    Text(Self.personLine(p)).font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
                 Spacer(minLength: 0)
@@ -442,7 +456,8 @@ struct PeopleSearchView: View {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
                     link
-                    pill
+                    // Under the name, not under the picture.
+                    pill.padding(.leading, Self.faceSize + 12)
                 }
             } else {
                 HStack(spacing: 12) {
@@ -454,14 +469,14 @@ struct PeopleSearchView: View {
         .padding(.horizontal, 24).padding(.vertical, 9)
     }
 
-    private func personLine(_ p: SearchPerson) -> String {
+    private static let faceSize: CGFloat = 40
+
+    /// "@jordanlee · 3 mutual friends". Not "Following": the button beside it says so. The dot
+    /// stays with the handle, so a wrapped line never starts with one.
+    static func personLine(_ p: SearchPerson) -> String {
         var parts = ["@\(p.username)"]
-        if following.contains(p.id) {
-            parts.append("Following")
-        } else if let reason = p.reason, !reason.isEmpty {
-            parts.append(reason)
-        }
-        return parts.joined(separator: " · ")
+        if let reason = p.reason, !reason.isEmpty { parts.append(reason) }
+        return parts.joined(separator: "\u{00A0}· ")
     }
 
     private func inviteRow(title: String, detail: String?, contact: DeviceContact?) -> some View {
@@ -482,6 +497,11 @@ struct PeopleSearchView: View {
                         .font(Theme.caption.weight(.semibold))
                         .foregroundColor(Theme.textSecondary)
                         .fixedSize()
+                } else {
+                    // It opens the share sheet, as the contacts row's arrow opens a list.
+                    Image(systemName: "square.and.arrow.up").font(Theme.caption)
+                        .foregroundColor(Theme.textSecondary)
+                        .accessibilityHidden(true)
                 }
             }
         }

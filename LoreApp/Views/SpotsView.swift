@@ -130,15 +130,16 @@ struct SpotRow: View {
         // its area and price get the row's full width.
         Group {
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        indexLabel
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    indexLabel
+                    // The pill starts where the name does, not under the rank.
+                    VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         details
-                    }
-                    HStack(spacing: 10) {
-                        pill
-                        if canSave { SaveToListButton(draft: WantToTryDraft(placeName: v.name)) }
-                        Spacer(minLength: 0)
+                        HStack(spacing: 10) {
+                            pill
+                            if canSave { SaveToListButton(draft: WantToTryDraft(placeName: v.name)) }
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
             } else {
@@ -170,14 +171,12 @@ struct SpotRow: View {
             MetaLine(segments: nameSegments, spokenLabel: Self.spoken(nameParts), gapBase: 3.5)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
             if !areaParts.isEmpty {
-                MetaLine(segments: areaParts.map { Text($0) }, spokenLabel: Self.spoken(areaParts), gapBase: 7)
+                MetaLine(segments: areaParts.map { Text($0) }, spokenLabel: Self.spoken(areaParts), gapBase: 3.5)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
-            if let ev = ev {
-                Text([ev.title, ev.person.trimmingCharacters(in: .whitespacesAndNewlines)]
-                        .filter { !$0.isEmpty }.joined(separator: " · "))
+            if !nightParts.isEmpty {
+                MetaLine(segments: nightParts.map { Text($0) }, spokenLabel: Self.spoken(nightParts), gapBase: 3.5)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
             }
             if !photoURLs.isEmpty {
                 PhotoStrip(urls: photoURLs, size: 44).padding(.top, 4)
@@ -194,6 +193,13 @@ struct SpotRow: View {
     /// The neighborhood and price: ["West Village", "$$"].
     var areaParts: [String] {
         [v.area ?? "", priceStr(v.price)].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The night it was on and who with: ["WV Holiday Bar Crawl", "Sam"].
+    var nightParts: [String] {
+        guard let ev else { return [] }
+        return [ev.title, ev.person].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
     }
 

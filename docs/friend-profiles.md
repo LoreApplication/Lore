@@ -2,7 +2,7 @@
 
 You can open someone else's profile, an account can be made private, and following a private account sends a request the owner accepts or declines.
 
-**Status:** the code is merged to `main` (#43), and the migration is applied to the live database (it is in the live migration history read on Dec 9, 2026; see [migration-history-repair.md](migration-history-repair.md)). Without the SQL, the app still works: following is immediate for everyone as it is today, a friend's profile shows their name and photo only, and the Private account switch is greyed out and says "Private accounts aren't switched on yet."
+**Status:** the code is merged to `main` (#43), and the migration is applied to the live database (it is in the live migration history read on Dec 9, 2026; see [migration-history-repair.md](migration-history-repair.md)). Without the SQL, the app still works: following is immediate for everyone as it is today, a friend's profile shows their name and photo only, and the Private account switch is greyed out and says "Couldn't load this setting. Open Profile again to retry."
 
 Migration: `supabase/migrations/20261208120000_friend_profiles.sql`
 
@@ -41,7 +41,7 @@ What the other answers mean:
 
 - **`MISSING: run this file again`** on any line: something didn't install. Run the file again. If it says the same thing, tell Ben.
 - **`NOT ENFORCED: row level security is off on public.<table>`** on lines 3, 4 or 5: the rule is installed, but Postgres ignores rules on a table until row level security is switched on for it, and this file never switches it on for a table it didn't create. That switch is `supabase/migrations/20261208050000_rls_policies.sql` (see `docs/security-rls.md`). Apply that, then run this file again.
-- **`NOT YET`** on line 9: it follows from lines 3 to 6. While any of them isn't `ok`, the database refuses to make an account private and the app says "Private accounts aren't switched on yet." Nobody can be told they are private while they aren't. Everything else (friend profiles, following) works in the meantime.
+- **`NOT YET`** on line 9: it follows from lines 3 to 6. While any of them isn't `ok`, the database refuses to make an account private and the app says "Couldn't change your privacy setting. Try again." Nobody can be told they are private while they aren't. Everything else (friend profiles, following) works in the meantime.
 - **`NOTE: the night-photos bucket is public`** on line 10: a photo's web link opens for anyone who has the link, private account or not. That is the "make night photos private" step in `docs/security-rls.md`, not part of this file. The rows that list a private account's photos are still hidden (line 5), so a non-follower has no way to learn the links from the app.
 
 To see the checklist again later without re-running the file, copy the last query in the migration (everything under "9. The checklist") and run it on its own.
@@ -56,7 +56,7 @@ You need two accounts: **A** goes private, **B** is someone who does not follow 
 
 ### In the app
 
-1. **A:** Profile → switch **Private account** on. It stays on. (If it flips back and says "Private accounts aren't switched on yet.", checklist line 9 is not `ok`.)
+1. **A:** Profile → switch **Private account** on. It stays on. (If it flips back and says "Couldn't change your privacy setting. Try again.", checklist line 9 is not `ok`.)
 2. **B:** Find friends → search for A → **Follow**. The button says **Requested**, not Following.
 3. **B:** tap A's name. The page shows A's name, photo, bio and taste tags, a "Private account" line with a lock, and "Request sent. Their nights show up here once they accept." **No nights.** B's feed has none of A's nights either.
 4. **A:** Profile → **Follow requests** shows 1. Open it: B is under "Asking to follow you".

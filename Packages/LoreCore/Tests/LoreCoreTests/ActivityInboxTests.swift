@@ -169,6 +169,20 @@ final class ActivityInboxTests: XCTestCase {
         XCTAssertEqual(ActivityInbox.Section.allCases.map(\.rawValue), ["Today", "This week", "Earlier"])
     }
 
+    /// At 1 AM, something from 11 PM says "2h" and sits under Today. It said "2h" under This week
+    /// (Dec 19 audit of #335, issue 54).
+    func testARowFromBeforeMidnightIsTodayWhileItSaysHours() {
+        let oneAM = now.addingTimeInterval(4 * 3600)   // Tue Dec 15, 01:00 in New York
+        let rows = ActivityInbox.rows([
+            ev("late", .comment, ago: -2 * 3600),      // Mon 23:00
+            ev("noon", .tag, ago: 9 * 3600),           // Mon 12:00
+        ])
+        XCTAssertEqual(ActivityInbox.timeLabel(now.addingTimeInterval(2 * 3600), now: oneAM, calendar: nyc), "2h")
+        let groups = ActivityInbox.grouped(rows, now: oneAM, calendar: nyc)
+        XCTAssertEqual(groups.map(\.section), [.today, .thisWeek])
+        XCTAssertEqual(groups.map { $0.rows.map(\.id) }, [["late"], ["noon"]])
+    }
+
     func testTimeLabels() {
         XCTAssertEqual(ActivityInbox.timeLabel(now.addingTimeInterval(-20), now: now, calendar: nyc), "now")
         XCTAssertEqual(ActivityInbox.timeLabel(now.addingTimeInterval(-300), now: now, calendar: nyc), "5m")

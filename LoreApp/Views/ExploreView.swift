@@ -58,6 +58,10 @@ struct ExploreView: View {
     @State private var topBarHeight: CGFloat = 0
     /// The live line's turn: it rotates through the peek's line and the trends.
     @State private var liveIndex = 0
+    /// Off for a moment between two lines, so the old one is gone before the next one shows.
+    @State private var liveShown = true
+    /// How far the live line's dot sits above its baseline: the middle of the small letters.
+    @ScaledMetric(relativeTo: .title3) private var liveDotLift: CGFloat = 6
     /// The peek's floor at this text size, so large text never squeezes it before it's measured.
     @ScaledMetric(relativeTo: .body) private var peekFloor: CGFloat = 150
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -171,14 +175,20 @@ struct ExploreView: View {
         GeometryReader { geo in
             let total = geo.size.height
             let sheetHeight = height(focusOpen ? .peek : detent, total: total)
+            let pinsFit = Self.showsPins(total: total, sheet: sheetHeight, topBar: topBarHeight)
+            let mapTop: CGFloat = pinsFit ? geo.safeAreaInsets.top + topBarHeight : 0
+            let faces: [ExploreFaceSpot] = pinsFit
+                ? ExploreFaceSpot.make(highlights: highlights, order: browseRoutes) : []
             ZStack(alignment: .top) {
                 ExploreMapView(routes: allRoutes, highlights: highlights, focus: mapFocus,
-                               faces: ExploreFaceSpot.make(highlights: highlights, order: browseRoutes),
+                               faces: faces,
                                dark: scheme == .dark, selectedId: selectedId, revealCount: revealCount, camera: camera,
                                showsUserLocation: LocationManager.shared.hasPermission,
                                // Decoration gives way to reading at the accessibility sizes.
-                               showsLights: !typeSize.isAccessibilitySize,
+                               showsLights: pinsFit && !typeSize.isAccessibilitySize,
                                animatesLights: !reduceMotion,
+                               showsLabels: pinsFit,
+                               topInset: mapTop,
                                // Keeps Apple's Maps logo and Legal link above the sheet.
                                bottomInset: ExploreView.legalInset(sheet: sheetHeight, total: total,
                                                                    topBar: topBarHeight > 0 ? topBarHeight : nil),
@@ -263,14 +273,21 @@ struct ExploreView: View {
                 frameMap(animated: false)
             }
         }
-        // The live line rotates every 5 s while there are trends; still with Reduce Motion.
+        // The live line rotates every 5 s while there are trends; still with Reduce Motion (and in
+        // screenshots). It fades out, changes, then fades in: a cross-fade drew both lines at once,
+        // one on top of the other, and two of them never fit at large text.
         .task(id: "\(liveLines.count)|\(reduceMotion)") {
             liveIndex = 0
-            guard liveLines.count > 1, !reduceMotion else { return }
+            liveShown = true
+            guard liveLines.count > 1, !reduceMotion, !skipsLoad else { return }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
                 guard !Task.isCancelled else { return }
-                withAnimation(.easeInOut(duration: 0.35)) { liveIndex += 1 }
+                withAnimation(.easeOut(duration: 0.2)) { liveShown = false }
+                try? await Task.sleep(nanoseconds: 220_000_000)
+                guard !Task.isCancelled else { return }
+                liveIndex += 1
+                withAnimation(.easeIn(duration: 0.25)) { liveShown = true }
             }
         }
         .onChange(of: scope) { _, _ in
@@ -354,6 +371,27 @@ struct ExploreView: View {
         return accessibility ? underTopBar : min(total * 0.62, underTopBar)
     }
 
+    /// The least open map that still fits a face with its area's name above it.
+    static let pinRoom: CGFloat = 100
+
+    /// Whether the strip of map between the search bar and the sheet has room for the faces, names
+    /// and lights. With less, they'd sit behind the search bar and the status bar, so only the
+    /// glows stay.
+    static func showsPins(total: CGFloat, sheet: CGFloat, topBar: CGFloat) -> Bool {
+        total - sheet - topBar >= pinRoom
+    }
+
+    /// The raised sheet stops under the search bar at every text size.
+    static func fullHeight(total: CGFloat, topBar: CGFloat) -> CGFloat {
+        max(total - max(72, topBar), total * 0.5)
+    }
+
+    /// Half the screen, or the whole peek when that's taller. At the accessibility sizes it's as
+    /// tall as the peek may get, so there's always something of the list to see.
+    static func halfHeight(total: CGFloat, fit: CGFloat, peekCap: CGFloat, accessibility: Bool) -> CGFloat {
+        max(total * 0.5, accessibility ? peekCap : min(fit, peekCap))
+    }
+
     /// The resting sheet's share of the screen (Noah, Dec 18: bottom bars covered half the map).
     static let restingShare: CGFloat = 0.30
 
@@ -392,8 +430,9 @@ struct ExploreView: View {
                                 : Self.restingCap(total: total, accessibility: typeSize.isAccessibilitySize,
                                                   topBar: topBarHeight)
             return min(fit, cap)
-        case .half: return max(total * 0.5, min(fit, peekCap(total)))
-        case .full: return max(total - 72, total * 0.5)
+        case .half: return Self.halfHeight(total: total, fit: fit, peekCap: peekCap(total),
+                                           accessibility: typeSize.isAccessibilitySize)
+        case .full: return Self.fullHeight(total: total, topBar: topBarHeight)
         }
     }
 
@@ -429,7 +468,8 @@ struct ExploreView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: h, alignment: .top)
-        .background(Theme.background.opacity(0.97))
+        // Solid: at 97% the map's names showed through behind the words.
+        .background(Theme.background)
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
         .shadow(color: .black.opacity(0.4), radius: 16, y: -2)
         .gesture(DragGesture(minimumDistance: 8)
@@ -470,10 +510,12 @@ struct ExploreView: View {
         let lines = liveLines
         let line = lines.isEmpty ? peekCopy.title : lines[liveIndex % lines.count]
         return VStack(alignment: .leading, spacing: Theme.spaceXS) {
-            HStack(spacing: Theme.spaceSM) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.spaceSM) {
+                // Beside the first line, also when the line wraps.
                 Circle().fill(Color(uiColor: ExploreInk.glow(scheme == .dark)))
                     .frame(width: 8, height: 8)
                     .shadow(color: Color(uiColor: ExploreInk.glow(scheme == .dark)), radius: 4)
+                    .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + liveDotLift }
                     .accessibilityHidden(true)
                 Text(line)
                     .font(.system(.title3, design: .serif, weight: .semibold))
@@ -481,8 +523,9 @@ struct ExploreView: View {
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
-                    .id(line)
-                    .transition(.opacity)
+                    // One Text that changes its words: never two lines drawn over each other.
+                    .contentTransition(.identity)
+                    .opacity(liveShown ? 1 : 0)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -552,20 +595,29 @@ struct ExploreView: View {
     /// flies to its neighbourhood and draws its route.
     private var nightRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: Theme.spaceMD) {
-                ForEach(browseRoutes) { r in
-                    Button(action: { select(r.id) }) { compactCard(r) }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens the night on the map")
-                }
+            if typeSize.isAccessibilitySize {
+                // Every card as tall as the tallest: their words wrap to different heights here.
+                HStack(alignment: .top, spacing: Theme.spaceMD) { nightRowCards }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Theme.spaceLG)
+            } else {
+                LazyHStack(spacing: Theme.spaceMD) { nightRowCards }
+                    .padding(.horizontal, Theme.spaceLG)
             }
-            .padding(.horizontal, Theme.spaceLG)
         }
         // The sheet turns scrolling off while the peek fits; the row turns it back on for itself
         // (`ExploreCardPager`).
         .environment(\.isScrollEnabled, true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Browse nights")
+    }
+
+    private var nightRowCards: some View {
+        ForEach(browseRoutes) { r in
+            Button(action: { select(r.id) }) { compactCard(r) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens the night on the map")
+        }
     }
 
     private func compactCard(_ r: ExploreRoute) -> some View {
@@ -579,12 +631,16 @@ struct ExploreView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(r.title).font(.system(.body, design: .serif, weight: .semibold))
                     .foregroundColor(Theme.text).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                kindLine(r).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .minimumScaleFactor(0.9)
+                kindLine(r, short: true).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .minimumScaleFactor(0.9)
             }
-            Spacer(minLength: 0)
+            .multilineTextAlignment(.leading)
         }
         .padding(Theme.spaceSM)
-        .frame(width: typeSize.isAccessibilitySize ? 300 : 272, alignment: .leading)
+        // Wide enough for "WV Holiday Bar Crawl" beside its photo.
+        .frame(width: typeSize.isAccessibilitySize ? 300 : 288, alignment: .leading)
+        .frame(maxHeight: typeSize.isAccessibilitySize ? .infinity : nil, alignment: .topLeading)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous).stroke(Theme.border))
         .contentShape(RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous))
@@ -599,11 +655,12 @@ struct ExploreView: View {
         }
     }
 
-    /// "Sam · Last night · with Kemi", or a Pick's or a crowd route's label.
-    @ViewBuilder private func kindLine(_ r: ExploreRoute) -> some View {
+    /// "Sam · Last night · with Kemi", or a Pick's or a crowd route's label. `short`: on the cards
+    /// and tiles, where a Pick's whole label doesn't fit.
+    @ViewBuilder private func kindLine(_ r: ExploreRoute, short: Bool = false) -> some View {
         switch r.kind {
         case .pick:
-            Text(ExplorePeekCopy.pickLabel)
+            Text(short ? ExplorePeekCopy.pickShortLabel : ExplorePeekCopy.pickLabel)
                 .font(Theme.caption).foregroundColor(Color(uiColor: ExploreInk.pickText(scheme == .dark)))
         case .crowd:
             Text(ExplorePeekCopy.crowdLabel(explore.window) + (r.note.map { " · " + $0 } ?? ""))
@@ -642,8 +699,12 @@ struct ExploreView: View {
     private var tagRow: some View {
         Button(action: onLogNight) {
             HStack(spacing: Theme.spaceMD) {
-                Image(systemName: "person.2").foregroundColor(Theme.text)
-                    .accessibilityHidden(true)
+                // At the accessibility sizes the words take the whole width: beside them the icon
+                // sat halfway down an empty column.
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "person.2").foregroundColor(Theme.text)
+                        .accessibilityHidden(true)
+                }
                 Text(ExplorePeekCopy.tagRow)
                     .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -722,7 +783,7 @@ struct ExploreView: View {
                         Text(r.title).font(.system(.body, design: .serif, weight: .semibold))
                             .foregroundColor(Theme.text).lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
-                        kindLine(r).lineLimit(1)
+                        kindLine(r, short: true).lineLimit(1)
                     }
                     .frame(width: 200, alignment: .leading)
                     .contentShape(Rectangle())
@@ -897,39 +958,68 @@ struct ExploreView: View {
         HStack(spacing: Theme.spaceMD) {
             Button(action: backToCity) {
                 Image(systemName: "xmark").font(.body.weight(.semibold)).foregroundColor(Theme.text)
+                    // Stays inside its 44 pt circle at every text size.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .frame(width: 44, height: 44)
                     .background(Theme.textSecondary.opacity(0.16), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("See all nights on the map")
             .accessibilityIdentifier("explore.focus.close")
-            VStack(alignment: .leading, spacing: 2) {
-                Text(focusTitle)
-                    .font(.system(.title3, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
-                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                    .accessibilityAddTraits(.isHeader)
-                if let r, let pos = ExploreBrowse.position(of: r.id, in: ids) {
-                    Text(areaPaging ? "\(pos) nights" : pos)
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .accessibilityLabel("Night \(pos)")
+            if let r, !typeSize.isAccessibilitySize {
+                // "Try this night" is always whole: its icon goes first, then the name wraps.
+                ViewThatFits(in: .horizontal) {
+                    focusHeaderRow(r, ids: ids, titleLines: 1, icon: true)
+                    focusHeaderRow(r, ids: ids, titleLines: 1, icon: false)
+                    focusHeaderRow(r, ids: ids, titleLines: 2, icon: false)
                 }
+            } else {
+                focusTitleBlock(r, ids: ids, lines: typeSize.isAccessibilitySize ? nil : 2)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            if let r, !typeSize.isAccessibilitySize { tryButton(r) }
         }
         .padding(.horizontal, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
     }
 
-    /// Try this night: straight to the share sheet with the route (`exploreTryThisNightText`).
-    private func tryButton(_ r: ExploreRoute) -> some View {
-        Button(action: { share = ExploreShareItem(text: exploreTryThisNightText(route: r)) }) {
+    private func focusHeaderRow(_ r: ExploreRoute, ids: [String], titleLines: Int, icon: Bool) -> some View {
+        HStack(spacing: Theme.spaceSM) {
+            focusTitleBlock(r, ids: ids, lines: titleLines)
+            Spacer(minLength: 0)
+            tryButton(r, icon: icon)
+        }
+    }
+
+    /// The area's name, and "2 of 4 nights" under it.
+    private func focusTitleBlock(_ r: ExploreRoute?, ids: [String], lines: Int?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(focusTitle)
+                .font(.system(.title3, design: .serif, weight: .semibold)).foregroundColor(Theme.text)
+                .lineLimit(lines)
+                .accessibilityAddTraits(.isHeader)
+            if let r, let pos = ExploreBrowse.position(of: r.id, in: ids) {
+                Text(areaPaging ? "\(pos) nights" : pos)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .accessibilityLabel("Night \(pos)")
+            }
+        }
+    }
+
+    /// Try this night: straight to the share sheet with the route (`exploreTryThisNightText`). The
+    /// words are never cut: one whole line at the standard sizes, wrapping at the accessibility ones.
+    private func tryButton(_ r: ExploreRoute, icon: Bool = true) -> some View {
+        let large = typeSize.isAccessibilitySize
+        return Button(action: { share = ExploreShareItem(text: exploreTryThisNightText(route: r)) }) {
             HStack(spacing: Theme.spaceSM) {
-                Image(systemName: "paperplane")
-                Text("Try this night").lineLimit(1)
+                if icon { Image(systemName: "paperplane") }
+                Text("Try this night")
+                    .lineLimit(large ? nil : 1)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: !large, vertical: true)
             }
             .font(Theme.body.weight(.semibold))
             .foregroundColor(Theme.onAccent)
             .padding(.horizontal, Theme.spaceLG)
+            .padding(.vertical, large ? 10 : 0)
             .frame(minHeight: 44)
             .background(Theme.accent, in: Capsule())
         }
@@ -960,7 +1050,9 @@ struct ExploreView: View {
                         ProfileLink(ref: ownerRef(r)) {
                             HStack(spacing: 6) {
                                 routeBadge(r, size: 20)
-                                kindLine(r)
+                                // Who and when wraps rather than being cut ("Sam · Last night · wi…").
+                                kindLine(r).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     } else {
@@ -993,20 +1085,26 @@ struct ExploreView: View {
         let numbered = Array(r.stops.prefix(4).enumerated())
         VStack(alignment: .leading, spacing: 3) {
             ForEach(numbered, id: \.offset) { i, stop in
-                HStack(spacing: 6) {
-                    Text("\(i + 1)").font(.caption2.weight(.bold))
-                        .foregroundColor(Color(uiColor: ExploreInk.ink))
-                        .frame(width: 18, height: 18)
-                        .background(Color(uiColor: ExploreInk.route(scheme == .dark)), in: Circle())
-                    ExplorePlaceGlyph(type: stop.placeType, size: 18)
-                    Text(stop.name).font(Theme.body).foregroundColor(Theme.text).lineLimit(1)
-                }
+                stopRow(number: i + 1, stop: stop)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Stop \(i + 1): \(stop.name), \(stop.placeType.label)")
             }
             if r.stops.count > 4 || r.stopNames.count > r.stops.count {
                 Text(r.stopsLine).font(Theme.caption).foregroundColor(Theme.textSecondary).lineLimit(1)
             }
+        }
+    }
+
+    /// At the accessibility sizes the name takes the glyph's room and wraps (VoiceOver still says
+    /// the type), with its number beside the first line.
+    private func stopRow(number: Int, stop: ExploreStop) -> some View {
+        let large = typeSize.isAccessibilitySize
+        return HStack(alignment: large ? .firstTextBaseline : .center, spacing: 6) {
+            ExploreStopNumber(number: number, dark: scheme == .dark)
+            if !large { ExplorePlaceGlyph(type: stop.placeType, size: 18) }
+            Text(stop.name).font(Theme.body).foregroundColor(Theme.text)
+                .lineLimit(large ? nil : 1)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1062,7 +1160,7 @@ struct ExploreView: View {
             selectedId = nil
             pageId = nil
             revealCount = 0
-            if let region = ExploreHighlights.focusRegion(h, route: nil) { fly(to: lifted(region), animated: animate) }
+            if let region = ExploreHighlights.focusRegion(h, route: nil) { fly(to: roomy(region), animated: animate) }
         }
     }
 
@@ -1081,7 +1179,7 @@ struct ExploreView: View {
         let areaId = area?.id ?? focusArea?.id
         let h = area ?? highlights.first { $0.id == areaId }
         if let region = ExploreHighlights.focusRegion(h, route: route) {
-            fly(to: lifted(region), animated: animate)
+            fly(to: roomy(region), animated: animate)
         }
         let steps = ExploreRouteBuilder.revealSteps(stopCount: route.stops.count, reduceMotion: reduceMotion || !animate)
         revealCount = steps.first ?? route.stops.count
@@ -1132,11 +1230,12 @@ struct ExploreView: View {
         }
     }
 
-    /// Up a little, so what's framed sits above the sheet.
-    private func lifted(_ region: ExploreRegion) -> ExploreRegion {
-        ExploreRegion(center: ExploreCoordinate(latitude: region.center.latitude - region.latitudeDelta * 0.16,
-                                                longitude: region.center.longitude),
-                      latitudeDelta: region.latitudeDelta * 1.3, longitudeDelta: region.longitudeDelta)
+    /// Room above and below, so no pin touches the search bar or the sheet. The map's own insets
+    /// center it between the two. At the accessibility sizes the open strip is too thin to share.
+    private func roomy(_ region: ExploreRegion) -> ExploreRegion {
+        guard !typeSize.isAccessibilitySize else { return region }
+        return ExploreRegion(center: region.center, latitudeDelta: region.latitudeDelta * 1.3,
+                             longitudeDelta: region.longitudeDelta)
     }
 
     private func fly(to region: ExploreRegion, animated: Bool = true) {
@@ -1162,10 +1261,9 @@ struct ExploreView: View {
             fly(to: .newYork, animated: animated)
             return
         }
-        // Leave room for the sheet: shift the frame down so the glows sit in the open map.
-        let region = ExploreRegion(center: ExploreCoordinate(latitude: fit.center.latitude - fit.latitudeDelta * 0.12,
-                                                             longitude: fit.center.longitude),
-                                   latitudeDelta: fit.latitudeDelta * 1.25, longitudeDelta: fit.longitudeDelta)
+        // The map's insets keep it between the search bar and the sheet (`ExploreMapView.topInset`).
+        let region = ExploreRegion(center: fit.center, latitudeDelta: fit.latitudeDelta * 1.25,
+                                   longitudeDelta: fit.longitudeDelta)
         fly(to: region, animated: animated)
     }
 }
@@ -1201,6 +1299,26 @@ struct ExploreCardPager<Card: View>: View {
             .environment(\.isScrollEnabled, true)
             .onAppear { proxy.scrollTo(start, anchor: .leading) }
         }
+    }
+}
+
+/// A stop's number on the open night's card. The circle grows with the text, so the number is
+/// always inside it.
+struct ExploreStopNumber: View {
+    let number: Int
+    let dark: Bool
+    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = 18
+
+    /// As on the map's numbered stops: dark ink on the night map's light rose, white on the light
+    /// map's deeper one.
+    static func textInk(_ dark: Bool) -> UIColor { dark ? ExploreInk.ink : .white }
+
+    var body: some View {
+        Text("\(number)").font(.caption2.weight(.bold))
+            .foregroundColor(Color(uiColor: Self.textInk(dark)))
+            .fixedSize()
+            .frame(width: side, height: side)
+            .background(Color(uiColor: ExploreInk.route(dark)), in: Circle())
     }
 }
 

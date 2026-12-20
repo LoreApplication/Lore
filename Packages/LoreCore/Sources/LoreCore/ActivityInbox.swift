@@ -288,15 +288,20 @@ public enum ActivityInbox {
         case earlier = "Earlier"
     }
 
-    /// Rows split into Today (since midnight), This week (the 6 days before) and Earlier,
-    /// keeping their order. Empty sections are left out.
+    /// How long something still counts as hours ago after midnight: "2h", under Today.
+    private static let recentSeconds: TimeInterval = 6 * 3600
+
+    /// Rows split into Today (since midnight, or under 6 hours old, so at 1 AM a row that says
+    /// "2h" isn't under This week), This week (the 6 days before) and Earlier, keeping their
+    /// order. Empty sections are left out.
     public static func grouped(_ rows: [ActivityRow], now: Date,
                                calendar: Calendar = .current) -> [(section: Section, rows: [ActivityRow])] {
         let today = calendar.startOfDay(for: now)
         let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
         var buckets: [Section: [ActivityRow]] = [:]
         for r in rows {
-            let s: Section = r.createdAt >= today ? .today : r.createdAt >= weekStart ? .thisWeek : .earlier
+            let isToday = r.createdAt >= today || now.timeIntervalSince(r.createdAt) < recentSeconds
+            let s: Section = isToday ? .today : r.createdAt >= weekStart ? .thisWeek : .earlier
             buckets[s, default: []].append(r)
         }
         var out: [(section: Section, rows: [ActivityRow])] = []
@@ -311,7 +316,7 @@ public enum ActivityInbox {
         let seconds = max(0, now.timeIntervalSince(date))
         if seconds < 60 { return "now" }
         if seconds < 3600 { return "\(Int(seconds / 60))m" }
-        if calendar.isDate(date, inSameDayAs: now) || seconds < 6 * 3600 { return "\(Int(seconds / 3600))h" }
+        if calendar.isDate(date, inSameDayAs: now) || seconds < recentSeconds { return "\(Int(seconds / 3600))h" }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = calendar

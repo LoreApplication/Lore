@@ -1,0 +1,49 @@
+  208.2s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  220.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  227.1s tap + Log a night
+  241.2s tap field Name the night
+  243.6s type "Offline night"
+  249.3s tap field Search a place
+  251.2s type "Wine Bar"
+  272.2s slow: 6.6 s found + for Wine Bar in the search box
+  274.7s tap add stop Wine Bar
+  275.9s network: OFFLINE
+  280.7s tap field Search a place
+  283.0s type "Slice Shop"
+  287.8s tap add stop Slice Shop
+  290.7s probe logging-offline: 127 elements, snapshot 1.6 s
+  293.1s screenshot 01-logging-offline
+  299.0s tap Rank this night
+  303.3s tap gut take rank.bucket.loved
+  307.6s tap gut take rank.bucket.loved
+  312.7s tap compare rank.compare.new
+  321.5s tap compare rank.compare.new
+  330.0s tap compare rank.compare.new
+  334.8s tap compare rank.compare.new
+  335.1s ranking done after 6 answers
+  336.4s reveal: #1, of your nights, Great night
+  339.0s tap Done
+  342.0s tap Skip on Who was there?
+  350.4s tap Not now on the share card
+  353.1s probe offline-banner: 255 elements, snapshot 0.4 s
+  353.3s screenshot 02-offline-banner
+  353.3s network: online
+  355.0s tap dismiss the banner
+  357.2s tap tab feed
+  359.9s tap Like, back online
+  363.3s probe back-online: 128 elements, snapshot 0.1 s
+  363.5s screenshot 03-back-online
+  365.1s tap tab profile
+  371.9s tap Profile's Nights tab
+  376.0s revealed "Dec 20, 2026: Offline night" Button after 1 swipes
+  377.9s tap Offline night on the Nights calendar
+  383.1s tap •••
+  388.0s tap Edit details on Offline night
+  408.6s offline night reached the server after reconnecting
+  409.0s probe offline-night-after-reconnect: 117 elements, snapshot 0.4 s
+  409.4s screenshot 04-offline-night-after-reconnect
+  413.9s tap Cancel
+  413.9s app_errors reported by the app: 12
+  413.9s hangs: 2026-12-20T21:41:55.425Z main thread blocked 13.9 s
+2026-12-20T21:42:10.533Z main thread blocked 5.5 s
+

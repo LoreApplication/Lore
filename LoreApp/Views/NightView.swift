@@ -157,21 +157,67 @@ final class NightViewModel: ObservableObject {
     @Published private(set) var followBusy = false
     @Published private(set) var followError: String?
 
+    /// The invite loop: "Ask Noah to add you", for someone who opened the owner's share link.
+    @Published private(set) var asked = false
+    @Published private(set) var askBusy = false
+    @Published private(set) var askFailure: String?
+
     let nightId: String
+    /// The share token the link carried (`s`), or nil. Only with it can someone ask.
+    let shareToken: String?
     private let fetch: (String) async throws -> LinkedNight?
     private let follow: (String) async throws -> FollowState
+    private let askService: NightAskService
 
-    init(nightId: String, state: State = .loading,
+    init(nightId: String, state: State = .loading, shareToken: String? = nil,
          fetch: @escaping (String) async throws -> LinkedNight? = {
              try await SupabaseAPI.shared.fetchLinkedNight(id: $0)
          },
          follow: @escaping (String) async throws -> FollowState = {
              try await SupabaseAPI.shared.follow($0)
-         }) {
+         },
+         askService: NightAskService = LiveNightAskService(),
+         asked: Bool = false) {
         self.nightId = nightId
         self.state = state
+        self.shareToken = shareToken.flatMap(Invite.normalizedClaimToken)
         self.fetch = fetch
         self.follow = follow
+        self.askService = askService
+        self.asked = asked
+    }
+
+    /// Where the viewer stands: their own night, on it, or one ask away.
+    func askState(viewerId: String?) -> NightAskRules.ViewerState {
+        guard case .loaded(let night) = state else { return .nothing }
+        return NightAskRules.viewerState(viewerId: viewerId, ownerId: night.ownerId,
+                                         taggedIds: Set(night.tagged.map(\.id)), shareToken: shareToken, asked: asked)
+    }
+
+    /// Asks once. Whatever the owner later does, this side only ever reads "Asked Noah.".
+    func askToBeAdded() async {
+        guard let shareToken, !askBusy, !asked else { return }
+        askBusy = true
+        askFailure = nil
+        defer { askBusy = false }
+        let result: NightAskRules.AskResult
+        do {
+            result = try await askService.ask(shareToken: shareToken)
+        } catch {
+            askFailure = "Couldn't ask. Try again."
+            return
+        }
+        switch result {
+        case .asked:
+            asked = true
+        case .onNight:
+            // Tagged already: the whole night is theirs.
+            if let fresh = try? await fetch(nightId) { state = .loaded(fresh) }
+        case .own:
+            break
+        case .expired, .invalid:
+            askFailure = NightAskRules.askFailure(result)
+        }
     }
 
     /// Follow from the public version. Once it's a follow (not a request), the night loads again:
@@ -251,8 +297,8 @@ struct NightView: View {
     static let shareNote = "Anyone with the link can see the title, date, stops, times and map, "
         + "and who was there. People with private accounts are counted, not named."
 
-    init(nightId: String) {
-        self.init(model: NightViewModel(nightId: nightId), viewerId: SupabaseAPI.shared.userId)
+    init(nightId: String, shareToken: String? = nil) {
+        self.init(model: NightViewModel(nightId: nightId, shareToken: shareToken), viewerId: SupabaseAPI.shared.userId)
     }
 
     /// Tests and screenshots pass their own.
@@ -321,6 +367,7 @@ struct NightView: View {
                 header(night, with: nil)
                 stops(night.stops)
                 people(NightLink.list(night.names(viewerId: viewerId)))
+                ask(night)
                 share(night)
             }
         case .publicOnly:
@@ -328,6 +375,7 @@ struct NightView: View {
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
                 header(night, with: NightLink.withLine(night.publicPeople(blockedIds: SupabaseAPI.shared.blockedIds)))
                 stops(night.stops)
+                ask(night)
                 followOwner(night)
             }
         }
@@ -379,6 +427,16 @@ struct NightView: View {
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    /// "Were you here? Ask Noah to add you": only from the owner's share link, and only for
+    /// someone not on the night. Nothing about them shows on it until the owner adds them.
+    @ViewBuilder private func ask(_ night: LinkedNight) -> some View {
+        NightAskCard(ownerName: night.owner.isPrivate ? nil : NightLink.shownName(night.owner),
+                     state: model.askState(viewerId: viewerId), busy: model.askBusy,
+                     failure: model.askFailure) {
+            Task { await model.askToBeAdded() }
         }
     }
 

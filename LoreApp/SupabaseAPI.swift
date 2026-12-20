@@ -6738,3 +6738,50 @@ extension SupabaseAPI {
         return shelfTopNight(fromRPCBody: data)
     }
 }
+
+// MARK: - The invite loop: share tokens and asks
+// (supabase/migrations/20261219200000_night_asks.sql, not applied yet: until it is, every call
+// below throws `Err.isMissingFunction` and its caller falls back, as each says.)
+
+extension SupabaseAPI {
+    /// The owner's share token for a public night of theirs, for one kind of share (story,
+    /// Messages, link). Nil for a private night or someone else's. Throws until the migration
+    /// is applied; the link then goes out without a token, so nobody can ask from it.
+    func nightShareToken(nightId: String, via: NightShareLink.Via) async throws -> String? {
+        guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return nil }
+        let data = try await call("/rest/v1/rpc/night_share_token", method: "POST",
+                                  body: ["p_night_id": nightId.lowercased(), "p_via": via.rawValue])
+        guard let raw = try? JSONDecoder().decode(String?.self, from: data) else { return nil }
+        return raw.flatMap(Invite.normalizedClaimToken)
+    }
+
+    /// "Ask Noah to add you": asks once from the owner's share link. Nothing about the asker
+    /// shows anywhere until the owner adds them.
+    func askToJoinNight(shareToken: String) async throws -> NightAskRules.AskResult {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard let t = Invite.normalizedClaimToken(shareToken) else { return .invalid }
+        struct Row: Decodable { let status: String }
+        let data = try await call("/rest/v1/rpc/ask_to_join_night", method: "POST", body: ["p_token": t])
+        let status = try decode([Row].self, data).first?.status ?? ""
+        return NightAskRules.AskResult(rawValue: status) ?? .invalid
+    }
+
+    /// The signed-in owner's asks from the last 7 days, newest first. Throws until the migration
+    /// is applied (Activity then shows none).
+    func fetchMyNightAsks() async throws -> [NightAsk] {
+        guard isLoggedIn else { return [] }
+        let data = try await call("/rest/v1/rpc/my_night_asks", method: "POST", body: [String: String]())
+        return try NightAsk.decodeList(data)
+    }
+
+    /// Add (tags them on the whole night) or Ignore (silent). `.gone` when it expired or was
+    /// answered already.
+    func answerNightAsk(id: String, add: Bool) async throws -> NightAskRules.AnswerResult {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard SupabaseAPI.isUUID(id) else { return .gone }
+        let data = try await call("/rest/v1/rpc/answer_night_ask", method: "POST",
+                                  body: ["p_ask_id": id.lowercased(), "p_add": add] as [String: Any])
+        let raw = (try? JSONDecoder().decode(String.self, from: data)) ?? ""
+        return NightAskRules.AnswerResult(rawValue: raw) ?? .gone
+    }
+}

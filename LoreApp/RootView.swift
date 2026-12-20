@@ -1802,7 +1802,8 @@ struct RootView: View {
                 presentMorningDebriefIfNeeded()
                 scheduleAlwaysAsk()
             }) { night in
-                NightView(nightId: night.value).id(night.value)
+                // A share link's token lets someone not on the night ask to be added (invite loop).
+                NightView(nightId: night.value, shareToken: auth.shareToken(forNight: night.value)).id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
             // "Noah added you to a night": a claimed invite, or a friend's tag. "Add yours" opens

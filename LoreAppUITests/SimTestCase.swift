@@ -537,17 +537,27 @@ class SimTestCase: XCTestCase {
         return rank.label
     }
 
-    /// The add flow's last screen (A1): the night's share card. "Not now" closes the flow, to
-    /// Profile → Nights on the night.
+    /// The share card on its own (A1's old last screen; the night's share now lives on "Who was
+    /// there?"). "Not now" closes it.
     func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
         let notNow = wait(button("share.notNow"), "the share card, the add flow's last screen",
                           timeout: 20, file: file, line: line)
         tap(notNow, "Not now on the share card", file: file, line: line)
     }
 
-    /// "Who was there?" skipped, then the share card closed: the add flow is done.
+    /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done: nothing added,
+    /// and the add flow is done. Done always works.
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
-        tap(button("Skip"), "Skip on Who was there?", file: file, line: line)
-        closeShareCard(file: file, line: line)
+        let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
+        tap(done, "Done on Who was there?", file: file, line: line)
+    }
+
+    /// "Search for someone" on "Who was there?": the full search (people you follow, past
+    /// nights, contacts). Its Save or Skip comes back to "Who was there?".
+    func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
+        let search = wait(button("who.search"), "Search for someone", timeout: 20, file: file, line: line)
+        reveal(search, file: file, line: line)
+        tap(search, "Search for someone", file: file, line: line)
+        _ = field("Search people")
     }
 }

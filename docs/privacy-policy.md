@@ -16,6 +16,7 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 - Lists you make: each list's name and the places and nights you save to it (with the place's location). They're kept with your account, only you can see them, and they're deleted when you delete them or your account.
 - The names you type in "Who with?" on a night. These can be names of people who don't use Lore.
 - Social actions: who you follow, follow requests, tags, likes, comments, and the accounts you block.
+- Asking to be added to a night: if a friend shares a night and you open their link, you can ask them to add you. We keep who asked, which night, when, where the link was shared (story, Messages or a copied link), and whether the owner added you. Only the night's owner sees an ask, for 7 days. Nothing about you shows on the night until they add you, and if they don't, you aren't told. We keep the record (so you can ask only once per night) until the night or either account is deleted. When you share a night, its link carries a random share code so the people you share it with can ask.
 - Reports: if you report a night or an account, the reason, any note you add, and a copy of the night's title as it was when you reported it.
 
 **With your permission (iOS will prompt)**

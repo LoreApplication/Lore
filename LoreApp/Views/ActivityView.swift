@@ -66,6 +66,9 @@ struct ActivityView: View {
                 .padding(.top, onBack == nil ? 16 : 8).padding(.bottom, 4)
                 // Requests are answered here, so the inbox doesn't list them a second time.
                 ActivityRequestsSection(loads: loads, preview: previewRequests, onSeeAll: { showRequests = true })
+                // The invite loop: "Jules asked to be added to …", with Add and Ignore. Only the owner
+                // sees an ask, and only for 7 days; Ignore is silent.
+                NightAsksSection(loads: loads, now: now)
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, 24).padding(.top, 4)

@@ -63,7 +63,9 @@ feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profi
 empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
-stop-search-map stop-search-map-dark"
+stop-search-map stop-search-map-dark
+invite-who invite-who-dark invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark
+invite-activity-ask invite-activity-ask-dark invite-night-ask invite-night-asked"
 SCREENS="${SCREENS:-$DEFAULT_SCREENS}"
 
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")

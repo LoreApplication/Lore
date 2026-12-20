@@ -368,7 +368,8 @@ struct WebMomentWeb: View {
                 }
             }
             .opacity(dimsOthers && label == nil ? 0.42 : 1)
-            .matchedGeometryEffect(id: matched ? row.id : "still." + row.id, in: space)
+            // Reduce Motion draws both webs at once: no view there is a source, so nothing glides.
+            .matchedGeometryEffect(id: matched ? row.id : "still." + row.id, in: space, isSource: matched)
             .position(x: CGFloat(node.center.x), y: CGFloat(node.center.y))
             .transition(.asymmetric(insertion: .offset(y: 80).combined(with: .opacity), removal: .opacity))
             .animation(matched ? Animation.timingCurve(0.22, 1, 0.36, 1, duration: WebLook.flyDur) : nil, value: showsTo)

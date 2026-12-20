@@ -740,6 +740,8 @@ struct ProfileV2OwnPage: View {
                     Color.clear.frame(height: 90)
                 }
             }
+            // How far you've scrolled, for the Orbit nav's fold (#370).
+            .background(alignment: .top) { OrbitScrollProbe() }
         }
         .background(Facelift.Colors.background.ignoresSafeArea())
         // As Profile v1 does: the card of the night just logged, under the calendar, comes

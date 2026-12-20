@@ -21,7 +21,7 @@
 --   a   owns nights a1..a7 (a1..a6 in 2026, a7 in 2025; a6 is "Only me")
 --   b   was on a1: b1 is b's Rank it too copy of it
 --   f   follows a and b
---   t   tagged on a1 (no copy of their own)
+--   t   follows a, tagged on a1 (no copy of their own)
 --   x   a stranger (reads nothing private)
 
 begin;
@@ -71,9 +71,12 @@ from night n;
 update public.nights set tagged_from_night_id = '00000000-0000-4000-b000-0000000071a1'
 where id = '00000000-0000-4000-b000-0000000071b1';
 
+-- t follows a too: reacting at all needs the night's owner followed (night_likes_insert,
+-- 20261208080000_night_likes_comments.sql), tagged or not. Being tagged is what "I was there" adds.
 insert into public.follows (follower_id, following_id) values
   ('00000000-0000-4000-a000-0000000071f1', '00000000-0000-4000-a000-0000000071a1'),
-  ('00000000-0000-4000-a000-0000000071f1', '00000000-0000-4000-a000-0000000071b1');
+  ('00000000-0000-4000-a000-0000000071f1', '00000000-0000-4000-a000-0000000071b1'),
+  ('00000000-0000-4000-a000-0000000071e1', '00000000-0000-4000-a000-0000000071a1');
 insert into public.night_tags (night_id, tagged_user_id, tagged_by) values
   ('00000000-0000-4000-b000-0000000071a1', '00000000-0000-4000-a000-0000000071e1', '00000000-0000-4000-a000-0000000071a1'),
   ('00000000-0000-4000-b000-0000000071a1', '00000000-0000-4000-a000-0000000071b1', '00000000-0000-4000-a000-0000000071a1');

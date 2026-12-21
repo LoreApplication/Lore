@@ -37,6 +37,9 @@ struct LoreApp: App {
         #else
         ErrorReporter.start()
         #endif
+        // Someone who added their take in the App Clip and then installed Lore: already signed in
+        // (docs/app-clip.md). Before AuthModel first reads the session.
+        SupabaseAPI.shared.importClipHandoff()
         // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
         // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
         // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.

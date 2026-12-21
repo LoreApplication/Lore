@@ -7,6 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C11C00000000000000000021 /* SupabaseProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C00000000000000000020 /* SupabaseProject.swift */; };
+		C11C00000000000000000022 /* SupabaseProject.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11C00000000000000000020 /* SupabaseProject.swift */; };
+		C11C00000000000000000023 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */; };
+		C11C00000000000000000015 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = C11C00000000000000000014 /* LoreCore */; };
+		C11C00000000000000000031 /* LoreClip.app in Embed App Clips */ = {isa = PBXBuildFile; fileRef = C11C00000000000000000003 /* LoreClip.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		SIMF00012FF7600100395BE1 /* FakeServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = SIMF00022FF7600100395BE1 /* FakeServer.swift */; };
 		SIMF00032FF7600100395BE1 /* FakeServerSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = SIMF00042FF7600100395BE1 /* FakeServerSeed.swift */; };
 		047CE828163C45938BFE3A61 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 683A4A5C7FDF4D049C2DFABE /* Theme.swift */; };
@@ -176,7 +181,28 @@
 			remoteGlobalIDString = DD55D023AD674FD1B944C5DC;
 			remoteInfo = LoreApp;
 		};
+		C11C00000000000000000033 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5FC968301A2B41678751E23C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C11C00000000000000000010;
+			remoteInfo = LoreClip;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C11C00000000000000000030 /* Embed App Clips */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/AppClips";
+			dstSubfolderSpec = 16;
+			files = (
+				C11C00000000000000000031 /* LoreClip.app in Embed App Clips */,
+			);
+			name = "Embed App Clips";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		SIMF00022FF7600100395BE1 /* FakeServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeServer.swift; sourceTree = "<group>"; };
@@ -332,9 +358,22 @@
 		FACEA771000000000000A102 /* Syne-ExtraBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Syne-ExtraBold.ttf; sourceTree = "<group>"; };
 		FACEA771000000000000A103 /* Syne-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = Syne-OFL.txt; sourceTree = "<group>"; };
 		FACEA771000000000000A104 /* FaceliftScreens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceliftScreens.swift; sourceTree = "<group>"; };
+		C11C00000000000000000020 /* SupabaseProject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseProject.swift; sourceTree = "<group>"; };
+		C11C00000000000000000003 /* LoreClip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = PlayfairDisplay-BoldItalic.ttf; sourceTree = "<group>"; };
 		FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = PlayfairDisplay-OFL.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		C11C00000000000000000002 /* Exceptions for "LoreClip" folder in "LoreClip" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				LoreClip.entitlements,
+			);
+			target = C11C00000000000000000010 /* LoreClip */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		SIMUI00C2FF7600100395BE1 /* LoreAppUITests */ = {
@@ -345,6 +384,14 @@
 		A5C0DE5E1A0000000000A001 /* LoreAppTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = LoreAppTests;
+			sourceTree = "<group>";
+		};
+		C11C00000000000000000001 /* LoreClip */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C11C00000000000000000002 /* Exceptions for "LoreClip" folder in "LoreClip" target */,
+			);
+			path = LoreClip;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -374,6 +421,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C11C00000000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C11C00000000000000000015 /* LoreCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -383,6 +438,7 @@
 				E42A1AE622D145AE9290B833 /* LoreApp.app */,
 				RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */,
 				SIMUI0022FF7600100395BE1 /* LoreAppUITests.xctest */,
+				C11C00000000000000000003 /* LoreClip.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -498,6 +554,7 @@
 				D4D3853AC58F485F8069C05F /* LoreApp */,
 				A5C0DE5E1A0000000000A001 /* LoreAppTests */,
 				SIMUI00C2FF7600100395BE1 /* LoreAppUITests */,
+				C11C00000000000000000001 /* LoreClip */,
 				CD2E67E32FF1DA47004A59CE /* Frameworks */,
 				021987877650470B91343AE3 /* Products */,
 			);
@@ -516,6 +573,7 @@
 			children = (
 				IN0100012FF7600100395BE1 /* Info.plist */,
 				PRIVINF01FF7600100395BE1 /* PrivacyInfo.xcprivacy */,
+				C11C00000000000000000020 /* SupabaseProject.swift */,
 				FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */,
 				AF2177C63AEE4339BC5A0830 /* ContactSync.swift */,
 				C0A7AC7500000000000000A1 /* PendingNightTags.swift */,
@@ -618,10 +676,12 @@
 				2F1E977243164293BD3B87D1 /* Sources */,
 				BB80A540F2A14F61AA5691FC /* Frameworks */,
 				2959A680E3284159A7E336A3 /* Resources */,
+				C11C00000000000000000030 /* Embed App Clips */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C11C00000000000000000032 /* PBXTargetDependency */,
 			);
 			name = LoreApp;
 			packageProductDependencies = (
@@ -654,6 +714,29 @@
 			productReference = RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		C11C00000000000000000010 /* LoreClip */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C11C00000000000000000016 /* Build configuration list for PBXNativeTarget "LoreClip" */;
+			buildPhases = (
+				C11C00000000000000000011 /* Sources */,
+				C11C00000000000000000012 /* Frameworks */,
+				C11C00000000000000000013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C11C00000000000000000001 /* LoreClip */,
+			);
+			name = LoreClip;
+			packageProductDependencies = (
+				C11C00000000000000000014 /* LoreCore */,
+			);
+			productName = LoreClip;
+			productReference = C11C00000000000000000003 /* LoreClip.app */;
+			productType = "com.apple.product-type.application.on-demand-install-capable";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -670,6 +753,9 @@
 					RKTST0012FF7600100395BE1 = {
 						CreatedOnToolsVersion = 15.3;
 						TestTargetID = DD55D023AD674FD1B944C5DC;
+					};
+					C11C00000000000000000010 = {
+						CreatedOnToolsVersion = 26.0;
 					};
 					SIMUI0012FF7600100395BE1 = {
 						CreatedOnToolsVersion = 26.0;
@@ -696,6 +782,7 @@
 				DD55D023AD674FD1B944C5DC /* LoreApp */,
 				RKTST0012FF7600100395BE1 /* LoreAppTests */,
 				SIMUI0012FF7600100395BE1 /* LoreAppUITests */,
+				C11C00000000000000000010 /* LoreClip */,
 			);
 		};
 /* End PBXProject section */
@@ -721,6 +808,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C11C00000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C11C00000000000000000023 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -736,6 +831,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */,
+				C11C00000000000000000021 /* SupabaseProject.swift in Sources */,
 				88CF283F654A4A75B6481193 /* ContactSync.swift in Sources */,
 				CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */,
 				CB2600032FF7600100395BE1 /* MetricKitReporter.swift in Sources */,
@@ -881,6 +977,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C11C00000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C11C00000000000000000022 /* SupabaseProject.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -893,6 +997,11 @@
 			isa = PBXTargetDependency;
 			target = DD55D023AD674FD1B944C5DC /* LoreApp */;
 			targetProxy = RKTST00A2FF7600100395BE1 /* PBXContainerItemProxy */;
+		};
+		C11C00000000000000000032 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C11C00000000000000000010 /* LoreClip */;
+			targetProxy = C11C00000000000000000033 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1143,6 +1252,66 @@
 			};
 			name = Release;
 		};
+		C11C00000000000000000017 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = LoreClip/LoreClip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LoreClip/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		C11C00000000000000000018 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = LoreClip/LoreClip.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LoreClip/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Clip;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1182,6 +1351,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		C11C00000000000000000016 /* Build configuration list for PBXNativeTarget "LoreClip" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C11C00000000000000000017 /* Debug */,
+				C11C00000000000000000018 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -1197,6 +1375,10 @@
 			productName = LoreCore;
 		};
 		4F1C9A2E6B7D4E0C8A3B5D23 /* LoreCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoreCore;
+		};
+		C11C00000000000000000014 /* LoreCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LoreCore;
 		};

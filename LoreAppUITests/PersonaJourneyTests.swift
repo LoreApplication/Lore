@@ -48,11 +48,15 @@ extension SimTestCase {
         // the picker never opens (SE, Accessibility XL: stop 2's tile). The tile is then still
         // there to tap (an open picker covers it, even while its grid loads): tap it again, as a
         // person would.
-        if !exists(photos.firstMatch, within: 8), tile.exists, tile.isHittable {
+        if !exists(photos.firstMatch, within: 8), !pickerLoadingView.exists, tile.exists, tile.isHittable {
             log("the picker didn't open: tapping the tile again")
             tile.tap()
         }
         if !photos.firstMatch.waitForExistence(timeout: 15) {
+            // Nothing to close or swipe while the picker is still loading.
+            waitWhilePickerLoads(photos.firstMatch)
+        }
+        if !photos.firstMatch.exists {
             handleSystemAlerts(force: true)
             describeScreen("photo picker")
             // At large text iOS's "Private Access to Photos" header pushes the grid off screen:
@@ -66,7 +70,7 @@ extension SimTestCase {
             for _ in 0..<4 where !photos.firstMatch.exists {
                 (grid.exists ? grid : app).swipeUp(velocity: .default)
             }
-            wait(photos.firstMatch, "a photo in the picker", timeout: 20)
+            wait(photos.firstMatch, "a photo in the picker", timeout: 45)
         }
         // iOS's "Private Access to Photos" header (and its dimming overlay) sits over the grid
         // the first time: close it, then tap each photo where it is (XCTest calls the covered
@@ -110,7 +114,7 @@ extension SimTestCase {
             log("no photo on the stop yet: picking again")
             if !photos.firstMatch.exists, tile.exists, tile.isHittable {
                 tile.tap()
-                _ = photos.firstMatch.waitForExistence(timeout: 15)
+                if !photos.firstMatch.waitForExistence(timeout: 15) { waitWhilePickerLoads(photos.firstMatch) }
             }
             pickAndConfirm()
         }
@@ -123,6 +127,25 @@ extension SimTestCase {
             app.swipeDown(velocity: .fast)
         }
         Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// The system picker's placeholder while its own process starts.
+    private var pickerLoadingView: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label IN %@",
+                                                            "PUPickerUnavailableView",
+                                                            ["Loading...", "Loading…"])).firstMatch
+    }
+
+    /// The picker's first start on a slow runner can take over a minute (SE, run 50756627645).
+    /// Returns as soon as `photo` is there, or the picker isn't loading.
+    private func waitWhilePickerLoads(_ photo: XCUIElement, timeout: TimeInterval = 60) {
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
+        while !photo.exists && pickerLoadingView.exists && Date() < deadline {
+            handleSystemAlerts()
+            _ = photo.waitForExistence(timeout: 1)
+        }
+        noteSlow(started, "the picker loading")
     }
 
     /// "Who was there?" (#200): search for someone on Lore and add them from the "On Lore" row.

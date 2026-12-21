@@ -321,12 +321,14 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 continue
             }
             // First run's permission steps (4 to 6): Not now on each, then Next and Open my profile.
+            // `exists`, not `isUsable`: at large text on a small phone these end the scrolling
+            // page, below the fold, and `tap` scrolls to them.
             let permNotNow = button("perm.notNow"), permNext = button("perm.next")
-            if isUsable(permNotNow) {
+            if permNotNow.exists {
                 tap(permNotNow, "Not now on a first-run permission step")
                 continue
             }
-            if isUsable(permNext) {
+            if permNext.exists {
                 tap(permNext, "Next on a first-run permission step")
                 continue
             }

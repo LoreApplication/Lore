@@ -717,7 +717,7 @@ struct ProfileV2OwnPage: View {
                 case .nights:
                     let nights = timeline
                     if nights.isEmpty {
-                        EmptyStateBlock(copy: EmptyStates.profileNights, onLogNight: onLogNight)
+                        EmptyStateBlock(copy: EmptyStates.profileNights, screen: .nights, onLogNight: onLogNight)
                             .padding(.top, Theme.spaceMD)
                     } else {
                     // Your #1 and Lately (ProfileShelf.swift).
@@ -1030,7 +1030,7 @@ struct FriendProfileV2Page: View {
                                uniquingKeysWith: { first, _ in first })
         return LazyVStack(alignment: .leading, spacing: Theme.spaceMD) {
             if model.nightsLoading && model.posts.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXL)
+                ScreenLoading(screen: .nights, padding: Theme.spaceXL)
             }
             ForEach(model.posts) { post in
                 FriendNightCard(post: model.binding(for: post), rank: ranks[post.id] ?? 0, showScores: showScores)
@@ -1128,7 +1128,7 @@ struct FollowingListSheet: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, Theme.spaceXL)
         } else {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+            ScreenLoading(screen: .people)
         }
     }
 

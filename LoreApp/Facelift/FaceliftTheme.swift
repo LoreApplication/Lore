@@ -319,7 +319,7 @@ private extension UIColor {
     }
 }
 
-private func faceliftAdaptive(_ pair: ColorPair) -> Color {
+func faceliftAdaptive(_ pair: ColorPair) -> Color {
     Color(uiColor: UIColor { traits in
         UIColor(faceliftHex: traits.userInterfaceStyle == .dark ? pair.dark : pair.light)
     })

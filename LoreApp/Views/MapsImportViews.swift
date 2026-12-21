@@ -516,6 +516,7 @@ private struct MapsReviewFindSheet: View {
             }
             .onAppear { searcher.update(query: query) }
         }
+        .failureHaptic(errorText)
     }
 
     @ViewBuilder private var results: some View {
@@ -633,6 +634,7 @@ struct SaveToWantToTrySheet: View {
         }
         .presentationDetents([.medium, .large])
         .task { await resolve() }
+        .failureHaptic(errorText)
     }
 
     private var form: some View {

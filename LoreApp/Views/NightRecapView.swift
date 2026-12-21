@@ -83,6 +83,8 @@ struct NightRecapView: View {
     @State private var hallOfFamePeople: [HallOfFamePerson] = []
     @State private var hallOfFameSend: HallOfFameSendRequest?
     @State private var hallOfFameSwap: HallOfFameSwapRequest?
+    /// Put in your Hall of Fame on this page: its orb flies onto the photo.
+    @State private var hallOfFameMarkedHere = false
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
     /// Reduce Motion for the rank chip's shimmer (`faceliftReduceMotion` overrides it in tests).
@@ -236,6 +238,7 @@ struct NightRecapView: View {
             .question("Delete this night?", message: Self.deleteMessage, action: "Delete night",
                       isPresented: $confirmDelete, onConfirm: deleteNight)
             .leaveNight(RankedCopies.source(of: eveningId) ?? "", isPresented: $confirmLeave)
+            .failureHaptic(deleteError)
             // The page has no button row to put the line under, so it comes up as an alert.
             .alert("Couldn't delete this night", isPresented: Binding(
                 get: { deleteError != nil },
@@ -277,6 +280,7 @@ struct NightRecapView: View {
                 HallOfFameSwapSheet(year: swap.year, nights: swap.nights,
                                     titleFor: { id in model.db.evenings[id]?.title }) { out in
                     hallOfFameSwap = nil
+                    hallOfFameMarkedHere = true
                     Task {
                         if await hallOfFame.swap(out: out, for: eveningId, day: swap.day) { HallOfFameHaptics.marked() }
                     }
@@ -770,6 +774,7 @@ struct NightRecapView: View {
             case .ask:
                 Button {
                     HallOfFameHaptics.marked()
+                    hallOfFameMarkedHere = true
                     Task { await hallOfFame.mark(nightId: eveningId, day: day) }
                 } label: { Label(HallOfFame.menuAdd, systemImage: "sparkles") }
             case .full(let year, let nights):
@@ -1159,6 +1164,9 @@ extension NightRecapView {
         .shadow(color: .black.opacity(radius > 0 ? 0.45 : 0), radius: 20, x: 0, y: 18)
         .accessibilityLabel("Cover photo")
         .accessibilityHint("Opens the photos")
+        .overlay {
+            HallOfFamePhotoSeal(marked: hallOfFame.isMarked(eveningId), markedHere: hallOfFameMarkedHere)
+        }
     }
 
     /// The night's grey line on the sky: "Sat, Dec 19 · 3 stops · #2 of 40", in the mono.

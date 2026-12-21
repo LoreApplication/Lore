@@ -157,7 +157,7 @@ struct OwnPeopleSection: View {
     var body: some View {
         Group {
             if !model.loaded {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+                ScreenLoading(screen: .people)
             } else if tier == .twoOfYou, let closest = PeopleList.ranked(PeopleWeb.tierPeople(model.shown.all)).first {
                 // Two of you: one small card, "You and Sam, 9 nights together".
                 VStack(alignment: .leading, spacing: 0) {
@@ -523,7 +523,7 @@ struct FriendPeopleSection: View {
         let list = PeopleList.friend(circle: circle, myId: myId)
         Group {
             if !loaded {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+                ScreenLoading(screen: .people)
             } else if !list.isEmpty {
                 PeopleTabView(isOwn: false, owner: owner, people: list.rows, privateCount: list.privateCount,
                               initialMode: initialMode, initialSelection: initialSelection,

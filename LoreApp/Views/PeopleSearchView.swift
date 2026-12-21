@@ -104,6 +104,7 @@ struct PeopleSearchView: View {
             setState(change.state, for: change.userId)
         }
         .task { await start() }
+        .failureHaptic(failure ?? inviteNote)
     }
 
     // MARK: Bar
@@ -308,7 +309,7 @@ struct PeopleSearchView: View {
             }
         }
         if searching && people.isEmpty {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+            ScreenLoading(screen: .search, padding: 24)
         } else if people.isEmpty && myNights.isEmpty && myPlaces.isEmpty {
             noResults
         }
@@ -401,7 +402,7 @@ struct PeopleSearchView: View {
                     .padding(.horizontal, 24).padding(.bottom, 4)
             }
             if syncing {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, 24)
+                ScreenLoading(screen: .search, padding: 24, line: "Looking through your contacts.")
             } else {
                 if !contactMatches.isEmpty {
                     header("On Lore")
@@ -592,8 +593,12 @@ struct PeopleSearchView: View {
                 results = rows.map { SearchPerson(id: $0.id, username: $0.username, displayName: $0.displayName,
                                                   avatarURL: $0.avatarUrl) }
                 let ids = rows.map(\.id)
-                following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
-                requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(ids)) ?? [])
+                let known = (try? await SupabaseAPI.shared.followingAmong(ids)) ?? []
+                let asked = (try? await SupabaseAPI.shared.requestedAmong(ids)) ?? []
+                // A newer search is out: it brings its own people's buttons.
+                guard !Task.isCancelled else { return }
+                following.formUnion(known)
+                requested.formUnion(asked)
             } catch {
                 if !Task.isCancelled { searchFailed = true; results = [] }
             }
@@ -634,13 +639,16 @@ struct PeopleSearchView: View {
         defer { syncing = false }
         let contacts = await ContactSync.fetchContacts()
         do {
-            let matches = try await SupabaseAPI.shared.matchContacts(phones: ContactSync.normalizedPhones(of: contacts))
+            let found = try await SupabaseAPI.shared.matchContacts(phones: ContactSync.normalizedPhones(of: contacts))
+            // Someone you blocked isn't "On Lore" here either, as in search and suggestions.
+            let matches = found.filter { !SupabaseAPI.shared.isBlocked($0.id) }
             contactMatches = matches.map {
                 SearchPerson(id: $0.id, username: $0.username, displayName: $0.displayName,
                              avatarURL: $0.avatarUrl, reason: "In your contacts")
             }
             let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone
-            invitable = ContactSync.invitableContacts(contacts, matches: matches, myPhone: mine)
+            // Everyone found, blocked or not: a blocked person isn't "Not on Lore yet".
+            invitable = ContactSync.invitableContacts(contacts, matches: found, myPhone: mine)
             let ids = matches.map(\.id)
             following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
             requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(ids)) ?? [])

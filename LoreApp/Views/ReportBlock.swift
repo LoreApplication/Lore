@@ -72,6 +72,7 @@ struct ModerationMenu: View {
                 glyph
             }
             .disabled(blocking)
+            .failureHaptic(errorText)
             .accessibilityLabel(target.isActionable ? "More options for \(target.handle)" : "More options")
             .sheet(isPresented: $showReport) {
                 ReportSheet(target: target, isPresented: $showReport, onBlocked: onBlocked)
@@ -169,6 +170,7 @@ struct ModerationContextMenu: ViewModifier {
                 } message: {
                     Text(BlockCopy.questionMessage)
                 }
+                .failureHaptic(errorText)
                 .alert("Couldn't block", isPresented: Binding(
                     get: { errorText != nil },
                     set: { if !$0 { errorText = nil } }
@@ -222,6 +224,7 @@ struct LeaveNightConfirmation: ViewModifier {
         content
             .question("Leave this night?", message: Self.message, action: "Leave",
                       isPresented: $isPresented, onConfirm: leave)
+            .failureHaptic(errorText)
             // Same pattern as a failed block: the card has no line to put this in.
             .alert("Couldn't leave", isPresented: Binding(
                 get: { errorText != nil },
@@ -266,6 +269,7 @@ struct LeftNightLine: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .failureHaptic(errorText)
     }
 
     @ViewBuilder private var parts: some View {
@@ -690,7 +694,7 @@ struct BlockedUsersView: View {
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .padding(.top, Theme.spaceMD)
                     } else if loading {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                        ScreenLoading(screen: .people, padding: 50, line: "Loading.")
                     } else if let loadError {
                         VStack(alignment: .leading, spacing: Theme.spaceSM) {
                             Text(loadError)
@@ -723,6 +727,7 @@ struct BlockedUsersView: View {
             }
         }
         .task { await load() }
+        .failureHaptic(rowFailure?.text)
     }
 
     @ViewBuilder

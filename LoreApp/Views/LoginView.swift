@@ -74,6 +74,7 @@ struct LoginView: View {
                     if error != nil { showAnswer(proxy, animated: false) }
                 }
         }
+        .failureHaptic(error)
     }
 
     /// Scrolls just enough to show the message with its button. Nothing moves if they're in view.
@@ -442,6 +443,7 @@ struct ForgotPasswordView: View {
                 .padding(.horizontal, Theme.spaceXL)
             }
         }
+        .failureHaptic(error)
     }
 
     private func send() {
@@ -477,6 +479,7 @@ struct SetNewPasswordView: View {
             }
         }
         .interactiveDismissDisabled()
+        .failureHaptic(error)
     }
 
     /// Cancel or Done on "Reset password" closes the whole sheet.

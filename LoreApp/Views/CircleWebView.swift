@@ -46,7 +46,7 @@ struct CircleWebView: View {
 
     var body: some View {
         if !loaded {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+            ScreenLoading(screen: .people)
         } else if circle.isEmpty {
             if isOwn {
                 emptyOwn
@@ -102,8 +102,7 @@ struct CircleWebView: View {
 
     private var emptyOwn: some View {
         VStack(spacing: Theme.spaceSM) {
-            Image(systemName: "person.3").font(Theme.display).foregroundColor(Theme.accent)
-                .accessibilityHidden(true)
+            ScreenStateMark(screen: .people)
             Text(ProfileV2Copy.emptyOwnCircle)
                 .font(Theme.body).foregroundColor(Theme.text)
                 .multilineTextAlignment(.center)
@@ -405,7 +404,7 @@ struct CircleNightsSheet: View {
     @ViewBuilder private var content: some View {
         switch phase {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+            ScreenLoading(screen: .nights)
         case .failed:
             VStack(spacing: Theme.spaceSM) {
                 Text("Couldn't load these nights.")

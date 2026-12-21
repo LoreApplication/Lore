@@ -864,7 +864,7 @@ struct UserListsRows: View {
     private var rows: some View {
         switch model.shown {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+            ScreenLoading(screen: .lists, compact: true)
         case .failed(let line):
             // Never the "make your first list" invitation when the lists just didn't load.
             row(icon: "arrow.clockwise", title: "Couldn't load your lists", subtitle: line,
@@ -1044,9 +1044,7 @@ struct UserListDetailView: View {
     /// The empty state's shape: a quiet symbol, then what to do.
     private var emptyRow: some View {
         VStack(spacing: Theme.spaceSM) {
-            Image(systemName: "bookmark")
-                .font(Theme.display).foregroundColor(Theme.border)
-                .accessibilityHidden(true)
+            ScreenStateMark(screen: .lists)
             Text(ListsOverview.emptyListLine)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -1131,7 +1129,7 @@ struct SaveToListSheet: View {
                                               entries: model.entries)
                 switch model.shown {
                 case .loading:
-                    ProgressView().frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+                    ScreenLoading(screen: .lists, compact: true)
                 case .failed(let line):
                     Button {
                         Task { await model.refresh() }

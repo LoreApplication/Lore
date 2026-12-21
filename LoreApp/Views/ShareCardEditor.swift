@@ -22,7 +22,8 @@ struct ShareCardEditor: View {
         self.cover = cover
     }
 
-    /// Shown instead of "Saved to your night." for a private night: nothing is uploaded.
+    static let savedLine = "Saved to your night."
+    /// Shown instead of `savedLine` for a private night: nothing is uploaded.
     static let privateNightNotSaved =
         "This night is private, so the card stays on your phone. You can still share it."
 
@@ -147,6 +148,7 @@ struct ShareCardEditor: View {
             }
             .shareSheet($sharing)
         }
+        .failureHaptic(status == Self.savedLine ? nil : status)
     }
 
     /// The sky card's place and time (C1, `NightSkyCardVariant`), or nil for the classic card.
@@ -991,7 +993,8 @@ struct ShareCardEditor: View {
             do {
                 switch try await SupabaseAPI.shared.saveNightCard(jpeg, nightId: nightId) {
                 case .saved:
-                    status = "Saved to your night."
+                    status = Self.savedLine
+                    FaceliftHaptics.success()
                 case .skippedPrivate:
                     status = Self.privateNightNotSaved
                 }

@@ -197,6 +197,7 @@ struct EditProfileView: View {
                 }
             }
         }
+        .failureHaptic(error)
     }
 }
 

@@ -56,19 +56,16 @@ struct ProfileGalleryView: View {
         } else if loading {
             GalleryLoadingGrid(columns: columns)
         } else if isOwn, let onLogNight {
-            EmptyStateBlock(copy: EmptyStates.profileGallery, onLogNight: onLogNight)
+            EmptyStateBlock(copy: EmptyStates.profileGallery, screen: .gallery, onLogNight: onLogNight)
         } else {
             emptyLine
         }
     }
 
     private var emptyLine: some View {
-        Text(isOwn ? "Photos from your nights show up here." : "Photos from their nights show up here.")
-            .font(Theme.body).foregroundColor(Theme.textSecondary)
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceXL)
+        ScreenEmpty(screen: .gallery,
+                    line: isOwn ? "Photos from your nights show up here." : "Photos from their nights show up here.",
+                    padding: Theme.spaceXL)
     }
 
     // MARK: The grid

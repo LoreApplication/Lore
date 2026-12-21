@@ -41,6 +41,38 @@ public struct HallOfFamePerson: Equatable, Sendable {
     }
 }
 
+/// The orb's sizes (the mockup's), in one place, and its flight onto the photo. The orb is the
+/// mark: never a sticker, so it sits straight (no tilt) and carries no outline of its own.
+public enum HallOfFameSeal {
+    /// The ask's slot on the reveal (`.cm-slot`).
+    public static let slot = 62.0
+    /// The seal on a night's photo, where the flight lands, and its room from the photo's edges.
+    public static let photo = 56.0
+    public static let photoInset = 14.0
+    /// Beside the friends' line, and on the shelf's tiles.
+    public static let friends = 50.0
+    public static let shelf = 48.0
+    /// In a row of text.
+    public static let row = 44.0
+
+    public static let flightDuration = 0.7
+    /// The ask's orb fills first, then the second one lifts off.
+    public static let flightDelay = 0.35
+
+    /// The seal's centre on a photo from (`minX`, `minY`) to (`maxX`, `maxY`): its bottom right
+    /// corner. A photo too small for the inset gets it in the middle.
+    public static func landing(minX: Double, minY: Double, maxX: Double, maxY: Double) -> CirclePoint {
+        let reach = photo / 2 + photoInset
+        return CirclePoint(x: max((minX + maxX) / 2, maxX - reach), y: max((minY + maxY) / 2, maxY - reach))
+    }
+
+    /// Whether marking a night flies the orb onto its photo, rather than it simply being there:
+    /// only when it was marked on this page, with motion on.
+    public static func flies(markedOnArrival: Bool, animates: Bool, still: Bool) -> Bool {
+        animates && !still && !markedOnArrival
+    }
+}
+
 public enum HallOfFame {
     // MARK: Config
 

@@ -67,6 +67,7 @@ struct ActivityRequestsSection: View {
                 guard loads, preview == nil else { return }
                 Task { await load() }
             }
+            .failureHaptic(failure)
     }
 
     @MainActor

@@ -127,6 +127,8 @@ struct WeekExploreData {
 final class WeekSavedPlaces: ObservableObject {
     @Published private(set) var rows: [SBWantToTry]
     private let live: Bool
+    /// Places with a save or a removal out, by name: a second tap waits for the first.
+    private var busy: Set<String> = []
 
     init(rows: [SBWantToTry] = [], live: Bool = true) {
         self.rows = rows
@@ -146,18 +148,33 @@ final class WeekSavedPlaces: ObservableObject {
         rows = fresh
     }
 
-    /// Saves a place, or takes it off Want to try. Returns the toast's line.
+    /// Saves a place, or takes it off Want to try. Returns the toast's line: what really
+    /// happened, so a save that didn't reach the server never says "Saved". Nil while the same
+    /// place's last tap is still on its way.
     @MainActor
-    func toggle(name: String, latitude: Double? = nil, longitude: Double? = nil) async -> String {
+    func toggle(name: String, latitude: Double? = nil, longitude: Double? = nil) async -> String? {
         let key = WeekPlace.key(name)
+        guard busy.insert(key).inserted else { return nil }
+        defer { busy.remove(key) }
         if let row = open.first(where: { WeekPlace.key($0.placeName) == key }) {
+            let at = rows.firstIndex { $0.id == row.id } ?? 0
             rows.removeAll { $0.id == row.id }
-            if live { try? await SupabaseAPI.shared.deleteWantToTry(id: row.id) }
-            return WeekCopy.removedToast
+            guard live else { return WeekCopy.removedToast }
+            do {
+                try await SupabaseAPI.shared.deleteWantToTry(id: row.id)
+                return WeekCopy.removedToast
+            } catch {
+                // Still saved: put it back where it was.
+                if !rows.contains(where: { $0.id == row.id }) { rows.insert(row, at: min(at, rows.count)) }
+                return WeekCopy.removeFailedToast
+            }
         }
-        if live, let saved = try? await SupabaseAPI.shared.addWantToTry(placeName: name, lat: latitude, lng: longitude) {
+        if live {
+            guard let saved = try? await SupabaseAPI.shared.addWantToTry(placeName: name, lat: latitude, lng: longitude) else {
+                return WeekCopy.saveFailedToast
+            }
             if !rows.contains(where: { $0.id == saved.row.id }) { rows.insert(saved.row, at: 0) }
-        } else if !live {
+        } else {
             rows.insert(SBWantToTry(id: UUID().uuidString, userId: "me", placeName: name, placeId: nil, lat: latitude,
                                     lng: longitude, note: nil, sourceNightId: nil,
                                     createdAt: "2026-12-19T12:00:00Z", doneAt: nil), at: 0)

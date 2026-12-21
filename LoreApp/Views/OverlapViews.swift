@@ -238,7 +238,7 @@ struct AddToMyNightView: View {
                         Text(error).font(Theme.body).foregroundColor(Theme.textSecondary)
                         PrimaryButton(title: "Try again") { Task { await model.load() } }
                     } else {
-                        ProgressView().frame(maxWidth: .infinity).padding(40)
+                        ScreenLoading(screen: .night, padding: 40)
                     }
                 }
                 .padding(18)

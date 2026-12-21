@@ -36,6 +36,8 @@ HOME_INDICATOR_FRAC = 0.045
 PIXEL_THRESHOLD = 12
 CHANGED_RATIO = 0.0015  # 0.15% of unmasked pixels
 BLANK_VARIANCE = 8.0
+# A blank frame has at least this share of pixels within 6 grey levels of its main colour.
+BLANK_UNIFORM_FRACTION = 0.995
 SHEET_PHONE_HEIGHT = 420
 SHEET_GAP = 12
 SHEET_HEADER = 44
@@ -122,6 +124,22 @@ def chrome_box(size: tuple[int, int]) -> tuple[int, int]:
 
 
 def is_blank(image: Image.Image) -> bool:
+    # Judge only the app area: the status bar (clock, Dynamic Island, icons) and the
+    # home indicator put detail on an otherwise empty white or black frame, which used
+    # to hide blank captures (e.g. #370 large/log-discard-reopen).
+    w, h = image.size
+    top, bottom = chrome_box(image.size)
+    if h - top - bottom > 0:
+        image = image.crop((0, top, w, h - bottom))
+    # Faint but real screens (e.g. motion-strings, variance about 7) have low variance
+    # yet clearly visible content, so low variance alone is not enough: nearly every
+    # pixel must also match the frame's main colour.
+    histogram = image.convert("L").histogram()
+    total = sum(histogram) or 1
+    modal = max(range(256), key=lambda v: histogram[v])
+    near = sum(histogram[max(0, modal - 6): modal + 7])
+    if near / total < BLANK_UNIFORM_FRACTION:
+        return False
     stat = ImageStat.Stat(image)
     variance = sum(stat.var) / max(1, len(stat.var))
     if variance < BLANK_VARIANCE:

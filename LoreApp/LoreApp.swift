@@ -421,6 +421,10 @@ struct ScreenshotHarness: View {
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
+    /// The sheet is presented or still sliding away (cleared in onDismiss).
+    @State private var sheetOnScreen = false
+    /// Open New night out again once the current sheet has fully gone.
+    @State private var reopenAfterDismiss = false
     @State private var didLog = false
     @State private var person = ""
     @State private var tagged: [SBFriend] = []
@@ -560,9 +564,6 @@ struct ScreenshotHarness: View {
     }()
 
     private var startsEmpty: Bool { screen == "log-reopen" || screen.hasPrefix("log-empty") }
-    private var isPresented: Binding<Bool> {
-        Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })
-    }
 
     var body: some View {
         ZStack {
@@ -768,8 +769,22 @@ struct ScreenshotHarness: View {
                 }
             }
         }
-        .sheet(item: $sheet) { shown in
-            AddFlowView(model: model, auth: auth, isPresented: isPresented, didLogNight: $didLog,
+        .sheet(item: $sheet, onDismiss: {
+            sheetOnScreen = false
+            // log-discard-reopen asked to open again while the discarded sheet was still sliding away.
+            if reopenAfterDismiss {
+                reopenAfterDismiss = false
+                open(prefilled: false)
+            }
+        }) { shown in
+            // Guard against a stale dismiss-completion write from SwiftUI clearing a newer sheet:
+            // only nil out `sheet` if it still points to this exact presentation (same id).
+            AddFlowView(model: model, auth: auth,
+                        isPresented: Binding(
+                            get: { sheet?.id == shown.id },
+                            set: { if !$0, sheet?.id == shown.id { sheet = nil } }
+                        ),
+                        didLogNight: $didLog,
                         prefill: shown.prefilled ? Self.demoNight : nil)
         }
         .onAppear {
@@ -808,7 +823,13 @@ struct ScreenshotHarness: View {
                 post(Self.tapCloseNotification, after: 1.5)
                 post(Self.tapDiscardNotification, after: 3.0)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
-                    open(prefilled: false)
+                    // Open again only once the discarded sheet has fully gone: presenting while it
+                    // is still sliding away can be dropped, which left a blank white screen.
+                    if sheetOnScreen || sheet != nil {
+                        reopenAfterDismiss = true
+                    } else {
+                        open(prefilled: false)
+                    }
                 }
             default: break
             }
@@ -816,6 +837,7 @@ struct ScreenshotHarness: View {
     }
 
     private func open(prefilled: Bool) {
+        sheetOnScreen = true
         sheet = ShotSheet(prefilled: prefilled)
     }
 

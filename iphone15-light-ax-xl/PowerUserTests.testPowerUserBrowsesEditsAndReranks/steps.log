@@ -1,0 +1,42 @@
+ 1888.0s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-light-ax-xl
+ 1896.7s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1903.8s slow: 5.0 s found the feed's top night (Dumplings, then dancing)
+ 1904.0s probe feed: 124 elements, snapshot 0.2 s
+ 1904.5s screenshot 01-feed
+ 1914.9s revealed "feed.react" Button after 2 swipes
+ 1914.9s slow: 7.8 s scrolling to "feed.react" Button
+ 1917.9s tap React Legendary on the top night
+ 1921.3s tap Legendary
+ 1944.3s scrolled the feed
+ 1944.5s probe feed-scrolled: 178 elements, snapshot 0.2 s
+ 1944.8s screenshot 02-feed-scrolled
+ 1947.3s tap tab profile
+ 1950.9s probe profile: 175 elements, snapshot 0.2 s
+ 1951.3s screenshot 03-profile
+ 1957.7s tap Profile's Nights tab
+ 1977.2s probe nights-list: 244 elements, snapshot 0.2 s
+ 1977.4s screenshot 04-nights-list
+ 1977.7s probe nights-list size: 244 elements, snapshot 0.3 s
+ 1995.2s tap Profile's Nights tab
+ 2000.0s revealed "#1 all time, Dec 2026: Best night of the year" Button after 1 swipes
+ 2001.9s tap Best night of the year on the Nights calendar
+ 2006.1s tap •••
+ 2012.0s tap Edit details on Best night of the year
+ 2018.6s tap field e.g. WV Holiday Bar Crawl
+ 2023.4s type "Best night, edited"
+ 2027.3s tap Re-rank night
+ 2028.8s probe rerank: 31 elements, snapshot 0.2 s
+ 2029.0s screenshot 05-rerank
+ 2034.1s tap gut take rank.bucket.loved
+ 2038.5s tap compare rank.compare.new
+ 2043.2s tap compare rank.compare.new
+ 2047.7s tap compare rank.compare.new
+ 2052.1s tap compare rank.compare.new
+ 2057.5s tap compare rank.compare.new
+ 2058.1s ranking done after 6 answers
+ 2073.4s revealed "Save changes" Button after 3 swipes
+ 2073.4s slow: 13.1 s scrolling to "Save changes" Button
+ 2075.8s tap Save changes
+ 2077.4s probe nights-after-edit: 85 elements, snapshot 0.1 s
+ 2077.7s screenshot 06-nights-after-edit
+ 2077.7s app_errors reported by the app: 18

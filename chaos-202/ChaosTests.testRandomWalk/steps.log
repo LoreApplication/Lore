@@ -1,0 +1,143 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-202
+    1.4s chaos seed=202 minutes=10.0 scenario=private
+   57.5s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   59.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   68.3s 1: tap 9 "Profile" id=tab.profile @357,782
+   72.8s 2: swipe up
+   76.9s 3: tap 43 "Lock" id=lock @336,544
+   80.8s 4: back (Close/Cancel/Done)
+   92.0s 5: tap 9 "Following" id= @70,204
+   98.9s STALL at step 6 (recovered): UI answered in 0.1 s, then 0.1 s; watchdog: 2026-12-21T17:05:13.473Z main thread blocked 5.6 s; after: tap "Following" id=
+  103.1s 6: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  108.0s 7: swipe down (dismiss)
+  119.5s 8: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  125.4s 9: tap 43 "You and Kai, no nights together yet" id= @201,441
+  132.2s 10: tap 9 "" id= @358,110
+  139.2s 11: tap 43 "flag" id=flag @184,116
+  144.1s 12: swipe up
+  148.8s 13: tap 9 "Spam" id= @45,196
+  154.2s 14: tap 9 "Cancel" id= @58,110
+  159.4s 15: swipe down
+  165.0s 16: tap 9 "More options for @kai" id= @358,110
+  170.1s 17: swipe up
+  175.9s 18: tap 9 "More options for @kai" id= @358,110
+  183.2s 19: tap 43 "block" id=hand.raised @184,157
+  188.5s 20: tap 9 "Block" id= @272,284
+  192.5s 21: tap 43 "Block" id=hand.raised @202,280
+  196.9s 22: swipe up
+  200.7s 23: tap 9 "Unblock @kai" id= @201,399
+  205.9s 24: tap 9 "More options for @kai" id= @358,110
+  211.7s 25: tap 75 "" id= @269,116
+  216.6s 26: swipe up
+  220.8s 27: tap 9 "Inappropriate content" id= @256,196
+  225.2s 28: tap 9 "Something else" id= @74,231
+  230.1s 29: back (Cancel)
+  235.1s 30: tap 9 "Done" id= @290,110
+  239.0s 31: swipe up
+  242.5s 32: swipe down
+  246.2s 33: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  250.5s 34: tap 9 "Following" id= @333,174
+  255.3s 35: tap 9 "Cancel" id= @201,804
+  260.5s 36: swipe up
+  265.7s 37: swipe up
+  270.1s 38: tap 9 "Kai's number 3, Late brunch, Nov 18, Loved it" id= @201,704
+  274.2s 39: swipe down
+  279.4s 40: back (Done)
+  284.8s 41: swipe up
+  289.7s 42: swipe down
+  294.1s 43: swipe down
+  300.6s 44: tap 9 "More options for @kai" id= @358,110
+  305.3s 45: swipe down (dismiss)
+  309.1s 46: swipe up
+  312.7s 47: swipe up
+  316.2s 48: swipe down (dismiss)
+  319.5s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  323.1s 50: swipe down (dismiss)
+  326.2s 51: tap 43 "Lock" id=lock @336,810
+  330.0s 52: tap 9 "Sam, not on Lore yet, invite" id= @253,672
+  334.4s 53: tap 9 "Invite" id= @201,489
+  337.9s 54: swipe down
+  342.9s 55: tap 9 "Send the night to Sam" id= @201,732
+  350.3s 56: close iOS share sheet
+  354.3s 57: swipe up
+  358.0s 58: tap 9 "Log a night" id=tab.add @201,795
+  362.1s 59: tap 43 "photo.on.rectangle" id=photo.on.rectangle @50,302
+  366.0s 60: tap 43 "Do Not Disturb" id=moon @386,142
+  370.2s 61: tap 9 "Wine Bar, bar · 3 nights" id= @295,533
+  373.7s 62: swipe down (dismiss)
+  377.5s 63: tap 9 "West Village, NY night" id= @106,252
+  381.3s 64: tap 43 "Do Not Disturb" id=moon @386,142
+  390.5s 65: tap 9 "Type a name" id=pencil @227,252
+  396.7s 66: tap 43 "wineglass" id=wineglass @43,525
+  403.8s 67: tap 9 "Sheet Grabber" id= @201,427
+  407.8s 68: tap 9 "Sheet Grabber" id= @201,79
+  411.1s 69: swipe left
+  414.6s 70: swipe down
+  418.7s 71: tap 9 "Add photos" id=photos.add @103,664
+  424.8s 72: swipe down
+  437.5s screenshot no-elements-step-0073
+  438.1s screen (no elements at step 73):
+  2 id= "Lore" @0,0
+  438.1s 73: no accessibility elements but the screen shows content (spread 255); going back
+  441.6s 73: back (swipe down)
+  443.3s 73: swipe down
+  447.1s 74: swipe up
+  450.8s 75: back (swipe down)
+  455.0s 76: back (swipe down)
+  459.3s 77: back (Close/Cancel/Done)
+  462.7s 78: tap 9 "Keep editing" id= @201,529
+  466.0s 79: tap 9 "West Village, NY night" id= @106,252
+  469.5s 80: swipe up
+  473.1s 81: swipe up
+  476.2s 82: swipe left
+  479.9s 83: tap 9 "Rank this night →" id= @201,804
+  483.9s 84: tap 9 "Good" id=rank.bucket.fine @201,734
+  487.2s 85: tap 43 "wineglass" id=wineglass @105,370
+  490.7s 86: swipe down (dismiss)
+  494.0s 87: tap 9 "Robin's Monday night, Tonight · 1 stop" id=rank.compare.new @105,418
+  497.1s 88: tap 43 "Do Not Disturb" id=moon @386,142
+  500.4s 89: tap 9 "Skip" id= @138,613
+  504.0s 90: swipe up
+  507.8s 91: tap 9 "Karaoke till close, Your #4 · Dec 8" id=rank.compare.other @296,418
+  511.4s 92: tap 9 "Hall of Fame?, Yours to call. Goes on your profile., Yes" id= @201,427
+  515.8s 93: back (swipe down)
+  520.0s 94: tap 9 "Hall of Fame" id=hof.ask @201,427
+  524.0s 95: swipe down
+  528.0s 96: tap 43 "Flame" id=flame @40,350
+  532.0s 97: tap 43 "wineglass" id=wineglass @78,542
+  535.8s 98: swipe up
+  542.9s 99: tap 9 "Hall of Fame?" id=hof.ask @201,427
+  548.5s 100: tap 9 "Who was there? →" id=reveal.done @201,792
+  551.7s 101: swipe left
+  555.2s 102: tap 9 "Messages" id=who.messages @174,510
+  565.7s 103: close iOS share sheet
+  573.9s 104: tap 9 "Back to the reveal" id=chevron.left @34,88
+  582.0s 105: tap 43 "wineglass" id=wineglass @78,542
+  589.2s 106: tap 9 "Hall of Fame" id=hof.ask @201,427
+  594.1s 107: tap 9 "Who was there? →" id=reveal.done @201,792
+  600.3s 108: tap 43 "Message" id=message.fill @133,510
+  606.6s screenshot no-elements-step-0109
+  606.7s screen (no elements at step 109):
+  2 id= "Lore" @0,0
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-750
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-874
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  606.7s 109: no accessibility elements but the screen shows content (spread 233); going back
+  607.9s 109: back (swipe down)
+  609.3s 109: close iOS share sheet (swipe down)
+  620.6s 110: swipe up
+  626.3s 111: tap 9 "Add Sam" id= @344,300
+  635.1s 112: tap 9 "Sam added. Remove them" id= @354,300
+  639.9s 113: tap 9 "Messages" id=who.messages @174,510
+  646.9s 114: close iOS share sheet
+  651.4s 115: swipe up
+  655.5s 116: tap 9 "Done" id=who.done @201,802
+  659.3s 117: tap 43 "Share card: Robin's Monday night, Mon, Dec 21, 2026" id= @202,417
+  663.0s 118: swipe down (dismiss)
+  665.4s chaos finished: 118 steps, no crash, hang or blank screen
+  665.6s probe chaos-end: 37 elements, snapshot 0.1 s
+  666.2s screenshot 01-chaos-end
+  666.3s app_errors reported by the app: 25
+  666.3s hangs: 2026-12-21T17:05:13.473Z main thread blocked 5.6 s
+

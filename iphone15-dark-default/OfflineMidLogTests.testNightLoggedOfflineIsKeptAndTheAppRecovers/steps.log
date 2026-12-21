@@ -1,0 +1,52 @@
+ 1609.5s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=iphone15-dark-default
+ 1619.5s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 1627.6s tap + Log a night
+ 1637.7s tap Add a stop
+ 1642.6s tap field Search a place
+ 1644.8s type "Wine Bar"
+ 1653.2s tap add stop Wine Bar
+ 1659.2s tap field Name the night
+ 1661.6s type "Offline night"
+ 1663.8s network: OFFLINE
+ 1671.9s tap Add a stop
+ 1676.6s tap field Search a place
+ 1679.2s type "Slice Shop"
+ 1686.3s tap add stop Slice Shop
+ 1688.1s probe logging-offline: 60 elements, snapshot 0.4 s
+ 1688.8s screenshot 01-logging-offline
+ 1695.8s tap Rank this night
+ 1704.1s tap gut take rank.bucket.loved
+ 1711.6s tap gut take rank.bucket.loved
+ 1717.4s tap compare rank.compare.new
+ 1727.0s tap compare rank.compare.new
+ 1735.8s tap compare rank.compare.new
+ 1741.6s tap compare rank.compare.new
+ 1742.2s ranking done after 6 answers
+ 1743.6s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1746.1s tap Done
+ 1750.9s tap Done on Who was there?
+ 1765.4s slow: 6.5 s scrolling to "share.done" Button
+ 1767.0s tap Done on the share card
+ 1770.2s probe offline-banner: 335 elements, snapshot 0.5 s
+ 1770.4s screenshot 02-offline-banner
+ 1770.4s network: online
+ 1772.3s tap dismiss the banner
+ 1774.4s tap tab feed
+ 1780.5s revealed "feed.react" Button after 1 swipes
+ 1783.4s tap React Legendary, back online
+ 1787.6s tap Legendary
+ 1791.7s probe back-online: 193 elements, snapshot 0.2 s
+ 1792.1s screenshot 03-back-online
+ 1793.8s tap tab profile
+ 1800.7s tap Profile's Nights tab
+ 1804.8s revealed "Dec 21, 2026: Offline night" Button after 1 swipes
+ 1806.7s tap Offline night on the Nights calendar
+ 1811.8s tap •••
+ 1822.5s tap Edit details on Offline night
+ 1839.5s offline night reached the server after reconnecting
+ 1840.0s probe offline-night-after-reconnect: 119 elements, snapshot 0.5 s
+ 1840.4s screenshot 04-offline-night-after-reconnect
+ 1843.8s tap Cancel
+ 1843.9s app_errors reported by the app: 16
+ 1843.9s hangs: 2026-12-21T18:24:02.755Z main thread blocked 6.7 s
+

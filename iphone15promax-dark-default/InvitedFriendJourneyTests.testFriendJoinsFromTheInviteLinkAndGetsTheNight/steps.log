@@ -1,0 +1,92 @@
+    1.2s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15promax-dark-default
+   21.5s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+   23.6s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   28.1s tap + Log a night
+   37.0s tap Add a stop
+   43.3s tap field Search a place
+   46.8s type "Dante"
+   54.8s tap add stop Dante
+   59.6s tap field Name the night
+   61.6s type "West Village crawl"
+   70.3s tap Add a stop
+   74.7s tap field Search a place
+   77.0s type "Bar Pisellino"
+   82.7s tap add stop Bar Pisellino
+   84.0s probe noah-night: 58 elements, snapshot 0.1 s
+   84.5s screenshot 01-noah-night
+   88.0s tap Rank this night
+   94.2s tap gut take rank.bucket.loved
+   99.2s tap gut take rank.bucket.loved
+  114.9s tap compare rank.compare.new
+  130.5s tap compare rank.compare.new
+  147.8s tap compare rank.compare.new
+  148.2s ranking done after 5 answers
+  149.5s reveal: #1, of your 3 nights, Great night, New #1 night
+  154.2s tap Done
+  164.2s tap Search for someone
+  168.9s tap field Search people
+  170.7s type "Sam"
+  174.1s tap Sam Okafor from Your contacts
+  176.4s probe noah-who-was-there: 56 elements, snapshot 0.2 s
+  176.8s screenshot 02-noah-who-was-there
+  178.8s tap Save
+  180.0s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  180.3s screenshot 03-noah-send-the-night
+  182.2s tap Send the night to Sam
+  185.4s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=7ca496f478054a295706fc736738fc3a#from=Noah&title=West%20Village%20crawl&when=2026-12-21
+  185.4s invite link: code NOAHFAKE9, token 7ca496…
+  190.5s share sheet: Copy
+  191.3s probe noah-after-sending: 54 elements, snapshot 0.1 s
+  191.6s screenshot 04-noah-after-sending
+  201.6s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  210.7s open lore://invite/NOAHFAKE9?t=7ca496f478054a…
+  220.5s slow: 7.7 s found sign-up holding Sam's spot from the link
+  221.1s probe sam-sign-up-from-link: 30 elements, snapshot 0.6 s
+  221.3s screenshot 05-sam-sign-up-from-link
+  245.4s tap field you@email.com
+  247.4s type "sam.okafor@fake.lore"
+  255.1s tap field yourname
+  256.7s type "samokafor"
+  260.0s tap field Password
+  261.6s type "lorefake1"
+  264.5s tap Sign up
+  267.1s tap I'm 18 or older
+  278.1s probe sam-first-run: 44 elements, snapshot 2.3 s
+  278.4s screenshot 06-sam-first-run
+  280.4s tap the intro's Log last night
+  283.0s probe sam-night-claimed: 31 elements, snapshot 0.1 s
+  283.3s screenshot 07-sam-night-claimed
+  285.6s tap Later
+  291.1s tap Close (New night out)
+  297.8s tap Close (first-run step)
+  303.1s tap Not now on a first-run permission step
+  307.5s tap Next on a first-run permission step
+  312.1s tap Not now on a first-run permission step
+  317.6s tap Next on a first-run permission step
+  320.5s claim shown: Noah added you to a night (sheet)
+  322.0s tap tab feed
+  323.3s probe sam-feed-tagged: 121 elements, snapshot 0.1 s
+  323.6s screenshot 08-sam-feed-tagged
+  325.6s tap add the night (+ Add to my night)
+  329.6s probe sam-after-add: 39 elements, snapshot 0.1 s
+  329.9s screenshot 09-sam-after-add
+  333.7s tap gut take rank.bucket.loved
+  337.9s tap gut take rank.bucket.loved
+  341.9s tap compare rank.compare.new
+  346.2s ranking done after 3 answers
+  346.2s probe sam-reveal: 54 elements, snapshot 0.1 s
+  346.5s screenshot 10-sam-reveal
+  348.5s tap Done
+  350.3s tap tab profile
+  351.5s probe sam-nights: 127 elements, snapshot 0.1 s
+  351.7s screenshot 11-sam-nights
+  361.2s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+  427.7s tap tab profile
+  525.0s screenshot failure
+  617.1s screen (at failure): app not answering, state 4
+  617.1s FAILED
+  617.1s app_errors reported by the app: 45
+  617.1s hangs: 2026-12-21T18:16:48.127Z main thread blocked 11.1 s
+2026-12-21T18:17:26.666Z main thread blocked 5.4 s
+2026-12-21T18:18:49.297Z main thread blocked 20.1 s
+

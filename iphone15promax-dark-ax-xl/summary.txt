@@ -1,0 +1,6 @@
+cell: iphone15promax-dark-ax-xl
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+result: 4 passed, 0 failed (NO RESULT)

@@ -1,0 +1,133 @@
+    1.3s start ChaosTests.testRandomWalk cell=chaos-303
+    1.3s chaos seed=303 minutes=10.0 scenario=empty
+   33.3s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   37.0s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   48.1s 1: swipe up
+   58.3s 2: tap 9 "Explore" id=tab.explore @120,770
+   67.8s 3: back (swipe down)
+   74.0s 4: tap 9 "Search people, places, nights" id= @201,93
+   78.1s 5: swipe up
+   81.7s 6: swipe down
+  102.8s 7: type "the best"
+  108.0s 8: tap 43 "" id= @352,662
+  113.7s STALL at step 9 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-21T17:33:55.245Z main thread blocked 14.2 s; after: tap "" id=
+  117.2s 9: tap 9 "Bushwick. Lively. Shows its nights." id= @321,727
+  121.2s 10: swipe down
+  124.3s 11: swipe left
+  127.4s 12: swipe left
+  130.9s 13: type "🎉"
+  135.2s 14: tap 42 "Legal" id= @92,178
+  141.0s 15: tap 43 "Get Mail" id=envelope @43,234
+  149.2s 16: close iOS share sheet
+  153.2s 17: swipe up
+  156.7s 18: tap 9 "Near me" id=explore.locate @362,158
+  161.1s 19: tap 9 "Invite t🎉he best to Lore, Sends your invite link" id= @201,234
+  166.5s 20: close iOS share sheet
+  171.8s 21: swipe up
+  175.2s 22: swipe left
+  180.5s 23: type "jazz"
+  183.8s 24: swipe left
+  187.1s 25: tap 43 "Food" id=fork.knife @52,393
+  190.9s 26: back (Close/Cancel/Done)
+  196.0s 27: tap 43 "Search" id=magnifyingglass @42,93
+  200.9s 28: back (Close/Cancel/Done)
+  206.2s 29: tap 9 "Maya's night: Dumplings, then dancing" id= @81,679
+  209.6s 30: swipe left
+  213.3s 31: back (swipe down)
+  217.2s 32: tap 9 "See all nights on the map" id=explore.focus.close @37,463
+  221.3s 33: tap 9 "This month" id= @279,592
+  225.0s 34: tap 9 "Explore" id=tab.explore @120,770
+  228.1s 35: tap 9 "Leo's night: Quiet wine night" id= @79,307
+  231.6s 36: swipe left
+  235.1s 37: tap 43 "Sparkle" id=sparkles @176,630
+  239.8s 38: tap 43 "Sparkle" id=sparkles @176,607
+  245.0s 39: swipe up
+  249.3s 40: tap 43 "" id=AdditionalDimmingOverlay @201,62
+  254.0s 41: tap 9 "Done" id= @290,100
+  257.9s 42: tap 43 "Sparkle" id=sparkles @176,607
+  262.1s 43: swipe down (dismiss)
+  265.9s 44: swipe up
+  270.2s 45: tap 9 "Lists" id=tab.lists @281,770
+  273.3s 46: tap 9 "New list" id=plus @364,103
+  276.8s 47: swipe up
+  280.4s 48: tap 49 "List name" id= @201,193
+  284.0s 49: tap 49 "List name" id= @201,193
+  287.7s 50: type "tacos"
+  292.6s 51: tap 9 "Emoji" id= @42,840
+  298.2s 52: tap 49 "" id= @201,516
+  301.9s 53: type "late night"
+  308.0s 54: back (Cancel)
+  311.9s 55: tap 43 "Bookmark" id=bookmark @44,411
+  315.7s 56: swipe left
+  319.5s 57: tap 43 "Download" id=square.and.arrow.down @95,290
+  323.7s 58: tap 9 "Open Google Takeout" id= @201,739
+  339.8s 59: tap 9 "Paste a Maps link" id= @73,559
+  344.8s 60: tap 9 "Paste a Maps link" id= @73,559
+  348.3s 61: tap 9 "Open Google Takeout" id= @201,739
+  351.9s 62: tap 9 "Open Google Takeout" id= @201,739
+  364.4s 63: tap 9 "Done" id= @349,110
+  368.1s 64: tap 43 "Download" id=square.and.arrow.down @95,290
+  372.3s 65: swipe down
+  376.5s 66: tap 9 "Done" id= @349,110
+  379.6s 67: tap 9 "Date added" id= @85,536
+  386.4s 68: swipe up
+  389.9s 69: tap 9 "Dismiss" id=xmark @346,176
+  395.0s 70: tap 43 "Sort" id=arrow.up.arrow.down @26,342
+  398.5s 71: swipe down (dismiss)
+  402.4s 72: tap 9 "Done" id= @349,100
+  405.8s 73: swipe down
+  408.6s 74: tap 9 "Couldn't load your lists, Couldn't load your lists. Try again." id= @201,536
+  409.5s 75: tap 9 "Want to try, Save places for a night out" id= @201,411
+  413.4s 76: swipe up
+  417.4s 77: tap 9 "Done" id= @349,100
+  420.6s 78: swipe up
+  426.1s 79: tap 9 "Explore" id=tab.explore @120,770
+  429.6s 80: back (swipe down)
+  433.1s 81: swipe down (dismiss)
+  438.6s 82: tap 9 "Search people, places, nights" id= @201,93
+  443.1s 83: back (Close/Cancel/Done)
+  446.7s 84: tap 9 "This weekend" id= @159,592
+  450.1s 85: back (swipe down)
+  461.5s 86: tap 9 "Midtown. Some nights. Shows its nights." id= @112,626
+  465.5s 87: tap 9 "M, Maya · Last night · with Leo" id= @229,577
+  471.4s 88: tap 9 "More options for @maya" id= @358,100
+  477.6s 89: tap 43 "block" id=hand.raised @184,148
+  482.5s 90: tap 9 "Block" id= @272,284
+  487.0s 91: tap 9 "Unblock @maya" id= @201,389
+  492.3s 92: tap 43 "More" id=ellipsis @358,100
+  498.0s 93: tap 9 "Block @maya" id=hand.raised @269,148
+  502.9s 94: tap 9 "Block" id= @272,284
+  507.5s 95: swipe left
+  511.5s 96: swipe up
+  515.9s 97: tap 9 "Done" id= @354,100
+  520.2s 98: tap 9 "Leo's night: Quiet wine night" id= @117,86
+  523.8s 99: tap 43 "Search" id=magnifyingglass @40,94
+  527.3s 100: swipe up
+  532.6s 101: tap 9 "Profile" id=tab.profile @357,481
+  536.4s 102: swipe up
+  540.4s 103: tap 9 "People" id= @59,439
+  545.3s 104: swipe down (dismiss)
+  551.6s 105: tap 9 "Log a night" id=tab.add @201,795
+  557.8s 106: tap 43 "Do Not Disturb" id=moon @386,142
+  562.6s 107: tap 9 "Use last night's photos" id= @201,401
+  567.9s 108: swipe up
+  573.6s 109: tap 43 "photo.on.rectangle" id=photo.on.rectangle @50,302
+  580.6s 110: swipe up
+  585.5s 111: tap 9 "Close" id=xmark @34,88
+  589.2s 112: swipe down
+  592.5s 113: tap 9 "People" id= @59,439
+  596.1s 114: swipe up
+  599.7s 115: swipe down
+  604.1s 116: tap 9 "Profile photo" id= @47,173
+  610.0s 117: swipe up
+  620.7s 118: swipe down (dismiss)
+  624.7s 119: swipe down (dismiss)
+  629.5s 120: tap 9 "Share profile" id=square.and.arrow.up @302,172
+  633.5s 121: close iOS share sheet
+  637.0s 122: swipe up
+  639.5s chaos finished: 122 steps, no crash, hang or blank screen
+  639.5s probe chaos-end: 73 elements, snapshot 0.1 s
+  640.1s screenshot 01-chaos-end
+  640.2s app_errors reported by the app: 32
+  640.2s hangs: 2026-12-21T17:33:55.245Z main thread blocked 14.2 s
+

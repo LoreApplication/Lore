@@ -1,0 +1,51 @@
+    1.7s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+   18.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   20.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   27.9s tap field you@email.com
+   30.3s type "casey@fake.lore"
+   35.1s tap field From a friend
+   37.4s type "LOREFAKE"
+   40.9s tap field yourname
+   42.5s type "casey"
+   47.3s revealed "Password" SecureTextField after 1 swipes
+   49.6s tap field Password
+   51.3s type "lorefake1"
+   51.5s probe sign-up-filled: 86 elements, snapshot 0.2 s
+   51.8s screenshot 01-sign-up-filled
+   54.1s tap Sign up
+   55.8s tap I'm 18 or older
+   64.9s slow: 9.2 s found the first-run intro
+   65.1s probe onboarding: 39 elements, snapshot 0.1 s
+   65.3s screenshot 02-onboarding
+   67.4s tap Log last night →
+   73.8s tap field Name the night
+   75.6s type "First night out"
+   81.7s tap field Search a place
+   84.6s type "Taco Spot"
+   99.3s tap add stop Taco Spot
+  105.3s tap field Search a place
+  107.5s type "Corner Bar"
+  112.4s tap add stop Corner Bar
+  113.9s probe first-night-filled: 127 elements, snapshot 0.2 s
+  114.3s screenshot 03-first-night-filled
+  118.3s tap Rank this night
+  123.2s tap gut take rank.bucket.loved
+  130.4s tap gut take rank.bucket.loved
+  132.0s ranking done after 2 answers
+  133.3s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  133.5s probe reveal: 46 elements, snapshot 0.1 s
+  133.7s screenshot 04-reveal
+  135.7s tap Done
+  140.5s tap field Search people
+  142.4s type "maya"
+  143.8s probe who-was-there-search: 111 elements, snapshot 0.2 s
+  144.1s screenshot 05-who-was-there-search
+  146.8s tap Skip
+  148.1s probe share-the-night: 39 elements, snapshot 0.1 s
+  148.5s screenshot 06-share-the-night
+  155.0s tap Not now
+  157.1s probe nights-after-first-night: 30 elements, snapshot 0.2 s
+  157.3s screenshot 07-nights-after-first-night
+  157.3s app_errors reported by the app: 9
+  157.3s hangs: 2026-12-21T21:22:05.354Z main thread blocked 6.0 s
+

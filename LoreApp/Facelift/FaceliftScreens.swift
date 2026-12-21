@@ -490,21 +490,8 @@ struct FaceliftProfileHeader: View {
         }
         .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 30)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            GeometryReader { g in
-                ZStack(alignment: .topLeading) {
-                    EllipticalGradient(stops: Facelift.Gradients.duskStops, center: UnitPoint(x: 0.16, y: 0.22),
-                                       startRadiusFraction: 0, endRadiusFraction: 1.25)
-                    Circle().fill(Color.white.opacity(0.35)).frame(width: 260, height: 260)
-                        .offset(x: g.size.width - 170, y: -120)
-                    Circle().fill(Color.white.opacity(0.35 * 0.6)).frame(width: 140, height: 140)
-                        .offset(x: g.size.width - 230, y: g.size.height - 50)
-                }
-                .faceliftGrain()
-            }
-            .clipShape(shape)
-            .accessibilityHidden(true)
-        }
+        // The same ground as the profile tile, lights drifting and all (`ProfileTileGround`).
+        .background { ProfileTileGround().clipShape(shape) }
     }
 }
 

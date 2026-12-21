@@ -999,7 +999,8 @@ extension NightRecapView {
     // MARK: V4 · the print
 
     private func skyPrint(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
-        NightSkyPanel(sky: sky, slot: NightSkySlot(x: 0.5, y: skyTop + 16, xIsFraction: true)) {
+        // Live background drift (Launch 1.1): the stars float a little behind the words.
+        NightSkyPanel(sky: sky, slot: NightSkyV4Layout.pageSlot(top: Double(skyTop)), drift: eveningId) {
             VStack(alignment: .leading, spacing: 0) {
                 skyButtons(glass: true)
                     .padding(.top, skyTop)
@@ -1029,7 +1030,7 @@ extension NightRecapView {
 
     private func skyBigHeader(_ ev: Evening, sky: NightSkySnapshot, moment: NightSkyMoment) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            NightSkyPanel(sky: sky, slot: NightSkySlot(x: -50, y: skyTop + 66)) {
+            NightSkyPanel(sky: sky, slot: NightSkySlot(x: -50, y: skyTop + 66), drift: eveningId) {
                 VStack(alignment: .leading, spacing: 0) {
                     skyButtons(glass: true)
                         .padding(.horizontal, 16)
@@ -1103,7 +1104,7 @@ extension NightRecapView {
                     .padding(.horizontal, 16)
                     .padding(.top, skyTop)
             }
-            NightSkyPanel(sky: sky, slot: NightSkySlot(x: -44, y: 42)) {
+            NightSkyPanel(sky: sky, slot: NightSkySlot(x: -44, y: 42), drift: eveningId) {
                 VStack(alignment: .leading, spacing: 0) {
                     skyDate
                     skyTitle(ev, size: 30, lineHeight: 35, sky: sky, moment: moment)

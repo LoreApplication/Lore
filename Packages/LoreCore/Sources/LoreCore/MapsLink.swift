@@ -2,7 +2,9 @@ import Foundation
 
 // A place shared from Apple Maps or Google Maps, read from its link (Maps import, part b).
 //
-// Lore has no share extension yet, so a place comes in one of two ways:
+// A place comes in one of these ways:
+// - the share extension (LoreShare): Share in Maps, pick Lore, which opens a lore://save link
+//   built by `MapsLink.saveLink(sharedURLs:texts:)`
 // - a lore:// link: `lore://save?url=<the maps link>` or `lore://save?name=Dante&ll=40.73,-74.00`
 // - a Maps link pasted into the import sheet ("Paste a Maps link").
 // Either opens "Save to Want to try" with the place's name. Short links (maps.app.goo.gl) carry no
@@ -87,11 +89,15 @@ public enum MapsLink {
         guard let place = urls.lazy.compactMap({ parse($0) ?? parseLoreSave($0) }).first else { return nil }
         guard place.name == nil else { return place }
         var named = place
-        let lines = text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.lowercased().contains("http") && !$0.contains("://") }
-        named.name = lines.first
+        named.name = firstPlainLine(text)
         return named
+    }
+
+    /// The first line of shared text that isn't a link.
+    private static func firstPlainLine(_ text: String) -> String? {
+        text.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty && !$0.lowercased().contains("http") && !$0.contains("://") }
     }
 
     /// An incoming link that brings a place: `lore://save…`, or a Maps link handed straight over.
@@ -105,7 +111,10 @@ public enum MapsLink {
     public static func parseLoreSave(_ url: URL) -> SharedMapsPlace? {
         guard url.scheme?.lowercased() == "lore", url.host?.lowercased() == saveHost else { return nil }
         let items = queryItems(url)
-        if let link = items["url"], let inner = URL(string: link), var place = parse(inner) {
+        // The link exactly as it was sent: a "+" in it is part of the link, not a form-encoded space.
+        let sent = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name.lowercased() == "url" }?.value
+        if let link = sent, let inner = URL(string: link), var place = parse(inner) {
             if place.name == nil, let name = clean(items["name"]) { place.name = name }
             return place
         }
@@ -116,13 +125,33 @@ public enum MapsLink {
         return place.displayName == nil ? nil : place
     }
 
-    /// The lore:// link that brings `mapsURL` into Lore.
-    public static func saveLink(for mapsURL: URL) -> URL? {
+    /// The lore:// link that brings `mapsURL` into Lore. `name` is used when the link has none.
+    public static func saveLink(for mapsURL: URL, name: String? = nil) -> URL? {
         var parts = URLComponents()
         parts.scheme = "lore"
         parts.host = saveHost
-        parts.queryItems = [URLQueryItem(name: "url", value: mapsURL.absoluteString)]
+        var items = [URLQueryItem(name: "url", value: mapsURL.absoluteString)]
+        if let name = clean(name) { items.append(URLQueryItem(name: "name", value: name)) }
+        parts.queryItems = items
+        // URLComponents leaves "+" as it is, and `queryItems` reads a bare "+" as a space.
+        parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         return parts.url
+    }
+
+    /// The lore:// link for what the share sheet handed over (LoreShare): the first Maps link among
+    /// the shared URLs, else one inside the shared text. Google's share text starts with the place's
+    /// name, which is sent along for links that carry none. Nil when nothing is a Maps link.
+    public static func saveLink(sharedURLs: [URL], texts: [String]) -> URL? {
+        let inText = texts.flatMap { text -> [URL] in
+            let whole = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
+            return (whole?.scheme?.lowercased() == "maps" ? [whole!] : []) + webLinks(in: text)
+        }
+        for url in sharedURLs + inText {
+            guard let place = parse(url) else { continue }
+            let name = place.name == nil ? texts.lazy.compactMap(firstPlainLine).first : nil
+            return saveLink(for: url, name: name)
+        }
+        return nil
     }
 
     // MARK: Apple Maps
@@ -229,11 +258,14 @@ public enum MapsLink {
     // MARK: Pieces
 
     static func queryItems(_ url: URL) -> [String: String] {
-        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return [:] }
+        // Percent-encoded items, so a literal "+" (a space) is told apart from "%2B" (a plus).
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedQueryItems
+        else { return [:] }
         var out: [String: String] = [:]
         for item in items {
             guard let value = item.value, out[item.name.lowercased()] == nil else { continue }
-            out[item.name.lowercased()] = value.replacingOccurrences(of: "+", with: " ")
+            let spaced = value.replacingOccurrences(of: "+", with: " ")
+            out[(item.name.removingPercentEncoding ?? item.name).lowercased()] = spaced.removingPercentEncoding ?? spaced
         }
         return out
     }

@@ -1,0 +1,43 @@
+ 2339.0s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-dark-ax-xl
+ 2348.8s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2360.7s slow: 9.7 s found the feed's top night (Dumplings, then dancing)
+ 2361.4s probe feed: 129 elements, snapshot 0.7 s
+ 2362.1s screenshot 01-feed
+ 2379.1s revealed "feed.react" Button after 2 swipes
+ 2379.1s slow: 11.1 s scrolling to "feed.react" Button
+ 2382.0s tap React Legendary on the top night
+ 2386.6s tap Legendary
+ 2406.0s scrolled the feed
+ 2406.2s probe feed-scrolled: 178 elements, snapshot 0.2 s
+ 2406.5s screenshot 02-feed-scrolled
+ 2409.0s tap tab profile
+ 2412.0s probe profile: 126 elements, snapshot 0.5 s
+ 2412.4s screenshot 03-profile
+ 2429.9s revealed "Nights" Button after 1 swipes
+ 2430.9s tap Profile's Nights tab
+ 2456.2s probe nights-list: 244 elements, snapshot 0.3 s
+ 2456.5s screenshot 04-nights-list
+ 2456.9s probe nights-list size: 244 elements, snapshot 0.4 s
+ 2475.1s tap Profile's Nights tab
+ 2480.5s revealed "#1 all time, Dec 2026: Best night of the year" Button after 1 swipes
+ 2485.4s tap Best night of the year on the Nights calendar
+ 2491.5s tap •••
+ 2498.3s tap Edit details on Best night of the year
+ 2507.8s tap field e.g. WV Holiday Bar Crawl
+ 2516.6s type "Best night, edited"
+ 2525.3s tap Re-rank night
+ 2527.3s probe rerank: 31 elements, snapshot 0.3 s
+ 2527.6s screenshot 05-rerank
+ 2536.5s tap gut take rank.bucket.loved
+ 2542.5s tap compare rank.compare.new
+ 2550.0s tap compare rank.compare.new
+ 2557.2s tap compare rank.compare.new
+ 2564.1s tap compare rank.compare.new
+ 2570.2s tap compare rank.compare.new
+ 2571.1s ranking done after 6 answers
+ 2587.6s revealed "Save changes" Button after 3 swipes
+ 2587.6s slow: 13.8 s scrolling to "Save changes" Button
+ 2590.7s tap Save changes
+ 2594.1s probe nights-after-edit: 85 elements, snapshot 0.3 s
+ 2594.7s screenshot 06-nights-after-edit
+ 2595.1s app_errors reported by the app: 18

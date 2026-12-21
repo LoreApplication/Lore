@@ -1,0 +1,44 @@
+ 2131.5s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-dark-ax-xl
+ 2144.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2149.2s probe feed-location-denied: 130 elements, snapshot 1.4 s
+ 2149.8s screenshot 01-feed-location-denied
+ 2153.3s tap tab explore
+ 2159.9s tap Explore's search
+ 2167.3s revealed "Check my contacts" Button after 1 swipes
+ 2168.6s tap contacts in Explore's search
+ 2174.6s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 2175.8s slow: 7.1 s found the contacts-off message
+ 2176.0s probe contacts-denied: 123 elements, snapshot 0.2 s
+ 2176.3s screenshot 02-contacts-denied
+ 2177.9s tap Cancel the search
+ 2179.6s tap + Log a night
+ 2191.4s revealed "log.addAStop" Button after 1 swipes
+ 2192.5s tap Add a stop
+ 2199.4s tap field Search a place
+ 2204.5s type "Taco Spot"
+ 2212.0s tap add stop Taco Spot
+ 2217.7s tap field Name the night
+ 2219.9s type "Denied night"
+ 2225.4s tap stop 1
+ 2230.8s revealed "photos.add" Button after 1 swipes
+ 2231.7s tap photos for stop 1
+ 2255.8s picked photo 1
+ 2257.5s probe photo-picker: 112 elements, snapshot 1.2 s
+ 2258.0s screenshot 03-photo-picker
+ 2264.8s tap picker Done
+ 2272.3s tap Done on the stop's sheet
+ 2277.5s tap Rank this night
+ 2283.9s tap gut take rank.bucket.loved
+ 2289.7s tap compare rank.compare.new
+ 2299.1s tap compare rank.compare.new
+ 2305.8s tap compare rank.compare.new
+ 2306.9s ranking done after 4 answers
+ 2308.7s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2317.7s revealed "reveal.done" Button after 2 swipes
+ 2317.7s slow: 7.4 s scrolling to "reveal.done" Button
+ 2318.8s tap Done
+ 2323.9s tap Done on Who was there?
+ 2331.9s tap Done on the share card
+ 2336.4s probe logged-with-permissions-denied: 240 elements, snapshot 0.7 s
+ 2336.8s screenshot 04-logged-with-permissions-denied
+ 2336.8s app_errors reported by the app: 22

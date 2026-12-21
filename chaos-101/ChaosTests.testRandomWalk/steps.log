@@ -1,0 +1,52 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-101
+    0.9s chaos seed=101 minutes=10.0 scenario=power
+   48.1s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   51.6s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   67.9s 1: swipe up
+   75.7s 2: swipe down
+   83.7s 3: tap 9 "Log a night" id=tab.add @201,795
+   88.2s 4: back (Close/Cancel/Done)
+   92.3s 5: tap 43 "" id= @201,728
+   97.3s 6: tap 9 "+ Add to my night" id= @94,649
+  106.0s 7: tap 9 "Close" id=xmark @38,90
+  111.4s 8: back (Close/Cancel/Done)
+  115.9s 9: tap 9 "All 3" id= @349,388
+  121.1s 10: tap 9 "" id= @375,758
+  144.2s FAIL: HANG at step 11: UI answered in 8.1 s, then 7.6 s; watchdog: 2026-12-21T08:22:06.257Z main thread blocked 8.0 s
+  144.9s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id=paperplane "Try this night" @144,560
+  43 id=paperplane "send" @173,572
+  9 id=square.and.arrow.up "Share" @144,602
+  43 id=square.and.arrow.up "Share" @174,611
+  9 id=person.crop.circle.badge.minus "Leave this night" @144,644
+  43 id=person.crop.circle.badge.minus "Unfollow" @171,656
+  9 id=flag "Report night" @144,686
+  43 id=flag "flag" @174,698
+  9 id=hand.raised "Block @maya" @144,728
+  43 id=hand.raised "block" @174,739
+  1 id= "Vertical scroll bar, 1 page" @361,580
+  1 id= "Horizontal scroll bar, 1 page" @144,717
+  1 id= "Vertical scroll bar, 1 page" @361,580
+  1 id= "Horizontal scroll bar, 1 page" @144,717
+  148.9s screenshot failure
+  149.0s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=paperplane "Try this night" @144,560
+  43 id=paperplane "send" @173,572
+  9 id=square.and.arrow.up "Share" @144,602
+  43 id=square.and.arrow.up "Share" @174,611
+  9 id=person.crop.circle.badge.minus "Leave this night" @144,644
+  43 id=person.crop.circle.badge.minus "Unfollow" @171,656
+  9 id=flag "Report night" @144,686
+  43 id=flag "flag" @174,698
+  9 id=hand.raised "Block @maya" @144,728
+  43 id=hand.raised "block" @174,739
+  1 id= "Vertical scroll bar, 1 page" @361,580
+  1 id= "Horizontal scroll bar, 1 page" @144,717
+  1 id= "Vertical scroll bar, 1 page" @361,580
+  1 id= "Horizontal scroll bar, 1 page" @144,717
+  149.0s FAILED
+  149.0s app_errors reported by the app: 13
+  149.0s hangs: 2026-12-21T08:22:06.257Z main thread blocked 8.0 s
+

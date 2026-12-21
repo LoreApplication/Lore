@@ -1,0 +1,112 @@
+    1.1s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15promax-dark-ax-xl
+   69.3s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+   71.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   76.7s tap + Log a night
+   88.9s revealed "log.addAStop" Button after 1 swipes
+   90.1s tap Add a stop
+   99.8s tap field Search a place
+  105.6s type "Dante"
+  122.5s tap add stop Dante
+  130.2s tap field Name the night
+  133.2s type "West Village crawl"
+  142.0s tap Add a stop
+  145.8s tap field Search a place
+  151.5s type "Bar Pisellino"
+  158.0s tap add stop Bar Pisellino
+  159.4s probe noah-night: 58 elements, snapshot 0.2 s
+  160.2s screenshot 01-noah-night
+  164.6s tap Rank this night
+  172.3s tap gut take rank.bucket.loved
+  177.0s tap gut take rank.bucket.loved
+  191.7s tap compare rank.compare.new
+  197.6s tap compare rank.compare.new
+  207.4s tap compare rank.compare.new
+  207.8s ranking done after 5 answers
+  209.1s reveal: #1, of your 3 nights, Great night, New #1 night
+  217.1s revealed "reveal.done" Button after 2 swipes
+  217.1s slow: 6.4 s scrolling to "reveal.done" Button
+  218.3s tap Done
+  228.3s revealed "who.search" Button after 1 swipes
+  232.4s tap Search for someone
+  237.4s tap field Search people
+  239.4s type "Sam"
+  244.2s revealed Sam Okafor from Your contacts after 1 swipes of the list
+  246.0s tap Sam Okafor from Your contacts
+  248.1s probe noah-who-was-there: 56 elements, snapshot 0.2 s
+  248.5s screenshot 02-noah-who-was-there
+  252.2s revealed "Save" Button after 1 swipes
+  253.1s tap Save
+  254.4s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  254.9s screenshot 03-noah-send-the-night
+  256.7s tap Send the night to Sam
+  260.1s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=e36155e6030735b352d3b9cb86e7db7f#from=Noah&title=West%20Village%20crawl&when=2026-12-20
+  260.1s invite link: code NOAHFAKE9, token e36155…
+  267.4s share sheet: Copy
+  268.9s probe noah-after-sending: 54 elements, snapshot 0.2 s
+  269.7s screenshot 04-noah-after-sending
+  279.5s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  296.8s open lore://invite/NOAHFAKE9?t=e36155e6030735…
+  301.2s probe sam-sign-up-from-link: 42 elements, snapshot 0.1 s
+  301.4s screenshot 05-sam-sign-up-from-link
+  306.1s tap field you@email.com
+  307.9s type "sam.okafor@fake.lore"
+  313.2s tap field yourname
+  314.8s type "samokafor"
+  319.9s revealed "Password" SecureTextField after 1 swipes
+  320.5s tap field Password
+  322.4s type "lorefake1"
+  325.1s tap Sign up
+  327.8s tap I'm 18 or older
+  335.2s probe sam-first-run: 44 elements, snapshot 0.3 s
+  335.5s screenshot 06-sam-first-run
+  340.3s revealed "Log last night →" Button after 1 swipes
+  341.3s tap the intro's Log last night
+  347.6s tap Close (New night out)
+  359.1s tap Close (first-run step)
+  364.7s tap Not now on a first-run permission step
+  372.2s tap Next on a first-run permission step
+  375.8s screen (tabs covered after sign-up):
+  2 id= "Lore" @0,0
+  1 id= "Step 6 of 6" @174,80
+  9 id=chevron.left "Back" @16,62
+  48 id= "One a day, at most." @20,114
+  48 id= "The morning after a night out. That's it." @20,238
+  48 id= "Late morning, after a night out. Your night, half logged. Never a nudge on a night in." @20,415
+  48 id= "Friends ride along. Their takes fold into that one push." @20,684
+  9 id=perm.cta "Turn on notifications" @20,848
+  9 id=perm.notNow "Not now" @20,944
+  1 id= "Vertical scroll bar, 2 pages" @407,134
+  1 id= "Vertical scroll bar, 2 pages" @407,134
+  481.4s screen (settling the new account):
+  2 id= "Lore" @0,0
+  1 id= "Step 6 of 6" @174,80
+  9 id=chevron.left "Back" @16,62
+  48 id= "One a day, at most." @20,114
+  48 id= "The morning after a night out. That's it." @20,238
+  48 id= "Late morning, after a night out. Your night, half logged. Never a nudge on a night in." @20,415
+  48 id= "Friends ride along. Their takes fold into that one push." @20,684
+  9 id=perm.cta "Turn on notifications" @20,848
+  9 id=perm.notNow "Not now" @20,944
+  1 id= "Vertical scroll bar, 2 pages" @407,134
+  1 id= "Vertical scroll bar, 2 pages" @407,134
+  482.6s FINDING: no "You were added to …" after sign-up (the first-run screens may have covered it)
+  512.2s slow: 28.3 s scrolling to "tab.feed" Button
+  513.2s tap tab feed
+  541.2s probe sam-feed-tagged: 21 elements, snapshot 0.6 s
+  542.3s screenshot 07-sam-feed-tagged
+  572.9s slow: 29.0 s scrolling to "+ Add to my night" Button
+  578.8s screenshot failure
+  578.9s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Step 6 of 6" @174,80
+  9 id=chevron.left "Back" @16,62
+  48 id= "All good." @20,114
+  48 id= "Your nights wait on the feed instead." @20,181
+  48 id= "Changed your mind?. It's one switch in Settings, Notifications, Lore." @20,355
+  9 id=perm.next "Open my profile" @20,567
+  1 id= "Vertical scroll bar, 1 page" @407,134
+  1 id= "Vertical scroll bar, 1 page" @407,134
+  578.9s FAILED
+  578.9s app_errors reported by the app: 24
+  578.9s hangs: 2026-12-21T10:58:08.307Z main thread blocked 9.5 s
+

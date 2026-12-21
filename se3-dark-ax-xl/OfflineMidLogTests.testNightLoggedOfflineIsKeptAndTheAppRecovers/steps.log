@@ -1,0 +1,132 @@
+ 1837.1s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-dark-ax-xl
+ 1849.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1859.6s tap + Log a night
+ 1879.3s revealed "log.addAStop" Button after 1 swipes
+ 1880.7s tap Add a stop
+ 1886.5s tap field Search a place
+ 1889.1s type "Wine Bar"
+ 1895.8s tap add stop Wine Bar
+ 1901.9s tap field Name the night
+ 1904.6s type "Offline night"
+ 1906.6s network: OFFLINE
+ 1914.1s tap Add a stop
+ 1919.8s tap field Search a place
+ 1922.2s type "Slice Shop"
+ 1928.9s tap add stop Slice Shop
+ 1930.5s probe logging-offline: 60 elements, snapshot 0.2 s
+ 1931.0s screenshot 01-logging-offline
+ 1938.6s tap Rank this night
+ 1946.9s tap gut take rank.bucket.loved
+ 1955.4s tap gut take rank.bucket.loved
+ 1961.8s tap compare rank.compare.new
+ 1972.7s tap compare rank.compare.new
+ 1982.2s tap compare rank.compare.new
+ 1988.2s tap compare rank.compare.new
+ 1988.9s ranking done after 6 answers
+ 1990.6s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2000.2s revealed "reveal.done" Button after 2 swipes
+ 2000.2s slow: 7.1 s scrolling to "reveal.done" Button
+ 2001.4s tap Done
+ 2006.5s tap Done on Who was there?
+ 2016.2s tap Done on the share card
+ 2020.2s probe offline-banner: 201 elements, snapshot 0.3 s
+ 2020.6s screenshot 02-offline-banner
+ 2020.6s network: online
+ 2022.4s tap dismiss the banner
+ 2024.4s tap tab feed
+ 2040.4s revealed "feed.react" Button after 2 swipes
+ 2040.4s slow: 12.1 s scrolling to "feed.react" Button
+ 2043.5s tap React Legendary, back online
+ 2049.1s tap Legendary
+ 2053.5s probe back-online: 167 elements, snapshot 0.2 s
+ 2053.9s screenshot 03-back-online
+ 2056.2s tap tab profile
+ 2123.8s slow: 52.5 s scrolling to "Nights" Button
+ 2128.3s screenshot failure
+ 2128.7s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,85
+  1 id= "Vertical scroll bar, 18 pages" @369,164
+  1 id= "Vertical scroll bar, 18 pages" @369,164
+  9 id= "Profile photo" @24,-500
+  9 id=square.and.arrow.up "Share profile" @280,-500
+  9 id=gearshape "Settings, 1 follow request" @334,-500
+  48 id= "Alex Rivera" @24,-444
+  48 id= "@alex" @24,-244
+  48 id= "9 nights" @24,-179
+  48 id= "9" @24,-179
+  48 id= "nights" @24,-127
+  48 id= "5 weeks in a row" @24,-90
+  48 id= "5" @24,-90
+  48 id= "weeks in a row" @24,-38
+  48 id= "Fake account for simulator tests." @24,42
+  9 id= "Following" @24,71
+  9 id= "Edit profile" @126,71
+  9 id= "People" @24,121
+  9 id= "Nights" @24,176
+  9 id= "Gallery" @24,230
+  48 id= "Top night and lately" @24,297
+  9 id= "#1 all time, Dec 2026: Offline night" @32,356
+  9 id= "#1 all time
+Dec 2026, Offline night, 2 stops
+West Village, NY" @32,356
+  43 id=moon.stars "Clear Night" @32,356
+  43 id=star.fill "Favorite" @35,437
+  48 id= "#1 all time
+Dec 2026" @77,416
+  48 id= "Offline night" @32,495
+  48 id= "2 stops
+West Village, NY" @32,545
+  9 id= "Options for your top night" @330,467
+  43 id=ellipsis "More" @330,467
+  9 id= "Lately, Dec 17: Best night of the year" @24,639
+  9 id= "Dec 17, Best night of the year, 2 stops" @24,639
+  43 id=moon.stars "Clear Night" @32,647
+  48 id= "Dec 17" @32,705
+  48 id= "Best night of the year" @32,745
+  48 id= "2 stops" @32,843
+  9 id= "Lately, Dec 14: Rooftop and ramen" @24,897
+  9 id= "Dec 14, Rooftop and ramen, 3 stops" @24,897
+  43 id=moon.stars "Clear Night" @32,905
+  48 id= "Dec 14" @32,963
+  48 id= "Rooftop and ramen" @32,1003
+  48 id= "3 stops" @32,1101
+  9 id= "Lately, Dec 11: Museum, then martinis" @24,1156
+  9 id= "Dec 11, Museum, then martinis, 3 stops" @24,1156
+  43 id=moon.stars "Clear Night" @32,1164
+  48 id= "Dec 11" @32,1222
+  48 id= "Museum, then martinis" @32,1262
+  48 id= "3 stops" @32,1360
+  48 id= "December 2026, 7 nights" @22,1435
+  48 id= "december 2026" @22,1434
+  48 id= "7 nights" @22,1541
+  9 id=chevron.left "Earlier month" @292,1485
+  9 id=chevron.right "Later month" @336,1485
+  9 id= "Nov 30, 2026: Birthday dinner" @73,1634
+  9 id= "Dec 3, 2026: Jazz in a basement" @226,1634
+  48 id= "3" @226,1634
+  9 id= "Dec 5, 2026: Oysters and a ferry ride" @329,1634
+  48 id= "5" @329,1634
+  9 id= "Dec 8, 2026: Karaoke till close" @124,1680
+  48 id= "8" @124,1680
+  9 id= "Dec 11, 2026: Museum, then martinis" @277,1680
+  48 id= "11" @277,1680
+  9 id= "Dec 14, 2026: Rooftop and ramen" @73,1726
+  48 id= "14" @73,1726
+  9 id= "Dec 17, 2026: Best night of the year" @226,1726
+  48 id= "17" @226,1726
+  9 id= "Dec 20, 2026: Offline night" @22,1772
+  48 id= "20" @22,1772
+  9 id= "#7" @22,6304
+  9 id= "Jazz in a basement" @22,6362
+  9 id= "with Leo, Dec 3, West Village, NY" @18,6450
+  48 id= "with Leo" @22,6469
+  48 id= "·" @152,6469
+  48 id= "Dec 3" @169,6469
+  48 id= "·" @18,6450
+  48 id= "West Village, NY" @22,6507
+  9 id= "It was fine" @22,6556
+  48 id= "It was fine" @34,6580
+  9 id= "7 PM, Jazz Cellar, then Taco Spot, then Rooftop Lounge, the highlight." @22,6659
+ 2128.7s FAILED
+ 2128.7s app_errors reported by the app: 15

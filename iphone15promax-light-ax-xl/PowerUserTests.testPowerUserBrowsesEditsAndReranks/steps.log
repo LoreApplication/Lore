@@ -1,0 +1,108 @@
+ 1795.8s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-light-ax-xl
+ 1805.8s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1813.0s probe feed: 124 elements, snapshot 0.1 s
+ 1813.5s screenshot 01-feed
+ 1824.0s revealed "feed.react" Button after 2 swipes
+ 1824.0s slow: 9.0 s scrolling to "feed.react" Button
+ 1826.0s tap React Legendary on the top night
+ 1829.9s tap Legendary
+ 1848.9s scrolled the feed
+ 1849.0s probe feed-scrolled: 206 elements, snapshot 0.2 s
+ 1849.3s screenshot 02-feed-scrolled
+ 1851.5s tap tab profile
+ 1854.4s probe profile: 125 elements, snapshot 0.2 s
+ 1854.7s screenshot 03-profile
+ 1872.4s revealed "Nights" Button after 1 swipes
+ 1873.4s tap Profile's Nights tab
+ 1893.2s probe nights-list: 251 elements, snapshot 0.7 s
+ 1893.5s screenshot 04-nights-list
+ 1894.1s probe nights-list size: 251 elements, snapshot 0.5 s
+ 1965.8s slow: 58.1 s scrolling to "Nights" Button
+ 1970.9s screenshot failure
+ 1971.2s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @24,85
+  1 id= "Vertical scroll bar, 21 pages" @407,164
+  1 id= "Vertical scroll bar, 21 pages" @407,164
+  9 id= "Profile photo" @24,-688
+  9 id=square.and.arrow.up "Share profile" @318,-688
+  9 id=gearshape "Settings, 2 follow requests" @372,-688
+  48 id= "Jules Moreau" @24,-632
+  48 id= "@jules" @24,-432
+  48 id= "60 nights" @24,-367
+  48 id= "60" @24,-367
+  48 id= "nights" @24,-315
+  48 id= "26 weeks in a row" @158,-367
+  48 id= "26" @158,-367
+  48 id= "weeks in a row" @158,-315
+  48 id= "Fake account for simulator tests." @24,-234
+  9 id= "2026 in review, 60 nights · 16 spots so far, See it →" @23,-196
+  43 id=calendar "Calendar" @46,-172
+  48 id= "2026 in review" @38,-137
+  48 id= "60 nights · 16 spots so far" @38,-78
+  48 id= "See it →" @38,7
+  9 id= "Following" @24,71
+  9 id= "Edit profile" @126,71
+  9 id= "People" @24,121
+  9 id= "Nights" @24,176
+  9 id= "Gallery" @24,230
+  48 id= "Top night and lately" @24,297
+  9 id= "#1 all time, Dec 2026: Best night of the year" @32,356
+  9 id= "#1 all time
+Dec 2026, Best night of the year, 2 stops
+Chinatown, NY" @32,356
+  43 id=star.fill "Favorite" @35,438
+  48 id= "#1 all time
+Dec 2026" @77,416
+  48 id= "Best night of the year" @32,495
+  48 id= "2 stops
+Chinatown, NY" @32,593
+  9 id= "Options for your top night" @368,491
+  43 id=ellipsis "More" @368,491
+  9 id= "Lately, Dec 14: Rooftop and ramen" @24,687
+  9 id= "Dec 14, Rooftop and ramen, 4 stops" @24,687
+  48 id= "Dec 14" @32,753
+  48 id= "Rooftop and ramen" @32,793
+  48 id= "4 stops" @32,843
+  9 id= "Lately, Dec 11: Museum, then martinis" @24,897
+  9 id= "Dec 11, Museum, then martinis, 2 stops" @24,897
+  43 id=moon.stars "Clear Night" @32,905
+  48 id= "Dec 11" @32,963
+  48 id= "Museum, then martinis" @32,1003
+  48 id= "2 stops" @32,1101
+  9 id= "Lately, Dec 9: Karaoke till close" @24,1156
+  9 id= "Dec 9, Karaoke till close, 2 stops" @24,1156
+  43 id=moon.stars "Clear Night" @32,1164
+  48 id= "Dec 9" @32,1222
+  48 id= "Karaoke till close" @32,1262
+  48 id= "2 stops" @32,1312
+  48 id= "December 2026, 6 nights" @22,1387
+  48 id= "december 2026" @22,1387
+  48 id= "6 nights" @22,1493
+  9 id=chevron.left "Earlier month" @330,1437
+  9 id=chevron.right "Later month" @374,1437
+  9 id= "Nov 29, 2026: Birthday dinner" @22,1586
+  9 id= "Dec 2, 2026: Jazz in a basement" @191,1586
+  48 id= "2" @191,1586
+  9 id= "Dec 5, 2026: Oysters and a ferry ride" @361,1586
+  48 id= "5" @361,1586
+  9 id= "Dec 9, 2026: Karaoke till close" @191,1632
+  48 id= "9" @191,1632
+  9 id= "Dec 11, 2026: Museum, then martinis" @305,1632
+  48 id= "11" @305,1632
+  9 id= "Dec 14, 2026: Rooftop and ramen" @78,1678
+  48 id= "14" @78,1678
+  9 id= "Dec 17, 2026: Best night of the year" @248,1678
+  48 id= "17" @248,1678
+  9 id= "#10" @22,8658
+  9 id= "Comedy night" @22,8716
+  9 id= "with Sam, Nov 20, Greenpoint, NY" @18,8752
+  48 id= "with Sam" @22,8772
+  48 id= "·" @163,8772
+  48 id= "Nov 20" @181,8772
+  48 id= "·" @18,8752
+  48 id= "Greenpoint, NY" @22,8810
+  9 id= "Score 8.6" @22,8858
+  48 id= "8.6" @45,8873
+ 1971.2s FAILED
+ 1971.2s app_errors reported by the app: 17

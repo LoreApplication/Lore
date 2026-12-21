@@ -1,0 +1,106 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-202
+    1.2s chaos seed=202 minutes=10.0 scenario=private
+   18.1s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   21.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   29.5s 1: tap 9 "Profile" id=tab.profile @357,782
+   36.4s 2: swipe up
+   40.9s 3: tap 43 "Lock" id=lock @336,552
+   45.8s 4: back (Close/Cancel/Done)
+   51.8s 5: tap 9 "Following" id= @70,204
+   71.9s 6: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   81.5s STALL at step 7 (recovered): UI answered in 0.8 s, then 0.4 s; watchdog: 2026-12-21T08:33:51.715Z main thread blocked 15.5 s; after: tap "K, Kai Tanaka, @kai" id=
+   84.1s 7: swipe down (dismiss)
+   88.2s 8: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   93.8s 9: tap 43 "You and Kai, no nights together yet" id= @201,441
+  105.2s 10: tap 9 "" id= @358,110
+  113.8s 11: tap 43 "flag" id=flag @176,119
+  119.3s 12: swipe up
+  124.7s 13: tap 9 "Spam" id= @45,196
+  130.9s 14: tap 9 "Cancel" id= @58,110
+  135.2s 15: swipe down
+  141.4s 16: tap 9 "More options for @kai" id= @358,110
+  147.4s 17: swipe up
+  154.5s 18: tap 9 "More options for @kai" id= @358,110
+  163.7s 19: tap 43 "block" id=hand.raised @184,158
+  170.0s 20: tap 9 "Block" id= @272,284
+  174.9s 21: tap 43 "Block" id=hand.raised @202,280
+  179.9s 22: swipe up
+  184.4s 23: tap 9 "Unblock @kai" id= @201,399
+  204.2s 24: tap 9 "More options for @kai" id= @358,110
+  210.7s 25: tap 75 "" id= @269,116
+  216.3s 26: swipe up
+  221.7s 27: tap 9 "Inappropriate content" id= @256,196
+  226.8s 28: tap 9 "Something else" id= @74,231
+  233.9s 29: back (Cancel)
+  246.1s 30: tap 9 "Done" id= @290,110
+  250.2s 31: swipe up
+  254.5s 32: swipe down
+  259.2s 33: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  265.6s 34: tap 9 "Following" id= @333,174
+  271.8s 35: tap 9 "Cancel" id= @201,804
+  278.0s 36: swipe up
+  286.0s 37: swipe up
+  292.7s 38: tap 9 "Kai's number 3, Late brunch, Nov 18, Loved it" id= @201,704
+  297.8s 39: swipe down
+  305.2s 40: back (Done)
+  311.7s 41: swipe up
+  317.3s 42: swipe down
+  322.4s 43: swipe down
+  328.8s 44: tap 9 "More options for @kai" id= @358,110
+  334.1s 45: swipe down (dismiss)
+  338.2s 46: swipe up
+  343.1s 47: swipe up
+  347.2s 48: swipe down (dismiss)
+  351.2s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  355.6s 50: swipe down (dismiss)
+  360.7s 51: tap 9 "Maya Chen, 1 night together" id= @304,714
+  366.6s 52: tap 9 "View full profile" id= @286,489
+  375.4s 53: tap 43 "More" id=ellipsis @358,100
+  380.7s 54: swipe down
+  387.2s 55: tap 9 "More options for @maya" id= @358,100
+  394.6s 56: tap 9 "Block @maya" id=hand.raised @267,149
+  400.8s 57: swipe left
+  407.1s 58: tap 43 "More" id=ellipsis @358,100
+  412.8s 59: tap 75 "" id= @269,106
+  417.2s 60: tap 9 "Inappropriate content" id= @256,196
+  421.5s 61: tap 9 "Spam" id= @45,196
+  425.2s 62: swipe down (dismiss)
+  429.9s 63: tap 9 "Following" id= @333,208
+  434.8s 64: tap 9 "" id= @358,100
+  440.7s 65: tap 75 "" id= @267,107
+  447.6s 66: tap 9 "Cancel" id= @58,110
+  453.4s 67: tap 9 "" id= @358,100
+  459.1s 68: tap 75 "" id= @268,106
+  462.7s 69: swipe left
+  467.0s 70: swipe down
+  471.1s 71: tap 9 "Something else" id= @74,231
+  475.0s 72: swipe down
+  479.0s 73: swipe down
+  483.4s 74: swipe up
+  488.5s 75: back (Cancel)
+  492.6s 76: back (Done)
+  496.6s 77: back (swipe down)
+  500.9s 78: tap 9 "Profile photo" id= @47,173
+  508.7s 79: tap 9 "Cancel" id= @38,100
+  516.5s 80: swipe up
+  521.8s 81: swipe up
+  525.4s 82: swipe left
+  530.7s 83: tap 43 "Lock" id=lock @245,416
+  534.2s 84: tap 9 "Close" id=xmark @352,404
+  538.1s 85: tap 9 "Nights" id= @156,256
+  542.6s 86: swipe down (dismiss)
+  566.2s 87: tap 43 "Clear Night" id=moon.stars @225,598
+  578.2s 88: tap 9 "" id= @364,90
+  585.6s 89: tap 9 "Re-rank" id=arrow.up.arrow.down @261,183
+  590.5s 90: swipe up
+  595.4s 91: tap 9 "Loved it, current" id=rank.bucket.loved @201,479
+  600.5s 92: tap 9 "Undo" id= @135,814
+  607.4s 93: back (Close/Cancel/Done)
+  615.2s 94: tap 43 "More" id=ellipsis @364,90
+  621.7s 95: swipe down
+  624.2s chaos finished: 95 steps, no crash, hang or blank screen
+  624.4s probe chaos-end: 47 elements, snapshot 0.2 s
+  625.3s screenshot 01-chaos-end
+  625.4s app_errors reported by the app: 29
+  625.4s hangs: 2026-12-21T08:33:51.715Z main thread blocked 15.5 s
+

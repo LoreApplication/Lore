@@ -1,0 +1,33 @@
+  663.1s start LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable cell=se3-dark-ax-xl
+  675.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXXXL
+  696.4s probe feed-largest: 157 elements, snapshot 0.2 s
+  696.6s screenshot 01-feed-largest
+  699.8s tap tab profile
+  702.6s probe profile-largest: 139 elements, snapshot 0.1 s
+  703.0s screenshot 02-profile-largest
+  705.4s tap + Log a night
+  717.4s revealed "log.addAStop" Button after 2 swipes
+  717.4s slow: 6.6 s scrolling to "log.addAStop" Button
+  718.6s tap Add a stop
+  726.7s tap field Search a place
+  728.8s type "Taco Spot"
+  736.1s tap add stop Taco Spot
+  739.9s probe log-largest: 45 elements, snapshot 0.2 s
+  740.2s screenshot 03-log-largest
+  744.7s tap Rank this night
+  749.3s tap gut take rank.bucket.loved
+  753.5s tap compare rank.compare.new
+  761.3s tap compare rank.compare.new
+  766.3s tap compare rank.compare.new
+  766.6s ranking done after 4 answers
+  767.9s reveal: #1, of your 9 nights, Great night, New #1 night
+  779.8s revealed "reveal.done" Button after 3 swipes
+  779.8s slow: 10.7 s scrolling to "reveal.done" Button
+  780.0s probe reveal-largest: 52 elements, snapshot 0.2 s
+  780.3s screenshot 04-reveal-largest
+  782.6s tap Done
+  783.8s probe who-was-there-largest: 53 elements, snapshot 0.1 s
+  784.1s screenshot 05-who-was-there-largest
+  787.3s tap Done on Who was there?
+  796.3s tap Done on the share card
+  796.5s app_errors reported by the app: 18

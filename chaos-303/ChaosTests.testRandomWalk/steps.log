@@ -1,0 +1,119 @@
+    1.1s start ChaosTests.testRandomWalk cell=chaos-303
+    1.1s chaos seed=303 minutes=10.0 scenario=empty
+   18.0s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   20.6s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   27.5s 1: swipe up
+   31.7s 2: tap 9 "Explore" id=tab.explore @120,770
+   38.1s 3: back (swipe down)
+   43.1s 4: tap 9 "Search people, places, nights" id= @201,93
+   47.6s 5: swipe up
+   51.6s 6: swipe down
+   55.4s 7: type "the best"
+   59.2s 8: type "x"
+   64.3s 9: type "jazz"
+   68.3s 10: swipe down
+   72.1s 11: swipe left
+   75.6s 12: swipe left
+   95.9s 13: type "🎉"
+  107.8s STALL at step 14 (recovered): UI answered in 2.9 s, then 0.2 s; watchdog: 2026-12-21T09:03:46.447Z main thread blocked 16.8 s; after: tap "Search people, places, nights" id=
+  110.7s 14: tap 43 "Share" id=square.and.arrow.up @371,234
+  118.6s 15: close iOS share sheet
+  123.6s 16: hide keyboard
+  135.6s 17: tap 43 "" id= @52,504
+  141.6s STALL at step 18 (recovered): UI answered in 0.6 s, then 0.3 s; watchdog: 2026-12-21T09:04:34.776Z main thread blocked 8.0 s; after: tap "" id=
+  144.1s 18: tap 9 "Profile" id=tab.profile @357,782
+  148.6s 19: swipe up
+  153.5s 20: tap 9 "Edit profile" id= @177,334
+  158.3s 21: swipe up
+  162.3s 22: swipe left
+  166.7s 23: tap 9 "Omakase" id= @245,592
+  170.3s 24: swipe left
+  175.3s 25: tap 49 "" id= @201,480
+  181.1s 26: back (Cancel)
+  184.8s 27: tap 9 "Settings" id=gearshape @356,118
+  188.7s 28: back (swipe down)
+  192.4s 29: tap 9 "Gallery" id= @256,439
+  195.7s 30: swipe left
+  199.3s 31: back (swipe down)
+  202.9s 32: tap 9 "Explore" id=tab.explore @120,770
+  207.7s 33: tap 9 "This month" id= @279,644
+  211.2s 34: tap 9 "Explore" id=tab.explore @120,770
+  214.7s 35: tap 9 "Maya's night: Pasta and a play" id= @321,309
+  218.1s 36: swipe left
+  221.8s 37: tap 9 "Feed" id=tab.feed @44,782
+  226.9s 38: tap 9 "Add it" id= @340,199
+  230.7s 39: swipe up
+  234.5s 40: tap 43 "Add" id=plus @159,460
+  238.8s 41: tap 9 "Add someone's place, like a house party" id= @79,243
+  243.0s 42: tap 9 "Close" id=xmark @34,88
+  246.9s 43: swipe down (dismiss)
+  250.6s 44: swipe up
+  254.5s 45: tap 9 "Keep editing" id= @201,529
+  259.3s 46: tap 43 "Add" id=plus @159,365
+  263.5s 47: swipe up
+  268.0s 48: tap 43 "party.popper" id=party.popper @25,243
+  272.1s 49: tap 43 "More" id=ellipsis.circle @43,370
+  276.1s 50: tap 43 "More" id=ellipsis.circle @37,566
+  280.3s 51: tap 43 "photo.on.rectangle" id=photo.on.rectangle @81,644
+  288.3s 52: tap 9 "Cancel" id= @38,110
+  295.8s 53: tap 9 "Sheet Grabber" id= @201,427
+  300.4s 54: back (swipe down)
+  304.7s 55: tap 9 "Sheet Grabber" id= @201,427
+  308.2s 56: swipe left
+  312.3s 57: tap 9 "Sheet Grabber" id= @201,79
+  320.5s 58: tap 9 "Add photos" id=photos.add @103,644
+  326.7s 59: tap 9 "Cancel" id= @38,110
+  332.7s 60: tap 9 "Sheet Grabber" id= @201,427
+  337.5s 61: tap 9 "Sheet Grabber" id= @201,79
+  342.1s 62: tap 9 "Sheet Grabber" id= @201,427
+  346.9s 63: tap 9 "Sheet Grabber" id= @201,79
+  351.0s 64: tap 9 "Done with this stop" id=stop.done @357,449
+  355.0s 65: swipe down
+  360.1s 66: tap 9 "Add a stop" id=log.addAStop @201,425
+  367.4s 67: tap 9 "Add someone's place, like a house party" id= @79,243
+  372.8s 68: swipe up
+  391.1s 69: tap 9 "Type a name" id=pencil @38,252
+  396.8s STALL at step 70 (recovered): UI answered in 0.2 s, then 0.3 s; watchdog: 2026-12-21T09:08:45.768Z main thread blocked 11.4 s; after: tap "Type a name" id=pencil
+  398.8s 70: tap 9 "Stop 3: House party, 10:00 PM. Change" id= @201,430
+  407.9s 71: swipe down (dismiss)
+  414.3s 72: tap 49 "Name the night" id=night.name @201,201
+  421.6s 73: swipe down
+  427.6s 74: type "Maya"
+  432.1s 75: type "jazz"
+  436.5s 76: swipe up
+  440.5s 77: tap 43 "Do Not Disturb" id=moon @386,142
+  446.0s 78: swipe up
+  451.2s 79: tap 9 "Dictate" id=dictation @359,839
+  461.7s 80: back (Close/Cancel/Done)
+  463.7s system alert "Enable Dictation?": tapped Not Now
+  466.3s 81: hide keyboard
+  472.0s 82: tap 9 "When" id= @324,88
+  478.8s 83: back (Done)
+  483.8s 84: tap 9 "Add a stop" id=log.addAStop @201,485
+  489.2s 85: back (swipe down)
+  494.4s 86: tap 9 "Stop 3: House party, 10:00 PM. Change" id= @201,430
+  499.4s 87: tap 43 "photo.on.rectangle" id=photo.on.rectangle @81,644
+  517.9s 88: tap 9 "Close" id= @365,203
+  530.8s 89: tap 43 "Photo, October 09, 2009, 9:09 PM" id=PXGGridLayout-Info @335,519
+  540.9s 90: tap 43 "Photo, August 08, 2012, 6:52 PM" id=PXGGridLayout-Info @66,519
+  550.9s 91: tap 9 "Done" id=Add @364,144
+  556.4s 92: tap 9 "Sheet Grabber" id= @201,427
+  560.5s 93: tap 9 "Remove photo 2" id=xmark.circle.fill @230,328
+  564.7s 94: tap 9 "Done with this stop" id=stop.done @364,102
+  568.7s 95: swipe left
+  573.1s 96: swipe up
+  577.4s 97: tap 9 "Sheet Grabber" id= @201,79
+  581.7s 98: tap 43 "Add" id=plus @100,663
+  591.6s 99: tap 43 "Photo, August 08, 2012, 9:55 PM" id=PXGGridLayout-Info @201,385
+  599.7s 100: swipe up
+  609.5s 101: tap 43 "Photo, March 30, 2018, 7:14 PM" id=PXGGridLayout-Info @66,384
+  616.9s 102: swipe up
+  625.3s 103: tap 43 "Photo, August 08, 2012, 9:29 PM" id=PXGGridLayout-Info @335,384
+  628.8s chaos finished: 103 steps, no crash, hang or blank screen
+  629.7s probe chaos-end: 97 elements, snapshot 0.9 s
+  630.4s screenshot 01-chaos-end
+  630.5s app_errors reported by the app: 21
+  630.5s hangs: 2026-12-21T09:03:46.447Z main thread blocked 16.8 s
+2026-12-21T09:04:34.776Z main thread blocked 8.0 s
+2026-12-21T09:08:45.768Z main thread blocked 11.4 s
+

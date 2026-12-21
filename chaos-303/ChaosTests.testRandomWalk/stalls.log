@@ -1,0 +1,3 @@
+STALL at step 14 (recovered): UI answered in 2.9 s, then 0.2 s; watchdog: 2026-12-21T09:03:46.447Z main thread blocked 16.8 s; after: tap "Search people, places, nights" id=
+STALL at step 18 (recovered): UI answered in 0.6 s, then 0.3 s; watchdog: 2026-12-21T09:04:34.776Z main thread blocked 8.0 s; after: tap "" id=
+STALL at step 70 (recovered): UI answered in 0.2 s, then 0.3 s; watchdog: 2026-12-21T09:08:45.768Z main thread blocked 11.4 s; after: tap "Type a name" id=pencil

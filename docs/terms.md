@@ -8,7 +8,7 @@ By creating an account or using Lore, you agree to these Terms and to the Privac
 
 ## 2. Eligibility & accounts
 - You must be at least 18 to use Lore.
-- Signup is invite-only; don't share or misuse invite codes.
+- Signup is open to anyone 18 or older; if you use or share a friend's optional invite link, don't misuse invite codes.
 - Give accurate account information. You're responsible for activity on your account and for keeping your login secure.
 
 ## 3. Your content

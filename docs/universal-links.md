@@ -7,7 +7,7 @@ The site file `https://loreapplication.github.io/.well-known/apple-app-site-asso
 | Address | What the app does |
 | --- | --- |
 | `/Lore/reset-password.html?code=…` | Password reset (`PasswordResetLink`, docs/password-reset.md) |
-| `/Lore/invite.html?code=CODE&t=TOKEN` | Fills the sign-up invite code; keeps the claim token for the night they were added to (`PendingClaimStore`) |
+| `/Lore/invite.html?code=CODE&t=TOKEN` | Keeps the friend's optional invite code (to credit and follow them at sign-up) and the claim token for the night they were added to (`PendingClaimStore`) |
 | `/Lore/invite.html?night=ID` (with or without `code`) | Opens the night (`NightLink`) |
 
 The component `/Lore/invite*` also covers `/Lore/invite` and `/Lore/invite/`, which Pages serves as the same page.
@@ -26,7 +26,7 @@ On the first launch after installing, signed out, Lore checks the pasteboard onc
 
 Simulator tests, UI tests and screenshot runs never look at the pasteboard.
 
-The manual way still works: pasting the whole invite address (or a friend's whole text) into **Invite code** on the sign-up form keeps just the code and the claim token.
+Sign-up is open and has no manual **Invite code** box; opening the invite link or using the deferred pasteboard flow is how a friend's invite code and claim token are carried into sign-up.
 
 ## Not done: a server-side claim
 
@@ -34,4 +34,4 @@ A short-lived server record (for example, keyed by a one-time nonce the page mak
 
 ## Testing on a phone
 
-See "Testing on a phone" in docs/password-reset.md: Universal Links need a signed build on a device, and Apple caches the site file. For the deferred invite: delete Lore, open an invite link in Safari, tap **Copy invite and get Lore**, install the build, open it: the paste prompt shows once and sign-up has the code filled in.
+See "Testing on a phone" in docs/password-reset.md: Universal Links need a signed build on a device, and Apple caches the site file. For the deferred invite: delete Lore, open an invite link in Safari, tap **Copy invite and get Lore**, install the build, open it: the paste prompt shows once and sign-up carries the friend's invite code automatically.

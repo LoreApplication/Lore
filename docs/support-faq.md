@@ -10,10 +10,10 @@
 Lore is where you log your nights out, stop by stop, rank them against each other, and see where the people you follow have been.
 
 ### 2. How do I join?
-Lore is invite-only. Ask a friend on Lore to send you an invite. Their invite link fills in the code for you; otherwise, open Lore, tap **Sign up** and type the code. You'll also pick a username (it can't be changed later) and, if you like, add your phone number so friends who have it can find you.
+Anyone can join; you don't need an invite. Open Lore and tap **Sign up**. You'll pick a username (it can't be changed later) and, if you like, add your phone number so friends who have it can find you. If a friend sent you an invite link, open it on your iPhone with Lore installed before you sign up, and you'll follow them from the start.
 
-### 3. My invite code isn't working. What now?
-Check it for typos. Codes are long, so it's easiest to tap the invite link or copy the code from the message. If it still says "That invite code isn't valid", ask your friend to send their invite again from **Find Friends → Text an invite**.
+### 3. My friend's invite didn't connect us. What now?
+You don't need a code to join, and there's no box to type one in. If you signed up without their invite link, find them in **Find Friends** and tap **Follow**.
 
 ### 4. Can a night have more than one stop?
 Yes. Add every place you went (dinner, drinks, a show, the late-night slice), and set the times. Each stop can have up to 6 photos.

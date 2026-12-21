@@ -732,10 +732,19 @@ extension FeedPost {
         let with = person.replacingOccurrences(of: " and ", with: ", ").split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty && !$0.hasSuffix(" more") }
+        // The card's "+ Add to my night" / "You were there" (`FeedNightFooter.taggedSourceId`),
+        // until you've ranked your own copy.
+        let needsMyTake: Bool
+        if let source = nightId, let myId = me?.lowercased(), !mine,
+           tagged.contains(where: { $0.id.lowercased() == myId }) {
+            needsMyTake = RankedCopies.copy(of: source) == nil
+        } else {
+            needsMyTake = false
+        }
         return WeekNight(id: id, ownerId: ownerId ?? who, ownerName: who, isMine: mine, title: title,
                          nightDate: nightDate ?? "", withNames: with,
                          stops: stops.map { WeekStop(name: $0.name, area: $0.area, highlight: $0.highlight,
                                                      latitude: $0.latitude, longitude: $0.longitude) },
-                         ownRank: nil, score: score)
+                         ownRank: nil, score: score, needsMyTake: needsMyTake)
     }
 }

@@ -579,7 +579,9 @@ final class LargestTextAccessibilityTests: SimTestCase {
             XCTAssertFalse(tab.label.isEmpty, "\(id) has a VoiceOver label")
             XCTAssertTrue(tab.isHittable, "\(id) can be tapped at the largest size")
         }
-        reveal(button("feed.react"))
+        // Monday to Wednesday the weekend recap leads, so the first card can be screens down,
+        // where the lazy feed hasn't built it yet: scroll to it rather than wait for it.
+        scrollTo(button("feed.react"), "the first card's reactions", swipes: 30)
         XCTAssertTrue(button("Comments").exists, "Comments has a label")
         shot("feed-largest")
         report += unlabeledButtons().map { "feed: \($0)" }

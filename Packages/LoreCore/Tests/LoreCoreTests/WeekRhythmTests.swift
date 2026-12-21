@@ -180,6 +180,23 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertEqual(b.unseen.map(\.id), ["o1"])
     }
 
+    func testARecapTileThatNeedsYourTakeStaysInTheFeed() {
+        let w = WeekRhythm.lastWeekend(before: Self.monday, calendar: Self.ny)
+        var tagged = Self.night("sam3", "Sam", "Sunday dinner at Via Carota", "2026-12-13")
+        tagged.needsMyTake = true
+        let plain = Self.night("jake", "Jake", "Late set at Smalls", "2026-12-13")
+        let b = WeekFeed.bands([tagged, plain], lens: .yourWeekend, now: Self.monday, calendar: Self.ny,
+                               weekend: w, tileIds: ["sam3", "jake"], seen: [])
+        XCTAssertEqual(b.recent.map(\.id), ["sam3"])
+        XCTAssertEqual(b.unseen.map(\.id), [])
+
+        // Through the whole plan: it's a tile and a card.
+        let plan = WeekFeedPlan.make(nights: [tagged], mine: [], saved: [], seen: [], publicNights: [], catalog: [],
+                                     trend: nil, finished: true, now: Self.monday, calendar: Self.ny)
+        XCTAssertEqual(plan.recap?.tiles.map(\.id), ["sam3"])
+        XCTAssertTrue(plan.items.contains(.night(id: "sam3", band: .recent)))
+    }
+
     func testRecentIsSinceTheLensBegan() {
         let nights = [Self.night("fri", "Sam", "Friday", "2026-12-18"), Self.night("thu", "Ben", "Thursday", "2026-12-17"),
                       Self.night("t", "Jake", "Tuesday", "2026-12-15"), Self.night("s", "Sam", "Sunday", "2026-12-13"),

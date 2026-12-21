@@ -283,9 +283,13 @@ public struct WeekNight: Equatable, Identifiable, Sendable {
     public var ownRank: Int?
     /// The night's score out of 10, when known.
     public var score: Double?
+    /// A friend's night you're tagged on and haven't ranked a copy of: its card asks for your
+    /// take, so the feed keeps it even when it's also a recap tile.
+    public var needsMyTake: Bool
 
     public init(id: String, ownerId: String, ownerName: String, isMine: Bool, title: String, nightDate: String,
-                withNames: [String] = [], stops: [WeekStop] = [], ownRank: Int? = nil, score: Double? = nil) {
+                withNames: [String] = [], stops: [WeekStop] = [], ownRank: Int? = nil, score: Double? = nil,
+                needsMyTake: Bool = false) {
         self.id = id
         self.ownerId = ownerId
         self.ownerName = ownerName
@@ -296,6 +300,7 @@ public struct WeekNight: Equatable, Identifiable, Sendable {
         self.stops = stops
         self.ownRank = ownRank
         self.score = score
+        self.needsMyTake = needsMyTake
     }
 
     /// The area most of the night's stops were in. Nil when none says.
@@ -428,7 +433,8 @@ public struct WeekendRecap: Equatable, Sendable {
 
 /// The feed's bands, in order. Each keeps the feed's own ranking inside it.
 public enum WeekFeedBand: String, Hashable, Sendable {
-    /// Friends' recent nights (on Monday, the weekend's nights that aren't tiles).
+    /// Friends' recent nights (on Monday, the weekend's nights that aren't tiles, and any tile
+    /// that still needs your take).
     case recent
     /// Friends' older nights you haven't seen.
     case unseen
@@ -456,9 +462,9 @@ public enum WeekFeed {
 
     /// Splits the friends' nights into the recent band and the older ones you haven't seen. The
     /// recent band is everything since the lens began: from last Friday on Monday to Wednesday
-    /// (without the recap's tiles), from Monday on Thursday and Friday, and from Thursday at the
-    /// weekend. An older night you've already seen leaves the feed (it's still on its owner's
-    /// profile). The order inside each band is the order given.
+    /// (without the recap's tiles, unless one still needs your take), from Monday on Thursday and
+    /// Friday, and from Thursday at the weekend. An older night you've already seen leaves the
+    /// feed (it's still on its owner's profile). The order inside each band is the order given.
     public static func bands(_ nights: [WeekNight], lens: WeekLens, now: Date, calendar: Calendar,
                              weekend: WeekendWindow?, tileIds: Set<String>, seen: Set<String>)
         -> (recent: [WeekNight], unseen: [WeekNight]) {
@@ -477,7 +483,7 @@ public enum WeekFeed {
         var recent: [WeekNight] = []
         var unseen: [WeekNight] = []
         var ids = Set<String>()
-        for n in nights where !tileIds.contains(n.id) && ids.insert(n.id).inserted {
+        for n in nights where (n.needsMyTake || !tileIds.contains(n.id)) && ids.insert(n.id).inserted {
             if String(n.nightDate.prefix(10)) >= since {
                 recent.append(n)
             } else if !seen.contains(n.id.lowercased()) {

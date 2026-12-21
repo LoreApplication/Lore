@@ -260,6 +260,10 @@ struct FeedView: View {
             LastNightSheet(nightDate: request.nightDate, posts: request.posts, showScores: showScores,
                            onClose: { lastNight = nil })
         }
+        // "Rank it too" from a card in that sheet: close it, so RootView can present ranking.
+        .onReceive(RankTooRouter.shared.$request) { request in
+            if request != nil { lastNight = nil }
+        }
         .sheet(isPresented: $showAllSuggested) {
             SuggestedFollowsListView(suggested: suggested, reasons: suggestionReasons,
                                      following: $followingSuggested, onClose: { showAllSuggested = false })

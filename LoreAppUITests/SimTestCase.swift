@@ -430,6 +430,12 @@ class SimTestCase: XCTestCase {
     // MARK: App steps every journey uses
 
     func goToTab(_ tab: String) {
+        // Scrolled down, the nav folds to the sun and the tab you're on (OrbitCollapse): open it.
+        if !button("tab.\(tab)").exists {
+            let folded = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+                                                          "tab.", "all tabs")).firstMatch
+            if folded.exists { tap(folded, "open the folded nav") }
+        }
         tap(button("tab.\(tab)"), "tab \(tab)")
     }
 

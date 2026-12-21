@@ -114,7 +114,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         wait(text(containing: Self.nightTitle), "Noah's night in Sam's feed", timeout: 40)
         let wasThere = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
                                                         "+ Add to my night", "You were there.")).firstMatch
-        wait(wasThere, "the night marked as one Sam was at (he's tagged on it)", timeout: 20)
+        // Monday to Wednesday the night is also a recap tile, and its card sits under the recap,
+        // where the lazy feed may not have built it yet.
+        scrollTo(wasThere, "the night marked as one Sam was at (he's tagged on it)")
         shot("sam-feed-tagged")
         tap(wasThere, "add the night (\(wasThere.label))")
         // A problem here is kept for the end, so Noah's side is still checked in the same run.

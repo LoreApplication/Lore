@@ -26,20 +26,27 @@ final class InviteTests: XCTestCase {
         XCTAssertEqual(comps.queryItems?.first(where: { $0.name.lowercased() == "code" })?.value, "AB12CD")
     }
 
-    func testMessageWithCodeSpellsItOutAndEndsWithTheLink() {
+    func testMessageWithCodePointsAtTheLinkAndEndsWithIt() {
         let message = Invite.message(code: "AB12CD")
         XCTAssertEqual(message, """
         Join me on Lore — log your nights out and see your friends' too.
 
-        Sign up with my invite code: AB12CD
+        Tap my link to join:
         \(Invite.link(code: "AB12CD"))
         """)
+    }
+
+    func testMessageNeverAsksForAnInviteCodeButTheLinkCarriesIt() {
+        let message = Invite.message(code: "AB12CD")
+        XCTAssertFalse(message.lowercased().contains("invite code"))
+        XCTAssertTrue(message.hasSuffix(Invite.baseURL + "?code=AB12CD"))
     }
 
     func testMessageWithoutCodeHasNoCodeLine() {
         for code in [nil, ""] as [String?] {
             let message = Invite.message(code: code)
-            XCTAssertFalse(message.contains("invite code"), String(describing: code))
+            XCTAssertFalse(message.lowercased().contains("invite code"), String(describing: code))
+            XCTAssertFalse(message.contains("Tap my link"), String(describing: code))
             XCTAssertEqual(message.components(separatedBy: "\n").last, Invite.baseURL)
             XCTAssertTrue(message.hasPrefix("Join me on Lore"))
         }

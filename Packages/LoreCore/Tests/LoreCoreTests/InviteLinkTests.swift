@@ -14,7 +14,7 @@ final class InviteLinkTests: XCTestCase {
         XCTAssertEqual(Invite.baseURL, "https://loreapplication.github.io/Lore/invite.html")
     }
 
-    func testMessageSpellsOutTheCodeAndLinksIt() {
+    func testMessageCarriesTheCodeInItsLink() {
         let message = Invite.message(code: "ABC")
         XCTAssertTrue(message.contains("ABC"))
         XCTAssertTrue(message.contains(Invite.link(code: "ABC")))

@@ -140,7 +140,8 @@ final class WhoWasThereContactsTests: XCTestCase {
         XCTAssertEqual(action, .share(message: "Hey Maya! " + Invite.message(code: "AB12CD")))
         guard case .share(let message) = action else { return XCTFail("expected a share") }
         XCTAssertTrue(message.hasPrefix("Hey Maya! Join me on Lore"))
-        XCTAssertTrue(message.contains("Sign up with my invite code: AB12CD"))
+        XCTAssertTrue(message.contains("Tap my link to join:"))
+        XCTAssertFalse(message.lowercased().contains("invite code"))
         XCTAssertTrue(message.hasSuffix(Invite.link(code: "AB12CD")))
     }
 

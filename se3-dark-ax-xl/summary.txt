@@ -1,0 +1,3 @@
+cell: se3-dark-ax-xl
+FAIL InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+result: 0 passed, 1 failed (NO RESULT)

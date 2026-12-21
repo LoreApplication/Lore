@@ -1,0 +1,22 @@
+ 1539.2s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-dark-default
+ 1547.1s launch scenario=power args=-LoreFakeServer power -settings.appearance dark
+ 1554.5s slow: 5.3 s found the feed's top night (Dumplings, then dancing)
+ 1554.7s probe feed: 150 elements, snapshot 0.2 s
+ 1555.1s screenshot 01-feed
+ 1562.6s revealed "feed.react" Button after 2 swipes
+ 1562.6s slow: 6.0 s scrolling to "feed.react" Button
+ 1563.9s tap React Legendary on the top night
+ 1567.3s tap Legendary
+ 1586.6s scrolled the feed
+ 1587.1s probe feed-scrolled: 283 elements, snapshot 0.5 s
+ 1587.5s screenshot 02-feed-scrolled
+ 1590.5s tap tab profile
+ 1594.7s probe profile: 115 elements, snapshot 0.1 s
+ 1595.1s screenshot 03-profile
+ 1599.2s tap Profile's Nights tab
+ 1607.0s probe nights-list: 324 elements, snapshot 0.4 s
+ 1607.5s screenshot 04-nights-list
+ 1607.9s probe nights-list size: 324 elements, snapshot 0.4 s
+ 1615.7s tap Profile's Nights tab
+ 1620.2s revealed "Dec 17, 2026: Best night of the year" Button after 1 swipes
+ 1622.7s tap Best night of the year on the Nights calendar

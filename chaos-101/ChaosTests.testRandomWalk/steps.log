@@ -1,0 +1,149 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-101
+    0.9s chaos seed=101 minutes=10.0 scenario=power
+   19.1s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   20.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   22.1s 1: swipe up
+   25.1s 2: swipe down
+   35.6s 3: tap 9 "you, Out this weekend?, Add it and it joins your weekend." id= @201,199
+   39.5s 4: back (swipe down)
+   43.9s 5: tap 9 "Quiet wine night, leo, leo · Fri" id= @299,435
+   47.7s 6: tap 9 "" id= @375,710
+   52.7s 7: tap 9 "Report night" id=flag @269,659
+   57.2s 8: back (Cancel)
+   65.0s 9: tap 43 "" id= @201,369
+   74.1s 10: tap 9 "Close" id=xmark @38,90
+   77.3s 11: swipe left
+   81.9s 12: back (Done)
+   87.7s 13: tap 9 "Quiet wine night, leo, leo · Fri" id= @299,435
+   92.1s 14: swipe up
+   96.2s 15: tap 9 "Comments" id= @107,710
+  100.4s 16: swipe up
+  104.2s 17: tap 43 "Message" id=message @201,198
+  114.4s 18: tap 49 "" id= @166,805
+  118.0s 19: swipe up
+  122.0s 20: tap 9 "Done" id= @349,110
+  126.3s 21: tap 9 "leo, leo" id= @240,612
+  131.4s 22: tap 9 "More options for @leo" id= @358,110
+  135.9s 23: back (swipe down)
+  139.2s 24: tap 9 "Photo" id= @201,369
+  143.2s 25: tap 9 "More options for @leo" id= @375,610
+  146.9s 26: tap 9 "Stop 1, Noodle Bar, 7 PM, the highlight" id= @201,720
+  161.2s 27: tap 9 "leo, leo" id= @240,526
+  164.6s 28: back (Close/Cancel/Done)
+  169.1s 29: tap 43 "face.smiling" id=face.smiling @46,710
+  174.1s 30: tap 75 "" id= @149,659
+  177.6s 31: swipe down
+  181.1s 32: tap 43 "Comment Left" id=bubble.left @147,710
+  185.4s 33: tap 49 "" id= @166,805
+  190.4s 34: swipe up
+  193.6s 35: type "rooftop"
+  196.6s 36: type "late night"
+  199.9s 37: tap 49 "" id= @166,504
+  203.4s 38: swipe down
+  207.0s 39: swipe up
+  210.4s 40: hide keyboard
+  214.4s 41: back (Done)
+  219.0s 42: tap 9 "More options for @leo" id= @375,710
+  224.4s 43: tap 43 "Share" id=square.and.arrow.up @184,616
+  227.8s 44: tap 43 "Favorite" id=star.fill @82,769
+  231.9s 45: back (Done)
+  236.3s 46: tap 43 "More" id=ellipsis @375,710
+  241.2s 47: tap 9 "Report night" id=flag @269,659
+  244.7s 48: tap 9 "Something else" id= @74,231
+  248.6s 49: swipe up
+  252.5s 50: swipe up
+  256.5s 51: back (Cancel)
+  260.0s 52: swipe down
+  263.5s 53: swipe down (dismiss)
+  267.0s 54: tap 9 "All 3" id= @349,676
+  271.0s 55: tap 9 "+ Add to my night" id= @94,706
+  275.7s 56: tap 9 "React" id=feed.react @46,758
+  280.7s 57: tap 9 "Legendary" id= @149,665
+  285.4s 58: tap 9 "Done" id= @349,100
+  288.9s 59: back (Close/Cancel/Done)
+  292.6s 60: tap 9 "All 3" id= @349,676
+  296.1s 61: tap 43 "" id= @201,369
+  300.2s 62: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  304.2s 63: back (Close/Cancel/Done)
+  307.7s 64: tap 43 "" id= @201,369
+  311.6s 65: tap 43 "" id= @201,261
+  315.7s 66: swipe left
+  319.6s 67: tap 9 "Close" id=xmark @368,88
+  323.9s 68: swipe up
+  327.6s 69: tap 9 "Stop 3, Disco Basement, 10 PM, the highlight" id= @201,646
+  345.2s 70: tap 9 "Cover photo" id= @201,261
+  350.9s STALL at step 71 (recovered): UI answered in 0.4 s, then 0.1 s; watchdog: 2026-12-21T07:35:26.605Z main thread blocked 6.8 s; after: tap "Cover photo" id=
+  352.5s 71: back (Close/Cancel/Done)
+  357.1s 72: tap 43 "face.smiling" id=face.smiling @46,701
+  360.9s 73: back (Close/Cancel/Done)
+  365.5s 74: tap 43 "More" id=ellipsis @375,758
+  370.1s 75: swipe left
+  374.8s 76: tap 43 "More" id=ellipsis @375,758
+  380.4s 77: tap 43 "flag" id=flag @184,707
+  386.9s 78: tap 49 "" id= @201,326
+  391.5s 79: tap 9 "Cancel" id= @58,110
+  395.7s 80: back (Done)
+  400.9s 81: swipe up
+  406.3s 82: swipe down
+  409.8s 83: tap 9 "Dumplings, then dancing, maya, maya · Sun" id= @115,185
+  414.3s 84: tap 9 "React" id=feed.react @46,758
+  419.5s 85: tap 9 "I was there" id= @149,707
+  423.2s 86: swipe down
+  426.8s 87: swipe down
+  431.3s 88: tap 9 "Your reaction: I was there" id=feed.react @71,758
+  436.4s 89: swipe up
+  440.6s 90: tap 9 "Comments" id= @158,683
+  444.6s 91: tap 9 "leo,  · 57m" id= @45,161
+  449.3s 92: swipe up
+  454.3s 93: swipe up
+  459.2s 94: tap 9 "Log a night with Leo" id= @123,357
+  464.3s 95: tap 43 "More" id=ellipsis @367,229
+  468.8s 96: tap 9 "More options for @leo" id= @367,171
+  472.8s 97: swipe up
+  477.0s 98: tap 9 "Done" id= @349,110
+  480.2s 99: swipe left
+  483.9s 100: swipe up
+  488.8s 101: tap 9 "" id= @375,683
+  494.0s 102: tap 9 "Try this night" id=paperplane @269,506
+  498.7s 103: close iOS share sheet (swipe down)
+  502.7s 104: swipe up
+  506.5s 105: tap 9 "More options for @maya" id= @375,683
+  511.7s 106: tap 43 "block" id=hand.raised @184,674
+  515.3s 107: swipe up
+  520.3s 108: back (Done)
+  523.5s 109: tap 43 "photo.on.rectangle" id=photo.on.rectangle @50,302
+  526.7s 110: tap 9 "Use last night's photos" id= @201,401
+  533.4s 111: tap 9 "Jazz Cellar, live music · 15 nights" id= @295,533
+  537.3s 112: swipe up
+  540.5s 113: back (Close/Cancel/Done)
+  543.7s 114: back (Close/Cancel/Done)
+  546.7s 115: swipe left
+  548.5s 116: tap 9 "Rank this night →" id= @201,804
+  552.0s 117: back (swipe down)
+  555.3s 118: tap 43 "Do Not Disturb" id=moon @386,142
+  559.0s 119: swipe down
+  562.4s 120: back (swipe down)
+  565.4s 121: swipe up
+  566.3s 122: swipe up
+  569.4s 123: tap 9 "Loved it" id=rank.bucket.loved @74,734
+  572.8s 124: swipe down
+  575.9s 125: tap 9 "Jazz Cellar, Tonight · Activity" id=rank.compare.new @105,404
+  580.2s 126: tap 9 "" id= @61,223
+  584.5s 127: swipe up
+  587.8s 128: tap 43 "The night so far: Jazz Cellar, 7:00 PM, Loved it" id= @212,134
+  591.3s 129: swipe up
+  594.4s 130: tap 43 "Do Not Disturb" id=moon @386,142
+  597.9s 131: swipe up
+  601.0s 132: tap 43 "Do Not Disturb" id=moon @386,142
+  604.4s 133: swipe up
+  607.5s 134: tap 9 "Jules' Sunday night, Tonight · 1 stop" id=rank.compare.new @105,418
+  611.0s 135: swipe up
+  614.2s 136: tap 9 "Too tough" id= @54,613
+  617.5s 137: tap 9 "Hall of Fame?" id=hof.ask @201,462
+  620.7s 138: tap 43 "Flame" id=flame @40,385
+  623.0s chaos finished: 138 steps, no crash, hang or blank screen
+  623.2s probe chaos-end: 46 elements, snapshot 0.2 s
+  623.7s screenshot 01-chaos-end
+  623.8s app_errors reported by the app: 25
+  623.8s hangs: 2026-12-21T07:35:26.605Z main thread blocked 6.8 s
+

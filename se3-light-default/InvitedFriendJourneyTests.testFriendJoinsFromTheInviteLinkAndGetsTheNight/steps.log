@@ -1,0 +1,207 @@
+    0.8s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-light-default
+   13.4s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   15.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   19.0s tap + Log a night
+   33.1s tap Add a stop
+   42.9s tap field Search a place
+   55.6s type "Dante"
+   66.2s tap add stop Dante
+   71.1s tap field Name the night
+   73.5s type "West Village crawl"
+   84.5s tap Add a stop
+   89.3s tap field Search a place
+   91.3s type "Bar Pisellino"
+   96.3s tap add stop Bar Pisellino
+   97.6s probe noah-night: 58 elements, snapshot 0.1 s
+   98.0s screenshot 01-noah-night
+  103.5s tap Rank this night
+  109.4s tap gut take rank.bucket.loved
+  114.7s tap gut take rank.bucket.loved
+  152.0s tap compare rank.compare.new
+  190.1s tap compare rank.compare.new
+  203.2s tap compare rank.compare.new
+  203.7s ranking done after 5 answers
+  206.4s reveal: #1, of your 3 nights, Great night, New #1 night
+  212.7s tap Done
+  223.1s tap Search for someone
+  229.0s tap field Search people
+  230.9s type "Sam"
+  234.5s tap Sam Okafor from Your contacts
+  237.0s probe noah-who-was-there: 124 elements, snapshot 0.4 s
+  237.6s screenshot 02-noah-who-was-there
+  239.7s tap Save
+  241.0s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  241.5s screenshot 03-noah-send-the-night
+  243.3s tap Send the night to Sam
+  246.9s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=66550a3bb15c77ab61144bb1d8c934ea#from=Noah&title=West%20Village%20crawl&when=2026-12-20
+  246.9s invite link: code NOAHFAKE9, token 66550a…
+  254.5s share sheet: Copy
+  256.1s probe noah-after-sending: 54 elements, snapshot 0.1 s
+  256.5s screenshot 04-noah-after-sending
+  287.6s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  298.6s open lore://invite/NOAHFAKE9?t=66550a3bb15c77…
+  302.4s probe sam-sign-up-from-link: 30 elements, snapshot 0.2 s
+  302.7s screenshot 05-sam-sign-up-from-link
+  309.2s tap field you@email.com
+  314.4s type "sam.okafor@fake.lore"
+  319.5s tap field yourname
+  321.4s type "samokafor"
+  325.4s tap field Password
+  327.0s type "lorefake1"
+  330.1s tap Sign up
+  332.7s tap I'm 18 or older
+  343.7s probe sam-first-run: 44 elements, snapshot 0.2 s
+  344.2s screenshot 06-sam-first-run
+  346.7s tap the intro's Log last night
+  349.8s probe sam-night-claimed: 31 elements, snapshot 0.1 s
+  350.2s screenshot 07-sam-night-claimed
+  353.0s tap Later
+  361.7s tap Close (New night out)
+  368.4s tap Close (first-run step)
+  376.6s tap Not now on a first-run permission step
+  381.8s tap Next on a first-run permission step
+  387.9s tap Not now on a first-run permission step
+  393.3s tap Next on a first-run permission step
+  396.3s claim shown: Noah added you to a night (sheet)
+  397.8s tap tab feed
+  421.7s FAIL: Timed out after 20 s waiting for the night marked as one Sam was at (he's tagged on it)
+  421.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @20,70
+  48 id= "monday · dec 21" @20,130
+  9 id= "Activity" @342,86
+  1 id= "Vertical scroll bar, 1 page" @369,185
+  1 id= "Vertical scroll bar, 1 page" @369,185
+  9 id= "you, Out this weekend?, Add it and it joins your weekend." @12,165
+  1 id= "you" @26,179
+  48 id= "Y" @40,190
+  48 id= "Out this weekend?" @78,178
+  48 id= "Add it and it joins your weekend." @78,205
+  9 id= "Add it" @303,177
+  48 id= "Add it" @303,177
+  1 id= "Last weekend" @12,245
+  48 id= "fri, dec 18 – sun, dec 20" @34,267
+  48 id= "Last weekend" @34,289
+  48 id= "noah posted one night." @34,334
+  1 id= "noah's night, West Village crawl, Sunday, with Sam" @20,368
+  9 id= "West Village crawl, noah, noah · Sun" @20,368
+  48 id= "West Village crawl" @34,554
+  1 id= "noah" @34,610
+  48 id= "N" @39,614
+  48 id= "noah · Sun" @58,612
+  1 id= "noah" @28,661
+  48 id= "N" @39,670
+  9 id= "All 1" @321,654
+  9 id= "Invite friends to Lore" @24,740
+  43 id=envelope.fill "Get Mail" @42,758
+  48 id= "Invite friends to Lore" @72,755
+  43 id=square.and.arrow.up "Share" @345,755
+  48 id= "Lore picks in your neighborhoods" @24,820
+  9 id= "Employees Only, West Village, Lore pick" @16,848
+  9 id=bookmark "Save Employees Only" @126,852
+  48 id= "Employees Only" @20,1058
+  48 id= "West Village" @20,1083
+  48 id= "Lore pick" @20,1098
+  9 id= "Bar Pisellino, West Village, noah's favorite" @186,848
+  9 id=bookmark "Save Bar Pisellino" @296,852
+  48 id= "Bar Pisellino" @190,1058
+  48 id= "West Village" @190,1083
+  48 id= "noah's favorite" @190,1098
+  9 id= "Little Branch, West Village, Lore pick" @356,848
+  9 id=bookmark "Save Little Branch" @466,852
+  48 id= "Little Branch" @360,1058
+  48 id= "West Village" @360,1083
+  48 id= "Lore pick" @360,1098
+  9 id= "Via Carota, West Village, Lore pick" @526,848
+  9 id=bookmark "Save Via Carota" @636,852
+  48 id= "Via Carota" @530,1058
+  48 id= "West Village" @530,1083
+  48 id= "Lore pick" @530,1098
+  9 id= "Corner Bistro, West Village, Lore pick" @696,848
+  9 id=bookmark "Save Corner Bistro" @806,852
+  48 id= "Corner Bistro" @700,1058
+  48 id= "West Village" @700,1083
+  48 id= "Lore pick" @700,1098
+  1 id= "Vertical scroll bar, 2 pages" @369,185
+  1 id= "Vertical scroll bar, 2 pages" @369,185
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  422.9s screenshot failure
+  423.0s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @20,70
+  48 id= "monday · dec 21" @20,130
+  9 id= "Activity" @342,86
+  1 id= "Vertical scroll bar, 1 page" @369,185
+  1 id= "Vertical scroll bar, 1 page" @369,185
+  9 id= "you, Out this weekend?, Add it and it joins your weekend." @12,165
+  1 id= "you" @26,179
+  48 id= "Y" @40,190
+  48 id= "Out this weekend?" @78,178
+  48 id= "Add it and it joins your weekend." @78,205
+  9 id= "Add it" @303,177
+  48 id= "Add it" @303,177
+  1 id= "Last weekend" @12,245
+  48 id= "fri, dec 18 – sun, dec 20" @34,267
+  48 id= "Last weekend" @34,289
+  48 id= "noah posted one night." @34,334
+  1 id= "noah's night, West Village crawl, Sunday, with Sam" @20,368
+  9 id= "West Village crawl, noah, noah · Sun" @20,368
+  48 id= "West Village crawl" @34,554
+  1 id= "noah" @34,610
+  48 id= "N" @39,614
+  48 id= "noah · Sun" @58,612
+  1 id= "noah" @28,661
+  48 id= "N" @39,670
+  9 id= "All 1" @321,654
+  9 id= "Invite friends to Lore" @24,740
+  43 id=envelope.fill "Get Mail" @42,758
+  48 id= "Invite friends to Lore" @72,755
+  43 id=square.and.arrow.up "Share" @345,755
+  48 id= "Lore picks in your neighborhoods" @24,820
+  9 id= "Employees Only, West Village, Lore pick" @16,848
+  9 id=bookmark "Save Employees Only" @126,852
+  48 id= "Employees Only" @20,1058
+  48 id= "West Village" @20,1083
+  48 id= "Lore pick" @20,1098
+  9 id= "Bar Pisellino, West Village, noah's favorite" @186,848
+  9 id=bookmark "Save Bar Pisellino" @296,852
+  48 id= "Bar Pisellino" @190,1058
+  48 id= "West Village" @190,1083
+  48 id= "noah's favorite" @190,1098
+  9 id= "Little Branch, West Village, Lore pick" @356,848
+  9 id=bookmark "Save Little Branch" @466,852
+  48 id= "Little Branch" @360,1058
+  48 id= "West Village" @360,1083
+  48 id= "Lore pick" @360,1098
+  9 id= "Via Carota, West Village, Lore pick" @526,848
+  9 id=bookmark "Save Via Carota" @636,852
+  48 id= "Via Carota" @530,1058
+  48 id= "West Village" @530,1083
+  48 id= "Lore pick" @530,1098
+  9 id= "Corner Bistro, West Village, Lore pick" @696,848
+  9 id=bookmark "Save Corner Bistro" @806,852
+  48 id= "Corner Bistro" @700,1058
+  48 id= "West Village" @700,1083
+  48 id= "Lore pick" @700,1098
+  1 id= "Vertical scroll bar, 2 pages" @369,185
+  1 id= "Vertical scroll bar, 2 pages" @369,185
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @30,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @95,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @264,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "S" @335,748
+  48 id= "you" @346,801
+  9 id=tab.add "Log a night" @164,758
+  423.0s FAILED
+  423.0s app_errors reported by the app: 27
+  423.0s hangs: 2026-12-21T07:15:42.517Z main thread blocked 6.9 s
+2026-12-21T07:16:55.317Z main thread blocked 22.9 s
+2026-12-21T07:17:19.424Z main thread blocked 8.5 s
+2026-12-21T07:17:30.577Z main thread blocked 5.7 s
+2026-12-21T07:17:50.610Z main thread blocked 15.3 s
+2026-12-21T07:20:29.291Z main thread blocked 5.7 s
+

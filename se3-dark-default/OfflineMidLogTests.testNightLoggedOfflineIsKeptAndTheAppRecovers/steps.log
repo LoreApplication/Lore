@@ -1,0 +1,50 @@
+ 1175.3s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-dark-default
+ 1185.3s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 1194.8s tap + Log a night
+ 1204.1s tap Add a stop
+ 1209.1s tap field Search a place
+ 1211.2s type "Wine Bar"
+ 1217.6s tap add stop Wine Bar
+ 1222.6s tap field Name the night
+ 1224.5s type "Offline night"
+ 1225.5s network: OFFLINE
+ 1231.8s tap Add a stop
+ 1235.4s tap field Search a place
+ 1237.3s type "Slice Shop"
+ 1243.0s tap add stop Slice Shop
+ 1244.3s probe logging-offline: 60 elements, snapshot 0.2 s
+ 1244.9s screenshot 01-logging-offline
+ 1248.6s tap Rank this night
+ 1253.2s tap gut take rank.bucket.loved
+ 1257.5s tap gut take rank.bucket.loved
+ 1264.3s tap compare rank.compare.new
+ 1272.6s tap compare rank.compare.new
+ 1281.2s tap compare rank.compare.new
+ 1286.7s tap compare rank.compare.new
+ 1287.5s ranking done after 6 answers
+ 1288.8s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1291.0s tap Done
+ 1295.2s tap Done on Who was there?
+ 1307.6s slow: 5.0 s scrolling to "share.done" Button
+ 1308.8s tap Done on the share card
+ 1311.8s probe offline-banner: 335 elements, snapshot 0.4 s
+ 1312.0s screenshot 02-offline-banner
+ 1312.0s network: online
+ 1313.9s tap dismiss the banner
+ 1315.9s tap tab feed
+ 1324.8s revealed "feed.react" Button after 2 swipes
+ 1324.8s slow: 6.3 s scrolling to "feed.react" Button
+ 1325.9s tap React Legendary, back online
+ 1330.2s tap Legendary
+ 1334.1s probe back-online: 217 elements, snapshot 0.3 s
+ 1334.5s screenshot 03-back-online
+ 1336.2s tap tab profile
+ 1347.3s tap Profile's Nights tab
+ 1350.4s tap Offline night on the Nights calendar
+ 1354.5s tap •••
+ 1360.0s tap Edit details on Offline night
+ 1376.7s offline night reached the server after reconnecting
+ 1377.0s probe offline-night-after-reconnect: 119 elements, snapshot 0.2 s
+ 1377.2s screenshot 04-offline-night-after-reconnect
+ 1380.2s tap Cancel
+ 1380.3s app_errors reported by the app: 16

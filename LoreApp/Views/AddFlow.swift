@@ -545,7 +545,7 @@ struct LogNightView: View {
     var body: some View {
         LNScreen(hidesActionsWithKeyboard: true) {
             VStack(alignment: .leading, spacing: 0) {
-                LNTopBar(label: "log a night", spoken: isNYE ? NewYearsEvePromptCard.title : "New night out") {
+                LNTopBar(label: "log a night", spoken: isNYE ? NewYearsEvePromptCard.title : "New night out", stacksRight: true) {
                     LNCircleButton(systemName: "xmark", label: "Close", action: closeTapped)
                 } right: {
                     LNDatePill(date: $flow.date)

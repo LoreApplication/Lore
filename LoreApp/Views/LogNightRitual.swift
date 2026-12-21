@@ -161,21 +161,34 @@ struct LNCircleButton: View {
 struct LNTopBar<Left: View, Right: View>: View {
     let label: String
     var spoken: String? = nil
+    /// At the accessibility sizes, `right` goes on its own line under the label (the date pill,
+    /// which left no room for the words beside it).
+    var stacksRight = false
     @ViewBuilder let left: Left
     @ViewBuilder let right: Right
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 0) {
-            left
-            Spacer(minLength: 8)
-            Text(label).lnMono(12.5).foregroundColor(LN.text2)
-                .lineLimit(1)
-                .accessibilityLabel(spoken ?? label)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
-            right
+        let large = typeSize.isAccessibilitySize
+        let stacked = large && stacksRight
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 0) {
+                left
+                Spacer(minLength: 8)
+                Text(label).lnMono(12.5).foregroundColor(LN.text2)
+                    .lineLimit(large ? 2 : 1)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: large)
+                    .accessibilityLabel(spoken ?? label)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                // Stacked, a blank as wide as the left button keeps the label centred.
+                if stacked { Color.clear.frame(width: 44, height: 44) } else { right }
+            }
+            .frame(minHeight: 52)
+            .frame(height: large ? nil : 52)
+            if stacked { right }
         }
-        .frame(height: 52)
         .padding(.horizontal, LN.barEdge)
     }
 }
@@ -880,6 +893,7 @@ struct LogPastPlace: Identifiable, Equatable {
 struct LNDatePill: View {
     @Binding var date: String
     @State private var picking = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Button { picking = true } label: {
@@ -889,7 +903,8 @@ struct LNDatePill: View {
                 Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold)).foregroundColor(LN.text)
             }
             .padding(.leading, 16).padding(.trailing, 12)
-            .frame(height: 44)
+            .frame(minHeight: 44)
+            .frame(height: typeSize.isAccessibilitySize ? nil : 44)
             .background(Capsule().fill(LN.fill))
             .contentShape(Capsule())
         }
@@ -927,6 +942,7 @@ struct LNStopRow: View {
     let stop: StopDraft
     let number: Int
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var photosLine: String {
         let n = stop.photos.count + stop.photosInLibrary
@@ -940,10 +956,15 @@ struct LNStopRow: View {
                     .overlay(alignment: .topLeading) { LNStopNumber(number: number).padding(3) }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(stop.bestGuess ? BestGuess.label(stop.name) : stop.name)
-                        .ln(15.5, .semibold).foregroundColor(LN.text).lineLimit(1)
+                        .ln(15.5, .semibold).foregroundColor(LN.text)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     Text(NightRibbonText.clockLabelLower(stop.timeMinutes) + photosLine)
-                        .lnMono(11.5).foregroundColor(LN.text2).lineLimit(1)
+                        .lnMono(11.5).foregroundColor(LN.text2)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                 }
+                // Wrapped lines push the row taller instead of being cut off.
+                .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
+                .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
                 Spacer(minLength: 8)
                 if stop.pending {
                     ProgressView().scaleEffect(0.8)

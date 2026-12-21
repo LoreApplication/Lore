@@ -37,7 +37,10 @@ struct ClipPhoto: View {
                         .transition(.opacity)
                 }
             }
-            .frame(width: geo.size.width, height: geo.size.height)
+            // Top-leading, where the offset above is measured from. A photo bigger than the frame
+            // makes the stack bigger too, and centring it moved the photo a second time, leaving
+            // the ground showing as a band under it.
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .clipped()
         }
         .task(id: url) {

@@ -531,6 +531,9 @@ struct ExploreView: View {
         Self.pinsFirstRunNote(shown: firstRunNote, cardOpen: focusOpen, detent: detent)
     }
 
+    /// The empty room that's in `peekHeight` under the peek's last row: only the resting peek has it.
+    private var restingBottomRoom: CGFloat { detent == .peek ? Self.peekBottomRoom : 0 }
+
     private func height(_ d: ExploreDetent, total: CGFloat) -> CGFloat {
         let fit = max(peekHeight, peekFloor)
         switch d {
@@ -538,7 +541,9 @@ struct ExploreView: View {
             let cap = focusOpen ? peekCap(total)
                                 : Self.restingCap(total: total, accessibility: typeSize.isAccessibilitySize,
                                                   topBar: topBarHeight)
-            return min(fit, cap)
+            if focusOpen { return min(fit, cap) }
+            return CGFloat(ExploreRestingSheet.height(fit: Double(fit), cap: Double(cap), ceiling: Double(peekCap(total)),
+                                                      bottomRoom: Double(restingBottomRoom)))
         case .half: return Self.halfHeight(total: total, fit: fit, peekCap: peekCap(total),
                                            accessibility: typeSize.isAccessibilitySize)
         case .full: return Self.fullHeight(total: total, topBar: topBarHeight)
@@ -548,7 +553,11 @@ struct ExploreView: View {
     private func sheet(total: CGFloat) -> some View {
         let base = height(focusOpen ? .peek : detent, total: total)
         let h = min(max(base - drag, height(.peek, total: total) * 0.85), total - 40)
-        let peekFits = height(.peek, total: total) >= peekHeight
+        // At rest, empty room under the night cards may run off the sheet without it scrolling.
+        let peekFits = focusOpen
+            ? height(.peek, total: total) >= peekHeight
+            : ExploreRestingSheet.fits(height: Double(height(.peek, total: total)), fit: Double(peekHeight),
+                                       bottomRoom: Double(restingBottomRoom))
         return VStack(spacing: 0) {
             Capsule().fill(Theme.textSecondary.opacity(0.4)).frame(width: 36, height: 5)
                 .padding(.top, Theme.spaceSM).padding(.bottom, 6)

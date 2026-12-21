@@ -389,6 +389,8 @@ public struct DeepvisionPlaceEnricher: PlaceEnrichmentProvider {
         switch kind {
         case .hotel, .landmark, .quickBite, .business: return nil
         case .worship: return .daily(from: 7, to: 21)
+        case .fitness: return .daily(from: 5, to: 23)
+        case .musicVenue, .eventSpace: return .daily(from: 11, to: 28)
         case .office: return .daily(from: 8, to: 19)
         case .usual:
             switch category {

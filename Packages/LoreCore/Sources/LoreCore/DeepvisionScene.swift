@@ -5,7 +5,7 @@ import Foundation
 // Apple's Vision can say what a picture is of: a plate of food, a cocktail, a crowd under stage
 // lights, a bed, a tower, the inside of a car (`VNClassifyImageRequest`, run on the phone by
 // `DeepvisionSceneReader` in DeepvisionVision). It gives labels ("plate", "nightclub",
-// "dashboard"), each with how sure it is. Here those become six general kinds of scene
+// "dashboard"), each with how sure it is. Here those become seven general kinds of scene
 // (`SceneCategory`), pooled over a stop's photos (`StopScene`), and weighed in the one scorer
 // (`Deepvision.rank`, `DeepvisionSignal.scene`).
 //
@@ -33,6 +33,8 @@ public enum SceneCategory: String, CaseIterable, Codable, Sendable {
     case landmark
     /// The inside of a car, a bus or a train.
     case vehicle
+    /// A gym, a studio, a class.
+    case fitness
 
     /// "Dining", "Bar", for a report.
     public var label: String {
@@ -43,6 +45,7 @@ public enum SceneCategory: String, CaseIterable, Codable, Sendable {
         case .hotel: return "Hotel room"
         case .landmark: return "Exterior"
         case .vehicle: return "Vehicle"
+        case .fitness: return "Workout"
         }
     }
 }
@@ -154,6 +157,9 @@ public enum DeepvisionScene {
     /// What a clear scene takes from a kind of place it plainly isn't: a club's crowd and lights
     /// at a coffee shop.
     public static let mismatch = -0.3
+    /// The same for a gym in a photo that shows one. Twice `boost`: plates and glasses are in half
+    /// the places on a block, and a row of treadmills is in one kind.
+    public static let fitnessBoost = 1.2
 
     // MARK: Vision's labels
 
@@ -197,6 +203,10 @@ public enum DeepvisionScene {
             "jeep": 1, "sportscar": 1, "dashboard": 1, "tachometer": 1, "car_seat": 1, "bus": 1, "train": 1,
             "train_real": 1, "streetcar": 1, "tramway": 1, "monorail": 1, "rickshaw": 1, "police_car": 1,
             "engine_vehicle": 0.8, "train_station": 0.6, "tunnel": 0.4, "seat": 0.3,
+        ],
+        .fitness: [
+            "health_club": 1, "workout": 1, "treadmill": 1, "dumbbell": 1, "barbell": 1, "yoga": 1, "gymnastics": 0.9,
+            "kickboxing": 0.9, "boxing": 0.7, "sports_equipment": 0.5,
         ],
     ]
 
@@ -285,7 +295,16 @@ public enum DeepvisionScene {
             case .hotel: return 1
             case .bar: return 0.3
             case .dining: return 0.2
-            case .club, .landmark, .vehicle: return 0
+            case .club, .landmark, .vehicle, .fitness: return 0
+            }
+        }
+        if kind == .fitness { return scene == .fitness ? 1 : 0 }
+        if kind == .musicVenue || kind == .eventSpace {
+            switch scene {
+            case .club: return 0.8
+            case .bar: return 0.4
+            case .dining: return kind == .eventSpace ? 0.3 : 0.1
+            case .hotel, .landmark, .vehicle, .fitness: return 0
             }
         }
         if kind == .landmark || kind == .worship {
@@ -300,7 +319,9 @@ public enum DeepvisionScene {
         case (.bar, .dinner): return 0.4
         case (.club, .club): return 1
         case (.club, .activity): return 0.5
-        case (.club, .drinks): return 0.4
+        // Apple has no kind for a club: they're all filed as nightlife, so a dance floor backs a
+        // listing under Drinks nearly as well as it does a music venue.
+        case (.club, .drinks): return 0.7
         case (.landmark, .activity): return 0.5
         default: return 0
         }
@@ -316,7 +337,7 @@ public enum DeepvisionScene {
         for seen in SceneCategory.allCases where seen != .vehicle && scene[seen] >= seenFrom {
             fit += scene[seen] * affinity(seen, category: category, kind: kind)
         }
-        if fit > 0 { return boost * min(1, fit) }
+        if fit > 0 { return (kind == .fitness ? fitnessBoost : boost) * min(1, fit) }
         // Nothing the photos show fits. That only counts against the place when they clearly show
         // something else.
         guard let clear = scene.dominant, clear != .vehicle else { return 0 }
@@ -435,7 +456,7 @@ extension DeepvisionTransit {
         // Every photo has to look like a ride: one from the cab among five from the bar is the bar.
         let pooled = !seen.isEmpty && seen.count == stop.photoIds.count ? StopScene.pooling(seen) : nil
         let vehicle = pooled?.vehicle
-        let venueScene = pooled.map { scene in [SceneCategory.dining, .bar, .club, .hotel].map { scene[$0] }.max() ?? 0 } ?? 0
+        let venueScene = pooled.map { scene in [SceneCategory.dining, .bar, .club, .hotel, .fitness].map { scene[$0] }.max() ?? 0 } ?? 0
         func elsewhere(_ other: SuggestedStop) -> Bool {
             guard let lat = stop.latitude, let lon = stop.longitude,
                   let oLat = other.latitude, let oLon = other.longitude else { return false }

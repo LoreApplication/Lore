@@ -486,6 +486,9 @@ protocol NightDraftSources: AnyObject {
     /// The same within `radius` meters (`NightDraftRules.lookupRadius`: wider for a vague photo
     /// stop). A requirement, so a call through the protocol reaches the device's own version.
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate]
+    /// The same for a stop that started at `hour` (local, 0 to 23): late at night Apple Maps is also
+    /// asked which restaurants are bars too (`DeepvisionWordSearch`). A requirement, as above.
+    func places(near latitude: Double, _ longitude: Double, radius: Double, hour: Int?) async -> [DraftPlaceCandidate]
     /// A street name for a stop no place matched ("W 13th St"), or nil.
     func streetName(near latitude: Double, _ longitude: Double) async -> String?
     /// A small square of the photo for the card.
@@ -541,6 +544,10 @@ extension NightDraftSources {
     /// Stand-ins answer the same whatever the radius.
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
         await places(near: latitude, longitude)
+    }
+    /// And whatever the hour.
+    func places(near latitude: Double, _ longitude: Double, radius: Double, hour: Int?) async -> [DraftPlaceCandidate] {
+        await places(near: latitude, longitude, radius: radius)
     }
     /// `events(in:)` without blocking the caller. The device reads the calendar on a background
     /// thread; stand-ins just answer.
@@ -766,7 +773,8 @@ final class AutoDraftModel: ObservableObject {
             async let text = reader.text(inPhotos: media)
             async let looked = Self.scenes(ofMedia: media, alreadySeen: first, from: reader)
             let places = await sources.places(near: stop.latitude, stop.longitude,
-                                              radius: NightDraftRules.lookupRadius(for: stop))
+                                              radius: NightDraftRules.lookupRadius(for: stop),
+                                              hour: calendar.component(.hour, from: stop.arrival))
             let stay = DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure))
             let enrichments = await sources.enrich(places.map { PlaceEnrichmentRequest($0) }, during: stay)
             var clues = NightDraftRules.signals(for: stop, photoText: await text, events: calendarEvents,
@@ -1152,6 +1160,10 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
         await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius)
+    }
+
+    func places(near latitude: Double, _ longitude: Double, radius: Double, hour: Int?) async -> [DraftPlaceCandidate] {
+        await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius, hour: hour)
     }
 
     func text(inPhotos photoIds: [String]) async -> [[String]] {

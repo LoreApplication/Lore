@@ -35,6 +35,10 @@ import Foundation
 //     like any bar. An office filed as a restaurant is heavily demoted and never picked or offered
 //     on its location alone, and listings that share one pin (a building's directory) share one
 //     place's worth of belief.
+//   * What it serves (PlaceTextKind.swift). "PIZZA" on the wall names no place, but it backs the
+//     pizzeria over the bar next door.
+//   * The best of a bad lot. A lone place a long way from the photos, with nothing but the hour
+//     behind it, is asked about however little else there is (`farCap`).
 //   * Not sure. When the pick isn't locked or confident, the top few options go with it
 //     (`DeepvisionRanking.options`), so the person picks with one tap instead of searching.
 //   * Maybe on the way. A lone photo that may have been taken on a ride (`DeepvisionTransit`) is
@@ -76,6 +80,9 @@ public enum DeepvisionSignal: String, CaseIterable, Codable, Sendable {
     case sequence
     /// Whether a place is open then, and how busy (`PlaceEnrichment`).
     case hours
+    /// The words in the stop's photos that say what kind of place it is (`PlaceTextKind`): "pizza"
+    /// on a pizzeria's wall. Never names a place, so it neither agrees nor disagrees with a sign.
+    case textKind
 
     /// "Calendar match", for a report.
     public var label: String {
@@ -93,6 +100,7 @@ public enum DeepvisionSignal: String, CaseIterable, Codable, Sendable {
         case .scene: return "Scene"
         case .sequence: return "Sequence/Dwell"
         case .hours: return "Open hours"
+        case .textKind: return "Words about the kind"
         }
     }
 
@@ -342,6 +350,13 @@ public struct DeepvisionRanking<P: GuessablePlace> {
         if agreeing.count >= 2 {
             confidence = 1 - (1 - confidence) * pow(Deepvision.doubtLeft, Double(agreeing.count - 1))
         }
+        // The best of a bad lot. With nothing else around, a place a long way off takes most of the
+        // belief for being the only one, not for being likely. Unless something besides the hour
+        // backs it, it's asked about.
+        if !namedByCalendar, !pick.isBacked, (pick.parts[.scene] ?? 0) <= 0, (pick.parts[.textKind] ?? 0) <= 0,
+           (pick.parts[.gps] ?? 0) <= Deepvision.farFrom {
+            confidence = min(confidence, Deepvision.farCap)
+        }
         let decision: DeepvisionVerdict.Decision
         if !conflicts.isEmpty {
             confidence = min(confidence, Deepvision.conflictCap)
@@ -385,6 +400,10 @@ public enum Deepvision {
     public static let planOnlyConfidence = 0.6
     /// Confidence is at most this for a stop that may have been a moment on a ride.
     public static let transitCap = 0.3
+    /// A place about one accuracy away or more is far, and is at most this sure with only its
+    /// location and the hour behind it.
+    static let farFrom = -0.45
+    public static let farCap = 0.45
     /// The location counts as backing a place up to 1.5 accuracies away (-0.5 × 1.5²).
     static let gpsFiresFrom = -1.125
 
@@ -423,6 +442,7 @@ public enum Deepvision {
                                                history: PlaceHistory = .empty, signals: DeepvisionSignals = .none,
                                                radius: Double, allowsOther: Bool) -> DeepvisionRanking<P> {
         let photoText = signals.photoText.map(PlaceText.Photo.init)
+        let textKinds = PlaceTextKind.read(signals.photoText)
         func away(_ lat: Double, _ lon: Double) -> Double {
             distanceMeters(fix.latitude, fix.longitude, lat, lon)
         }
@@ -472,7 +492,7 @@ public enum Deepvision {
             let width = PlaceGuess.spread(fix.accuracy, pin: kind.pinMeters)
             var parts: [DeepvisionSignal: Double] = [
                 .gps: -0.5 * (reach / width) * (reach / width),
-                .hour: kind.timeFit(hour: hour) ?? PlaceGuess.timeFit(place.category, hour: hour),
+                .hour: PlaceGuess.timeFit(of: place, kind: kind, hour: hour),
             ]
             // What the listing is: an office loses a lot, a counter a little. One of many listings
             // on the very same pin is one tenant of a building, and they share one place's belief.
@@ -490,6 +510,7 @@ public enum Deepvision {
             }
             parts[.yourPlaces] = own
             parts[.ocr] = PlaceGuess.photoTextBoost * PlaceText.strength(of: place.name, in: photoText)
+            parts[.textKind] = PlaceTextKind.boost(textKinds, name: place.name, category: place.category, kind: kind)
             if signals.plans.contains(where: { $0.names(place) }) { parts[.calendar] = CalendarVenueMatch.plannedBoost }
             if let venue = crowdVenue(for: place) { parts[.crowd] = venue.boost }
             if let friends = signals.crowd?.consensus, PlaceGuess.sameName(friends.name, place.name) {
@@ -498,19 +519,26 @@ public enum Deepvision {
             if let level = signals.level { parts[.altitude] = PhotoMetadataSignals.boost(name: place.name, at: level) }
             // What the photos look like, and what the stay's length, its place in the night and
             // the kind's opening hours say. Each is small: a tie-breaker, not a verdict.
+            // A restaurant that's a bar too is whichever of the two fits better.
+            let ways = place.isBarToo && kind == .usual ? [place.category, .drinks] : [place.category]
             if let scene = signals.scene {
-                parts[.scene] = DeepvisionScene.prior(scene, category: place.category, kind: kind)
+                parts[.scene] = ways.map { DeepvisionScene.prior(scene, category: $0, kind: kind) }.max()
             }
             if let stay = signals.stay {
-                parts[.sequence] = DeepvisionSequence.prior(stay, category: place.category, kind: kind)
+                parts[.sequence] = ways.map { DeepvisionSequence.prior(stay, category: $0, kind: kind) }.max()
                 var enrichment = signals.enrichments.first {
                     $0.isAbout(name: place.name, latitude: place.latitude, longitude: place.longitude)
                 } ?? DeepvisionPlaceEnricher.onDevice([PlaceEnrichmentRequest(place)]).first
+                if ways.count > 1, enrichment?.hours?.source == .typical {
+                    enrichment?.hours = DeepvisionPlaceEnricher.typicalHours(category: .drinks, kind: kind)
+                }
                 // The hours a kind of place usually keeps are a guess. When something names this
                 // very place for the stop (a sign in its photos, a plan, your own correction), it
-                // was open, and the guess doesn't count against it. Listed hours are a fact, and
+                // was open, and the guess doesn't count against it. The same when the photos say
+                // the very thing the place's name says it serves. Listed hours are a fact, and
                 // still do.
                 let named = (parts[.ocr] ?? 0) >= PlaceGuess.photoTextBoost * PlaceText.wholeName
+                    || (parts[.textKind] ?? 0) >= PlaceTextKind.namedFrom
                     || parts[.calendar] != nil || corrected != nil
                 if named, enrichment?.hours?.source == .typical { enrichment?.hours = nil }
                 parts[.hours] = hoursPrior(enrichment, stay: stay)

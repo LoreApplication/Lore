@@ -108,15 +108,19 @@ public struct ImportPlace: Equatable, Sendable {
     public let area: String?
     public let latitude: Double
     public let longitude: Double
+    /// Apple Maps files it as a restaurant and also finds it when asked for a bar
+    /// (`DeepvisionWordSearch`). Only ever for guessing: nothing stores it.
+    public let isBarToo: Bool
 
     public init(name: String, category: Category, subtype: String? = nil, area: String? = nil,
-                latitude: Double, longitude: Double) {
+                latitude: Double, longitude: Double, isBarToo: Bool = false) {
         self.name = name
         self.category = category
         self.subtype = subtype
         self.area = area
         self.latitude = latitude
         self.longitude = longitude
+        self.isBarToo = isBarToo
     }
 
     var spot: ImportSpot { ImportSpot(latitude: latitude, longitude: longitude) }

@@ -346,7 +346,9 @@ struct HarnessRun {
                         found += try await HarnessMaps.named(hint, city: stop.city, near: stop.near)
                     }
                     if let latitude = stop.latitude, let longitude = stop.longitude {
-                        found += try await HarnessMaps.near(latitude: latitude, longitude: longitude, radius: radius)
+                        let hour = storedDayCalendar(timeZone: stop.timeZone).component(.hour, from: stop.arrival)
+                        found += try await HarnessMaps.near(latitude: latitude, longitude: longitude, radius: radius,
+                                                            hour: hour)
                     }
                     candidates[stop.id] = found
                     asked += 1

@@ -24,9 +24,11 @@ public struct DeepvisionVenue: Equatable, Codable, Sendable {
     /// The kind Apple Maps gave it, when it's one the six categories don't cover: "Hotel",
     /// "Landmark", "Place of worship" (`PlaceKind`). As `ImportPlace.subtype` in the app.
     public var kind: String?
+    /// Filed as a restaurant, and found when asked for a bar too (`ImportPlace.isBarToo`). Nil: no.
+    public var isBarToo: Bool?
 
     public init(name: String, category: String? = nil, latitude: Double, longitude: Double, address: String? = nil,
-                area: String? = nil, kind: String? = nil) {
+                area: String? = nil, kind: String? = nil, isBarToo: Bool? = nil) {
         self.name = name
         self.category = category
         self.latitude = latitude
@@ -34,16 +36,18 @@ public struct DeepvisionVenue: Equatable, Codable, Sendable {
         self.address = address
         self.area = area
         self.kind = kind
+        self.isBarToo = isBarToo
     }
 
     var place: ImportPlace {
         ImportPlace(name: name, category: Category(rawValue: category ?? "") ?? .other, subtype: kind, area: area,
-                    latitude: latitude, longitude: longitude)
+                    latitude: latitude, longitude: longitude, isBarToo: isBarToo ?? false)
     }
 
     init(_ place: ImportPlace, address: String? = nil) {
         self.init(name: place.name, category: place.category.rawValue, latitude: place.latitude,
-                  longitude: place.longitude, address: address, area: place.area, kind: place.subtype)
+                  longitude: place.longitude, address: address, area: place.area, kind: place.subtype,
+                  isBarToo: place.isBarToo ? true : nil)
     }
 
     /// "Hotel", "Dinner": the kind when it says more than the category, else the category.

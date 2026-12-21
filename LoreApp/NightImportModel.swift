@@ -698,7 +698,9 @@ final class NightImportModel: ObservableObject {
             }
             if stop.photoCount > 0, let lat = stop.latitude, let lng = stop.longitude {
                 candidates += try await places.places(nearLatitude: lat, longitude: lng,
-                                                      radius: photoStopRadius(accuracy: stop.accuracy))
+                                                      radius: photoStopRadius(accuracy: stop.accuracy),
+                                                      hour: storedDayCalendar(timeZone: stop.timeZone)
+                                                          .component(.hour, from: stop.arrivedAt))
             }
             let stay = DateInterval(start: stop.arrivedAt, end: max(stop.arrivedAt, stop.departedAt ?? stop.arrivedAt))
             let enrichments = await enricher.enrichments(for: candidates.map { PlaceEnrichmentRequest($0) }, during: stay)

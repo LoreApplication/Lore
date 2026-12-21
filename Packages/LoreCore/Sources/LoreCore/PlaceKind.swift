@@ -11,6 +11,10 @@ import Foundation
 // - Hotels, landmarks and places of worship are somewhere people go, but none of Lore's six
 //   categories says so, and "Other" was never guessed from a photo.
 // - A frozen yogurt counter and a sit-down restaurant are both "Restaurant".
+// - A nonprofit, a promoter or a doctor's practice is filed under the building's own kind: a women's
+//   network as nightlife, the company that books a concert hall as a theater next to the hall.
+// - A gym, a concert hall and an event space are all an "Activity", and keep nothing like the same
+//   hours.
 //
 // `PlaceKind.read` tells these apart from what a listing already says: its category, its subtype
 // (the kind Apple gave it, when the app or the harness kept it) and the words in its name. They're
@@ -26,6 +30,13 @@ public enum PlaceKind: String, Equatable, Sendable {
     case landmark
     /// A church, a temple, a mosque, a synagogue.
     case worship
+    /// A gym, a studio, a class: the start of an evening, never the middle of a night.
+    case fitness
+    /// A concert hall, a music club, a listening room.
+    case musicVenue
+    /// A hall, a warehouse, an arena or a stadium: block-sized, and only somewhere when there's an
+    /// event on.
+    case eventSpace
     /// Counter service and shops with food: frozen yogurt, a deli, a juice bar, a food cart.
     case quickBite
     /// A listing whose name suggests a business rather than a place to go, less surely than `office`.
@@ -40,6 +51,12 @@ public enum PlaceKind: String, Equatable, Sendable {
     public static let hotelSubtype = "Hotel"
     public static let landmarkSubtype = "Landmark"
     public static let worshipSubtype = "Place of worship"
+    /// The same for a gym, a music venue, an event space and a stadium. "Concert" and "Sporting
+    /// event" are the words the app's activity picker already uses.
+    public static let fitnessSubtype = "Fitness"
+    public static let musicVenueSubtype = "Concert"
+    public static let eventSpaceSubtype = "Event space"
+    public static let stadiumSubtype = "Sporting event"
 
     // MARK: Words
 
@@ -54,7 +71,31 @@ public enum PlaceKind: String, Equatable, Sendable {
         // Services nobody logs as a night out.
         "massage", "therapy", "therapeutic", "dental", "dentist", "medical", "clinic", "pharmacy", "salon", "barber",
         "barbershop", "nails", "laser", "esthetics", "chiropractic", "veterinary", "laundromat", "laundry",
-        "cleaners", "cleaning", "storage", "parking",
+        "cleaners", "cleaning", "storage", "parking", "plumbing",
+        // Practices and nonprofits.
+        "nonprofit", "therapist", "therapists", "psychotherapy", "counseling", "counselling", "physicians",
+        "orthodontics", "orthodontist", "dermatology", "acupuncture", "physiotherapy", "lmhc", "lcsw", "dds", "dmd",
+        "cpa",
+    ]
+    /// A name that ends with one of these is an organization or a practice ("… Womens Network", "…
+    /// Arts Foundation", "Jane Roe, MD"). Only at the end, and only after another word: a bar can be
+    /// "The Foundation" or have a "Foundation Room". Never with one of `venueWords` in the name.
+    static let organizationEndings: Set<String> = [
+        "network", "networks", "foundation", "association", "assoc", "alliance", "coalition", "council",
+        "committee", "federation", "initiative", "charity", "charities", "fund", "ministries", "md", "phd", "esq",
+    ]
+    /// A name that ends with one of these books or sells nights out at other places: a promoter or a
+    /// ticket seller, filed at the venue's own address. A lighter demotion, as for `businessWords`.
+    static let promoterEndings: Set<String> = [
+        "presents", "promotions", "promoters", "entertainment", "tickets", "ticketing", "touring",
+    ]
+    /// Two last words that say the same: a company that performs, not the room it performs in.
+    static let companyEndings: [[String]] = [["dance", "company"], ["theater", "company"], ["theatre", "company"],
+                                             ["ballet", "company"], ["opera", "company"]]
+    /// Words that say a name is somewhere to go, whatever it ends with.
+    static let venueWords: Set<String> = [
+        "bar", "pub", "tavern", "saloon", "lounge", "club", "grill", "kitchen", "cafe", "coffee", "restaurant",
+        "bistro", "brewery", "taproom", "diner", "pizza", "theater", "theatre", "hall", "ballroom", "arena",
     ]
     /// Two words in a row that say the same.
     static let officePhrases: [[String]] = [
@@ -97,7 +138,9 @@ public enum PlaceKind: String, Equatable, Sendable {
         // An office is an office whatever it's filed under. A hotel's own name can hold one of the
         // words ("… Hotel & Suites Management" is rare), so the hotel's listing wins.
         if !isHotel, !isLandmark, !isWorship {
-            if !officeWords.isDisjoint(with: set) || hasPhrase(words, in: officePhrases) { return .office }
+            if !officeWords.isDisjoint(with: set) || hasPhrase(words, in: officePhrases) || isOrganization(words) {
+                return .office
+            }
         }
         if isHotel { return .hotel }
         if isWorship { return .worship }
@@ -107,11 +150,40 @@ public enum PlaceKind: String, Equatable, Sendable {
             if !worshipWords.isDisjoint(with: set) { return .worship }
             if !hotelWords.isDisjoint(with: set) { return .hotel }
         }
-        if !businessWords.isDisjoint(with: set) { return .business }
+        if !businessWords.isDisjoint(with: set) || isPromoter(words) || isPractice(words) {
+            return .business
+        }
+        // Apple's word for what the six categories only call an activity.
+        switch named {
+        case fitnessSubtype.lowercased(): return .fitness
+        case musicVenueSubtype.lowercased(): return .musicVenue
+        case eventSpaceSubtype.lowercased(), stadiumSubtype.lowercased(): return .eventSpace
+        default: break
+        }
         if category == .dinner || category == .coffee || category == .other {
             if !quickBiteWords.isDisjoint(with: set) || words.contains(where: isCents) { return .quickBite }
         }
         return .usual
+    }
+
+    /// "Riverside Womens Network", "Jane Roe, MD": the last word says it's an organization or a
+    /// practice, with a name in front of it and nothing in it that says it's a venue.
+    private static func isOrganization(_ words: [String]) -> Bool {
+        guard let last = words.last, organizationEndings.contains(last) else { return false }
+        return words.filter { !PlaceText.fillers.contains($0) }.count >= 2 && venueWords.isDisjoint(with: words)
+    }
+
+    /// "The Corner Presents", "Riverside Dance Company".
+    private static func isPromoter(_ words: [String]) -> Bool {
+        let named = words.filter { !PlaceText.fillers.contains($0) }
+        guard named.count >= 2, let last = named.last else { return false }
+        return promoterEndings.contains(last) || companyEndings.contains(Array(named.suffix(2)))
+    }
+
+    /// "Dr Jane Roe" filed as a restaurant. Somewhere can be called that too, so it's a lighter
+    /// demotion than an office, and a venue's word in the name settles it.
+    private static func isPractice(_ words: [String]) -> Bool {
+        words.first == "dr" && (2...4).contains(words.count) && venueWords.isDisjoint(with: words)
     }
 
     /// "99cents", "cents": a dollar-slice counter.
@@ -140,7 +212,7 @@ public enum PlaceKind: String, Equatable, Sendable {
         case .office: return -3.0
         case .business: return -1.5
         case .quickBite: return -0.6
-        case .usual, .hotel, .landmark, .worship: return 0
+        case .usual, .hotel, .landmark, .worship, .fitness, .musicVenue, .eventSpace: return 0
         }
     }
 
@@ -175,6 +247,34 @@ public enum PlaceKind: String, Equatable, Sendable {
             case 0..<7: return -1.0
             default: return 0.4
             }
+        case .fitness:
+            // After work, and hardly after dinner. Under a bar or a restaurant at any hour of the
+            // night: they're everywhere, and it takes a photo that looks like one to say so.
+            guard let hour else { return -0.5 }
+            switch hour {
+            case 17...19: return 0.5
+            case 20: return 0.2
+            case 21...23: return -0.7
+            case 0..<5: return -1.5
+            default: return 0.6
+            }
+        case .musicVenue:
+            // Doors at 7, the headliner at 10, a late set after midnight.
+            guard let hour else { return 0.6 }
+            switch hour {
+            case 17...20: return 0.8
+            case 21...23: return 0.9
+            case 0..<5: return 0.6
+            default: return 0
+            }
+        case .eventSpace:
+            guard let hour else { return 0.4 }
+            switch hour {
+            case 17...20: return 0.7
+            case 21...23: return 0.7
+            case 0..<5: return 0.4
+            default: return 0.3
+            }
         case .usual, .quickBite, .business, .office:
             return nil
         }
@@ -186,8 +286,8 @@ public enum PlaceKind: String, Equatable, Sendable {
     /// hotel on the block crowd the bars out of the top choices.
     public var pinMeters: Double {
         switch self {
-        case .landmark, .worship: return 50
-        case .usual, .hotel, .quickBite, .business, .office: return PlaceGuess.placePinMeters
+        case .landmark, .worship, .eventSpace: return 50
+        case .usual, .hotel, .fitness, .musicVenue, .quickBite, .business, .office: return PlaceGuess.placePinMeters
         }
     }
 
@@ -208,6 +308,9 @@ public enum PlaceKind: String, Equatable, Sendable {
         case .hotel: return Self.hotelSubtype
         case .landmark: return Self.landmarkSubtype
         case .worship: return Self.worshipSubtype
+        case .fitness: return Self.fitnessSubtype
+        case .musicVenue: return "Music venue"
+        case .eventSpace: return Self.eventSpaceSubtype
         case .usual, .quickBite, .business, .office: return nil
         }
     }

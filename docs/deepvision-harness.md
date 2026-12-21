@@ -54,10 +54,17 @@ fixtures below aside).
   night's stop, if it was taken at the same place). Any other daytime photo is left out, and
   daytime photos alone make no night. The report says which photos were daytime and what became
   of each.
-- Candidates are bars, restaurants, cafes and the like, plus hotels, landmarks and places of
-  worship. Offices, management companies, concierge services and other listings that aren't
-  somewhere a night goes are never the pick and never an option, whatever category the map filed
-  them under (`PlaceKind`, read from the words in the name).
+- Candidates are bars, restaurants, cafes and the like, music venues, theaters, arenas, event
+  spaces, gyms and studios, bowling and other games, plus hotels, landmarks and places of worship.
+  Offices, management companies, concierge services, nonprofits and networks, medical practices and
+  other listings that aren't somewhere a night goes are never the pick and never an option,
+  whatever category the map filed them under. Promoters and ticket sellers, which are filed at the
+  venue's own address, rank below it (`PlaceKind`, read from the words in the name).
+- Two things a lookup by kind can't find are asked for in fixed words (`DeepvisionWordSearch`,
+  `DeepvisionMapLookup`; the app asks the same). Where there are fewer than 4 places to go, venues
+  Apple gave no kind: "music venue" and "event space" when there's no bar, club or venue there,
+  "gym" when there's no gym. And from 9 PM to 5 AM, "bar": a restaurant that answers is weighed
+  nearly as the bar it is by then.
 
 To keep the location in your photos, copy the originals off the phone: AirDrop with "All Photos
 Data" on (Options, at the top of the share sheet), or Image Capture, or export "Unmodified
@@ -153,9 +160,10 @@ would do with it (`locked`, `confident`, `likely`, or `ask`), and every hint:
 Three of the hints are about kinds of place, never particular ones, and each is small next to a
 sign, a plan or a good location:
 
-- **Scene**: what the photos and the clips' frames look like, as six general kinds (dining, bar,
-  club, hotel room, exterior, vehicle). It adds at most 0.6 to a place of the kind the photos look
-  like (a sign adds 2.5), and takes 0.3 from one they plainly aren't.
+- **Scene**: what the photos and the clips' frames look like, as seven general kinds (dining, bar,
+  club, hotel room, exterior, vehicle, workout). It adds at most 0.6 to a place of the kind the
+  photos look like (a sign adds 2.5; a gym in a photo of one gets up to 1.2, since nowhere else
+  looks like it), and takes 0.3 from one they plainly aren't.
 - **Sequence/Dwell**: how long the stay was and where it came in the night. A long stay early in
   the evening favors a restaurant, around midnight a bar, after midnight a club; a stay through
   the small hours, or a stop from the morning after, favors a hotel; a second sit-down dinner in
@@ -195,6 +203,11 @@ Then where the stop was and what was read there:
 - **Telling words** (`textWords`): the words that could tell a place apart, with what is on every
   door, menu and receipt left out ("bar", "menu", "NYC", "open", "exit", "restroom", "welcome",
   "kitchen", "drinks", "cocktails", "wine", "beer", "food", street words, days, times and numbers).
+- **Words about the kind of place** (`textKinds`): "pizza", "ramen", "karaoke". They name no place,
+  but one nearby with the same thing in its name gets up to 1.25, half a sign, and its usual hours
+  don't count against it. A menu that names several kinds of kitchen shares that between them. Words
+  a place calls itself ("tavern", "cafe") add at most 0.4, and what's on every wall ("bar", "wine",
+  "beer") adds nothing.
 - **Sign match** (`textMatches`): each nearby place the words name, surest first, how (the whole
   name, a handle or web address, part of the name, the first word of the name, or a mention in a
   line), how sure, and the line that says it. "Not the pick" marks a place the words name that the
@@ -203,6 +216,9 @@ Then where the stop was and what was read there:
 
 The words stay in the report on the Mac. The app reads them the same way and never keeps, logs or
 sends them.
+
+A pick about one accuracy or more from the photos, with nothing but the hour behind it, is never more
+than 45% sure and is always asked about, even when it's the only place around.
 
 Under each stop, its **top options**: the three likeliest places, best first, each with its
 category or kind, address, distance from the photos and share of belief. When the stop's decision is

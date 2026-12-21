@@ -155,6 +155,8 @@ public protocol GuessablePlace: Equatable {
     var subtype: String? { get }
     var latitude: Double { get }
     var longitude: Double { get }
+    /// Filed as a restaurant, and a bar too: Apple Maps finds it when asked for one.
+    var isBarToo: Bool { get }
     init(known: KnownPlace)
 }
 
@@ -353,6 +355,18 @@ public enum PlaceGuess {
             case .other: return -1.5
             }
         }
+    }
+
+    /// What a restaurant that's a bar too is short of a bar, late: its kitchen's hours still count a
+    /// little.
+    static let barTooShort = 0.3
+
+    /// `timeFit` for a place, its own kind's hours first. Late at night a restaurant with a bar
+    /// people go to is weighed nearly as the bar it is by then, not as a kitchen that's closing.
+    static func timeFit<P: GuessablePlace>(of place: P, kind: PlaceKind, hour: Int?) -> Double {
+        let fit = kind.timeFit(hour: hour) ?? timeFit(place.category, hour: hour)
+        guard place.isBarToo, kind == .usual, let hour, DeepvisionWordSearch.isLate(hour) else { return fit }
+        return max(fit, timeFit(.drinks, hour: hour) - barTooShort)
     }
 
     // MARK: The guess

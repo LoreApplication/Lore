@@ -153,15 +153,18 @@ public struct DraftPlaceCandidate: Equatable {
     /// The kind Apple Maps gave it, when it's one the six categories don't cover ("Hotel",
     /// "Landmark": `PlaceKind`).
     public let subtype: String?
+    /// Filed as a restaurant, and found when asked for a bar too (`ImportPlace.isBarToo`).
+    public let isBarToo: Bool
 
     public init(name: String, category: Category, latitude: Double, longitude: Double, area: String? = nil,
-                subtype: String? = nil) {
+                subtype: String? = nil, isBarToo: Bool = false) {
         self.name = name
         self.category = category
         self.latitude = latitude
         self.longitude = longitude
         self.area = area
         self.subtype = subtype
+        self.isBarToo = isBarToo
     }
 }
 

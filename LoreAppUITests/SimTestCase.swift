@@ -461,6 +461,25 @@ class SimTestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "#1 night of", title)).firstMatch
     }
 
+    /// Profile v2: scrolls until the Nights tab can be tapped. It waits on Nights itself: at
+    /// accessibility sizes the tabs stack, and Gallery (the bottom one) clears the slim header
+    /// card while Nights is still under it. Nights below the middle of the screen is further down
+    /// the page; otherwise it is above, or under that card. No sheet may be open (a swipe down
+    /// would close it).
+    func scrollToProfileNightsTab() {
+        let nights = button("Nights")
+        for _ in 0..<12 {
+            if nights.isHittable { return }
+            let frame = nights.frame
+            if frame.midY > app.frame.midY {
+                app.swipeUp(velocity: .slow)
+            } else {
+                // Fast while it's far off the top; slow once close, so it isn't thrown past.
+                app.swipeDown(velocity: frame.maxY < app.frame.minY ? .fast : .slow)
+            }
+        }
+    }
+
     /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the
     /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
     /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
@@ -469,9 +488,8 @@ class SimTestCase: XCTestCase {
         // calendar whose day button is "<date>: <title>"; it opens the night's page.
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
-            // Back up to the tabs (a swipe down here scrolls Profile; no sheet is open), then down
-            // to the calendar under them as the tap needs.
-            for _ in 0..<8 where !gallery.isHittable { app.swipeDown(velocity: .fast) }
+            // To the tabs, then down to the calendar under them as the tap needs.
+            scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab", file: file, line: line)
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch

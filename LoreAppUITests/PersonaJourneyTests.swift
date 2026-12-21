@@ -386,7 +386,7 @@ final class PowerUserTests: SimTestCase {
             // Profile v2 (People · Nights · Gallery): Profile opens on People once it has someone,
             // so open Nights: a calendar, then every night's card, newest first. The #2 night's
             // card carries its rank ("Rank 2", NightRankColumn), and the list is lazy like v1's.
-            for _ in 0..<8 where !gallery.isHittable { app.swipeDown(velocity: .fast) }
+            scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             firstRow = element("Rank 2")
             scrollTo(firstRow, "the #2 night's card in Nights")

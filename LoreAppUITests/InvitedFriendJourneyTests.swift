@@ -364,7 +364,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
     private func openNightFromProfile(_ title: String) {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
-            for _ in 0..<8 where !isUsable(gallery) { app.swipeDown(velocity: .fast) }
+            scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch

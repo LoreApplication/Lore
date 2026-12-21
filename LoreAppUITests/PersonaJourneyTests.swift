@@ -485,6 +485,14 @@ final class PrivateAccountTests: SimTestCase {
         shot("request-accepted")
         // The requests sheet's Done, not Settings' own Done under it.
         tap(app.navigationBars["Follow requests"].buttons["Done"], "Done on Follow requests")
+        // The sheet must be gone before looking for the switch under it: on a missed tap the
+        // sheet stays, and the swipes and the flip then land on it (iPhone 15 light, run 50792972354).
+        let requestsSheet = app.navigationBars["Follow requests"]
+        for _ in 0..<2 where !requestsSheet.waitForNonExistence(timeout: 8) {
+            log("Follow requests still open after Done: tapping Done again")
+            if requestsSheet.buttons["Done"].exists { requestsSheet.buttons["Done"].tap() }
+        }
+        XCTAssertFalse(requestsSheet.exists, "Follow requests closed after Done")
 
         flip(toggle)
         XCTAssertEqual(toggle.value as? String, "0", "Switched to public")

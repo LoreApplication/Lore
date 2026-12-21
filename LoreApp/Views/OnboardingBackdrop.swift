@@ -2,11 +2,11 @@ import SwiftUI
 import UIKit
 import LoreCore
 
-// MARK: - The living backdrop behind first run's steps 4 to 6
+// MARK: - The living backdrop behind first run (the welcome and steps 4 to 6)
 //
-// "Stars into strings" (onboarding-perms mockup, "decision · background", direction 3, Noah's
-// recommended pick): the night's stars, and each face that lands becomes a star with a string to
-// you. It is one `OnboardingBackdropDesign`; another drops in the same way and nothing else in
+// Star trails (Noah's Dec 20 decision): the arcs a long exposure draws as the sky turns about its
+// pole, and each face that lands adds one in color. "Stars into strings" (onboarding-perms
+// mockup, direction 3) is the design before it. Each is one `OnboardingBackdropDesign`; another drops in the same way and nothing else in
 // the steps changes. Every design keeps the rules in LoreCore's `OnboardingBackdropSpec`: faint
 // enough, under the scrim, that text stays 4.5:1 or better, and Reduce Motion gets a still frame.
 
@@ -19,8 +19,8 @@ struct OnboardingBackdropState: Equatable {
     var pulses = 0
 }
 
-/// One backdrop design. `StarsIntoStringsBackdrop` is the one the steps use; `StarFieldBackdrop`
-/// (stars only) is the earlier placeholder.
+/// One backdrop design. `StarTrailsBackdrop` is the one first run uses; `StarsIntoStringsBackdrop`
+/// came before it, and `StarFieldBackdrop` (stars only) was the placeholder.
 protocol OnboardingBackdropDesign {
     associatedtype Body: View
     /// The whole backdrop for `state`. With `reduceMotion`, a still frame of it.
@@ -52,10 +52,10 @@ struct OnboardingBackdrop<Design: OnboardingBackdropDesign>: View {
     }
 }
 
-extension OnboardingBackdrop where Design == StarsIntoStringsBackdrop {
-    /// The steps' backdrop: stars into strings.
+extension OnboardingBackdrop where Design == StarTrailsBackdrop {
+    /// First run's backdrop: star trails.
     init(state: OnboardingBackdropState) {
-        self.init(state: state, design: StarsIntoStringsBackdrop())
+        self.init(state: state, design: StarTrailsBackdrop())
     }
 }
 
@@ -128,9 +128,122 @@ private struct StarFieldView: View {
     }
 }
 
+// MARK: - Star trails
+
+/// First run's backdrop (`StarTrailsSpec`): faint arcs around you, still growing slowly while the
+/// page is open. Each face that lands draws one in color, and each success moment draws them all
+/// a little longer. Reduce Motion: the finished trails, still.
+struct StarTrailsBackdrop: OnboardingBackdropDesign {
+    func makeBody(state: OnboardingBackdropState, reduceMotion: Bool) -> some View {
+        StarTrailsView(landedFaces: state.landedFaces, pulses: state.pulses, still: reduceMotion)
+    }
+}
+
+private struct StarTrailsView: View {
+    let landedFaces: Int
+    let pulses: Int
+    let still: Bool
+    @Environment(\.colorScheme) private var scheme
+    /// When the page opened, when each face's trail was born, and the last success moment: seconds
+    /// on the timeline's clock.
+    @State private var opened: Double? = nil
+    @State private var born: [Double] = []
+    @State private var pulsed: Double = -60
+    /// The success moments already drawn, so a new one eases in from there.
+    @State private var drawnPulses = 0
+
+    private static let sky = StarTrailsSpec.trails()
+
+    /// One drawing's numbers.
+    private struct Shot {
+        let arc: Double
+        let turn: Double
+        let faces: [Double]
+    }
+
+    private func shot(at now: Double) -> Shot {
+        let elapsed = max(0, now - (opened ?? now))
+        let from = StarTrailsSpec.arc(elapsed: elapsed, pulses: max(0, drawnPulses - 1), still: still)
+        let to = StarTrailsSpec.arc(elapsed: elapsed, pulses: drawnPulses, still: still)
+        let ease = StarTrailsSpec.faceDraw(life: now - pulsed, still: still)
+        return Shot(arc: from + (to - from) * ease,
+                     turn: StarTrailsSpec.turn(elapsed: elapsed, still: still),
+                     faces: born.map { StarTrailsSpec.faceDraw(life: max(0, now - $0), still: still) })
+    }
+
+    var body: some View {
+        let dark = scheme == .dark
+        let count = StarTrailsSpec.faceTrailCount(landedFaces: landedFaces)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
+            let shown = shot(at: timeline.date.timeIntervalSinceReferenceDate)
+            Canvas { ctx, size in
+                Self.draw(ctx, size: size, shot: shown, dark: dark)
+            }
+        }
+        .onAppear {
+            if opened == nil { opened = Date().timeIntervalSinceReferenceDate }
+            drawnPulses = pulses
+            sync(count, animated: false)
+        }
+        .onChange(of: count) { _, n in sync(n, animated: true) }
+        .onChange(of: pulses) { _, n in
+            pulsed = Date().timeIntervalSinceReferenceDate
+            drawnPulses = n
+        }
+        .ignoresSafeArea()
+    }
+
+    /// One birth time per face's trail. Those already there when the page opens are old, so
+    /// they're whole at once; a new one draws itself.
+    private func sync(_ count: Int, animated: Bool) {
+        if born.count > count { born = Array(born.prefix(count)) }
+        let at = animated ? Date().timeIntervalSinceReferenceDate : -60
+        while born.count < count { born.append(at) }
+    }
+
+    /// Every trail in one layer at `maxOpacity`: however many cross, nothing is brighter than the
+    /// brightest star the text contrast rule allows for.
+    private static func draw(_ ctx: GraphicsContext, size: CGSize, shot: Shot, dark: Bool) {
+        let ink: Color = dark ? PermStyle.hexColor(0xF3EEE6) : PermStyle.hexColor(0x1A1614)
+        let tints: [Color] = dark
+            ? [PermStyle.hexColor(0xF9A8C9), PermStyle.hexColor(0xFFCBA4), PermStyle.hexColor(0xCDB4F6)]
+            : [PermStyle.hexColor(0xD4578E), PermStyle.hexColor(0xD9773A), PermStyle.hexColor(0x8B62D6)]
+        let pole = CGPoint(x: size.width * CGFloat(StarTrailsSpec.poleX), y: size.height * CGFloat(StarTrailsSpec.poleY))
+        let reach = StarTrailsSpec.reach(width: Double(size.width), height: Double(size.height))
+        var group = ctx
+        group.opacity = StarTrailsSpec.maxOpacity
+        group.drawLayer { layer in
+            for trail in sky {
+                drawTrail(layer, trail, pole: pole, reach: reach, arc: shot.arc, turn: shot.turn, color: ink)
+            }
+            for (i, drawn) in shot.faces.enumerated() where drawn > 0 {
+                drawTrail(layer, StarTrailsSpec.faceTrail(i), pole: pole, reach: reach,
+                          arc: shot.arc * drawn, turn: shot.turn, color: tints[i % tints.count])
+            }
+        }
+    }
+
+    /// One arc, and the star at its leading end.
+    private static func drawTrail(_ ctx: GraphicsContext, _ trail: StarTrail, pole: CGPoint, reach: Double,
+                                  arc: Double, turn: Double, color: Color) {
+        let radius = trail.radius * reach
+        let tail = trail.start + turn
+        let head = tail + arc * trail.share
+        let ink: Color = color.opacity(trail.brightness)
+        var path = Path()
+        path.addArc(center: pole, radius: CGFloat(radius), startAngle: .degrees(tail), endAngle: .degrees(head),
+                    clockwise: false)
+        ctx.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: CGFloat(trail.width), lineCap: .round))
+        let angle = head * Double.pi / 180
+        let x = Double(pole.x) + radius * cos(angle), y = Double(pole.y) + radius * sin(angle)
+        let r = trail.width * 0.95
+        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(ink))
+    }
+}
+
 // MARK: - Stars into strings
 
-/// The steps' backdrop (`StringsBackdropSpec`): the same slow star field, and each face that
+/// The backdrop before star trails (`StringsBackdropSpec`): the same slow star field, and each face that
 /// lands in your web becomes a star with a line to you. The line shoots out straight, relaxes
 /// into a hanging string and sways; every string is plucked when a face lands and on each success
 /// moment. Reduce Motion: the strings already hanging, still.
@@ -290,13 +403,15 @@ enum OnboardingHaptics {
 }
 
 #if DEBUG
-// MARK: - Screenshots (`motion-strings`, `motion-strings-dark`, `motion-count-mid`)
+// MARK: - Screenshots (`motion-trails`, `motion-trails-dark`, `motion-strings`, `motion-strings-dark`,
+// `motion-count-mid`)
 
 enum MotionShots {
-    static let screens = ["motion-strings", "motion-strings-dark", "motion-count-mid"]
+    static let screens = ["motion-trails", "motion-trails-dark", "motion-strings", "motion-strings-dark",
+                          "motion-count-mid"]
 }
 
-/// States of the motion pass held still: the backdrop with five strings hung (its Reduce Motion
+/// States of the motion pass held still: each backdrop with five faces landed (its Reduce Motion
 /// frame), and the rank at the start, part of the way and the end of its count.
 struct MotionShotScreen: View {
     let name: String
@@ -311,6 +426,10 @@ struct MotionShotScreen: View {
                             .foregroundStyle(LN.gradient)
                     }
                 }
+            } else if name.hasPrefix("motion-trails") {
+                StarTrailsBackdrop()
+                    .makeBody(state: OnboardingBackdropState(step: .people, landedFaces: 5, pulses: 0),
+                              reduceMotion: true)
             } else {
                 StarsIntoStringsBackdrop()
                     .makeBody(state: OnboardingBackdropState(step: .people, landedFaces: 5, pulses: 0),

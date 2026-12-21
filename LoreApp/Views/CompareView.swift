@@ -144,7 +144,7 @@ struct CompareView: View {
 
     @ViewBuilder private var content: some View {
         if loading && sides.isEmpty {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            ScreenLoading(screen: .night, padding: 40)
         } else if let loadError, sides.isEmpty {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text(compareLoadFailedText(loadError))

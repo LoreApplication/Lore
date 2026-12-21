@@ -354,6 +354,7 @@ struct NightCommentsView: View {
         }
         // A tapped byline opens the profile from this sheet: one under it can't present.
         .friendProfileHost()
+        .failureHaptic(failure)
     }
 
     // MARK: Rows

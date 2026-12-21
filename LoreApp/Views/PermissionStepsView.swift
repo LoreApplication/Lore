@@ -350,11 +350,31 @@ struct PermAura: View {
     }
 }
 
+/// The six progress dots.
+struct PermDots: View {
+    let step: PermissionStep
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 7) {
+            ForEach(1...PermissionStep.totalSteps, id: \.self) { i in
+                Capsule()
+                    .fill(i == step.rawValue ? AnyShapeStyle(PermStyle.gradient)
+                          : i < step.rawValue ? AnyShapeStyle(PermStyle.text)
+                          : AnyShapeStyle(PermStyle.text2.opacity(0.38)))
+                    .frame(width: i == step.rawValue ? 22 : 7, height: 7)
+            }
+        }
+        .animation(reduceMotion || MotionEnv.still ? nil : PermStyle.spring, value: step)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(step.progressLabel)
+    }
+}
+
 /// Back, and the six progress dots (#top).
 struct PermTopBar: View {
     let step: PermissionStep
     let onBack: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -366,20 +386,9 @@ struct PermTopBar: View {
             .buttonStyle(PermPress(scale: 0.92))
             .accessibilityLabel("Back")
             .permAt(16, 2)
-            HStack(spacing: 7) {
-                ForEach(1...PermissionStep.totalSteps, id: \.self) { i in
-                    Capsule()
-                        .fill(i == step.rawValue ? AnyShapeStyle(PermStyle.gradient)
-                              : i < step.rawValue ? AnyShapeStyle(PermStyle.text)
-                              : AnyShapeStyle(PermStyle.text2.opacity(0.38)))
-                        .frame(width: i == step.rawValue ? 22 : 7, height: 7)
-                }
-            }
-            .animation(reduceMotion ? nil : PermStyle.spring, value: step)
-            .frame(width: 393, alignment: .center)
-            .permAt(0, 20)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(step.progressLabel)
+            PermDots(step: step)
+                .frame(width: 393, alignment: .center)
+                .permAt(0, 20)
         }
         .frame(width: 393, height: 48, alignment: .topLeading)
         .permAt(0, 50)
@@ -625,6 +634,8 @@ final class PermissionStepsModel: ObservableObject {
     }
 
     /// Select all: follows everyone here not followed yet, and their faces land one after another.
+    /// The success moment comes as the last face lands (it flies there unless `reduceMotion`); the
+    /// follows don't wait for it.
     func selectAll(reduceMotion: Bool) async {
         let targets = found.selectAllTargets
         guard !targets.isEmpty else {
@@ -636,19 +647,31 @@ final class PermissionStepsModel: ObservableObject {
             if i > 0, !reduceMotion { try? await Task.sleep(nanoseconds: 110_000_000) }
             land(key)
         }
-        OnboardingHaptics.play(.saved)
-        backdrop.pulses += 1
+        if reduceMotion {
+            celebrateAll()
+        } else {
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(FaceFlightSpec.duration * 1_000_000_000))
+                self?.celebrateAll()
+            }
+        }
         for key in targets {
             guard let id = foundPeople.first(where: { $0.key == key })?.userId else { continue }
             apply(await services.follow(id), to: key)
         }
     }
 
+    private func celebrateAll() {
+        OnboardingHaptics.play(.saved)
+        backdrop.pulses += 1
+    }
+
+    /// Puts someone on your web. The screen plays the landing (`PermissionStepsView.launch`), as
+    /// it knows whether their face flies there first.
     private func land(_ key: String) {
         guard !landed.contains(key) else { return }
         landed.append(key)
         backdrop.landedFaces += 1
-        OnboardingHaptics.play(.faceLanded)
     }
 
     private func apply(_ state: FollowState?, to key: String) {
@@ -820,6 +843,49 @@ struct SpiralIn: ViewModifier, Animatable {
     }
 }
 
+/// Where each row's face is on "Already on Lore", by person: a followed face flies from there.
+struct PermRowFaceKey: PreferenceKey {
+    static let defaultValue: [String: Anchor<CGPoint>] = [:]
+    static func reduce(value: inout [String: Anchor<CGPoint>], nextValue: () -> [String: Anchor<CGPoint>]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+/// One moment of a face's flight from its row to your web (`FaceFlightSpec`): `t` 0 to 1.
+struct FaceFlight: ViewModifier, Animatable {
+    var t: Double
+    let from: CirclePoint
+    let to: CirclePoint
+
+    var animatableData: Double {
+        get { t }
+        set { t = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let at = FaceFlightSpec.point(from: from, to: to, progress: t)
+        return content
+            .scaleEffect(CGFloat(FaceFlightSpec.scale(progress: t)))
+            .position(x: CGFloat(at.x), y: CGFloat(at.y))
+    }
+}
+
+/// A followed face on its way from the list to your web. It takes off when it appears.
+struct PermFlyingFace: View {
+    let face: PermOrbitFace
+    let from: CirclePoint
+    let to: CirclePoint
+    @State private var t = 0.0
+
+    var body: some View {
+        PermFace(initial: face.initial, color: face.color, size: CGFloat(FaceFlightSpec.rowSize))
+            .modifier(FaceFlight(t: t, from: from, to: to))
+            .onAppear {
+                withAnimation(.linear(duration: FaceFlightSpec.duration)) { t = 1 }
+            }
+    }
+}
+
 /// A web: you in the middle, its rings, a breathing glow and the faces on it.
 struct PermOrbit: View {
     let height: CGFloat
@@ -897,7 +963,7 @@ struct PermOrbit: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
         .onAppear {
-            guard !reduceMotion, glow > 0 else { return }
+            guard !reduceMotion, !MotionEnv.still, glow > 0 else { return }
             withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { breathe = true }
         }
     }
@@ -1133,6 +1199,9 @@ struct PermissionStepsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var arrived: Set<String> = []
     @State private var scales: [String: CGFloat] = [:]
+    /// On "Already on Lore": the followed faces that are on your web; the rest are still flying
+    /// there. Nil on every other screen, and until this one is up: everyone followed is there.
+    @State private var settled: Set<String>? = nil
     @State private var dropped: Set<Int> = []
     @State private var labeled: Set<Int> = []
     @State private var skyShown = false
@@ -1154,11 +1223,15 @@ struct PermissionStepsView: View {
         self.onFinish = onFinish
     }
 
-    private var still: Bool { !animates || reduceMotion }
+    private var still: Bool { !animates || reduceMotion || MotionEnv.still }
 
-    /// The mockup's canvas has its type at fixed sizes. At accessibility text sizes the same
-    /// steps are a scrolling page instead, with type that grows.
-    static func usesLargeText(_ size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+    /// The mockup's canvas has its type at fixed sizes, drawn for the default text size. At any
+    /// larger one the same steps are a scrolling page instead, with type that grows.
+    static func usesLargeText(_ size: DynamicTypeSize) -> Bool { size > .large }
+
+    /// Whether that page has the drawings (your web, the map, the lock screen): up to the
+    /// accessibility sizes, where the words need the room.
+    static func showsDrawings(_ size: DynamicTypeSize) -> Bool { !size.isAccessibilitySize }
 
     @ViewBuilder private var stage: some View {
         if Self.usesLargeText(typeSize) {
@@ -1194,9 +1267,7 @@ struct PermissionStepsView: View {
         .animation(.easeOut(duration: 0.3), value: model.toast)
         .task(id: screenKey) { await play() }
         .onChange(of: location.authorizationAnswers) { _, _ in model.locationAnswered() }
-        .onChange(of: model.landed) { old, new in
-            for key in new where !old.contains(key) { pop(key) }
-        }
+        .onChange(of: model.landed) { old, new in launch(old: old, new: new) }
         .onChange(of: model.screen) { _, s in if s == .finished { onFinish() } }
         .sheet(item: $draft) { d in
             MessageComposer(recipients: d.recipients, message: d.message) { outcome in
@@ -1245,6 +1316,7 @@ struct PermissionStepsView: View {
 
     /// Each screen's entrance, at the mockup's timings. Still: the final frame at once.
     private func play() async {
+        settled = model.screen == .peopleFound ? Set(model.landed) : nil
         switch model.screen {
         case .peoplePrime:
             arrived = []
@@ -1321,6 +1393,33 @@ struct PermissionStepsView: View {
         }
     }
 
+    /// New follows on "Already on Lore": their faces lift off the list and fly to your web. With
+    /// Reduce Motion, or on the larger-text page, they're there at once.
+    private func launch(old: [String], new: [String]) {
+        guard let there = settled else { return }
+        settled = there.intersection(new)
+        let fresh = new.filter { !old.contains($0) }
+        guard !fresh.isEmpty else { return }
+        if still || Self.usesLargeText(typeSize) {
+            touchDown(fresh)
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(FaceFlightSpec.duration * 1_000_000_000))
+            touchDown(fresh)
+        }
+    }
+
+    /// The faces are on your web, unless they were unfollowed on the way or the screen is gone.
+    private func touchDown(_ keys: [String]) {
+        guard let there = settled else { return }
+        let here = keys.filter { model.landed.contains($0) }
+        guard !here.isEmpty else { return }
+        settled = there.union(here)
+        for key in here { pop(key) }
+        OnboardingHaptics.play(.faceLanded)
+    }
+
     // MARK: 4 · Your people
 
     /// The faces that assemble on the first screen: anyone already known, then dashed places
@@ -1343,14 +1442,22 @@ struct PermissionStepsView: View {
 
     private var bigWeb: [CGSize] { [CGSize(width: 82, height: 82), CGSize(width: 128, height: 128), CGSize(width: 170, height: 170)] }
 
+    private var primeOrbit: some View {
+        PermOrbit(height: 380, cx: 196, cy: 188, rings: bigWeb, me: myName, centerSize: 72, glow: 120,
+                  faces: primeFaces, arrived: arrived, scales: scales,
+                  label: "Your web: you in the middle, and the people Lore finds around you.")
+    }
+
+    private var laterOrbit: some View {
+        PermOrbit(height: 380, cx: 196, cy: 188, rings: bigWeb, me: myName, centerSize: 72, glow: 90,
+                  faces: [], arrived: [], label: "You, at the center of your web. It fills in as you log nights.")
+    }
+
     private var prime: some View {
         ZStack(alignment: .topLeading) {
             PermTitle(plain: PermissionStepsCopy.peopleTitle + "\n", emphasis: PermissionStepsCopy.peopleTitleEmphasis).permAt(24, 108)
             PermSub(text: PermissionStepsCopy.peopleSubtitle).permAt(24, 192)
-            PermOrbit(height: 380, cx: 196, cy: 188, rings: bigWeb, me: myName, centerSize: 72, glow: 120,
-                      faces: primeFaces, arrived: arrived, scales: scales,
-                      label: "Your web: you in the middle, and the people Lore finds around you.")
-                .permAt(0, 222)
+            primeOrbit.permAt(0, 222)
             PermTrust(symbol: "lock", lead: PermissionStepsCopy.privacyLead, bold: PermissionStepsCopy.privacyBold,
                       tail: PermissionStepsCopy.privacyDetail)
                 .permAt(24, 620)
@@ -1366,9 +1473,7 @@ struct PermissionStepsView: View {
         ZStack(alignment: .topLeading) {
             PermTitle(plain: PermissionStepsCopy.laterTitle).permAt(24, 108)
             PermSub(text: PermissionStepsCopy.laterSubtitle).permAt(24, 156)
-            PermOrbit(height: 380, cx: 196, cy: 188, rings: bigWeb, me: myName, centerSize: 72, glow: 90,
-                      faces: [], arrived: [], label: "You, at the center of your web. It fills in as you log nights.")
-                .permAt(0, 222)
+            laterOrbit.permAt(0, 222)
             PermTrust(symbol: "person.2", lead: PermissionStepsCopy.laterLead, bold: PermissionStepsCopy.laterBold,
                       tail: PermissionStepsCopy.laterTail)
                 .permAt(24, 620)
@@ -1378,22 +1483,69 @@ struct PermissionStepsView: View {
 
     private static let miniSlots: [(ring: Int, angle: Double)] = [(0, 145), (0, 35), (0, 215), (0, 325), (1, 180), (1, 0)]
 
-    private var found: some View {
-        let landed = Array(model.landed.prefix(6))
-        let faces: [PermOrbitFace] = landed.enumerated().compactMap { i, key in
+    private static let miniRings = [CGSize(width: 112, height: 38), CGSize(width: 172, height: 50)]
+    /// The small web's middle in its own frame, and where that frame sits on the canvas.
+    private static let miniCenter = CGPoint(x: 196, y: 60)
+    private static let miniTop: CGFloat = 176
+    /// The list on the canvas, top to bottom.
+    private static let listTop: CGFloat = 378
+    private static let listHeight: CGFloat = 852 - 146 - 378
+
+    /// The first six people followed, each in a place on the small web.
+    private var foundFaces: [PermOrbitFace] {
+        model.landed.prefix(Self.miniSlots.count).enumerated().compactMap { i, key in
             guard let p = model.foundPeople.first(where: { $0.key == key }) else { return nil }
             let s = Self.miniSlots[i]
-            return PermOrbitFace(id: key, initial: p.initial, color: p.color, ring: s.ring, angle: s.angle, size: 34)
+            return PermOrbitFace(id: key, initial: p.initial, color: p.color, ring: s.ring, angle: s.angle,
+                                 size: CGFloat(FaceFlightSpec.webSize))
         }
-        let names = landed.compactMap { key in model.foundPeople.first { $0.key == key }?.firstName }
-        return ZStack(alignment: .topLeading) {
+    }
+
+    private var foundOrbit: some View {
+        let faces = foundFaces
+        let names = faces.compactMap { f in model.foundPeople.first { $0.key == f.id }?.firstName }
+        return PermOrbit(height: 120, cx: Self.miniCenter.x, cy: Self.miniCenter.y, rings: Self.miniRings,
+                         me: myName, centerSize: 52, glow: 60, faces: faces,
+                         arrived: settled ?? Set(faces.map(\.id)), scales: scales,
+                         label: names.isEmpty ? "Your web: you." : "Your web: you and " + names.joined(separator: ", ") + ".")
+    }
+
+    /// A face's place on the small web, on the canvas.
+    private func miniPoint(_ f: PermOrbitFace) -> CirclePoint {
+        let ring = Self.miniRings[min(f.ring, Self.miniRings.count - 1)], a = f.angle * .pi / 180
+        return CirclePoint(x: Double(Self.miniCenter.x) + Double(ring.width) * cos(a),
+                           y: Double(Self.miniTop + Self.miniCenter.y) + Double(ring.height) * sin(a))
+    }
+
+    /// The faces between the list and the web, over the whole screen.
+    private func flights(_ rows: [String: Anchor<CGPoint>]) -> some View {
+        let flying: [PermOrbitFace] = settled.map { there in foundFaces.filter { !there.contains($0.id) } } ?? []
+        return GeometryReader { geo in
+            ForEach(flying) { f in
+                if let row = rows[f.id] {
+                    PermFlyingFace(face: f, from: takeoff(geo[row]), to: miniPoint(f))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func takeoff(_ row: CGPoint) -> CirclePoint {
+        FaceFlightSpec.start(row: CirclePoint(x: Double(row.x), y: Double(row.y)),
+                             listTop: Double(Self.listTop), listBottom: Double(Self.listTop + Self.listHeight))
+    }
+
+    private var found: some View {
+        foundCanvas.overlayPreferenceValue(PermRowFaceKey.self, alignment: .topLeading) { rows in flights(rows) }
+    }
+
+    private var foundCanvas: some View {
+        ZStack(alignment: .topLeading) {
             PermTitle(plain: PermissionStepsCopy.foundTitle).permAt(24, 108)
             PermSub(text: model.limited ? PermissionStepsCopy.foundSubtitleLimited : PermissionStepsCopy.foundSubtitle)
                 .permAt(24, 150)
-            PermOrbit(height: 120, cx: 196, cy: 60, rings: [CGSize(width: 112, height: 38), CGSize(width: 172, height: 50)],
-                      me: myName, centerSize: 52, glow: 60, faces: faces, arrived: Set(landed), scales: scales,
-                      label: names.isEmpty ? "Your web: you." : "Your web: you and " + names.joined(separator: ", ") + ".")
-                .permAt(0, 176)
+            foundOrbit.permAt(0, Self.miniTop)
             selectAllButton.permAt(24, 306)
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 0) {
@@ -1408,10 +1560,10 @@ struct PermissionStepsView: View {
                     Color.clear.frame(height: 30)
                 }
             }
-            .frame(width: 369, height: 852 - 146 - 378)
+            .frame(width: 369, height: Self.listHeight)
             .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 1 - 26 / 328),
                                          .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
-            .permAt(12, 378)
+            .permAt(12, Self.listTop)
             PermCTA(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }.permAt(24, 716)
         }
     }
@@ -1452,6 +1604,7 @@ struct PermissionStepsView: View {
         let asked = model.requested.contains(p.key)
         return HStack(spacing: 12) {
             PermFace(initial: p.initial, color: p.color, size: 44)
+                .anchorPreference(key: PermRowFaceKey.self, value: .center) { [p.key: $0] }
             VStack(alignment: .leading, spacing: 2) {
                 Text(p.name).font(PermStyle.sans(16, .semibold)).foregroundColor(PermStyle.text).lineLimit(1)
                 Text(p.detail).font(PermStyle.mono(11.5)).foregroundColor(PermStyle.text2).lineLimit(1)
@@ -1665,29 +1818,59 @@ struct PermissionStepsView: View {
     }
 }
 
-// MARK: - Accessibility text sizes
+// MARK: - Larger text sizes
 
-/// Steps 4 to 6 as one scrolling page each: the same words, buttons and actions as the canvas,
-/// with type that grows, and the buttons after the content so nothing is ever covered. The
-/// drawings (your web, the map, the lock screen) are left out.
+/// Steps 4 to 6 as one scrolling page each, at any text size over the default: the same words,
+/// buttons and actions as the canvas, with type that grows. Up to the accessibility sizes the
+/// drawings are there too, scaled to the page, and the buttons sit under it. At the accessibility
+/// sizes the drawings are left out and the buttons come after the words, so nothing is covered.
 extension PermissionStepsView {
+    private var pinsButtons: Bool { !typeSize.isAccessibilitySize }
+
     private var largeText: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let step = model.screen.step { largeTopBar(step) }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) { largeScreen }
-                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            largeScroll
+            if pinsButtons {
+                VStack(spacing: 4) { largeButtons }
+                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 8)
             }
-            // Each screen starts at its top.
-            .id(screenKey)
         }
+        .background { largeBackdrop }
+    }
+
+    private var largeScroll: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                largeScreen
+                if !pinsButtons { largeButtons }
+            }
+            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // Each screen starts at its top.
+        .id(screenKey)
         .overlay(alignment: .bottom) {
             if let toast = model.toast { largeToast(toast) }
         }
     }
 
+    private var largeBackdrop: some View {
+        OnboardingBackdrop(state: model.backdrop).ignoresSafeArea()
+    }
+
     private func largeTopBar(_ step: PermissionStep) -> some View {
+        ZStack {
+            PermDots(step: step)
+            HStack {
+                largeBack
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var largeBack: some View {
         Button { if !model.back() { onBack() } } label: {
             Image(systemName: "chevron.left").font(.system(size: 17, weight: .bold))
                 .foregroundColor(PermStyle.text)
@@ -1695,8 +1878,6 @@ extension PermissionStepsView {
         }
         .buttonStyle(PermPress(scale: 0.92))
         .accessibilityLabel("Back")
-        .accessibilityValue(step.progressLabel)
-        .padding(.horizontal, 16)
     }
 
     private func largeToast(_ text: String) -> some View {
@@ -1721,28 +1902,64 @@ extension PermissionStepsView {
         }
     }
 
+    /// The screen's buttons, main one first.
+    @ViewBuilder private var largeButtons: some View {
+        switch model.screen {
+        case .peoplePrime:
+            PermLargeButton(title: PermissionStepsCopy.peopleAction, disabled: model.busy) {
+                Task { await model.findMyPeople() }
+            }
+            PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.send(.notNow) }
+        case .peopleLater, .peopleFound:
+            PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
+        case .peopleGoTo:
+            PermLargeButton(title: model.pick.buttonTitle, identifier: "perm.next", disabled: !model.pick.canFinish) {
+                Task { await model.finishGoTo(reduceMotion: still) }
+            }
+            PermLargeQuietButton(title: PermissionStepsCopy.goToSkip) { model.skipGoTo() }
+        case .placesPrime:
+            PermLargeButton(title: PermissionStepsCopy.placesAction, disabled: model.awaitingLocation) {
+                model.turnOnLocation(asked: LocationManager.shared.requestForFirstRun())
+            }
+            PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.placesNotNow() }
+        case .notifyPrime:
+            PermLargeButton(title: PermissionStepsCopy.notifyAction) { allowNotifications() }
+            PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.notificationsNotNow(nightCount: nightCount) }
+        case .notifyDone:
+            PermLargeButton(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }
+        case .finished:
+            EmptyView()
+        }
+    }
+
+    /// A drawing on the page, while the text size leaves room for one.
+    @ViewBuilder private func largeDrawing<Drawing: View>(_ width: CGFloat, _ height: CGFloat,
+                                                          @ViewBuilder _ drawing: () -> Drawing) -> some View {
+        if Self.showsDrawings(typeSize) {
+            PermFitted(size: CGSize(width: width, height: height), content: drawing())
+        }
+    }
+
     @ViewBuilder private var largePrime: some View {
-        PermLargeHeader(title: PermissionStepsCopy.peopleTitle + " " + PermissionStepsCopy.peopleTitleEmphasis,
+        PermLargeHeader(title: PermissionStepsCopy.peopleTitle, emphasis: PermissionStepsCopy.peopleTitleEmphasis,
                         sub: PermissionStepsCopy.peopleSubtitle)
+        largeDrawing(393, 380) { primeOrbit }
         PermLargeLine(symbol: "lock", text: [PermissionStepsCopy.privacyLead, PermissionStepsCopy.privacyBold,
                                              PermissionStepsCopy.privacyDetail].joined(separator: " "))
-        PermLargeButton(title: PermissionStepsCopy.peopleAction, disabled: model.busy) {
-            Task { await model.findMyPeople() }
-        }
-        PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.send(.notNow) }
     }
 
     @ViewBuilder private var largeLater: some View {
         PermLargeHeader(title: PermissionStepsCopy.laterTitle, sub: PermissionStepsCopy.laterSubtitle)
+        largeDrawing(393, 380) { laterOrbit }
         PermLargeLine(symbol: "person.2", text: [PermissionStepsCopy.laterLead, PermissionStepsCopy.laterBold,
                                                  PermissionStepsCopy.laterTail].joined(separator: " "))
-        PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
     }
 
     @ViewBuilder private var largeFound: some View {
         let done = model.found.allFollowed
         PermLargeHeader(title: PermissionStepsCopy.foundTitle,
                         sub: model.limited ? PermissionStepsCopy.foundSubtitleLimited : PermissionStepsCopy.foundSubtitle)
+        largeDrawing(393, 120) { foundOrbit }
         PermLargeButton(title: done ? PermissionStepsCopy.allFollowed : PermissionStepsCopy.selectAll,
                         identifier: "perm.selectAll", disabled: model.foundPeople.isEmpty) {
             Task { await model.selectAll(reduceMotion: still) }
@@ -1757,7 +1974,6 @@ extension PermissionStepsView {
                           text: PermissionStepsCopy.addMoreTitle + ". " + PermissionStepsCopy.addMoreDetail)
             PermLargeQuietButton(title: PermissionStepsCopy.addMore, identifier: "perm.addMore") { addingMore = true }
         }
-        PermLargeButton(title: PermissionStepsCopy.next, identifier: "perm.next") { model.send(.next) }
     }
 
     private func largeFoundRow(_ p: PermPerson) -> some View {
@@ -1772,7 +1988,7 @@ extension PermissionStepsView {
 
     @ViewBuilder private var largeGoTo: some View {
         let invitees = model.invitees
-        PermLargeHeader(title: PermissionStepsCopy.goToTitle + " " + PermissionStepsCopy.goToTitleEmphasis,
+        PermLargeHeader(title: PermissionStepsCopy.goToTitle, emphasis: PermissionStepsCopy.goToTitleEmphasis,
                         sub: PermissionStepsCopy.goToSubtitle)
         ForEach(model.gridPeople) { p in largePickRow(p) }
         PermLargeQuietButton(title: PermissionStepsCopy.goToSomeoneElse, identifier: "perm.someoneElse") {
@@ -1784,12 +2000,9 @@ extension PermissionStepsView {
         } else {
             Text(PermissionStepsCopy.goToInviteHeader).font(.system(.footnote, design: .monospaced))
                 .foregroundColor(PermStyle.text2)
+                .backdropScrim()
             ForEach(invitees) { p in largeInviteRow(p) }
         }
-        PermLargeButton(title: model.pick.buttonTitle, identifier: "perm.next", disabled: !model.pick.canFinish) {
-            Task { await model.finishGoTo(reduceMotion: still) }
-        }
-        PermLargeQuietButton(title: PermissionStepsCopy.goToSkip) { model.skipGoTo() }
     }
 
     private func largePickRow(_ p: PermPerson) -> some View {
@@ -1801,6 +2014,7 @@ extension PermissionStepsView {
                 PermFace(initial: p.initial, color: p.color, size: 44, look: on ? .picked : .plain)
                 Text(p.name).font(.system(.body, weight: .semibold)).foregroundColor(PermStyle.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .backdropScrim()
                 Spacer(minLength: 0)
                 Image(systemName: on ? "checkmark.circle.fill" : "circle")
                     .font(.system(.title3)).foregroundColor(on ? PermStyle.check : PermStyle.text2)
@@ -1823,66 +2037,104 @@ extension PermissionStepsView {
     }
 
     @ViewBuilder private var largePlaces: some View {
-        PermLargeHeader(title: PermissionStepsCopy.placesTitle + " " + PermissionStepsCopy.placesTitleEmphasis,
+        PermLargeHeader(title: PermissionStepsCopy.placesTitle, emphasis: PermissionStepsCopy.placesTitleEmphasis,
                         sub: PermissionStepsCopy.placesSubtitle)
+        largeDrawing(PermMapCard.size.width, PermMapCard.size.height) {
+            PermMapCard(dropped: dropped, labeled: labeled, skyShown: skyShown)
+        }
         PermLargeLine(symbol: "mappin",
                       text: PermissionStepsCopy.whileUsingTitle + ". " + PermissionStepsCopy.whileUsingDetail)
         PermLargeLine(symbol: "moon", text: PermissionStepsCopy.alwaysTitle + ". " + PermissionStepsCopy.alwaysDetail)
         PermLargeLine(symbol: "lock", text: PermissionStepsCopy.placesTrust)
-        PermLargeButton(title: PermissionStepsCopy.placesAction, disabled: model.awaitingLocation) {
-            model.turnOnLocation(asked: LocationManager.shared.requestForFirstRun())
-        }
-        PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.placesNotNow() }
     }
 
     @ViewBuilder private var largeNotify: some View {
-        PermLargeHeader(title: PermissionStepsCopy.notifyTitle + " " + PermissionStepsCopy.notifyTitleEmphasis,
+        PermLargeHeader(title: PermissionStepsCopy.notifyTitle, emphasis: PermissionStepsCopy.notifyTitleEmphasis,
                         sub: PermissionStepsCopy.notifySubtitle)
+        largeDrawing(353, 340) { PermLockPreview(pushShown: pushShown, alsoShown: alsoShown) }
         PermLargeLine(symbol: "sun.max",
                       text: PermissionStepsCopy.lateMorningTitle + ". " + PermissionStepsCopy.lateMorningDetail)
         PermLargeLine(symbol: "person.2",
                       text: PermissionStepsCopy.friendsTitle + ". " + PermissionStepsCopy.friendsDetail)
-        PermLargeButton(title: PermissionStepsCopy.notifyAction) { allowNotifications() }
-        PermLargeQuietButton(title: PermissionStepsCopy.notNow) { model.notificationsNotNow(nightCount: nightCount) }
     }
 
     @ViewBuilder private func largeNotifyDone(on: Bool) -> some View {
         PermLargeHeader(title: on ? PermissionStepsCopy.notifyOnTitle : PermissionStepsCopy.notifyOffTitle,
                         sub: on ? PermissionStepsCopy.notifyOnSubtitle : PermissionStepsCopy.notifyOffSubtitle)
+        largeDrawing(353, 340) { PermLockPreview(pushShown: pushShown, alsoShown: on, empty: !on, ok: on) }
         PermLargeLine(symbol: on ? "bell.slash" : "bell",
                       text: (on ? PermissionStepsCopy.tooMuchTitle : PermissionStepsCopy.settingsTitle) + ". "
                             + PermissionStepsCopy.settingsDetail)
-        PermLargeButton(title: PermissionStepsCopy.openProfile, identifier: "perm.next") { model.send(.next) }
+    }
+}
+
+/// A drawing made at a fixed size, scaled down to fit the page (never up), in the middle.
+private struct PermFitted<Content: View>: View {
+    let size: CGSize
+    let content: Content
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(size.width / size.height, contentMode: .fit)
+            .frame(maxWidth: size.width)
+            .overlay(alignment: .topLeading) {
+                GeometryReader { geo in
+                    content
+                        .frame(width: size.width, height: size.height, alignment: .topLeading)
+                        .scaleEffect(geo.size.width / size.width, anchor: .topLeading)
+                }
+            }
+            .frame(maxWidth: .infinity)
     }
 }
 
 private struct PermLargeHeader: View {
     let title: String
+    var emphasis: String? = nil
     let sub: String
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var words: Text {
+        let plain = Text(title).foregroundColor(PermStyle.text)
+        guard let emphasis else { return plain }
+        return plain + Text(" " + emphasis).italic().foregroundStyle(PermStyle.headlineGradient(scheme))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(.title, design: .serif, weight: .semibold)).foregroundColor(PermStyle.text)
+            words
+                // The canvas's headline is a large title; the accessibility sizes start from less.
+                .font(.system(typeSize.isAccessibilitySize ? .title : .largeTitle, design: .serif, weight: .semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(sub).font(.system(.body)).foregroundColor(PermStyle.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .backdropScrim()
     }
 }
 
-/// An icon over its line, so the words get the full width.
+/// An icon by its line. At the accessibility sizes it's over the line, so the words get the full
+/// width.
 private struct PermLargeLine: View {
     let symbol: String
     let text: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        layout {
             Image(systemName: symbol).font(.system(.title3, weight: .semibold)).foregroundColor(PermStyle.text)
                 .accessibilityHidden(true)
             Text(text).font(.system(.body)).foregroundColor(PermStyle.text2)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .backdropScrim()
     }
 }
 
@@ -1931,7 +2183,8 @@ private struct PermLargeQuietButton: View {
     }
 }
 
-/// A person: face, name and line, then their button under them.
+/// A person: face, name and line, then their button beside them, or under them at the
+/// accessibility sizes.
 private struct PermLargePerson: View {
     let person: PermPerson
     let detail: String
@@ -1939,17 +2192,40 @@ private struct PermLargePerson: View {
     let spoken: String
     let on: Bool
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            PermFace(initial: person.initial, color: person.color, size: 44)
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                face
+                words
+                pill
+            }
+        } else {
+            HStack(spacing: 12) {
+                face
+                words
+                Spacer(minLength: 0)
+                pill.layoutPriority(1)
+            }
+        }
+    }
+
+    private var face: some View { PermFace(initial: person.initial, color: person.color, size: 44) }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 4) {
             Text(person.name).font(.system(.body, weight: .semibold)).foregroundColor(PermStyle.text)
                 .fixedSize(horizontal: false, vertical: true)
             Text(detail).font(.system(.footnote, design: .monospaced)).foregroundColor(PermStyle.text2)
                 .fixedSize(horizontal: false, vertical: true)
-            PermPillLarge(title: button, on: on, action: action)
-                .accessibilityLabel(spoken)
         }
+        .backdropScrim()
+    }
+
+    private var pill: some View {
+        PermPillLarge(title: button, on: on, action: action)
+            .accessibilityLabel(spoken)
     }
 }
 

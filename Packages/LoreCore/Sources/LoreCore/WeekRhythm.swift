@@ -192,6 +192,9 @@ public enum WeekCopy {
     public static let openDraft = "Open your draft night"
     public static let addedFine = "Added. Only you can see it."
     public static let addedToast = "Added as a draft night"
+    /// The plan wasn't added: a night you started logging is never replaced.
+    public static let draftKeptToast = "You have a draft night already, so that one stays."
+    public static let planFailedToast = "Couldn't add that plan. Try again."
     public static let mapLegend = "your saved places"
     public static let exploreFoot = "Places and neighborhoods only, from public nights with 3+ people each. "
         + "Never live. The dots on the map are your saved places."
@@ -234,6 +237,10 @@ public enum WeekCopy {
     /// "Saved Bar Pisellino to Want to try".
     public static func savedToast(_ place: String) -> String { "Saved \(place) to Want to try" }
     public static let removedToast = "Removed from Want to try"
+    public static let saveFailedToast = "Couldn't save that place. Try again."
+    /// A place with no spot known, tapped: the map can't go there.
+    public static let noSpotToast = "That place isn't on the map yet."
+    public static let removeFailedToast = "Couldn't remove that place. Try again."
 }
 
 // MARK: - Nights

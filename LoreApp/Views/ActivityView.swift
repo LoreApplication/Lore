@@ -85,7 +85,7 @@ struct ActivityView: View {
                 let rows = Self.inboxRows(activity.rows)
                 if rows.isEmpty {
                     if activity.loading && loads {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+                        ScreenLoading(screen: .activity, padding: 60)
                     } else {
                         empty
                     }
@@ -141,6 +141,7 @@ struct ActivityView: View {
             PeopleSearchSheet(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
                               fixture: searchFixture)
         }
+        .failureHaptic(failure)
     }
 
     /// Your nights, for the night each invite is about (the same read the People tab's Invite uses).
@@ -159,6 +160,7 @@ struct ActivityView: View {
     /// One warm line and Invite friends (LoreCore `EmptyStates.activity`).
     private var empty: some View {
         VStack(alignment: .leading, spacing: Theme.spaceXL) {
+            ScreenStateMark(screen: .activity)
             Text(EmptyStates.activity.line)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)

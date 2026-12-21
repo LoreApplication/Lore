@@ -81,6 +81,8 @@ struct ExploreView: View {
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
     /// The photos the feed already loaded, for the cards' photo counts.
     @ObservedObject private var photoIndex = ExplorePhotoIndex.shared
+    /// The map was sent to a place (not an area or a night): a load landing leaves it there.
+    @State private var atPlace = false
     /// Only the newest recommendation lookup may move the map.
     @State private var placeLookup = LatestRequest<String>()
     /// Only the newest toast's timer may hide it.
@@ -91,6 +93,7 @@ struct ExploreView: View {
     @Environment(\.colorScheme) private var scheme
     @GestureState private var drag: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.nightScoresVisible) private var friendScoresVisible
 
     init(model: AppModel, explore: ExploreModel, loads: Bool = true, onLogNight: @escaping () -> Void = {},
@@ -213,13 +216,29 @@ struct ExploreView: View {
         watched(screen)
     }
 
-    /// What Explore reacts to besides taps: a block, the open night leaving, and one of your
-    /// own nights opening (its visibility decides "Try this night").
+    /// Nothing on the map moves on its own: Reduce Motion, tests and screenshots.
+    private var still: Bool { reduceMotion || MotionEnv.still }
+
+    /// What Explore reacts to besides taps: a block, a follow or an unfollow, coming back to Lore,
+    /// the open night leaving, and one of your own nights opening (its visibility decides "Try
+    /// this night").
     private func watched<Content: View>(_ content: Content) -> some View {
         content
             .onChange(of: blocks.ids) { _, ids in explore.removeBlocked(ids) }
+            .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
+                followChanged(note)
+            }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active, !skipsLoad else { return }
+                Task { await explore.refreshIfStale() }
+            }
             .onChange(of: allRoutes.map(\.id)) { _, _ in closeIfGone() }
             .onChange(of: selectedId) { _, _ in loadOwnVisibility() }
+    }
+
+    private func followChanged(_ note: Notification) {
+        guard !skipsLoad, let change = followStateChange(note) else { return }
+        Task { await explore.followChanged(userId: change.userId, state: change.state.rawValue) }
     }
 
     /// The open night was refreshed away (deleted, its owner blocked, or the list no longer has
@@ -256,7 +275,7 @@ struct ExploreView: View {
                                showsUserLocation: LocationManager.shared.hasPermission,
                                // Decoration gives way to reading at the accessibility sizes.
                                showsLights: pinsFit && !typeSize.isAccessibilitySize,
-                               animatesLights: !reduceMotion,
+                               animatesLights: !still,
                                showsLabels: pinsFit,
                                topInset: mapTop,
                                // Keeps Apple's Maps logo and Legal link above the sheet.
@@ -281,7 +300,7 @@ struct ExploreView: View {
                                    userCoordinate = c
                                    // The first fix, or one far from the cached fix the map opened on:
                                    // open on you, unless something is open.
-                                   if reframe && scope == .nearMe && !focusOpen { frameMap(animated: true) }
+                                   if reframe && scope == .nearMe && !focusOpen && !atPlace { frameMap(animated: true) }
                                })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel("Map of nights")
@@ -327,6 +346,7 @@ struct ExploreView: View {
                                      onNight: { id in recapId = id },
                                      onPlace: { place in
                                          searchOpen = false
+                                         if place.coordinate == nil { showWeekToast(WeekCopy.noSpotToast) }
                                          openPlace(place.coordinate)
                                      },
                                      fixture: initialSearch)
@@ -353,11 +373,12 @@ struct ExploreView: View {
                 userCoordinate = LocationManager.shared.lastKnownCoordinate
             }
             if !skipsLoad { await explore.load() }
+            guard !Task.isCancelled else { return }
             if let initialArea {
                 openArea(initialArea, animate: false)
             } else if let initialSelection {
                 select(initialSelection, animate: false)
-            } else {
+            } else if ExploreFirstFrame.frames(focusOpen: focusOpen, atPlace: atPlace) {
                 frameMap(animated: false)
             }
         }
@@ -844,6 +865,7 @@ struct ExploreView: View {
             // Not while the first load is out or failed: an empty map then isn't "none of your
             // people posted".
             if ExplorePeekCopy.showsTagRow(friendRoutes: friendRoutes.count, phase: loadPhase) { tagRow }
+            if loadPhase == .loading { ScreenLoading(screen: .explore, padding: Theme.spaceXL) }
             listSections
         }
     }
@@ -952,15 +974,52 @@ struct ExploreView: View {
     @ViewBuilder private var weekSections: some View {
         let data = weekData
         WeekExploreSections(data: data, start: $weekStart, added: weekAdded, focusedArea: focusArea?.name,
-                            onArea: { name in
-                                let id = "hood:\(name)"
-                                if highlights.contains(where: { $0.id == id }) { openArea(id) }
-                            },
+                            onArea: { name in openWeekArea(name) },
                             onAdd: { plan in addWeekPlan(plan, data: data) },
-                            onOpenPlace: { _ in },
-                            onSave: { place in
-                                Task { @MainActor in showWeekToast(await weekSaved.toggle(name: place.name)) }
-                            })
+                            onOpenPlace: { place in openWeekPlace(place) },
+                            onSave: { place in saveWeekPlace(place) })
+    }
+
+    /// A neighbourhood's row or pill: its glow when it has one, else the map around it. One that
+    /// wasn't glowing used to do nothing.
+    private func openWeekArea(_ name: String) {
+        switch ExploreAreaOpen.action(name: name, highlightIds: Set(highlights.map(\.id))) {
+        case .area(let id): openArea(id)
+        case .region(let region): show(region)
+        case .nothing: break
+        }
+    }
+
+    /// Everywhere Explore already knows the spot of.
+    private var knownPlaces: [WeekPlace] {
+        let hot: [WeekPlace] = explore.modules.hotPlaces.map {
+            WeekPlace(name: $0.name, area: $0.area, latitude: $0.coordinate?.latitude, longitude: $0.coordinate?.longitude)
+        }
+        return hot + weekSaved.places + ExplorePlaceFinder.places(on: allRoutes)
+    }
+
+    /// A place card in the week's sections: opened like any place on Explore. Its cards used to be
+    /// buttons that did nothing.
+    private func openWeekPlace(_ place: WeekShelfPlace) {
+        if let c = ExplorePlaceFinder.coordinate(name: place.name, area: place.area, in: knownPlaces) {
+            openPlace(c)
+        } else if let rec = ExplorePlaceFinder.recommendation(name: place.name, area: place.area,
+                                                              in: explore.recommendations.all) {
+            openRecommendation(rec)
+        } else {
+            showWeekToast(WeekCopy.noSpotToast)
+        }
+    }
+
+    /// Saves a place with its spot when it's known, so its dot shows on the map.
+    private func saveWeekPlace(_ place: WeekShelfPlace) {
+        let spot = ExplorePlaceFinder.coordinate(name: place.name, area: place.area, in: knownPlaces)
+        Task { @MainActor in
+            guard let line = await weekSaved.toggle(name: place.name, latitude: spot?.latitude,
+                                                    longitude: spot?.longitude) else { return }
+            if line == WeekCopy.saveFailedToast || line == WeekCopy.removeFailedToast { FaceliftHaptics.error() }
+            showWeekToast(line)
+        }
     }
 
     @MainActor
@@ -973,7 +1032,13 @@ struct ExploreView: View {
                               hour: NightPlan.startHour(weekday: cal.component(.weekday, from: day)), photos: data.photos)
         let again = weekAdded.contains(plan.start.key)
         if !again {
-            WeekDraftWriter.save(draft, date: WeekRhythm.dayString(now, calendar: cal))
+            let kept = LogDraftStore.shared.hasDraft
+            guard WeekDraftWriter.save(draft, date: WeekRhythm.dayString(now, calendar: cal)) else {
+                // Nothing was added: say so, and don't mark the plan as in your night.
+                FaceliftHaptics.error()
+                showWeekToast(kept ? WeekCopy.draftKeptToast : WeekCopy.planFailedToast)
+                return
+            }
             weekAdded.insert(plan.start.key)
             showWeekToast(WeekCopy.addedToast)
         }
@@ -1446,6 +1511,8 @@ struct ExploreView: View {
     private func openArea(_ id: String, at night: String? = nil, animate: Bool = true) {
         guard let h = highlights.first(where: { $0.id == id }) else { return }
         dropPlaceLookup()
+        explore.settleWindow()
+        atPlace = false
         areaPaging = true
         focusArea = ExploreArea(id: h.id, name: h.name)
         detent = .peek
@@ -1466,6 +1533,8 @@ struct ExploreView: View {
         revealTask?.cancel()
         guard let route = allRoutes.first(where: { $0.id == id }) else { return }
         dropPlaceLookup()
+        explore.settleWindow()
+        atPlace = false
         if area == nil && !(areaPaging && areaRoutes.contains { $0.id == id }) {
             // From the sheet's row or list: the pager swipes every night, and the map focuses
             // each one's neighbourhood.
@@ -1479,7 +1548,7 @@ struct ExploreView: View {
         if let region = ExploreHighlights.focusRegion(h, route: route) {
             fly(to: roomy(region), animated: animate)
         }
-        let steps = ExploreRouteBuilder.revealSteps(stopCount: route.stops.count, reduceMotion: reduceMotion || !animate)
+        let steps = ExploreRouteBuilder.revealSteps(stopCount: route.stops.count, reduceMotion: still || !animate)
         revealCount = steps.first ?? route.stops.count
         guard steps.count > 1 else { return }
         revealTask = Task { @MainActor in
@@ -1500,6 +1569,7 @@ struct ExploreView: View {
         revealCount = 0
         focusArea = nil
         areaPaging = false
+        atPlace = false
     }
 
     /// ✕, a tap outside the area, or a drag down: back to the whole city.
@@ -1517,12 +1587,20 @@ struct ExploreView: View {
         case .area(let id):
             openArea(id)
         case .region(let region):
-            closeFocus()
-            detent = .peek
-            fly(to: region)
+            show(region)
         case .nothing:
             break
         }
+    }
+
+    /// The map around a place or an area with nothing glowing there, with whatever was open closed.
+    private func show(_ region: ExploreRegion) {
+        dropPlaceLookup()
+        explore.settleWindow()
+        closeFocus()
+        detent = .peek
+        fly(to: region)
+        atPlace = true
     }
 
     /// A recommendation: found in Apple Maps (once, cached), then opened like any place. Only
@@ -1557,11 +1635,12 @@ struct ExploreView: View {
     /// app on one.
     private func fly(to region: ExploreRegion, animated: Bool = true) {
         cameraCounter += 1
-        camera = ExploreCameraRequest(id: cameraCounter, region: region.clamped, animated: animated && !reduceMotion)
+        camera = ExploreCameraRequest(id: cameraCounter, region: region.clamped, animated: animated && !still)
     }
 
     /// Near me: the map around you. Friends' nights (or no fix yet): this window's nights.
     private func frameMap(animated: Bool) {
+        atPlace = false
         if scope == .nearMe, let c = userCoordinate, let region = ExploreBrowse.nearMe(c) {
             fly(to: region, animated: animated)
         } else {

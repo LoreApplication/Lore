@@ -332,7 +332,7 @@ struct NightView: View {
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+            ScreenLoading(screen: .night, padding: 50)
         case .loaded(let night):
             loaded(night)
         case .notAvailable:
@@ -438,6 +438,7 @@ struct NightView: View {
                      failure: model.askFailure) {
             Task { await model.askToBeAdded() }
         }
+        .failureHaptic(model.askFailure)
     }
 
     /// The public version's Follow button. Named only when the account is public. It doesn't
@@ -455,6 +456,7 @@ struct NightView: View {
                     Task { await model.followOwner() }
                 }
             }
+            .failureHaptic(model.followError)
         }
     }
 

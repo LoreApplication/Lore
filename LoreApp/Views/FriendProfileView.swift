@@ -752,6 +752,7 @@ struct FriendProfileView: View {
             }
         }
         .padding(.top, Facelift.Space.xs)
+        .failureHaptic(model.actionError)
     }
 
     /// Blocked, loading, failed, or nights you can't see: what shows instead of the tabs. Nil
@@ -800,6 +801,7 @@ struct FriendProfileView: View {
 
                     nights
                 }
+                .failureHaptic(model.actionError)
                 .padding(.horizontal, ProfileFlags.showsTabs ? 18 : Theme.pageEdge)
                 .padding(.vertical, ProfileFlags.showsTabs ? 18 : Theme.spaceLG)
                 .padding(.bottom, ProfileFlags.showsTabs ? 0 : Theme.spaceXL)
@@ -984,7 +986,7 @@ struct FriendProfileView: View {
         if model.blocked {
             blockedNote
         } else if model.loading {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            ScreenLoading(screen: .profile, padding: 40)
         } else if model.loadFailed {
             note(icon: "person.slash", text: "Couldn't load this profile.") {
                 Task { await model.reload() }
@@ -997,7 +999,7 @@ struct FriendProfileView: View {
                 note(icon: "heart", text: lockedText)
             }
         } else if model.nightsLoading && model.posts.isEmpty {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            ScreenLoading(screen: .nights, padding: 40)
         } else if model.nightsFailed && model.posts.isEmpty {
             note(icon: "heart", text: "Couldn't load their nights.") {
                 Task { await model.loadNights() }

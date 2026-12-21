@@ -435,7 +435,7 @@ private struct JanFirstPackFan: View {
         } else {
             withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { lifted = next }
         }
-        UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.6)
+        FaceliftHaptics.selection()
     }
 
     private func accessibilityText(_ night: HallOfFameMomentNight) -> String {

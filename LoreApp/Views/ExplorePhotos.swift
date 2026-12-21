@@ -48,6 +48,8 @@ final class ExploreLookAround {
 
     private let memory = NSCache<NSString, UIImage>()
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    /// Requests that failed rather than coming back empty (offline): asked again next time.
+    private var failed = Set<String>()
     /// Places Apple has no Look Around for: not asked again this launch.
     private var none = Set<String>()
 
@@ -97,19 +99,21 @@ final class ExploreLookAround {
                 let snapshot = try await MKLookAroundSnapshotter(scene: scene, options: options).snapshot
                 return snapshot.image
             } catch {
+                self.failed.insert(key)
                 return nil
             }
         }
         inFlight[key] = task
         let image = await task.value
         inFlight[key] = nil
+        let requestFailed = failed.remove(key) != nil
         if let image {
             memory.setObject(image, forKey: key as NSString)
             if let folder = Self.folder, let url = Self.file(key), let data = image.jpegData(compressionQuality: 0.8) {
                 try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 try? data.write(to: url, options: .atomic)
             }
-        } else {
+        } else if ExplorePictureRule.remembersMissing(gotPicture: false, requestFailed: requestFailed) {
             none.insert(key)
         }
         return image
@@ -203,6 +207,8 @@ struct ExploreNightPhoto: View {
                 }
                 lookAround = nil
                 let image = await ExploreLookAround.shared.image(stop.coordinate, size: size, dark: scheme == .dark)
+                // Another night's now: this picture isn't its.
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { lookAround = image }
             }
         }
@@ -232,6 +238,7 @@ struct ExploreRecPhoto: View {
             .task(id: "\(rec.id)@\(Int(geo.size.width))x\(Int(geo.size.height))") {
                 guard ExploreLookAround.isEnabled else { return }
                 let loaded = await RecommendationPlaces.shared.photo(for: rec, size: geo.size)
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { image = loaded }
             }
         }
@@ -272,6 +279,7 @@ struct ExplorePlacePhoto: View {
                 }
                 image = nil
                 let loaded = await ExploreLookAround.shared.image(coordinate, size: size, dark: scheme == .dark)
+                guard !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { image = loaded }
             }
         }

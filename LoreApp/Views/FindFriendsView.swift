@@ -87,7 +87,7 @@ struct FindFriendsView: View {
                 if !query.isEmpty {
                     if Self.showsNoMatch(query: query, hasResults: !results.isEmpty, loading: loading,
                                          failed: error != nil) {
-                        emptyState(icon: "person.slash", text: Self.noMatchText(query))
+                        ScreenEmpty(screen: .search, line: Self.noMatchText(query))
                     } else {
                         ForEach(results) { user in row(user) }
                     }
@@ -153,6 +153,7 @@ struct FindFriendsView: View {
                 ShareSheet(items: [draft.message])
             }
         }
+        .failureHaptic(error)
     }
 
     // MARK: Contacts section
@@ -209,7 +210,7 @@ struct FindFriendsView: View {
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
             } else if suggested.isEmpty && !syncing {
-                emptyState(icon: "sparkles", text: Self.nobodyText(contactState))
+                ScreenEmpty(screen: .people, line: Self.nobodyText(contactState))
             } else {
                 ForEach(suggested) { user in row(user) }
             }
@@ -372,16 +373,6 @@ struct FindFriendsView: View {
         }
         .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
-    }
-
-    private func emptyState(icon: String, text: String) -> some View {
-        VStack(spacing: Theme.spaceSM) {
-            Image(systemName: icon).font(Theme.display).foregroundColor(Theme.border)
-                .accessibilityHidden(true)
-            Text(text).font(Theme.body).foregroundColor(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, Theme.spaceXL)
     }
 
     // MARK: Actions

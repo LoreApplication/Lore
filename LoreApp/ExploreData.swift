@@ -41,6 +41,10 @@ final class ExploreModel: ObservableObject {
     /// The New here shelves' places: the bundled New York list (NightRecommendations.swift).
     var recommendations: NightRecommendationCatalog = .newYork
     private var didPickWindow = false
+    /// The load that is out. Everyone who asks for one meanwhile waits for this one.
+    private var loadTask: Task<Void, Never>?
+    /// When the nights on the map landed, for coming back to Lore (`ExploreRefreshRule`).
+    private var loadedAt: Date?
     /// Only the newest request for the layers lands (two for one window used to race).
     private var layerRequests = LatestRequest<ExploreModulesKey>()
     /// The request that is out or landed last, so a pan doesn't ask twice for one place.
@@ -63,10 +67,30 @@ final class ExploreModel: ObservableObject {
         window = picked
     }
 
+    /// Something was opened: the window on screen stays, as if it had been picked. The first load
+    /// used to move to another window as it landed, which closed the night you'd just opened.
+    func settleWindow() { didPickWindow = true }
+
     /// Loads a month of your people's nights. The first load opens on the first window that has
     /// one (Tonight, then This weekend, then This month), so the map opens alive.
+    ///
+    /// The load is the model's own, not its caller's: leaving Explore cancels the page's task, and
+    /// that used to land as "couldn't load" while coming straight back skipped loading at all.
     func load() async {
-        guard !loading else { return }
+        if let loadTask { return await loadTask.value }
+        let task = Task { await self.performLoad() }
+        loadTask = task
+        await task.value
+    }
+
+    /// Coming back to Lore with Explore on screen: load again once what's here is old.
+    func refreshIfStale() async {
+        guard ExploreRefreshRule.isDue(loadedAt: loadedAt, now: now()) else { return }
+        await load()
+    }
+
+    private func performLoad() async {
+        defer { loadTask = nil }
         loading = true
         loadFailed = false
         let since = ExploreTimeWindow.month.earliestNightDate(now: now())
@@ -76,6 +100,7 @@ final class ExploreModel: ObservableObject {
             friendRoutes = ExploreRouteFilter.visible(Self.routes(from: page),
                                                       blocked: SupabaseAPI.shared.blockedIds)
             hasLoaded = true
+            loadedAt = now()
             let opening = ExploreWindowPick.opening(current: window, userPicked: didPickWindow,
                                                     routes: friendRoutes, now: now())
             didPickWindow = true
@@ -99,6 +124,8 @@ final class ExploreModel: ObservableObject {
         guard layerRequests.isCurrent(ticket) else { return }
         layerRequests.finish(ticket)
         layers.land(fresh, for: key)
+        // The map moved away while this was out: ask again for where it is now.
+        if layers.isLeftBehind(window: window, center: moduleCenter) { await reloadModules() }
     }
 
     private var moduleCenter = ExploreRegion.newYork.center
@@ -119,6 +146,16 @@ final class ExploreModel: ObservableObject {
     func removeBlocked(_ blocked: Set<String>) {
         let kept = ExploreRouteFilter.visible(friendRoutes, blocked: blocked)
         if kept.count != friendRoutes.count { friendRoutes = kept }
+    }
+
+    /// A follow button anywhere changed: someone you unfollowed leaves the map now, and someone
+    /// you just followed comes onto it.
+    func followChanged(userId: String?, state: String?) async {
+        switch ExploreFollowChange.make(userId: userId, state: state) {
+        case .remove(let ownerId): removeBlocked([ownerId])
+        case .reload: await load()
+        case .nothing: break
+        }
     }
 
     /// Crowd routes (v2) for this window: unnamed, no faces.

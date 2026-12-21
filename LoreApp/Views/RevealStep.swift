@@ -264,8 +264,8 @@ struct RankWaitView: View {
             ScrollView {
                 switch gate {
                 case .loading:
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
-                        .accessibilityLabel("Loading your nights")
+                    // The header above already says what's loading.
+                    ScreenStateMark(screen: .nights).frame(maxWidth: .infinity).padding(.vertical, 50)
                 case .failed:
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         Text("Couldn't load your nights. A new night is ranked against them, so check your connection and try again.")
@@ -807,7 +807,8 @@ struct RevealStepView: View {
     /// yes on this page).
     private func orbOnPhoto(_ anchors: [String: Anchor<CGRect>]) -> some View {
         let marked = HallOfFame.isMarked(result.nightId, in: hallOfFame.marks)
-        let flies = animatesIn && !still && !MotionEnv.still && !markedOnArrival
+        let flies = HallOfFameSeal.flies(markedOnArrival: markedOnArrival, animates: animatesIn,
+                                         still: still || MotionEnv.still)
         return GeometryReader { geo in
             if marked, let photo = anchors["photo"] {
                 let slot: CGRect? = anchors["slot"].map { geo[$0] }

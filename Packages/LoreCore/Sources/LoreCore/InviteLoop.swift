@@ -609,3 +609,32 @@ public func inviteRankedLine(score: Double?, date: String) -> String {
     if let day = inviteDayLabel(date) { parts.append(day) }
     return parts.joined(separator: " · ")
 }
+
+/// The night card's neighborhood and sky, from the stops as they were logged.
+public enum InviteCardScene {
+    /// The neighborhood on the card's date line: the one most stops name, else the one most of
+    /// their spots are in (a stop found by its place on the map has no name for it), else nil.
+    public static func area(areas: [String?], places: [NightSkyPlace?],
+                            table: [ExploreNeighbourhood] = ExploreNeighbourhoods.newYork) -> String? {
+        if let named = NightNameChips.mainArea(areas) { return named }
+        let hoods = places.compactMap { $0 }
+            .map { ExploreCoordinate(latitude: $0.latitude, longitude: $0.longitude) }
+            .filter(\.isValid)
+            .map { ExploreNeighbourhoods.area(for: $0, in: table).name }
+        return NightNameChips.mainArea(hoods)
+    }
+
+    /// Where each of the card's stops is, by name: the card's stops are in timeline order and the
+    /// logged ones may not be. Two stops with one name each keep their own spot, in order.
+    public static func places(venues: [String],
+                              stops: [(name: String, latitude: Double?, longitude: Double?)]) -> [NightSkyPlace?] {
+        var left = stops
+        return venues.map { venue in
+            guard let at = left.firstIndex(where: { WeekPlace.key($0.name) == WeekPlace.key(venue) }) else { return nil }
+            let stop = left.remove(at: at)
+            guard let lat = stop.latitude, let lng = stop.longitude,
+                  ExploreCoordinate(latitude: lat, longitude: lng).isValid else { return nil }
+            return NightSkyPlace(latitude: lat, longitude: lng)
+        }
+    }
+}

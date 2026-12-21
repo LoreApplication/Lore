@@ -129,8 +129,8 @@ struct ImportNightsView: View {
             case .working:
                 VStack(alignment: .leading, spacing: 0) {
                     StepHeader(title: ImportSourcesView.title, sub: "Looking for your nights…", onClose: close)
-                    ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
-                        .accessibilityLabel("Looking for your nights")
+                    // The header above already says what's happening.
+                    ScreenStateMark(screen: .nights).frame(maxWidth: .infinity).padding(.vertical, 50)
                     Spacer(minLength: 0)
                 }
             case .card(let card):

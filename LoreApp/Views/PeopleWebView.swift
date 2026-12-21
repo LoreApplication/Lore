@@ -1193,21 +1193,16 @@ struct PeopleCardCarousel<Card: View>: View {
     @ViewBuilder let card: (String, Bool) -> Card
 
     @State private var current: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(ids: [String], initialId: String, onPage: @escaping (String) -> Void,
          onTapOutside: @escaping () -> Void, @ViewBuilder card: @escaping (String, Bool) -> Card) {
-        self.ids = ids
+        self.ids = PeopleCarousel.pages(ids)
         self.initialId = initialId
         self.onPage = onPage
         self.onTapOutside = onTapOutside
         self.card = card
         _current = State(initialValue: initialId)
-    }
-
-    /// The card in view and its two neighbours.
-    static func isNear(_ index: Int, to current: String?, in ids: [String]) -> Bool {
-        guard let current, let at = ids.firstIndex(of: current) else { return false }
-        return abs(index - at) <= 1
     }
 
     var body: some View {
@@ -1220,8 +1215,15 @@ struct PeopleCardCarousel<Card: View>: View {
             .scrollPosition(id: $current, anchor: .center)
             .onAppear { proxy.scrollTo(initialId, anchor: .center) }
         }
-        .onChange(of: current) { _, id in
+        .onChange(of: current) { old, id in
+            // One light tick per card, as a picker gives.
+            if PeopleCarousel.taps(from: old, to: id) { FaceliftHaptics.selection() }
             if let id { onPage(id) }
+        }
+        .onChange(of: ids) { old, new in
+            // Someone left the web with the cards open (you blocked them): on to the next card.
+            let next = PeopleCarousel.landing(current: current, old: old, new: new)
+            if next != current { current = next }
         }
     }
 
@@ -1241,8 +1243,15 @@ struct PeopleCardCarousel<Card: View>: View {
     }
 
     private func page(_ index: Int, _ id: String) -> some View {
-        card(id, Self.isNear(index, to: current, in: ids))
+        // The cards either side sit a step back and come forward as you swipe to them.
+        let steps = !reduceMotion && !MotionEnv.still
+        return card(id, PeopleCarousel.isNear(index, to: current, in: ids))
             .containerRelativeFrame(.horizontal) { width, _ in min(width, 420) }
+            .scrollTransition(.interactive, axis: .horizontal) { content, phase in
+                content
+                    .scaleEffect(steps && !phase.isIdentity ? CGFloat(PeopleCarousel.sideScale) : 1, anchor: .bottom)
+                    .opacity(steps && !phase.isIdentity ? PeopleCarousel.sideOpacity : 1)
+            }
             .id(id)
             .accessibilityHidden(id != current)
     }

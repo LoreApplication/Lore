@@ -77,6 +77,7 @@ struct ShareEndView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .failureHaptic(status)
     }
 
     /// "✓ Saved · #2 of your nights", and "Not now" at the top right.

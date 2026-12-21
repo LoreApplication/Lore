@@ -1,6 +1,7 @@
 import CoreHaptics
 import Foundation
 import LoreCore
+import SwiftUI
 import UIKit
 
 /// Plays the facelift's named haptics (`FaceliftHapticMoment`): `FaceliftHaptics.play(.tab)`.
@@ -35,6 +36,20 @@ enum FaceliftHaptics {
     static func play(_ moment: FaceliftHapticMoment) {
         play(FaceliftHapticPlan.steps(for: moment, enabled: isEnabled()))
     }
+
+    // MARK: The shared set
+    //
+    // The three every screen uses, so the same thing feels the same everywhere. A screen that
+    // shows a failure line uses `.failureHaptic(line)` rather than calling `error()` itself.
+
+    /// It worked: a save, a send, a follow request answered.
+    static func success() { play(.saved) }
+
+    /// It didn't, and the screen says so.
+    static func error() { play(.failed) }
+
+    /// On to the next one: a swipe between cards, a filter.
+    static func selection() { play(.selection) }
 
     /// Plays `steps` on UIKit's generators, each at its delay (empty when haptics are off).
     private static func play(_ steps: [FaceliftHapticStep]) {
@@ -111,6 +126,8 @@ enum FaceliftHaptics {
             UIImpactFeedbackGenerator(style: uiStyle(style)).impactOccurred(intensity: CGFloat(intensity))
         case .success:
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+        case .error:
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
         }
     }
 
@@ -168,4 +185,22 @@ final class MotionHapticEngine {
             return false
         }
     }
+}
+
+/// The shared error haptic for a screen's own failure line: played when the line shows up or says
+/// something new, never when it clears.
+private struct FailureHaptic: ViewModifier {
+    let line: String?
+
+    func body(content: Content) -> some View {
+        content.onChange(of: line) { old, new in
+            if FaceliftHapticPlan.playsFailure(old: old, new: new) { FaceliftHaptics.error() }
+        }
+    }
+}
+
+extension View {
+    /// Plays the shared error haptic whenever `line` (the text a screen shows when something you
+    /// asked for didn't work) appears or changes.
+    func failureHaptic(_ line: String?) -> some View { modifier(FailureHaptic(line: line)) }
 }

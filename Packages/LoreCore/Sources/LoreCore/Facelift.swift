@@ -186,6 +186,10 @@ public enum FaceliftHapticMoment: Equatable, Sendable {
     /// A night going into your Hall of Fame: three rising soft taps, then success (the mockup's
     /// reward pattern).
     case hallOfFame
+    /// Moving from one thing to the next: a swipe from card to card, a filter.
+    case selection
+    /// Something you asked for didn't work, and the screen says so.
+    case failed
 }
 
 public enum FaceliftImpactStyle: String, Equatable, Sendable {
@@ -200,6 +204,8 @@ public enum FaceliftHapticKind: Equatable, Sendable {
     case impact(FaceliftImpactStyle, intensity: Double)
     /// `UINotificationFeedbackGenerator`, `.success`.
     case success
+    /// `UINotificationFeedbackGenerator`, `.error`.
+    case error
 }
 
 /// One step of a haptic, `delay` seconds after the moment starts.
@@ -270,7 +276,18 @@ public enum FaceliftHapticPlan {
                     FaceliftHapticStep(.impact(.soft, intensity: 0.6), after: 0.06),
                     FaceliftHapticStep(.impact(.soft, intensity: 0.8), after: 0.12),
                     FaceliftHapticStep(.success, after: 0.2)]
+        case .selection:
+            return [FaceliftHapticStep(.selection)]
+        case .failed:
+            return [FaceliftHapticStep(.error)]
         }
+    }
+
+    /// Whether a screen's failure line changing from `old` to `new` plays `.failed`: when a line
+    /// shows up or says something new. Clearing it, or the same line again, plays nothing.
+    public static func playsFailure(old: String?, new: String?) -> Bool {
+        let next = new?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return !next.isEmpty && next != (old?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
     }
 }
 

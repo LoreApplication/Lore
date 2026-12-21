@@ -56,8 +56,21 @@ final class OnboardingLayoutXLTests: XCTestCase {
             XLLayoutProbe.phone.height, "at the largest size the words and buttons need scrolling")
     }
 
-    func testPermissionStepsKeepTheMockupCanvasAtStandardSizes() {
-        XCTAssertFalse(PermissionStepsView.usesLargeText(.large))
-        XCTAssertFalse(PermissionStepsView.usesLargeText(.xxxLarge))
+    /// The canvas is drawn for the default text size, so it stays there and below.
+    func testPermissionStepsKeepTheMockupCanvasAtTheDefaultSize() {
+        for size in [DynamicTypeSize.xSmall, .medium, .large] {
+            XCTAssertFalse(PermissionStepsView.usesLargeText(size), "\(size)")
+        }
+    }
+
+    /// Any larger size gets the page whose type grows. Its drawings stay until the accessibility
+    /// sizes, and its buttons sit under the scrolling content.
+    func testPermissionStepsGrowAboveTheDefaultSize() {
+        for size in [DynamicTypeSize.xLarge, .xxLarge, .xxxLarge] {
+            XCTAssertTrue(PermissionStepsView.usesLargeText(size), "\(size)")
+            XCTAssertTrue(PermissionStepsView.showsDrawings(size), "\(size)")
+            XLLayoutProbe.assertButtonsBelowScroll(permissionSteps(), size: size, buttonArea: 100, "step 4 at \(size)")
+        }
+        XCTAssertFalse(PermissionStepsView.showsDrawings(.accessibility1))
     }
 }

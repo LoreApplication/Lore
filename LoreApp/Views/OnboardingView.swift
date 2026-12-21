@@ -41,16 +41,20 @@ struct OnboardingView: View {
                 Text(shownHeadline)
                     .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
+                    .backdropScrim()
                     .padding(.top, newYearsEve == nil ? Theme.spaceXL : Theme.spaceXS)
                 Text(shownSubhead)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceXL)
+                    .padding(.top, Theme.spaceSM)
+                    .backdropScrim()
+                    .padding(.bottom, Theme.spaceXL)
 
                 NightCard(ev: Self.exampleNight, rank: 1, score: 9.1, db: Self.exampleDB,
                           fresh: false, bucket: .loved, showScore: false)
                 Text("Example night")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .backdropScrim()
                     .padding(.top, Theme.spaceMD).padding(.bottom, Theme.spaceXL)
 
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
@@ -61,6 +65,7 @@ struct OnboardingView: View {
                     OnboardingRow(icon: "person.badge.plus", title: "Bring your friends",
                                   detail: "Their nights show up in your feed.")
                 }
+                .backdropScrim()
                 .padding(.bottom, Theme.spaceLG)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -81,7 +86,7 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, Theme.spaceXL)
         .padding(.vertical, Theme.spaceLG)
-        .background(Theme.background.ignoresSafeArea())
+        .background { backdrop }
         // Onboarding is already done by now; closing Find friends goes on to past nights, over the
         // feed, which RootView rebuilds so follows made here show up.
         .sheet(isPresented: $showFindFriends, onDismiss: {
@@ -107,12 +112,22 @@ struct OnboardingView: View {
         }
     }
 
+    /// Star trails, as behind the steps that follow (nobody has landed yet, so none in color).
+    private var backdrop: some View {
+        ZStack {
+            Theme.background
+            OnboardingBackdrop(state: OnboardingBackdropState())
+        }
+        .ignoresSafeArea()
+    }
+
     /// "NEW YEAR'S EVE" over the headline, as the Jan 1 prompt's overline; nothing the rest of the year.
     @ViewBuilder private var newYearsEveOverline: some View {
         if newYearsEve != nil {
             Text(NewYearsEveOnboarding.overline)
                 .font(Theme.caption).bold().foregroundColor(Theme.accent)
                 .fixedSize(horizontal: false, vertical: true)
+                .backdropScrim()
                 .padding(.top, Theme.spaceXL)
         }
     }

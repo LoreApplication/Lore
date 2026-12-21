@@ -212,11 +212,11 @@ struct FollowRequestsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if loading {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                        ScreenLoading(screen: .requests, padding: 50)
                     } else if loadFailed {
                         emptyState(text: "Couldn't load your requests.") { Task { await load() } }
                     } else if requests.incoming.isEmpty && requests.sent.isEmpty {
-                        emptyState(text: "No requests waiting. People who ask to follow you show up here.")
+                        ScreenEmpty(screen: .requests)
                     } else {
                         if let failure {
                             Text(failure)
@@ -269,6 +269,7 @@ struct FollowRequestsView: View {
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followRequestsChanged)) { _ in
             Task { await load() }
         }
+        .failureHaptic(failure)
     }
 
     // MARK: Rows

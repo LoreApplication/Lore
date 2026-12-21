@@ -11,8 +11,11 @@ final class EmptyStateViewsTests: XCTestCase {
     private let phoneWidth: CGFloat = 393
 
     func testEveryEmptyStateFitsThePhoneAtXL() {
-        for copy in [EmptyStates.profileNights, EmptyStates.profileGallery, EmptyStates.activity] {
-            let size = XLLayoutProbe.fittingSize(EmptyStateBlock(copy: copy), width: phoneWidth)
+        let blocks: [(copy: EmptyStateCopy, screen: StateScreen)] = [
+            (EmptyStates.profileNights, .nights), (EmptyStates.profileGallery, .gallery), (EmptyStates.activity, .activity),
+        ]
+        for (copy, screen) in blocks {
+            let size = XLLayoutProbe.fittingSize(EmptyStateBlock(copy: copy, screen: screen), width: phoneWidth)
             XCTAssertLessThanOrEqual(size.width, phoneWidth + 1, copy.line)
             XCTAssertGreaterThan(size.height, 44, "\(copy.line): the line and a 44pt button")
         }

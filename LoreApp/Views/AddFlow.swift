@@ -412,7 +412,12 @@ struct AddFlowView: View {
     /// The last screen's card: the reveal's, with who was there as the night has it now.
     private func shareEndData(_ result: RevealResult) -> ShareCardData {
         var data = Self.shareEndData(result, savedPerson: model.db.evenings[result.nightId]?.person)
-        data.area = NightNameChips.mainArea(flow.stops.map(\.area))
+        // The sky on the card is over the night's real last stop, and its date line names the
+        // neighborhood.
+        data.venuePlaces = InviteCardScene.places(
+            venues: data.venues.map { $0.name },
+            stops: flow.stops.map { (name: $0.name, latitude: $0.latitude, longitude: $0.longitude) })
+        data.area = InviteCardScene.area(areas: flow.stops.map(\.area), places: data.venuePlaces)
         return data
     }
 

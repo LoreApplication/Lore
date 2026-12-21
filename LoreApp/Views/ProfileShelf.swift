@@ -109,6 +109,7 @@ struct OwnProfileShelf: View {
                            isPresented: Binding(get: { share != nil }, set: { if !$0 { share = nil } }),
                            opensShareCard: true)
         }
+        .failureHaptic(error)
     }
 
     private func hide() {

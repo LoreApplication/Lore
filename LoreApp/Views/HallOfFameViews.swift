@@ -133,6 +133,9 @@ struct HallOfFameOrb: View {
     /// Seconds before the halo starts breathing, so a row of orbs doesn't pulse in step
     /// (the mockup's `--dl`).
     var phase: Double = 0
+    /// False leaves out the white edge, the sphere filling its room: the orb laid on a photo or
+    /// beside a line, where the edge read as a sticker's outline.
+    var outlined = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var breathe = false
@@ -192,8 +195,32 @@ struct HallOfFameOrb: View {
                  with: .radialGradient(Gradient(stops: [.init(color: Color(hex: "FFE7C2").opacity(0.9), location: 0),
                                                         .init(color: Color(hex: "FFE7C2").opacity(0), location: 1)]),
                                        center: p(32, 33), startRadius: 0, endRadius: 30 * s))
-        // The white edge (`out()`: r 19 stroked 7 wide).
-        ctx.fill(Path(ellipseIn: CGRect(x: 9.5 * s, y: 10.5 * s, width: 45 * s, height: 45 * s)), with: .color(.white))
+        if outlined {
+            // The white edge (`out()`: r 19 stroked 7 wide).
+            ctx.fill(Path(ellipseIn: CGRect(x: 9.5 * s, y: 10.5 * s, width: 45 * s, height: 45 * s)), with: .color(.white))
+            drawSphere(in: ctx, scale: s)
+        } else {
+            // The same size without the edge: the sphere grows to where the edge ended.
+            var full = ctx
+            let c = p(32, 33), grow: CGFloat = 45.0 / 38.0
+            full.translateBy(x: c.x, y: c.y)
+            full.scaleBy(x: grow, y: grow)
+            full.translateBy(x: -c.x, y: -c.y)
+            drawSphere(in: full, scale: s)
+        }
+        // The sparkle.
+        var star = Path()
+        star.move(to: p(49, 10))
+        for pt in [(50.4, 13.6), (54, 15), (50.4, 16.4), (49, 20), (47.6, 16.4), (44, 15), (47.6, 13.6)] {
+            star.addLine(to: p(pt.0, pt.1))
+        }
+        star.closeSubpath()
+        ctx.fill(star, with: .color(.white))
+    }
+
+    /// The sphere with its gleam and highlight.
+    private func drawSphere(in ctx: GraphicsContext, scale s: CGFloat) {
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * s, y: y * s) }
         // The sphere: cream to peach to pink to lilac, lit from the top left.
         let sphere = Path(ellipseIn: CGRect(x: 13 * s, y: 14 * s, width: 38 * s, height: 38 * s))
         ctx.fill(sphere, with: .radialGradient(Gradient(stops: [
@@ -211,14 +238,6 @@ struct HallOfFameOrb: View {
         highlight.rotate(by: .degrees(-32))
         highlight.fill(Path(ellipseIn: CGRect(x: -5.5 * s, y: -3.4 * s, width: 11 * s, height: 6.8 * s)),
                        with: .color(.white.opacity(0.85)))
-        // The sparkle.
-        var star = Path()
-        star.move(to: p(49, 10))
-        for pt in [(50.4, 13.6), (54, 15), (50.4, 16.4), (49, 20), (47.6, 16.4), (44, 15), (47.6, 13.6)] {
-            star.addLine(to: p(pt.0, pt.1))
-        }
-        star.closeSubpath()
-        ctx.fill(star, with: .color(.white))
     }
 }
 
@@ -250,15 +269,16 @@ struct HallOfFameFlightKey: PreferenceKey {
 }
 
 /// You said yes: a second orb lifts off the ask's slot and settles in the photo's bottom right
-/// corner, where it stays. `flies` false (Reduce Motion, screenshots, a night already marked):
-/// it is simply there.
+/// corner, where it stays: straight, with no outline (`HallOfFameSeal`). `flies` false (Reduce
+/// Motion, screenshots, a night already marked): it is simply there.
 struct HallOfFameOrbFlight: View {
-    static let size: CGFloat = 56
-    static let inset: CGFloat = 14
+    static let size = CGFloat(HallOfFameSeal.photo)
 
     /// The orb's centre on a photo of this frame.
     static func landing(in photo: CGRect) -> CGPoint {
-        CGPoint(x: photo.maxX - size / 2 - inset, y: photo.maxY - size / 2 - inset)
+        let c = HallOfFameSeal.landing(minX: Double(photo.minX), minY: Double(photo.minY),
+                                       maxX: Double(photo.maxX), maxY: Double(photo.maxY))
+        return CGPoint(x: c.x, y: c.y)
     }
 
     /// The ask's slot, or nil when it isn't on the page.
@@ -270,13 +290,41 @@ struct HallOfFameOrbFlight: View {
     private var atPhoto: Bool { landed || !flies || from == nil }
 
     var body: some View {
-        HallOfFameOrb(size: Self.size, breathes: false)
-            .scaleEffect(atPhoto ? 1 : 62 / Self.size)
+        HallOfFameOrb(size: Self.size, breathes: false, outlined: false)
+            .scaleEffect(atPhoto ? 1 : CGFloat(HallOfFameSeal.slot) / Self.size)
             .position(atPhoto ? to : (from ?? to))
             .onAppear {
                 guard flies else { return }
-                withAnimation(.timingCurve(0.3, 0.9, 0.3, 1, duration: 0.7).delay(0.35)) { landed = true }
+                withAnimation(.timingCurve(0.3, 0.9, 0.3, 1, duration: HallOfFameSeal.flightDuration)
+                    .delay(HallOfFameSeal.flightDelay)) { landed = true }
             }
+    }
+}
+
+/// The seal on a night page's photo, once the night is in your Hall of Fame. Marked from the
+/// page's •••, it flies from there onto the photo, as on the reveal.
+struct HallOfFamePhotoSeal: View {
+    let marked: Bool
+    /// Marked on this page, rather than already marked when it opened.
+    let markedHere: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The middle of the ••• in the bar over the photo, in the photo's own points.
+    private static func menu(_ photo: CGSize) -> CGPoint { CGPoint(x: photo.width - 22, y: -30) }
+
+    var body: some View {
+        let flies = HallOfFameSeal.flies(markedOnArrival: !markedHere, animates: true,
+                                         still: reduceMotion || MotionEnv.still)
+        GeometryReader { geo in
+            if marked {
+                HallOfFameOrbFlight(from: Self.menu(geo.size),
+                                    to: HallOfFameOrbFlight.landing(in: CGRect(origin: .zero, size: geo.size)),
+                                    flies: flies)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.32), value: marked)
+        .allowsHitTesting(false)
     }
 }
 
@@ -475,7 +523,7 @@ struct HallOfFameSwapSheet: View {
                         .padding(.bottom, 6)
                     ForEach(nights, id: \.nightId) { night in
                         HStack(spacing: 12) {
-                            HallOfFameOrb(size: 44, breathes: false)
+                            HallOfFameOrb(size: CGFloat(HallOfFameSeal.row), breathes: false)
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(titleFor(night.nightId) ?? "A night")
                                     .font(HallOfFameFont.serif(17, relativeTo: .body)).foregroundColor(HallOfFameInk.text)
@@ -557,8 +605,7 @@ struct HallOfFameFriendsLine: View {
                         }
                     }
                     .padding(.top, 14)
-                    HallOfFameOrb(size: 50)
-                        .rotationEffect(.degrees(10))
+                    HallOfFameOrb(size: CGFloat(HallOfFameSeal.friends), outlined: false)
                         .offset(x: CGFloat(max(1, min(named.count, HallOfFame.namedMax)) - 1) * 29 + 20, y: -8)
                 }
                 .frame(width: CGFloat(max(1, min(named.count, HallOfFame.namedMax))) * 29 + 75, height: 60, alignment: .topLeading)
@@ -609,13 +656,12 @@ struct HallOfFameShelfNight: Identifiable, Equatable {
 /// The mockup's profile row: "hall of fame" and "nights you marked" (DM Mono 13, text2), then a
 /// row of 138 x 180 photo tiles with 22 pt corners, 12 apart, snapping, newest first. Each has its
 /// title in Gelasio over a dark fade, the date in DM Mono, and a 48 pt orb on its top corner,
-/// tilted a little, their halos out of step. No count, and nothing at all with none. At
+/// straight, their halos out of step. No count, and nothing at all with none. At
 /// accessibility sizes, a list.
 struct HallOfFameShelf: View {
     let nights: [HallOfFameShelfNight]
     let onOpen: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
-    private static let tilts: [Double] = [10, -8, 12, -10, 8]
 
     var body: some View {
         if !nights.isEmpty {
@@ -678,8 +724,7 @@ struct HallOfFameShelf: View {
             .frame(width: 138, height: 180)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(alignment: .topTrailing) {
-                HallOfFameOrb(size: 48, phase: Double(i) * 0.55)
-                    .rotationEffect(.degrees(Self.tilts[i % Self.tilts.count]))
+                HallOfFameOrb(size: CGFloat(HallOfFameSeal.shelf), phase: Double(i) * 0.55, outlined: false)
                     .offset(x: 6, y: -12)
             }
             .contentShape(Rectangle())
@@ -693,7 +738,7 @@ struct HallOfFameShelf: View {
     private func row(_ night: HallOfFameShelfNight) -> some View {
         Button { onOpen(night.id) } label: {
             HStack(spacing: 12) {
-                HallOfFameOrb(size: 44, breathes: false)
+                HallOfFameOrb(size: CGFloat(HallOfFameSeal.row), breathes: false)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(night.title).font(HallOfFameFont.serif(17, relativeTo: .body)).foregroundColor(HallOfFameInk.text)
                         .fixedSize(horizontal: false, vertical: true)

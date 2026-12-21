@@ -803,21 +803,22 @@ struct WhoSuggestionsView: View {
 
 // MARK: - The night card as the invite (the mockup's share card C, 9:16)
 
-/// The night card that goes out: the photo on top (12 pt in, rounded), then on the dark ground
-/// the date, the name in Gelasio italic, the score in the gradient, who was there, the stops with
-/// their times, and the wordmark. Always dark: it's an image that leaves the app.
+/// The night card that goes out: the photo on top (12 pt in, rounded), then on the night's own sky
+/// the date and neighborhood, the name in Gelasio italic, the score in the gradient, who was there,
+/// the stops with their times, and the wordmark. Always dark: it's an image that leaves the app.
 struct NightInviteCard: View {
     let data: ShareCardData
     var withNames: [String] = []
 
     static let size = CGSize(width: 306, height: 544)
     static let ground = Color(red: 0x14 / 255, green: 0x13 / 255, blue: 0x12 / 255)
-    static let cream = Color(red: 0xF3 / 255, green: 0xEE / 255, blue: 0xE6 / 255)
-    static let dateInk = Color(red: 0xB0 / 255, green: 0xA7 / 255, blue: 0x9F / 255)
-    static let withInk = Color(red: 0xC4 / 255, green: 0xBB / 255, blue: 0xB3 / 255)
-    static let stopInk = Color(red: 0xDD / 255, green: 0xD5 / 255, blue: 0xCC / 255)
-    static let timeInk = Color(red: 0x9E / 255, green: 0x95 / 255, blue: 0x8D / 255)
-    static let footInk = Color(red: 0xC9 / 255, green: 0xC0 / 255, blue: 0xB8 / 255)
+    /// The sky's own inks (`NightSkyInk`): each clears 4.5:1 on the brightest sky behind a word.
+    static let cream = skyInk(NightSkyInk.title)
+    static let dateInk = skyInk(NightSkyInk.date)
+    static let withInk = skyInk(NightSkyInk.cardWith)
+    static let stopInk = skyInk(NightSkyInk.route)
+    static let timeInk = skyInk(NightSkyInk.caption)
+    static let footInk = skyInk(NightSkyInk.caption)
     static let maxStops = 5
 
     private var photo: UIImage? {
@@ -826,76 +827,132 @@ struct NightInviteCard: View {
     }
 
     var body: some View {
+        onSky
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .environment(\.colorScheme, .dark)
+            .dynamicTypeSize(.large)
+    }
+
+    /// The card on the real sky over the night's last stop, at that stop's time (the sky the night
+    /// page and the share card draw), its moon low on the right. A night whose date can't be read
+    /// has no sky to work out: plain stars on the dark ground.
+    @ViewBuilder private var onSky: some View {
+        if let moment = data.skyMoment {
+            NightSkyPanel(sky: moment.sky, slot: NightSkyCardVariant.c1Slot) { layers }
+        } else {
+            layers.background(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Self.ground
+                    NightCardSky(seed: data.title + data.nightDate)
+                }
+            }
+        }
+    }
+
+    private var layers: some View {
         ZStack(alignment: .topLeading) {
-            Self.ground
-            NightCardSky(seed: data.title + data.nightDate)
-            Group {
-                if let photo {
-                    Image(uiImage: photo).resizable().scaledToFill()
-                } else {
-                    LinearGradient(colors: [Color(red: 0x2A / 255, green: 0x22 / 255, blue: 0x24 / 255), Self.ground],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-            }
-            .frame(width: Self.size.width - 24, height: 262)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .offset(x: 12, y: 12)
-
-            VStack(alignment: .leading, spacing: 0) {
-                Text(dateLine).font(Facelift.Fonts.mono(10.5, relativeTo: .caption2)).foregroundColor(Self.dateInk)
-                HStack(alignment: .top, spacing: 12) {
-                    Text(data.title).font(Facelift.Fonts.serif(27, relativeTo: .title))
-                        .tracking(-0.4)
-                        .foregroundColor(Self.cream)
-                        .lineLimit(3)
-                        .minimumScaleFactor(0.6)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 2)
-                    if let score = data.score, score.isFinite {
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text(String(format: "%.1f", score)).font(.system(size: 40, weight: .semibold, design: .serif))
-                                .foregroundStyle(Facelift.Gradients.pastel)
-                            Text("score").font(Facelift.Fonts.mono(9.5, relativeTo: .caption2)).foregroundColor(Self.dateInk)
-                        }
-                    }
-                }
-                .padding(.top, 3)
-                if !withNames.isEmpty {
-                    withText.padding(.top, 9)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(data.venues.prefix(Self.maxStops).enumerated()), id: \.offset) { _, v in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(v.timeMinutes.map { sharedNightClock($0).lowercased() } ?? "")
-                                .font(Facelift.Fonts.mono(9.5, relativeTo: .caption2)).foregroundColor(Self.timeInk)
-                                .frame(width: 50, alignment: .leading)
-                            Text(v.name).font(.system(size: 12)).foregroundColor(Self.stopInk).lineLimit(1)
-                        }
-                    }
-                }
-                .padding(.top, 10)
-            }
-            .frame(width: Self.size.width - 36, alignment: .leading)
-            .offset(x: 18, y: 290)
-
-            HStack {
-                Image("LoreWordmark").renderingMode(.template).resizable().scaledToFit()
-                    .frame(height: 15).foregroundColor(Self.cream)
-                Spacer()
-                if let last = data.venues.last {
-                    Text(([last.name.lowercased()] + [last.timeMinutes.map { sharedNightClock($0).lowercased() }].compactMap { $0 })
-                        .joined(separator: " · "))
-                        .font(Facelift.Fonts.mono(9.5, relativeTo: .caption2)).foregroundColor(Self.footInk)
-                        .lineLimit(1)
-                }
-            }
-            .frame(width: Self.size.width - 36)
-            .offset(x: 18, y: Self.size.height - 16 - 15)
+            Color.clear
+            cover
+                .frame(width: Self.size.width - 24, height: 262)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .offset(x: 12, y: 12)
+            words
+                .frame(width: Self.size.width - 36, alignment: .leading)
+                .offset(x: 18, y: 290)
+            footer
+                .frame(width: Self.size.width - 36)
+                .offset(x: 18, y: Self.size.height - 16 - 15)
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .environment(\.colorScheme, .dark)
-        .dynamicTypeSize(.large)
+    }
+
+    /// The night's photo, untouched: the sky is never on it.
+    @ViewBuilder private var cover: some View {
+        if let photo {
+            Image(uiImage: photo).resizable().scaledToFill()
+        } else {
+            LinearGradient(colors: [Color(red: 0x2A / 255, green: 0x22 / 255, blue: 0x24 / 255), Self.ground],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(dateLine).font(Facelift.Fonts.mono(10.5, relativeTo: .caption2)).foregroundColor(Self.dateInk)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .onNightSky()
+            HStack(alignment: .top, spacing: 12) {
+                nameText
+                scoreText
+            }
+            .padding(.top, 3)
+            if !withNames.isEmpty {
+                withText.onNightSky().padding(.top, 9)
+            }
+            stopList.padding(.top, 10)
+        }
+    }
+
+    private var nameText: some View {
+        Text(data.title).font(Facelift.Fonts.serif(27, relativeTo: .title))
+            .tracking(-0.4)
+            .foregroundColor(Self.cream)
+            .lineLimit(3)
+            .minimumScaleFactor(0.6)
+            .onNightSky(lineHeight: 33)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 2)
+    }
+
+    @ViewBuilder private var scoreText: some View {
+        if let score = data.score, score.isFinite {
+            VStack(alignment: .trailing, spacing: 0) {
+                Text(String(format: "%.1f", score)).font(.system(size: 40, weight: .semibold, design: .serif))
+                    .foregroundStyle(Facelift.Gradients.pastel)
+                Text("score").font(Facelift.Fonts.mono(9.5, relativeTo: .caption2)).foregroundColor(Self.dateInk)
+            }
+            .onNightSky(shadow: false)
+        }
+    }
+
+    private var stopList: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Array(data.venues.prefix(Self.maxStops).enumerated()), id: \.offset) { _, v in
+                stopRow(name: v.name, minutes: v.timeMinutes)
+            }
+        }
+    }
+
+    private func stopRow(name: String, minutes: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(minutes.map { sharedNightClock($0).lowercased() } ?? "")
+                .font(Facelift.Fonts.mono(9.5, relativeTo: .caption2)).foregroundColor(Self.timeInk)
+                .frame(width: 50, alignment: .leading)
+            Text(name).font(.system(size: 12)).foregroundColor(Self.stopInk).lineLimit(1)
+        }
+        .onNightSky()
+    }
+
+    private var footer: some View {
+        HStack {
+            Image("LoreWordmark").renderingMode(.template).resizable().scaledToFit()
+                .frame(height: 15).foregroundColor(Self.cream)
+            Spacer()
+            if let line = footLine {
+                Text(line)
+                    .font(Facelift.Fonts.mono(9.5, relativeTo: .caption2)).foregroundColor(Self.footInk)
+                    .lineLimit(1)
+                    .onNightSky()
+            }
+        }
+    }
+
+    /// "smalls · 1:20 am": the night's last stop.
+    private var footLine: String? {
+        guard let last = data.venues.last else { return nil }
+        let time = last.timeMinutes.map { sharedNightClock($0).lowercased() }
+        return [last.name.lowercased(), time].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var dateLine: String {
@@ -926,8 +983,9 @@ struct NightInviteCard: View {
     }
 }
 
-/// The night sky on the card's dark ground, under the photo: faint stars placed the same way for
-/// the same night, and a small crescent moon by the date. Still, as the card is an image.
+/// Plain stars on the card's dark ground, for a night with no readable date
+/// (`NightInviteCard.onSky`): placed the same way for the same night, and a small crescent moon by
+/// the date. Still, as the card is an image.
 struct NightCardSky: View {
     let seed: String
 
@@ -1412,6 +1470,9 @@ enum InviteWhoShots {
                              photoURLs: data.photoURLs, photoStops: data.photoStops, localImages: data.localImages,
                              nightDate: "2026-12-19")
         data.area = "West Village"
+        data.venuePlaces = [NightSkyPlace(latitude: 40.7344, longitude: -74.0035),
+                            NightSkyPlace(latitude: 40.7340, longitude: -74.0061),
+                            NightSkyPlace(latitude: 40.7344, longitude: -74.0027)]
         return data
     }
 }

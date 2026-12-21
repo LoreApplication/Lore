@@ -1,0 +1,2 @@
+STALL at step 54 (recovered): UI answered in 0.3 s, then 0.3 s; watchdog: 2026-12-21T12:51:50.015Z main thread blocked 6.7 s; after: back (Cancel)
+STALL at step 79 (recovered): UI answered in 0.2 s, then 0.2 s; watchdog: 2026-12-21T12:54:26.592Z main thread blocked 15.7 s; after: tap "Stop 1, Dumpling House, 7 PM" id=

@@ -1,0 +1,20 @@
+ 1809.9s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15promax-light-ax-xl
+ 1816.5s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1821.4s tap tab profile
+ 1825.0s tap Settings
+ 1833.8s probe private-on: 101 elements, snapshot 0.2 s
+ 1834.1s screenshot 01-private-on
+ 1837.1s tap Follow requests
+ 1838.7s probe requests: 59 elements, snapshot 0.1 s
+ 1838.9s screenshot 02-requests
+ 1841.0s tap Accept
+ 1841.3s probe request-accepted: 48 elements, snapshot 0.1 s
+ 1841.6s screenshot 03-request-accepted
+ 1844.1s tap Done on Follow requests
+ 1849.0s flip Private account from 1
+ 1850.0s probe private-off: 100 elements, snapshot 0.1 s
+ 1850.2s screenshot 04-private-off
+ 1854.6s flip Private account from 0
+ 1855.3s probe private-again: 100 elements, snapshot 0.1 s
+ 1855.5s screenshot 05-private-again
+ 1855.5s app_errors reported by the app: 16

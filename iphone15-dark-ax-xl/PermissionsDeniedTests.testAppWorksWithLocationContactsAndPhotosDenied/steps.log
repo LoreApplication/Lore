@@ -1,0 +1,44 @@
+ 1674.7s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15-dark-ax-xl
+ 1684.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1689.5s probe feed-location-denied: 130 elements, snapshot 0.9 s
+ 1690.2s screenshot 01-feed-location-denied
+ 1693.6s tap tab explore
+ 1697.5s tap Explore's search
+ 1705.0s revealed "Check my contacts" Button after 1 swipes
+ 1706.3s tap contacts in Explore's search
+ 1711.6s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1712.7s slow: 6.4 s found the contacts-off message
+ 1712.9s probe contacts-denied: 123 elements, snapshot 0.1 s
+ 1713.1s screenshot 02-contacts-denied
+ 1714.6s tap Cancel the search
+ 1716.4s tap + Log a night
+ 1728.3s revealed "log.addAStop" Button after 1 swipes
+ 1729.3s tap Add a stop
+ 1733.5s tap field Search a place
+ 1735.6s type "Taco Spot"
+ 1741.6s tap add stop Taco Spot
+ 1747.2s tap field Name the night
+ 1749.1s type "Denied night"
+ 1754.2s tap stop 1
+ 1761.0s revealed "photos.add" Button after 1 swipes
+ 1762.4s tap photos for stop 1
+ 1787.0s picked photo 1
+ 1788.7s probe photo-picker: 112 elements, snapshot 1.1 s
+ 1789.1s screenshot 03-photo-picker
+ 1796.3s tap picker Done
+ 1803.7s tap Done on the stop's sheet
+ 1808.7s tap Rank this night
+ 1813.7s tap gut take rank.bucket.loved
+ 1819.4s tap compare rank.compare.new
+ 1828.1s tap compare rank.compare.new
+ 1832.9s tap compare rank.compare.new
+ 1833.4s ranking done after 4 answers
+ 1834.9s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1843.6s revealed "reveal.done" Button after 2 swipes
+ 1843.6s slow: 6.9 s scrolling to "reveal.done" Button
+ 1844.6s tap Done
+ 1849.5s tap Done on Who was there?
+ 1860.3s tap Done on the share card
+ 1867.0s probe logged-with-permissions-denied: 240 elements, snapshot 1.1 s
+ 1867.4s screenshot 04-logged-with-permissions-denied
+ 1867.4s app_errors reported by the app: 22

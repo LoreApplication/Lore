@@ -1,0 +1,42 @@
+ 1831.3s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15-light-default
+ 1840.0s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+ 1848.1s tap tab profile
+ 1855.9s tap Settings
+ 1862.1s probe private-on: 162 elements, snapshot 0.2 s
+ 1862.4s screenshot 01-private-on
+ 1868.0s tap Follow requests
+ 1869.8s probe requests: 59 elements, snapshot 0.2 s
+ 1870.1s screenshot 02-requests
+ 1873.0s tap Accept
+ 1873.6s probe request-accepted: 48 elements, snapshot 0.2 s
+ 1873.8s screenshot 03-request-accepted
+ 1876.8s tap Done on Follow requests
+ 1893.4s slow: 13.9 s scrolling to "Private account" Switch
+ 1898.5s flip Private account from 1
+ 1910.3s screenshot failure
+ 1910.5s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Follow requests "" @0,88
+  48 id= "Follow requests" @138,99
+  1 id= "Done" @317,92
+  9 id= "Done" @317,92
+  48 id= "ASKING TO FOLLOW YOU" @18,166
+  9 id= "Z, Zoe Martin, @zoe · 3h" @18,196
+  48 id= "Z" @33,205
+  48 id= "Zoe Martin" @74,200
+  48 id= "@zoe · 3h" @74,222
+  9 id= "Accept" @18,251
+  48 id= "Accept" @18,251
+  9 id= "Decline" @99,251
+  9 id= "More options for @zoe" @183,248
+  43 id=ellipsis "More" @183,248
+  48 id= "SENT BY YOU" @18,318
+  9 id= "T, Theo Brooks, @theo · 3h" @18,348
+  48 id= "T" @32,357
+  48 id= "Theo Brooks" @74,352
+  48 id= "@theo · 3h" @74,374
+  9 id= "Cancel" @315,356
+  1 id= "Vertical scroll bar, 1 page" @369,142
+  1 id= "Vertical scroll bar, 1 page" @369,142
+ 1910.5s FAILED
+ 1910.5s app_errors reported by the app: 16

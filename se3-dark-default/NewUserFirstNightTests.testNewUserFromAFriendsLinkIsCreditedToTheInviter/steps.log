@@ -1,0 +1,51 @@
+ 1192.1s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=se3-dark-default
+ 1200.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 1209.5s open lore://invite/LOREFAKE
+ 1216.7s tap field you@email.com
+ 1218.5s type "riley@fake.lore"
+ 1221.6s tap field yourname
+ 1223.2s type "riley"
+ 1226.9s tap field Password
+ 1228.6s type "lorefake1"
+ 1228.7s probe sign-up-filled-from-link: 85 elements, snapshot 0.1 s
+ 1228.9s screenshot 01-sign-up-filled-from-link
+ 1230.8s tap Sign up
+ 1232.6s tap I'm 18 or older
+ 1237.4s probe onboarding-from-link: 44 elements, snapshot 1.6 s
+ 1238.2s screenshot 02-onboarding-from-link
+ 1240.6s tap Log last night →
+ 1250.1s tap Add a stop
+ 1255.4s tap field Search a place
+ 1258.3s type "Taco Spot"
+ 1267.0s tap add stop Taco Spot
+ 1271.8s tap field Name the night
+ 1273.9s type "First night out"
+ 1282.8s tap Add a stop
+ 1286.7s tap field Search a place
+ 1288.9s type "Corner Bar"
+ 1294.8s tap add stop Corner Bar
+ 1296.3s probe first-night-filled-from-link: 60 elements, snapshot 0.1 s
+ 1296.6s screenshot 03-first-night-filled-from-link
+ 1301.1s tap Rank this night
+ 1307.3s tap gut take rank.bucket.loved
+ 1313.4s tap gut take rank.bucket.loved
+ 1313.7s ranking done after 2 answers
+ 1315.2s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1315.6s probe reveal-from-link: 52 elements, snapshot 0.2 s
+ 1316.1s screenshot 04-reveal-from-link
+ 1318.9s tap Done
+ 1321.6s probe share-the-night-from-link: 52 elements, snapshot 0.2 s
+ 1322.2s screenshot 05-share-the-night-from-link
+ 1332.3s tap Search for someone
+ 1339.3s tap field Search people
+ 1342.9s type "maya"
+ 1344.9s probe who-was-there-search-from-link: 112 elements, snapshot 0.2 s
+ 1345.5s screenshot 06-who-was-there-search-from-link
+ 1349.1s tap Skip
+ 1352.6s tap Done on Who was there?
+ 1367.4s slow: 6.7 s scrolling to "share.done" Button
+ 1368.6s tap Done on the share card
+ 1374.1s slow: 5.5 s found the new night on Profile → Nights
+ 1374.3s probe nights-after-first-night-from-link: 30 elements, snapshot 0.2 s
+ 1374.5s screenshot 07-nights-after-first-night-from-link
+ 1374.5s app_errors reported by the app: 18

@@ -1,0 +1,29 @@
+ 1867.0s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-default
+ 1875.9s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+ 1882.8s tap tab profile
+ 1890.2s tap Settings
+ 1896.1s probe private-on: 162 elements, snapshot 0.3 s
+ 1896.4s screenshot 01-private-on
+ 1903.8s tap Follow requests
+ 1905.8s probe requests: 59 elements, snapshot 0.2 s
+ 1906.2s screenshot 02-requests
+ 1909.2s tap Accept
+ 1909.9s probe request-accepted: 48 elements, snapshot 0.2 s
+ 1910.1s screenshot 03-request-accepted
+ 1917.6s tap Done on Follow requests
+ 1996.7s slow: 79.1 s found "Private account" Switch
+ 2003.7s flip Private account from 1
+ 2041.2s probe private-off: 161 elements, snapshot 0.5 s
+ 2041.6s screenshot 04-private-off
+ 2047.0s slow: 5.5 s found "Private account" Switch
+ 2056.1s flip Private account from 0
+ 2057.6s probe private-again: 161 elements, snapshot 0.2 s
+ 2057.8s screenshot 05-private-again
+ 2057.9s app_errors reported by the app: 16
+ 2057.9s hangs: 2026-12-21T12:50:09.014Z main thread blocked 33.3 s
+2026-12-21T12:50:43.910Z main thread blocked 27.0 s
+2026-12-21T12:51:14.145Z main thread blocked 10.9 s
+2026-12-21T12:51:34.567Z main thread blocked 5.9 s
+2026-12-21T12:51:42.898Z main thread blocked 9.4 s
+2026-12-21T12:51:53.503Z main thread blocked 15.2 s
+

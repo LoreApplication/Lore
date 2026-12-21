@@ -1,0 +1,49 @@
+ 1140.6s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=iphone15promax-light-default
+ 1150.1s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 1159.2s open lore://invite/LOREFAKE
+ 1166.8s tap field you@email.com
+ 1168.5s type "riley@fake.lore"
+ 1171.5s tap field yourname
+ 1172.9s type "riley"
+ 1176.0s tap field Password
+ 1177.5s type "lorefake1"
+ 1177.7s probe sign-up-filled-from-link: 85 elements, snapshot 0.2 s
+ 1177.9s screenshot 01-sign-up-filled-from-link
+ 1179.6s tap Sign up
+ 1181.2s tap I'm 18 or older
+ 1184.9s probe onboarding-from-link: 44 elements, snapshot 0.2 s
+ 1185.2s screenshot 02-onboarding-from-link
+ 1188.5s tap Log last night →
+ 1198.8s tap Add a stop
+ 1202.2s tap field Search a place
+ 1204.3s type "Taco Spot"
+ 1209.1s tap add stop Taco Spot
+ 1213.4s tap field Name the night
+ 1215.4s type "First night out"
+ 1223.5s tap Add a stop
+ 1227.1s tap field Search a place
+ 1228.9s type "Corner Bar"
+ 1233.7s tap add stop Corner Bar
+ 1234.9s probe first-night-filled-from-link: 60 elements, snapshot 0.1 s
+ 1235.3s screenshot 03-first-night-filled-from-link
+ 1239.1s tap Rank this night
+ 1243.2s tap gut take rank.bucket.loved
+ 1249.0s tap gut take rank.bucket.loved
+ 1249.4s ranking done after 2 answers
+ 1250.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1251.0s probe reveal-from-link: 52 elements, snapshot 0.1 s
+ 1251.3s screenshot 04-reveal-from-link
+ 1253.3s tap Done
+ 1255.9s probe share-the-night-from-link: 52 elements, snapshot 0.2 s
+ 1256.3s screenshot 05-share-the-night-from-link
+ 1263.0s tap Search for someone
+ 1267.3s tap field Search people
+ 1269.1s type "maya"
+ 1270.5s probe who-was-there-search-from-link: 112 elements, snapshot 0.2 s
+ 1270.9s screenshot 06-who-was-there-search-from-link
+ 1272.9s tap Skip
+ 1275.6s tap Done on Who was there?
+ 1286.7s tap Done on the share card
+ 1289.1s probe nights-after-first-night-from-link: 30 elements, snapshot 0.3 s
+ 1289.4s screenshot 07-nights-after-first-night-from-link
+ 1289.4s app_errors reported by the app: 14

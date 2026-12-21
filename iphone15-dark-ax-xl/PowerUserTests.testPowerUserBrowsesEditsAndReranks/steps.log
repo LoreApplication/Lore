@@ -1,0 +1,41 @@
+ 1870.4s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-dark-ax-xl
+ 1886.4s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1895.8s slow: 7.2 s found the feed's top night (Dumplings, then dancing)
+ 1896.0s probe feed: 124 elements, snapshot 0.2 s
+ 1896.4s screenshot 01-feed
+ 1906.3s revealed "feed.react" Button after 2 swipes
+ 1906.3s slow: 7.8 s scrolling to "feed.react" Button
+ 1909.3s tap React Legendary on the top night
+ 1913.0s tap Legendary
+ 1931.9s scrolled the feed
+ 1932.2s probe feed-scrolled: 178 elements, snapshot 0.3 s
+ 1932.7s screenshot 02-feed-scrolled
+ 1935.3s tap tab profile
+ 1938.3s probe profile: 126 elements, snapshot 0.2 s
+ 1938.7s screenshot 03-profile
+ 1947.3s tap Profile's Nights tab
+ 1966.4s probe nights-list: 251 elements, snapshot 0.3 s
+ 1966.6s screenshot 04-nights-list
+ 1966.9s probe nights-list size: 251 elements, snapshot 0.3 s
+ 1987.6s tap Profile's Nights tab
+ 1991.4s tap Best night of the year on the Nights calendar
+ 1996.0s tap •••
+ 2001.8s tap Edit details on Best night of the year
+ 2008.1s tap field e.g. WV Holiday Bar Crawl
+ 2013.6s type "Best night, edited"
+ 2018.1s tap Re-rank night
+ 2019.5s probe rerank: 31 elements, snapshot 0.2 s
+ 2019.7s screenshot 05-rerank
+ 2024.8s tap gut take rank.bucket.loved
+ 2029.4s tap compare rank.compare.new
+ 2034.4s tap compare rank.compare.new
+ 2039.8s tap compare rank.compare.new
+ 2044.5s tap compare rank.compare.new
+ 2049.4s tap compare rank.compare.new
+ 2050.1s ranking done after 6 answers
+ 2064.0s revealed "Save changes" Button after 3 swipes
+ 2064.0s slow: 12.2 s scrolling to "Save changes" Button
+ 2065.6s tap Save changes
+ 2067.2s probe nights-after-edit: 85 elements, snapshot 0.1 s
+ 2067.5s screenshot 06-nights-after-edit
+ 2067.6s app_errors reported by the app: 18

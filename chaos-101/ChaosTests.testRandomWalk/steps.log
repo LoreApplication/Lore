@@ -1,0 +1,111 @@
+    1.0s start ChaosTests.testRandomWalk cell=chaos-101
+    1.0s chaos seed=101 minutes=10.0 scenario=power
+   25.8s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   27.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   29.9s 1: swipe up
+   35.0s 2: swipe down
+   40.5s 3: tap 9 "you, Out this weekend?, Add it and it joins your weekend." id= @201,239
+   44.7s 4: back (swipe down)
+   51.4s 5: tap 9 "Quiet wine night, leo, leo · Fri" id= @299,435
+   61.2s 6: tap 9 "" id= @375,710
+   65.3s 7: tap 43 "Comment Left" id=bubble.left @97,710
+   70.7s 8: back (Done)
+   74.8s 9: tap 43 "" id= @201,369
+   78.9s 10: tap 9 "Close" id=xmark @38,90
+   82.5s 11: swipe left
+   87.0s 12: back (Done)
+   90.9s 13: tap 9 "Quiet wine night, leo, leo · Fri" id= @299,435
+   96.1s 14: swipe up
+  104.1s 15: tap 9 "Comments" id= @107,710
+  109.7s 16: swipe up
+  114.9s 17: tap 43 "Message" id=message @201,198
+  123.3s 18: tap 49 "" id= @166,805
+  128.5s 19: swipe up
+  134.2s 20: tap 9 "Done" id= @349,110
+  144.8s 21: tap 9 "leo, leo" id= @240,612
+  150.6s STALL at step 22 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-21T12:01:18.274Z main thread blocked 5.4 s; after: tap "leo, leo" id=
+  157.4s 22: tap 9 "More options for @leo" id= @358,110
+  163.5s 23: back (swipe down)
+  167.5s 24: tap 9 "Photo" id= @201,369
+  173.5s 25: tap 9 "More options for @leo" id= @375,610
+  177.5s 26: tap 9 "Stop 1, Noodle Bar, 7 PM, the highlight" id= @201,720
+  199.8s 27: tap 9 "leo, leo" id= @240,526
+  207.9s 28: back (Close/Cancel/Done)
+  217.1s 29: tap 43 "face.smiling" id=face.smiling @46,710
+  222.5s 30: tap 75 "" id= @149,659
+  226.5s 31: swipe down
+  231.1s 32: tap 43 "Comment Left" id=bubble.left @147,710
+  242.4s 33: tap 49 "" id= @166,805
+  248.5s STALL at step 34 (recovered): UI answered in 0.6 s, then 0.2 s; watchdog: 2026-12-21T12:02:55.478Z main thread blocked 7.0 s; after: tap "" id=
+  250.9s 34: swipe up
+  254.7s 35: type "rooftop"
+  259.1s 36: type "late night"
+  263.0s 37: tap 49 "" id= @166,504
+  268.5s 38: swipe down
+  272.4s 39: swipe up
+  287.5s 40: hide keyboard
+  294.0s 41: back (Done)
+  299.7s 42: tap 9 "More options for @leo" id= @375,710
+  308.5s 43: tap 43 "Share" id=square.and.arrow.up @184,616
+  314.0s 44: tap 43 "Favorite" id=star.fill @82,769
+  319.1s 45: back (Done)
+  324.7s 46: tap 43 "More" id=ellipsis @375,710
+  331.8s 47: tap 9 "Report night" id=flag @269,659
+  336.1s 48: tap 9 "Something else" id= @74,231
+  340.7s 49: swipe up
+  345.6s 50: swipe up
+  350.0s 51: back (Cancel)
+  354.0s 52: swipe down
+  358.7s 53: swipe down (dismiss)
+  363.0s 54: tap 9 "All 3" id= @349,676
+  369.3s 55: tap 9 "+ Add to my night" id= @94,706
+  378.8s 56: tap 9 "Meh" id=rank.bucket.meh @327,734
+  384.0s 57: tap 9 "Meh" id=rank.bucket.meh @327,734
+  390.5s 58: tap 9 "Undo" id=arrow.uturn.backward @34,88
+  395.5s 59: back (Close/Cancel/Done)
+  400.4s 60: tap 9 "All 3" id= @349,676
+  406.8s 61: tap 43 "" id= @201,369
+  412.2s 62: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  417.0s 63: back (Close/Cancel/Done)
+  421.6s 64: tap 43 "" id= @201,369
+  426.5s 65: tap 43 "" id= @201,261
+  431.0s 66: swipe left
+  435.5s 67: tap 9 "Close" id=xmark @368,88
+  440.0s 68: swipe up
+  445.4s 69: tap 9 "Stop 3, Disco Basement, 10 PM, the highlight" id= @201,646
+  473.3s 70: tap 9 "Cover photo" id= @201,261
+  478.8s STALL at step 71 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-21T12:06:29.398Z main thread blocked 15.9 s; after: tap "Cover photo" id=
+  482.1s 71: back (Close/Cancel/Done)
+  488.0s 72: tap 43 "face.smiling" id=face.smiling @46,701
+  492.7s 73: back (Close/Cancel/Done)
+  498.1s 74: tap 43 "More" id=ellipsis @375,758
+  503.8s 75: swipe left
+  509.5s 76: tap 43 "More" id=ellipsis @375,758
+  516.2s 77: tap 43 "flag" id=flag @184,707
+  521.3s 78: tap 49 "" id= @201,326
+  525.7s 79: tap 9 "Cancel" id= @58,110
+  530.7s 80: back (Done)
+  536.4s 81: swipe up
+  542.3s 82: swipe down
+  546.3s 83: tap 9 "Dumplings, then dancing, maya, maya · Sun" id= @115,186
+  551.9s 84: tap 9 "React" id=feed.react @46,758
+  557.8s 85: tap 9 "I was there" id= @149,707
+  562.2s 86: swipe down
+  566.4s 87: swipe down
+  572.1s 88: tap 9 "Your reaction: I was there" id=feed.react @71,758
+  578.0s 89: swipe up
+  583.2s 90: tap 9 "Comments" id= @158,683
+  588.6s 91: tap 9 "leo,  · 59m" id= @45,161
+  594.5s 92: swipe up
+  602.8s 93: swipe up
+  614.7s 94: tap 9 "Log a night with Leo" id= @123,357
+  623.1s 95: tap 43 "More" id=ellipsis @367,229
+  631.2s 96: tap 9 "More options for @leo" id= @367,171
+  633.8s chaos finished: 96 steps, no crash, hang or blank screen
+  634.0s probe chaos-end: 52 elements, snapshot 0.2 s
+  635.1s screenshot 01-chaos-end
+  635.2s app_errors reported by the app: 25
+  635.2s hangs: 2026-12-21T12:01:18.274Z main thread blocked 5.4 s
+2026-12-21T12:02:55.478Z main thread blocked 7.0 s
+2026-12-21T12:06:29.398Z main thread blocked 15.9 s
+

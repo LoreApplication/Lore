@@ -1,0 +1,50 @@
+ 1124.8s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=se3-light-default
+ 1130.7s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 1139.9s tap field you@email.com
+ 1141.6s type "casey@fake.lore"
+ 1144.6s tap field yourname
+ 1146.2s type "casey"
+ 1149.7s tap field Password
+ 1151.3s type "lorefake1"
+ 1151.4s probe sign-up-filled: 85 elements, snapshot 0.1 s
+ 1151.6s screenshot 01-sign-up-filled
+ 1153.2s tap Sign up
+ 1157.7s tap I'm 18 or older
+ 1159.2s probe onboarding: 44 elements, snapshot 0.2 s
+ 1159.5s screenshot 02-onboarding
+ 1161.5s tap Log last night →
+ 1169.5s tap Add a stop
+ 1173.4s tap field Search a place
+ 1175.1s type "Taco Spot"
+ 1181.0s tap add stop Taco Spot
+ 1186.0s tap field Name the night
+ 1187.9s type "First night out"
+ 1195.3s tap Add a stop
+ 1199.1s tap field Search a place
+ 1201.1s type "Corner Bar"
+ 1206.2s tap add stop Corner Bar
+ 1207.3s probe first-night-filled: 60 elements, snapshot 0.1 s
+ 1207.5s screenshot 03-first-night-filled
+ 1210.4s tap Rank this night
+ 1214.2s tap gut take rank.bucket.loved
+ 1218.3s tap gut take rank.bucket.loved
+ 1218.4s ranking done after 2 answers
+ 1219.6s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1219.7s probe reveal: 52 elements, snapshot 0.1 s
+ 1220.0s screenshot 04-reveal
+ 1221.7s tap Done
+ 1224.1s probe share-the-night: 52 elements, snapshot 0.1 s
+ 1224.3s screenshot 05-share-the-night
+ 1231.1s tap Search for someone
+ 1235.8s tap field Search people
+ 1237.6s type "maya"
+ 1244.2s probe who-was-there-search: 105 elements, snapshot 0.1 s
+ 1244.4s screenshot 06-who-was-there-search
+ 1247.0s tap Skip
+ 1250.2s tap Done on Who was there?
+ 1270.6s slow: 8.4 s scrolling to "share.done" Button
+ 1272.8s tap Done on the share card
+ 1280.1s slow: 7.3 s found the new night on Profile → Nights
+ 1280.4s probe nights-after-first-night: 30 elements, snapshot 0.3 s
+ 1280.7s screenshot 07-nights-after-first-night
+ 1280.8s app_errors reported by the app: 15

@@ -1,0 +1,112 @@
+    1.3s start ChaosTests.testRandomWalk cell=chaos-202
+    1.3s chaos seed=202 minutes=10.0 scenario=private
+   15.1s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   17.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   25.5s 1: tap 9 "Profile" id=tab.profile @357,782
+   30.1s 2: swipe up
+   34.7s 3: tap 43 "Lock" id=lock @336,546
+   39.5s 4: back (Close/Cancel/Done)
+   43.9s 5: tap 9 "Following" id= @70,204
+   48.7s 6: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   54.0s 7: swipe down (dismiss)
+   57.8s 8: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   63.1s 9: tap 43 "You and Kai, no nights together yet" id= @201,441
+   71.3s 10: tap 9 "" id= @358,110
+   79.1s 11: tap 43 "flag" id=flag @176,119
+   84.0s 12: swipe up
+   88.9s 13: tap 9 "Spam" id= @45,196
+   94.8s 14: tap 9 "Cancel" id= @58,110
+  100.6s 15: swipe down
+  106.9s 16: tap 9 "More options for @kai" id= @358,110
+  112.2s 17: swipe up
+  119.8s 18: tap 9 "More options for @kai" id= @358,110
+  131.2s 19: tap 43 "block" id=hand.raised @184,158
+  136.8s 20: tap 9 "Block" id= @272,284
+  152.9s 21: tap 43 "Block" id=hand.raised @202,280
+  160.2s 22: swipe up
+  165.1s 23: tap 9 "Unblock @kai" id= @201,399
+  172.3s 24: tap 9 "More options for @kai" id= @358,110
+  179.8s 25: tap 75 "" id= @269,116
+  185.3s 26: swipe up
+  190.3s 27: tap 9 "Inappropriate content" id= @256,196
+  195.1s 28: tap 9 "Something else" id= @74,231
+  201.5s 29: back (Cancel)
+  209.3s 30: tap 9 "Done" id= @290,110
+  213.4s 31: swipe up
+  217.2s 32: swipe down
+  221.4s 33: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  226.4s 34: tap 9 "Following" id= @333,174
+  232.5s 35: tap 9 "Cancel" id= @201,804
+  239.1s 36: swipe up
+  245.6s 37: swipe up
+  252.9s 38: tap 9 "Kai's number 3, Late brunch, Nov 18, Loved it" id= @201,704
+  258.1s 39: swipe down
+  264.1s 40: back (Done)
+  269.6s 41: swipe up
+  274.1s 42: swipe down
+  279.8s 43: swipe down
+  286.9s 44: tap 9 "More options for @kai" id= @358,110
+  291.5s 45: swipe down (dismiss)
+  295.2s 46: swipe up
+  300.5s 47: swipe up
+  305.1s 48: swipe down (dismiss)
+  309.8s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  315.2s 50: swipe down (dismiss)
+  324.2s 51: tap 43 "Lock" id=lock @337,776
+  329.4s 52: tap 9 "Sam, not on Lore yet, invite" id= @328,780
+  333.9s 53: tap 9 "Gallery" id= @256,501
+  337.7s 54: swipe down
+  342.7s 55: tap 9 "Following" id= @70,449
+  347.4s 56: tap 9 "Done" id= @349,100
+  350.7s 57: swipe left
+  355.5s 58: tap 9 "Lists" id=tab.lists @281,770
+  361.2s 59: tap 9 "Top bars, 2 bars, 1, Wine Bar, 10.0, 2, Corner Bar, 6.8, See list" id= @137,448
+  368.5s 60: tap 9 "Lower East Side, NY" id= @106,244
+  373.4s 61: tap 9 "Done" id= @52,110
+  376.9s 62: swipe down (dismiss)
+  381.0s 63: tap 9 "Want to try" id= @201,640
+  385.1s 64: tap 9 "Name" id= @164,536
+  388.8s 65: tap 9 "Date added" id= @85,536
+  393.3s 66: tap 9 "Import from Google Maps" id= @201,290
+  397.8s 67: tap 43 "arrow.up.right" id=arrow.up.right @111,739
+  437.4s 68: tap 9 "Paste a Maps link" id= @73,559
+  443.5s STALL at step 69 (recovered): UI answered in 0.4 s, then 0.3 s; watchdog: 2026-12-21T12:28:51.853Z main thread blocked 27.6 s; after: tap "Paste a Maps link" id=
+  447.4s 69: swipe left
+  453.4s 70: swipe down
+  458.1s 71: tap 43 "arrow.up.right" id=arrow.up.right @111,739
+  474.9s 72: swipe down
+  479.5s 73: swipe down
+  484.3s 74: swipe up
+  489.6s 75: back (Done)
+  494.3s 76: back (Done)
+  498.4s 77: back (swipe down)
+  501.8s 78: tap 9 "Log a night" id=tab.add @201,795
+  505.0s 79: tap 9 "Use last night's photos" id= @201,401
+  510.4s 80: swipe up
+  511.9s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  513.8s 81: swipe up
+  517.4s 82: swipe left
+  521.3s 83: tap 43 "Do Not Disturb" id=moon @386,142
+  527.8s 84: tap 9 "Jazz Cellar, live music · 3 nights" id= @106,364
+  534.7s 85: tap 9 "Stop 1: Jazz Cellar, 7:00 PM. Change" id= @201,525
+  539.4s 86: swipe down (dismiss)
+  544.6s 87: tap 43 "Trailers" id=ticket @43,525
+  548.8s 88: tap 43 "Trailers" id=ticket @37,566
+  553.4s 89: tap 9 "Done with this stop" id=stop.done @357,449
+  557.5s 90: swipe up
+  561.5s 91: tap 9 "Add a stop" id=log.addAStop @201,580
+  568.3s 92: tap 49 "Search a place" id=log.stopSearch @201,190
+  573.6s 93: back (swipe down)
+  577.7s 94: tap 9 "Stop 1: Jazz Cellar, 7:00 PM. Change" id= @201,525
+  581.7s 95: swipe down
+  586.0s 96: tap 9 "Jazz Cellar time" id= @108,616
+  590.7s 97: tap 9 "Add photos" id=photos.add @103,664
+  596.1s 98: swipe up
+  609.5s 99: tap 43 "" id= @201,473
+  619.0s 100: tap 9 "Search" id= @350,822
+  622.7s chaos finished: 100 steps, no crash, hang or blank screen
+  623.0s probe chaos-end: 73 elements, snapshot 0.3 s
+  623.5s screenshot 01-chaos-end
+  623.5s app_errors reported by the app: 24
+  623.5s hangs: 2026-12-21T12:28:51.853Z main thread blocked 27.6 s
+

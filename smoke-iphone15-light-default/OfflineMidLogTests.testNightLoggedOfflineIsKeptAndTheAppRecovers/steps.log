@@ -1,0 +1,51 @@
+  355.7s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  367.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  379.1s slow: 9.9 s found the feed's top night (Dumplings, then dancing)
+  381.8s tap + Log a night
+  395.4s tap Add a stop
+  399.7s tap field Search a place
+  401.5s type "Wine Bar"
+  409.0s tap add stop Wine Bar
+  414.3s tap field Name the night
+  416.1s type "Offline night"
+  417.6s network: OFFLINE
+  424.8s tap Add a stop
+  429.4s tap field Search a place
+  431.5s type "Slice Shop"
+  438.1s tap add stop Slice Shop
+  439.6s probe logging-offline: 60 elements, snapshot 0.2 s
+  440.1s screenshot 01-logging-offline
+  444.1s tap Rank this night
+  450.1s tap gut take rank.bucket.loved
+  455.6s tap gut take rank.bucket.loved
+  461.1s tap compare rank.compare.new
+  469.5s tap compare rank.compare.new
+  477.3s tap compare rank.compare.new
+  481.7s tap compare rank.compare.new
+  482.2s ranking done after 6 answers
+  483.5s reveal: #1, of your 9 nights, Great night, New #1 night
+  485.5s tap Done
+  489.4s tap Done on Who was there?
+  501.3s tap Done on the share card
+  505.3s probe offline-banner: 335 elements, snapshot 0.5 s
+  505.6s screenshot 02-offline-banner
+  505.6s network: online
+  507.2s tap dismiss the banner
+  508.8s tap tab feed
+  514.5s revealed "feed.react" Button after 1 swipes
+  516.0s tap React Legendary, back online
+  519.7s tap Legendary
+  523.6s probe back-online: 194 elements, snapshot 0.1 s
+  523.9s screenshot 03-back-online
+  525.7s tap tab profile
+  532.6s tap Profile's Nights tab
+  535.2s tap Offline night on the Nights calendar
+  541.9s tap •••
+  547.0s tap Edit details on Offline night
+  563.3s offline night reached the server after reconnecting
+  563.6s probe offline-night-after-reconnect: 119 elements, snapshot 0.3 s
+  563.8s screenshot 04-offline-night-after-reconnect
+  567.2s tap Cancel
+  567.3s app_errors reported by the app: 16
+  567.3s hangs: 2026-12-21T11:58:45.167Z main thread blocked 9.4 s
+

@@ -1,0 +1,118 @@
+    2.0s start ChaosTests.testRandomWalk cell=chaos-101
+    2.0s chaos seed=101 minutes=10.0 scenario=power
+   35.8s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   37.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   50.3s 1: swipe up
+   57.3s 2: swipe down
+   63.5s 3: tap 9 "Log a night" id=tab.add @201,795
+   68.6s 4: back (Close/Cancel/Done)
+   73.3s 5: tap 43 "" id= @201,780
+   79.1s 6: tap 9 "Use last night's photos" id= @201,401
+   96.1s 7: tap 43 "Food" id=fork.knife @106,507
+  105.1s 8: back (Close/Cancel/Done)
+  111.0s 9: tap 9 "Discard" id= @201,471
+  116.7s 10: tap 9 "Profile" id=tab.profile @357,782
+  122.5s 11: swipe left
+  128.1s 12: back (Done)
+  131.8s 13: tap 9 "Dana, not on Lore yet, invite" id= @324,847
+  135.5s 14: swipe up
+  139.7s 15: tap 9 "Close" id=xmark @352,404
+  145.0s 16: swipe up
+  150.0s 17: tap 9 "See all" id= @348,344
+  155.7s 18: tap 9 "Ines Duarte, No nights yet" id= @201,679
+  166.2s 19: swipe up
+  183.9s 20: tap 9 "3, Dancing till 3, Dec 9, 7.7" id= @201,704
+  191.0s 21: tap 43 "Trailers" id=ticket @30,279
+  198.3s 22: tap 9 "More options for this account" id= @367,177
+  205.1s 23: back (Done)
+  210.8s 24: tap 9 "Log a night with Ines" id= @125,357
+  215.4s 25: tap 9 "Jazz Cellar, live music · 15 nights" id= @295,533
+  220.8s 26: tap 9 "Stop 1: Jazz Cellar, 7:00 PM. Change" id= @201,525
+  225.5s 27: tap 9 "Remove Jazz Cellar" id=xmark @357,560
+  229.5s 28: back (Close/Cancel/Done)
+  234.0s 29: tap 9 "Dana Kim, No nights yet" id= @201,616
+  239.4s 30: tap 9 "Done" id= @290,100
+  243.8s 31: swipe down
+  247.9s 32: tap 9 "Feed" id=tab.feed @44,782
+  252.3s 33: tap 9 "Add it" id= @340,2
+  258.3s 34: swipe up
+  264.4s 35: tap 9 "" id= @64,589
+  271.1s 36: tap 9 "Take me next time" id= @167,580
+  278.2s 37: tap 43 "face.smiling.inverse" id=face.smiling.inverse @111,589
+  284.0s 38: swipe down
+  289.6s 39: swipe up
+  296.5s 40: swipe down (dismiss)
+  300.9s 41: back (swipe down)
+  305.0s 42: tap 43 "Get Mail" id=envelope.fill @52,765
+  309.6s 43: tap 9 "Lists" id=tab.lists @281,770
+  317.8s 44: tap 9 "Want to try" id= @201,640
+  322.7s 45: back (Done)
+  326.3s 46: tap 9 "Couldn't load your lists, Couldn't load your lists. Try again." id= @201,765
+  330.4s 47: tap 43 "Add" id=plus @159,780
+  334.8s 48: tap 9 "Comedy Cave, comedy · 15 nights" id= @106,679
+  339.1s 49: swipe up
+  343.4s 50: swipe up
+  347.8s 51: back (Close/Cancel/Done)
+  352.9s 52: swipe down
+  359.7s 53: swipe down (dismiss)
+  366.4s 54: tap 9 "Keep editing" id= @201,529
+  372.5s 55: tap 9 "Greenwich Village, NY night" id= @125,252
+  380.6s 56: tap 43 "Add" id=plus @159,619
+  389.3s 57: tap 43 "wineglass" id=wineglass @295,351
+  393.5s 58: tap 9 "Close" id=xmark @34,88
+  398.0s 59: back (Close/Cancel/Done)
+  405.5s 60: tap 9 "Type a name" id=pencil @265,291
+  412.1s 61: tap 9 "Dictate" id=dictation @359,839
+  414.5s system alert "Enable Dictation?": tapped Not Now
+  422.3s 62: type "the best"
+  428.4s 63: back (Close/Cancel/Done)
+  433.1s 64: tap 9 "Discard" id= @201,471
+  437.6s 65: tap 9 "Log a night" id=tab.add @201,795
+  441.4s 66: swipe left
+  457.0s 67: tap 43 "The night" id= @212,142
+  462.9s STALL at step 68 (recovered): UI answered in 0.1 s, then 0.4 s; watchdog: 2026-12-21T20:10:47.371Z main thread blocked 6.8 s; after: tap "The night" id=
+  465.7s 68: swipe up
+  473.4s 69: tap 9 "Bagel Place, cafe · 14 nights" id= @295,627
+  478.1s 70: tap 9 "Close" id=xmark @34,88
+  482.6s 71: back (Close/Cancel/Done)
+  492.8s 72: tap 9 "Add a stop" id=log.addAStop @201,580
+  499.2s STALL at step 73 (recovered): UI answered in 0.8 s, then 0.1 s; watchdog: 2026-12-21T20:11:29.185Z main thread blocked 5.7 s; after: tap "Add a stop" id=log.addAStop
+  501.3s 73: back (swipe down)
+  505.3s 74: tap 9 "Williamsburg, NY night" id= @109,252
+  508.7s 75: swipe left
+  512.3s 76: tap 43 "Do Not Disturb" id=moon @386,142
+  516.3s 77: tap 43 "cup.and.saucer" id=cup.and.saucer @43,525
+  520.5s 78: tap 9 "Add photos" id=photos.add @103,664
+  538.9s 79: tap 9 "Search" id= @350,822
+  546.5s STALL at step 80 (recovered): UI answered in 1.6 s, then 0.8 s; watchdog: 2026-12-21T20:12:07.843Z main thread blocked 6.7 s; after: tap "Search" id=
+  555.8s 80: back (swipe down)
+  563.1s screenshot no-elements-step-0081
+  563.6s screen (no elements at step 81):
+  2 id= "Lore" @0,0
+  563.6s 81: no accessibility elements but the screen shows content (spread 255); going back
+  567.1s 81: back (swipe down)
+  569.4s 81: swipe up
+  573.8s 82: swipe down
+  577.8s 83: tap 43 "cup.and.saucer" id=cup.and.saucer @37,566
+  582.0s 84: tap 43 "cup.and.saucer" id=cup.and.saucer @37,566
+  589.7s 85: tap 9 "Remove Bagel Place" id=xmark @357,560
+  593.8s 86: swipe down
+  597.3s 87: swipe down
+  600.5s 88: tap 43 "photo.on.rectangle" id=photo.on.rectangle @50,316
+  604.2s 89: swipe up
+  607.9s 90: tap 9 "When" id= @324,21
+  612.1s 91: tap 43 "cup.and.saucer" id=cup.and.saucer @295,667
+  616.4s 92: swipe up
+  620.4s 93: swipe up
+  625.3s 94: tap 9 "Rank this night →" id= @201,804
+  629.5s 95: tap 43 "The night so far: Bagel Place, 7:00 PM" id= @212,135
+  634.1s 96: tap 9 "Good" id=rank.bucket.fine @201,734
+  638.7s 97: swipe up
+  641.2s chaos finished: 97 steps, no crash, hang or blank screen
+  641.4s probe chaos-end: 37 elements, snapshot 0.1 s
+  641.8s screenshot 01-chaos-end
+  641.9s app_errors reported by the app: 25
+  641.9s hangs: 2026-12-21T20:10:47.371Z main thread blocked 6.8 s
+2026-12-21T20:11:29.185Z main thread blocked 5.7 s
+2026-12-21T20:12:07.843Z main thread blocked 6.7 s
+

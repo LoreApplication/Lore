@@ -280,7 +280,9 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(match.place.name, "Le Bain")
         XCTAssertTrue(match.isStrong)
         XCTAssertEqual(match.distance, 35, accuracy: 1)
-        XCTAssertEqual(match.alternatives.map(\.name), ["Laundromat", "Corner Bank"])
+        // A laundromat is a service, not somewhere a night goes (`PlaceKind.office`): it's
+        // neither the pick nor one of the choices. It used to be the first alternative.
+        XCTAssertEqual(match.alternatives.map(\.name), ["Corner Bank"])
     }
 
     func testAFarPlaceIsAWeakMatchAndATooFarOneIsNone() {

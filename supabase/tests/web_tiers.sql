@@ -1,6 +1,6 @@
 -- supabase/tests/web_tiers.sql
 --
--- pgTAP tests for supabase/migrations/20261220120000_web_tiers.sql: the three tier lines are in
+-- pgTAP tests for supabase/migrations/20261220120001_web_tiers.sql: the three tier lines are in
 -- algo_params with the values the app builds in (WebTierThresholds.standard), and
 -- users.web_tier_seen starts empty, only your own row can change it, it stays between 1 and 4,
 -- and it never goes down.

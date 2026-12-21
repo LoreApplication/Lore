@@ -1,6 +1,6 @@
 // clip-night: the night an App Clip link opens (docs/app-clip.md).
 //
-// NOT DEPLOYED. Ben deploys it after applying supabase/migrations/20261220150000_app_clip.sql:
+// NOT DEPLOYED. Ben deploys it after applying supabase/migrations/20261220150001_app_clip.sql:
 //   supabase functions deploy clip-night
 // Keep JWT verification on (the default): the clip sends the project's anon key, like every
 // signed-out call the app makes. It needs no secrets of its own; SUPABASE_URL and

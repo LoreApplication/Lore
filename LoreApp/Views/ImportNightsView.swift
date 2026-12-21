@@ -64,6 +64,28 @@ struct ImportNightsView: View {
                 LastNightReminderScheduler.loggedNightDates(model?.db.evenings.values.map { $0 } ?? [],
                                                             calendar: .current)
             }
+            // Guesses prefer your own places, and remember the ones you pick instead.
+            imports.loggedPlaces = { [weak model] in model.map { PlaceHistory.loggedPlaces($0.db) } ?? [] }
+            if imports.corrections == nil { imports.corrections = PlaceCorrectionStore() }
+            // The name on a sign in the photos settles which of two neighbors it was.
+            if imports.photoText == nil { imports.photoText = PhotoTextReader() }
+            // What the photos and clips show: plates or glasses, a hotel room, the inside of a cab.
+            if imports.photoScenes == nil { imports.photoScenes = PhotoSceneReader() }
+            // What the person says a stop was waits here until the night is kept, for Lore's crowd
+            // data. Held and sent only while `LaunchFlags.deepvisionFeedback` is on (it is).
+            if imports.feedback == nil { imports.feedback = DeepvisionFeedbackOutbox.shared }
+            // A stop the guess can't call gets one closer look at its top places' listed hours.
+            // Asking sends those places' names and pins to Lore's server, so it's behind
+            // `LaunchFlags.deepvisionPlaces` (on). One provider for the whole app: it remembers
+            // what it asked, so drawing this screen again never asks twice.
+            if LaunchFlags.deepvisionPlaces, !(imports.enricher is SupabasePlaceEnrichmentProvider) {
+                imports.enricher = DeepvisionPlaces.shared
+            }
+            // What Lore's crowd and your friends logged around a stop. Asking sends where the stop
+            // was, before the night is kept, so it's behind `LaunchFlags.deepvisionCrowd` (on).
+            if LaunchFlags.deepvisionCrowd, imports.crowd == nil {
+                imports.crowd = { query in await SupabaseAPI.shared.fetchDeepvisionSignals(query) }
+            }
         }
         // Back from iOS Settings, where access may have been turned on.
         .onChange(of: scenePhase) { _, phase in
@@ -296,8 +318,9 @@ struct ImportNightsView: View {
 /// its own button.
 struct ImportSourcesView: View {
     static let title = "Add past nights"
-    /// Photos leave the phone only with a night you keep ("9 photos will be added" on its card).
-    static let photosDetail = "When and where you took photos at night. They stay on your phone until you keep a night."
+    /// The card shows a night's photos and reads any signs in them, on the phone only. Photos leave
+    /// the phone only with a night you keep ("9 photos will be added" on its card).
+    static let photosDetail = "When and where you took photos at night, and any signs in them. They stay on your phone until you keep a night."
     static let subtitle = "Lore can suggest nights out from \(lookbackLabel(months: NightImportConfig.standard.lookbackStepMonths)), and further back if it finds only a few. You pick which ones to keep."
     static let privacyNote = "Lore looks through these on your phone. To name a place, it asks Apple Maps about that spot or the place in your calendar, one night at a time. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
 
@@ -436,6 +459,10 @@ struct ImportCardView: View {
     static let skipAction = "Not a night out"
     static let notHereAction = "Not here?"
     static let alternativesPrompt = "Was it one of these?"
+    /// Over a stop's top choices, when Lore can't tell which place the photos were at.
+    static let unsurePrompt = "A few places are close by. Which was it?"
+    /// On a stop from the morning after the night (brunch the next day).
+    static let nextDayLabel = "Next day"
     static let searchAction = "Search"
     static let mapCaption = "Tap a photo to see them all"
     static let chooseAction = "Choose"
@@ -592,9 +619,11 @@ struct ImportCardView: View {
         return "\(f.string(from: day)), \(long)"
     }
 
-    /// "9:30 PM · 4 photos"
+    /// "9:30 PM · 4 photos", or "Next day · 12:15 PM · 1 photo" for a stop from the morning
+    /// after. The time is the stop's own clock (`clockMinutes`), not its slot in the night.
     static func stopLine(_ stop: MatchedStop) -> String {
-        let time = shortTime(stop.timeMinutes())
+        let clock = shortTime(stop.clockMinutes())
+        let time = stop.isNextDay ? "\(nextDayLabel) · \(clock)" : clock
         return stop.photoCount > 0 ? "\(time) · \(photoCountLabel(stop.photoCount))" : time
     }
 
@@ -674,7 +703,11 @@ struct ImportCardView: View {
             if !open && typeSize.isAccessibilitySize {
                 notHereButton(stop)
             }
-            if open { changeStop(stop) }
+            if open {
+                changeStop(stop)
+            } else {
+                quickFixes(stop)
+            }
         }
         .padding(Theme.spaceMD)
         .background(Theme.surface)
@@ -694,6 +727,51 @@ struct ImportCardView: View {
         }
         .accessibilityLabel("Not at \(stop.place.name)?")
         .accessibilityHint("Change or remove this stop")
+    }
+
+    /// The next likeliest places for a stop guessed from photos, as pills on the closed card:
+    /// one tap fixes a wrong guess. The rest, Search and Someone's place stay under "Not here?".
+    static let quickAlternativeCount = 2
+
+    static func quickAlternatives(_ stop: MatchedStop) -> [ImportPlace] {
+        stop.photoCount > 0 ? Array(stop.alternatives.prefix(quickAlternativeCount)) : []
+    }
+
+    /// The stop's top places when Lore isn't sure which it was (`MatchedStop.unsureOptions`): the
+    /// guess first, then the next likeliest, three at most. One tap picks one; tapping the guess
+    /// confirms it. Empty for a sure stop, which keeps the two quick pills.
+    static func unsureChoices(_ stop: MatchedStop) -> [DeepvisionOption<ImportPlace>] {
+        Array(stop.unsureOptions.prefix(Deepvision.optionCount))
+    }
+
+    /// What VoiceOver says for a choice: "Choose Dante, Drinks, 150 ft away", and for the guess
+    /// itself "Keep Dante, Drinks, 150 ft away".
+    static func choiceLabel(_ option: DeepvisionOption<ImportPlace>, for stop: MatchedStop) -> String {
+        "\(option.place == stop.place ? "Keep" : "Choose") \(option.spokenLabel())"
+    }
+
+    @ViewBuilder
+    private func quickFixes(_ stop: MatchedStop) -> some View {
+        let choices = Self.unsureChoices(stop)
+        let quick = Self.quickAlternatives(stop)
+        if !choices.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                Text(Self.unsurePrompt)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(Array(choices.enumerated()), id: \.offset) { _, option in
+                    ImportChoiceRow(name: option.place.name, detail: option.detail(),
+                                    isGuess: option.place == stop.place,
+                                    label: Self.choiceLabel(option, for: stop)) { pick(option.place, for: stop) }
+                }
+            }
+        } else if !quick.isEmpty {
+            WrapHStack(spacing: Theme.spaceSM) {
+                ForEach(Array(quick.enumerated()), id: \.offset) { _, place in
+                    ImportPill(title: place.name, label: "Change to \(place.name)") { pick(place, for: stop) }
+                }
+            }
+        }
     }
 
     /// A pill or a search result: the stop takes the place, and its card closes.
@@ -825,6 +903,44 @@ struct ImportPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+    }
+}
+
+/// One of a stop's top places, as a row to tap: its name, and under it what kind of place it is
+/// and how far from the photos. The current guess is marked, so it's plain which one stands if
+/// nothing is tapped.
+struct ImportChoiceRow: View {
+    let name: String
+    let detail: String
+    /// The place the stop has now.
+    var isGuess = false
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .center, spacing: Theme.spaceMD) {
+                Image(systemName: isGuess ? "largecircle.fill.circle" : "circle")
+                    .font(Theme.body).foregroundColor(isGuess ? Theme.accent : Theme.textSecondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(Theme.background)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isGuess ? .isSelected : [])
     }
 }
 
@@ -1029,7 +1145,7 @@ struct ImportPlaceSearchSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                    Text("Instead of \(stop.place.name), at \(shortTime(stop.timeMinutes())).")
+                    Text("Instead of \(stop.place.name), at \(shortTime(stop.clockMinutes())).")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let searchField { searchField($found) } else { StopSearchField(stops: $found) }

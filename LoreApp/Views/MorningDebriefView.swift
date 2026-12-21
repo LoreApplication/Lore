@@ -475,18 +475,42 @@ protocol NightDraftSources: AnyObject {
     /// The phone's recent visits (`LocationManager.visitLog`), or none without location.
     func visits() -> [DraftVisit]
     var photoAccess: DraftPhotoAccess { get }
-    /// The photos taken in `window` (time and place only), or none without access.
+    /// The photos and video clips taken in `window` (time and place only), or none without access.
+    /// A clip says where the night went exactly as a photo does (`DraftPhoto.isVideo`); it's read,
+    /// never carried into the log flow.
     func photos(in window: DateInterval) -> [DraftPhoto]
     /// Shows iOS's photo prompt (only ever from the draft, in context).
     func requestPhotoAccess() async -> DraftPhotoAccess
     /// Places around a stop (`nearbyPlaces`).
     func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate]
+    /// The same within `radius` meters (`NightDraftRules.lookupRadius`: wider for a vague photo
+    /// stop). A requirement, so a call through the protocol reaches the device's own version.
+    func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate]
     /// A street name for a stop no place matched ("W 13th St"), or nil.
     func streetName(near latitude: Double, _ longitude: Double) async -> String?
     /// A small square of the photo for the card.
     func thumbnail(for photoId: String) async -> UIImage?
     /// The photo, shrunk for upload, for the log flow.
     func image(for photoId: String) async -> UIImage?
+    /// The words in a few of a stop's photos and clips (`PhotoTextReader`), read on the phone.
+    func text(inPhotos photoIds: [String]) async -> [[String]]
+    /// A closer read of the same photos, for a stop the first guess left unsure
+    /// (`PhotoTextReader.closerText`, `DeepvisionCloserRead`): on the phone too. `alreadyRead` is
+    /// what `text(inPhotos:)` found. A requirement, so a call through the protocol reaches the
+    /// device's own version.
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]]
+    /// What a few of a stop's photos and clips show (`PhotoSceneReader`), looked at on the phone.
+    /// `alone`: they might be a stop all by themselves, so they're looked at past the faces in
+    /// them. A requirement, so a call through the protocol reaches the device's own version.
+    func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene]
+    /// What's known about when the places a stop could be are open, and how busy
+    /// (`PlaceEnrichmentProvider`). On the phone unless a source says otherwise: no key, no network.
+    func enrich(_ places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment]
+    /// A closer look at a stop the first guess left unsure: the listed hours of its top places
+    /// (`PlaceEnrichmentProvider.closerLook`), or nothing. The device asks Lore's server, once per
+    /// stop at most (`DeepvisionPlaces.shared`); stand-ins say nothing unless a test sets them to.
+    /// A requirement, so a call through the protocol reaches the device's own version.
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment]
     /// The calendar events in `window` that have a place, or none without calendar access.
     /// Read on the phone only; never asks for access (Add past nights does that).
     func events(in window: DateInterval) -> [ImportEvent]
@@ -494,10 +518,30 @@ protocol NightDraftSources: AnyObject {
     /// method) so calls through `NightDraftSources` reach the device's background read: as an
     /// extension-only method it dispatched statically to the default and read on the main thread.
     func loadEvents(in window: DateInterval) async -> [ImportEvent]
+    /// How the phone was moving in `window` (Core Motion), oldest first, or nothing: not asked
+    /// (`LaunchFlags.deepvisionMotion`), not allowed, or a phone that doesn't keep it. Read on the
+    /// phone only. A requirement, so a call through the protocol reaches the device's own version.
+    func motion(in window: DateInterval) async -> [MotionSample]
+    /// What Lore's crowd and your friends logged around the draft's stops (`deepvision_signals`),
+    /// by each stop's key, or nothing when it isn't asked (`LaunchFlags.deepvisionCrowd`).
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd]
 }
 
 extension NightDraftSources {
+    func motion(in window: DateInterval) async -> [MotionSample] { [] }
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] { [:] }
+    func text(inPhotos photoIds: [String]) async -> [[String]] { [] }
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]] { [] }
+    func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene] { [] }
+    func enrich(_ places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment] {
+        await DeepvisionPlaceEnricher().enrichments(for: places, during: stay)
+    }
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] { [] }
     func events(in window: DateInterval) -> [ImportEvent] { [] }
+    /// Stand-ins answer the same whatever the radius.
+    func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
+        await places(near: latitude, longitude)
+    }
     /// `events(in:)` without blocking the caller. The device reads the calendar on a background
     /// thread; stand-ins just answer.
     func loadEvents(in window: DateInterval) async -> [ImportEvent] { events(in: window) }
@@ -536,11 +580,23 @@ final class AutoDraftModel: ObservableObject {
         var confirmed = false
         /// Other places nearby, for "Change".
         var alternatives: [DraftPlaceCandidate] = []
+        /// The top places it could be, the guess first, while Lore isn't sure which
+        /// (`DraftVenueMatch.unsureOptions`): shown as one-tap choices. Empty once one is picked.
+        var options: [DeepvisionOption<DraftPlaceCandidate>] = []
         /// "Someone's place": saved with no map spot (PrivatePlace).
         var isPrivatePlace = false
         /// The title of the calendar event that named this stop, or nil: the night's title if
         /// this stop is kept.
         var eventTitle: String? = nil
+        /// Where the phone was (the visit or the photos), not the place: what a Change is
+        /// remembered by (`PlaceCorrectionStore`). Stays on the phone.
+        var stopSpot: ImportSpot? = nil
+        /// How many video clips were taken at the stop. They helped find it and name it; they
+        /// aren't photos, so they're not in `photoIds` and never go on to the log flow.
+        var clipCount = 0
+        /// What Lore guessed here and where the phone was, for telling Lore's crowd data what the
+        /// person answered (`DeepvisionFeedbackContext`). Nil for a stop with no guess to answer.
+        var asked: DeepvisionFeedbackContext? = nil
 
         /// Goes into the log flow: sure, or confirmed.
         var included: Bool { isSure || confirmed }
@@ -565,14 +621,28 @@ final class AutoDraftModel: ObservableObject {
     private var built = false
     /// Where "Not a night out" is kept (`notANightOut`).
     private let dismissals: NightDraftDismissalStore
+    /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
+    private let loggedPlaces: () -> [KnownPlace]
+    /// Where a Change is remembered, so the next guess near there gets it right. Nil: nothing is
+    /// remembered.
+    private let corrections: PlaceCorrectionStore?
+    /// Where an answer about a stop's place ("Yes", a tap on a choice, a Change) waits until the
+    /// night is kept (`DeepvisionFeedback`). Nil: answers aren't held. Held and sent only while
+    /// `LaunchFlags.deepvisionFeedback` is on, which it is.
+    private let feedback: DeepvisionFeedbackOutbox?
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-         now: @escaping () -> Date = Date.init, dismissals: NightDraftDismissalStore = .shared) {
+         now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () -> [KnownPlace] = { [] },
+         corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil,
+         dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
         self.now = now
         self.dismissals = dismissals
+        self.loggedPlaces = loggedPlaces
+        self.corrections = corrections
+        self.feedback = feedback
         phase = .drafting
         stops = []
         photoAccess = sources.photoAccess
@@ -582,18 +652,21 @@ final class AutoDraftModel: ObservableObject {
     /// A finished draft, for screenshots and layout tests.
     init(nightDate: String, readyStops: [ReviewStop], sources: NightDraftSources,
          thumbnails: [String: UIImage] = [:], calendar: Calendar = .current,
-         dismissals: NightDraftDismissalStore = .shared) {
+         feedback: DeepvisionFeedbackOutbox? = nil, dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
         self.dismissals = dismissals
         now = Date.init
+        loggedPlaces = { [] }
+        corrections = nil
+        self.feedback = feedback
         phase = readyStops.isEmpty ? .nothing : .ready
         stops = readyStops
         photoAccess = sources.photoAccess
         self.thumbnails = thumbnails
         fromVisits = readyStops.contains { $0.fromVisit }
-        fromPhotos = readyStops.contains { !$0.photoIds.isEmpty }
+        fromPhotos = readyStops.contains { !$0.photoIds.isEmpty || $0.clipCount > 0 }
         built = true
     }
 
@@ -648,7 +721,9 @@ final class AutoDraftModel: ObservableObject {
 
     /// "Not a night out": kept on this phone for this night, with the photos its window has now,
     /// so "+", the debrief and New night out don't offer it again (`NightDraftDismissalStore`).
+    /// What was answered on the draft is forgotten too (`putAway`).
     func notANightOut() {
+        putAway()
         dismissals.dismiss(nightDate: nightDate, sources: sources, calendar: calendar, now: now())
     }
 
@@ -668,20 +743,106 @@ final class AutoDraftModel: ObservableObject {
             phase = .nothing
             return
         }
-        let visits = sources.visits()
-        let photos = sources.photos(in: window)
+        // How the phone was moving, when that's read: a visit it rode or walked through isn't a
+        // stop, and a photo from the cab has no place of its own. With nothing to go by, the
+        // visits and photos are as they were.
+        let motion = await sources.motion(in: window)
+        let visits = VisitMotionFilter.leavingOutPassing(sources.visits(), samples: motion)
+        let photos = VisitMotionFilter.unplacingRides(sources.photos(in: window), samples: motion)
         // The evening's calendar: an event names the stop at its time and place, or becomes a
         // "Were you here?" stop of its own.
-        let events = NightDraftRules.nightEvents(await sources.loadEvents(in: window), nightDate: nightDate,
-                                                 calendar: calendar)
+        let calendarEvents = await sources.loadEvents(in: window)
+        let events = NightDraftRules.nightEvents(calendarEvents, nightDate: nightDate, calendar: calendar)
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
-        let candidates = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
+        let possible = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
+        let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
+        let reader = sources
+        // A lone photo from the back of a cab isn't a stop. The few photo stops that are only a
+        // moment are looked at first, and the ones that plainly show a ride are left out
+        // (`DeepvisionTransit`). One that only might be a ride is kept, and asked about.
+        let speeds = Dictionary(photos.compactMap { p in p.speed.map { (p.id, $0) } }, uniquingKeysWith: { first, _ in first })
+        var candidates: [DraftStop] = []
+        var firstLooks: [[PhotoScene]?] = []
+        var readings: [DeepvisionTransit.Reading] = []
+        for stop in possible {
+            var seen: [PhotoScene]? = nil
+            var reading = DeepvisionTransit.Reading.venue
+            if stop.source == .photos, (1...DeepvisionTransit.maxPhotos).contains(stop.mediaIds.count) {
+                let looked = await reader.scenes(ofMedia: stop.mediaIds, alone: true)
+                seen = looked
+                // Every one of them has to look like a ride: one that wasn't looked at might not.
+                let scene = looked.count == stop.mediaIds.count ? StopScene.pooling(looked) : nil
+                reading = NightDraftRules.transitReading(for: stop, among: possible, scene: scene,
+                                                         speed: stop.mediaIds.compactMap { speeds[$0] }.max())
+            }
+            guard reading != .transit else { continue }
+            candidates.append(stop)
+            firstLooks.append(seen)
+            readings.append(reading)
+        }
+        // Every hint about a stop goes into the one scorer (`Deepvision.rank`, through
+        // `pickVenue`): the words in its photos and clips and what they show, the calendar's plans
+        // at its time and place, how high up its photos were, how the phone was moving, how long
+        // the stay was and where it came in the night and, when asked, what Lore's crowd and your
+        // friends logged there (one call for the whole night).
+        let heights = photos.compactMap { LocatedAltitude($0) }
+        let query = NightDraftRules.crowdQuery(for: candidates, calendar: calendar)
+        var answers: [String: DeepvisionCrowd] = [:]
+        if !query.stops.isEmpty { answers = await sources.crowd(for: query) }
         var matches: [DraftVenueMatch?] = []
-        for stop in candidates {
-            let places = await sources.places(near: stop.latitude, stop.longitude)
-            matches.append(NightDraftRules.pickVenue(for: stop, candidates: places))
+        // What the stops so far turned out to be: a night rarely has two dinners.
+        var earlier: [StopStay.Earlier] = []
+        for (i, stop) in candidates.enumerated() {
+            // Read while the places are looked up, so the draft comes up no later.
+            let media = stop.mediaIds
+            let first = firstLooks[i]
+            async let text = reader.text(inPhotos: media)
+            async let looked = Self.scenes(ofMedia: media, alreadySeen: first, from: reader)
+            let places = await sources.places(near: stop.latitude, stop.longitude,
+                                              radius: NightDraftRules.lookupRadius(for: stop))
+            let stay = DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure))
+            let enrichments = await sources.enrich(places.map { PlaceEnrichmentRequest($0) }, during: stay)
+            var clues = NightDraftRules.signals(for: stop, photoText: await text, events: calendarEvents,
+                                                altitudes: heights, crowd: answers[String(i)], motion: motion,
+                                                scene: StopScene.pooling(await looked),
+                                                position: (i, candidates.count), earlier: earlier,
+                                                enrichments: enrichments, transit: readings[i],
+                                                calendar: calendar)
+            var match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
+                                                  history: history, clues: clues)
+            // A stop the first read left unsure gets one closer read of the same photos, on the
+            // phone: bigger, for smaller letters, and mirrored when the words look it
+            // (`DeepvisionCloserRead`). Before the closer look below, so a sign that settles the
+            // stop means nothing is asked of the server at all.
+            if let first = match, DeepvisionCloserRead.isWorthIt(verdict: first.verdict, photoCount: media.count) {
+                let more = await reader.closerText(inPhotos: media, alreadyRead: clues.photoText)
+                let fuller = DeepvisionCloserRead.adding(more, to: clues.photoText)
+                if fuller != clues.photoText {
+                    clues.photoText = fuller
+                    match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
+                                                      history: history, clues: clues) ?? first
+                }
+            }
+            // A stop the guess can't call gets one closer look: the listed hours of its top three
+            // places. Never for a stop it's sure of (the ask is empty), and once per stop at most.
+            // Whatever comes back goes ahead of the phone's own guess at usual hours; nothing
+            // back, and the first guess stands.
+            if let first = match {
+                let ask = PlaceEnrichmentAsk(
+                    stopKey: PlaceEnrichmentAsk.stopKey(latitude: stop.latitude, longitude: stop.longitude,
+                                                        arrival: stop.arrival),
+                    verdict: first.verdict, options: first.topOptions, stay: stay)
+                let listed = ask.isWorthAsking ? await sources.closerLook(ask) : []
+                if !listed.isEmpty {
+                    clues.enrichments = listed + enrichments
+                    match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar,
+                                                      history: history, clues: clues) ?? first
+                }
+            }
+            if let place = match?.place { earlier.append(StopStay.Earlier(place)) }
+            matches.append(match)
         }
         let assessment = NightDraftRules.assess(candidates, matches: matches)
         guard assessment.offers else {
@@ -703,14 +864,43 @@ final class AutoDraftModel: ObservableObject {
                                      fromVisit: stop.source == .visit, photoIds: stop.photoIds,
                                      isSure: assessed.isSure,
                                      alternatives: assessed.match?.alternatives ?? [],
-                                     eventTitle: stop.eventTitle))
+                                     options: assessed.match?.unsureOptions ?? [],
+                                     eventTitle: stop.eventTitle,
+                                     stopSpot: ImportSpot(latitude: stop.latitude, longitude: stop.longitude),
+                                     clipCount: stop.clipIds.count,
+                                     asked: Self.asked(about: assessed, nightDate: nightDate, heights: heights,
+                                                       timeZone: calendar.timeZone)))
         }
         stops = review
         fromVisits = review.contains { $0.fromVisit }
-        fromPhotos = review.contains { !$0.photoIds.isEmpty }
+        fromPhotos = review.contains { !$0.photoIds.isEmpty || $0.clipCount > 0 }
         fromCalendar = assessment.stops.contains { $0.stop.eventName != nil }
         phase = .ready
         await loadThumbnails()
+    }
+
+    /// What a stop's photos and clips show: what the first look found, or a look now.
+    private static func scenes(ofMedia mediaIds: [String], alreadySeen: [PhotoScene]?,
+                               from sources: NightDraftSources) async -> [PhotoScene] {
+        if let alreadySeen { return alreadySeen }
+        guard !mediaIds.isEmpty else { return [] }
+        return await sources.scenes(ofMedia: mediaIds, alone: false)
+    }
+
+    /// What an answer about a drafted stop is made from (`DeepvisionFeedbackContext`): where the
+    /// phone or the photos were (how high, how vague), when, and what Lore guessed and offered.
+    /// Nil when no place was guessed: there's nothing to confirm or correct.
+    static func asked(about assessed: AssessedDraftStop, nightDate: String, heights: [LocatedAltitude],
+                      timeZone: TimeZone) -> DeepvisionFeedbackContext? {
+        guard let match = assessed.match else { return nil }
+        let stop = assessed.stop
+        // A plan with nothing from the phone has no spot of its own to tell anyone about.
+        let pin = stop.source == .calendar ? nil : ImportSpot(latitude: stop.latitude, longitude: stop.longitude)
+        return DeepvisionFeedbackContext(
+            nightDate: nightDate, pin: pin,
+            altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.mediaIds, among: heights),
+            accuracy: stop.accuracy, arrival: stop.arrival, timeZone: timeZone, guess: match.place.name,
+            options: match.topOptions.map(\.place.name))
     }
 
     /// A stop no place matched and no street name was found for.
@@ -764,7 +954,42 @@ final class AutoDraftModel: ObservableObject {
     /// "Were you here?": Yes keeps the stop, No takes it off.
     func answer(_ id: String, wasThere: Bool) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
-        if wasThere { stops[i].confirmed = true } else { stops.remove(at: i) }
+        if wasThere {
+            stops[i].confirmed = true
+            stops[i].options = []
+            holdAnswer(for: stops[i])
+        } else {
+            stops.remove(at: i)
+        }
+    }
+
+    /// The person settled what `stop` was: the answer waits for the night to be kept
+    /// (`DeepvisionFeedbackOutbox`). Never for someone's place, and nothing when feedback is off.
+    private func holdAnswer(for stop: ReviewStop) {
+        guard let feedback, let asked = stop.asked, !stop.isPrivatePlace else { return }
+        feedback.hold(asked.answer(picked: DraftPlaceCandidate(name: stop.name, category: stop.category,
+                                                               latitude: stop.latitude, longitude: stop.longitude,
+                                                               area: stop.area)))
+    }
+
+    /// "Not a night out": the draft is put away, and what was answered on it is forgotten.
+    func putAway() {
+        feedback?.discard(nightDate: nightDate)
+    }
+
+    /// One of a stop's top choices was tapped. The guess itself: it's confirmed as it is. Another
+    /// place: the stop becomes it (`change`). Either way there's nothing left to ask.
+    func choose(_ id: String, _ place: DraftPlaceCandidate) {
+        guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        guard Self.isCurrentPlace(place, of: stops[i]) else { return change(id, to: place) }
+        stops[i].confirmed = true
+        stops[i].options = []
+        holdAnswer(for: stops[i])
+    }
+
+    /// `place` is the one the stop already has.
+    static func isCurrentPlace(_ place: DraftPlaceCandidate, of stop: ReviewStop) -> Bool {
+        place.name == stop.name && place.latitude == stop.latitude && place.longitude == stop.longitude
     }
 
     /// "Change": the stop becomes `place`; the old place goes back on the list.
@@ -780,6 +1005,13 @@ final class AutoDraftModel: ObservableObject {
         stops[i].longitude = place.longitude
         stops[i].isPrivatePlace = false
         stops[i].confirmed = true
+        stops[i].options = []
+        // The guess was wrong: remembered where the phone was, for next time.
+        if let spot = stops[i].stopSpot, let corrections {
+            corrections.remember(KnownPlace(place, area: place.area), atLatitude: spot.latitude,
+                                 longitude: spot.longitude, now: now())
+        }
+        holdAnswer(for: stops[i])
     }
 
     func remove(_ id: String) {
@@ -795,6 +1027,7 @@ final class AutoDraftModel: ObservableObject {
         stops[i].area = nil
         stops[i].isPrivatePlace = true
         stops[i].alternatives = []
+        stops[i].options = []
         stops[i].confirmed = true
     }
 
@@ -930,21 +1163,53 @@ final class DeviceNightDraftSources: NightDraftSources {
         }
     }
 
+    /// Photos and video clips: a clip from the dance floor says where the night went as well as a
+    /// photo does, and some stops have nothing else. Only when and where each was taken is read
+    /// here, and how high up and how fast the phone was going.
     func photos(in window: DateInterval) -> [DraftPhoto] {
         guard photoAccess == .allowed else { return [] }
         let options = PHFetchOptions()
-        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@",
-                                        window.start as NSDate, window.end as NSDate)
+        options.predicate = Self.mediaPredicate(in: window)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         options.fetchLimit = 500
         var photos: [DraftPhoto] = []
-        PHAsset.fetchAssets(with: .image, options: options).enumerateObjects { asset, _, _ in
-            guard let taken = asset.creationDate else { return }
+        PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
+            guard asset.mediaType == .image || asset.mediaType == .video, let taken = asset.creationDate else { return }
             let coordinate = asset.location?.coordinate
+            // How high up, too: it can tell a rooftop bar from the one below it.
+            let height = asset.location.map { PhotoAltitude(meters: $0.altitude, accuracy: $0.verticalAccuracy) }
+            // And how fast the phone was going: a photo from a cab isn't a stop.
+            let speed = asset.location.flatMap { $0.speed >= 0 ? $0.speed : nil }
             photos.append(DraftPhoto(id: asset.localIdentifier, takenAt: taken,
-                                     latitude: coordinate?.latitude, longitude: coordinate?.longitude))
+                                     latitude: coordinate?.latitude, longitude: coordinate?.longitude,
+                                     accuracy: asset.location?.horizontalAccuracy,
+                                     isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
+                                     altitude: height, isVideo: asset.mediaType == .video, speed: speed))
         }
         return photos
+    }
+
+    /// Photos and video clips taken in `window`.
+    static func mediaPredicate(in window: DateInterval) -> NSPredicate {
+        NSPredicate(format: "creationDate >= %@ AND creationDate < %@ AND (mediaType == %d OR mediaType == %d)",
+                    window.start as NSDate, window.end as NSDate,
+                    PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+    }
+
+    func motion(in window: DateInterval) async -> [MotionSample] {
+        await MotionActivityReader.samples(in: window)
+    }
+
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
+        await SupabaseAPI.shared.fetchDeepvisionSignals(query)
+    }
+
+    /// The listed hours of an unsure stop's top places, from Lore's server, behind
+    /// `LaunchFlags.deepvisionPlaces` (on). The one provider the whole app shares, so a stop is
+    /// asked about once however often the draft is built.
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] {
+        guard LaunchFlags.deepvisionPlaces else { return [] }
+        return await DeepvisionPlaces.shared.closerLook(ask)
     }
 
     func requestPhotoAccess() async -> DraftPhotoAccess {
@@ -953,6 +1218,25 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
         await nearbyPlaces(latitude: latitude, longitude: longitude)
+    }
+
+    func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
+        await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius)
+    }
+
+    func text(inPhotos photoIds: [String]) async -> [[String]] {
+        guard photoAccess == .allowed else { return [] }
+        return await PhotoTextReader().text(in: photoIds)
+    }
+
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]] {
+        guard photoAccess == .allowed else { return [] }
+        return await PhotoTextReader().closerText(in: photoIds, alreadyRead: alreadyRead)
+    }
+
+    func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene] {
+        guard photoAccess == .allowed else { return [] }
+        return await PhotoSceneReader().scenes(of: mediaIds, alone: alone)
     }
 
     func streetName(near latitude: Double, _ longitude: Double) async -> String? {
@@ -1266,7 +1550,10 @@ struct DraftStopRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(meta)
                 }
-                if stop.asking {
+                if !stop.options.isEmpty {
+                    // Deepvision's top choices take the place of the yes/no question.
+                    topChoices.padding(.top, Theme.spaceXS)
+                } else if stop.asking {
                     // At standard sizes the answers' tap areas are taller than their pills, so they
                     // reach into the row's bottom padding.
                     wereYouHere
@@ -1311,6 +1598,30 @@ struct DraftStopRow: View {
                 .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -Theme.spaceMD)
         }
         .accessibilityLabel("Change \(stop.name)")
+    }
+
+    /// Over a stop's top choices, when Lore can't tell which place it was.
+    static let unsurePrompt = ImportCardView.unsurePrompt
+
+    /// What VoiceOver says for a choice: "Choose Dante, Drinks, 150 ft away", and for the guess
+    /// itself "Keep Dante, Drinks, 150 ft away".
+    static func choiceLabel(_ option: DeepvisionOption<DraftPlaceCandidate>, for stop: AutoDraftModel.ReviewStop) -> String {
+        "\(AutoDraftModel.isCurrentPlace(option.place, of: stop) ? "Keep" : "Choose") \(option.spokenLabel())"
+    }
+
+    /// The stop's top places while Lore isn't sure which it was, the guess first: one tap picks
+    /// one (tapping the guess keeps it). "Change" still has the rest, and Remove.
+    private var topChoices: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text(Self.unsurePrompt)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(stop.options.enumerated()), id: \.offset) { _, option in
+                ImportChoiceRow(name: option.place.name, detail: option.detail(),
+                                isGuess: AutoDraftModel.isCurrentPlace(option.place, of: stop),
+                                label: Self.choiceLabel(option, for: stop)) { draft.choose(stop.id, option.place) }
+            }
+        }
     }
 
     /// The question, then Yes and No; at accessibility sizes the buttons go under the question.
@@ -1367,8 +1678,30 @@ final class FixtureNightDraftSources: NightDraftSources {
     /// Places by the stop they're near (any place within 250 m of the stop counts).
     var placeList: [DraftPlaceCandidate]
     var images: [String: UIImage]
+    /// What the photos say, by photo id (nothing unless a test sets it).
+    var photoTexts: [String: [String]] = [:]
+    /// What a closer read of the photos adds, by photo id (nothing unless a test sets it).
+    var closerPhotoTexts: [String: [String]] = [:]
+    /// The ids each closer read asked about, so a test can see which stops got one.
+    private(set) var closerTextAsks: [[String]] = []
+    /// What the photos and clips show, by id (nothing unless a test sets it).
+    var photoScenes: [String: PhotoScene] = [:]
+    /// What a provider says about the places nearby. Nil: the phone's own guess at usual hours.
+    var enrichments: [PlaceEnrichment]? = nil
+    /// What a closer look at an unsure stop says (nothing unless a test sets it).
+    var closerLooks: [PlaceEnrichment] = []
+    /// Each closer look that was asked for, so a test can see what would leave the phone.
+    private(set) var closerLookAsks: [PlaceEnrichmentAsk] = []
+    /// The ids each look at the photos asked about, so a test can see that clips are looked at too.
+    private(set) var sceneAsks: [[String]] = []
     /// The evening's calendar events (none unless a test sets them).
     var eventList: [ImportEvent] = []
+    /// How the phone was moving (nothing unless a test sets it).
+    var motionSamples: [MotionSample] = []
+    /// What Lore's server says about the draft's stops, by key (nothing unless a test sets it).
+    var crowdAnswers: [String: DeepvisionCrowd] = [:]
+    /// What the server was asked, so a test can see what would leave the phone.
+    private(set) var crowdQueries: [DeepvisionCrowdQuery] = []
     private(set) var photoAsks = 0
     /// How many times the calendar was read the blocking way (`events(in:)`) and the off-main
     /// way (`loadEvents(in:)`), so a test can tell which one a caller used.
@@ -1408,6 +1741,28 @@ final class FixtureNightDraftSources: NightDraftSources {
     func streetName(near latitude: Double, _ longitude: Double) async -> String? { "W 13th St" }
     func thumbnail(for photoId: String) async -> UIImage? { images[photoId] }
     func image(for photoId: String) async -> UIImage? { images[photoId] }
+    func text(inPhotos photoIds: [String]) async -> [[String]] { photoIds.compactMap { photoTexts[$0] } }
+    func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]] {
+        closerTextAsks.append(photoIds)
+        return photoIds.compactMap { closerPhotoTexts[$0] }
+    }
+    func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene] {
+        sceneAsks.append(mediaIds)
+        return mediaIds.compactMap { photoScenes[$0] }
+    }
+    func enrich(_ places: [PlaceEnrichmentRequest], during stay: DateInterval) async -> [PlaceEnrichment] {
+        if let enrichments { return enrichments }
+        return await DeepvisionPlaceEnricher().enrichments(for: places, during: stay)
+    }
+    func closerLook(_ ask: PlaceEnrichmentAsk) async -> [PlaceEnrichment] {
+        closerLookAsks.append(ask)
+        return closerLooks
+    }
+    func motion(in window: DateInterval) async -> [MotionSample] { motionSamples }
+    func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] {
+        crowdQueries.append(query)
+        return crowdAnswers
+    }
 }
 
 /// The made-up Saturday from the mockup (Dec 12): The Standard Grill for 18 minutes ("Were you

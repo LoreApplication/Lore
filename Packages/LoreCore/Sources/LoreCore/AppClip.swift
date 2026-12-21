@@ -14,7 +14,7 @@ import Foundation
 // The claim rule (Noah's call, Dec 19): only someone the night's owner tagged claims a spot at once,
 // and only by the personal link made for that tag. Anyone else asks, and nothing about them shows
 // on the night until the owner adds them. The server keeps the same rule
-// (supabase/migrations/20261220150000_app_clip.sql); this file is what the clip shows and asks for.
+// (supabase/migrations/20261220150001_app_clip.sql); this file is what the clip shows and asks for.
 //
 // Everything here is pure (Foundation only), so it's tested offline (AppClipTests).
 

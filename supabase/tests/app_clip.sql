@@ -1,6 +1,6 @@
 -- supabase/tests/app_clip.sql
 --
--- pgTAP tests for supabase/migrations/20261220150000_app_clip.sql: clip_takes, clip_night and
+-- pgTAP tests for supabase/migrations/20261220150001_app_clip.sql: clip_takes, clip_night and
 -- clip_add_take (the App Clip, docs/app-clip.md). The claim rule: only the person a personal link
 -- was made for claims at once; anyone else asks, and nothing about them shows until the owner adds
 -- them.

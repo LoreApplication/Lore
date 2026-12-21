@@ -28,6 +28,8 @@
 		A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */; };
 		E375F21564E44EEF0A5A5D24 /* RecommendationPlaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B5010D22AAC0C6E1674650A /* RecommendationPlaces.swift */; };
 		1A9B7C3E5D2F4A6880C1E3A1 /* NightImportModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9B7C3E5D2F4A6880C1E3A2 /* NightImportModel.swift */; };
+		7E2D4B6A8C1F3E5092A4B6D1 /* PhotoTextReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2D4B6A8C1F3E5092A4B6D2 /* PhotoTextReader.swift */; };
+		7E2D4B6A8C1F3E5092A4B6E1 /* DeepvisionDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2D4B6A8C1F3E5092A4B6E2 /* DeepvisionDevice.swift */; };
 		1A9B7C3E5D2F4A6880C1E3A3 /* ImportNightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9B7C3E5D2F4A6880C1E3A4 /* ImportNightsView.swift */; };
 		B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */; };
 		C22B471D46084189B74FE545 /* RankSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */; };
@@ -214,6 +216,8 @@
 		50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VenueSearch.swift; sourceTree = "<group>"; };
 		2B5010D22AAC0C6E1674650A /* RecommendationPlaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendationPlaces.swift; sourceTree = "<group>"; };
 		1A9B7C3E5D2F4A6880C1E3A2 /* NightImportModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightImportModel.swift; sourceTree = "<group>"; };
+		7E2D4B6A8C1F3E5092A4B6D2 /* PhotoTextReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoTextReader.swift; sourceTree = "<group>"; };
+		7E2D4B6A8C1F3E5092A4B6E2 /* DeepvisionDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepvisionDevice.swift; sourceTree = "<group>"; };
 		1A9B7C3E5D2F4A6880C1E3A4 /* ImportNightsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportNightsView.swift; sourceTree = "<group>"; };
 		683A4A5C7FDF4D049C2DFABE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		6F2E97915C464578AB37DBC6 /* FeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedData.swift; sourceTree = "<group>"; };
@@ -608,6 +612,8 @@
 				50BB2D1D46F4420D9B57CD64 /* VenueSearch.swift */,
 				2B5010D22AAC0C6E1674650A /* RecommendationPlaces.swift */,
 				1A9B7C3E5D2F4A6880C1E3A2 /* NightImportModel.swift */,
+				7E2D4B6A8C1F3E5092A4B6D2 /* PhotoTextReader.swift */,
+				7E2D4B6A8C1F3E5092A4B6E2 /* DeepvisionDevice.swift */,
 				7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */,
 				2C1D44F9780A45FDBEA9805B /* Views */,
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
@@ -855,6 +861,8 @@
 				A7D734D752DC414BAD4A06B7 /* VenueSearch.swift in Sources */,
 				E375F21564E44EEF0A5A5D24 /* RecommendationPlaces.swift in Sources */,
 				1A9B7C3E5D2F4A6880C1E3A1 /* NightImportModel.swift in Sources */,
+				7E2D4B6A8C1F3E5092A4B6D1 /* PhotoTextReader.swift in Sources */,
+				7E2D4B6A8C1F3E5092A4B6E1 /* DeepvisionDevice.swift in Sources */,
 				1A9B7C3E5D2F4A6880C1E3A3 /* ImportNightsView.swift in Sources */,
 				CD448A0D2FF7504400395BE1 /* EditNightView.swift in Sources */,
 				CD448A0E2FF7504400395BE1 /* Shared.swift in Sources */,
@@ -1110,8 +1118,9 @@
 				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you: the places you stopped, kept on your phone until you log them.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1145,8 +1154,9 @@
 				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you: the places you stopped, kept on your phone until you log them.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken to suggest past nights, and lets you attach photos to a night. A photo is never uploaded unless you choose to add it.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

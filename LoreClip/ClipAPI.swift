@@ -8,7 +8,7 @@ import LoreCore
 /// - Sign in with Apple: Supabase's `id_token` grant (the Apple provider must be on, docs/app-clip.md).
 /// - A new account: `redeem_invite` with the owner's invite code from the link, then the profile row,
 ///   as the app's sign-up does.
-/// - `clip_add_take`: the claim rule, then the take (supabase/migrations/20261220150000_app_clip.sql).
+/// - `clip_add_take`: the claim rule, then the take (supabase/migrations/20261220150001_app_clip.sql).
 protocol ClipServer {
     func night(for link: ClipLink) async throws -> ClipNight?
     func signInWithApple(idToken: String, nonce: String) async throws -> ClipSession

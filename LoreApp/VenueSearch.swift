@@ -2,6 +2,7 @@ import Foundation
 import MapKit
 import Combine
 import LoreCore
+import DeepvisionVision
 
 struct PlaceResult {
     let name: String
@@ -165,8 +166,32 @@ private func firstMapItem(_ request: MKLocalSearch.Request) async -> MKMapItem? 
 protocol ImportPlaceSearching {
     /// Places people go at night around a spot.
     func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace]
+    /// The same within `radius` meters (`photoStopRadius`: wider for a vague photo location). A
+    /// requirement, so a call through the protocol reaches Apple Maps' own version.
+    func places(nearLatitude latitude: Double, longitude: Double, radius: Double) async throws -> [ImportPlace]
     /// Places with this name: in `city` when the event names one, otherwise around `near`.
     func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace]
+}
+
+extension ImportPlaceSearching {
+    /// Stand-ins answer the same whatever the radius.
+    func places(nearLatitude latitude: Double, longitude: Double, radius: Double) async throws -> [ImportPlace] {
+        try await places(nearLatitude: latitude, longitude: longitude)
+    }
+}
+
+/// Places from two lookups as one list, each place once: the nightlife lookup's first, so a busy
+/// block's restaurants can't crowd its bars out of Apple's capped answer.
+func mergedPlaces<P>(_ first: [P], _ second: [P], name: (P) -> String,
+                     spot: (P) -> (latitude: Double, longitude: Double)) -> [P] {
+    var out = first
+    for p in second where !out.contains(where: { o in
+        name(o).lowercased() == name(p).lowercased()
+            && distanceMeters(spot(o).latitude, spot(o).longitude, spot(p).latitude, spot(p).longitude) <= 30
+    }) {
+        out.append(p)
+    }
+    return out
 }
 
 /// Apple Maps. Gets a coordinate, or a place's name and city, never photos, times or event names.
@@ -174,18 +199,28 @@ protocol ImportPlaceSearching {
 struct AppleMapsImportPlaces: ImportPlaceSearching {
     struct TimedOut: Error {}
 
-    /// The kinds of place a photo can be matched to. Shops, banks and hotels would only be noise.
-    private static let nightKinds: [MKPointOfInterestCategory] = [
-        .restaurant, .foodMarket, .cafe, .nightlife, .brewery, .winery, .movieTheater, .museum,
-        .theater, .stadium, .amusementPark, .aquarium,
-    ]
+    /// The kinds of place a photo can be matched to: where a night out goes, and the hotels,
+    /// landmarks and places of worship people visit. The same list the Deepvision test harness
+    /// uses (`DeepvisionMapKinds`). Shops, banks and grocery stores would only be noise.
+    private static var nightKinds: [MKPointOfInterestCategory] { DeepvisionMapKinds.photoStop }
 
     func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
-        let request = MKLocalPointsOfInterestRequest(
-            center: CLLocationCoordinate2D(latitude: latitude, longitude: longitude),
-            radius: NightImportConfig.standard.maxPlaceMeters)
-        request.pointOfInterestFilter = MKPointOfInterestFilter(including: Self.nightKinds)
-        return try await find(MKLocalSearch(request: request))
+        try await places(nearLatitude: latitude, longitude: longitude,
+                         radius: NightImportConfig.standard.maxPlaceMeters)
+    }
+
+    /// Bars first, then everything a night out goes to: Apple caps each answer, and in a dense
+    /// block one lookup of every kind can come back all restaurants.
+    func places(nearLatitude latitude: Double, longitude: Double, radius: Double) async throws -> [ImportPlace] {
+        let center = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        func lookup(_ kinds: [MKPointOfInterestCategory]) async throws -> [ImportPlace] {
+            let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
+            request.pointOfInterestFilter = MKPointOfInterestFilter(including: kinds)
+            return try await find(MKLocalSearch(request: request))
+        }
+        let bars = try await lookup(nightlifeKinds)
+        let all = try await lookup(Self.nightKinds)
+        return mergedPlaces(bars, all, name: \.name, spot: { (latitude: $0.latitude, longitude: $0.longitude) })
     }
 
     func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace] {
@@ -232,8 +267,11 @@ struct AppleMapsImportPlaces: ImportPlaceSearching {
         return items.compactMap { item in
             let r = mapItemToResult(item)
             guard !r.name.isEmpty, let lat = r.latitude, let lng = r.longitude else { return nil }
-            return ImportPlace(name: r.name, category: r.category, subtype: r.tag, area: r.area,
-                               latitude: lat, longitude: lng)
+            // A hotel, a landmark or a place of worship keeps its kind (`PlaceKind`), so the
+            // scorer knows it from an office filed under Other, and it isn't called Dinner.
+            let visitable = DeepvisionMapKinds.visitableKind(item.pointOfInterestCategory)
+            return ImportPlace(name: r.name, category: visitable?.category ?? r.category,
+                               subtype: visitable?.subtype ?? r.tag, area: r.area, latitude: lat, longitude: lng)
         }
     }
 }
@@ -470,25 +508,35 @@ func classifyVenue(_ name: String) async -> PlaceResult {
 // MARK: - Nearby places for the morning draft
 
 /// The kinds of place the morning draft looks for around a stop: everything `mapCategory` gives
-/// one of our categories, so a pharmacy or a bank never becomes a stop.
-private let nightDraftPlaceKinds: [MKPointOfInterestCategory] = [
-    .nightlife, .brewery, .winery, .restaurant, .bakery, .foodMarket, .cafe,
-    .movieTheater, .museum, .theater, .stadium, .park, .beach, .marina,
-    .amusementPark, .aquarium, .zoo, .fitnessCenter,
-]
+/// one of our categories, and the hotels, landmarks and places of worship people visit
+/// (`DeepvisionMapKinds`), so a pharmacy or a bank never becomes a stop. Not grocery stores or
+/// gyms: they're everywhere in a city and never the night out.
+private var nightDraftPlaceKinds: [MKPointOfInterestCategory] { DeepvisionMapKinds.morningDraft }
+
+/// Bars, looked up on their own first (see `mergedPlaces`).
+private var nightlifeKinds: [MKPointOfInterestCategory] { DeepvisionMapKinds.bars }
 
 /// How long the morning draft waits for one stop's lookup before going on without it.
 private let nearbyLookupTimeout: TimeInterval = 6
 
 /// The places within `radius` meters of a stop ("the night writes itself"), from Apple Maps
-/// (`MKLocalPointsOfInterestRequest`). Empty when the lookup fails, finds nothing or times out.
-/// `NightDraftRules.pickVenue` chooses among them; the rest feed the stop's "Change" control.
+/// (`MKLocalPointsOfInterestRequest`): bars first, then every kind (see `mergedPlaces`). Empty
+/// when the lookups fail, find nothing or time out. `NightDraftRules.pickVenue` chooses among
+/// them; the rest feed the stop's "Change" control.
 @MainActor
 func nearbyPlaces(latitude: Double, longitude: Double, radius: CLLocationDistance = 150) async -> [DraftPlaceCandidate] {
+    let bars = await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius, kinds: nightlifeKinds)
+    let all = await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius, kinds: nightDraftPlaceKinds)
+    return mergedPlaces(bars, all, name: \.name, spot: { (latitude: $0.latitude, longitude: $0.longitude) })
+}
+
+@MainActor
+private func nearbyPlaces(latitude: Double, longitude: Double, radius: CLLocationDistance,
+                          kinds: [MKPointOfInterestCategory]) async -> [DraftPlaceCandidate] {
     let center = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     guard CLLocationCoordinate2DIsValid(center) else { return [] }
     let request = MKLocalPointsOfInterestRequest(center: center, radius: radius)
-    request.pointOfInterestFilter = MKPointOfInterestFilter(including: nightDraftPlaceKinds)
+    request.pointOfInterestFilter = MKPointOfInterestFilter(including: kinds)
     let search = MKLocalSearch(request: request)
     let state = LookupState()
     let items: [MKMapItem] = await withCheckedContinuation { (cont: CheckedContinuation<[MKMapItem], Never>) in
@@ -507,7 +555,9 @@ func nearbyPlaces(latitude: Double, longitude: Double, radius: CLLocationDistanc
     return items.compactMap { item in
         let place = mapItemToResult(item)
         guard let lat = place.latitude, let lon = place.longitude, !place.name.isEmpty else { return nil }
-        return DraftPlaceCandidate(name: place.name, category: place.category, latitude: lat, longitude: lon,
-                                   area: place.area)
+        let visitable = DeepvisionMapKinds.visitableKind(item.pointOfInterestCategory)
+        return DraftPlaceCandidate(name: place.name, category: visitable?.category ?? place.category,
+                                   latitude: lat, longitude: lon, area: place.area,
+                                   subtype: visitable?.subtype ?? place.tag)
     }
 }

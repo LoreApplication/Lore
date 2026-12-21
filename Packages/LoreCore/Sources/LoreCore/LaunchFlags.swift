@@ -52,4 +52,51 @@ public enum LaunchFlags {
     #else
     public static let weekRhythm = false
     #endif
+
+    /// Deepvision's crowd and friends hints: the app asks `deepvision_signals` what Lore's crowd
+    /// and your friends logged around each stop of a night it's guessing, and the guess uses it
+    /// (`DeepvisionCrowd`). On in every build, Debug and Release: Ben turned it on on Dec 19.
+    /// It sends where an unsaved stop was (rounded to about 11 m, from a visit or a photo) to
+    /// Lore's server, so two things have to be done before a build with it ships: apply
+    /// supabase/migrations/20261219140000_deepvision_signals.sql (until then the call fails and
+    /// the guess goes on without those hints), and update the published privacy policy and the
+    /// App Store label (docs/privacy-policy.md and docs/app-store.md say it already). Off would
+    /// mean nothing is sent and the guess goes on without those hints.
+    public static let deepvisionCrowd = true
+
+    /// Deepvision's motion hint on the morning draft: the phone's own record of when it was
+    /// still, on foot or riding (Core Motion), so a visit the phone rode through isn't offered as
+    /// a stop and a photo from the cab doesn't make one. On in every build, Debug and Release:
+    /// Ben turned it on on Dec 19. iOS asks for Motion & Fitness the first time a draft is built,
+    /// and there's no screen yet that explains it first. Read on the phone only; never sent or
+    /// kept. Off would mean it's never read and never asked for.
+    public static let deepvisionMotion = true
+
+    /// Deepvision's correction feedback (v2): when someone settles what a stop was (taps the
+    /// second or third choice, changes the place, or keeps the guess) and then keeps the night,
+    /// the app tells Lore's crowd data which place it was, with where the stop's photos or visit
+    /// were (rounded to about 11 m), how high up, how vague the fix was and the time to a quarter
+    /// hour (`DeepvisionFeedback`, `deepvision_feedback`). On in every build, Debug and Release:
+    /// Ben turned it on on Dec 20. It is a new data type on Lore's server, so two things have to
+    /// be done before a build with it ships: apply
+    /// supabase/migrations/20261220120000_deepvision_feedback.sql (until then the call fails and
+    /// the answer is lost, nothing else), and update the published privacy policy and the App
+    /// Store label (docs/privacy-policy.md and docs/app-store.md say it already). Off would mean
+    /// nothing is held and nothing is sent.
+    public static let deepvisionFeedback = true
+
+    /// Deepvision's closer look: for a stop the guess can't call (the top two places about as
+    /// likely as each other, or one whose hours the phone can't guess), and only then, the app
+    /// asks Lore's server for the listed opening hours of its top three places, and the server
+    /// asks Google Places for the ones it hasn't cached in the last day (`SupabasePlaceEnrichmentProvider`,
+    /// supabase/functions/deepvision-place-enrich). On in every build, Debug and Release, since
+    /// Dec 20 (Ben asked for it wired in). It sends the names and pins of up to three public
+    /// places near an unsaved stop to Lore's server, and from there to Google with nothing about
+    /// who asked. Before a build with it ships: apply
+    /// supabase/migrations/20261220150000_deepvision_place_cache.sql, deploy the
+    /// function and set GOOGLE_PLACES_API_KEY (until then the call fails or answers "fallback",
+    /// and after two failures the app stops asking until it's opened again), and update the
+    /// published privacy policy (docs/privacy-policy.md names Google as a service provider now).
+    /// Off would mean nothing is asked, and every place keeps the phone's own guess at its hours.
+    public static let deepvisionPlaces = true
 }

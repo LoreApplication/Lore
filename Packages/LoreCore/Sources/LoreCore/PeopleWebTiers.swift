@@ -48,7 +48,7 @@ public enum WebTier: Int, CaseIterable, Comparable, Sendable {
 }
 
 /// Where the tiers start, by people with 1+ nights together. From `algo_params`
-/// (`web_tier_2`, `web_tier_3`, `web_tier_4`; supabase/migrations/20261220120000_web_tiers.sql),
+/// (`web_tier_2`, `web_tier_3`, `web_tier_4`; supabase/migrations/20261220120001_web_tiers.sql),
 /// `standard` until those rows are there or when they can't be read.
 public struct WebTierThresholds: Equatable, Sendable {
     /// Your table from this many people.

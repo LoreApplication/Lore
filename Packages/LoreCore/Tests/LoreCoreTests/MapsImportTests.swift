@@ -184,30 +184,30 @@ final class MapsImportTests: XCTestCase {
 
     func testMatchesNearbyKnownPlaceWithAgreeingName() {
         let spot = SavedSpot(name: "Dante", latitude: 40.7302, longitude: -74.0006)
-        let known = [KnownPlace(name: "Dante NYC", latitude: 40.7303, longitude: -74.0007),
-                     KnownPlace(name: "Dante", latitude: 40.7600, longitude: -73.9800)] // 4 km away
+        let known = [MapsKnownPlace(name: "Dante NYC", latitude: 40.7303, longitude: -74.0007),
+                     MapsKnownPlace(name: "Dante", latitude: 40.7600, longitude: -73.9800)] // 4 km away
         XCTAssertEqual(MapsImportMatcher.bestMatch(for: spot, among: known)?.name, "Dante NYC")
     }
 
     func testExactNameWinsOverANearerPrefix() {
         let spot = SavedSpot(name: "Dante", latitude: 40.7302, longitude: -74.0006)
-        let known = [KnownPlace(name: "Dante West Village", latitude: 40.7302, longitude: -74.0006),
-                     KnownPlace(name: "Dante", latitude: 40.7310, longitude: -74.0010)]
+        let known = [MapsKnownPlace(name: "Dante West Village", latitude: 40.7302, longitude: -74.0006),
+                     MapsKnownPlace(name: "Dante", latitude: 40.7310, longitude: -74.0010)]
         XCTAssertEqual(MapsImportMatcher.bestMatch(for: spot, among: known)?.name, "Dante")
     }
 
     func testWithoutCoordinatesOnlyTheSameNameMatches() {
         let spot = SavedSpot(name: "Employees Only")
-        XCTAssertEqual(MapsImportMatcher.bestMatch(for: spot, among: [KnownPlace(name: "employees only")])?.name,
+        XCTAssertEqual(MapsImportMatcher.bestMatch(for: spot, among: [MapsKnownPlace(name: "employees only")])?.name,
                        "employees only")
-        XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [KnownPlace(name: "Employees Only Bar")]))
+        XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [MapsKnownPlace(name: "Employees Only Bar")]))
         XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: []))
     }
 
     func testFarAwayOrDifferentNameIsNoMatch() {
         let spot = SavedSpot(name: "Lucali", latitude: 40.6807, longitude: -74.0003)
-        XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [KnownPlace(name: "Lucali", latitude: 25.79, longitude: -80.13)]))
-        XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [KnownPlace(name: "Ferdinando's", latitude: 40.6807, longitude: -74.0003)]))
+        XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [MapsKnownPlace(name: "Lucali", latitude: 25.79, longitude: -80.13)]))
+        XCTAssertNil(MapsImportMatcher.bestMatch(for: spot, among: [MapsKnownPlace(name: "Ferdinando's", latitude: 40.6807, longitude: -74.0003)]))
     }
 
     // MARK: Dedupe and what's already in Want to try
@@ -232,8 +232,8 @@ final class MapsImportTests: XCTestCase {
                      SavedSpot(name: "The Ten Bells"),
                      SavedSpot(name: "Attaboy", latitude: 40.7195, longitude: -73.9897),
                      SavedSpot(name: "Attaboy", latitude: 40.7195, longitude: -73.9897)]
-        let wantToTry = [KnownPlace(name: "Ten Bells"),
-                         KnownPlace(name: "Dante NYC", latitude: 40.7302, longitude: -74.0006)]
+        let wantToTry = [MapsKnownPlace(name: "Ten Bells"),
+                         MapsKnownPlace(name: "Dante NYC", latitude: 40.7302, longitude: -74.0006)]
         let plan = MapsImportMatcher.plan(spots, wantToTry: wantToTry)
         XCTAssertEqual(plan.toMatch.map(\.name), ["Attaboy"])
         XCTAssertEqual(plan.alreadySaved.map(\.name), ["Dante", "The Ten Bells"])

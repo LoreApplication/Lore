@@ -43,7 +43,7 @@ public struct SavedSpot: Codable, Equatable, Hashable, Sendable, Identifiable {
 
 /// A place Lore already knows: one of your spots, a Want to try row, a curated recommendation, or
 /// an Apple Maps search result.
-public struct KnownPlace: Equatable, Sendable {
+public struct MapsKnownPlace: Equatable, Sendable {
     public let name: String
     public let latitude: Double?
     public let longitude: Double?
@@ -287,9 +287,9 @@ public enum MapsImportMatcher {
     /// The known place `spot` is, or nil. With a spot on both sides: within `nearMeters` and the
     /// names agree. Otherwise only the very same name counts, since two places can share a name.
     /// The same name wins over a near one; then the nearest.
-    public static func bestMatch(for spot: SavedSpot, among candidates: [KnownPlace]) -> KnownPlace? {
+    public static func bestMatch(for spot: SavedSpot, among candidates: [MapsKnownPlace]) -> MapsKnownPlace? {
         let target = normalizedName(spot.name)
-        let scored: [(place: KnownPlace, exact: Bool, meters: Double)] = candidates.compactMap { place in
+        let scored: [(place: MapsKnownPlace, exact: Bool, meters: Double)] = candidates.compactMap { place in
             let exact = normalizedName(place.name) == target
             if let d = distance(spot, place) {
                 guard d <= nearMeters, exact || namesAgree(spot.name, place.name) else { return nil }
@@ -305,7 +305,7 @@ public enum MapsImportMatcher {
 
     /// Already in Want to try: an open row with the same name (the server's own duplicate rule),
     /// or one close by whose name agrees.
-    public static func isAlreadySaved(_ spot: SavedSpot, in wantToTry: [KnownPlace]) -> Bool {
+    public static func isAlreadySaved(_ spot: SavedSpot, in wantToTry: [MapsKnownPlace]) -> Bool {
         let target = normalizedName(spot.name)
         return wantToTry.contains { row in
             if normalizedName(row.name) == target { return true }
@@ -344,7 +344,7 @@ public enum MapsImportMatcher {
 
     /// What an import does with a download: the spots to match, after dropping repeats in the
     /// file and anything already in Want to try (`alreadySaved`, counted nowhere).
-    public static func plan(_ spots: [SavedSpot], wantToTry: [KnownPlace]) -> (toMatch: [SavedSpot], alreadySaved: [SavedSpot]) {
+    public static func plan(_ spots: [SavedSpot], wantToTry: [MapsKnownPlace]) -> (toMatch: [SavedSpot], alreadySaved: [SavedSpot]) {
         var toMatch: [SavedSpot] = []
         var already: [SavedSpot] = []
         for spot in dedupe(spots) {
@@ -353,7 +353,7 @@ public enum MapsImportMatcher {
         return (toMatch, already)
     }
 
-    static func distance(_ spot: SavedSpot, _ place: KnownPlace) -> Double? {
+    static func distance(_ spot: SavedSpot, _ place: MapsKnownPlace) -> Double? {
         guard let a = spot.latitude, let b = spot.longitude, let c = place.latitude, let d = place.longitude else { return nil }
         return meters(a, b, c, d)
     }

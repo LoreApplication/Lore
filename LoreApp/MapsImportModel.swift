@@ -82,7 +82,7 @@ final class MapsImportModel: ObservableObject {
     @Published var review: [SavedSpot] = []
 
     /// One of your own spots, the curated list, then Apple Maps.
-    private let knownPlaces: [KnownPlace]
+    private let knownPlaces: [MapsKnownPlace]
     private let store: MapsImportStore
     private let lookup: ImportPlaceSearching
     /// Apple Maps limits how fast an app may search; this keeps a long list under it.
@@ -98,9 +98,9 @@ final class MapsImportModel: ObservableObject {
     }
 
     /// Your own spots (with their map spot when MapKit had one) and the curated NYC list.
-    static func knownPlaces(spots: [Venue]) -> [KnownPlace] {
-        let yours = spots.map { KnownPlace(name: $0.name, latitude: $0.latitude, longitude: $0.longitude, address: $0.area) }
-        let curated = NightRecommendationCatalog.newYork.all.map { KnownPlace(name: $0.name, address: $0.address) }
+    static func knownPlaces(spots: [Venue]) -> [MapsKnownPlace] {
+        let yours = spots.map { MapsKnownPlace(name: $0.name, latitude: $0.latitude, longitude: $0.longitude, address: $0.area) }
+        let curated = NightRecommendationCatalog.newYork.all.map { MapsKnownPlace(name: $0.name, address: $0.address) }
         return yours + curated
     }
 
@@ -128,11 +128,11 @@ final class MapsImportModel: ObservableObject {
 
     /// Matches and saves. Already in Want to try: left alone and not counted.
     func run(_ spots: [SavedSpot]) async {
-        let wantToTry: [KnownPlace]
+        let wantToTry: [MapsKnownPlace]
         do {
             wantToTry = try await SupabaseAPI.shared.fetchWantToTry()
                 .filter { !$0.isDone }
-                .map { KnownPlace(name: $0.placeName, latitude: $0.lat, longitude: $0.lng) }
+                .map { MapsKnownPlace(name: $0.placeName, latitude: $0.lat, longitude: $0.lng) }
         } catch {
             wantToTry = []  // The server still refuses a second open row with the same name.
         }
@@ -165,7 +165,7 @@ final class MapsImportModel: ObservableObject {
     }
 
     /// A place Lore knows, else the Apple Maps place the spot is (`MapsImportMatcher.bestMatch`).
-    private func match(_ spot: SavedSpot) async -> KnownPlace? {
+    private func match(_ spot: SavedSpot) async -> MapsKnownPlace? {
         if let known = MapsImportMatcher.bestMatch(for: spot, among: knownPlaces) { return known }
         let near = (spot.latitude).flatMap { lat in spot.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
             ?? ImportSpot(latitude: 40.7230, longitude: -73.9700)
@@ -173,7 +173,7 @@ final class MapsImportModel: ObservableObject {
             try? await Task.sleep(nanoseconds: lookupSpacing * UInt64(attempt * 2 + 1))
             do {
                 let found = try await lookup.places(named: MapsImportMatcher.searchQuery(for: spot), city: nil, near: near)
-                let candidates = found.map { KnownPlace(name: $0.name, latitude: $0.latitude, longitude: $0.longitude, address: $0.area) }
+                let candidates = found.map { MapsKnownPlace(name: $0.name, latitude: $0.latitude, longitude: $0.longitude, address: $0.area) }
                 return MapsImportMatcher.bestMatch(for: spot, among: candidates)
             } catch {
                 continue  // Offline, timed out or too many lookups: one more try, a bit later.

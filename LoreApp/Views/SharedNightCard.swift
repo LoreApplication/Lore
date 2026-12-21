@@ -11,7 +11,7 @@ import LoreCore
 // Feed hands in a footer (Hall of Fame, the tagged link, reactions and the ••• menu) and a tap
 // on the cover that opens the photos. Explore makes the whole card one button.
 //
-// V4 on the Feed (Noah, Launch 1.1): handed a `NightCardSky`, the card's top is the real sky over
+// V4 on the Feed (Noah, Launch 1.1): handed a `SharedNightCardSky`, the card's top is the real sky over
 // the night's last stop with the photo on it as a print (`NightSkyCardFront`); the route and the
 // footer stay on the card under it. Without one (Explore, and a feed night whose date isn't
 // known) the card is the classic one, unchanged.
@@ -40,7 +40,7 @@ struct NightCardFace {
 }
 
 /// What makes a night card a V4 sky card: the sky's place and time and the words V4 sets on it.
-struct NightCardSky {
+struct SharedNightCardSky {
     /// Where and when the sky is: over the night's last stop, at its time.
     let moment: NightSkyMoment
     /// "Sat, Dec 19 · West Village · 10h", in the mono over the name.
@@ -66,12 +66,12 @@ struct SharedNightCard<Footer: View>: View {
     /// A tap on the cover (Feed: the night's photos full screen).
     let onCover: (() -> Void)?
     /// V4: the sky the card's words sit on. Nil: the classic card.
-    let sky: NightCardSky?
+    let sky: SharedNightCardSky?
     let footer: () -> Footer
 
     init(content: NightCardContent, cover: NightCardCover = .none, face: NightCardFace? = nil,
          ownerRef: FriendRef? = nil, titleLines: Int? = nil, bottomRoom: CGFloat = 0,
-         onCover: (() -> Void)? = nil, sky: NightCardSky? = nil, @ViewBuilder footer: @escaping () -> Footer) {
+         onCover: (() -> Void)? = nil, sky: SharedNightCardSky? = nil, @ViewBuilder footer: @escaping () -> Footer) {
         self.content = content
         self.cover = cover
         self.face = face
@@ -123,7 +123,7 @@ struct SharedNightCard<Footer: View>: View {
 
     /// V4's top: the sky with the print, the date, the name, the score and who. The route keeps
     /// its place under it, on the card.
-    private func skyFront(_ sky: NightCardSky) -> some View {
+    private func skyFront(_ sky: SharedNightCardSky) -> some View {
         NightSkyCardFront(sky: sky, title: content.title, who: content.who, with: content.with,
                           face: content.tone == .person ? face : nil, ownerRef: ownerRef,
                           hasPhoto: cover.isShown, photoCount: content.photoCount, onCover: onCover) {
@@ -344,7 +344,7 @@ extension SharedNightCard where Footer == EmptyView {
 /// hanging in it above the photo, the photo on it as a print, then the date, the name, the score
 /// and who. The sky is only behind the words, never on the photo. A tap on it opens the night.
 struct NightSkyCardFront<Photo: View>: View {
-    let sky: NightCardSky
+    let sky: SharedNightCardSky
     let title: String
     let who: String
     let with: String?

@@ -218,15 +218,15 @@ final class NightSkyV4AppTests: XCTestCase {
     // MARK: Holding still
 
     func testTheSkyOnlyDriftsWithAKeyARealSizeAndMotionAllowed() {
-        XCTAssertTrue(NightSkyBackdrop.isLive(drift: "night", size: block, reduceMotion: false, still: false))
-        XCTAssertFalse(NightSkyBackdrop.isLive(drift: nil, size: block, reduceMotion: false, still: false),
+        XCTAssertTrue(NightSkyLiveBackdrop.isLive(drift: "night", size: block, reduceMotion: false, still: false))
+        XCTAssertFalse(NightSkyLiveBackdrop.isLive(drift: nil, size: block, reduceMotion: false, still: false),
                        "the share card's sky has no key: it never moves")
-        XCTAssertFalse(NightSkyBackdrop.isLive(drift: "night", size: .zero, reduceMotion: false, still: false))
-        XCTAssertFalse(NightSkyBackdrop.isLive(drift: "night", size: block, reduceMotion: true, still: false))
-        XCTAssertFalse(NightSkyBackdrop.isLive(drift: "night", size: block, reduceMotion: false, still: true))
+        XCTAssertFalse(NightSkyLiveBackdrop.isLive(drift: "night", size: .zero, reduceMotion: false, still: false))
+        XCTAssertFalse(NightSkyLiveBackdrop.isLive(drift: "night", size: block, reduceMotion: true, still: false))
+        XCTAssertFalse(NightSkyLiveBackdrop.isLive(drift: "night", size: block, reduceMotion: false, still: true))
         // Under test (and in screenshots) every sky is held still.
         XCTAssertTrue(MotionEnv.still)
-        XCTAssertFalse(NightSkyBackdrop.isLive(drift: "night", size: block, reduceMotion: false))
+        XCTAssertFalse(NightSkyLiveBackdrop.isLive(drift: "night", size: block, reduceMotion: false))
     }
 
     /// The profile header's ground draws, at rest, in light and dark and with Reduce Motion.

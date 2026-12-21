@@ -17,7 +17,7 @@ func skyInk(_ hex: UInt32) -> Color {
 }
 
 /// Which part of the sky a `NightSkyView` draws. All of it in one picture when nothing moves; in
-/// parts when the stars drift (`NightSkyBackdrop`), so the words' pockets stay with the words.
+/// parts when the stars drift (`NightSkyLiveBackdrop`), so the words' pockets stay with the words.
 enum NightSkyLayer {
     /// The whole sky, with the words' pockets: what every still sky is.
     case all
@@ -31,7 +31,7 @@ enum NightSkyLayer {
 
 /// The real sky at a place and time, aimed so its hero (the Moon, else the brightest planet) sits
 /// at `slot`. Decoration only: hidden from VoiceOver and taps go through it. Nothing moves here;
-/// `NightSkyBackdrop` is what lets the stars drift.
+/// `NightSkyLiveBackdrop` is what lets the stars drift.
 struct NightSkyView: View {
     let sky: NightSkySnapshot
     var slot: NightSkySlot = NightSkyVariant.current.slot
@@ -259,7 +259,7 @@ struct NightSkyPanel<Content: View>: View {
         content
             .backgroundPreferenceValue(NightSkyTextKey.self) { marks in
                 GeometryReader { geo in
-                    NightSkyBackdrop(sky: sky, slot: slot, pockets: Self.pockets(marks, in: geo),
+                    NightSkyLiveBackdrop(sky: sky, slot: slot, pockets: Self.pockets(marks, in: geo),
                                      size: geo.size, drift: drift)
                 }
             }
@@ -285,7 +285,7 @@ struct NightSkyPanel<Content: View>: View {
 /// of a degree about the moon (`NightSkyDrift`), while the ground, the words' pockets and the
 /// words themselves stay put. Reduce Motion and held-still screens (`MotionEnv.still`) are always
 /// the still sky.
-struct NightSkyBackdrop: View {
+struct NightSkyLiveBackdrop: View {
     let sky: NightSkySnapshot
     let slot: NightSkySlot
     let pockets: [NightSkyPocket]

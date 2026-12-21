@@ -1138,10 +1138,10 @@ struct FeedPostCard: View {
     }
 
     /// The card's sky, or nil for a night whose date isn't known (the classic card).
-    private func cardSky(photoCount: Int) -> NightCardSky? {
+    private func cardSky(photoCount: Int) -> SharedNightCardSky? {
         guard let moment = Self.skyMoment(post) else { return nil }
         let chip = Self.cardContent(post, showScore: showScore, photoCount: photoCount).chip
-        return NightCardSky(moment: moment, dateLine: Self.skyDateLine(post),
+        return SharedNightCardSky(moment: moment, dateLine: Self.skyDateLine(post),
                             score: NightSkyV4Words.score(chip, isOwn: Self.isOwn(post)),
                             driftKey: post.nightId ?? post.id,
                             onOpen: { setExpanded(true, haptic: true) })

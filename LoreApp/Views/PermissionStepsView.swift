@@ -309,6 +309,18 @@ struct PermTrust: View {
     }
 }
 
+/// The privacy policy, under the contacts privacy line.
+private struct PermPrivacyLink: View {
+    let font: Font
+
+    var body: some View {
+        Text("[Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)")
+            .font(font)
+            .tint(Theme.accent)
+            .backdropScrim()
+    }
+}
+
 /// Two rows with a round icon (.bul).
 struct PermBullets: View {
     let rows: [(symbol: String, title: String, detail: String)]
@@ -1458,9 +1470,14 @@ struct PermissionStepsView: View {
             PermTitle(plain: PermissionStepsCopy.peopleTitle + "\n", emphasis: PermissionStepsCopy.peopleTitleEmphasis).permAt(24, 108)
             PermSub(text: PermissionStepsCopy.peopleSubtitle).permAt(24, 192)
             primeOrbit.permAt(0, 222)
-            PermTrust(symbol: "lock", lead: PermissionStepsCopy.privacyLead, bold: PermissionStepsCopy.privacyBold,
-                      tail: PermissionStepsCopy.privacyDetail)
-                .permAt(24, 620)
+            VStack(alignment: .leading, spacing: 6) {
+                PermTrust(symbol: "lock", lead: PermissionStepsCopy.privacyLead, bold: PermissionStepsCopy.privacyBold,
+                          tail: PermissionStepsCopy.privacyDetail)
+                // Its own element (PermTrust reads as one), so VoiceOver reads it as a link.
+                PermPrivacyLink(font: PermStyle.sans(13))
+                    .padding(.leading, 28) // under the line, past the lock
+            }
+            .permAt(24, 620)
             PermCTA(title: PermissionStepsCopy.peopleAction, look: model.busy ? .disabled : .gradient) {
                 Task { await model.findMyPeople() }
             }
@@ -1946,6 +1963,7 @@ extension PermissionStepsView {
         largeDrawing(393, 380) { primeOrbit }
         PermLargeLine(symbol: "lock", text: [PermissionStepsCopy.privacyLead, PermissionStepsCopy.privacyBold,
                                              PermissionStepsCopy.privacyDetail].joined(separator: " "))
+        PermPrivacyLink(font: .system(.body))
     }
 
     @ViewBuilder private var largeLater: some View {

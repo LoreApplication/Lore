@@ -86,7 +86,8 @@ struct InviteInboxSection: View {
         }
         .padding(.horizontal, Facelift.Space.pageEdge)
         .padding(.top, InviteInbox.isHidden(model.entries) ? 0 : 18)
-        .animation(Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion),
+        // The rows settle in as they load; at once where motion is held still (`MotionEnv`).
+        .animation(MotionEnv.still ? nil : Facelift.Motion.resolved(Facelift.Motion.settle, reduceMotion: reduceMotion),
                    value: model.entries.map(\.id))
         .task { if loads { await model.load() } }
         .sheet(item: $draft) { draft in

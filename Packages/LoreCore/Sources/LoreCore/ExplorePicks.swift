@@ -163,7 +163,9 @@ public enum ExplorePicks {
                 stops.forEach { used.insert($0.name) }
                 usedHoods.insert(hood)
                 out.append(ExploreRoute(
-                    id: "pick:\(night):\(window.rawValue):\(out.count)", kind: .pick,
+                    // Named for its places, not its position: when a Pick ahead of it steps
+                    // back, this one keeps its id, so an open card never turns into another.
+                    id: "pick:\(night):\(window.rawValue):" + stops.map(\.name).joined(separator: "|"), kind: .pick,
                     title: template.title,
                     stops: stops.map { ExploreStop(name: $0.name, coordinate: $0.coordinate, category: $0.kind.placeType.rawValue) },
                     note: note(for: template, venues: stops) + " · " + hood))

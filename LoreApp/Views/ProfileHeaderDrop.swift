@@ -5,8 +5,8 @@ import LoreCore
 // `ProfileHeaderMotion` and `ProfileHeaderPin`; this file draws them.
 //
 //  - `ProfileHeaderDropIn` puts the tile above the top of the screen and lets it fall into place
-//    each time Profile opens (`visit` goes up each time the tab is switched to). Reduce Motion, or
-//    a fixed screenshot: it is simply there.
+//    each time Profile opens (`visit` goes up each time the tab is switched to). Reduce Motion, a
+//    fixed screenshot or a test run (`MotionEnv.still`): it is simply there.
 //  - Scrolling takes the tile up with the page, as before. A slim copy of it (`ProfileHeaderPinned`:
 //    your photo, name and stats) comes down over the top on a live blur. It is a real card over the
 //    real page, never a picture of the tile, so the nights scrolling under it stay visible through it.
@@ -67,8 +67,10 @@ struct ProfileHeaderDropIn<Content: View>: View {
 
     private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
 
+    /// `MotionEnv.still` (the screenshot harness, unit tests, the simulator journeys): in place
+    /// at once, like every other entrance of the motion pass.
     private var entrance: ProfileHeaderMotion.Entrance {
-        ProfileHeaderMotion.entrance(reduceMotion: reduceMotion, plays: plays)
+        ProfileHeaderMotion.entrance(reduceMotion: reduceMotion, plays: plays && !MotionEnv.still)
     }
 
     private var yOffset: CGFloat {
@@ -238,7 +240,7 @@ struct ProfileHeaderPinOverlay: ViewModifier {
     }
 
     private func backToTop() {
-        if reduceMotion {
+        if reduceMotion || MotionEnv.still {
             proxy.scrollTo(ProfileScrollID.top, anchor: .top)
         } else {
             withAnimation(Facelift.Motion.settle) { proxy.scrollTo(ProfileScrollID.top, anchor: .top) }

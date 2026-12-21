@@ -617,6 +617,8 @@ final class AuthModel: ObservableObject {
         URLCache.shared.removeAllCachedResponses()
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
+        // The feed's nights that Explore's week sections read.
+        WeekNightIndex.shared.clear()
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()

@@ -3,18 +3,24 @@ import MapKit
 import LoreCore
 
 // Profile v2's Lists tab (behind `LaunchFlags.profileV2`), layout A "Shelves" with a small map
-// (mockup ListsA.dc.html, Noah's pick on Dec 16):
-// - "Lists", then a small map strip of the shelf in view: its top 10 as numbered pins. A glance,
-//   not a browser: no panning, no search, no sheet. Apple's Maps logo and Legal link stay in its
-//   bottom corners (nothing is drawn over them). It hides when no ranked spot has a location.
-// - "Your top 10s": a shelf each for bars, restaurants and clubs (the Drinks, Dinner and Club
+// (mockup ListsA.dc.html, Noah's pick on Dec 16), in the Launch 1.1 revamp's option A look: the
+// big lowercase title, mono section labels and one kind of card, 6 pt from the screen's edge.
+// - "lists" and a + (New list), then a small map strip of the shelf in view: its top 10 as
+//   numbered pins. A glance, not a browser: no panning, no search, no sheet. Apple's Maps logo
+//   and Legal link stay in its bottom corners (nothing is drawn over them). It hides when no
+//   ranked spot has a location.
+// - "your top 10s": a shelf each for bars, restaurants and clubs (the Drinks, Dinner and Club
 //   rankings): a count, the top 3 and "See all N", which opens the whole list; each row there
 //   opens Spot detail.
-// - "Saved": Want to try, with its count, opening the existing WantToTryView.
-// Left out on purpose: user-made lists (the app has no lists data), "From friends" (friends'
-// rankings aren't loaded anywhere without new server work) and anything sponsored.
+// - "saved": the Want to try card: its count, the newest three places on it and "and N more",
+//   opening the existing WantToTryView. It reads the same want-to-try rows as before.
+// - "your lists" (Lists v2): one card of the person's own lists, each with its count of places
+//   and nights and a line of what's on it, then New list.
+// Left out on purpose: "From friends" (friends' rankings aren't loaded anywhere without new
+// server work) and anything sponsored.
 // The pure parts (shelves, order, pins, framing, copy) are LoreCore's `ListsShelves` and
-// `ListsMap`, with tests in ListsShelvesTests.
+// `ListsMap` (ListsShelvesTests); the card states, previews and counts are ListsRevamp.swift
+// (ListsRevampTests).
 
 struct ListsHomeView: View {
     @ObservedObject var model: AppModel
@@ -52,68 +58,38 @@ struct ListsHomeView: View {
     /// where a 230 pt card holds a word per line.
     static func shelvesStack(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
-    /// Open Want to try items, or nil until they've loaded (no count is shown then).
-    private var wantToTryCount: Int? {
-        if let wantToTryCountOverride { return wantToTryCountOverride }
-        guard saved.loaded, saved.loadError == nil else { return nil }
-        return saved.items.filter { !$0.isDone }.count
+    /// Layout spruce-up 2: every card on the tab reaches 6 pt from the screen's edge.
+    static let cardEdge = CGFloat(SpruceCard.screenEdge)
+
+    /// What the Want to try card knows: loading, failed, empty or its open count. Places already
+    /// loaded stay up through a later failed refresh (`ListsSavedState`).
+    private var savedState: ListsSavedState {
+        if let wantToTryCountOverride { return ListsSavedState.fixed(wantToTryCountOverride) }
+        let open = saved.items.filter { !$0.isDone }.count
+        return ListsSavedState.make(loaded: saved.loaded, failed: saved.loadError != nil,
+                                    openCount: open, knownCount: saved.items.count)
+    }
+
+    /// The newest open places on Want to try, for the card.
+    private var savedPreview: ListPreview {
+        let open = saved.openItems(sortedBy: .added)
+        return ListPreview.make(names: open.map(\.placeName), total: open.count)
+    }
+
+    /// One binding for whichever sheet is up.
+    private var sheetShown: Binding<Bool> {
+        Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })
     }
 
     var body: some View {
         let shelves = ListsShelves.shelves(db: model.db, scores: model.venueScores)
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                // Layout spruce-up 1: the big lowercase title. The facelift's + beside it opens
-                // the same New list sheet as the "New list" row (Lists v2).
-                HStack(alignment: .center, spacing: Theme.spaceSM) {
-                    SpruceScreenTitle(title: "Lists")
-                        .layoutPriority(1)
-                        .riseInScope("lists")
-                    Spacer(minLength: 0)
-                    if LaunchFlags.listsV2 {
-                        Button { sheet = .newList } label: { FaceliftCircle(symbol: "plus") }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("New list")
-                    }
-                }
-                .padding(.leading, Theme.pageEdge).padding(.trailing, 16).padding(.top, Theme.spaceSM)
-
-                if let mapShelf = ListsMap.shelfForMap(shelves, preferred: shelfInView) {
-                    ListsMapStrip(shelf: mapShelf) { sheet = .shelf(mapShelf.kind) }
-                        .padding(.horizontal, Theme.pageEdge)
-                }
-
-                VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                    sectionTitle("Your top 10s").padding(.horizontal, Theme.pageEdge)
-                    // A shelf shows once it has a ranked place; the empty ones fold into one line.
-                    shelvesRow(ListsShelves.shown(shelves))
-                    if let folded = ListsShelves.foldedLine(shelves) {
-                        Text(folded)
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, Theme.pageEdge)
-                    }
-                    if ListsShelves.allEmpty(shelves) {
-                        PrimaryButton(title: "Log last night →", action: onLogLastNight)
-                            .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM)
-                    }
-                }
-
-                if LaunchFlags.listsV2 {
-                    VStack(alignment: .leading, spacing: 2) {
-                        sectionTitle("Your lists")
-                        UserListsRows(model: userLists,
-                                      onOpen: { sheet = .userList($0.id) },
-                                      onNew: { sheet = .newList })
-                    }
-                    .padding(.horizontal, Theme.pageEdge)
-                }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    sectionTitle("Saved")
-                    wantToTryRow
-                }
-                .padding(.horizontal, Theme.pageEdge)
+            VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                header
+                mapStrip(shelves)
+                topTensSection(shelves)
+                savedSection
+                if LaunchFlags.listsV2 { userListsSection }
             }
             .padding(.bottom, 90)
         }
@@ -125,32 +101,95 @@ struct ListsHomeView: View {
         .onAppear {
             if let openOnAppear { sheet = .shelf(openOnAppear) }
         }
-        .sheet(item: $sheet, onDismiss: {
-            // Want to try may have changed in its sheet (or from a row's save button).
-            if wantToTryCountOverride == nil { Task { await saved.refresh() } }
-            if LaunchFlags.listsV2 { Task { await userLists.refresh() } }
-        }) { shown in
-            switch shown {
-            case .shelf(let kind):
-                ListsShelfListView(kind: kind, model: model, isPresented: Binding(
-                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
-            case .wantToTry:
-                WantToTryView(isPresented: Binding(
-                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }),
-                    knownSpots: Array(model.db.items.values))
-            case .newList:
-                NewListSheet(model: userLists, isPresented: Binding(
-                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
-            case .userList(let listId):
-                UserListDetailView(model: userLists, listId: listId, isPresented: Binding(
-                    get: { sheet != nil }, set: { if !$0 { sheet = nil } }))
-            }
+        .sheet(item: $sheet, onDismiss: refreshAfterSheet) { shown in
+            sheetContent(shown)
         }
     }
 
-    /// The facelift's section label (`.sec .lbl`): DM Mono 13, lowercase, `text2`.
-    private func sectionTitle(_ text: String) -> some View {
-        FaceliftSectionLabel(title: text)
+    // MARK: Header and map
+
+    /// Layout spruce-up 1: the big lowercase title. The facelift's + beside it opens the same
+    /// New list sheet as the "New list" row (Lists v2).
+    private var header: some View {
+        HStack(alignment: .center, spacing: Theme.spaceSM) {
+            SpruceScreenTitle(title: "Lists")
+                .layoutPriority(1)
+                // Leaving Lists lets its cards rise in again next time.
+                .riseInScope("lists")
+            Spacer(minLength: 0)
+            if LaunchFlags.listsV2 { newListButton }
+        }
+        .padding(.leading, Theme.pageEdge).padding(.trailing, 16).padding(.top, Theme.spaceSM)
+    }
+
+    private var newListButton: some View {
+        Button { sheet = .newList } label: { FaceliftCircle(symbol: "plus") }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New list")
+    }
+
+    @ViewBuilder
+    private func mapStrip(_ shelves: [ListShelf]) -> some View {
+        if let mapShelf = ListsMap.shelfForMap(shelves, preferred: shelfInView) {
+            ListsMapStrip(shelf: mapShelf) { sheet = .shelf(mapShelf.kind) }
+                .padding(.horizontal, Self.cardEdge)
+        }
+    }
+
+    // MARK: Sections
+
+    /// The facelift's section label (`.sec .lbl`): DM Mono 13, lowercase, `text2`, with an
+    /// optional count at the trailing edge. It lines up with the big title.
+    private func sectionTitle(_ text: String, trailing: String? = nil) -> some View {
+        FaceliftSectionLabel(title: text, trailing: trailing)
+            .padding(.horizontal, Theme.pageEdge)
+    }
+
+    private func topTensSection(_ shelves: [ListShelf]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            sectionTitle("Your top 10s")
+            // A shelf shows once it has a ranked place; the empty ones fold into one line.
+            shelvesRow(ListsShelves.shown(shelves))
+            foldedLine(shelves)
+            logLastNight(shelves)
+        }
+    }
+
+    @ViewBuilder
+    private func foldedLine(_ shelves: [ListShelf]) -> some View {
+        if let folded = ListsShelves.foldedLine(shelves) {
+            Text(folded)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Theme.pageEdge)
+        }
+    }
+
+    @ViewBuilder
+    private func logLastNight(_ shelves: [ListShelf]) -> some View {
+        if ListsShelves.allEmpty(shelves) {
+            PrimaryButton(title: "Log last night →", action: onLogLastNight)
+                .padding(.horizontal, Theme.pageEdge)
+        }
+    }
+
+    private var savedSection: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            sectionTitle("Saved")
+            ListsSavedCard(state: savedState, preview: savedPreview, onOpen: { sheet = .wantToTry })
+                .padding(.horizontal, Self.cardEdge)
+        }
+    }
+
+    private var userListsSection: some View {
+        let count = ListsOverview.listsTrailing(count: userLists.lists.count, known: userLists.canEdit)
+        return VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            sectionTitle("Your lists", trailing: count)
+            UserListsRows(model: userLists,
+                          onOpen: { sheet = .userList($0.id) },
+                          onNew: { sheet = .newList })
+                .padding(.horizontal, Self.cardEdge)
+        }
     }
 
     @ViewBuilder
@@ -163,8 +202,7 @@ struct ListsHomeView: View {
                         .riseIn(shelves.firstIndex { $0.id == shelf.id } ?? 0, scope: "lists")
                 }
             }
-            // Layout spruce-up 2: the cards reach 6 pt from the screen's edge.
-            .padding(.horizontal, CGFloat(SpruceCard.screenEdge))
+            .padding(.horizontal, Self.cardEdge)
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 10) {
@@ -177,7 +215,7 @@ struct ListsHomeView: View {
                 .scrollTargetLayout()
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .contentMargins(.horizontal, CGFloat(SpruceCard.screenEdge), for: .scrollContent)
+            .contentMargins(.horizontal, Self.cardEdge, for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $shelfInView, anchor: .leading)
         }
@@ -190,35 +228,191 @@ struct ListsHomeView: View {
             .id(shelf.kind)
     }
 
-    private var wantToTryRow: some View {
-        let count = wantToTryCount
-        return Button(action: { sheet = .wantToTry }) {
-            HStack(spacing: Theme.spaceMD) {
-                ListsRowIcon(name: "bookmark")
-                VStack(alignment: .leading, spacing: 2) {
-                    (Text("Want to try").fontWeight(.semibold).foregroundColor(Theme.text)
-                     + Text(ListsSaved.wantToTryCount(count).map { " · \($0)" } ?? "")
-                        .foregroundColor(Theme.textSecondary))
-                        .font(Theme.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(ListsSaved.wantToTrySubtitle(count))
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, 6)
-            .frame(minHeight: Theme.minTarget)
-            .contentShape(Rectangle())
+    // MARK: Sheets
+
+    @ViewBuilder
+    private func sheetContent(_ shown: ListsSheet) -> some View {
+        switch shown {
+        case .shelf(let kind):
+            ListsShelfListView(kind: kind, model: model, isPresented: sheetShown)
+        case .wantToTry:
+            WantToTryView(isPresented: sheetShown, knownSpots: Array(model.db.items.values))
+        case .newList:
+            NewListSheet(model: userLists, isPresented: sheetShown)
+        case .userList(let listId):
+            UserListDetailView(model: userLists, listId: listId, isPresented: sheetShown)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ListsSaved.wantToTrySpoken(count))
-        .accessibilityHint(ListsSaved.wantToTrySubtitle(count))
-        .accessibilityAddTraits(.isButton)
+    }
+
+    /// Want to try may have changed in its sheet (or from a row's save button), and so may the
+    /// lists.
+    private func refreshAfterSheet() {
+        if wantToTryCountOverride == nil { Task { await saved.refresh() } }
+        if LaunchFlags.listsV2 { Task { await userLists.refresh() } }
+    }
+}
+
+// MARK: - Card pieces
+
+/// The type on the Lists cards' rows: a list's name in the card serif, its count in mono.
+enum ListsType {
+    static let rowTitle = Facelift.Fonts.card(17, relativeTo: .body)
+    static let count = Facelift.Fonts.mono(12.5, relativeTo: .caption)
+}
+
+/// What sits at a card row's trailing edge.
+enum ListsRowAccessory: Equatable {
+    case nothing
+    case chevron
+    /// A count in mono before the chevron ("18").
+    case count(String)
+    /// A request on its way, in place of what it will show.
+    case spinner
+}
+
+/// A row inside a Lists card: its icon tile, the name, up to two quiet lines under it (a count
+/// or a sentence, then a preview of what's inside) and its accessory. At least 44 pt tall; every
+/// line wraps, except the preview at standard sizes, which is one line.
+struct ListsCardRow: View {
+    let icon: String
+    let title: String
+    var subtitle: String? = nil
+    var preview: String? = nil
+    var accessory: ListsRowAccessory = .chevron
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        HStack(spacing: Theme.spaceMD) {
+            ListsRowIcon(name: icon)
+            words
+            accessoryView
+        }
+        .padding(.vertical, 6)
+        .frame(minHeight: Theme.minTarget)
+        .contentShape(Rectangle())
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(ListsType.rowTitle).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let subtitle {
+                Text(subtitle)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let preview {
+                Text(preview)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var accessoryView: some View {
+        switch accessory {
+        case .nothing:
+            EmptyView()
+        case .chevron:
+            chevron
+        case .count(let text):
+            HStack(spacing: 6) {
+                Text(text)
+                    .font(ListsType.count).foregroundColor(Theme.textSecondary)
+                    .lineLimit(1).fixedSize()
+                chevron
+            }
+        case .spinner:
+            ProgressView()
+        }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.right")
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The hairline between two rows of a card, starting where the rows' words do.
+struct ListsRowDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Facelift.Colors.line)
+            .frame(height: 1)
+            .padding(.leading, 44 + Theme.spaceMD)
+            .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    /// The ground of a Lists card that holds rows: the facelift card at the shelf cards' radius,
+    /// its rows 16 pt in.
+    func listsRowsCard() -> some View {
+        self
+            .padding(.horizontal, 16).padding(.vertical, Theme.spaceSM)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .faceliftCard(radius: ListShelfCard.radius)
+    }
+}
+
+// MARK: - Want to try
+
+/// The "saved" card: Want to try, its count, and the newest places on it. The whole card opens
+/// Want to try. While the count loads it shows a spinner (never "Save places for a night out" to
+/// someone who has saved some); a failed load says so and what to do.
+struct ListsSavedCard: View {
+    let state: ListsSavedState
+    let preview: ListPreview
+    var onOpen: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        // The same as a shelf card: a light tap as it opens, and it dips under a finger.
+        Button(action: { FaceliftHaptics.play(.open); onOpen() }) { content }
+            .buttonStyle(.pressResponse)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ListsSaved.wantToTrySpoken(state.count))
+            .accessibilityValue(preview.spoken ?? "")
+            .accessibilityHint(state.subtitle)
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private var accessory: ListsRowAccessory {
+        if state == .loading { return .spinner }
+        if let count = ListsSaved.wantToTryCount(state.count) { return .count(count) }
+        return .chevron
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ListsCardRow(icon: "bookmark", title: "Want to try", subtitle: state.subtitle, accessory: accessory)
+            if !preview.isEmpty { previewRows }
+        }
+        .listsRowsCard()
+        .contentShape(RoundedRectangle(cornerRadius: ListShelfCard.radius, style: .continuous))
+    }
+
+    /// The newest places, one to a line, under a hairline; then "and 15 more".
+    private var previewRows: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            ForEach(Array(preview.names.enumerated()), id: \.offset) { _, name in
+                Text(name)
+                    .font(Theme.meta).foregroundColor(Theme.text)
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            }
+            if let more = preview.moreLine {
+                Text(more)
+                    .font(ListsType.count).foregroundColor(Theme.textSecondary)
+            }
+        }
+        .padding(.leading, 44 + Theme.spaceMD)
+        .padding(.top, Theme.spaceSM).padding(.bottom, Theme.spaceSM)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .top) { ListsRowDivider() }
     }
 }
 
@@ -394,6 +588,12 @@ struct ListsMapStrip: View {
     /// map wide and covered the pins.
     static func chipAboveMap(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
+    /// The night page's map card's corners (`NightRouteMapCard.radius`), so the strip sits with
+    /// the cards under it. Apple's marks stay inside them, as they do there.
+    static let radius: CGFloat = 28
+    /// The chip's distance from the map's corner: inside the rounded corner.
+    static let chipInset: CGFloat = 10
+
     var body: some View {
         if Self.chipAboveMap(at: typeSize) {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -401,14 +601,15 @@ struct ListsMapStrip: View {
                 map
             }
         } else {
-            map.overlay(alignment: .topLeading) { chip(inset: 8) }
+            map.overlay(alignment: .topLeading) { chip(inset: Self.chipInset) }
         }
     }
 
     private var map: some View {
         let pins = ListsMap.pins(for: shelf)
-        // About the strip's width on an iPhone; only the pins' nudges use it.
-        let nudges = ListsMap.nudges(for: pins, width: 345, height: Double(Self.height(at: typeSize)))
+        // About the strip's width on an iPhone (6 pt from each edge); only the pins' nudges use it.
+        let nudges = ListsMap.nudges(for: pins, width: 370, height: Double(Self.height(at: typeSize)))
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         return Map(position: $position, interactionModes: []) {
             ForEach(pins) { pin in
                 Annotation(pin.name, coordinate: CLLocationCoordinate2D(latitude: pin.latitude,
@@ -423,8 +624,8 @@ struct ListsMapStrip: View {
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
         .frame(height: Self.height(at: typeSize))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
         .onChange(of: pins) { _, newPins in
             withAnimation(.easeInOut(duration: 0.35)) { position = Self.camera(for: newPins) }
         }
@@ -646,61 +847,64 @@ final class UserListsModel: ObservableObject {
     }
 }
 
-/// The "Your lists" rows on the Lists tab: one row per list, then "New list". Same row look as
-/// "Want to try" (icon tile, title, subtitle, chevron); nothing new in the design.
+/// The "your lists" card on the Lists tab: one row per list (its name, its count of places and
+/// nights, and a line of what's on it), then "New list". While the lists load it holds a
+/// spinner; a failed load is a row that tries again, never the "make your first list" invitation.
 struct UserListsRows: View {
     @ObservedObject var model: UserListsModel
     var onOpen: (SBUserList) -> Void
     var onNew: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            switch model.shown {
-            case .loading:
-                ProgressView().frame(maxWidth: .infinity, minHeight: Theme.minTarget)
-            case .failed(let line):
-                // Never the "make your first list" invitation when the lists just didn't load.
-                row(icon: "arrow.clockwise", title: "Couldn't load your lists", subtitle: line) {
-                    Task { await model.refresh() }
-                }
-            case .lists:
-                ForEach(model.lists) { list in
-                    row(icon: "list.bullet", title: list.name,
-                        subtitle: UserLists.countLine(model.items(in: list).count)) { onOpen(list) }
-                }
-                row(icon: "plus", title: "New list",
-                    subtitle: model.lists.isEmpty ? UserLists.emptyLine : "Add another", action: onNew)
+        VStack(alignment: .leading, spacing: 0) { rows }
+            .listsRowsCard()
+    }
+
+    @ViewBuilder
+    private var rows: some View {
+        switch model.shown {
+        case .loading:
+            ProgressView().frame(maxWidth: .infinity, minHeight: Theme.minTarget)
+        case .failed(let line):
+            // Never the "make your first list" invitation when the lists just didn't load.
+            row(icon: "arrow.clockwise", title: "Couldn't load your lists", subtitle: line,
+                accessory: .nothing) {
+                Task { await model.refresh() }
             }
+        case .lists:
+            ForEach(model.lists) { list in
+                listRow(list)
+                ListsRowDivider()
+            }
+            row(icon: "plus", title: "New list",
+                subtitle: model.lists.isEmpty ? UserLists.emptyLine : "Add another", action: onNew)
         }
     }
 
-    private func row(icon: String, title: String, subtitle: String, action: @escaping () -> Void) -> some View {
+    /// One list: "Next bar crawl", "3 places · 1 night", "Attaboy · Dante · Smalls · +1".
+    private func listRow(_ list: SBUserList) -> some View {
+        let items = model.items(in: list)
+        let count = ListItems.countLine(sourceNightIds: items.map(\.sourceNightId))
+        let preview = ListPreview.make(names: items.map(\.placeName), total: items.count)
+        return row(icon: "list.bullet", title: list.name, subtitle: count, preview: preview) { onOpen(list) }
+    }
+
+    private func row(icon: String, title: String, subtitle: String, preview: ListPreview? = nil,
+                     accessory: ListsRowAccessory = .chevron, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: Theme.spaceMD) {
-                ListsRowIcon(name: icon)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(subtitle).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.vertical, 6)
-            .frame(minHeight: Theme.minTarget)
-            .contentShape(Rectangle())
+            ListsCardRow(icon: icon, title: title, subtitle: subtitle, preview: preview?.line,
+                         accessory: accessory)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(subtitle)")
+        .accessibilityValue(preview?.spoken ?? "")
         .accessibilityAddTraits(.isButton)
     }
 }
 
-/// Name a new list. Refusals are one calm line under the field.
+/// Name a new list: the form sheet's shape (a labeled field, one line of help, the button last).
+/// Refusals are one calm line under the field.
 struct NewListSheet: View {
     @ObservedObject var model: UserListsModel
     @Binding var isPresented: Bool
@@ -708,39 +912,62 @@ struct NewListSheet: View {
     @State private var message: String? = nil
     @State private var saving = false
 
+    /// A name to send, and lists that are known (a check against lists that never loaded can't
+    /// catch a duplicate name).
+    private var canCreate: Bool {
+        !saving && model.canEdit && !UserLists.cleanName(name).isEmpty
+    }
+
+    /// The refusal for what was typed, else why Create is off: the lists didn't load.
+    private var shownMessage: String? {
+        if let message { return message }
+        if case .failed(let line) = model.shown { return line }
+        return nil
+    }
+
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: Theme.spaceSM) {
-                TextField("Next bar crawl", text: $name)
-                    .font(Theme.body)
-                    .textFieldStyle(.roundedBorder)
-                    .submitLabel(.done)
-                    .onSubmit { create() }
-                if let message {
-                    Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
+            ScrollView {
+                form.padding(18)
             }
-            .padding(Theme.spaceLG)
             .background(Theme.background.ignoresSafeArea())
             .navigationTitle("New list")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") { isPresented = false }.foregroundColor(Theme.accent)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Create") { create() }
-                        .foregroundColor(Theme.accent)
-                        .disabled(saving || !model.canEdit || UserLists.cleanName(name).isEmpty)
+                    Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
                 }
             }
         }
     }
 
+    private var form: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceLG) {
+            nameField
+            PrimaryButton(title: ListsOverview.createTitle(saving: saving), disabled: !canCreate,
+                          busy: saving) { create() }
+        }
+    }
+
+    private var nameField: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel(label: "Name")
+            AppTextField(placeholder: "Next bar crawl", text: $name, label: "List name")
+                .submitLabel(.done)
+                .onSubmit { create() }
+            helpLine
+        }
+    }
+
+    /// The refusal takes the help's place, so the form never grows a third line.
+    private var helpLine: some View {
+        Text(shownMessage ?? ListsOverview.newListHelp)
+            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func create() {
-        guard !saving, model.canEdit else { return }
+        guard canCreate else { return }
         saving = true
         Task {
             let result = await model.create(name)
@@ -750,7 +977,7 @@ struct NewListSheet: View {
     }
 }
 
-/// One list: its places, with swipe-to-remove, and Delete list.
+/// One list: its count, its places and nights (swipe to remove), and Delete list.
 struct UserListDetailView: View {
     @ObservedObject var model: UserListsModel
     let listId: String
@@ -762,52 +989,121 @@ struct UserListDetailView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let list {
-                    let rows = model.items(in: list)
-                    List {
-                        if rows.isEmpty {
-                            Text("Save places here from your top 10s.")
-                                .font(Theme.body).foregroundColor(Theme.textSecondary)
-                                .listRowBackground(Color.clear)
-                        }
-                        ForEach(rows) { item in
-                            Text(item.placeName).font(Theme.body).foregroundColor(Theme.text)
-                                .swipeActions {
-                                    Button(role: .destructive) {
-                                        Task { message = await model.remove(item) }
-                                    } label: { Text("Remove") }
-                                }
-                        }
-                        if let message {
-                            Text(message).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                                .listRowBackground(Color.clear)
-                        }
-                        Button("Delete list", role: .destructive) { confirmDelete = true }
-                            .listRowBackground(Color.clear)
+            page
+                .background(Theme.background.ignoresSafeArea())
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
                     }
-                    .scrollContentBackground(.hidden)
-                    .navigationTitle(list.name)
-                    .confirmationDialog("Delete \(list.name)?", isPresented: $confirmDelete,
-                                        titleVisibility: .visible) {
-                        Button("Delete list", role: .destructive) {
-                            Task {
-                                if let error = await model.delete(list) { message = error } else { isPresented = false }
-                            }
-                        }
-                    } message: { Text("The places on it stay wherever else you saved them.") }
-                } else {
-                    Text("This list is gone.").font(Theme.body).foregroundColor(Theme.textSecondary)
                 }
-            }
-            .background(Theme.background.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
-                }
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
+        if let list {
+            listPage(list)
+        } else {
+            gone
+        }
+    }
+
+    private func listPage(_ list: SBUserList) -> some View {
+        let rows = model.items(in: list)
+        return List {
+            if rows.isEmpty { emptyRow } else { countRow(rows) }
+            ForEach(rows) { item in itemRow(item) }
+            messageRow
+            Button("Delete list", role: .destructive) { confirmDelete = true }
+                .listRowBackground(Color.clear)
+        }
+        .scrollContentBackground(.hidden)
+        .navigationTitle(list.name)
+        .confirmationDialog("Delete \(list.name)?", isPresented: $confirmDelete,
+                            titleVisibility: .visible) {
+            Button("Delete list", role: .destructive) { delete(list) }
+        } message: { Text("The places on it stay wherever else you saved them.") }
+    }
+
+    private func delete(_ list: SBUserList) {
+        Task {
+            if let error = await model.delete(list) { message = error } else { isPresented = false }
+        }
+    }
+
+    /// "3 places · 1 night", in the cards' mono.
+    private func countRow(_ rows: [SBListItem]) -> some View {
+        Text(ListItems.countLine(sourceNightIds: rows.map(\.sourceNightId)))
+            .font(ListsType.count).foregroundColor(Theme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    /// The empty state's shape: a quiet symbol, then what to do.
+    private var emptyRow: some View {
+        VStack(spacing: Theme.spaceSM) {
+            Image(systemName: "bookmark")
+                .font(Theme.display).foregroundColor(Theme.border)
+                .accessibilityHidden(true)
+            Text(ListsOverview.emptyListLine)
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Theme.spaceLG)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+    }
+
+    /// A place, or a whole night saved from the feed (a moon, and "A whole night" under it).
+    private func itemRow(_ item: SBListItem) -> some View {
+        let kind = ListItemKind.of(sourceNightId: item.sourceNightId)
+        return HStack(spacing: Theme.spaceMD) {
+            Image(systemName: kind == .night ? "moon.stars" : "mappin")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            itemWords(item, kind: kind)
+        }
+        .frame(minHeight: Theme.minTarget, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(kind.spoken(name: item.placeName))
+        .swipeActions {
+            Button(role: .destructive) {
+                Task { message = await model.remove(item) }
+            } label: { Text("Remove") }
+        }
+    }
+
+    private func itemWords(_ item: SBListItem, kind: ListItemKind) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.placeName)
+                .font(Theme.body).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let caption = kind.caption {
+                Text(caption)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }
         }
+    }
+
+    @ViewBuilder
+    private var messageRow: some View {
+        if let message {
+            Text(message)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    private var gone: some View {
+        Text(ListsOverview.goneLine)
+            .font(Theme.body).foregroundColor(Theme.textSecondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

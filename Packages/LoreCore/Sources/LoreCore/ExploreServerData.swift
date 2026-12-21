@@ -87,7 +87,7 @@ public enum ExploreServerData {
                                trends: [TrendLineRow]) -> ExploreServerModules {
         let places = spots.map { s -> ExploreServerModules.HotPlace in
             let c = coordinate(s.latitude, s.longitude)
-            return .init(name: s.name, coordinate: c, area: shortArea(s.area))
+            return .init(name: s.name, coordinate: c, area: shortArea(s.area), category: s.category)
         }
         let cells = heat.compactMap { h -> ExploreServerModules.HeatCell? in
             guard let c = coordinate(h.latitude, h.longitude) else { return nil }
@@ -184,6 +184,14 @@ public enum ExploreServerData {
 }
 
 extension ExploreServerModules {
+    /// The popular places the list shows: the ones with a place on the map (a tile opens it
+    /// there, so one without was a tile that did nothing), each once, in the server's order.
+    public func listedHotPlaces(limit: Int = 8) -> [HotPlace] {
+        var seen = Set<String>()
+        let placed = hotPlaces.filter { $0.coordinate != nil && seen.insert($0.id).inserted }
+        return Array(placed.prefix(max(0, limit)))
+    }
+
     /// Every place the real layers cover, so Picks step back there (module by module, area by
     /// area) and stay everywhere else.
     public var coveredCoordinates: [ExploreCoordinate] {

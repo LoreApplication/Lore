@@ -181,9 +181,12 @@ struct ExploreMapView: UIViewRepresentable {
         c.apply(to: map)
     }
 
-    static func mkRegion(_ r: ExploreRegion) -> MKCoordinateRegion {
-        MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: r.center.latitude, longitude: r.center.longitude),
-                           span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta))
+    /// Clamped to a region MapKit can show (`ExploreRegion.clamped`): a span wider than the
+    /// globe, a zero span or a number that isn't one raises "Invalid Region" and ends the app.
+    static func mkRegion(_ region: ExploreRegion) -> MKCoordinateRegion {
+        let r = region.clamped
+        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: r.center.latitude, longitude: r.center.longitude),
+                                  span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta))
     }
 
     static func cl(_ c: ExploreCoordinate) -> CLLocationCoordinate2D {
@@ -325,8 +328,10 @@ struct ExploreMapView: UIViewRepresentable {
             let p = parent
             let chosen = p.routes.first { $0.id == p.selectedId }
             let venues = p.focus?.venues ?? []
-            let sig = [chosen?.id ?? "-", String(p.revealCount), p.dark ? "d" : "l",
-                       venues.map { "\($0.routeId):\($0.stop.name)" }.joined(separator: ",")].joined(separator: "|")
+            // Where each stop and place is counts too: without it an edited night, or two places
+            // with one name, kept the old pins.
+            let sig = ExploreMapSignature.focus(selected: chosen, revealCount: p.revealCount, dark: p.dark,
+                                                venues: venues.map { (routeId: $0.routeId, stop: $0.stop) })
             guard sig != focusSignature else { return }
             focusSignature = sig
             map.removeOverlays(map.overlays.filter { $0 is ExploreRouteLine })

@@ -1094,15 +1094,10 @@ struct FeedPostCard: View {
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The night's photos full screen, from a tap on the cover.
     @State private var showPhotos = false
-    /// A finger is down on the cover: the cover and its chips dip together.
-    @State private var coverPressed = false
     /// Whether your own nights are private, for "Try this night" on a night of yours.
     @ObservedObject private var ownVisibility = OwnNightVisibility.shared
     /// "You left this night." and the way back.
     @ObservedObject private var leftNights = LeftNightsStore.shared
-    /// Grows with the name beside it, up to 44 pt.
-    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 28
-
     /// The empty space between the ••• and the edge of its tap area.
     private static let menuInset: CGFloat = 13
 
@@ -1116,173 +1111,21 @@ struct FeedPostCard: View {
         })
     }
 
-    /// The facelift's photo-led card (`.cover`): the cover big, a soft shade at its top and
-    /// bottom, "#1 · 9.6" at the top left and the photo count at the top right. The chips sit over
-    /// the button (so VoiceOver and taps are as before), and the whole stack dips under a finger
-    /// together, so the photo never slides out from under them.
-    private func feedCover(_ cover: String, photoCount: Int) -> some View {
-        let shape = RoundedRectangle(cornerRadius: CGFloat(SpruceCard.coverRadius), style: .continuous)
-        return Button { showPhotos = true } label: {
-            Color.clear
-                .aspectRatio(4.0 / 3.0, contentMode: .fit)
-                .overlay(ProfilePhoto(url: cover))
-                .overlay(Self.coverShade)
-                .clipShape(shape)
-                .contentShape(shape)
-        }
-        .buttonStyle(PressReportingStyle(pressed: $coverPressed))
-        .accessibilityLabel(photoCount == 1 ? "Photo" : "Photos, \(photoCount)")
-        .accessibilityHint("Opens the photos")
-        .overlay(alignment: .topLeading) { coverRankChip }
-        .overlay(alignment: .topTrailing) {
-            FeedPhotoCountChip(count: photoCount)
-                .padding(12).allowsHitTesting(false)
-        }
-        .pressDip(while: coverPressed)
-        .onDisappear { coverPressed = false }
-    }
-
-    /// The rank is #358's call (its Top 10 rule, its "#1" shimmer, never on your own night): a
-    /// friend's night inside their top 10 shows "#4 · 8.9". Every other card shows the facelift's
-    /// chip with the score alone (#365's look).
-    private var coverRankChip: some View {
-        Group {
-            if friendRankChip != nil {
-                FeedTopTenChip(position: post.rankPosition ?? 0, score: chipScore)
-            } else {
-                FeedRankChip(rank: nil, scoreText: scoreText, scoresVisible: showScore)
-            }
-        }
-        .padding(12).allowsHitTesting(false)
-    }
-
-    /// Round 3: who posted it, the cover photo big, the title and score, the route, then the
-    /// heart, comments and one ••• (Try this night, Share, Leave, Report, Block). Layout
-    /// spruce-up 2: all of it in one rounded card, the cover inset 6 pt and the text 18 pt; the
-    /// feed lets the card reach 6 pt from the screen's edge (`spruceCardBleed`).
+    /// The night's card: the one Explore shows too (`SharedNightCard`, Launch 1.1). The cover
+    /// big with its chip, the title, who and when, the route; then the feed's own footer: Hall
+    /// of Fame, the tagged link, the heart, comments and one ••• (Try this night, Share, Leave,
+    /// Report, Block). All of it in one rounded card, the cover inset 6 pt and the text 18 pt;
+    /// the feed lets the card reach 6 pt from the screen's edge (`spruceCardBleed`).
     var body: some View {
         let photos = post.photosCoverFirst
-        let textInset = CGFloat(SpruceCard.textInset)
-        VStack(alignment: .leading, spacing: 0) {
-            // At accessibility sizes the date line goes under the byline, so the name keeps the
-            // card's width (main's XL rule for the feed card).
-            let headerRow = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
-                : AnyLayout(HStackLayout(alignment: .center, spacing: Theme.spaceSM))
-            headerRow {
-                // The avatar and the byline open the author's profile.
-                ProfileLink(ref: authorRef) {
-                    // The facelift (`.post .by`): a 32 pt pastel face, the name 15 pt semibold and
-                    // "with …" in text2, in a 48 pt row. The face grows with the name, up to 44 pt.
-                    HStack(spacing: 10) {
-                        PastelFaceView(key: post.ownerId ?? post.who, name: post.who,
-                                       photoURL: post.avatarURL, size: min(avatarSize * 32 / 28, 44))
-                        (Text(post.who).fontWeight(.semibold).foregroundColor(Theme.text) +
-                         Text(withLine(post.person).map { " \($0)" } ?? "").foregroundColor(Theme.textSecondary))
-                            .font(Self.bylineFont)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(minHeight: 48)
-                }
-                // All the width the date leaves. A Spacer here took half of it, so "with Sam and
-                // Maya" wrapped early.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // Main's #231: the night's date too ("Dec 19, 2025 · 10h"), since a past night
-                // added later can be a year old. Just "10h" for a night posted the day it happened.
-                ChoiceCardView.MetaLine(line: post.dateLine)
-                    .font(Self.metaFont).foregroundColor(Theme.textSecondary)
-                    .multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
-                    .layoutPriority(1)
-            }
-            .padding(.horizontal, textInset).padding(.vertical, Theme.spaceXS)
-
-            if let cover = photos.first {
-                feedCover(cover, photoCount: photos.count)
-                    .padding(.top, Theme.spaceXS)
-            }
-
-            // At accessibility text sizes the score goes under the title, so the title keeps the
-            // card's width (main's XL fix for the feed card).
-            let titleRow = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceXS))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceLG))
-            titleRow {
-                // Gelasio SemiBold (`.post .tt h3`): 22 pt under a cover, whose chip carries the
-                // score; 20 pt with the score beside it on a card with no photos.
-                Text(post.title)
-                    .font(photos.isEmpty ? Self.titleFontNoCover : Self.titleFont)
-                    .foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if photos.isEmpty {
-                    if friendRankChip != nil {
-                        // A friend's night inside their top 10 (#358): "#4 · 8.9" (FriendRank)
-                        // carries the score, here with no photo, else on the cover.
-                        FeedTopTenChip(position: post.rankPosition ?? 0, score: chipScore)
-                    } else {
-                        Text(scoreText)
-                            .font(showScore ? Self.scoreFont : Theme.meta)
-                            .foregroundColor(showScore ? Theme.text : Theme.textSecondary)
-                            .lineLimit(1).fixedSize()
-                            .accessibilityLabel(showScore ? "Score \(String(format: "%.1f", post.score))"
-                                                          : bandForScore(post.score).label)
-                    }
-                }
-            }
-            .padding(.top, photos.isEmpty ? Theme.spaceLG : Theme.spaceMD)
-            .padding(.horizontal, textInset)
-
-            let route = Self.routeText(post.stops.map(\.name), large: typeSize.isAccessibilitySize)
-            if !route.isEmpty {
-                // DM Mono 12.5 (`.post .route`).
-                Text(route)
-                    .font(Self.routeFont).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 3)
-                    .padding(.horizontal, textInset)
-            }
-
-            hallOfFameLine
-
-            // You were tagged: rank the night as your own, then compare ranks. With overlapping
-            // nights on, "+ Add to my night" takes Rank it too's place (the stops you were at).
-            if let source = taggedSourceId {
-                let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
-                TextLinkButton(title: OverlapUI.title(link)) {
-                    switch link {
-                    case .compare: showCompare = true
-                    case .rankItToo: RankTooRouter.shared.request = post
-                    case .addToMyNight: showAddToMyNight = true
-                    }
-                }
-                .padding(.top, Theme.spaceXS)
-                .padding(.horizontal, textInset)
-            } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
-                LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
-                    .padding(.top, Theme.spaceXS)
-                    .padding(.horizontal, textInset)
-            }
-
-            HStack(alignment: .top, spacing: Theme.spaceSM) {
-                if post.isServerNight {
-                    NightSocialRow(post: $post, simple: true)
-                }
-                Spacer(minLength: 0)
-                // Leave this night too, on a night you're tagged on.
-                ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
-                               onTry: tryAction,
-                               confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
-                    // The dots, not their 44 pt tap area, end at the card's edge. Large dots
-                    // already fill the area.
-                    .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -Self.menuInset)
-            }
-            .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceLG : Theme.spaceSM)
-            // The ••• sits nearer the card's edge than the text, as its 44 pt target is wide.
-            .padding(.leading, textInset).padding(.trailing, textInset / 2)
+        SharedNightCard(content: cardContent(photoCount: photos.count),
+                        cover: photos.first.map { NightCardCover.photo($0) } ?? .none,
+                        face: NightCardFace(key: post.ownerId ?? post.who, name: post.who, photoURL: post.avatarURL),
+                        // The face and the name open the author's profile.
+                        ownerRef: authorRef,
+                        onCover: { showPhotos = true }) {
+            cardFooter
         }
-        .padding(CGFloat(SpruceCard.inset))
-        .spruceNightCard()
         .task(id: post.nightId) {
             // A night of yours: find out whether it's private before offering Try this night.
             if isOwnPost, let id = post.nightId, ownVisibility.isPrivate(id) == nil {
@@ -1314,19 +1157,72 @@ struct FeedPostCard: View {
         .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
     }
 
+    /// What the card says (LoreCore's `NightCardContent`, the same shape Explore's routes take).
+    /// The date line carries the night's date too ("Dec 19, 2025 · 10h", main's #231), since a
+    /// past night added later can be a year old. The chip is #358's call: a friend's night
+    /// inside their top 10 shows "#4 · 8.9", never on your own; every other card shows the
+    /// score alone. A night with no photos keeps its text-only card.
+    private func cardContent(photoCount: Int) -> NightCardContent {
+        NightCardContent.feed(title: post.title, who: post.who, person: post.person, dateLine: post.dateLine,
+                              stops: post.stops.map(\.name), score: post.score, scoresVisible: showScore,
+                              bandLabel: bandForScore(post.score).label, rankPosition: post.rankPosition,
+                              isOwn: isOwnPost, photoCount: photoCount, firstStopPlaced: false)
+    }
+
+    /// Under the shared card: what only the feed has.
+    @ViewBuilder private var cardFooter: some View {
+        hallOfFameLine
+        taggedLine
+        socialRow
+    }
+
+    /// You were tagged: rank the night as your own, then compare ranks. With overlapping nights
+    /// on, "+ Add to my night" takes Rank it too's place (the stops you were at).
+    @ViewBuilder private var taggedLine: some View {
+        let textInset = CGFloat(SpruceCard.textInset)
+        if let source = taggedSourceId {
+            let link = OverlapUI.taggedNightLink(ranked: RankedCopies.copy(of: source) != nil)
+            TextLinkButton(title: OverlapUI.title(link)) {
+                switch link {
+                case .compare: showCompare = true
+                case .rankItToo: RankTooRouter.shared.request = post
+                case .addToMyNight: showAddToMyNight = true
+                }
+            }
+            .padding(.top, Theme.spaceXS)
+            .padding(.horizontal, textInset)
+        } else if let nightId = post.nightId, let left = leftNights.nights.left(nightId) {
+            LeftNightLine(text: "You left this night.", night: left) { showMeTagged(true) }
+                .padding(.top, Theme.spaceXS)
+                .padding(.horizontal, textInset)
+        }
+    }
+
+    /// The heart and comments, and the ••• at the card's edge.
+    private var socialRow: some View {
+        let textInset = CGFloat(SpruceCard.textInset)
+        return HStack(alignment: .top, spacing: Theme.spaceSM) {
+            if post.isServerNight {
+                NightSocialRow(post: $post, simple: true)
+            }
+            Spacer(minLength: 0)
+            // Leave this night too, on a night you're tagged on.
+            ModerationMenu(target: moderationTarget, circled: false, onShare: { showShareCard = true },
+                           onTry: tryAction,
+                           confirmLeave: taggedSourceId == nil ? nil : $confirmLeave)
+                // The dots, not their 44 pt tap area, end at the card's edge. Large dots
+                // already fill the area.
+                .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -Self.menuInset)
+        }
+        .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceLG : Theme.spaceSM)
+        // The ••• sits nearer the card's edge than the text, as its 44 pt target is wide.
+        .padding(.leading, textInset).padding(.trailing, textInset / 2)
+    }
+
     /// Takes you off the card's tagged friends after Leave, and puts you back after Undo or Rejoin.
     private func showMeTagged(_ on: Bool) {
         guard let me = SupabaseAPI.shared.userId else { return }
         post.tagged = taggedFriends(post.tagged, me: me, username: SupabaseAPI.shared.storedUsername, on: on)
-    }
-
-    /// The score on the chip, or nil while your own scores are locked.
-    private var chipScore: String? { showScore ? String(format: "%.1f", post.score) : nil }
-
-    /// The rank chip on a friend's night, inside their top 10. Never on your own.
-    private var friendRankChip: String? {
-        guard !isOwnPost else { return nil }
-        return FriendRank.feedChip(position: post.rankPosition, score: chipScore)
     }
 
     /// Hall of Fame on the card: the owner's mark ("In Maya's Hall of Fame") and the friends who
@@ -1383,11 +1279,6 @@ struct FeedPostCard: View {
     }
 
     private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
-
-    /// The score as the card shows it: "9.6", or the band's words while scores are hidden.
-    private var scoreText: String {
-        FeedCoverChips.score(post.score, scoresVisible: showScore, band: bandForScore(post.score).label)
-    }
 
     // The facelift's type on the card (facelift-v2 `.post`).
     static let bylineFont = Facelift.Fonts.meta

@@ -1016,7 +1016,9 @@ struct FriendProfileV2Page: View {
                              photoURLs: $0.photosCoverFirst)
             })
             ProfileGalleryView(photos: photos, isOwn: model.isMe,
-                               onOpen: { openNight = ProfileV2NightID(value: $0.nightId) })
+                               onOpen: { openNight = ProfileV2NightID(value: $0.nightId) },
+                               // Their nights are still loading: quiet squares, not the empty line.
+                               loading: model.nightsLoading && model.posts.isEmpty)
                 .padding(.top, Theme.spaceMD)
         }
     }

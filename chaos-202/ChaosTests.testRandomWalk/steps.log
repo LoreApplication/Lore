@@ -1,0 +1,134 @@
+    1.4s start ChaosTests.testRandomWalk cell=chaos-202
+    1.4s chaos seed=202 minutes=10.0 scenario=private
+   18.2s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   19.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   21.5s 1: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+   26.7s 2: swipe up
+   32.3s 3: tap 43 "More" id=ellipsis @369,763
+   36.0s 4: back (swipe down)
+   39.7s 5: tap 43 "Flame" id=flame.fill @30,273
+   43.5s 6: tap 9 "Following" id= @58,316
+   48.2s 7: swipe down (dismiss)
+   69.4s STALL at step 8 (recovered): UI answered in 10.7 s, then 0.1 s; watchdog: 2026-12-21T18:53:08.185Z main thread blocked 8.5 s; after: tap "Following" id=
+   92.9s 8: tap 43 "square.grid.3x3" id=square.grid.3x3 @329,646
+  102.5s 9: tap 9 "Photo from Museum, then martinis, Dec 12, 2026" id= @201,787
+  109.6s 10: tap 43 "Calendar" id=calendar @256,223
+  115.9s 11: tap 9 "Sheet Grabber" id= @201,427
+  128.2s 12: swipe up
+  142.7s 13: tap 9 "Sunday, December 13" id= @39,362
+  148.3s STALL at step 14 (recovered): UI answered in 0.4 s, then 0.2 s; watchdog: 2026-12-21T18:54:31.679Z main thread blocked 10.1 s; after: tap "Sunday, December 13" id=
+  152.9s 14: tap 9 "Saturday, December 5" id= @363,255
+  157.0s 15: swipe down
+  164.2s 16: tap 9 "Sunday, December 13" id= @45,699
+  168.6s 17: swipe up
+  186.2s 18: tap 9 "Today, Monday, December 21" id= @93,416
+  192.5s STALL at step 19 (recovered): UI answered in 0.3 s, then 0.8 s; watchdog: 2026-12-21T18:55:11.277Z main thread blocked 9.9 s; after: tap "Today, Monday, December 21" id=
+  197.4s 19: tap 9 "Previous Month" id=DatePicker.PreviousMonth @331,176
+  201.6s 20: tap 9 "Sunday, November 22" id= @39,416
+  205.4s 21: tap 9 "Tuesday, November 17" id= @147,362
+  209.6s 22: swipe up
+  214.1s 23: tap 9 "Monday, November 30" id= @93,469
+  218.3s 24: tap 9 "Sunday, November 8" id= @39,308
+  222.7s 25: tap 9 "Saturday, November 7" id= @363,255
+  227.3s 26: swipe up
+  232.1s 27: tap 9 "Saturday, November 28" id= @363,416
+  236.3s 28: tap 9 "Next Month" id=DatePicker.NextMonth @374,176
+  243.0s 29: back (Done)
+  247.5s 30: tap 9 "Close" id=xmark @367,102
+  250.8s 31: swipe up
+  254.2s 32: swipe down
+  257.3s 33: tap 9 "Keep editing" id= @201,529
+  261.9s 34: tap 9 "Add someone's place, like a house party" id= @81,356
+  265.5s 35: tap 9 "Close" id=xmark @367,102
+  268.8s 36: swipe up
+  271.9s 37: swipe up
+  275.1s 38: tap 9 "Keep editing" id= @201,529
+  278.6s 39: swipe down
+  281.9s 40: back (Close/Cancel/Done)
+  285.0s 41: swipe up
+  288.2s 42: swipe down
+  291.8s 43: swipe down
+  295.1s 44: tap 9 "Discard" id= @201,471
+  299.2s 45: swipe down (dismiss)
+  302.7s 46: swipe up
+  306.3s 47: swipe up
+  309.8s 48: swipe down (dismiss)
+  313.1s 49: tap 9 "Nights" id= @201,657
+  317.0s 50: swipe down (dismiss)
+  320.7s 51: tap 9 "Edit profile" id= @109,372
+  324.6s 52: tap 9 "Omakase" id= @245,657
+  328.6s 53: tap 9 "Change photo" id=camera.fill @232,235
+  336.1s 54: swipe down
+  344.3s screenshot no-elements-step-0055
+  344.6s screen (no elements at step 55):
+  2 id= "Lore" @0,0
+  344.6s 55: no accessibility elements but the screen shows content (spread 255); going back
+  347.2s 55: back (swipe down)
+  349.5s 55: tap 9 "Tasting menus" id= @72,798
+  353.5s 56: tap 9 "Outdoors" id= @57,763
+  357.1s 57: swipe left
+  361.1s 58: tap 9 "Museums" id= @143,763
+  364.8s 59: tap 9 "Cocktail bars" id= @68,727
+  368.8s 60: tap 9 "Dive bars" id= @160,657
+  373.5s 61: tap 9 "Cancel" id= @58,100
+  377.3s 62: swipe down (dismiss)
+  381.5s 63: tap 43 "Clear Night" id=moon.stars @225,466
+  385.9s 64: tap 9 "Add a comment" id= @80,527
+  390.7s 65: tap 9 "Done" id= @349,110
+  394.5s 66: tap 9 "Add a comment" id= @80,527
+  399.2s 67: tap 9 "Done" id= @349,110
+  402.9s 68: tap 9 "Add a comment" id= @80,527
+  406.6s 69: swipe left
+  410.2s 70: swipe down
+  413.9s 71: tap 43 "Message" id=message @201,198
+  417.9s 72: swipe down
+  422.3s 73: swipe down
+  426.7s 74: swipe up
+  431.5s 75: back (Done)
+  436.0s 76: back (Close)
+  440.3s 77: back (swipe down)
+  443.6s 78: tap 9 "Dec 6, 2026: Oysters and a ferry ride" id= @49,851
+  448.0s 79: tap 9 "Explore" id=tab.explore @127,794
+  455.8s 80: swipe up
+  459.3s 81: swipe up
+  462.3s 82: swipe left
+  465.6s 83: tap 9 "Feed" id=tab.feed @47,794
+  469.1s 84: tap 9 "" id= @369,657
+  474.7s 85: tap 9 "Block @maya" id=hand.raised @266,648
+  478.4s 86: swipe down (dismiss)
+  481.5s 87: tap 43 "newspaper.fill" id=newspaper.fill @47,785
+  485.2s 88: tap 9 "Lists" id=tab.lists @274,794
+  488.5s 89: tap 43 "Refresh" id=arrow.clockwise @46,546
+  491.9s 90: swipe up
+  495.0s 91: tap 9 "Couldn't load your lists, Couldn't load your lists. Try again." id= @201,543
+  498.1s 92: tap 9 "Log a night" id=tab.add @201,772
+  502.8s 93: back (Close/Cancel/Done)
+  505.9s 94: tap 42 "Legal" id= @108,252
+  526.1s 95: swipe down
+  530.5s 96: tap 9 "Top restaurants. 5 restaurants. 1, Noodle Bar, 10.0. 2, Slice Shop, 9.2. 3, Dumpling House, 8.4. See all 5" id= @379,397
+  534.4s 97: tap 9 "Museum, then martinis, Maya" id= @135,333
+  538.9s 98: swipe up
+  543.2s 99: tap 9 "Open in Maps" id= @71,246
+  556.9s STALL at step 100 (recovered): UI answered in 5.2 s, then 2.2 s; watchdog: ; after: tap "Open in Maps" id=
+  562.3s 100: tap 9 "Birthday dinner, Nov 29 · with Maya, Score 5.6, It was fine" id= @201,488
+  566.9s 101: swipe left
+  571.9s 102: tap 75 "" id= @201,451
+  575.9s 103: swipe down (dismiss)
+  580.1s 104: tap 43 "" id= @201,451
+  584.2s 105: tap 43 "" id= @201,451
+  588.6s 106: tap 43 "" id= @201,451
+  592.8s 107: tap 75 "" id= @201,451
+  597.1s 108: tap 75 "" id= @201,451
+  602.1s 109: tap 43 "" id= @201,451
+  608.7s 110: tap 9 "Close" id=xmark @368,88
+  614.0s 111: tap 43 "" id= @201,291
+  618.8s 112: tap 75 "" id= @201,451
+  623.1s 113: tap 43 "" id= @201,451
+  625.4s chaos finished: 113 steps, no crash, hang or blank screen
+  625.5s probe chaos-end: 21 elements, snapshot 0.1 s
+  626.2s screenshot 01-chaos-end
+  626.2s app_errors reported by the app: 23
+  626.2s hangs: 2026-12-21T18:53:08.185Z main thread blocked 8.5 s
+2026-12-21T18:54:31.679Z main thread blocked 10.1 s
+2026-12-21T18:55:11.277Z main thread blocked 9.9 s
+

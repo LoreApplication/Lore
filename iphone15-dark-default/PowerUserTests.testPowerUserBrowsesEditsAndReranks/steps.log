@@ -1,0 +1,36 @@
+ 1096.9s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-dark-default
+ 1104.3s launch scenario=power args=-LoreFakeServer power -settings.appearance dark
+ 1108.9s probe feed: 122 elements, snapshot 0.3 s
+ 1109.1s screenshot 01-feed
+ 1111.3s tap Like on the top night
+ 1129.2s scrolled the feed
+ 1129.3s probe feed-scrolled: 174 elements, snapshot 0.1 s
+ 1129.5s screenshot 02-feed-scrolled
+ 1131.9s tap tab profile
+ 1135.3s probe profile: 125 elements, snapshot 0.8 s
+ 1135.6s screenshot 03-profile
+ 1139.4s tap Profile's Nights tab
+ 1145.8s probe nights-list: 276 elements, snapshot 0.2 s
+ 1145.9s screenshot 04-nights-list
+ 1146.1s probe nights-list size: 276 elements, snapshot 0.2 s
+ 1152.3s tap Profile's Nights tab
+ 1154.5s tap Best night of the year on the Nights calendar
+ 1159.2s tap •••
+ 1163.1s tap Edit details on Best night of the year
+ 1167.9s tap field e.g. WV Holiday Bar Crawl
+ 1171.9s type "Best night, edited"
+ 1177.2s tap Re-rank night
+ 1178.6s probe rerank: 31 elements, snapshot 0.2 s
+ 1178.8s screenshot 05-rerank
+ 1183.7s tap gut take rank.bucket.loved
+ 1188.3s tap compare rank.compare.new
+ 1192.8s tap compare rank.compare.new
+ 1197.8s tap compare rank.compare.new
+ 1202.8s tap compare rank.compare.new
+ 1208.7s tap compare rank.compare.new
+ 1209.4s ranking done after 6 answers
+ 1215.6s revealed "Save changes" Button after 1 swipes
+ 1218.9s tap Save changes
+ 1220.8s probe nights-after-edit: 68 elements, snapshot 0.1 s
+ 1221.1s screenshot 06-nights-after-edit
+ 1221.1s app_errors reported by the app: 12

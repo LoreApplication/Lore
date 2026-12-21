@@ -1,0 +1,4 @@
+STALL at step 8 (recovered): UI answered in 10.7 s, then 0.1 s; watchdog: 2026-12-21T18:53:08.185Z main thread blocked 8.5 s; after: tap "Following" id=
+STALL at step 14 (recovered): UI answered in 0.4 s, then 0.2 s; watchdog: 2026-12-21T18:54:31.679Z main thread blocked 10.1 s; after: tap "Sunday, December 13" id=
+STALL at step 19 (recovered): UI answered in 0.3 s, then 0.8 s; watchdog: 2026-12-21T18:55:11.277Z main thread blocked 9.9 s; after: tap "Today, Monday, December 21" id=
+STALL at step 100 (recovered): UI answered in 5.2 s, then 2.2 s; watchdog: ; after: tap "Open in Maps" id=

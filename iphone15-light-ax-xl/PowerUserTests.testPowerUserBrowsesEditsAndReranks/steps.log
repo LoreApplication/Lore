@@ -1,0 +1,42 @@
+ 1649.1s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-light-ax-xl
+ 1658.2s launch scenario=power args=-LoreFakeServer power -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1666.1s slow: 5.7 s found the feed's top night (Dumplings, then dancing)
+ 1666.3s probe feed: 79 elements, snapshot 0.1 s
+ 1666.5s screenshot 01-feed
+ 1673.1s revealed "Like night" Button after 1 swipes
+ 1675.1s tap Like on the top night
+ 1693.5s scrolled the feed
+ 1693.7s probe feed-scrolled: 120 elements, snapshot 0.2 s
+ 1693.9s screenshot 02-feed-scrolled
+ 1696.7s tap tab profile
+ 1700.9s probe profile: 177 elements, snapshot 1.2 s
+ 1701.2s screenshot 03-profile
+ 1727.0s revealed "Nights" Button after 3 swipes
+ 1727.0s slow: 12.1 s scrolling to "Nights" Button
+ 1728.1s tap Profile's Nights tab
+ 1735.7s probe nights-list: 180 elements, snapshot 0.3 s
+ 1736.0s screenshot 04-nights-list
+ 1736.3s probe nights-list size: 180 elements, snapshot 0.3 s
+ 1747.3s tap Profile's Nights tab
+ 1805.3s slow: 56.6 s scrolling to "#1 all time, Dec 2026: Best night of the year" Button
+ 1807.8s tap Best night of the year on the Nights calendar
+ 1814.0s tap •••
+ 1819.7s tap Edit details on Best night of the year
+ 1825.7s tap field e.g. WV Holiday Bar Crawl
+ 1833.3s type "Best night, edited"
+ 1838.0s tap Re-rank night
+ 1839.5s probe rerank: 31 elements, snapshot 0.2 s
+ 1839.8s screenshot 05-rerank
+ 1844.9s tap gut take rank.bucket.loved
+ 1852.5s tap compare rank.compare.new
+ 1860.4s tap compare rank.compare.new
+ 1866.3s tap compare rank.compare.new
+ 1872.9s tap compare rank.compare.new
+ 1881.0s tap compare rank.compare.new
+ 1885.1s ranking done after 6 answers
+ 1903.3s revealed "Save changes" Button after 3 swipes
+ 1903.3s slow: 15.9 s scrolling to "Save changes" Button
+ 1909.4s tap Save changes
+ 1912.3s probe nights-after-edit: 63 elements, snapshot 0.2 s
+ 1912.5s screenshot 06-nights-after-edit
+ 1912.6s app_errors reported by the app: 12

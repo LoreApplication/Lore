@@ -1,0 +1,86 @@
+    1.9s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15promax-light-default
+   27.7s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+   29.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   33.4s tap + Log a night
+   41.2s tap field Name the night
+   43.6s type "West Village crawl"
+   56.7s tap field Search a place
+   58.7s type "Dante"
+   64.2s tap add stop Dante
+   70.2s tap field Search a place
+   72.9s type "Bar Pisellino"
+   79.4s tap add stop Bar Pisellino
+   81.0s probe noah-night: 123 elements, snapshot 0.2 s
+   81.5s screenshot 01-noah-night
+   85.9s tap Rank this night
+   90.4s tap gut take rank.bucket.loved
+   95.3s tap gut take rank.bucket.loved
+  101.5s tap compare rank.compare.new
+  106.1s tap compare rank.compare.new
+  114.3s tap compare rank.compare.new
+  114.5s ranking done after 5 answers
+  115.7s reveal: #1, of your nights, Great night
+  117.4s tap Done
+  121.9s tap field Search people
+  123.8s type "Sam"
+  127.6s tap Sam Okafor from Your contacts
+  129.4s probe noah-who-was-there: 53 elements, snapshot 0.1 s
+  129.7s screenshot 02-noah-who-was-there
+  131.5s tap Save
+  132.7s probe noah-send-the-night: 27 elements, snapshot 0.1 s
+  132.9s screenshot 03-noah-send-the-night
+  136.2s tap Send the night to Sam
+  136.2s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=dae12b712ae9e83d97e0600de4ccdb11#from=Noah&title=West%20Village%20crawl&when=2026-12-21
+  136.3s invite link: code NOAHFAKE9, token dae12b…
+  144.5s share sheet: Copy
+  145.5s probe noah-after-sending: 42 elements, snapshot 0.1 s
+  145.8s screenshot 04-noah-after-sending
+  153.8s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  163.2s open lore://invite/NOAHFAKE9?t=dae12b712ae9e8…
+  168.0s probe sam-sign-up-from-link: 31 elements, snapshot 0.2 s
+  168.3s screenshot 05-sam-sign-up-from-link
+  172.8s tap field you@email.com
+  176.3s type "sam.okafor@fake.lore"
+  199.9s tap field yourname
+  201.7s type "samokafor"
+  205.2s tap field Password
+  207.2s type "lorefake1"
+  210.7s tap Sign up
+  213.5s tap I'm 18 or older
+  219.2s probe sam-first-run: 39 elements, snapshot 0.1 s
+  219.4s screenshot 06-sam-first-run
+  221.5s tap the intro's Log last night
+  226.6s tap Close (New night out)
+  242.9s tap Close (first-run step)
+  246.9s probe sam-night-claimed: 29 elements, snapshot 0.1 s
+  247.2s screenshot 07-sam-night-claimed
+  249.7s tap Later
+  253.5s claim shown: Noah added you to a night (sheet)
+  255.0s tap tab feed
+  257.5s probe sam-feed-tagged: 103 elements, snapshot 0.1 s
+  257.8s screenshot 08-sam-feed-tagged
+  259.8s tap add the night (+ Add to my night)
+  263.9s probe sam-after-add: 31 elements, snapshot 0.1 s
+  264.2s screenshot 09-sam-after-add
+  271.4s tap gut take rank.bucket.loved
+  281.1s tap gut take rank.bucket.loved
+  287.5s tap compare rank.compare.new
+  287.6s ranking done after 3 answers
+  287.8s probe sam-reveal: 48 elements, snapshot 0.2 s
+  288.1s screenshot 10-sam-reveal
+  290.3s tap Done
+  292.8s tap tab profile
+  294.1s probe sam-nights: 101 elements, snapshot 0.2 s
+  294.5s screenshot 11-sam-nights
+  306.3s launch scenario=noah args=-LoreFakeServer noah -settings.appearance light -LoreFakeContacts Sam Okafor:+12125550177
+  313.8s tap tab profile
+  315.2s probe noah-your-people: 111 elements, snapshot 0.2 s
+  315.5s screenshot 12-noah-your-people
+  321.9s tap Profile's Nights tab
+  326.0s revealed "Dec 21, 2026: West Village crawl" Button after 1 swipes
+  327.6s tap West Village crawl on Profile's Nights
+  329.2s probe noah-night-with-sam: 55 elements, snapshot 0.2 s
+  329.5s screenshot 13-noah-night-with-sam
+  329.6s app_errors reported by the app: 30
+  329.6s hangs: 2026-12-21T20:32:26.523Z main thread blocked 19.8 s
+

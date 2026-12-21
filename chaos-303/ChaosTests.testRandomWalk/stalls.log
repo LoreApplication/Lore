@@ -1,0 +1,4 @@
+STALL at step 4 (recovered): UI answered in 5.3 s, then 0.3 s; watchdog: 2026-12-21T19:10:15.612Z main thread blocked 5.7 s; after: back (swipe down)
+STALL at step 10 (recovered): UI answered in 0.1 s, then 0.1 s; watchdog: 2026-12-21T19:10:57.269Z main thread blocked 25.3 s; after: tap "person" id=person
+STALL at step 14 (recovered): UI answered in 6.3 s, then 0.1 s; watchdog: ; after: tap "Photo, March 13, 2011, 12:17 AM" id=PXGGridLayout-Info
+STALL at step 20 (recovered): UI answered in 2.1 s, then 0.2 s; watchdog: 2026-12-21T19:13:02.205Z main thread blocked 30.7 s; after: tap "Bushwick. Lively. Shows its nights." id=

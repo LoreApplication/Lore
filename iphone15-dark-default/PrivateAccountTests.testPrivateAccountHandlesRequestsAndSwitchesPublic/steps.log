@@ -1,0 +1,20 @@
+ 1222.8s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15-dark-default
+ 1229.9s launch scenario=private args=-LoreFakeServer private -settings.appearance dark
+ 1235.9s tap tab profile
+ 1239.5s tap Settings
+ 1241.8s probe private-on: 156 elements, snapshot 0.3 s
+ 1242.1s screenshot 01-private-on
+ 1246.2s tap Follow requests
+ 1248.0s probe requests: 55 elements, snapshot 0.2 s
+ 1248.2s screenshot 02-requests
+ 1250.7s tap Accept
+ 1251.1s probe request-accepted: 46 elements, snapshot 0.1 s
+ 1251.2s screenshot 03-request-accepted
+ 1253.9s tap Done on Follow requests
+ 1259.3s flip Private account from 1
+ 1260.5s probe private-off: 156 elements, snapshot 0.1 s
+ 1260.7s screenshot 04-private-off
+ 1266.1s flip Private account from 0
+ 1266.9s probe private-again: 155 elements, snapshot 0.2 s
+ 1267.1s screenshot 05-private-again
+ 1267.1s app_errors reported by the app: 11

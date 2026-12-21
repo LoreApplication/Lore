@@ -1084,22 +1084,14 @@ struct FeedPostCard: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
-    @State private var showShareCard = false
-    @State private var showCompare = false
-    /// "+ Add to my night" (overlapping nights, behind the flag).
-    @State private var showAddToMyNight = false
-    @State private var confirmLeave = false
-    @Environment(\.dynamicTypeSize) private var typeSize
-    /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
-    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
-    /// The night's photos full screen, from a tap on the cover.
+    /// The night's photos full screen, from a tap on the cover (V4: on the photo count).
     @State private var showPhotos = false
-    /// Whether your own nights are private, for "Try this night" on a night of yours.
-    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
-    /// "You left this night." and the way back.
-    @ObservedObject private var leftNights = LeftNightsStore.shared
-    /// The empty space between the ••• and the edge of its tap area.
-    private static let menuInset: CGFloat = 13
+    /// V4: the card open as the full night.
+    @State private var expanded = false
+    /// The card is where the full night grows from, and shrinks back to.
+    @Namespace private var zoom
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
 
     /// The route line ("Dante → Bar Pisellino"). A short stop name keeps to one line, so a name
     /// never splits while there's room for it on the next line. At accessibility sizes (`large`)
@@ -1111,21 +1103,180 @@ struct FeedPostCard: View {
         })
     }
 
-    /// The night's card: the one Explore shows too (`SharedNightCard`, Launch 1.1). The cover
-    /// big with its chip, the title, who and when, the route; then the feed's own footer: Hall
-    /// of Fame, the tagged link, the heart, comments and one ••• (Try this night, Share, Leave,
-    /// Report, Block). All of it in one rounded card, the cover inset 6 pt and the text 18 pt;
-    /// the feed lets the card reach 6 pt from the screen's edge (`spruceCardBleed`).
+    /// The night's card: the one Explore shows too (`SharedNightCard`, Launch 1.1). V4 (Noah,
+    /// Launch 1.1): a night whose date is known carries the real sky over its last stop, the
+    /// photo on it as a print, the date, the name, the score and who on the sky; a tap on the
+    /// sky opens the full night (`FeedNightSkyPage`). A night with no date keeps the classic
+    /// card: the cover big with its chip, the title, who and when. Either way the route, then
+    /// the feed's own footer (`FeedNightFooter`): Hall of Fame, the tagged link, the heart,
+    /// comments and one •••. All of it in one rounded card; the feed lets the card reach 6 pt
+    /// from the screen's edge (`spruceCardBleed`).
     var body: some View {
         let photos = post.photosCoverFirst
-        SharedNightCard(content: cardContent(photoCount: photos.count),
+        SharedNightCard(content: Self.cardContent(post, showScore: showScore, photoCount: photos.count),
                         cover: photos.first.map { NightCardCover.photo($0) } ?? .none,
                         face: NightCardFace(key: post.ownerId ?? post.who, name: post.who, photoURL: post.avatarURL),
                         // The face and the name open the author's profile.
-                        ownerRef: authorRef,
-                        onCover: { showPhotos = true }) {
-            cardFooter
+                        ownerRef: Self.authorRef(post),
+                        onCover: { showPhotos = true },
+                        sky: cardSky(photoCount: photos.count)) {
+            FeedNightFooter(post: $post, showScore: showScore)
         }
+        .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
+        .fullScreenCover(isPresented: $showPhotos) {
+            PhotoPagerView(urls: photos, startIndex: 0)
+        }
+        .fullScreenCover(isPresented: $expanded) { expandedPage }
+    }
+
+    // MARK: V4
+
+    /// How the card opens: it zooms, fades with Reduce Motion, and is simply there on a
+    /// held-still screen.
+    private var expandStyle: NightSkyV4Expand.Style {
+        NightSkyV4Expand.style(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
+    }
+
+    /// The card's sky, or nil for a night whose date isn't known (the classic card).
+    private func cardSky(photoCount: Int) -> NightCardSky? {
+        guard let moment = Self.skyMoment(post) else { return nil }
+        let chip = Self.cardContent(post, showScore: showScore, photoCount: photoCount).chip
+        return NightCardSky(moment: moment, dateLine: Self.skyDateLine(post),
+                            score: NightSkyV4Words.score(chip, isOwn: Self.isOwn(post)),
+                            driftKey: post.nightId ?? post.id,
+                            onOpen: { setExpanded(true, haptic: true) })
+    }
+
+    /// Opens or closes the full night. Only the zoom lets the system animate the cover.
+    private func setExpanded(_ open: Bool, haptic: Bool = false) {
+        if haptic { FaceliftHaptics.play(.open) }
+        guard !NightSkyV4Expand.animatesPresentation(expandStyle) else {
+            expanded = open
+            return
+        }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { expanded = open }
+    }
+
+    @ViewBuilder private var expandedPage: some View {
+        if let moment = Self.skyMoment(post) {
+            FeedNightSkyPage(post: $post, showScore: showScore, moment: moment, style: expandStyle,
+                             onClose: { setExpanded(false) })
+                .modifier(NightSkyZoomDestination(id: post.id, namespace: zoom, zooms: expandStyle == .zoom))
+        }
+    }
+
+    /// Where and when a feed night's sky is: over its last stop with a place, at its time. Nil
+    /// when the night's date isn't known.
+    static func skyMoment(_ post: FeedPost) -> NightSkyMoment? {
+        NightSkyV4Words.moment(nightDate: post.nightDate, stops: post.stops.map {
+            (name: $0.name, minutes: $0.timeMinutes, latitude: $0.latitude, longitude: $0.longitude)
+        })
+    }
+
+    /// "Sat, Dec 19 · West Village · 10h": the mono line over the name on the sky.
+    static func skyDateLine(_ post: FeedPost) -> String {
+        NightSkyV4Words.dateLine(nightDate: post.nightDate, dateLabel: post.dateLabel,
+                                 area: NightSkyV4Words.area(post.stops.map(\.area)), posted: post.when)
+    }
+
+    // MARK: What the card says
+
+    /// What the card says (LoreCore's `NightCardContent`, the same shape Explore's routes take).
+    /// The date line carries the night's date too ("Dec 19, 2025 · 10h", main's #231), since a
+    /// past night added later can be a year old. The chip is #358's call: a friend's night
+    /// inside their top 10 shows "#4 · 8.9", never on your own; every other card shows the
+    /// score alone. A night with no photos keeps its text-only card.
+    static func cardContent(_ post: FeedPost, showScore: Bool, photoCount: Int) -> NightCardContent {
+        NightCardContent.feed(title: post.title, who: post.who, person: post.person, dateLine: post.dateLine,
+                              stops: post.stops.map(\.name), score: post.score, scoresVisible: showScore,
+                              bandLabel: bandForScore(post.score).label, rankPosition: post.rankPosition,
+                              isOwn: isOwn(post), photoCount: photoCount, firstStopPlaced: false)
+    }
+
+    /// Whether the night is the signed-in user's own.
+    static func isOwn(_ post: FeedPost) -> Bool {
+        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
+        return post.ownerId?.lowercased() == me
+    }
+
+    /// Who a tap on the byline opens.
+    static func authorRef(_ post: FeedPost) -> FriendRef? {
+        guard let ownerId = post.ownerId else { return nil }
+        return FriendRef(id: ownerId, username: post.who == "someone" ? "" : post.who,
+                         avatarURL: post.avatarURL)
+    }
+
+    // The facelift's type on the card (facelift-v2 `.post`).
+    static let bylineFont = Facelift.Fonts.meta
+    static let metaFont = Facelift.Fonts.label
+    static let titleFont = Facelift.Fonts.card(22, relativeTo: .title2)
+    static let titleFontNoCover = Facelift.Fonts.card(20, relativeTo: .title3)
+    static let scoreFont = Facelift.Fonts.card(20, relativeTo: .title3)
+    static let routeFont = Facelift.Fonts.mono(12.5, relativeTo: .caption)
+
+    /// `.cover::after`: black at 0.18 at the top and bottom, clear between.
+    static let coverShade = LinearGradient(stops: [
+        .init(color: .black.opacity(0.18), location: 0), .init(color: .clear, location: 0.3),
+        .init(color: .clear, location: 0.7), .init(color: .black.opacity(0.18), location: 1),
+    ], startPoint: .top, endPoint: .bottom)
+
+    /// The card for a feed night: each stop's photos in stop order, then the night's others, with
+    /// the night's cover first so the card opens with it as Main.
+    static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
+        var urls: [String] = []
+        var photoStops: [String: Int] = [:]
+        for (i, stop) in post.stops.enumerated() {
+            for url in stop.photoURLs where photoStops[url] == nil {
+                urls.append(url)
+                photoStops[url] = i
+            }
+        }
+        urls += post.photoURLs.filter { photoStops[$0] == nil }
+        let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
+        return ShareCardData(
+            title: post.title, person: post.person, score: showScore ? post.score : nil,
+            dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
+            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
+            photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
+            bandLabel: bandForScore(post.score).label,
+            nightDate: post.nightDate ?? "",
+            coverURL: cover
+        )
+    }
+}
+
+/// Under a feed night, on its card and on its full page: what only the feed has. Hall of Fame,
+/// the tagged link, the heart, comments and one ••• (Try this night, Share, Leave, Report,
+/// Block). It owns its own sheets, so it works the same wherever it is put: a page in a
+/// full-screen cover can't present from the card under it.
+struct FeedNightFooter: View {
+    @Binding var post: FeedPost
+    /// False until the signed-in user's night scores unlock.
+    var showScore: Bool = true
+    @State private var showShareCard = false
+    @State private var showCompare = false
+    /// "+ Add to my night" (overlapping nights, behind the flag).
+    @State private var showAddToMyNight = false
+    @State private var confirmLeave = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Redraws "Rank it too" / "Compare your ranks" when the copies cache changes.
+    @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
+    /// Whether your own nights are private, for "Try this night" on a night of yours.
+    @ObservedObject private var ownVisibility = OwnNightVisibility.shared
+    /// "You left this night." and the way back.
+    @ObservedObject private var leftNights = LeftNightsStore.shared
+    /// The empty space between the ••• and the edge of its tap area.
+    private static let menuInset: CGFloat = 13
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            hallOfFameLine
+            taggedLine
+            socialRow
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: post.nightId) {
             // A night of yours: find out whether it's private before offering Try this night.
             if isOwnPost, let id = post.nightId, ownVisibility.isPrivate(id) == nil {
@@ -1133,7 +1284,8 @@ struct FeedPostCard: View {
             }
         }
         .sheet(isPresented: $showShareCard) {
-            ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+            ShareCardEditor(nightId: nil, data: FeedPostCard.shareData(for: post, showScore: showScore),
+                            isPresented: $showShareCard)
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
@@ -1151,29 +1303,7 @@ struct FeedPostCard: View {
                              },
                              onAdded: { NotificationCenter.default.post(name: .overlapAddedToNight, object: nil) })
         }
-        .fullScreenCover(isPresented: $showPhotos) {
-            PhotoPagerView(urls: photos, startIndex: 0)
-        }
         .leaveNight(post.nightId ?? "", isPresented: $confirmLeave) { showMeTagged(false) }
-    }
-
-    /// What the card says (LoreCore's `NightCardContent`, the same shape Explore's routes take).
-    /// The date line carries the night's date too ("Dec 19, 2025 · 10h", main's #231), since a
-    /// past night added later can be a year old. The chip is #358's call: a friend's night
-    /// inside their top 10 shows "#4 · 8.9", never on your own; every other card shows the
-    /// score alone. A night with no photos keeps its text-only card.
-    private func cardContent(photoCount: Int) -> NightCardContent {
-        NightCardContent.feed(title: post.title, who: post.who, person: post.person, dateLine: post.dateLine,
-                              stops: post.stops.map(\.name), score: post.score, scoresVisible: showScore,
-                              bandLabel: bandForScore(post.score).label, rankPosition: post.rankPosition,
-                              isOwn: isOwnPost, photoCount: photoCount, firstStopPlaced: false)
-    }
-
-    /// Under the shared card: what only the feed has.
-    @ViewBuilder private var cardFooter: some View {
-        hallOfFameLine
-        taggedLine
-        socialRow
     }
 
     /// You were tagged: rank the night as your own, then compare ranks. With overlapping nights
@@ -1245,10 +1375,7 @@ struct FeedPostCard: View {
         }
     }
 
-    private var isOwnPost: Bool {
-        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
-        return post.ownerId?.lowercased() == me
-    }
+    private var isOwnPost: Bool { FeedPostCard.isOwn(post) }
 
     /// "Try this night", first in the •••, on a night that offers it (never your private one).
     private var tryAction: (() -> Void)? {
@@ -1270,52 +1397,350 @@ struct FeedPostCard: View {
               post.tagged.contains(where: { $0.id.lowercased() == me }) else { return nil }
         return nightId
     }
+}
 
-    /// Who a tap on the byline opens.
-    private var authorRef: FriendRef? {
-        guard let ownerId = post.ownerId else { return nil }
-        return FriendRef(id: ownerId, username: post.who == "someone" ? "" : post.who,
-                         avatarURL: post.avatarURL)
+// MARK: - The full V4 night
+
+/// A feed night open as the full V4 night view (Noah, Launch 1.1): the sky block with the photo
+/// on it as a print, the date, the name, the score and who; then everything the card's footer
+/// has (Hall of Fame, the tagged link, the heart, comments, the •••); then the stops on their
+/// timeline and the night's photos. It grows out of its card (`NightSkyV4Expand`): a fade with
+/// Reduce Motion, simply there on a held-still screen.
+struct FeedNightSkyPage: View {
+    @Binding var post: FeedPost
+    let showScore: Bool
+    let moment: NightSkyMoment
+    let style: NightSkyV4Expand.Style
+    let onClose: () -> Void
+
+    @State private var pager: PhotoPage?
+    @State private var showShareCard = false
+    /// False only while the page waits to fade in (Reduce Motion).
+    @State private var shown: Bool
+    /// The words' frame in the scroll view's space, for the top bar's chrome.
+    @State private var wordsFrame = NightTitleFrameKey.defaultValue
+
+    static let scrollSpace = "feed-night-sky-scroll"
+    /// The page's text edge, and the stops card's.
+    static let textEdge: CGFloat = Theme.pageEdge
+    static let cardEdge: CGFloat = 16
+
+    init(post: Binding<FeedPost>, showScore: Bool, moment: NightSkyMoment, style: NightSkyV4Expand.Style,
+         onClose: @escaping () -> Void) {
+        _post = post
+        self.showScore = showScore
+        self.moment = moment
+        self.style = style
+        self.onClose = onClose
+        _shown = State(initialValue: NightSkyV4Expand.startsVisible(style))
     }
 
-    private var shareData: ShareCardData { Self.shareData(for: post, showScore: showScore) }
+    private var photos: [String] { post.photosCoverFirst }
 
-    // The facelift's type on the card (facelift-v2 `.post`).
-    static let bylineFont = Facelift.Fonts.meta
-    static let metaFont = Facelift.Fonts.label
-    static let titleFont = Facelift.Fonts.card(22, relativeTo: .title2)
-    static let titleFontNoCover = Facelift.Fonts.card(20, relativeTo: .title3)
-    static let scoreFont = Facelift.Fonts.card(20, relativeTo: .title3)
-    static let routeFont = Facelift.Fonts.mono(12.5, relativeTo: .caption)
+    private var stopRows: [NightSkyV4Stop] {
+        NightSkyV4Stops.rows(post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight) })
+    }
 
-    /// `.cover::after`: black at 0.18 at the top and bottom, clear between.
-    static let coverShade = LinearGradient(stops: [
-        .init(color: .black.opacity(0.18), location: 0), .init(color: .clear, location: 0.3),
-        .init(color: .clear, location: 0.7), .init(color: .black.opacity(0.18), location: 1),
-    ], startPoint: .top, endPoint: .bottom)
+    var body: some View {
+        GeometryReader { outer in
+            let safeTop = outer.safeAreaInsets.top
+            ScrollView {
+                column(safeTop: safeTop)
+            }
+            .coordinateSpace(name: Self.scrollSpace)
+            .ignoresSafeArea(edges: .top)
+            .onPreferenceChange(NightTitleFrameKey.self) { wordsFrame = $0 }
+            .overlay(alignment: .top) { bar(safeTop: safeTop, width: outer.size.width) }
+        }
+        .opacity(shown ? 1 : 0)
+        .background(Theme.background.ignoresSafeArea())
+        .onAppear(perform: fadeIn)
+        // VoiceOver's two-finger scrub closes the night, as Close does.
+        .accessibilityAction(.escape) { onClose() }
+        .fullScreenCover(item: $pager) { page in
+            PhotoPagerView(urls: photos, startIndex: page.index)
+        }
+        .sheet(isPresented: $showShareCard) {
+            ShareCardEditor(nightId: nil, data: FeedPostCard.shareData(for: post, showScore: showScore),
+                            isPresented: $showShareCard)
+        }
+        // The face and name, and the people in the footer, open profiles from here.
+        .friendProfileHost()
+    }
 
-    /// The card for a feed night: each stop's photos in stop order, then the night's others, with
-    /// the night's cover first so the card opens with it as Main.
-    static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
-        var urls: [String] = []
-        var photoStops: [String: Int] = [:]
-        for (i, stop) in post.stops.enumerated() {
-            for url in stop.photoURLs where photoStops[url] == nil {
-                urls.append(url)
-                photoStops[url] = i
+    /// Reduce Motion: the page is there at once and its content fades in.
+    private func fadeIn() {
+        guard !shown else { return }
+        withAnimation(.easeInOut(duration: NightSkyV4Expand.fadeDuration)) { shown = true }
+    }
+
+    private func column(safeTop: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
+                               top: max(16, safeTop + CGFloat(NightHeaderChrome.gap)),
+                               onPhoto: { pager = PhotoPage(index: 0) })
+            FeedNightFooter(post: $post, showScore: showScore)
+                .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
+                .padding(.top, Theme.spaceXS)
+            FeedNightSkyStops(rows: stopRows)
+                .padding(.horizontal, Self.cardEdge)
+                .padding(.top, Theme.spaceXL)
+            FeedNightSkyPhotos(urls: photos)
+                .padding(.horizontal, Self.textEdge)
+                .padding(.top, Theme.spaceXL)
+        }
+        .padding(.bottom, Theme.spaceXL * 2)
+    }
+
+    private func bar(safeTop: CGFloat, width: CGFloat) -> some View {
+        let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
+        let state = NightHeaderChrome.state(titleMinY: Double(wordsFrame.minY), titleMaxY: Double(wordsFrame.maxY),
+                                            barBottom: Double(barBottom))
+        return FeedNightSkyBar(title: post.title, state: state, width: width, onClose: onClose,
+                               onShare: { showShareCard = true })
+    }
+}
+
+/// The page's sky block: full bleed under the status bar, 34 pt corners at its foot. Room for the
+/// top bar's buttons, the moon between them, then the print (a tap opens the photos) and the words.
+private struct FeedNightSkyHeader: View {
+    let post: FeedPost
+    let showScore: Bool
+    let moment: NightSkyMoment
+    /// Where the top bar's buttons start, from the top of the screen.
+    let top: CGFloat
+    let onPhoto: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    private var shape: UnevenRoundedRectangle {
+        let radius = CGFloat(NightSkyV4Layout.pageSkyRadius)
+        return UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius, style: .continuous)
+    }
+
+    var body: some View {
+        let sky = NightSkyCache.sky(moment)
+        NightSkyPanel(sky: sky, slot: NightSkyV4Layout.pageSlot(top: Double(top)), drift: post.nightId ?? post.id) {
+            VStack(alignment: .leading, spacing: 0) {
+                buttonRoom
+                printBlock
+                words(sky)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 20)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, CGFloat(NightSkyV4Layout.pagePrintInset))
+            .padding(.bottom, 24)
+        }
+        .clipShape(shape)
+        .shadow(color: NightSkyType.blockShadow(dark: scheme == .dark), radius: 17, x: 0, y: 14)
+    }
+
+    /// The top bar's Close and Share float over this.
+    private var buttonRoom: some View {
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .frame(height: Theme.minTarget)
+            .padding(.top, top)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var printBlock: some View {
+        if let cover = post.photosCoverFirst.first {
+            Button(action: onPhoto) {
+                NightSkyPrint(radius: CGFloat(NightSkyV4Layout.pagePrintRadius)) { ProfilePhoto(url: cover) }
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+            .accessibilityLabel("Cover photo")
+            .accessibilityHint("Opens the photos")
+        }
+    }
+
+    private func words(_ sky: NightSkySnapshot) -> some View {
+        let content = FeedPostCard.cardContent(post, showScore: showScore, photoCount: 0)
+        return NightSkyV4WordsView(dateLine: FeedPostCard.skyDateLine(post), title: post.title,
+                                   score: NightSkyV4Words.score(content.chip, isOwn: FeedPostCard.isOwn(post)),
+                                   face: NightCardFace(key: post.ownerId ?? post.who, name: post.who,
+                                                       photoURL: post.avatarURL),
+                                   who: content.who, with: content.with, ownerRef: FeedPostCard.authorRef(post),
+                                   skySpoken: NightSkyV4Words.skySpoken(sky, moment: moment), style: .page)
+            // The top bar gets its chrome once the words scroll up to it.
+            .background {
+                GeometryReader { g in
+                    Color.clear.preference(key: NightTitleFrameKey.self,
+                                           value: g.frame(in: .named(FeedNightSkyPage.scrollSpace)))
+                }
+            }
+    }
+}
+
+/// The page's top bar: Close and Share as glass circles over the sky. Once the words scroll up to
+/// it, it gets its chrome and the night's name, small, between the buttons.
+private struct FeedNightSkyBar: View {
+    let title: String
+    let state: NightHeaderChrome.State
+    let width: CGFloat
+    let onClose: () -> Void
+    let onShare: () -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(action: onClose) { FaceliftCircle(symbol: "xmark", glass: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NightSkyV4Words.closeLabel)
+            Spacer(minLength: 0)
+            Button(action: onShare) { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share this night")
+        }
+        .overlay { compactTitle }
+        .padding(.horizontal, 16)
+        .frame(height: CGFloat(NightHeaderChrome.barHeight))
+        .frame(maxWidth: .infinity)
+        .background { chrome }
+        .animation(.easeOut(duration: 0.18), value: state.showsCompactTitle)
+    }
+
+    private var compactTitle: some View {
+        Text(title)
+            .font(Facelift.Fonts.card(17, relativeTo: .headline))
+            .foregroundColor(Theme.text)
+            .lineLimit(1)
+            .frame(maxWidth: CGFloat(NightHeaderChrome.compactTitleWidth(screenWidth: Double(width))))
+            .opacity(state.showsCompactTitle ? 1 : 0)
+            .accessibilityHidden(!state.showsCompactTitle)
+    }
+
+    private var chrome: some View {
+        ZStack(alignment: .bottom) {
+            Rectangle().fill(.ultraThinMaterial)
+            Facelift.Colors.chrome
+            Rectangle().fill(Theme.border).frame(height: 0.5)
+        }
+        .opacity(state.barOpacity)
+        .ignoresSafeArea(edges: .top)
+    }
+}
+
+/// The stops on their timeline (the prototype's `.stops`): one card, a numbered dot for each stop
+/// on a rail, the last dot filled (the one the sky is over), the name, the time in mono.
+private struct FeedNightSkyStops: View {
+    let rows: [NightSkyV4Stop]
+
+    var body: some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                FaceliftSectionLabel(title: NightSkyV4Words.stopsTitle, trailing: NightSkyV4Stops.countLabel(rows.count))
+                    .padding(.horizontal, 8)
+                VStack(spacing: 0) {
+                    ForEach(rows) { row in FeedNightSkyStopRow(row: row) }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 6)
+                .faceliftCard(radius: 26)
             }
         }
-        urls += post.photoURLs.filter { photoStops[$0] == nil }
-        let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
-        return ShareCardData(
-            title: post.title, person: post.person, score: showScore ? post.score : nil,
-            dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
-            venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
-            photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label,
-            nightDate: post.nightDate ?? "",
-            coverURL: cover
-        )
+    }
+}
+
+/// One stop on the timeline. A tap opens it in Maps.
+private struct FeedNightSkyStopRow: View {
+    let row: NightSkyV4Stop
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption) private var dotSize: CGFloat = CGFloat(NightSkyV4Stops.dotSize)
+
+    static let nameFont = Font.system(.callout, weight: .semibold)
+    static let timeFont = Facelift.Fonts.mono(12, relativeTo: .caption)
+    static let numberFont = Facelift.Fonts.mono(11.5, relativeTo: .caption2, medium: true)
+
+    var body: some View {
+        Link(destination: mapsURL(row.name)) {
+            HStack(alignment: .center, spacing: 14) {
+                dot
+                words
+            }
+            .frame(minHeight: CGFloat(NightSkyV4Stops.rowMinHeight))
+            .background(alignment: .leading) { rail }
+            .overlay(alignment: .bottom) { hairline }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(row.spoken)
+        .accessibilityHint("Opens in Maps")
+    }
+
+    /// The numbered dot: on `fill`, or filled with the text color on the last stop.
+    private var dot: some View {
+        Text("\(row.number)")
+            .font(Self.numberFont)
+            .foregroundColor(row.isLast ? Facelift.Colors.background : Facelift.Colors.text)
+            .frame(width: dotSize, height: dotSize)
+            .background(row.isLast ? Facelift.Colors.text : Facelift.Colors.fill, in: Circle())
+            .accessibilityHidden(true)
+    }
+
+    /// The rail: up from the dot to the stop before, down from it to the stop after.
+    private var rail: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(row.number > 1 ? Facelift.Colors.fill : Color.clear)
+            Rectangle().fill(row.isLast ? Color.clear : Facelift.Colors.fill)
+        }
+        .frame(width: CGFloat(NightSkyV4Stops.railWidth))
+        .frame(width: dotSize)
+    }
+
+    /// The name with the time at the row's end; the time under the name at accessibility sizes.
+    private var words: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: Theme.spaceSM))
+        return layout {
+            name.frame(maxWidth: .infinity, alignment: .leading)
+            if let time = row.time {
+                Text(time)
+                    .font(Self.timeFont).foregroundColor(Theme.textSecondary)
+                    .fixedSize()
+            }
+        }
+        .padding(.vertical, Theme.spaceSM)
+    }
+
+    private var name: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(row.name)
+                .font(Self.nameFont).foregroundColor(Theme.text)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if row.isHighlight {
+                Image(systemName: "star.fill")
+                    .font(Theme.caption).foregroundStyle(Facelift.Gradients.pastel)
+            }
+        }
+    }
+
+    /// The hairline between two rows, from the name's edge.
+    @ViewBuilder private var hairline: some View {
+        if !row.isLast {
+            Rectangle().fill(Facelift.Colors.line)
+                .frame(height: 1)
+                .padding(.leading, dotSize + 14)
+        }
+    }
+}
+
+/// The night's photos under the stops, when there is more than the print. A tap opens them full
+/// screen (`NightThumbsRow`).
+private struct FeedNightSkyPhotos: View {
+    let urls: [String]
+
+    var body: some View {
+        if urls.count > 1 {
+            VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                FaceliftSectionLabel(title: "Photos", trailing: "\(urls.count)")
+                NightThumbsRow(urls: urls)
+            }
+        }
     }
 }
 

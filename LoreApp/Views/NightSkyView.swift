@@ -16,14 +16,28 @@ func skyInk(_ hex: UInt32) -> Color {
           blue: Double(hex & 0xFF) / 255)
 }
 
+/// Which part of the sky a `NightSkyView` draws. All of it in one picture when nothing moves; in
+/// parts when the stars drift (`NightSkyBackdrop`), so the words' pockets stay with the words.
+enum NightSkyLayer {
+    /// The whole sky, with the words' pockets: what every still sky is.
+    case all
+    /// The ground only: the gradient and the horizon's glow.
+    case ground
+    /// The lines, stars, planets and moon only, on nothing, with no pockets.
+    case stars
+    /// The soft dark pocket over each word only.
+    case shade
+}
+
 /// The real sky at a place and time, aimed so its hero (the Moon, else the brightest planet) sits
-/// at `slot`. Decoration only: hidden from VoiceOver and taps go through it. Nothing moves, so
-/// Reduce Motion has nothing to turn off.
+/// at `slot`. Decoration only: hidden from VoiceOver and taps go through it. Nothing moves here;
+/// `NightSkyBackdrop` is what lets the stars drift.
 struct NightSkyView: View {
     let sky: NightSkySnapshot
     var slot: NightSkySlot = NightSkyVariant.current.slot
     /// The words on the sky, in this view's points: the sky is dimmed behind each.
     var pockets: [NightSkyPocket] = []
+    var layer: NightSkyLayer = .all
 
     init(place: NightSkyPlace, time: Date, slot: NightSkySlot = NightSkyVariant.current.slot,
          pockets: [NightSkyPocket] = []) {
@@ -32,16 +46,17 @@ struct NightSkyView: View {
         self.pockets = pockets
     }
 
-    init(sky: NightSkySnapshot, slot: NightSkySlot, pockets: [NightSkyPocket] = []) {
+    init(sky: NightSkySnapshot, slot: NightSkySlot, pockets: [NightSkyPocket] = [], layer: NightSkyLayer = .all) {
         self.sky = sky
         self.slot = slot
         self.pockets = pockets
+        self.layer = layer
     }
 
     var body: some View {
         Canvas { context, size in
             let scene = NightSkyScene(sky: sky, width: Double(size.width), height: Double(size.height), slot: slot)
-            NightSkyPainter.paint(&context, size: size, scene: scene, pockets: pockets)
+            NightSkyPainter.paint(&context, size: size, scene: scene, pockets: pockets, layer: layer)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -52,7 +67,24 @@ struct NightSkyView: View {
 /// the lines, halos, stars, planets and moon (cut away behind the words), then a soft shade over
 /// each word's pocket.
 enum NightSkyPainter {
-    static func paint(_ context: inout GraphicsContext, size: CGSize, scene: NightSkyScene, pockets: [NightSkyPocket]) {
+    static func paint(_ context: inout GraphicsContext, size: CGSize, scene: NightSkyScene, pockets: [NightSkyPocket],
+                      layer: NightSkyLayer = .all) {
+        switch layer {
+        case .all:
+            paintGround(&context, size: size, scene: scene)
+            paintStars(&context, scene: scene, cut: pockets)
+            paintShade(&context, pockets: pockets)
+        case .ground:
+            paintGround(&context, size: size, scene: scene)
+        case .stars:
+            paintStars(&context, scene: scene, cut: [])
+        case .shade:
+            paintShade(&context, pockets: pockets)
+        }
+    }
+
+    /// The sky's gradient about the zenith and the horizon's glow.
+    private static func paintGround(_ context: inout GraphicsContext, size: CGSize, scene: NightSkyScene) {
         let rect = CGRect(origin: .zero, size: size)
         context.fill(Path(rect), with: .color(skyInk(NightSkyInk.base)))
         let z = CGPoint(x: scene.zenith.x, y: scene.zenith.y)
@@ -69,7 +101,10 @@ enum NightSkyPainter {
                                              startPoint: CGPoint(x: z.x - r, y: z.y),
                                              endPoint: CGPoint(x: z.x + r, y: z.y)),
                        lineWidth: NightSkyInk.horizonWidth)
+    }
 
+    /// The lines, halos, stars, planets and moon, taken away behind each of `cut`.
+    private static func paintStars(_ context: inout GraphicsContext, scene: NightSkyScene, cut pockets: [NightSkyPocket]) {
         context.drawLayer { layer in
             let lineInk = skyInk(NightSkyInk.line)
             for line in scene.lines {
@@ -83,6 +118,7 @@ enum NightSkyPainter {
             if let moon = scene.moon { draw(moon, in: &layer) }
 
             // Behind every word, most of the stars, lines and moon are taken away.
+            guard !pockets.isEmpty else { return }
             var cut = layer
             cut.blendMode = .destinationOut
             cut.addFilter(.blur(radius: NightSkyInk.pocketBlur))
@@ -91,12 +127,30 @@ enum NightSkyPainter {
                          with: .color(.black.opacity(NightSkyInk.pocketCut)))
             }
         }
+    }
 
-        // Then a soft dark pocket over each.
+    /// A soft dark pocket over each word.
+    private static func paintShade(_ context: inout GraphicsContext, pockets: [NightSkyPocket]) {
         var shade = context
         shade.addFilter(.blur(radius: NightSkyInk.pocketBlur))
         for pocket in pockets {
             shade.fill(roundedBox(pocket, pad: NightSkyInk.pocketShadePad), with: .color(.black.opacity(NightSkyInk.pocketShade)))
+        }
+    }
+
+    /// What `paintStars` takes away behind the words, as a mask: solid everywhere, mostly clear
+    /// behind each word. Laid over drifting stars it keeps the pockets where the words are.
+    static func paintCutMask(_ context: inout GraphicsContext, size: CGSize, pockets: [NightSkyPocket]) {
+        context.drawLayer { layer in
+            layer.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+            guard !pockets.isEmpty else { return }
+            var cut = layer
+            cut.blendMode = .destinationOut
+            cut.addFilter(.blur(radius: NightSkyInk.pocketBlur))
+            for pocket in pockets {
+                cut.fill(roundedBox(pocket, pad: NightSkyInk.pocketCutPad),
+                         with: .color(.black.opacity(NightSkyInk.pocketCut)))
+            }
         }
     }
 
@@ -192,25 +246,174 @@ extension View {
 }
 
 /// Content on the real sky: the sky fills the content's frame, aimed at `slot`, with a pocket
-/// behind every word marked `.onNightSky()`.
+/// behind every word marked `.onNightSky()`. With a `drift` key (the night's id) the stars float
+/// and turn a little behind the words; without one, and for the share card's image, they hold still.
 struct NightSkyPanel<Content: View>: View {
     let sky: NightSkySnapshot
     let slot: NightSkySlot
+    /// Live background drift: the key that starts this sky at its own point of the path. Nil: still.
+    var drift: String? = nil
     @ViewBuilder let content: Content
 
     var body: some View {
         content
             .backgroundPreferenceValue(NightSkyTextKey.self) { marks in
                 GeometryReader { geo in
-                    NightSkyView(sky: sky, slot: slot, pockets: marks.flatMap { mark -> [NightSkyPocket] in
-                        let r = geo[mark.bounds]
-                        let pocket = NightSkyPocket(x: Double(r.minX), y: Double(r.minY),
-                                                    width: Double(r.width), height: Double(r.height))
-                        guard let lh = mark.lineHeight, lh > 0 else { return [pocket] }
-                        return pocket.lines(max(1, Int((r.height / lh).rounded())))
-                    })
+                    NightSkyBackdrop(sky: sky, slot: slot, pockets: Self.pockets(marks, in: geo),
+                                     size: geo.size, drift: drift)
                 }
             }
+    }
+
+    /// Each marked block of words as boxes in the panel's points, one per line when it gave its
+    /// line height.
+    private static func pockets(_ marks: [NightSkyTextMark], in geo: GeometryProxy) -> [NightSkyPocket] {
+        marks.flatMap { mark -> [NightSkyPocket] in
+            let r = geo[mark.bounds]
+            let pocket = NightSkyPocket(x: Double(r.minX), y: Double(r.minY),
+                                        width: Double(r.width), height: Double(r.height))
+            guard let lh = mark.lineHeight, lh > 0 else { return [pocket] }
+            return pocket.lines(max(1, Int((r.height / lh).rounded())))
+        }
+    }
+}
+
+// MARK: - Live background drift
+
+/// The sky behind a panel's words. Still, it is one `NightSkyView`, exactly as before. Live
+/// (Launch 1.1, item 10), the stars, lines and moon float a couple of points and turn a fraction
+/// of a degree about the moon (`NightSkyDrift`), while the ground, the words' pockets and the
+/// words themselves stay put. Reduce Motion and held-still screens (`MotionEnv.still`) are always
+/// the still sky.
+struct NightSkyBackdrop: View {
+    let sky: NightSkySnapshot
+    let slot: NightSkySlot
+    let pockets: [NightSkyPocket]
+    let size: CGSize
+    let drift: String?
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
+
+    /// Whether this sky moves: only with a key, a real size, and motion allowed.
+    static func isLive(drift: String?, size: CGSize, reduceMotion: Bool, still: Bool = MotionEnv.still) -> Bool {
+        drift != nil && size.width > 0 && size.height > 0
+            && NightSkyDrift.isLive(reduceMotion: reduceMotion, still: still)
+    }
+
+    var body: some View {
+        if Self.isLive(drift: drift, size: size, reduceMotion: reduceOverride ?? systemReduceMotion) {
+            NightSkyLiveLayers(sky: sky, slot: slot, pockets: pockets, size: size,
+                               seed: NightSkyDrift.seed(drift ?? ""))
+        } else {
+            NightSkyView(sky: sky, slot: slot, pockets: pockets)
+        }
+    }
+}
+
+/// The sky in three layers: the ground (still), the stars drawn a little larger than the block
+/// and moved by `NightSkyDriftMover` under a still mask of the words' pockets, then the pockets'
+/// shade (still). Internal, not private, so tests can draw it.
+struct NightSkyLiveLayers: View {
+    let sky: NightSkySnapshot
+    let slot: NightSkySlot
+    let pockets: [NightSkyPocket]
+    let size: CGSize
+    let seed: Double
+    /// One place on the path instead of the clock's: tests draw the sky at rest and at its
+    /// furthest. Nil in the app.
+    var fixed: NightSkyDriftState? = nil
+
+    private var pivot: NightSkyPoint { slot.point(width: Double(size.width), height: Double(size.height)) }
+
+    /// How much larger than the block the stars are drawn on every side.
+    private var bleed: CGFloat {
+        CGFloat(NightSkyDrift.overscan(width: Double(size.width), height: Double(size.height),
+                                       pivotX: pivot.x, pivotY: pivot.y))
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            NightSkyView(sky: sky, slot: slot, layer: .ground)
+            stars
+            NightSkyView(sky: sky, slot: slot, pockets: pockets, layer: .shade)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// The same sky, `bleed` larger all round so no star pops in at an edge, turning about the moon.
+    private var stars: some View {
+        let b = bleed
+        let wide = size.width + b * 2, tall = size.height + b * 2
+        let p = pivot
+        let anchor = UnitPoint(x: (CGFloat(p.x) + b) / wide, y: (CGFloat(p.y) + b) / tall)
+        return NightSkyView(sky: sky, slot: NightSkySlot(x: p.x + Double(b), y: p.y + Double(b)), layer: .stars)
+            .frame(width: wide, height: tall)
+            .modifier(NightSkyDriftMover(seed: seed, anchor: anchor, fixed: fixed))
+            .offset(x: -b, y: -b)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .mask { NightSkyPocketMask(pockets: pockets) }
+    }
+}
+
+/// Moves what it's put on along `NightSkyDrift`'s path. A modifier, so the clock redraws only the
+/// transform: the stars themselves are painted once.
+private struct NightSkyDriftMover: ViewModifier {
+    let seed: Double
+    let anchor: UnitPoint
+    let fixed: NightSkyDriftState?
+
+    func body(content: Content) -> some View {
+        if let fixed {
+            moved(content, to: fixed)
+        } else {
+            TimelineView(.animation(minimumInterval: NightSkyDrift.frameInterval)) { context in
+                moved(content, to: NightSkyDrift.state(at: context.date.timeIntervalSinceReferenceDate, seed: seed,
+                                                       reduceMotion: false, still: false))
+            }
+        }
+    }
+
+    private func moved(_ content: Content, to state: NightSkyDriftState) -> some View {
+        content
+            .rotationEffect(.degrees(state.degrees), anchor: anchor)
+            .offset(x: CGFloat(state.dx), y: CGFloat(state.dy))
+    }
+}
+
+/// Solid, and mostly clear behind each word: the stars' mask while they drift.
+private struct NightSkyPocketMask: View {
+    let pockets: [NightSkyPocket]
+
+    var body: some View {
+        Canvas { context, size in
+            NightSkyPainter.paintCutMask(&context, size: size, pockets: pockets)
+        }
+    }
+}
+
+/// A night's sky, worked out once: a feed of cards asks for the same few skies on every redraw.
+enum NightSkyCache {
+    private final class Entry {
+        let sky: NightSkySnapshot
+        init(_ sky: NightSkySnapshot) { self.sky = sky }
+    }
+
+    private static let cache: NSCache<NSString, Entry> = {
+        let cache = NSCache<NSString, Entry>()
+        cache.countLimit = 64
+        return cache
+    }()
+
+    static func sky(_ moment: NightSkyMoment) -> NightSkySnapshot {
+        let name = "\(moment.place.latitude),\(moment.place.longitude),\(moment.time.timeIntervalSinceReferenceDate)"
+        let key = NSString(string: name)
+        if let hit = cache.object(forKey: key) { return hit.sky }
+        let sky = moment.sky
+        cache.setObject(Entry(sky), forKey: key)
+        return sky
     }
 }
 
@@ -221,6 +424,9 @@ struct NightSkyScore: View {
     let size: CGFloat
     let captionSize: CGFloat
     var alignment: HorizontalAlignment = .leading
+    /// V4 on the Feed sets these in Gelasio and DM Mono; nil keeps the system serif and mono.
+    var font: Font? = nil
+    var captionFont: Font? = nil
 
     static let gradient = LinearGradient(colors: NightSkyInk.score.map(skyInk),
                                          startPoint: UnitPoint(x: 0, y: 0.2), endPoint: UnitPoint(x: 1, y: 0.8))
@@ -228,19 +434,317 @@ struct NightSkyScore: View {
     var body: some View {
         VStack(alignment: alignment, spacing: 0) {
             Text(text)
-                .font(.system(size: size, weight: .semibold, design: .serif))
+                .font(font ?? .system(size: size, weight: .semibold, design: .serif))
                 .tracking(-size * 0.02)
                 .foregroundStyle(Self.gradient)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
             if let caption {
                 Text(caption)
-                    .font(.system(size: captionSize, design: .monospaced))
+                    .font(captionFont ?? .system(size: captionSize, design: .monospaced))
                     .foregroundColor(skyInk(NightSkyInk.date))
                     .lineLimit(1)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - V4 on the Feed: the print and the words
+
+/// V4's type on the sky, as the prototype sets it: the name in Gelasio semibold italic, the score
+/// in Gelasio semibold, the date and captions in DM Mono (the system's serif and mono when a font
+/// isn't in the bundle). Sizes are final points: the caller has already grown them with the text
+/// size (`Theme.scaledSize`), so a line's height is known for its pocket.
+enum NightSkyType {
+    static func title(_ size: CGFloat) -> Font {
+        let name = Facelift.FontName.serifSemiBoldItalic
+        guard Facelift.FontName.isAvailable(name) else {
+            return Font.system(size: size, weight: .semibold, design: .serif).italic()
+        }
+        return Font.custom(name, fixedSize: size)
+    }
+
+    /// One line of the name at `size`, for its pockets.
+    static func titleLineHeight(_ size: CGFloat) -> CGFloat {
+        if let font = UIFont(name: Facelift.FontName.serifSemiBoldItalic, size: size) { return font.lineHeight }
+        return size * CGFloat(NightSkyV4Layout.pageTitleLine / NightSkyV4Layout.pageTitleSize)
+    }
+
+    static func score(_ size: CGFloat) -> Font {
+        let name = Facelift.FontName.serifSemiBold
+        guard Facelift.FontName.isAvailable(name) else {
+            return Font.system(size: size, weight: .semibold, design: .serif)
+        }
+        return Font.custom(name, fixedSize: size)
+    }
+
+    static func mono(_ size: CGFloat) -> Font {
+        let name = Facelift.FontName.mono
+        guard Facelift.FontName.isAvailable(name) else { return Font.system(size: size, design: .monospaced) }
+        return Font.custom(name, fixedSize: size)
+    }
+
+    /// The sky block's soft shadow in light mode, so it reads as an inset and not a hole
+    /// (`0 14px 34px rgba(40,24,48,.2)`). None in dark mode.
+    static func blockShadow(dark: Bool) -> Color {
+        Color(red: 40 / 255, green: 24 / 255, blue: 48 / 255).opacity(dark ? 0 : 0.2)
+    }
+}
+
+/// The photo as a print pinned to the night sky: its own rounded corners, a hairline of light
+/// around it and a deep shadow under it. The sky is never drawn on it.
+struct NightSkyPrint<Photo: View>: View {
+    let radius: CGFloat
+    var shadowRadius: CGFloat = 20
+    var shadowY: CGFloat = 18
+    @ViewBuilder let photo: Photo
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
+
+    var body: some View {
+        Color.clear
+            .aspectRatio(CGFloat(NightSkyV4Layout.printAspect), contentMode: .fit)
+            .overlay { photo }
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1) }
+            .contentShape(shape)
+            .shadow(color: .black.opacity(0.45), radius: shadowRadius, x: 0, y: shadowY)
+    }
+}
+
+/// The sky in words, for VoiceOver only: it follows the night's name.
+struct NightSkySpokenLine: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 1))
+            .foregroundColor(.clear)
+            .frame(width: 1, height: 1)
+            .clipped()
+            .accessibilityLabel(text)
+    }
+}
+
+/// The sizes V4's words take: smaller on the Feed card than on the night page.
+struct NightSkyV4WordsStyle {
+    let titleSize: Double
+    let scoreSize: Double
+
+    static let card = NightSkyV4WordsStyle(titleSize: NightSkyV4Layout.cardTitleSize, scoreSize: NightSkyV4Layout.cardScoreSize)
+    static let page = NightSkyV4WordsStyle(titleSize: NightSkyV4Layout.pageTitleSize, scoreSize: NightSkyV4Layout.pageScoreSize)
+}
+
+/// V4's words on the sky, under the print: the date line in mono, the night's name in the serif
+/// italic, then the score in the pastel gradient, a hairline, and whose night it was. Every size
+/// grows with the text size; at accessibility sizes the score goes above the name's row.
+struct NightSkyV4WordsView: View {
+    let dateLine: String
+    let title: String
+    let score: NightSkyV4Score?
+    let face: NightCardFace?
+    let who: String
+    /// "with Sam and Ava".
+    let with: String?
+    /// Who a tap on the face and name opens.
+    let ownerRef: FriendRef?
+    /// "Sky over Smalls at 1:20 AM: waxing gibbous moon, Orion."
+    let skySpoken: String
+    let style: NightSkyV4WordsStyle
+    /// On the Feed card the name is how VoiceOver opens the night.
+    var onOpen: (() -> Void)? = nil
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 28
+
+    private var large: Bool { typeSize.isAccessibilitySize }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            dateText
+            titleText.padding(.top, 6)
+            scoreAndWho.padding(.top, 12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var dateText: some View {
+        if !dateLine.isEmpty {
+            NightSkyV4DateText(line: dateLine)
+        }
+    }
+
+    private var titleText: some View {
+        let size = Theme.scaledSize(CGFloat(style.titleSize), relativeTo: .title1, at: typeSize)
+        return Text(title)
+            .font(NightSkyType.title(size))
+            .tracking(-size * 0.02)
+            .foregroundColor(skyInk(NightSkyInk.title))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onNightSky(lineHeight: NightSkyType.titleLineHeight(size))
+            .modifier(NightSkyOpenTraits(onOpen: onOpen))
+            .overlay(alignment: .bottomLeading) { NightSkySpokenLine(text: skySpoken) }
+    }
+
+    private var scoreAndWho: some View {
+        let row = large
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        return row {
+            if let score {
+                NightSkyV4ScoreView(score: score, size: style.scoreSize, divided: !large)
+                    .layoutPriority(1)
+            }
+            whoLink
+        }
+    }
+
+    @ViewBuilder private var whoLink: some View {
+        if let ownerRef {
+            ProfileLink(ref: ownerRef) { whoLabel }
+        } else {
+            whoLabel
+        }
+    }
+
+    private var whoLabel: some View {
+        HStack(spacing: 10) {
+            if let face {
+                PastelFaceView(key: face.key, name: face.name, photoURL: face.photoURL,
+                               size: min(faceBase * 34 / 28, 44))
+            }
+            whoWords
+        }
+        .frame(minHeight: Theme.minTarget, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// "maya with Sam and Ava": the name in the title's ink, the rest a step quieter.
+    private var whoWords: some View {
+        let size = Theme.scaledSize(CGFloat(NightSkyV4Layout.peopleSize), relativeTo: .subheadline, at: typeSize)
+        return whoLine
+            .font(.system(size: size))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onNightSky()
+    }
+
+    private var whoLine: Text {
+        let name = Text(who).fontWeight(.semibold).foregroundColor(skyInk(NightSkyInk.title))
+        guard let with, !with.isEmpty else { return name }
+        return name + Text(" \(with)").foregroundColor(skyInk(NightSkyInk.with))
+    }
+}
+
+/// "Sat, Dec 19 · West Village · 10h" in the mono. VoiceOver reads it without the dots.
+private struct NightSkyV4DateText: View {
+    let line: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let size = Theme.scaledSize(CGFloat(NightSkyV4Layout.dateSize), relativeTo: .caption1, at: typeSize)
+        Text(line)
+            .font(NightSkyType.mono(size))
+            .foregroundColor(skyInk(NightSkyInk.date))
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onNightSky(lineHeight: size * CGFloat(NightSkyV4Layout.dateLine / NightSkyV4Layout.dateSize))
+            .accessibilityLabel(NightSkyV4Words.spoken(line))
+    }
+}
+
+/// The score in the pastel gradient over its caption, with the hairline after it when the name's
+/// row sits beside it. A band's words ("Loved it") are set smaller than a number.
+private struct NightSkyV4ScoreView: View {
+    let score: NightSkyV4Score
+    let size: Double
+    let divided: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let points = Theme.scaledSize(CGFloat(score.isNumber ? size : size * 0.62), relativeTo: .title2, at: typeSize)
+        let caption = Theme.scaledSize(CGFloat(NightSkyV4Layout.captionSize), relativeTo: .caption2, at: typeSize)
+        NightSkyScore(text: score.text, caption: score.caption, size: points, captionSize: caption,
+                      font: NightSkyType.score(points), captionFont: NightSkyType.mono(caption))
+            .onNightSky(shadow: false)
+            .padding(.trailing, divided ? 14 : 0)
+            .overlay(alignment: .trailing) {
+                Rectangle().fill(Color.white.opacity(divided ? 0.14 : 0)).frame(width: 1)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(score.spoken)
+    }
+}
+
+/// The name is a header; on the Feed card it is also how VoiceOver opens the night.
+private struct NightSkyOpenTraits: ViewModifier {
+    let onOpen: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onOpen {
+            content
+                .accessibilityAddTraits([.isHeader, .isButton])
+                .accessibilityHint(NightSkyV4Words.openHint)
+                .accessibilityAction { onOpen() }
+        } else {
+            content.accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
+/// A tap anywhere on the card's sky opens the night; the sky dips under the finger. Buttons on
+/// the sky (the face and name, the photo count) keep their own taps.
+struct NightSkyOpenTap: ViewModifier {
+    let onOpen: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onOpen {
+            content
+                .onTapGesture(perform: onOpen)
+                .pressDip()
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Opening the card into the night
+
+/// Marks the Feed card as where the night's page grows from (iOS 18 and later; earlier, the page
+/// comes up as any full-screen cover does).
+struct NightSkyZoomSource: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            content
+        }
+    }
+}
+
+/// The night's page grows out of its card, and shrinks back into it, when `zooms`
+/// (`NightSkyV4Expand.Style.zoom`: never with Reduce Motion or on a held-still screen).
+struct NightSkyZoomDestination: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID
+    let zooms: Bool
+
+    func body(content: Content) -> some View {
+        if zooms {
+            if #available(iOS 18.0, *) {
+                content.navigationTransition(.zoom(sourceID: id, in: namespace))
+            } else {
+                content
+            }
+        } else {
+            content
+        }
     }
 }
 

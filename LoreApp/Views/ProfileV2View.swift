@@ -333,20 +333,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
         }
         .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 30)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            GeometryReader { g in
-                ZStack(alignment: .topLeading) {
-                    EllipticalGradient(stops: Facelift.Gradients.duskStops, center: UnitPoint(x: 0.16, y: 0.22),
-                                       startRadiusFraction: 0, endRadiusFraction: 1.25)
-                    Circle().fill(Color.white.opacity(0.35)).frame(width: 260, height: 260)
-                        .offset(x: g.size.width - 170, y: -120)
-                    Circle().fill(Color.white.opacity(0.35 * 0.6)).frame(width: 140, height: 140)
-                        .offset(x: g.size.width - 230, y: g.size.height - 50)
-                }
-                .faceliftGrain()
-            }
-            .accessibilityHidden(true)
-        }
+        .background { ProfileTileGround() }
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous))
     }
 
@@ -375,6 +362,67 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
                 .accessibilityAddTraits(.isStaticText)
             }
         }
+    }
+}
+
+/// The profile header's ground: the dusk gradient, two soft white lights and the grain. Live
+/// background drift (Launch 1.1, item 10): the two lights wander a few points, slowly
+/// (`ProfileHeaderDrift`); the name, the photo and the stats don't move. With Reduce Motion and
+/// on held-still screens (`MotionEnv.still`) the lights rest exactly where they were drawn before.
+struct ProfileTileGround: View {
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.faceliftReduceMotion) private var reduceOverride
+
+    private var live: Bool {
+        ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                EllipticalGradient(stops: Facelift.Gradients.duskStops, center: UnitPoint(x: 0.16, y: 0.22),
+                                   startRadiusFraction: 0, endRadiusFraction: 1.25)
+                lights(in: g.size)
+            }
+            .faceliftGrain()
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// The clock runs only while the lights may move.
+    @ViewBuilder private func lights(in size: CGSize) -> some View {
+        if live {
+            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval)) { context in
+                ProfileTileLights(size: size, time: context.date.timeIntervalSinceReferenceDate, live: true)
+            }
+        } else {
+            ProfileTileLights(size: size, time: 0, live: false)
+        }
+    }
+}
+
+/// The header's two lights at `time`: the big one off its top right corner, the small one at its
+/// foot. Not `live`: at rest.
+private struct ProfileTileLights: View {
+    let size: CGSize
+    let time: TimeInterval
+    let live: Bool
+
+    private func drift(_ light: Int) -> CGSize {
+        let p = ProfileHeaderDrift.offset(light: light, at: time, reduceMotion: !live, still: !live)
+        return CGSize(width: p.x, height: p.y)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Circle().fill(Color.white.opacity(0.35)).frame(width: 260, height: 260)
+                .offset(x: size.width - 170, y: -120)
+                .offset(drift(0))
+            Circle().fill(Color.white.opacity(0.35 * 0.6)).frame(width: 140, height: 140)
+                .offset(x: size.width - 230, y: size.height - 50)
+                .offset(drift(1))
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 

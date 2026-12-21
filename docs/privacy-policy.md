@@ -16,6 +16,7 @@ Lore lets you log your nights out, rank them, and share them with friends. We co
 - Lists you make: each list's name and the places and nights you save to it (with the place's location). They're kept with your account, only you can see them, and they're deleted when you delete them or your account.
 - The names you type in "Who with?" on a night. These can be names of people who don't use Lore.
 - Social actions: who you follow, follow requests, tags, likes, comments, and the accounts you block.
+- The Lore App Clip: if you add your take on a friend's night from the App Clip, you sign in with Apple, and we get the name and email Apple shares with us (the email can be Apple's private relay address). We keep your take (Loved, Fine or Meh, and a favorite stop) with that night. If you asked to be added to the night, your take and your ask are visible only to you until the night's owner adds you; the owner sees that you asked.
 - Reports: if you report a night or an account, the reason, any note you add, and a copy of the night's title as it was when you reported it.
 
 **With your permission (iOS will prompt)**

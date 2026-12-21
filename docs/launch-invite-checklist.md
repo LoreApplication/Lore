@@ -11,8 +11,8 @@ new account.
 ## Before you start
 
 - The build on both phones has #308 (invite loop) in it. The invite page needs #309 or #320
-  (passes the claim token on) and #283 (App Store button). Without them, use the "paste the
-  link" fallback in step 12.
+  (passes the claim token on) and #283 (App Store button). Sign-up has
+  no invite code box to paste a link into, so without the claim token the night can't be claimed.
 - A new email address for B's test account (for example `ben+invite1@…`).
 - On A, a contact card for phone B's owner, with phone B's real number. Below it's Ben.
 - That number must not be on any Lore profile (the optional phone at sign-up), or Lore tags that
@@ -47,11 +47,12 @@ new account.
     opens on Lore. If Lore isn't on the App Store yet, or the button does nothing, install from
     TestFlight or Xcode instead, and write down that you did.
 11. Install Lore. **Don't open it from the App Store.** Go back to Safari and tap **Open in
-    Lore**, then **Open**. *Check:* Lore opens on **Sign up**, the invite code is filled in, and
-    it says "Filled in from your invite link."
-12. **Fallback**, only if Lore opened on Log in or the code is empty: tap "Don't have an
-    account? Sign up", then paste the whole link from the text into **Invite code**.
-    *Check:* the code fills in and it says "Filled in from your invite link."
+    Lore**, then **Open**. *Check:* Lore opens on **Sign up** and the button says "Sign up and
+    get the night". There's no invite code box: the link's code goes with the sign-up.
+12. **Fallback**, only if Lore opened on Log in or the button just says "Sign up": go back to the
+    text, tap the link again and open it in Lore. *Check:* the button says "Sign up and get the
+    night". If it still doesn't, write that down: signing up still works without the link, but
+    Noah isn't credited and the night isn't claimed.
 13. Fill in the new email, a username and a password. Tap **Sign up**.
 14. Answer the **18+** question (Apple's age sheet, or Lore's "I'm 18 or older").
     *Check:* the account is made, with no error.

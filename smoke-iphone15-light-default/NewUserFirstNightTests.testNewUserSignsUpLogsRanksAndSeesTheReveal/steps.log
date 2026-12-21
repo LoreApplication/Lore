@@ -1,0 +1,52 @@
+  341.0s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  351.9s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  362.8s tap field you@email.com
+  364.8s type "casey@fake.lore"
+  369.1s tap field yourname
+  370.8s type "casey"
+  374.6s tap field Password
+  376.5s type "lorefake1"
+  376.7s probe sign-up-filled: 85 elements, snapshot 0.2 s
+  377.0s screenshot 01-sign-up-filled
+  379.1s tap Sign up
+  380.8s tap I'm 18 or older
+  387.1s slow: 6.3 s found the first-run intro
+  387.4s probe onboarding: 44 elements, snapshot 0.3 s
+  387.8s screenshot 02-onboarding
+  390.0s tap Log last night →
+  398.5s tap Add a stop
+  403.1s tap field Search a place
+  405.8s type "Taco Spot"
+  413.3s tap add stop Taco Spot
+  419.1s tap field Name the night
+  422.3s type "First night out"
+  435.5s tap Add a stop
+  440.3s tap field Search a place
+  442.4s type "Corner Bar"
+  448.7s tap add stop Corner Bar
+  450.2s probe first-night-filled: 60 elements, snapshot 0.2 s
+  450.7s screenshot 03-first-night-filled
+  455.2s tap Rank this night
+  461.0s tap gut take rank.bucket.loved
+  467.7s tap gut take rank.bucket.loved
+  468.0s ranking done after 2 answers
+  469.3s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  469.7s probe reveal: 52 elements, snapshot 0.2 s
+  470.0s screenshot 04-reveal
+  472.5s tap Done
+  475.0s probe share-the-night: 52 elements, snapshot 0.2 s
+  475.4s screenshot 05-share-the-night
+  484.1s tap Search for someone
+  490.0s tap field Search people
+  492.3s type "maya"
+  498.8s probe who-was-there-search: 105 elements, snapshot 0.2 s
+  499.3s screenshot 06-who-was-there-search
+  505.1s tap Skip
+  509.3s tap Done on Who was there?
+  524.7s slow: 6.2 s scrolling to "share.done" Button
+  526.6s tap Done on the share card
+  530.7s probe nights-after-first-night: 30 elements, snapshot 1.7 s
+  531.1s screenshot 07-nights-after-first-night
+  531.2s app_errors reported by the app: 11
+  531.2s hangs: 2026-12-21T04:53:08.746Z main thread blocked 5.4 s
+

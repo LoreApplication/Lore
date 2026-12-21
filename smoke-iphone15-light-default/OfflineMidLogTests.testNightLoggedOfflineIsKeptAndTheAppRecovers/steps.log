@@ -1,0 +1,53 @@
+  533.0s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  545.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  552.5s tap + Log a night
+  561.8s tap Add a stop
+  568.8s tap field Search a place
+  571.2s type "Wine Bar"
+  578.5s search box doesn't hold "Wine Bar" yet; typing it again
+  582.3s tap field Search a place
+  588.8s type "Wine Bar"
+  594.3s tap add stop Wine Bar
+  600.9s tap field Name the night
+  603.7s type "Offline night"
+  605.2s network: OFFLINE
+  613.5s tap Add a stop
+  618.1s tap field Search a place
+  620.7s type "Slice Shop"
+  627.5s tap add stop Slice Shop
+  629.5s probe logging-offline: 60 elements, snapshot 0.5 s
+  630.0s screenshot 01-logging-offline
+  634.3s tap Rank this night
+  640.4s tap gut take rank.bucket.loved
+  646.3s tap gut take rank.bucket.loved
+  655.4s tap compare rank.compare.new
+  663.1s tap compare rank.compare.new
+  672.4s tap compare rank.compare.new
+  683.0s tap compare rank.compare.new
+  683.7s ranking done after 6 answers
+  687.4s reveal: #1, of your 9 nights, Great night, New #1 night
+  691.6s tap Done
+  713.2s tap Done on Who was there?
+  728.2s slow: 6.7 s scrolling to "share.done" Button
+  729.4s tap Done on the share card
+  735.8s probe offline-banner: 335 elements, snapshot 0.7 s
+  736.3s screenshot 02-offline-banner
+  736.3s network: online
+  738.3s tap dismiss the banner
+  740.4s tap tab feed
+  746.0s tap React Legendary, back online
+  751.4s tap Legendary
+  756.0s probe back-online: 153 elements, snapshot 0.3 s
+  756.4s screenshot 03-back-online
+  758.8s tap tab profile
+  768.9s tap Profile's Nights tab
+  775.5s tap Offline night on the Nights calendar
+  782.8s tap •••
+  789.5s tap Edit details on Offline night
+  806.7s offline night reached the server after reconnecting
+  807.2s probe offline-night-after-reconnect: 119 elements, snapshot 0.5 s
+  807.7s screenshot 04-offline-night-after-reconnect
+  812.5s tap Cancel
+  812.8s app_errors reported by the app: 16
+  812.8s hangs: 2026-12-21T04:58:27.417Z main thread blocked 12.6 s
+

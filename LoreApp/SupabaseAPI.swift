@@ -7102,15 +7102,18 @@ extension SupabaseAPI {
 }
 
 // MARK: - Send the plan
-// (supabase/migrations/20261220120100_plan_joins.sql, not applied yet: until it is, every call
-// below throws, and the plan goes out as text with no link.)
+// (supabase/migrations/20261220120100_plan_joins.sql and 20261222120000_plan_expiry_cleanup.sql,
+// not applied yet: until they are, every call below throws, the plan goes out as text with no link
+// and Explore shows no plans.)
 
 /// A plan behind a link, as `plan_by_token` shows it to its owner or someone who can join.
 struct SBLinkedPlan: Decodable, Equatable {
+    let id: String
     let title: String
     let ownerName: String?
     enum CodingKeys: String, CodingKey {
         case title
+        case id = "plan_id"
         case ownerName = "owner_name"
     }
 }
@@ -7147,5 +7150,69 @@ extension SupabaseAPI {
         guard let link = PlanLink(token: token) else { return nil }
         let data = try await call("/rest/v1/rpc/plan_by_token", method: "POST", body: ["p_token": link.token])
         return try decode([SBLinkedPlan].self, data).first
+    }
+
+    /// The open plans you sent, soonest first, each with who joined it.
+    func fetchMyPlans() async throws -> [SentPlan] {
+        guard let uid = userId else { return [] }
+        let data = try await call("/rest/v1/night_plans", params: [
+            "user_id": "eq.\(uid)",
+            "expires_at": "gt.\(ISO8601DateFormatter().string(from: Date()))",
+            "select": "id,user_id,title,starts_at,expires_at,stops,plan_joins(user_id,joined_at)",
+            "order": "starts_at.asc.nullslast,created_at.asc"
+        ])
+        let rows = try decode([SentPlanRow].self, data)
+        let profiles = try await fetchPlanJoiners(ids: rows.flatMap(\.joinerIds))
+        return rows.map { SentPlan(row: $0, profiles: profiles) }
+    }
+
+    /// The names and photos of people who joined your plans. Someone who has blocked you isn't in
+    /// `public_profiles`, so they're missing here.
+    private func fetchPlanJoiners(ids: [String]) async throws -> [SBFriend] {
+        let unique = Array(Set(ids.filter(SupabaseAPI.isUUID)))
+        var found: [SBFriend] = []
+        // In chunks, as in `fetchTaggableFriends`, so a long list can't overflow the URL.
+        for start in stride(from: 0, to: unique.count, by: 100) {
+            let chunk = unique[start..<min(start + 100, unique.count)]
+            let data = try await call("/rest/v1/\(SupabaseAPI.taggableFriendsTable)", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,username,display_name,avatar_url"
+            ])
+            found += try decode([SBFriend].self, data)
+        }
+        return found
+    }
+
+    /// The open plans you joined (`my_joined_plans`), soonest first.
+    func fetchJoinedPlans() async throws -> [JoinedPlan] {
+        guard isLoggedIn else { return [] }
+        let data = try await call("/rest/v1/rpc/my_joined_plans", method: "POST", body: [String: String]())
+        return try decode([JoinedPlan].self, data)
+    }
+
+    /// Takes you off a plan you joined. Already off it (or the plan is gone) counts as done.
+    func leaveNightPlan(planId: String) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        try await deletePlanJoin(planId: planId, userId: uid)
+    }
+
+    /// Takes someone off a plan of yours. Row level security refuses it on anyone else's plan.
+    func removePlanJoiner(planId: String, userId joinerId: String) async throws {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        try await deletePlanJoin(planId: planId, userId: joinerId)
+    }
+
+    private func deletePlanJoin(planId: String, userId joinerId: String) async throws {
+        guard SupabaseAPI.isUUID(planId), SupabaseAPI.isUUID(joinerId) else { throw Err.api("That plan can't be changed.") }
+        _ = try await call("/rest/v1/plan_joins", method: "DELETE",
+                           params: ["plan_id": "eq.\(planId)", "user_id": "eq.\(joinerId)"])
+    }
+
+    /// Deletes a plan of yours, and with it who joined. Its link stops working.
+    func deleteNightPlan(planId: String) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        guard SupabaseAPI.isUUID(planId) else { throw Err.api("That plan can't be changed.") }
+        _ = try await call("/rest/v1/night_plans", method: "DELETE",
+                           params: ["id": "eq.\(planId)", "user_id": "eq.\(uid)"])
     }
 }

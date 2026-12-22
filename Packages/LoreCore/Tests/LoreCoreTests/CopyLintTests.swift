@@ -180,6 +180,39 @@ final class CopyLintTests: XCTestCase {
         XCTAssertFalse(doc.lowercased().contains("no hidden data collection"), "the hidden-collection rule was dropped on Dec 14")
     }
 
+    /// Words Lore's copy never uses, matched as whole words, case-insensitively (Noah, Dec 19:
+    /// the friends-tagged badge is "Familiar faces", and Explore says "Tag your friends").
+    static let bannedWords: [String] = ["crew", "crews"]
+
+    func testNoBannedWordsInAppCopy() {
+        var violations: [String] = []
+        for file in Self.copyFiles {
+            for literal in file.literals {
+                let text = Self.normalized(literal.text)
+                for word in Self.bannedWords where Self.containsWord(word, in: text) {
+                    violations.append("\(file.path):\(literal.line): \"\(word)\" in \"\(literal.text)\"")
+                }
+            }
+        }
+        XCTAssertTrue(violations.isEmpty, "Banned words in app copy:\n" + violations.joined(separator: "\n"))
+    }
+
+    func testBannedWordsMatchWholeWordsOnly() {
+        XCTAssertTrue(Self.containsWord("crew", in: "tag your crew in your next night"))
+        XCTAssertTrue(Self.containsWord("crew", in: Self.normalized("Crew")), "any case")
+        XCTAssertTrue(Self.containsWord("crew", in: "crew."))
+        XCTAssertFalse(Self.containsWord("crew", in: "screwdriver"), "not inside another word")
+        XCTAssertFalse(Self.containsWord("crew", in: "familiar faces"))
+        // The scanner hands the lint the literal itself, so a banned word in copy is caught.
+        let found = CopyLiteralScanner.literals(in: #"let a = "Tag your Crew""#)
+        XCTAssertTrue(found.contains { Self.containsWord("crew", in: Self.normalized($0.text)) })
+    }
+
+    static func containsWord(_ word: String, in text: String) -> Bool {
+        let pattern = "(^|[^a-z0-9])" + NSRegularExpression.escapedPattern(for: word) + "($|[^a-z0-9])"
+        return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     /// The lint only means something if it reads the real copy.
     func testLintReadsTheAppCopy() {
         let paths = Set(Self.copyFiles.map(\.path))

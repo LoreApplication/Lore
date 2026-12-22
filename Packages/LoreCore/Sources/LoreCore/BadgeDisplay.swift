@@ -73,7 +73,8 @@ extension BadgeKind {
         case .explorer: return "Explorer"
         case .onARoll: return "On a roll"
         case .nightOwl: return "Night owl"
-        case .crew: return "Crew"
+        // Friends you tagged. Not "Regulars": the Regular badge is nights logged.
+        case .crew: return "Familiar faces"
         case .loyal: return "Loyal"
         case .bigNight: return "Big night"
         case .storyteller: return "Storyteller"

@@ -197,7 +197,7 @@ final class ExploreMapTests: XCTestCase {
     func testTheTagRowShowsOnlyWithoutYourPeoplesNights() {
         XCTAssertTrue(ExplorePeekCopy.showsTagRow(friendRoutes: 0))
         XCTAssertFalse(ExplorePeekCopy.showsTagRow(friendRoutes: 1))
-        XCTAssertEqual(ExplorePeekCopy.tagRow, "Tag your crew in your next night. They'll show up here.")
+        XCTAssertEqual(ExplorePeekCopy.tagRow, "Tag your friends in your next night. They'll show up here.")
         XCTAssertEqual(ExplorePeekCopy.firstRunNote, "Only posted nights. Never where anyone is right now.")
     }
 

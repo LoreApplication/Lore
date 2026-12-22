@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 // The settings half of friend profiles, shown on your own Profile: the Private account
 // switch, and the follow requests you've received and sent.

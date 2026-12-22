@@ -23,7 +23,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Ranking
 - **Evoke:** playful, and the delight of a "New #1". **Avoid:** tedium and judgment.
-- Tap caps: at most **4 taps per stop** (gut take plus 3 face-offs), 4 for the night and **12 for the whole log**. Every answer counts, Skip and Too tough included; Undo doesn't. Past a cap, place by estimate ("~#3") and say it sharpens as you log.
+- Tap caps (`LogRankCaps` in LoreCore): at most **2 taps per stop** (a gut take plus one face-off against your history) and **10 for the whole log** (tonight's showdowns count toward it). The night's own placement is never capped. Every answer counts, Skip and Too tough included; Undo doesn't. Past a cap, place by estimate ("~#3") and say it sharpens as you log.
 - **Too tough** and **Skip** are always on screen during a face-off.
 - You only ever compare your own nights and spots. Nobody else's scores or ranks show while you rank.
 - Scores stay hidden until you've ranked 10 nights (`minRankedBeforeScores`). Until then it's order plus Loved / Fine / Meh (already true).
@@ -71,7 +71,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Activity / notifications
 - **Evoke:** being seen. **Avoid:** guilt and nagging.
-- **At most 1 push a day.** Ben's pick is the one morning prompt, "Out last night?". It's set only when the app was open during a night out and fires at 11:00 (13:00 after a late one). It's cancelled once that night is logged and never repeats for the same night (already true). Everything else (likes, comments, tags, friends' nights, shared-night adds) goes to Activity or rolls into that one daily push.
+- **At most 1 push a day.** Ben's pick is the one morning prompt, "Out last night?". It's set only when the app was open during a night out, or when Always location saw a night out, and fires at 11:00 (13:00 after a late one). It's cancelled once that night is logged and never repeats for the same night (already true). Everything else (likes, comments, tags, friends' nights, shared-night adds) goes to Activity or rolls into that one daily push.
 - Never "you haven't logged in X days", never a count of days away, and no "we miss you".
 - One-tap mute on every kind of push, from the notification itself and from Settings.
 - Nudges between friends are opt-in to send, sent once, private ("Nobody else sees who was nudged") and mutable.
@@ -92,11 +92,9 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.
 - Lore may collect as much as it needs to make the product better (Ben, Dec 14). Keep the checkpoints between install and the feed few: every screen and every permission before the feed counts.
 - **Disclosure must match collection.** Before any PR that collects a new kind of data ships, the privacy policy (`docs/privacy-policy.md` and the live page) and the App Store privacy labels (`docs/app-store.md`) are updated to say so. The PR description flags it as **New data type: <what>** so the policy can be updated. Nothing is collected that those documents don't describe.
-- Ask for every permission (contacts, photos, location, notifications) in context, at the moment it helps, with one line saying why. Never ask for several at once, and never at sign-up.
-  - Contacts: in Find Friends or Who was there.
+- Permissions are asked during onboarding (the owners, Dec 2026, overruling the old rule against asking at sign-up), one at a time and in this order: **Contacts**, then location **While Using**, then **Always** right after it, then **notifications**. Each screen has one line saying why and a guilt-free **Not now** that skips it, with no warning and no "are you sure". Never ask for several in one screen.
+  - Outside onboarding, ask only in context, at the moment it helps: contacts in Find Friends or Who was there, location once a night is logged, notifications from the feed card.
   - Photos: when adding photos. The picker needs no permission.
-  - Location: once a night is logged, to offer next time's morning draft.
-  - Notifications: from the feed card (already true).
 - Don't ask for what Lore can get another way. Age comes from Apple's Declared Age Range: a one-tap system sheet, with no birthday typed, stored only as an age band.
 - No age-based recommendation weighting. Suggestions use behavior signals only: who you go out with, where you go, what you rank.
 - Don't infer sensitive traits (health, religion, sexuality, politics, finances) from nights or places.

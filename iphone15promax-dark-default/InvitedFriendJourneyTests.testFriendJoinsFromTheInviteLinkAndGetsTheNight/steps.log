@@ -1,0 +1,91 @@
+    1.2s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15promax-dark-default
+   22.8s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+   26.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   32.9s tap + Log a night
+   50.5s tap Add a stop
+   80.9s tap field Search a place
+   85.8s type "Dante"
+   92.6s tap add stop Dante
+   98.9s tap field Name the night
+  101.0s type "West Village crawl"
+  111.3s tap Add a stop
+  117.5s tap field Search a place
+  120.6s type "Bar Pisellino"
+  129.0s tap add stop Bar Pisellino
+  130.5s probe noah-night: 58 elements, snapshot 0.1 s
+  131.2s screenshot 01-noah-night
+  135.9s tap Rank this night
+  142.0s tap gut take rank.bucket.loved
+  147.4s tap gut take rank.bucket.loved
+  158.5s tap compare rank.compare.new
+  182.4s tap compare rank.compare.new
+  197.0s tap compare rank.compare.new
+  197.7s ranking done after 5 answers
+  200.5s reveal: #1, of your 3 nights, Great night, New #1 night
+  205.0s tap Done
+  215.0s tap Search for someone
+  222.5s tap field Search people
+  225.7s type "Sam"
+  232.6s tap Sam Okafor from Your contacts
+  237.1s probe noah-who-was-there: 124 elements, snapshot 0.3 s
+  237.9s screenshot 02-noah-who-was-there
+  240.4s tap Save
+  241.9s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  242.5s screenshot 03-noah-send-the-night
+  254.2s tap Send the night to Sam
+  254.2s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=2fa4325ed6bcef4bc8c0da0b5e4e41e7#from=Noah&title=West%20Village%20crawl&when=2026-12-21
+  254.2s invite link: code NOAHFAKE9, token 2fa432…
+  265.2s share sheet: Copy
+  266.8s probe noah-after-sending: 54 elements, snapshot 0.1 s
+  267.3s screenshot 04-noah-after-sending
+  293.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+  308.8s open lore://invite/NOAHFAKE9?t=2fa4325ed6bcef…
+  316.9s probe sam-sign-up-from-link: 30 elements, snapshot 2.1 s
+  317.1s screenshot 05-sam-sign-up-from-link
+  326.0s tap field you@email.com
+  328.2s type "sam.okafor@fake.lore"
+  332.0s tap field yourname
+  333.5s type "samokafor"
+  341.2s tap field Password
+  343.1s type "lorefake1"
+  345.7s tap Sign up
+  348.4s tap I'm 18 or older
+  353.4s probe sam-first-run: 44 elements, snapshot 0.1 s
+  353.7s screenshot 06-sam-first-run
+  358.0s tap the intro's Log last night
+  367.4s tap Close (New night out)
+  373.7s tap Close (first-run step)
+  379.3s tap Not now on a first-run permission step
+  384.1s tap Next on a first-run permission step
+  388.3s tap Not now on a first-run permission step
+  393.1s tap Next on a first-run permission step
+  395.9s probe sam-night-claimed: 31 elements, snapshot 0.1 s
+  396.1s screenshot 07-sam-night-claimed
+  398.1s tap Later
+  400.8s claim shown: Noah added you to a night (sheet)
+  402.3s tap tab feed
+  406.7s probe sam-feed-tagged: 149 elements, snapshot 0.2 s
+  407.1s screenshot 08-sam-feed-tagged
+  409.2s tap add the night (+ Add to my night)
+  413.4s probe sam-after-add: 39 elements, snapshot 0.1 s
+  413.7s screenshot 09-sam-after-add
+  419.4s tap gut take rank.bucket.loved
+  424.3s tap gut take rank.bucket.loved
+  428.6s tap compare rank.compare.new
+  432.9s ranking done after 3 answers
+  433.0s probe sam-reveal: 54 elements, snapshot 0.1 s
+  433.3s screenshot 10-sam-reveal
+  435.3s tap Done
+  437.1s tap tab profile
+  438.4s probe sam-nights: 127 elements, snapshot 0.1 s
+  438.6s screenshot 11-sam-nights
+  453.0s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -LoreFakeContacts Sam Okafor:+12125550177
+  519.1s tap tab profile
+  617.7s screenshot failure
+  709.8s screen (at failure): app not answering, state 4
+  709.8s FAILED
+  709.8s app_errors reported by the app: 45
+  709.8s hangs: 2026-12-22T01:32:04.480Z main thread blocked 16.5 s
+2026-12-22T01:33:48.789Z main thread blocked 14.2 s
+2026-12-22T01:35:07.784Z main thread blocked 7.5 s
+

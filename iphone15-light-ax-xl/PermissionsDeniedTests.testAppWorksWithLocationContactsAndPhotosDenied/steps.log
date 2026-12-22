@@ -1,0 +1,44 @@
+ 1818.5s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15-light-ax-xl
+ 1829.0s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1833.6s probe feed-location-denied: 124 elements, snapshot 0.9 s
+ 1834.2s screenshot 01-feed-location-denied
+ 1837.7s tap tab explore
+ 1843.1s tap Explore's search
+ 1852.0s revealed "Check my contacts" Button after 1 swipes
+ 1853.4s tap contacts in Explore's search
+ 1858.8s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1860.0s slow: 6.7 s found the contacts-off message
+ 1860.2s probe contacts-denied: 121 elements, snapshot 0.2 s
+ 1860.5s screenshot 02-contacts-denied
+ 1862.1s tap Cancel the search
+ 1864.1s tap + Log a night
+ 1875.5s revealed "log.addAStop" Button after 1 swipes
+ 1876.4s tap Add a stop
+ 1880.8s tap field Search a place
+ 1882.8s type "Taco Spot"
+ 1888.7s tap add stop Taco Spot
+ 1894.8s tap field Name the night
+ 1897.3s type "Denied night"
+ 1902.4s tap stop 1
+ 1907.1s revealed "photos.add" Button after 1 swipes
+ 1907.7s tap photos for stop 1
+ 1925.6s picked photo 1
+ 1927.5s probe photo-picker: 112 elements, snapshot 1.4 s
+ 1928.0s screenshot 03-photo-picker
+ 1934.4s tap picker Done
+ 1941.7s tap Done on the stop's sheet
+ 1946.6s tap Rank this night
+ 1951.4s tap gut take rank.bucket.loved
+ 1956.2s tap compare rank.compare.new
+ 1965.7s tap compare rank.compare.new
+ 1971.1s tap compare rank.compare.new
+ 1971.9s ranking done after 4 answers
+ 1973.4s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1981.0s revealed "reveal.done" Button after 2 swipes
+ 1981.0s slow: 6.2 s scrolling to "reveal.done" Button
+ 1982.5s tap Done
+ 1986.7s tap Done on Who was there?
+ 1994.2s tap Done on the share card
+ 1997.6s probe logged-with-permissions-denied: 240 elements, snapshot 0.8 s
+ 1997.8s screenshot 04-logged-with-permissions-denied
+ 1997.9s app_errors reported by the app: 18

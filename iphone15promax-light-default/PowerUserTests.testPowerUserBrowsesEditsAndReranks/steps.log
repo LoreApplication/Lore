@@ -1,0 +1,60 @@
+ 2095.0s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15promax-light-default
+ 2103.7s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+ 2112.2s slow: 6.3 s found the feed's top night (Dumplings, then dancing)
+ 2112.4s probe feed: 154 elements, snapshot 0.2 s
+ 2113.0s screenshot 01-feed
+ 2122.9s revealed "feed.react" Button after 2 swipes
+ 2122.9s slow: 7.6 s scrolling to "feed.react" Button
+ 2124.7s tap React Legendary on the top night
+ 2129.2s tap Legendary
+ 2149.4s scrolled the feed
+ 2149.8s probe feed-scrolled: 276 elements, snapshot 0.4 s
+ 2150.2s screenshot 02-feed-scrolled
+ 2160.2s tap tab profile
+ 2168.3s probe profile: 115 elements, snapshot 0.2 s
+ 2168.8s screenshot 03-profile
+ 2174.5s tap Profile's Nights tab
+ 2191.1s probe nights-list: 355 elements, snapshot 0.6 s
+ 2191.4s screenshot 04-nights-list
+ 2192.0s probe nights-list size: 355 elements, snapshot 0.6 s
+ 2210.7s tap Profile's Nights tab
+ 2215.7s revealed "Dec 17, 2026: Best night of the year" Button after 1 swipes
+ 2219.5s tap Best night of the year on the Nights calendar
+ 2230.3s slow: 10.8 s found the night page's •••
+ 2252.8s slow: 22.5 s found Button (First Match)
+ 2263.3s tap •••
+ 2295.8s slow: 32.6 s found Button (First Match)
+ 2328.8s tap Edit details on Best night of the year
+ 2380.9s slow: 52.1 s found field "night.name"
+ 2389.4s tap field e.g. WV Holiday Bar Crawl
+ 2397.4s type "Best night, edited"
+ 2404.3s tap Re-rank night
+ 2405.8s probe rerank: 31 elements, snapshot 0.4 s
+ 2406.3s screenshot 05-rerank
+ 2411.5s tap gut take rank.bucket.loved
+ 2416.8s tap compare rank.compare.new
+ 2422.5s tap compare rank.compare.new
+ 2428.5s tap compare rank.compare.new
+ 2435.9s tap compare rank.compare.new
+ 2442.2s tap compare rank.compare.new
+ 2446.3s ranking done after 6 answers
+ 2485.7s slow: 39.4 s found Button (First Match)
+ 2583.3s revealed "Save changes" Button after 1 swipes
+ 2583.3s slow: 15.3 s scrolling to "Save changes" Button
+ 2592.5s tap Save changes
+ 2595.3s probe nights-after-edit: 85 elements, snapshot 0.3 s
+ 2595.8s screenshot 06-nights-after-edit
+ 2595.9s app_errors reported by the app: 18
+ 2595.9s hangs: 2026-12-22T00:00:38.559Z main thread blocked 17.8 s
+2026-12-22T00:01:11.546Z main thread blocked 13.3 s
+2026-12-22T00:01:26.588Z main thread blocked 15.7 s
+2026-12-22T00:01:43.606Z main thread blocked 7.3 s
+2026-12-22T00:01:54.545Z main thread blocked 11.3 s
+2026-12-22T00:02:16.883Z main thread blocked 26.1 s
+2026-12-22T00:02:44.497Z main thread blocked 21.7 s
+2026-12-22T00:04:14.411Z main thread blocked 14.8 s
+2026-12-22T00:04:30.806Z main thread blocked 19.9 s
+2026-12-22T00:04:53.248Z main thread blocked 79.3 s
+2026-12-22T00:06:17.917Z main thread blocked 11.2 s
+2026-12-22T00:06:30.279Z main thread blocked 5.4 s
+

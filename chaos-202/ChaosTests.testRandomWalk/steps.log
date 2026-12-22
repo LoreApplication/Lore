@@ -1,0 +1,138 @@
+    0.6s start ChaosTests.testRandomWalk cell=chaos-202
+    0.6s chaos seed=202 minutes=10.0 scenario=private
+   11.0s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   12.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   16.6s 1: tap 9 "Profile" id=tab.profile @357,782
+   20.1s 2: swipe up
+   23.7s 3: tap 43 "Lock" id=lock @337,538
+   27.2s 4: back (Close/Cancel/Done)
+   30.4s 5: tap 9 "Following" id= @70,204
+   34.2s 6: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   38.6s 7: swipe down (dismiss)
+   42.2s 8: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   45.8s 9: tap 43 "You and Kai, no nights together yet" id= @201,441
+   50.7s 10: tap 9 "" id= @358,110
+   55.9s 11: tap 43 "flag" id=flag @184,116
+   60.2s 12: swipe up
+   64.0s 13: tap 9 "Spam" id= @45,196
+   69.0s 14: tap 9 "Cancel" id= @58,110
+   74.9s 15: swipe down
+   80.2s 16: tap 9 "More options for @kai" id= @358,110
+   85.4s 17: swipe up
+   91.5s 18: tap 9 "More options for @kai" id= @358,110
+   97.8s 19: tap 43 "block" id=hand.raised @184,158
+  107.3s 20: tap 9 "Block" id= @272,284
+  111.8s 21: tap 43 "Block" id=hand.raised @202,280
+  115.8s 22: swipe up
+  119.2s 23: tap 9 "Unblock @kai" id= @201,399
+  124.2s 24: tap 9 "More options for @kai" id= @358,110
+  130.1s 25: tap 75 "" id= @269,116
+  134.4s 26: swipe up
+  138.3s 27: tap 9 "Inappropriate content" id= @256,196
+  142.0s 28: tap 9 "Something else" id= @74,231
+  146.5s 29: back (Cancel)
+  151.1s 30: tap 9 "Done" id= @290,110
+  155.1s 31: swipe up
+  158.8s 32: swipe down
+  162.6s 33: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  167.2s 34: tap 9 "Following" id= @333,174
+  171.6s 35: tap 9 "Cancel" id= @201,804
+  176.6s 36: swipe up
+  181.9s 37: swipe up
+  187.5s 38: tap 9 "Kai's number 3, Late brunch, Nov 18, Loved it" id= @201,704
+  191.7s 39: swipe down
+  196.6s 40: back (Done)
+  203.9s 41: swipe up
+  209.8s 42: swipe down
+  214.5s 43: swipe down
+  219.5s 44: tap 9 "More options for @kai" id= @358,110
+  223.8s 45: swipe down (dismiss)
+  227.5s 46: swipe up
+  231.2s 47: swipe up
+  234.6s 48: swipe down (dismiss)
+  237.7s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  241.1s 50: swipe down (dismiss)
+  244.3s 51: tap 9 "Edit profile" id= @177,449
+  248.6s 52: tap 9 "Cancel" id= @58,100
+  251.6s 53: tap 9 "Gallery" id= @256,501
+  255.0s 54: swipe down
+  258.3s 55: tap 9 "Following" id= @70,449
+  262.1s 56: tap 9 "Done" id= @349,100
+  264.9s 57: swipe left
+  266.6s 58: tap 9 "Lists" id=tab.lists @281,770
+  270.3s 59: tap 9 "Top bars, 2 bars, 1, Wine Bar, 10.0, 2, Corner Bar, 6.8, See list" id= @137,448
+  274.0s 60: tap 9 "Lower East Side, NY" id= @106,244
+  278.2s 61: tap 9 "Done" id= @52,110
+  281.7s 62: swipe down (dismiss)
+  284.7s 63: tap 9 "Want to try" id= @201,640
+  286.0s 64: tap 9 "Name" id= @164,536
+  289.1s 65: tap 9 "Date added" id= @85,536
+  292.4s 66: tap 9 "Import from Google Maps" id= @201,290
+  295.9s 67: tap 43 "arrow.up.right" id=arrow.up.right @111,739
+  315.0s 68: tap 9 "Paste a Maps link" id= @73,559
+  320.3s STALL at step 69 (recovered): UI answered in 0.1 s, then 0.1 s; watchdog: 2026-12-21T20:30:26.743Z main thread blocked 11.4 s; after: tap "Paste a Maps link" id=
+  321.2s 69: swipe left
+  324.9s 70: swipe down
+  328.3s 71: tap 43 "arrow.up.right" id=arrow.up.right @111,739
+  336.4s 72: swipe down
+  340.2s 73: swipe down
+  343.9s 74: swipe up
+  347.8s 75: back (Done)
+  351.6s 76: back (Done)
+  355.0s 77: back (swipe down)
+  358.1s 78: tap 9 "Log a night" id=tab.add @201,795
+  361.0s 79: tap 9 "Use last night's photos" id= @201,401
+  362.4s 80: swipe up
+  368.5s 81: swipe up
+  371.3s 82: swipe left
+  372.3s 83: tap 43 "Song" id=music.note @106,601
+  375.8s 84: tap 49 "Name the night" id=night.name @201,201
+  379.8s 85: tap 9 "Stop 1: Disco Basement, 7:00 PM. Change" id= @201,525
+  383.2s 86: swipe down (dismiss)
+  386.2s 87: tap 43 "The night so far: Disco Basement, 7:00 PM" id= @212,133
+  386.9s 88: type "jazz"
+  390.5s 89: tap 43 "Song" id=music.note @43,525
+  395.0s 90: swipe up
+  398.4s 91: tap 9 "Disco Basement time" id= @104,276
+  401.8s 92: tap 43 "photo.on.rectangle" id=photo.on.rectangle @76,326
+  407.7s 93: back (Cancel)
+  414.7s 94: tap 9 "Learn More…" id= @131,311
+  422.2s 95: swipe down
+  429.2s 96: tap 43 "Photo, March 13, 2011, 12:17 AM" id=PXGGridLayout-Info @201,681
+  435.6s 97: tap 43 "" id=PickerOnboardingHeaderViewIcon @51,213
+  440.5s 98: swipe up
+  447.0s 99: tap 43 "Photo, December 21, 8:21 PM" id=PXGGridLayout-Info @201,412
+  454.0s 100: tap 9 "Photos" id= @153,144
+  459.0s 101: swipe left
+  465.7s 102: tap 9 "Learn More…" id= @131,311
+  470.9s 103: swipe down (dismiss)
+  477.8s 104: tap 43 "Photo, August 08, 2012, 9:29 PM" id=PXGGridLayout-Info @335,547
+  484.7s 105: tap 43 "Photo, December 21, 8:21 PM" id=PXGGridLayout-Info @201,412
+  491.4s 106: tap 43 "Photo, December 21, 8:21 PM" id=PXGGridLayout-Info @66,412
+  498.1s 107: tap 43 "Photo, December 21, 8:21 PM" id=PXGGridLayout-Info @335,412
+  504.8s 108: tap 43 "" id= @201,473
+  511.6s 109: tap 9 "Search" id= @350,822
+  518.8s 110: tap 9 "Learn More…" id= @131,311
+  525.6s 111: tap 9 "Sort and Filter" id=Sort and Filter @52,822
+  532.5s 112: tap 9 "Search" id= @350,822
+  539.5s 113: tap 9 "Emoji" id= @42,840
+  544.5s 114: swipe up
+  551.4s 115: tap 49 "" id= @201,516
+  556.2s 116: type "the best"
+  562.3s 117: hide keyboard
+  568.8s 118: tap 9 "Emoji" id= @42,840
+  573.9s 119: swipe up
+  578.9s 120: swipe up
+  585.3s 121: tap 43 "Search" id=magnifyingglass @37,516
+  589.8s 122: type "🎉"
+  594.7s 123: type "jazz"
+  601.1s 124: tap 75 "" id= @294,562
+  605.9s 125: type "rooftop"
+  610.7s 126: swipe up
+  615.5s 127: swipe up
+  618.2s chaos finished: 127 steps, no crash, hang or blank screen
+  618.6s probe chaos-end: 129 elements, snapshot 0.4 s
+  619.0s screenshot 01-chaos-end
+  619.1s app_errors reported by the app: 24
+  619.1s hangs: 2026-12-21T20:30:26.743Z main thread blocked 11.4 s
+

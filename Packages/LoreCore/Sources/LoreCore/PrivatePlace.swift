@@ -23,8 +23,18 @@ public enum PrivatePlace {
         return t.isEmpty ? defaultName : String(t.prefix(60))
     }
 
-    /// The coordinates a stop keeps: none for someone's place, else as given.
+    /// The coordinates a stop keeps: none for someone's place, and none for a place that isn't on
+    /// the map (0,0, or half a spot). Else as given.
     public static func coordinates(subtype: String?, latitude: Double?, longitude: Double?) -> (latitude: Double?, longitude: Double?) {
-        isPrivate(subtype: subtype) ? (nil, nil) : (latitude, longitude)
+        guard !isPrivate(subtype: subtype), let latitude, let longitude,
+              ImportSpot(latitude: latitude, longitude: longitude).isReal else { return (nil, nil) }
+        return (latitude, longitude)
+    }
+
+    /// The names of a saved night's stops that are public places, for matching what was answered
+    /// about them (`DeepvisionFeedbackQueue.release`). Someone's place is left out: a party named
+    /// after the bar it replaced ("Dante's") would otherwise vouch for the old answer.
+    public static func publicNames(_ stops: [(name: String, subtype: String?)]) -> [String] {
+        stops.filter { !isPrivate(subtype: $0.subtype) }.map(\.name)
     }
 }

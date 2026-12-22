@@ -314,7 +314,7 @@ public struct DeepvisionRanking<P: GuessablePlace> {
         var seen = Set<String>()
         var out: [DeepvisionOption<P>] = []
         for guess in order where out.count < max(0, count) {
-            guard seen.insert(NightDraftRules.placeKey(guess.place.name)).inserted else { continue }
+            guard seen.insert(PlaceChoices.key(guess.place.name)).inserted else { continue }
             out.append(DeepvisionOption(place: guess.place, distance: guess.distance, score: guess.score,
                                         confidence: guess.probability))
         }
@@ -503,11 +503,12 @@ public enum Deepvision {
             ]
             // What the listing is: an office loses a lot, a counter a little. One of many listings
             // on the very same pin is one tenant of a building, and they share one place's belief.
+            // The same place listed again is no other tenant.
             // Never for a place of your own or the crowd's: someone really went there.
             if corrected == nil, known == nil, !crowdOnly {
-                let sharing = candidates.filter { other in
-                    other != place && distanceMeters(place.latitude, place.longitude, other.latitude, other.longitude) <= samePinMeters
-                }.count + 1
+                let sharing = Set(candidates.filter { other in
+                    distanceMeters(place.latitude, place.longitude, other.latitude, other.longitude) <= samePinMeters
+                }.map { PlaceChoices.key($0.name) }).count
                 parts[.kind] = kind.prior - (sharing >= sharedPinCount ? log(Double(sharing)) : 0)
             }
             var own = corrected != nil ? PlaceGuess.correctionBoost : 0
@@ -555,7 +556,13 @@ public enum Deepvision {
             let score = DeepvisionSignal.allCases.reduce(0.0) { $0 + (parts[$1] ?? 0) }
             scored.append((place, d, score, parts))
         }
-        scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.place.name < $1.place.name }
+        // Every tie is broken the same way whatever order Apple Maps answered in: by name, then the
+        // nearer listing of that name, then where it is.
+        scored.sort { a, b in
+            if a.score != b.score { return a.score > b.score }
+            if a.place.name != b.place.name { return a.place.name < b.place.name }
+            return (a.distance, a.place.latitude, a.place.longitude) < (b.distance, b.place.latitude, b.place.longitude)
+        }
 
         // Shares of belief: each place against the shortlist (the best few, each name once) and
         // "none of these". Not against every listing: on a dense block thirty places nobody would
@@ -563,7 +570,7 @@ public enum Deepvision {
         var names = Set<String>()
         var shortlist: [Double] = []
         for one in scored where shortlist.count < shortlistCount {
-            if names.insert(NightDraftRules.placeKey(one.place.name)).inserted { shortlist.append(one.score) }
+            if names.insert(PlaceChoices.key(one.place.name)).inserted { shortlist.append(one.score) }
         }
         let top = max(shortlist.first ?? noneOfThese, noneOfThese)
         func weight(_ score: Double) -> Double { exp(shortlistSharpness * (score - top)) }

@@ -589,13 +589,16 @@ public enum NightDraftRules {
     public static let eventSlack: TimeInterval = 45 * 60
 
     /// The night's calendar events that can be stops: timed (not all-day), with a place, and
-    /// starting inside the night (`window`), oldest first.
+    /// starting inside the night (`window`), oldest first. As in "Add past nights" (`venueHint`), a
+    /// call, a trip, an appointment and someone's home ("Home", an apartment) aren't: a home on the
+    /// calendar would come back as a stop with that home's map spot.
     public static func nightEvents(_ events: [ImportEvent], nightDate: String, calendar: Calendar) -> [ImportEvent] {
         guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
         return events
-            .filter { !$0.isAllDay && $0.startsAt >= window.start && $0.startsAt < window.end
-                && eventPlaceName($0) != nil }
-            .sorted { $0.startsAt < $1.startsAt }
+            .filter { !$0.isAllDay && $0.status.counts && $0.startsAt >= window.start && $0.startsAt < window.end
+                && eventPlaceName($0) != nil && placeName(inLocation: $0.location) != nil
+                && !isPrivateOrTravel($0.title) && !isPrivateOrTravel($0.location) }
+            .sorted { ($0.startsAt, $0.id) < ($1.startsAt, $1.id) }
     }
 
     /// The place an event names: its location's first part ("Dante, 79 MacDougal St" → "Dante").

@@ -7,6 +7,13 @@ public enum PlaceChoices {
     /// branches, and both stay.
     static let sameNameMeters = 250.0
 
+    /// A name as a choice is told apart by: `NightDraftRules.placeKey`, or the name itself when that
+    /// has nothing left of it ("!!!", a bar), so two such places are never taken for one.
+    static func key(_ name: String) -> String {
+        let key = NightDraftRules.placeKey(name)
+        return key.isEmpty ? name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() : key
+    }
+
     /// The same place to the person picking: one name, close together. Someone's place is the same
     /// by name alone, since it has no map spot.
     public static func isSame<P: GuessablePlace>(_ a: P, _ b: P) -> Bool {
@@ -25,5 +32,22 @@ public enum PlaceChoices {
             out.append(place)
         }
         return out
+    }
+
+    /// Where a name typed in the search goes when no lookup could place it: where the stop was, but
+    /// nowhere (0,0, which is never drawn or saved) when the stop is someone's place. Its photos
+    /// were taken at a home, and the typed name must not put that home on a map.
+    public static func spotForTypedName(latitude: Double, longitude: Double, isPrivate: Bool) -> (latitude: Double, longitude: Double) {
+        isPrivate ? (0, 0) : (latitude, longitude)
+    }
+
+    /// `picked` has no pin of its own: it sits exactly on the pin of a differently named place the
+    /// stop has or had (`others`), which is what a typed name no lookup could place does. It may be
+    /// "Sam's apartment", so nothing about it is told to Lore's crowd data. Never true of a place
+    /// Lore offered (`offered`, by name): those come with their own pins.
+    static func borrowsItsPin<P: GuessablePlace>(_ picked: P, from others: [P], offered: [String]) -> Bool {
+        !offered.contains { key($0) == key(picked.name) } && others.contains {
+            $0.latitude == picked.latitude && $0.longitude == picked.longitude && key($0.name) != key(picked.name)
+        }
     }
 }

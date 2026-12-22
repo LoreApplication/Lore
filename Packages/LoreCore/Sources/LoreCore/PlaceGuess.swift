@@ -111,17 +111,30 @@ public struct PlaceHistory: Equatable, Sendable {
     public static let sameSpotMeters = 25.0
 
     /// `list` with a pick added: `place` at the stop at `latitude`, `longitude`. Someone's place is
-    /// never kept. Oldest first, at most `maxCorrections`.
+    /// never kept, nor a typed name with no spot on the map (`PlaceChoices.spotForTypedName`): it
+    /// couldn't be guessed again. Oldest first, at most `maxCorrections`.
     public static func remembering(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double,
                                    in list: [PlaceCorrection], now: Date) -> [PlaceCorrection] {
         guard !PrivatePlace.isPrivate(subtype: place.subtype),
               ImportSpot(latitude: latitude, longitude: longitude).isReal,
+              ImportSpot(latitude: place.latitude, longitude: place.longitude).isReal,
               !place.name.trimmingCharacters(in: .whitespaces).isEmpty else { return list }
         let lat = rounded(latitude), lon = rounded(longitude)
         var out = list.filter { distanceMeters($0.latitude, $0.longitude, lat, lon) > sameSpotMeters }
         out.append(PlaceCorrection(latitude: lat, longitude: lon, place: place, pickedAt: now))
         if out.count > maxCorrections { out.removeFirst(out.count - maxCorrections) }
         return out
+    }
+
+    /// `list` without the pick of `place` at the stop at `latitude`, `longitude`: the stop turned out
+    /// to be someone's place, so the bar picked (or guessed) for it before was wrong, and must not
+    /// come back as the guess the next time. Other places' picks stay.
+    public static func forgetting(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double,
+                                  in list: [PlaceCorrection]) -> [PlaceCorrection] {
+        let lat = rounded(latitude), lon = rounded(longitude)
+        return list.filter {
+            distanceMeters($0.latitude, $0.longitude, lat, lon) > sameSpotMeters || !PlaceGuess.sameName($0.place.name, place.name)
+        }
     }
 
     static func rounded(_ degrees: Double) -> Double { (degrees * 10_000).rounded() / 10_000 }

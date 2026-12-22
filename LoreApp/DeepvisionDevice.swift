@@ -138,7 +138,8 @@ final class DeepvisionFeedbackOutbox: @unchecked Sendable {
         queue.removeAll()
     }
 
-    /// The night on `date` is saved on Lore's server, with stops at `venues`: its answers go, the
+    /// The night on `date` is saved on Lore's server, with stops at `venues` (its public places,
+    /// `PrivatePlace.publicNames`: never what a house party was called): its answers go, the
     /// ones whose place is still on the night. Returns at once; the sending is never waited on.
     func nightSaved(date: String, venues: [String]) {
         guard isOn, let batch = release(nightDate: date, venues: venues) else { return }

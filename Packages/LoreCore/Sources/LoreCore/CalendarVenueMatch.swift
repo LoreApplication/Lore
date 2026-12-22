@@ -62,7 +62,7 @@ public struct PlannedVenue: Equatable, Sendable {
 public enum CalendarVenueMatch {
     /// Score for the place a plan names.
     public static let plannedBoost = 3.0
-    /// Plans start from 5 PM until 4 AM, as in "Add past nights".
+    /// Plans start from 2 PM until 4 AM, as in "Add past nights".
     public static let firstHour = NightImportConfig.standard.eveningStartHour
     public static let lastHour = NightImportConfig.standard.lastEventStartHour
     /// A stop this long before or after an event (minutes early, or staying on) can still be it.
@@ -91,7 +91,7 @@ public enum CalendarVenueMatch {
     }
 
     /// The evening plan in an event, or nil when it isn't one: cancelled, declined, all day, from a
-    /// birthday or subscribed calendar, outside 5 PM to 4 AM, longer than 12 hours, travel or an
+    /// birthday or subscribed calendar, outside 2 PM to 4 AM, longer than 12 hours, travel or an
     /// appointment, or naming no place.
     public static func plan(_ e: ImportEvent, calendar: Calendar) -> PlannedVenue? {
         guard e.status.counts, !e.isAllDay, e.endsAt >= e.startsAt,

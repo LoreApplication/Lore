@@ -44,7 +44,7 @@ The number 2 is `maxComparisonsPerImportedNight` in `RankingConfig`, next to the
 |---|---|---|
 | Reads back | 24 months | 24 months |
 | Reads | Event name, start, end, location, and the start of its notes (a booking often names its place there) | When and where each photo was taken, and the words in up to 2 photos per stop, the sharpest (below), plus how high up each photo was. The card shows the night's photos on the phone; the checked ones are read at full size and uploaded only after Keep, like photos added in New night out (up to 6 a stop). |
-| Keeps | Events starting 5 PM to 4 AM with a place in the location field | Photos taken 5 PM to 7 AM, anywhere |
+| Keeps | Events starting 2 PM to 4 AM with a place in the location field | Photos taken 2 PM to 7 AM, anywhere |
 | Leaves out | All-day, cancelled and declined events; birthday and subscribed calendars; video calls; street addresses (often someone's home); flights, hotel check-ins, medical and similar appointments | Screenshots, photos with no location or a vague one, and spots that look like home |
 
 Night dates follow the rule the rest of the app uses: before 7 AM belongs to the night before (`nightAfterMidnightEndHour`). Times are read in the local time of where the photo or event was (`ImportTimeZones.swift`, the nearest of a list of cities), so 9 PM in Lisbon is an evening whatever time zone the phone is in now.

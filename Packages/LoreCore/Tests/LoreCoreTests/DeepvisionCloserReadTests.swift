@@ -91,7 +91,7 @@ final class DeepvisionCloserReadTests: XCTestCase {
 
     func testAStopWithNothingNearbyOrNoPhotosIsNotReadCloser() throws {
         let empty = DeepvisionNight.resolve(try stop(), candidates: [])
-        XCTAssertNil(empty.venue)
+        XCTAssertEqual(empty.venue?.kind, PrivatePlace.subtype, "no business near it: someone's place")
         XCTAssertFalse(DeepvisionNight.isWorthACloserRead(empty), "words only ever choose between candidates")
         var noPhotos = DeepvisionNight.resolve(try stop(), candidates: block)
         XCTAssertTrue(DeepvisionNight.isWorthACloserRead(noPhotos))
@@ -112,9 +112,9 @@ final class DeepvisionCloserReadTests: XCTestCase {
 
     // MARK: The app's two flows, step by step
 
-    /// The two bars the app's own tests use (PhotoTextReaderTests): 33 m apart.
+    /// The two bars the app's own tests use (PhotoTextReaderTests): 11 m apart.
     private let nearest = ImportPlace(name: "Corner Tap", category: .drinks, latitude: 40.7288, longitude: -74.0018)
-    private let nextDoor = ImportPlace(name: "Dante", category: .drinks, latitude: 40.7291, longitude: -74.0018)
+    private let nextDoor = ImportPlace(name: "Dante", category: .drinks, latitude: 40.7289, longitude: -74.0018)
 
     /// "Add past nights" (`NightImportModel.match`): the first guess, the closer read when it's
     /// worth one, the guess again.
@@ -130,7 +130,7 @@ final class DeepvisionCloserReadTests: XCTestCase {
         let first = try XCTUnwrap(matchStop(stop, candidates: candidates, clues: clues))
         XCTAssertEqual(first.place, nearest)
         XCTAssertTrue(DeepvisionCloserRead.isWorthIt(verdict: first.verdict, photoCount: stop.photoIds.count),
-                      "two bars 33 m apart and no sign: worth a closer read")
+                      "two bars 11 m apart and no sign: worth a closer read")
         // The closer read finds the name.
         clues.photoText = DeepvisionCloserRead.adding([["DANTE"]], to: clues.photoText)
         let second = try XCTUnwrap(matchStop(stop, candidates: candidates, clues: clues))

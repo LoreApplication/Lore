@@ -110,7 +110,7 @@ public enum DeepvisionNight {
     /// - a photo with too vague a location is left out;
     /// - photos taken on a ride are left out (`VisitMotionFilter.leavingOutRides`), and so are ones
     ///   taken on the way (`PhotoMotion`), so transit never makes a stop;
-    /// - a night is 5 PM to 7 AM. A photo from the morning after continues it as a next-day stop
+    /// - a night is 2 PM to 7 AM. A photo from the morning after continues it as a next-day stop
     ///   (`nightPhotoStops`); any other daytime photo is left out, and daytime photos alone make no
     ///   night;
     /// - the rest group into stops by place and time (`photoStops`), next-door places apart. One
@@ -271,7 +271,8 @@ public enum DeepvisionNight {
     /// A stop with the place Deepvision picked for it.
     public struct Resolved: Equatable, Sendable {
         public var stop: Stop
-        /// Nil when nothing nearby fits.
+        /// Someone's place (`DeepvisionHouseParty`) for photos with no location, or with no business
+        /// near them. Nil when nothing fits.
         public let venue: DeepvisionVenue?
         /// Other places it could have been, best first.
         public let alternatives: [DeepvisionVenue]
@@ -339,17 +340,28 @@ public enum DeepvisionNight {
         }
         let radius = stop.latitude == nil ? nil : lookupRadius(for: stop, config: config)
         let named = PlaceText.matches(names: candidates.map(\.name), in: photoText)
+        // Nothing nearby fits, or the photos don't say where they were: someone's place, when that's
+        // a fair guess (`DeepvisionHouseParty`).
         guard let match = matchStop(stop.suggested, candidates: candidates.map(\.place), history: history,
-                                    clues: signals, config: config) else {
+                                    clues: signals, config: config)
+                ?? DeepvisionHouseParty.match(for: stop.suggested, transit: transit, config: config) else {
             return Resolved(stop: stop, venue: nil, alternatives: [],
                             verdict: DeepvisionVerdict(confidence: 0, decision: .ask, fired: []), signals: signals,
                             friendTags: Deepvision.tagSuggestions(signals, place: nil),
                             candidateCount: candidates.count, lookupRadius: radius, textMatches: named)
         }
+        var options = match.topOptions
+        // The best business is a stretch: someone's place is one of the choices too, the last.
+        if let lat = stop.latitude, let lon = stop.longitude, !stop.photoIds.isEmpty,
+           !options.contains(where: { PrivatePlace.isPrivate(subtype: $0.place.subtype) }),
+           DeepvisionHouseParty.isWorthOffering(verdict: match.verdict, options: options) {
+            options = options.prefix(Deepvision.optionCount - 1) + [DeepvisionOption(
+                place: DeepvisionHouseParty.place(latitude: lat, longitude: lon, label: config.housePartyLabel), distance: 0)]
+        }
         return Resolved(stop: stop, venue: venue(match.place), alternatives: match.alternatives.map(venue),
                         verdict: match.verdict ?? DeepvisionVerdict(confidence: 0, decision: .ask, fired: []),
-                        signals: signals, friendTags: match.friendTags,
-                        topOptions: match.topOptions.map {
+                        signals: signals, friendTags: Deepvision.tagSuggestions(signals, place: match.place.name),
+                        topOptions: options.map {
                             Option(venue: venue($0.place), distance: $0.distance, score: $0.score, confidence: $0.confidence)
                         },
                         candidateCount: candidates.count, lookupRadius: radius, textMatches: named)
@@ -360,14 +372,17 @@ public enum DeepvisionNight {
     /// reads them closer (`DeepvisionTextReader.Depth.closer`), adds what's new
     /// (`DeepvisionCloserRead.adding`) and resolves the stop again.
     public static func isWorthACloserRead(_ resolved: Resolved) -> Bool {
-        resolved.venue != nil
+        // Words only choose between places nearby: a stop that's only someone's place has none.
+        resolved.venue.map { !PrivatePlace.isPrivate(subtype: $0.kind) } == true
             && DeepvisionCloserRead.isWorthIt(verdict: resolved.verdict, photoCount: resolved.stop.photoIds.count)
     }
 
-    /// What the stops resolved so far turned out to be, for the next one's `earlier`.
+    /// What the stops resolved so far turned out to be, for the next one's `earlier`. Someone's
+    /// place says nothing about what comes next.
     public static func earlier(_ resolved: [Resolved]) -> [StopStay.Earlier] {
         resolved.compactMap { r in
-            r.venue.map { v in
+            r.venue.flatMap { v in
+                guard !PrivatePlace.isPrivate(subtype: v.kind) else { return nil }
                 let category = Category(rawValue: v.category ?? "") ?? .other
                 return StopStay.Earlier(category: category,
                                         kind: PlaceKind.read(name: v.name, category: category, subtype: v.kind))
@@ -417,7 +432,8 @@ public enum DeepvisionNight {
                                config: NightImportConfig = .standard) -> [Resolved] {
         var out: [Resolved] = []
         for s in stops.sorted(by: { ($0.stop.arrival, $0.stop.id) < ($1.stop.arrival, $1.stop.id) }) {
-            guard let venue = s.venue, let i = out.firstIndex(where: {
+            // Two homes with no location could be anywhere: never the same one.
+            guard let venue = s.venue, venue.place.spot.isReal, let i = out.firstIndex(where: {
                 guard let other = $0.venue else { return false }
                 return other.name == venue.name
                     && distanceMeters(other.latitude, other.longitude, venue.latitude, venue.longitude) <= config.sameEventMeters

@@ -29,14 +29,14 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
     }
 
     private var cornerBar: ImportPlace { place("Corner Bar", north: 10) }
-    private var secondBar: ImportPlace { place("Second Bar", north: -25) }
+    private var secondBar: ImportPlace { place("Second Bar", north: -12) }
     private var thirdBar: ImportPlace { place("Third Bar", north: 40) }
 
     /// Two bars about as likely as each other: the stop the closer look is for.
     private func closeCall(_ key: String = "stop-1", places: [ImportPlace]? = nil) -> PlaceEnrichmentAsk {
         let places = places ?? [cornerBar, secondBar]
-        let options = places.enumerated().map { i, p in option(p, 0.4 - Double(i) * 0.05) }
-        return PlaceEnrichmentAsk(stopKey: key, verdict: verdict(.ask, 0.4), options: options, stay: evening)
+        let options = places.enumerated().map { i, p in option(p, 0.34 - Double(i) * 0.05) }
+        return PlaceEnrichmentAsk(stopKey: key, verdict: verdict(.ask, 0.34), options: options, stay: evening)
     }
 
     // MARK: The stand-in server
@@ -134,19 +134,19 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
     }
 
     func testACloseCallBetweenTheTopTwoIsWorthAsking() {
-        let options = [option(cornerBar, 0.42), option(secondBar, 0.36)]
+        let options = [option(cornerBar, 0.32), option(secondBar, 0.26)]
         for decision in [DeepvisionVerdict.Decision.ask, .likely] {
-            XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(decision, 0.42), options: options), .closeCall)
+            XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(decision, 0.32), options: options), .closeCall)
         }
-        let ask = PlaceEnrichmentAsk(stopKey: "s", verdict: verdict(.ask, 0.42), options: options, stay: evening)
+        let ask = PlaceEnrichmentAsk(stopKey: "s", verdict: verdict(.ask, 0.32), options: options, stay: evening)
         XCTAssertTrue(ask.isWorthAsking)
         XCTAssertEqual(ask.places.map(\.name), ["Corner Bar", "Second Bar"], "best first")
         XCTAssertEqual(ask.stay, evening)
         // Just inside and just outside the margin.
-        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.5),
-                                                       options: [option(cornerBar, 0.5), option(secondBar, 0.31)]), .closeCall)
-        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.5),
-                                                     options: [option(cornerBar, 0.5), option(secondBar, 0.3)]))
+        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.34),
+                                                       options: [option(cornerBar, 0.34), option(secondBar, 0.15)]), .closeCall)
+        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.34),
+                                                     options: [option(cornerBar, 0.34), option(secondBar, 0.13)]))
     }
 
     func testAnUnsureStopWithAClearLeaderAndKnownHoursIsNotWorthAsking() {
@@ -158,17 +158,17 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
     }
 
     func testConfidenceThresholdSkipsEnrichmentAtOrAboveThresholdAndFiresBelow() async {
-        // Default threshold is 0.70: even with an unknown-hours deli in the top options,
-        // a likely pick at or above the threshold skips Google Places completely.
+        // Default threshold is 0.35: even with an unknown-hours deli in the top options, a pick
+        // at or above the threshold skips Google Places completely.
         let deli = place("Night Deli", .dinner, north: -20, subtype: "Deli")
-        let atThreshold = [option(cornerBar, 0.70), option(deli, 0.15)]
-        let aboveThreshold = [option(cornerBar, 0.72), option(deli, 0.12)]
-        let belowThreshold = [option(cornerBar, 0.69), option(deli, 0.15)]
+        let atThreshold = [option(cornerBar, 0.35), option(deli, 0.12)]
+        let aboveThreshold = [option(cornerBar, 0.37), option(deli, 0.12)]
+        let belowThreshold = [option(cornerBar, 0.34), option(deli, 0.12)]
 
-        XCTAssertEqual(DeepvisionEnrichmentGate.enrichmentConfidenceThreshold, 0.70, accuracy: 0.0001)
-        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.70), options: atThreshold))
-        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.72), options: aboveThreshold))
-        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.69), options: belowThreshold), .noHours)
+        XCTAssertEqual(DeepvisionEnrichmentGate.enrichmentConfidenceThreshold, 0.35, accuracy: 0.0001)
+        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.35), options: atThreshold))
+        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.37), options: aboveThreshold))
+        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.34), options: belowThreshold), .noHours)
 
         // Configurable threshold: lowering it to 0.50 skips a 0.55 close call; raising to 0.60 allows it.
         let closeOptions = [option(cornerBar, 0.55), option(secondBar, 0.40)]
@@ -181,7 +181,7 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
         let provider = SupabasePlaceEnrichmentProvider { _ in
             Data(#"{"results":[{"index":0,"found":true,"open_hours":{"spans":[{"opens":1080,"closes":1560}]}}]}"#.utf8)
         }
-        let skipAsk = PlaceEnrichmentAsk(stopKey: "above", verdict: verdict(.likely, 0.72),
+        let skipAsk = PlaceEnrichmentAsk(stopKey: "above", verdict: verdict(.ask, 0.37),
                                          options: aboveThreshold, stay: evening)
         XCTAssertFalse(skipAsk.isWorthAsking)
         let skipped = await provider.closerLook(skipAsk)
@@ -189,7 +189,7 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
         let callsAfterSkip = await provider.callCount
         XCTAssertEqual(callsAfterSkip, 0)
 
-        let fireAsk = PlaceEnrichmentAsk(stopKey: "below", verdict: verdict(.likely, 0.65),
+        let fireAsk = PlaceEnrichmentAsk(stopKey: "below", verdict: verdict(.ask, 0.34),
                                          options: belowThreshold, stay: evening)
         XCTAssertTrue(fireAsk.isWorthAsking)
         let enriched = await provider.closerLook(fireAsk)
@@ -202,13 +202,13 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
         // A deli keeps any hours: the phone has no idea whether it was open at 10 PM.
         let deli = place("Night Deli", .dinner, north: -20, subtype: "Deli")
         XCTAssertEqual(PlaceKind.read(name: deli.name, category: deli.category, subtype: deli.subtype), .quickBite)
-        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.6),
-                                                       options: [option(cornerBar, 0.6), option(deli, 0.15)]), .noHours)
+        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.34),
+                                                       options: [option(cornerBar, 0.34), option(deli, 0.12)]), .noHours)
         // A hotel never closes: nothing to learn.
         let hotel = place("Grand Hotel", .other, north: -20, subtype: "Hotel")
         XCTAssertEqual(PlaceKind.read(name: hotel.name, category: hotel.category, subtype: hotel.subtype), .hotel)
-        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.6),
-                                                     options: [option(cornerBar, 0.6), option(hotel, 0.15)]))
+        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.34),
+                                                     options: [option(cornerBar, 0.34), option(hotel, 0.12)]))
         // And a sure pick is still never asked about, whatever is next to it.
         XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.confident, 0.8),
                                                      options: [option(cornerBar, 0.8), option(deli, 0.1)]))
@@ -217,7 +217,7 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
     func testNoVerdictOrNoConfidenceIsWorthAsking() {
         let options = [option(cornerBar, 0.9), option(secondBar, 0.05)]
         XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: nil, options: options), .noConfidence)
-        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.6),
+        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.3),
                                                        options: [option(cornerBar, nil), option(secondBar, 0.05)]), .noConfidence)
     }
 
@@ -245,9 +245,12 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
         // Someone's home is never sent anywhere, and neither is a place with no name.
         let home = place("Sam's place", north: 5, subtype: PrivatePlace.subtype)
         let blank = place("  ", north: 6)
-        let mixed = [option(home, 0.3), option(cornerBar, 0.28), option(blank, 0.2)]
+        let mixed = [option(cornerBar, 0.3), option(home, 0.28), option(blank, 0.2)]
         XCTAssertEqual(DeepvisionEnrichmentGate.places(verdict: verdict(.ask, 0.3), options: mixed).map(\.name), ["Corner Bar"])
         XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.ask, 0.3), options: [option(home, 0.3)]))
+        // When the pick is someone's home, nothing is asked about what's around it either.
+        XCTAssertEqual(DeepvisionEnrichmentGate.places(verdict: verdict(.ask, 0.3),
+                                                       options: [option(home, 0.3), option(cornerBar, 0.28)]), [])
     }
 
     func testAStopsKeyIsAboutWhereAndWhen() {
@@ -604,7 +607,7 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
 
     // MARK: Through the scorer, as the app does it
 
-    /// Three photos over an hour between two bars: a first guess with the phone's own hours, a
+    /// Three photos over an hour among four bars: a first guess with the phone's own hours, a
     /// closer look when that's unsure, and a second guess with whatever came back.
     private func guess(with asker: PlaceEnrichmentProvider, places: [ImportPlace]? = nil,
                        photoText: [[String]] = []) async throws -> (first: DeepvisionNight.Resolved, final: DeepvisionNight.Resolved) {
@@ -612,7 +615,7 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
             ImportPhoto(id: "p\(i)", takenAt: at(hour, i * 20 % 60), latitude: barSpot.lat, longitude: barSpot.lon, accuracy: 15)
         }
         let stop = try XCTUnwrap(DeepvisionNight.stops(photos: photos, timeZone: newYork).first)
-        let venues = (places ?? [cornerBar, secondBar]).map { DeepvisionVenue($0) }
+        let venues = (places ?? [cornerBar, secondBar, sideBar, backBar]).map { DeepvisionVenue($0) }
         let request = DeepvisionNight.enrichmentRequest(for: stop, candidates: venues)
         let usual = await asker.enrichments(for: request.places, during: request.stay)
         let first = DeepvisionNight.resolve(stop, candidates: venues, photoText: photoText, enrichments: usual)
@@ -622,15 +625,18 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
         return (first, DeepvisionNight.resolve(stop, candidates: venues, photoText: photoText, enrichments: listed + usual))
     }
 
+    private var sideBar: ImportPlace { place("Side Bar", north: 14) }
+    private var backBar: ImportPlace { place("Back Bar", north: -16) }
+
     func testAnUnsureStopIsSettledByListedHours() async throws {
-        // The nearer bar shut at 8; the other was open until 2.
+        // The nearest bar shut at 8; the next was open until 2.
         let server = Server(.answer(reply([0: (11, 20), 1: (17, 26)])))
         let asker = provider(server)
         let (first, final) = try await guess(with: asker)
-        XCTAssertEqual(first.venue?.name, "Corner Bar", "the nearer of two bars")
-        XCTAssertTrue(first.verdict.isUnsure, "two bars a few doors apart: \(first.verdict)")
+        XCTAssertEqual(first.venue?.name, "Corner Bar", "the nearest of the bars")
+        XCTAssertTrue(first.verdict.isUnsure, "four bars a few doors apart: \(first.verdict)")
         XCTAssertEqual(server.calls, 1)
-        XCTAssertEqual(server.queries.first?.candidates.map(\.name), ["Corner Bar", "Second Bar"])
+        XCTAssertEqual(server.queries.first?.candidates.map(\.name), ["Corner Bar", "Second Bar", "Side Bar"])
         XCTAssertEqual(final.venue?.name, "Second Bar", "the one that was open")
         XCTAssertTrue(final.verdict.fired.contains(.hours))
     }
@@ -661,7 +667,7 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
             XCTAssertEqual(server.calls, 1)
             XCTAssertEqual(final, first, "nothing came back: the first guess stands")
             XCTAssertEqual(final, onPhone.final, "exactly what the phone works out with no provider at all")
-            XCTAssertEqual(final.signals.enrichments.map(\.hours?.source), [.typical, .typical])
+            XCTAssertEqual(final.signals.enrichments.map(\.hours?.source), [.typical, .typical, .typical, .typical])
         }
     }
 

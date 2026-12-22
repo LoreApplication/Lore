@@ -185,12 +185,22 @@ final class DeepvisionNightTests: XCTestCase {
     func testAStopWithNothingNearbyIsStillListed() {
         let stops = DeepvisionNight.stops(photos: taken, motion: riding, timeZone: newYork)
         let nowhere = DeepvisionNight.resolve(stops[0], candidates: [])
-        XCTAssertNil(nowhere.venue)
-        XCTAssertEqual(nowhere.verdict.confidence, 0)
+        // No business near the photos: someone's place, asked about.
+        XCTAssertEqual(nowhere.venue?.name, DeepvisionConfig.defaultHousePartyLabel)
+        XCTAssertEqual(nowhere.verdict.confidence, DeepvisionHouseParty.locatedConfidence)
         XCTAssertEqual(nowhere.verdict.decision, .ask)
         let report = DeepvisionReport([nowhere], photoCount: 3, truth: [DeepvisionTruth(venue: "Via Carota")])
         XCTAssertEqual(report.stops[0].correct, false)
-        XCTAssertTrue(report.text().contains("1. Unknown place"))
+        XCTAssertTrue(report.text().contains("1. \(DeepvisionConfig.defaultHousePartyLabel)"), report.text())
+
+        // The morning after, a walk home isn't a party: still listed, with no place.
+        let morning = [ImportPhoto(id: "walk", takenAt: at(11), latitude: 40.7000, longitude: -73.9000, accuracy: 10)]
+        let walk = DeepvisionNight.stops(photos: taken + morning, motion: riding, timeZone: newYork).filter(\.isNextDay)
+        guard walk.count == 1 else { return XCTFail("\(walk)") }
+        let unknown = DeepvisionNight.resolve(walk[0], candidates: [])
+        XCTAssertNil(unknown.venue)
+        XCTAssertEqual(unknown.verdict.confidence, 0)
+        XCTAssertTrue(DeepvisionReport([unknown], photoCount: 1).text().contains("1. Unknown place"))
     }
 
     func testTwoStopsAtOnePlaceBecomeOne() {

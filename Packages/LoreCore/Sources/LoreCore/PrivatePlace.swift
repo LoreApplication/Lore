@@ -10,13 +10,13 @@ public enum PrivatePlace {
     /// The button that makes a stop someone's place.
     public static let actionTitle = "Someone's place"
     /// The stop's name when nothing was typed.
-    public static let defaultName = "House party"
+    public static let defaultName = DeepvisionConfig.defaultHousePartyLabel
     /// The button's icon.
     public static let icon = "party.popper"
 
     public static func isPrivate(subtype: String?) -> Bool { subtype == Self.subtype }
 
-    /// What was typed ("Sam's place"), on one line, else "House party".
+    /// What was typed ("Sam's place"), on one line, else `defaultName`.
     public static func name(typed: String?) -> String {
         let t = (typed ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)

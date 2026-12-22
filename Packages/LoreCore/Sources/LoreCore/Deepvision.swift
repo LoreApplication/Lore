@@ -269,8 +269,10 @@ public struct DeepvisionOption<P: GuessablePlace>: Equatable {
 extension DeepvisionOption: Sendable where P: Sendable {}
 
 extension DeepvisionOption {
-    /// "Hotel", "Landmark", or the place's category ("Dinner", "Drinks").
-    public var kindLabel: String { place.kind.label ?? place.category.label }
+    /// "Hotel", "Landmark", "Someone's place", or the place's category ("Dinner", "Drinks").
+    public var kindLabel: String {
+        PrivatePlace.isPrivate(subtype: place.subtype) ? PrivatePlace.subtype : place.kind.label ?? place.category.label
+    }
 
     /// "Drinks · 150 ft": what kind of place it is and how far from where the photos were, for
     /// the line under its name on a one-tap choice. Just the kind when there's no distance.
@@ -387,6 +389,11 @@ public enum Deepvision {
 
     /// "None of these" scores this: about a place one and a half accuracies away at a so-so hour.
     static let noneOfThese = -1.0
+    /// Belief is shared among this many of the best places (each name once) and "none of these".
+    public static let shortlistCount = 5
+    /// How sharply a better score takes belief from the rest of the shortlist. Set with
+    /// `DeepvisionEnrichmentGate.enrichmentConfidenceThreshold`: change one and re-run the sweep.
+    public static let shortlistSharpness = 1.5
     /// The share of doubt left by each further hint that names the same place.
     static let doubtLeft = 0.5
     /// Confidence from here is "confident", and from `likelyFrom` "likely". Below that, ask.
@@ -550,12 +557,20 @@ public enum Deepvision {
         }
         scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.place.name < $1.place.name }
 
-        // Shares of belief: each place against the others and "none of these".
-        let top = max(scored.first?.score ?? noneOfThese, noneOfThese)
-        let total = scored.reduce(exp(noneOfThese - top)) { $0 + exp($1.score - top) }
+        // Shares of belief: each place against the shortlist (the best few, each name once) and
+        // "none of these". Not against every listing: on a dense block thirty places nobody would
+        // pick took most of the belief between them, and a clear winner looked like a close call.
+        var names = Set<String>()
+        var shortlist: [Double] = []
+        for one in scored where shortlist.count < shortlistCount {
+            if names.insert(NightDraftRules.placeKey(one.place.name)).inserted { shortlist.append(one.score) }
+        }
+        let top = max(shortlist.first ?? noneOfThese, noneOfThese)
+        func weight(_ score: Double) -> Double { exp(shortlistSharpness * (score - top)) }
+        let total = shortlist.reduce(weight(noneOfThese)) { $0 + weight($1) }
         let guesses = scored.map {
             DeepvisionGuess(place: $0.place, distance: $0.distance, score: $0.score, parts: $0.parts,
-                            probability: exp($0.score - top) / total)
+                            probability: weight($0.score) / total)
         }
         return DeepvisionRanking(guesses: guesses, signals: signals)
     }

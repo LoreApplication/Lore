@@ -609,6 +609,9 @@ struct ScreenshotHarness: View {
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where FriendExtrasShots.screens.contains(name):
+                // Mutuals and Top % on a friend's profile (FriendProfileExtrasShots.swift).
+                FriendExtrasShotScreen(name: name)
             case let name where ShotXLFollowup.base(name) != nil:
                 ShotXLFollowup(screen: ShotXLFollowup.base(name) ?? name)
                     .defaultScrollAnchor(name.contains("-end") ? .bottom : name.contains("-mid") ? .center : .top)

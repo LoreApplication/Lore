@@ -38,7 +38,11 @@ export function coverPath(stored: unknown, projectUrl: string): string | null {
     if (url.host !== project.host) return null;
     const m = url.pathname.match(/^\/storage\/v1\/object\/(?:public|sign|authenticated)\/night-photos\/(.+)$/);
     if (!m) return null;
-    path = decodeURIComponent(m[1]);
+    try {
+      path = decodeURIComponent(m[1]);
+    } catch {
+      return null; // a stray "%"
+    }
   }
   path = path.replace(/^\/+/, "");
   if (path.startsWith(BUCKET + "/")) path = path.slice(BUCKET.length + 1);
@@ -52,4 +56,41 @@ export function answer(night: Record<string, unknown> | null, coverUrl: string |
   if (!night) return { night: null };
   const { cover_path: _drop, ...rest } = night;
   return { night: { ...rest, cover_url: coverUrl } };
+}
+
+/** Whether a cover path ("<owner>/<night>/<file>") is one of this night's own files. The caller signs
+ *  with the service role, which skips every Storage rule, so a row that names another night's file
+ *  (one written before the database checked) must not be signed. */
+export function isNightsFile(path: string, nightId: unknown): boolean {
+  const parts = path.split("/");
+  return typeof nightId === "string" && nightId !== "" && parts.length >= 3 &&
+    parts[1].toLowerCase() === nightId.toLowerCase();
+}
+
+/** The most a request body may be. The app's is a few hundred bytes. */
+export const MAX_BODY_BYTES = 4096;
+
+/** The body as JSON, or undefined when it isn't JSON or is over `max` bytes. Stops reading there,
+ *  whatever content-length says. */
+export async function readJson(req: Request, max = MAX_BODY_BYTES): Promise<unknown> {
+  if (!req.body) return undefined;
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => undefined);
+        return undefined;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    return undefined;
+  }
 }

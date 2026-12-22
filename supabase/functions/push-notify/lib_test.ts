@@ -6,6 +6,7 @@
 
 import { strict as assert } from "node:assert";
 import {
+  allPages,
   type ApnsRequest,
   base64url,
   buildApnsRequest,
@@ -756,4 +757,39 @@ Deno.test("buildApnsRequest: a nudge carries the mute category; others don't", (
     nowSeconds: 0,
   })!;
   assert.equal(JSON.parse(night.body).aps.category, undefined);
+});
+
+Deno.test("allPages: reads past the 1,000 rows one answer holds", async () => {
+  const all = Array.from({ length: 2300 }, (_, i) => `t${i}`);
+  const asked: number[] = [];
+  const page = (from: number, to: number) => {
+    asked.push(from);
+    return Promise.resolve(all.slice(from, to + 1));
+  };
+  assert.deepEqual(await allPages(page, (t) => t), all);
+  assert.deepEqual(asked, [0, 1000, 2000]);
+});
+
+Deno.test("allPages: one short page is one call, and none is none", async () => {
+  let calls = 0;
+  const page = (rows: string[]) => () => {
+    calls += 1;
+    return Promise.resolve(rows);
+  };
+  assert.deepEqual(await allPages(page(["a", "b", "a"]), (t) => t), ["a", "b"]);
+  assert.deepEqual(await allPages(page([]), (t) => t), []);
+  assert.equal(calls, 2);
+});
+
+Deno.test("allPages: a server that ignores the range doesn't loop", async () => {
+  assert.deepEqual(await allPages(() => Promise.resolve(["a", "b"]), (t) => t, 2), ["a", "b"]);
+});
+
+Deno.test("allPages: a first page that fails throws; a later one keeps what was read", async () => {
+  await assert.rejects(allPages(() => Promise.reject(new Error("down")), (t: string) => t), /down/);
+  const errors: unknown[] = [];
+  const page = (from: number) =>
+    from === 0 ? Promise.resolve(["a", "b"]) : Promise.reject(new Error("down"));
+  assert.deepEqual(await allPages(page, (t) => t, 2, (e) => errors.push(e)), ["a", "b"]);
+  assert.equal(errors.length, 1);
 });

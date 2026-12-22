@@ -78,7 +78,7 @@ struct PeopleSearchView: View {
         .unfollowConfirmation($confirmUnfollow) { prompt in
             runFollow(prompt.userId) {
                 try await SupabaseAPI.shared.unfollow(prompt.userId)
-                return .none
+                return FollowState.none
             }
         }
         .sheet(item: $inviteDraft) { draft in
@@ -593,12 +593,10 @@ struct PeopleSearchView: View {
                 results = rows.map { SearchPerson(id: $0.id, username: $0.username, displayName: $0.displayName,
                                                   avatarURL: $0.avatarUrl) }
                 let ids = rows.map(\.id)
-                let known = (try? await SupabaseAPI.shared.followingAmong(ids)) ?? []
-                let asked = (try? await SupabaseAPI.shared.requestedAmong(ids)) ?? []
+                let states = await SupabaseAPI.shared.followStates(among: ids)
                 // A newer search is out: it brings its own people's buttons.
                 guard !Task.isCancelled else { return }
-                following.formUnion(known)
-                requested.formUnion(asked)
+                states.apply(following: &following, requested: &requested)
             } catch {
                 if !Task.isCancelled { searchFailed = true; results = [] }
             }
@@ -650,8 +648,8 @@ struct PeopleSearchView: View {
             // Everyone found, blocked or not: a blocked person isn't "Not on Lore yet".
             invitable = ContactSync.invitableContacts(contacts, matches: found, myPhone: mine)
             let ids = matches.map(\.id)
-            following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
-            requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(ids)) ?? [])
+            let states = await SupabaseAPI.shared.followStates(among: ids)
+            states.apply(following: &following, requested: &requested)
         } catch {
             failure = plainMessage(error, fallback: "Couldn't check your contacts. Try again.")
             invitable = contacts
@@ -699,7 +697,7 @@ struct PeopleSearchView: View {
                 } else if state(for: p.id) == .following {
                     runFollow(p.id) {
                         try await SupabaseAPI.shared.unfollow(p.id)
-                        return .none
+                        return FollowState.none
                     }
                 }
             }
@@ -710,12 +708,13 @@ struct PeopleSearchView: View {
         }
     }
 
-    private func runFollow(_ id: String, _ work: @escaping () async throws -> FollowState) {
+    private func runFollow(_ id: String, _ work: @escaping () async throws -> FollowState?) {
         guard !followBusy.contains(id) else { return }
         followBusy.insert(id)
         Task { @MainActor in
             do {
-                setState(try await work(), for: id)
+                // Nil: a cancelled request whose check failed. The button stays as it is.
+                if let state = try await work() { setState(state, for: id) }
                 failure = nil
             } catch {
                 failure = followFailureMessage(error)

@@ -150,6 +150,13 @@ public struct OutboxNight: Codable, Identifiable {
     /// edit, never as a new night: a night deleted on another phone must not come back.
     public var isOnlyAnEdit: Bool { keptForEdit == true && tags.isEmpty && photos.isEmpty }
 
+    /// Like `isOnlyAnEdit`, but it may hold friend tags too (a name linked to a friend on a night
+    /// that was saved long ago). Also never sent as a new night: its tags go on their own.
+    public var goesAsEdit: Bool { keptForEdit == true && photos.isEmpty }
+
+    /// Kept for an edit or a tag, and both have landed: nothing is left to send.
+    public var isDone: Bool { isOnlyAnEdit && unsentEdits == 0 }
+
     public var id: String { evening.id }
 
     public init(ownerId: String, evening: Evening, stops: [Venue], highlights: [String] = [],
@@ -274,6 +281,11 @@ public struct OutboxNight: Codable, Identifiable {
     /// Adds tags not here yet (same person and stop).
     public mutating func addTags(_ more: [OutboxTag]) {
         for t in more where !tags.contains(t) { tags.append(t) }
+    }
+
+    /// A tag of the whole night landed, or was undone.
+    public mutating func removeNightTag(_ userId: String) {
+        tags.removeAll { $0.stopId == nil && $0.taggedUserId.caseInsensitiveCompare(userId) == .orderedSame }
     }
 
     /// Each tag with its stop's place in the night now (its `sort_order`), for the send. A tag
@@ -466,6 +478,8 @@ public final class NightOutbox: @unchecked Sendable {
 
     func fileURL(_ ownerId: String) -> URL? { accountFolder(ownerId)?.appendingPathComponent("outbox.json") }
 
+    func ranksURL(_ ownerId: String) -> URL? { accountFolder(ownerId)?.appendingPathComponent("ranks.json") }
+
     func photoFolder(_ ownerId: String) -> URL? { accountFolder(ownerId)?.appendingPathComponent("photos", isDirectory: true) }
 
     // MARK: Reading
@@ -619,6 +633,45 @@ public final class NightOutbox: @unchecked Sendable {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
             }
         }
+    }
+
+    // MARK: Rankings not on the server yet
+
+    /// Keeps the account's rankings, over any kept before. False if they couldn't be written.
+    @discardableResult
+    public func saveRanks(_ ranks: UnsentRanks) -> Bool {
+        guard let folder = accountFolder(ranks.ownerId), let url = ranksURL(ranks.ownerId) else { return false }
+        return lock.withLock { () -> Bool in
+            do {
+                try makeFolder(folder)
+                try JSONEncoder().encode(ranks).write(to: url, options: Self.writeOptions)
+                return true
+            } catch {
+                onError?(error, "NightOutbox.saveRanks")
+                return false
+            }
+        }
+    }
+
+    /// The account's rankings still to send, or nil. One that can't be read now stays where it is.
+    public func ranks(for ownerId: String) -> UnsentRanks? {
+        guard let url = ranksURL(ownerId) else { return nil }
+        return lock.withLock { () -> UnsentRanks? in
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            do {
+                let ranks = try JSONDecoder().decode(UnsentRanks.self, from: readData(url))
+                return ranks.ownerId.caseInsensitiveCompare(ownerId) == .orderedSame ? ranks : nil
+            } catch {
+                onError?(error, "NightOutbox.ranks")
+                return nil
+            }
+        }
+    }
+
+    /// The account's rankings reached the server.
+    public func removeRanks(ownerId: String) {
+        guard let url = ranksURL(ownerId) else { return }
+        lock.withLock { _ = try? FileManager.default.removeItem(at: url) }
     }
 
     // MARK: Disk (call with the lock held)

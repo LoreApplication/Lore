@@ -129,6 +129,10 @@ final class WeekSavedPlaces: ObservableObject {
     private let live: Bool
     /// Places with a save or a removal out, by name: a second tap waits for the first.
     private var busy: Set<String> = []
+    /// Loads of the list, and taps on their way: a slow load never undoes a newer tap.
+    private var loads = FreshLoads()
+    /// Where the list comes from. Tests swap it.
+    var fetch: () async throws -> [SBWantToTry] = { try await SupabaseAPI.shared.fetchWantToTry() }
 
     init(rows: [SBWantToTry] = [], live: Bool = true) {
         self.rows = rows
@@ -144,8 +148,16 @@ final class WeekSavedPlaces: ObservableObject {
 
     @MainActor
     func refresh() async {
-        guard live, let fresh = try? await SupabaseAPI.shared.fetchWantToTry() else { return }
-        rows = fresh
+        guard live else { return }
+        while true {
+            let ticket = loads.startLoad()
+            guard let fresh = try? await fetch() else { return }
+            let answer = loads.answer(ticket)
+            if answer == .askAgain { continue }
+            // Dropped: a newer load is on screen, or a tap is out and loads the list when it ends.
+            if answer == .apply { rows = fresh }
+            return
+        }
     }
 
     /// Saves a place, or takes it off Want to try. Returns the toast's line: what really
@@ -155,7 +167,11 @@ final class WeekSavedPlaces: ObservableObject {
     func toggle(name: String, latitude: Double? = nil, longitude: Double? = nil) async -> String? {
         let key = WeekPlace.key(name)
         guard busy.insert(key).inserted else { return nil }
-        defer { busy.remove(key) }
+        loads.beginChange()
+        defer {
+            busy.remove(key)
+            if loads.endChange() { Task { @MainActor in await self.refresh() } }
+        }
         if let row = open.first(where: { WeekPlace.key($0.placeName) == key }) {
             let at = rows.firstIndex { $0.id == row.id } ?? 0
             rows.removeAll { $0.id == row.id }

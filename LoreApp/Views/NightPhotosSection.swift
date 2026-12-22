@@ -532,6 +532,9 @@ final class NightCoverStore: ObservableObject {
     private let userId: () -> String?
     /// The account whose kept covers are in `choices`, so a later sign-in reads its own.
     private var restoredFor: String?
+    /// The newest write of each night, by night id. The next one waits for it, so the photo tapped
+    /// last is the one the server ends up with.
+    private var writes: [String: Task<Bool, Never>] = [:]
 
     static let savedCoversKey = "lore.nightCovers.v1"
 
@@ -590,18 +593,29 @@ final class NightCoverStore: ObservableObject {
     }
 
     /// Makes `photoId` the night's cover. It shows at once; if the save fails the old cover comes
-    /// back with a notice. Returns whether it saved.
+    /// back with a notice. One write per night at a time; a tap with a newer one behind it isn't
+    /// sent. Returns whether it saved.
     @discardableResult
     func setCover(nightId: String, photoId: String) async -> Bool {
         guard let edit = choices.begin(nightId: nightId, photoId: photoId) else { return false }
         notice = nil
-        var saved = true
-        do {
-            try await save(nightId, photoId)
-        } catch {
-            // A failed request is already reported by `SupabaseAPI.send`.
-            saved = false
+        let earlier = writes[edit.nightId]
+        let me = signedInKey
+        let write = Task { @MainActor () -> Bool in
+            _ = await earlier?.value
+            // A newer tap, or a log out, while it waited.
+            guard self.choices.isLatest(edit), self.signedInKey == me else { return false }
+            do {
+                try await self.save(nightId, photoId)
+                return true
+            } catch {
+                // A failed request is already reported by `SupabaseAPI.send`.
+                return false
+            }
         }
+        writes[edit.nightId] = write
+        let saved = await write.value
+        if writes[edit.nightId] == write { writes[edit.nightId] = nil }
         available = !columnMissing()
         let rolledBack = choices.finish(edit, saved: saved)
         if saved { persist() }

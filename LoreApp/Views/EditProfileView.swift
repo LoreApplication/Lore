@@ -77,8 +77,10 @@ struct EditProfileView: View {
                         FieldLabel(label: "Display name")
                         AppTextField(placeholder: "Your name", text: $profile.displayName)
                     }
+                    .disabled(status.fieldsDisabled)
 
                     nameFontRow
+                        .disabled(status.fieldsDisabled)
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Username")
@@ -99,6 +101,7 @@ struct EditProfileView: View {
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
                     }
+                    .disabled(status.fieldsDisabled)
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Taste tags")
@@ -122,6 +125,7 @@ struct EditProfileView: View {
                             }
                         }
                     }
+                    .disabled(status.fieldsDisabled)
 
                     if let error = error {
                         Text(error).font(Theme.caption).foregroundColor(Theme.accent)

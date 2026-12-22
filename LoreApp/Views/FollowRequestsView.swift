@@ -206,6 +206,8 @@ struct FollowRequestsView: View {
     /// Rows with an answer on its way, so a second tap can't race the first.
     @State private var busy: Set<String> = []
     @State private var failure: String?
+    /// Loads of the lists, and answers on their way: an older load never brings a request back.
+    @State private var loads = FreshLoads()
 
     var body: some View {
         NavigationStack {
@@ -313,7 +315,16 @@ struct FollowRequestsView: View {
     @MainActor
     private func load() async {
         do {
-            requests = try await SupabaseAPI.shared.fetchFollowRequests()
+            while true {
+                let ticket = loads.startLoad()
+                let fresh = try await SupabaseAPI.shared.fetchFollowRequests()
+                let answer = loads.answer(ticket)
+                if answer == .askAgain { continue }
+                // A newer load is on screen, or an answer is out and loads the lists when it ends.
+                guard answer == .apply else { return }
+                requests = fresh
+                break
+            }
             loadFailed = false
         } catch {
             // A refresh that fails leaves the lists that are already on screen.
@@ -347,6 +358,7 @@ struct FollowRequestsView: View {
         guard !busy.contains(key) else { return }
         busy.insert(key)
         failure = nil
+        loads.beginChange()
         Task { @MainActor in
             do {
                 try await work()
@@ -359,6 +371,7 @@ struct FollowRequestsView: View {
                 failure = followFailureMessage(error)
             }
             busy.remove(key)
+            if loads.endChange() { await load() }
         }
     }
 }

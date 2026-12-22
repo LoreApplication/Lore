@@ -65,10 +65,32 @@ final class WantToTryModel: ObservableObject {
     /// Set when the list couldn't load.
     @Published var loadError: String? = nil
 
+    /// Loads of the list, and changes to it on their way: a slow load never undoes a newer tap.
+    private var loads = FreshLoads()
+    /// Where the list comes from. Tests swap it.
+    var fetch: () async throws -> [SBWantToTry] = { try await SupabaseAPI.shared.fetchWantToTry() }
+
+    /// Runs one change to the list. A load that came back meanwhile was dropped, so it loads again.
+    private func changing<T>(_ change: @MainActor () async -> T) async -> T {
+        loads.beginChange()
+        let result = await change()
+        if loads.endChange() { Task { await self.refresh() } }
+        return result
+    }
+
     func refresh() async {
         loading = true
         do {
-            items = try await SupabaseAPI.shared.fetchWantToTry()
+            while true {
+                let ticket = loads.startLoad()
+                let fresh = try await fetch()
+                let answer = loads.answer(ticket)
+                if answer == .askAgain { continue }
+                // A newer load is on screen, or a change is out and loads the list when it ends.
+                guard answer == .apply else { return }
+                items = fresh
+                break
+            }
             loadError = nil
         } catch {
             // Shown after "Couldn't load your list."
@@ -89,32 +111,38 @@ final class WantToTryModel: ObservableObject {
     }
 
     func add(_ draft: WantToTryDraft) async -> WantToTrySaveResult {
-        let result = await draft.save()
-        switch result {
-        case .added(let row), .alreadyOpen(let row):
-            upsert(row)
-        case .failed:
-            break
+        await changing { () -> WantToTrySaveResult in
+            let result = await draft.save()
+            switch result {
+            case .added(let row), .alreadyOpen(let row):
+                upsert(row)
+            case .failed:
+                break
+            }
+            return result
         }
-        return result
     }
 
     /// Returns nil on success, or a short error to show.
     func updateNote(_ item: SBWantToTry, to note: String) async -> String? {
-        do {
-            let row = try await SupabaseAPI.shared.updateWantToTryNote(id: item.id, note: note)
-            upsert(row)
-            return nil
-        } catch { return plainMessage(error, fallback: "Try again.") }
+        await changing { () -> String? in
+            do {
+                let row = try await SupabaseAPI.shared.updateWantToTryNote(id: item.id, note: note)
+                upsert(row)
+                return nil
+            } catch { return plainMessage(error, fallback: "Try again.") }
+        }
     }
 
     /// Returns nil on success, or a short error to show.
     func delete(_ item: SBWantToTry) async -> String? {
-        do {
-            try await SupabaseAPI.shared.deleteWantToTry(id: item.id)
-            items.removeAll { $0.id == item.id }
-            return nil
-        } catch { return plainMessage(error, fallback: "Try again.") }
+        await changing { () -> String? in
+            do {
+                try await SupabaseAPI.shared.deleteWantToTry(id: item.id)
+                items.removeAll { $0.id == item.id }
+                return nil
+            } catch { return plainMessage(error, fallback: "Try again.") }
+        }
     }
 
     private func upsert(_ row: SBWantToTry) {

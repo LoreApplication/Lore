@@ -78,6 +78,9 @@ public struct EditProfileStatus: Equatable, Sendable {
     public var saveTitle: String { savingProfile ? "Saving…" : "Save profile" }
     /// Save waits for a viewer photo itself, so only its own save and this sheet's upload block it.
     public var saveDisabled: Bool { savingProfile || uploadingHere }
+    /// The name, bio and tastes can't change while Save is going: it sent them as they were at the
+    /// tap, and anything typed after would look saved without being saved.
+    public var fieldsDisabled: Bool { savingProfile }
     /// Cancel and swipe-down are off while Save is going: a Cancel then would put fields back
     /// under a save that still reports success.
     public var canCancel: Bool { !savingProfile }

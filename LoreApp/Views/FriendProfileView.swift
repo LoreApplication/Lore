@@ -623,7 +623,9 @@ final class FriendProfileModel: ObservableObject {
 
     func cancelRequest() async {
         await act {
-            self.state = try await SupabaseAPI.shared.cancelFollowRequest(to: self.userId)
+            // Nil: gone, but the check after it failed. The button stays as it is.
+            guard let state = try await SupabaseAPI.shared.cancelFollowRequest(to: self.userId) else { return }
+            self.state = state
             if self.state == .following { await self.loadNights() }
         }
     }

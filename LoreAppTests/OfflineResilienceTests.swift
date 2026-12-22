@@ -366,17 +366,17 @@ final class OfflineResilienceTests: XCTestCase {
         var release: CheckedContinuation<Void, Never>?
         activity.fetch = { _ in
             await withCheckedContinuation { release = $0 }
-            return [event]
+            return ActivityPage(events: [event])
         }
         let loading = Task { await activity.refresh() }
         await waitUntil { release != nil }
-        activity.removeAll()
+        activity.reset()
         release?.resume()
         await loading.value
         XCTAssertTrue(activity.events.isEmpty)
         XCTAssertFalse(activity.hasUnread)
 
-        activity.fetch = { _ in [event] }
+        activity.fetch = { _ in ActivityPage(events: [event]) }
         await activity.refresh()
         XCTAssertEqual(activity.events.map(\.id), ["like:1"], "the next account's own load still runs")
     }

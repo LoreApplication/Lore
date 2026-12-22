@@ -82,9 +82,6 @@ final class WantToTryModel: ObservableObject {
 
     /// Loads of the list, and changes to it on their way: a slow load never undoes a newer tap.
     private var loads = FreshLoads()
-    /// Where the list comes from. Tests swap it.
-    var fetch: () async throws -> [SBWantToTry] = { try await SupabaseAPI.shared.fetchWantToTry() }
-
     /// Runs one change to the list. A load that came back meanwhile was dropped, so it loads again.
     private func changing<T>(_ change: @MainActor () async -> T) async -> T {
         loads.beginChange()

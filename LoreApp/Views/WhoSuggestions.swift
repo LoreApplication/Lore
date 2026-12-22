@@ -766,7 +766,7 @@ struct WhoSuggestionsView: View {
     private func addPicked(_ picks: [PickedContact]) async {
         guard !picks.isEmpty else { return }
         matching = true
-        var p = people
+        var answers: [(name: String, phone: String?, account: SBFriend?)] = []
         for pick in picks {
             let name = pick.name.isEmpty ? pick.fullName : pick.name
             guard !name.isEmpty else { continue }
@@ -774,11 +774,16 @@ struct WhoSuggestionsView: View {
                                   allPhones: pick.phones)
             var found: [SBFriend] = []
             if !card.phone.isEmpty { found = await ContactsOnLore.accounts(for: [card], followed: friends) }
-            if let account = found.first {
+            answers.append((name: name, phone: pick.textPhone, account: found.first))
+        }
+        // Read once the lookups are back: anyone added or taken off while they were out stays so.
+        var p = people
+        for answer in answers {
+            if let account = answer.account {
                 _ = p.tag(account)
-            } else if p.addPending(name) {
-                picked.removeAll { $0.key == whoKey(name) }
-                picked.append(PendingPerson(name: name, phone: pick.textPhone))
+            } else if p.addPending(answer.name) {
+                picked.removeAll { $0.key == whoKey(answer.name) }
+                picked.append(PendingPerson(name: answer.name, phone: answer.phone))
             }
         }
         withAnimation(toggleAnimation) { write(p) }
@@ -1376,7 +1381,9 @@ struct WhoShareRow: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: proposal.width ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }, height: height)
+        let gaps = spacing * CGFloat(max(0, subviews.count - 1))
+        let ideal = subviews.reduce(gaps) { $0 + $1.sizeThatFits(.unspecified).width }
+        return CGSize(width: proposal.width ?? ideal, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -1392,31 +1399,31 @@ struct WhoShareRow: Layout {
     }
 }
 
-/// Chips that wrap onto more lines (.chips2).
+/// Chips that wrap onto more lines (.chips2), as wide as their widest line. Measured and placed for
+/// the same width with the same maths (`chipRowLayout`): placing again for the narrower hugged
+/// width could wrap a chip the height had no room for (see `flowLayoutWidth`). A chip wider than
+/// the line is narrowed to it, so a long name can't run off the screen.
 struct FlowChips: Layout {
     var spacing: CGFloat = 8
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width { x = 0; y += row + spacing; row = 0 }
-            x += size.width + spacing
-            row = max(row, size.height)
-            widest = max(widest, x - spacing)
+    private func rows(width: CGFloat?, subviews: Subviews) -> ChipRowLayout {
+        let sizes = subviews.map { sub -> ChipSize in
+            let size = sub.sizeThatFits(.unspecified)
+            return ChipSize(width: Double(size.width), height: Double(size.height))
         }
-        return CGSize(width: min(widest, width), height: y + row)
+        return chipRowLayout(sizes, maxWidth: width.map { Double($0) } ?? .infinity, spacing: Double(spacing))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let result = rows(width: proposal.width, subviews: subviews)
+        return CGSize(width: CGFloat(result.width), height: CGFloat(result.height))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            row = max(row, size.height)
+        let result = rows(width: proposal.width, subviews: subviews)
+        for (sub, frame) in zip(subviews, result.frames) {
+            sub.place(at: CGPoint(x: bounds.minX + CGFloat(frame.x), y: bounds.minY + CGFloat(frame.y)),
+                      proposal: ProposedViewSize(width: CGFloat(frame.width), height: CGFloat(frame.height)))
         }
     }
 }

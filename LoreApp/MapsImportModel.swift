@@ -136,7 +136,11 @@ final class MapsImportModel: ObservableObject {
         } catch {
             wantToTry = []  // The server still refuses a second open row with the same name.
         }
-        let plan = MapsImportMatcher.plan(spots, wantToTry: wantToTry)
+        // Off the main thread: a long list is compared with itself, and the page froze meanwhile.
+        phase = .matching(done: 0, total: spots.count)
+        let plan = await Task.detached(priority: .userInitiated) { [wantToTry] in
+            MapsImportMatcher.plan(spots, wantToTry: wantToTry)
+        }.value
         let total = plan.toMatch.count
         var added = 0
         var unmatched: [SavedSpot] = []

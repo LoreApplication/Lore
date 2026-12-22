@@ -16,6 +16,7 @@ struct NightPhotosSection: View {
     /// New night out's quiet stop card: one "Photos" link until a photo is picked, and no
     /// "0/6" count.
     var compact: Bool = false
+    @Environment(\.photosLoadingSink) private var photosLoadingSink
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var loading = false
     /// 1 at the default text size. Tiles grow with the text, up to half again, so "Add" and its
@@ -125,6 +126,9 @@ struct NightPhotosSection: View {
         guard !items.isEmpty else { return }
         // Set before the task starts, so Rank / Save are disabled from the moment of the pick.
         loading = true
+        // Held by the load itself, so the screen behind hears the end even after this one closes.
+        let tell = photosLoadingSink
+        tell?(true)
         Task {
             for item in items {
                 // Checked on every photo, so a second picker session can't go past the cap.
@@ -156,6 +160,7 @@ struct NightPhotosSection: View {
             }
             pickerItems = []
             loading = false
+            tell?(false)
         }
     }
 }
@@ -165,6 +170,19 @@ struct NightPhotosSection: View {
 struct PhotosLoadingKey: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Told when a pick starts (true) and finishes (false) loading, for a picker inside a sheet: a
+/// closed sheet's `PhotosLoadingKey` never changes again. Nil where the preference is enough.
+private struct PhotosLoadingSinkKey: EnvironmentKey {
+    static let defaultValue: ((Bool) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var photosLoadingSink: ((Bool) -> Void)? {
+        get { self[PhotosLoadingSinkKey.self] }
+        set { self[PhotosLoadingSinkKey.self] = newValue }
+    }
 }
 
 /// Carries a finished UIImage out of the detached resize task. The image isn't mutated after it

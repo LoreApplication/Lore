@@ -145,6 +145,7 @@ struct WantToTryView: View {
                         .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                         .clipShape(Capsule())
                 }
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
             Spacer()
         }

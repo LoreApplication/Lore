@@ -610,7 +610,15 @@ final class PermissionStepsModel: ObservableObject {
         let contacts = await services.fetchContacts()
         let request = ContactHashRequest(contacts: contacts.map { (id: $0.id, phones: $0.allPhones) },
                                          hash: PhoneHash.sha256Hex)
-        let matches = (try? await services.matchHashes(request.batches)) ?? []
+        let matches: [SBProfile]
+        do {
+            matches = try await services.matchHashes(request.batches)
+        } catch {
+            // Couldn't ask is not "nobody is on Lore": say so, and keep anyone already found.
+            show("Couldn't check your contacts. Try again.")
+            guard foundPeople.isEmpty else { return }
+            matches = []
+        }
         let cards = Dictionary(contacts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var people: [PermPerson] = []
         var matchedCards = Set<String>()
@@ -657,8 +665,7 @@ final class PermissionStepsModel: ObservableObject {
         }
         found.markFollowed([person.key])
         land(person.key)
-        let state = await services.follow(id)
-        apply(state, to: person.key)
+        await follow(id, key: person.key)
     }
 
     /// Select all: follows everyone here not followed yet, and their faces land one after another.
@@ -684,13 +691,22 @@ final class PermissionStepsModel: ObservableObject {
             }
         }
         for key in targets {
-            // Not someone tapped off again while the others were being followed.
-            guard let id = foundPeople.first(where: { $0.key == key })?.userId, found.isFollowed(key),
-                  writing.insert(key).inserted else { continue }
-            let state = await services.follow(id)
-            writing.remove(key)
-            apply(state, to: key)
+            // Undone while the ones before were going out: leave them unfollowed.
+            guard found.isFollowed(key),
+                  let id = foundPeople.first(where: { $0.key == key })?.userId else { continue }
+            await follow(id, key: key)
         }
+    }
+
+    /// Sends one follow. Undone while it was out, it is taken back: the unfollow the tap sent can
+    /// reach the server before the follow does.
+    private func follow(_ id: String, key: String) async {
+        let state = await services.follow(id)
+        guard found.isFollowed(key) else {
+            if state != nil { await services.unfollow(id) }
+            return
+        }
+        apply(state, to: key)
     }
 
     private func celebrateAll() {
@@ -1701,7 +1717,12 @@ struct PermissionStepsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(PermissionStepsCopy.goToInviteHeader).font(PermStyle.mono(11.5)).foregroundColor(PermStyle.text2)
                         .padding(.horizontal, 12).padding(.bottom, 4)
-                    ForEach(Array(invitees.enumerated()), id: \.element.id) { i, p in inviteRow(p, first: i == 0) }
+                    // Two rows fit; three to five scroll (they were cut off, with no way to Send).
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(invitees.enumerated()), id: \.element.id) { i, p in inviteRow(p, first: i == 0) }
+                        }
+                    }
                 }
                 .frame(width: 369, height: 168, alignment: .topLeading)
                 .clipped()

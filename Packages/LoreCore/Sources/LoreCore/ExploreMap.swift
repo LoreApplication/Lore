@@ -486,16 +486,8 @@ public func exploreCardWhen(nightDate: String?, now: Date = Date(), calendar: Ca
     let days = calendar.dateComponents([.day], from: date, to: tonight).day ?? 0
     let stored = storedDayCalendar(timeZone: calendar.timeZone)
     let otherYear = stored.component(.year, from: date) != stored.component(.year, from: tonight)
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.calendar = stored
-    f.timeZone = calendar.timeZone
-    if days >= 0 && days < 7 {
-        f.dateFormat = "EEE"
-    } else {
-        f.dateFormat = otherYear ? "MMM d, yyyy" : "MMM d"
-    }
-    return f.string(from: date)
+    let format = days >= 0 && days < 7 ? "EEE" : (otherYear ? "MMM d, yyyy" : "MMM d")
+    return DateLabelFormatters.shared.string(date, format, locale: Locale(identifier: "en_US_POSIX"), calendar: stored)
 }
 
 // MARK: - Try this night

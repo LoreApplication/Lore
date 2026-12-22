@@ -1436,8 +1436,9 @@ struct FeedNightSkyPage: View {
     @State private var showShareCard = false
     /// False only while the page waits to fade in (Reduce Motion).
     @State private var shown: Bool
-    /// The words' frame in the scroll view's space, for the top bar's chrome.
-    @State private var wordsFrame = NightTitleFrameKey.defaultValue
+    /// The top bar's chrome, from the words' frame. The frame itself isn't kept: it changes on
+    /// every scrolled frame, and storing it redrew the whole page each time.
+    @State private var headerChrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
 
     static let scrollSpace = "feed-night-sky-scroll"
     /// The page's text edge, and the stops card's.
@@ -1463,13 +1464,18 @@ struct FeedNightSkyPage: View {
     var body: some View {
         GeometryReader { outer in
             let safeTop = outer.safeAreaInsets.top
+            let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
             ScrollView {
                 column(safeTop: safeTop)
             }
             .coordinateSpace(name: Self.scrollSpace)
             .ignoresSafeArea(edges: .top)
-            .onPreferenceChange(NightTitleFrameKey.self) { wordsFrame = $0 }
-            .overlay(alignment: .top) { bar(safeTop: safeTop, width: outer.size.width) }
+            .onPreferenceChange(NightTitleFrameKey.self) { frame in
+                let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
+                                                   barBottom: Double(barBottom))
+                if next != headerChrome { headerChrome = next }
+            }
+            .overlay(alignment: .top) { bar(width: outer.size.width) }
         }
         .opacity(shown ? 1 : 0)
         .background(Theme.background.ignoresSafeArea())
@@ -1511,12 +1517,9 @@ struct FeedNightSkyPage: View {
         .padding(.bottom, Theme.spaceXL * 2)
     }
 
-    private func bar(safeTop: CGFloat, width: CGFloat) -> some View {
-        let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
-        let state = NightHeaderChrome.state(titleMinY: Double(wordsFrame.minY), titleMaxY: Double(wordsFrame.maxY),
-                                            barBottom: Double(barBottom))
-        return FeedNightSkyBar(title: post.title, state: state, width: width, onClose: onClose,
-                               onShare: { showShareCard = true })
+    private func bar(width: CGFloat) -> some View {
+        FeedNightSkyBar(title: post.title, state: headerChrome, width: width, onClose: onClose,
+                        onShare: { showShareCard = true })
     }
 }
 

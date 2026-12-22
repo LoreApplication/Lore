@@ -510,6 +510,8 @@ struct RankMomentPage: View {
                 Spacer(minLength: 0)
             }
         }
+        // The band is a fixed picture 300 pt tall: past XL its words ran out of it.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .frame(height: 300)
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36))
         .ignoresSafeArea(edges: .top)
@@ -703,30 +705,13 @@ struct ImportWebMomentView: View {
                 WebLook.bg.ignoresSafeArea()
                 VStack(spacing: 0) {
                     header
-                    ZStack(alignment: .topLeading) {
-                        WebGlow(layout: layout)
-                        WebBands(layout: layout, trim: drawn)
-                        ForEach(layout.nodes, id: \.id) { node in
-                            if let p = people.first(where: { $0.key == node.id }) {
-                                PeopleFaceImage(row: p.row, face: p.avatarUrl.map { PeopleFace.avatar($0) } ?? PeopleFace.initial,
-                                                size: CGFloat(node.diameter))
-                                    .scaleEffect(facesIn ? 1 : 0.3)
-                                    .opacity(facesIn ? 1 : 0)
-                                    .animation(reduceMotion ? nil : Animation.spring(response: 0.45, dampingFraction: 0.68)
-                                        .delay(0.3 + 0.12 * Double(node.ring.rawValue)), value: facesIn)
-                                    .position(x: CGFloat(node.center.x), y: CGFloat(node.center.y))
-                            }
-                        }
-                        WebCenterFace(owner: owner, diameter: CGFloat(layout.centerDiameter))
-                            .position(x: CGFloat(layout.center.x), y: CGFloat(layout.center.y))
+                    // On a small phone the web and the card are taller than what's left: they scroll,
+                    // and Continue stays on screen (it was pushed off the bottom, with no way on).
+                    ViewThatFits(in: .vertical) {
+                        webAndCard(layout)
+                        ScrollView { webAndCard(layout) }
                     }
-                    .frame(width: CGFloat(layout.side), height: CGFloat(layout.drawnHeight), alignment: .topLeading)
-                    .accessibilityHidden(true)
-                    .padding(.top, 12)
-                    if let topTitle {
-                        topCard(topTitle).padding(.top, 12).opacity(done ? 1 : 0)
-                    }
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     Button(action: onContinue) {
                         Text(WebImportMoment.next)
                             .font(.system(size: 17, weight: .bold)).foregroundColor(WebLook.bg)
@@ -739,6 +724,34 @@ struct ImportWebMomentView: View {
             }
         }
         .task { await play() }
+    }
+
+    private func webAndCard(_ layout: PeopleWebLayout) -> some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .topLeading) {
+                WebGlow(layout: layout)
+                WebBands(layout: layout, trim: drawn)
+                ForEach(layout.nodes, id: \.id) { node in
+                    if let p = people.first(where: { $0.key == node.id }) {
+                        PeopleFaceImage(row: p.row, face: p.avatarUrl.map { PeopleFace.avatar($0) } ?? PeopleFace.initial,
+                                        size: CGFloat(node.diameter))
+                            .scaleEffect(facesIn ? 1 : 0.3)
+                            .opacity(facesIn ? 1 : 0)
+                            .animation(reduceMotion ? nil : Animation.spring(response: 0.45, dampingFraction: 0.68)
+                                .delay(0.3 + 0.12 * Double(node.ring.rawValue)), value: facesIn)
+                            .position(x: CGFloat(node.center.x), y: CGFloat(node.center.y))
+                    }
+                }
+                WebCenterFace(owner: owner, diameter: CGFloat(layout.centerDiameter))
+                    .position(x: CGFloat(layout.center.x), y: CGFloat(layout.center.y))
+            }
+            .frame(width: CGFloat(layout.side), height: CGFloat(layout.drawnHeight), alignment: .topLeading)
+            .accessibilityHidden(true)
+            .padding(.top, 12)
+            if let topTitle {
+                topCard(topTitle).padding(.top, 12).opacity(done ? 1 : 0)
+            }
+        }
     }
 
     private var header: some View {

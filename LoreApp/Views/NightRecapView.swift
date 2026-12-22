@@ -73,9 +73,10 @@ struct NightRecapView: View {
     private let sharedPreview: Bool
     /// "Share this night" from the profile's #1 card: the share card opens once the page is up.
     private let opensShareCard: Bool
-    /// The big title's frame on screen, for the top bar (`NightHeaderChrome`). Far below the bar
-    /// until it's measured, so the bar starts clear.
-    @State private var titleFrame = CGRect(x: 0, y: 10_000, width: 0, height: 0)
+    /// The top bar's chrome, worked out from the big title's frame (`NightHeaderChrome`). Only the
+    /// answer is kept, not the frame: the frame changes on every scrolled frame, and storing it
+    /// redrew the whole page each time. The bar starts clear, as if the title were far below it.
+    @State private var headerChrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
     @Environment(\.colorScheme) private var colorScheme
     /// Hall of Fame: your mark (the orb by the title), the friends who put their side of this
     /// night in theirs, "Send to Ben and Jake", and Make room when the year is full.
@@ -218,7 +219,11 @@ struct NightRecapView: View {
                     }
                     .coordinateSpace(name: Self.scrollSpace)
                     .ignoresSafeArea(edges: .top)
-                    .onPreferenceChange(NightTitleFrameKey.self) { titleFrame = $0 }
+                    .onPreferenceChange(NightTitleFrameKey.self) { frame in
+                        let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
+                                                           barBottom: Double(barBottom))
+                        if next != headerChrome { headerChrome = next }
+                    }
                     .onAppear {
                         guard let anchor = fixture?.scrollTo else { return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(anchor, anchor: .top) }
@@ -457,8 +462,7 @@ struct NightRecapView: View {
     /// chrome fades in as the title comes up, and the title shows small in it once the big one
     /// is under it.
     private func topBar(barBottom: CGFloat, safeTop: CGFloat, width: CGFloat) -> some View {
-        let state = NightHeaderChrome.state(titleMinY: Double(titleFrame.minY), titleMaxY: Double(titleFrame.maxY),
-                                            barBottom: Double(barBottom))
+        let state = headerChrome
         return HStack(spacing: 10) {
             Button { isPresented = false } label: { FaceliftCircle(symbol: "chevron.left", glass: true) }
                 .buttonStyle(.plain)

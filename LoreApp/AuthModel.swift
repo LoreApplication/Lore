@@ -646,8 +646,8 @@ final class AuthModel: ObservableObject {
         PendingClaimStore().clear()
         // The "Top x% in NYC" kept for an offline Profile.
         CityRankMemory.removeAll()
-        // Activity's rows and the bell's dot, in memory only.
-        ActivityModel.shared.removeAll()
+        // Activity's rows and the bell's dot: they are this account's.
+        ActivityModel.shared.reset()
     }
 
     /// What this account tapped that hadn't opened yet (a push, "Rank it too", "Log a night with …",

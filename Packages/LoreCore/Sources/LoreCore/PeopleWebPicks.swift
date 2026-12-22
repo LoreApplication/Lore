@@ -55,7 +55,8 @@ public struct PeopleWebDensity: Equatable, Sendable {
     public init(algoParams: [String: Double]) {
         let s = PeopleWebDensity.standard
         func int(_ key: String, _ fallback: Int) -> Int {
-            guard let v = algoParams[key], v.isFinite else { return fallback }
+            // `Int` of a huge number crashes.
+            guard let v = algoParams[key], v.isFinite, abs(v) < 1_000_000 else { return fallback }
             return Int(v.rounded())
         }
         let opacity = algoParams[PeopleWebDensity.fadedOpacityKey].flatMap { $0.isFinite ? $0 : nil } ?? s.fadedOpacity

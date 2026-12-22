@@ -949,7 +949,7 @@ struct RankCompareView: View {
                 if let chip = chip {
                     Label(chip, systemImage: "arrow.up")
                         .ln(11.5).foregroundColor(LN.text)
-                        .padding(.horizontal, 11).frame(height: 26)
+                        .padding(.horizontal, 11).padding(.vertical, 3).frame(minHeight: 26)
                         .background(Capsule().fill(LN.fill))
                 }
                 Text(question)

@@ -178,7 +178,10 @@ struct RecommendationPhotoView: View {
             // Keyed on size too, so a first layout pass at zero size doesn't stick.
             .task(id: "\(recommendation.id)@\(Int(proxy.size.width))x\(Int(proxy.size.height))") {
                 let places = self.places ?? RecommendationPlaces.shared
-                image = await places.photo(for: recommendation, size: proxy.size)
+                let photo = await places.photo(for: recommendation, size: proxy.size)
+                // The card shows another place (or size) now: a late answer isn't its photo.
+                guard !Task.isCancelled else { return }
+                image = photo
             }
         }
         .accessibilityElement(children: .ignore)

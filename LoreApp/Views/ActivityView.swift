@@ -88,6 +88,8 @@ struct ActivityView: View {
                 if rows.isEmpty {
                     if activity.loading && loads {
                         ScreenLoading(screen: .activity, padding: 60)
+                    } else if activity.loadFailed && loads {
+                        loadFailedNote
                     } else {
                         empty
                     }
@@ -99,15 +101,20 @@ struct ActivityView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(group.rows) { row in
                                 rowView(row)
-                                    .onAppear {
-                                        if row.id == rows.last?.id { Task { await activity.loadMore() } }
-                                    }
                             }
                         }
                         .padding(.vertical, 6)
                         .faceliftCard(radius: Facelift.Radius.card)
                         .padding(.horizontal, 16)
                     }
+                }
+                // The end of the list asks for the next page. Not a row's `onAppear`: a whole
+                // group's rows appear at once, so every page loaded in a chain, and a page that
+                // only added to rows already on screen stopped it.
+                if loads && activity.hasMore {
+                    Color.clear.frame(height: 1)
+                        .accessibilityHidden(true)
+                        .task(id: activity.events.count) { await activity.loadMore() }
                 }
             }
             .padding(.bottom, TabBarClearance.bottom)
@@ -168,6 +175,24 @@ struct ActivityView: View {
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             EmptyStateButton(copy: EmptyStates.activity)
+        }
+        .padding(.horizontal, 24).padding(.top, 28)
+    }
+
+    /// The first load failed: said plainly, with a way to try again (it read as an empty inbox).
+    private var loadFailedNote: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text("Couldn't load your activity.")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            TextLinkButton(title: "Try again") {
+                Task {
+                    await activity.refresh()
+                    activity.markSeen()
+                    await loadFollowing()
+                }
+            }
+            .accessibilityIdentifier("activity.retry")
         }
         .padding(.horizontal, 24).padding(.top, 28)
     }

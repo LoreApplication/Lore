@@ -306,9 +306,14 @@ public enum MapsImportMatcher {
     /// Already in Want to try: an open row with the same name (the server's own duplicate rule),
     /// or one close by whose name agrees.
     public static func isAlreadySaved(_ spot: SavedSpot, in wantToTry: [MapsKnownPlace]) -> Bool {
+        isAlreadySaved(spot, in: wantToTry, names: wantToTry.map { normalizedName($0.name) })
+    }
+
+    /// `names` are `wantToTry`'s normalized names, worked out once for a whole import.
+    private static func isAlreadySaved(_ spot: SavedSpot, in wantToTry: [MapsKnownPlace], names: [String]) -> Bool {
         let target = normalizedName(spot.name)
-        return wantToTry.contains { row in
-            if normalizedName(row.name) == target { return true }
+        return zip(wantToTry, names).contains { row, name in
+            if name == target { return true }
             if let d = distance(spot, row) { return d <= sameSpotMeters && namesAgree(spot.name, row.name) }
             return false
         }
@@ -316,21 +321,39 @@ public enum MapsImportMatcher {
 
     /// One entry per place: the same Google place id, or the same name with spots close together
     /// (or a spot missing on one side). The entry kept is the first, filled in from the later one.
+    ///
+    /// Each spot's id and name are read once. Reading them again for every pair parsed each link
+    /// hundreds of times over, which froze the screen on a long list.
     public static func dedupe(_ spots: [SavedSpot]) -> [SavedSpot] {
         var out: [SavedSpot] = []
+        var keys: [SpotKey] = []
         for spot in spots {
-            if let i = out.firstIndex(where: { isSamePlace($0, spot) }) {
+            let key = SpotKey(spot)
+            if let i = out.indices.first(where: { isSamePlace(out[$0], keys[$0], spot, key) }) {
                 out[i] = merged(out[i], spot)
+                keys[i] = SpotKey(out[i])
             } else {
                 out.append(spot)
+                keys.append(key)
             }
         }
         return out
     }
 
-    static func isSamePlace(_ a: SavedSpot, _ b: SavedSpot) -> Bool {
-        if let x = MapsLink.googlePlaceId(a.link), let y = MapsLink.googlePlaceId(b.link) { return x == y }
-        guard normalizedName(a.name) == normalizedName(b.name) else { return false }
+    /// What tells two saves apart: Google's place id, when the link has one, and the name.
+    private struct SpotKey {
+        let placeId: String?
+        let name: String
+
+        init(_ spot: SavedSpot) {
+            placeId = MapsLink.googlePlaceId(spot.link)
+            name = normalizedName(spot.name)
+        }
+    }
+
+    private static func isSamePlace(_ a: SavedSpot, _ x: SpotKey, _ b: SavedSpot, _ y: SpotKey) -> Bool {
+        if let p = x.placeId, let q = y.placeId { return p == q }
+        guard x.name == y.name else { return false }
         guard let la = a.latitude, let ga = a.longitude, let lb = b.latitude, let gb = b.longitude else { return true }
         return meters(la, ga, lb, gb) <= sameSpotMeters
     }
@@ -347,8 +370,9 @@ public enum MapsImportMatcher {
     public static func plan(_ spots: [SavedSpot], wantToTry: [MapsKnownPlace]) -> (toMatch: [SavedSpot], alreadySaved: [SavedSpot]) {
         var toMatch: [SavedSpot] = []
         var already: [SavedSpot] = []
+        let names = wantToTry.map { normalizedName($0.name) }
         for spot in dedupe(spots) {
-            if isAlreadySaved(spot, in: wantToTry) { already.append(spot) } else { toMatch.append(spot) }
+            if isAlreadySaved(spot, in: wantToTry, names: names) { already.append(spot) } else { toMatch.append(spot) }
         }
         return (toMatch, already)
     }

@@ -48,9 +48,12 @@ select pg_temp.n(i), pg_temp.u(4), 'Dee ' || i, '', pg_temp.day(1) from generate
 select is((select count(*)::int from lore_private.hourly_writes), 0, '1: writes with nobody signed in aren''t counted');
 select results_eq($$select key, value::int from public.algo_params where key like 'hourly\_cap\_%' order by key$$,
   $$values ('hourly_cap_comments', 120), ('hourly_cap_follows', 400), ('hourly_cap_likes', 500),
-           ('hourly_cap_nights', 60), ('hourly_cap_past_nights', 200), ('hourly_cap_tags', 600)$$, '1: the caps');
+           ('hourly_cap_nights', 60), ('hourly_cap_past_nights', 200), ('hourly_cap_places', 1000),
+           ('hourly_cap_tags', 600), ('hourly_cap_uploads', 2000)$$,
+  '1: the caps (places and uploads are from 20261222150000)');
 select is((select count(*)::int from pg_trigger t
-           where t.tgfoid = 'lore_private.hourly_write_cap()'::regprocedure and t.tgenabled = 'O'), 7, '1: on seven tables');
+           where t.tgfoid = 'lore_private.hourly_write_cap()'::regprocedure and t.tgenabled = 'O'), 8,
+          '1: on eight tables (want_to_do is from 20261222150000)');
 
 -- comments
 select pg_temp.act(1);

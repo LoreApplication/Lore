@@ -16,17 +16,35 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { timeoutFetch } from "../_shared/timeout.ts";
-import { answer, BUCKET, COVER_SECONDS, coverPath, isNightsFile, parseRequest, readJson } from "./lib.ts";
+import {
+  answer,
+  BUCKET,
+  clientKey,
+  COVER_SECONDS,
+  coverPath,
+  isNightsFile,
+  parseRequest,
+  RateLimiter,
+  readJson,
+} from "./lib.ts";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const db = createClient(url, key, { auth: { persistSession: false }, global: { fetch: timeoutFetch() } });
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...extra },
+  });
+
+const limiter = new RateLimiter();
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  // Before anything is read or looked up. The clip shows any refusal as "couldn't load, try again".
+  const wait = limiter.take(clientKey(req.headers), Date.now());
+  if (wait > 0) return json({ error: "Too many requests" }, 429, { "retry-after": String(wait) });
   const ask = parseRequest(await readJson(req));
   if (!ask) return json({ night: null });
 

@@ -4,6 +4,8 @@
 // Nothing here reads the environment or the network: secrets, the clock,
 // sending and deleting are passed in.
 
+import { secretMatches } from "../_shared/secret.ts";
+
 export type Kind = "friend_night" | "night_tag" | "verdict_nudge" | "night_digest" | "test";
 export type Alert = { title: string; body?: string };
 
@@ -41,34 +43,8 @@ export type SendResult = { ok: boolean; status: number; reason: string; diedAt?:
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const HEX_TOKEN = /^[0-9a-f]{32,512}$/;
 export const DEFAULT_BUNDLE_ID = "com.noahbutler.LoreApp";
-/** The shortest PUSH_WEBHOOK_SECRET accepted. Shorter (or unset) refuses every call. */
-export const MIN_SECRET_LENGTH = 16;
 /** The longest digest window accepted (the job sends at most 48 hours; a minute of slack). */
 export const MAX_DIGEST_WINDOW_MS = (48 * 60 + 1) * 60 * 1000;
-
-// --- The gate ---
-
-/**
- * True when `given` is the webhook secret. Fails closed when the secret is
- * unset or too short. Both sides are hashed first, so the comparison takes
- * the same time whatever their lengths and wherever they first differ.
- */
-export async function secretMatches(
-  expected: string | undefined | null,
-  given: string | undefined | null,
-): Promise<boolean> {
-  if (!expected || expected.length < MIN_SECRET_LENGTH) return false;
-  const enc = new TextEncoder();
-  const [x, y] = await Promise.all([
-    crypto.subtle.digest("SHA-256", enc.encode(expected)),
-    crypto.subtle.digest("SHA-256", enc.encode(given ?? "")),
-  ]);
-  const a = new Uint8Array(x);
-  const b = new Uint8Array(y);
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
-  return diff === 0;
-}
 
 // --- What the call asks for ---
 
@@ -396,8 +372,27 @@ export type DeliverDeps = {
   bundleId: string;
   now: () => number; // ms
   batchSize?: number;
+  /** The wait before the one retry. */
+  sleep?: (ms: number) => Promise<void>;
 };
 
+/** How long to wait before trying again. The function has the time: it answered the webhook already. */
+export const RETRY_DELAY_MS = 2000;
+
+/**
+ * Apple said "not now": too many requests, or trouble on its side. It took no notification, so
+ * sending again can't show it twice. A timeout or a dropped connection is left alone: that one may
+ * have arrived.
+ */
+export function worthRetrying(r: SendResult): boolean {
+  return !r.ok && (r.status === 429 || (r.status >= 500 && r.status <= 599));
+}
+
+/**
+ * Sends to every device. Those Apple turned away with a 429 or 5xx get one more try, together,
+ * after everyone else has had theirs, so an outage adds one wait and not one per batch. The
+ * summary counts each device once, by how it ended.
+ */
 export async function deliver(
   targets: Target[],
   kind: Kind,
@@ -407,6 +402,24 @@ export async function deliver(
   const summary: Summary = { devices: targets.length, sent: 0, failed: {}, removed: 0 };
   if (targets.length === 0) return summary;
 
+  const again = await deliverOnce(targets, kind, copy, deps, summary, true);
+  if (again.length > 0) {
+    await (deps.sleep ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms))))(RETRY_DELAY_MS);
+    await deliverOnce(again, kind, copy, deps, summary, false);
+  }
+  return summary;
+}
+
+/** One pass. With `mayRetry`, returns the devices to try again instead of counting them. */
+async function deliverOnce(
+  targets: Target[],
+  kind: Kind,
+  copy: (t: Target) => Alert,
+  deps: DeliverDeps,
+  summary: Summary,
+  mayRetry: boolean,
+): Promise<Target[]> {
+  const again: Target[] = [];
   const jwt = await deps.jwt();
   const size = deps.batchSize ?? 20;
   let jwtDropped = false;
@@ -426,6 +439,10 @@ export async function deliver(
         summary.sent += 1;
         continue;
       }
+      if (mayRetry && worthRetrying(r)) {
+        again.push(batch[n]);
+        continue;
+      }
       const key = `${r.status} ${r.reason}`;
       summary.failed[key] = (summary.failed[key] ?? 0) + 1;
       if (providerTokenRejected(r) && !jwtDropped) {
@@ -440,7 +457,7 @@ export async function deliver(
       }
     }
   }
-  return summary;
+  return again;
 }
 
 // --- Apple's provider token ---

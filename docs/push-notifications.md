@@ -35,6 +35,8 @@ Rules (they live in the SQL functions, so a forged call can't invent a notificat
   - A follower who is also tagged on a night gets only the tag notification: the function waits 8 seconds so the tags exist first.
   - Several tags of the same person on one night (night plus stops) send one notification.
   - `apns-collapse-id` = `night-<id>`, so if two do arrive for one night, the second replaces the first.
+- **One retry.** When Apple answers 429 or 5xx it took nothing, so `push-notify` waits 2 seconds and tries those devices once more. A timeout isn't retried: that push may have arrived.
+- **The nightly digest** (23:00 UTC) covers what was added since the last one that `push-notify` accepted. `lore_private.settle_shared_night_digest`, every 10 minutes from 23:05 to 23:55, reads the answer and moves the window on (`20261222150000_supabase_audit_low_fixes.sql`, once applied).
 - **What's in the payload:** the actor's username and the night's title (clipped to 140 characters). Nothing else: no places, phone numbers, emails or photos.
 - **Dead tokens:** when Apple answers `410 Unregistered`, the token is deleted (unless the same phone registered again since).
 - **Logging out:** deletes this device's token and calls `unregisterForRemoteNotifications`.
@@ -209,3 +211,13 @@ drop function if exists lore_private.push_notify_webhook();
 ```
 
 Then delete the `push-notify` function and the `push_webhook_secret` Vault secret. The app keeps working; it just gets no notifications.
+
+## storage-cleanup
+
+A second function the database calls with the same secret. Deleting a night queues the files friends had added to it, and `storage-cleanup` removes them through the Storage API, hourly when there are any. It needs `20261222150000_supabase_audit_low_fixes.sql`, `PUSH_WEBHOOK_SECRET` and the `push_webhook_secret` Vault secret above, and nothing else:
+
+```sh
+supabase functions deploy storage-cleanup --no-verify-jwt
+```
+
+To see what is waiting, or stuck after 10 tries: `select * from lore_private.storage_cleanup_queue order by attempts desc;`

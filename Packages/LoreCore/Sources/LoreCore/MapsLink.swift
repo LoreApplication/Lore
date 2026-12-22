@@ -97,7 +97,12 @@ public enum MapsLink {
     private static func firstPlainLine(_ text: String) -> String? {
         text.components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty && !$0.lowercased().contains("http") && !$0.contains("://") }
+            .first { !$0.isEmpty && !$0.lowercased().contains("http") && !$0.contains("://") && !isBareMapsLink($0) }
+    }
+
+    /// "maps.app.goo.gl/AbC": a Maps link typed without its https, which is no place's name.
+    private static func isBareMapsLink(_ line: String) -> Bool {
+        !line.contains(" ") && webLinks(in: line).contains { parse($0) != nil }
     }
 
     /// An incoming link that brings a place: `lore://save…`, or a Maps link handed straight over.
@@ -139,19 +144,18 @@ public enum MapsLink {
     }
 
     /// The lore:// link for what the share sheet handed over (LoreShare): the first Maps link among
-    /// the shared URLs, else one inside the shared text. Google's share text starts with the place's
+    /// the shared URLs, else one inside the shared text. One that says which place it is comes
+    /// before a short link or a bare map spot. Google's share text starts with the place's
     /// name, which is sent along for links that carry none. Nil when nothing is a Maps link.
     public static func saveLink(sharedURLs: [URL], texts: [String]) -> URL? {
         let inText = texts.flatMap { text -> [URL] in
             let whole = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines))
             return (whole?.scheme?.lowercased() == "maps" ? [whole!] : []) + webLinks(in: text)
         }
-        for url in sharedURLs + inText {
-            guard let place = parse(url) else { continue }
-            let name = place.name == nil ? texts.lazy.compactMap(firstPlainLine).first : nil
-            return saveLink(for: url, name: name)
-        }
-        return nil
+        let found = (sharedURLs + inText).compactMap { url in parse(url).map { (url: url, place: $0) } }
+        guard let best = found.first(where: { $0.place.displayName != nil }) ?? found.first else { return nil }
+        let name = best.place.name == nil ? texts.lazy.compactMap(firstPlainLine).first : nil
+        return saveLink(for: best.url, name: name)
     }
 
     // MARK: Apple Maps
@@ -193,15 +197,20 @@ public enum MapsLink {
 
     private static func parseGoogle(_ url: URL) -> SharedMapsPlace? {
         let items = queryItems(url)
-        let components = url.pathComponents.filter { $0 != "/" }
+        // Split before decoding, so "%2F" stays inside a name and "%2B" (a plus) is told apart from
+        // "+" (a space).
+        let encoded = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath ?? url.path)
+            .split(separator: "/").map(String.init)
+        let components = encoded.map { $0.removingPercentEncoding ?? $0 }
         var name: String? = nil
         var address: String? = nil
 
         // /maps/place/<name>/@lat,lng,17z/data=… and /maps/search/<query>/…
         if let i = components.firstIndex(where: { $0 == "place" || $0 == "search" }), i + 1 < components.count {
-            let raw = components[i + 1].replacingOccurrences(of: "+", with: " ")
+            let spaced = encoded[i + 1].replacingOccurrences(of: "+", with: " ")
+            let raw = spaced.removingPercentEncoding ?? spaced
             if !raw.hasPrefix("@"), !raw.hasPrefix("data="), coordinatePair(raw) == nil {
-                let split = splitNameAndAddress(raw.removingPercentEncoding ?? raw)
+                let split = splitNameAndAddress(raw)
                 name = split.name
                 address = split.address
             }
@@ -263,9 +272,11 @@ public enum MapsLink {
         else { return [:] }
         var out: [String: String] = [:]
         for item in items {
-            guard let value = item.value, out[item.name.lowercased()] == nil else { continue }
+            let key = (item.name.removingPercentEncoding ?? item.name).lowercased()
+            // The first of a repeated name counts.
+            guard let value = item.value, out[key] == nil else { continue }
             let spaced = value.replacingOccurrences(of: "+", with: " ")
-            out[(item.name.removingPercentEncoding ?? item.name).lowercased()] = spaced.removingPercentEncoding ?? spaced
+            out[key] = spaced.removingPercentEncoding ?? spaced
         }
         return out
     }

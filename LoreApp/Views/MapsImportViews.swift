@@ -716,18 +716,38 @@ struct SaveToWantToTrySheet: View {
     }
 }
 
-/// RootView: shows "Save to Want to try" for a lore://save link (`MapsSaveRouter`).
+/// RootView: shows "Save to Want to try" for a lore://save link (`MapsSaveRouter`). SwiftUI can't
+/// present it over another sheet, so it waits, as a night link does, until nothing else is on
+/// screen. A second shared place replaces the one that's open.
 struct MapsSaveSheetModifier: ViewModifier {
     @ObservedObject var router: MapsSaveRouter
+    let isBusy: () -> Bool
+    @State private var shown: MapsSaveRequest?
 
     func body(content: Content) -> some View {
-        content.sheet(item: $router.request) { request in
-            SaveToWantToTrySheet(place: request.place)
-        }
+        content
+            .task(id: router.request?.id) { await showWaiting() }
+            .sheet(item: $shown) { request in
+                SaveToWantToTrySheet(place: request.place)
+            }
+    }
+
+    @MainActor
+    private func showWaiting() async {
+        guard let request = router.request else { return }
+        repeat {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+        } while shown == nil && (isBusy() || UIApplication.shared.applicationState != .active)
+        shown = request
+        // Last: clearing it restarts (cancels) this task.
+        router.request = nil
     }
 }
 
 extension View {
     /// "Save to Want to try" for a place shared into Lore (lore://save).
-    func mapsSaveSheet() -> some View { modifier(MapsSaveSheetModifier(router: .shared)) }
+    func mapsSaveSheet(isBusy: @escaping () -> Bool) -> some View {
+        modifier(MapsSaveSheetModifier(router: .shared, isBusy: isBusy))
+    }
 }

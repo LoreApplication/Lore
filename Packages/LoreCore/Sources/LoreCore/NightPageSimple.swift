@@ -13,19 +13,9 @@ public let nightMetaSeparator = "\u{00A0}· "
 /// "Sat, Oct 31" for a stored yyyy-MM-dd date, in `locale`'s language. Anything else comes back
 /// unchanged. Read and shown in the Gregorian calendar, like `formatDateLabel`.
 public func formatDateLabelWeekday(_ s: String, locale: Locale = .current) -> String {
-    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
-    let parts = s.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 3 else { return s }
-    var comps = DateComponents()
-    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
     let calendar = storedDayCalendar()
-    guard let date = calendar.date(from: comps) else { return s }
-    let f = DateFormatter()
-    f.locale = locale
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.setLocalizedDateFormatFromTemplate("EEEMMMd")
-    return f.string(from: date)
+    guard let parts = storedDayParts(s), let date = calendar.date(from: parts) else { return s }
+    return DateLabelFormatters.shared.string(date, "EEEMMMd", template: true, locale: locale, calendar: calendar)
 }
 
 /// The grey line under the night's title: "Sat, Oct 31 · 4 stops", then the night's place in
@@ -91,38 +81,55 @@ public struct NightPeople: Equatable {
 /// `tagged`: the display name (or username) of each Lore account tagged on the night. `withText`:
 /// the night's free-text "with" line. A typed name that is a tagged person's first name, full
 /// name or username is that person, so nobody shows twice.
+///
+/// With nothing typed, the saved text is the tagged names shortened by `personFromNames` ("Sam, Nia
+/// and 2 more"). The 2 are tagged people already in the line, so they aren't counted again.
 public func nightPeople(tagged: [(name: String, username: String)], withText: String) -> NightPeople {
     var names = ["You"]
     var seen: Set<String> = ["you"]
     var known: Set<String> = []
+    var accounts: [Set<String>] = []
     for t in tagged {
         let shown = firstWord(t.name.isEmpty ? t.username : t.name)
         guard !shown.isEmpty else { continue }
-        for k in [shown, t.name, t.username] where !k.isEmpty { known.insert(k.lowercased()) }
+        let keys = Set([shown, t.name, t.username].filter { !$0.isEmpty }.map { $0.lowercased() })
+        known.formUnion(keys)
+        accounts.append(keys)
         if seen.insert(shown.lowercased()).inserted { names.append(shown) }
     }
     let taggedCount = names.count - 1
+    var typedKeys: Set<String> = []
+    var namesOnlyTagged = true
     for typed in peopleNames(fromWithText: withText) {
         let key = typed.lowercased()
         // "2 more" is a count (`extra`), not a name.
-        guard typed.range(of: #"^\d+\s+(more|others?)$"#, options: [.regularExpression, .caseInsensitive]) == nil,
-              !known.contains(key), !known.contains(firstWord(typed).lowercased()) else { continue }
+        guard typed.range(of: #"^\d+\s+(more|others?)$"#, options: [.regularExpression, .caseInsensitive]) == nil
+        else { continue }
+        typedKeys.formUnion([key, firstWord(typed).lowercased()])
+        guard !known.contains(key), !known.contains(firstWord(typed).lowercased()) else { continue }
+        namesOnlyTagged = false
         if seen.insert(key).inserted { names.append(typed) }
     }
-    return NightPeople(names: names, taggedCount: taggedCount, extra: unnamedCount(in: withText))
+    // Someone typed who isn't tagged ("Jess +3"): the count is their own, so it stays whole.
+    let alreadyShown = namesOnlyTagged && !typedKeys.isEmpty
+        ? accounts.filter { $0.isDisjoint(with: typedKeys) }.count : 0
+    return NightPeople(names: names, taggedCount: taggedCount,
+                       extra: max(0, unnamedCount(in: withText) - alreadyShown))
 }
+
+/// "+3", "2 more" and "+3 more" (3, not 6) in a "with" line.
+private let unnamedPattern = try? NSRegularExpression(
+    pattern: #"\+\s*(\d+)|(\d+)\s+(?:more|others?)\b"#, options: [.caseInsensitive])
 
 /// "+3" and "2 more" in a "with" line: people counted but not named.
 func unnamedCount(in text: String) -> Int {
-    var total = 0
-    for pattern in [#"\+\s*(\d+)"#, #"(\d+)\s+(?:more|others?)\b"#] {
-        guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { continue }
-        let ns = text as NSString
-        for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            total += Int(ns.substring(with: m.range(at: 1))) ?? 0
-        }
+    let ns = text as NSString
+    let matches = unnamedPattern?.matches(in: text, range: NSRange(location: 0, length: ns.length)) ?? []
+    return matches.reduce(0) { total, m in
+        let digits = m.range(at: 1).location != NSNotFound ? m.range(at: 1) : m.range(at: 2)
+        let (sum, overflow) = total.addingReportingOverflow(Int(ns.substring(with: digits)) ?? 0)
+        return overflow ? total : sum
     }
-    return total
 }
 
 /// "A", "A and B", "A, B and C".

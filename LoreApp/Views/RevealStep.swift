@@ -910,7 +910,7 @@ struct RevealStepView: View {
                 HStack(spacing: 10) {
                     Label(streak, systemImage: "flame")
                         .ln(13, .bold).foregroundColor(LN.text)
-                        .padding(.horizontal, 12).frame(height: 30)
+                        .padding(.horizontal, 12).padding(.vertical, 3).frame(minHeight: 30)
                         .background(Capsule().fill(LN.g1.opacity(0.22)))
                         .fixedSize()
                     Text(RankFunCopy.streakSub.lowercased()).lnMono(11.5).foregroundColor(LN.text2)
@@ -985,7 +985,7 @@ struct RevealStepView: View {
                 }
                 if isNewNumberOne {
                     Text(RevealTier.newNumberOnePill).ln(12, .bold).foregroundColor(LN.ink)
-                        .padding(.horizontal, 10).frame(height: 26)
+                        .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 26)
                         .background(Capsule().fill(LN.gradient))
                         .fixedSize()
                         .padding(.top, 6)
@@ -1063,7 +1063,7 @@ struct RevealStepView: View {
             Spacer(minLength: Theme.spaceSM)
             if p.isNewNumberOne {
                 Text("New #1").ln(12, .bold).foregroundColor(LN.ink)
-                    .padding(.horizontal, 10).frame(height: 26)
+                    .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 26)
                     .background(Capsule().fill(LN.gradient))
                     .fixedSize()
             }

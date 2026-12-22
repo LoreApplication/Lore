@@ -884,7 +884,10 @@ private struct HallOfFameSendModifier: ViewModifier {
         content
             .task(id: request?.id) {
                 guard let request else { return }
-                ready = await HallOfFameShareItems.make(request.data)
+                let made = await HallOfFameShareItems.make(request.data)
+                // Another night was sent (or the page left) while this card was drawn.
+                guard !Task.isCancelled, self.request?.id == request.id else { return }
+                ready = made
                 self.request = nil
             }
             .sheet(item: $ready) { items in

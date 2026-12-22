@@ -95,8 +95,6 @@ public enum NightCover {
 public struct CoverEdit: Equatable, Sendable {
     public let nightId: String
     public let photoId: String
-    /// The night's chosen cover before the tap (nil: the default rule).
-    public let previous: String?
     let serial: Int
 }
 
@@ -158,13 +156,13 @@ public struct CoverChoices: Equatable, Sendable {
     public mutating func begin(nightId: String, photoId: String) -> CoverEdit? {
         guard let n = NightCover.key(nightId), let p = NightCover.key(photoId) else { return nil }
         serial += 1
-        let edit = CoverEdit(nightId: n, photoId: p, previous: chosen[n], serial: serial)
+        let edit = CoverEdit(nightId: n, photoId: p, serial: serial)
         chosen[n] = p
         latest[n] = serial
         return edit
     }
 
-    /// The server answered. A failed save puts the previous cover back, unless a newer tap on the
+    /// The server answered. A failed save puts the server's cover back, unless a newer tap on the
     /// same night has replaced it since (that tap's own answer decides). Returns true when it
     /// rolled back.
     @discardableResult
@@ -174,11 +172,14 @@ public struct CoverChoices: Equatable, Sendable {
         if saved, edit.serial >= (confirmedSerial[n] ?? 0) {
             confirmed[n] = edit.photoId
             confirmedSerial[n] = edit.serial
+            // Every newer tap has already failed, so this one is the night's cover after all.
+            if latest[n] == nil { chosen[n] = edit.photoId }
         }
         guard latest[n] == edit.serial else { return false }
         latest[n] = nil
         guard !saved else { return false }
-        chosen[n] = edit.previous
+        // What the server has, not what showed before the tap: that may be an earlier tap that failed.
+        chosen[n] = confirmed[n]
         return true
     }
 }

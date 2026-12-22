@@ -454,7 +454,8 @@ struct LogNightView: View {
     /// Screenshots: the pins already down.
     var animatesIn: Bool = true
     /// A stop's picked photos are still loading. Ranking reads them once, at the end.
-    @State private var photosLoading = false
+    /// A count, as the stop's sheet can close (and another open) while its photos still load.
+    @State private var photoLoads = 0
     /// "Discard this night?" is showing.
     @State private var confirmDiscard = false
     /// Reading last night's photos.
@@ -487,7 +488,7 @@ struct LogNightView: View {
     /// Rank is on once there's a stop and nothing is being looked up. A best guess never blocks.
     private var ready: Bool {
         !drafting && BestGuess.canRank(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
-                                       photosLoading: photosLoading)
+                                       photosLoading: photoLoads > 0)
     }
 
     /// The New Year's Eve wording. Only while the form is dated Dec 31: changing the date, or
@@ -582,7 +583,6 @@ struct LogNightView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: confirmDiscard)
-        .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
         .sheet(item: $sheet) { which in sheetView(which) }
         .onAppear {
             // Morning debrief's date, then a saved draft (which wins) on an empty new night.
@@ -734,7 +734,8 @@ struct LogNightView: View {
         case .replace(let id):
             AddStopSheet(stops: $flow.stops, replacing: id, onDone: { sheet = nil })
         case .edit(let id):
-            StopEditSheet(stops: $flow.stops, tmpId: id, photosLoading: $photosLoading, onDone: { sheet = nil })
+            StopEditSheet(stops: $flow.stops, tmpId: id, onPhotosLoading: { photoLoads += $0 ? 1 : -1 },
+                          onDone: { sheet = nil })
         }
     }
 
@@ -803,7 +804,8 @@ struct LogNightView: View {
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
         drafting = true
-        let model = AutoDraftModel(nightDate: flow.date, sources: source, dismissals: dismissals)
+        let night = flow.date
+        let model = AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { drafting = false; return }
         var drafts: [StopDraft] = []
@@ -822,7 +824,8 @@ struct LogNightView: View {
             drafts.append(d)
         }
         drafting = false
-        guard flow.stops.isEmpty, !drafts.isEmpty else { return }
+        // The date was changed while the photos were read: those stops are another night's.
+        guard flow.date == night, flow.stops.isEmpty, !drafts.isEmpty else { return }
         photoCount = model.stops.reduce(0) { $0 + $1.photoIds.count }
         eventTitle = model.stops.compactMap(\.eventTitle).first
         dropPins(drafts)

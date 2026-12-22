@@ -525,6 +525,8 @@ struct FriendSimpleNights: View {
         let myRank = Dictionary(db.eveningRank.enumerated().map { ($1.lowercased(), $0 + 1) },
                                 uniquingKeysWith: { a, _ in a })
         let copies = RankedCopies.all
+        // Once, not per row: it scores every night you have.
+        let myScores = eveningScoresFor(db)
         var rows: [TogetherRow] = []
         for id in togetherIds {
             if let post = model.posts.first(where: { $0.id.lowercased() == id }) {
@@ -537,7 +539,7 @@ struct FriendSimpleNights: View {
             } else if let key = db.evenings.keys.first(where: { $0.lowercased() == id }), let ev = db.evenings[key] {
                 rows.append(TogetherRow(id: id, title: ev.title, date: ev.date, coverURL: nil,
                                         myRank: myRank[id],
-                                        score: simpleRowScore(eveningScoresFor(db)[key], scoresVisible: showScores,
+                                        score: simpleRowScore(myScores[key], scoresVisible: showScores,
                                                               bandLabel: db.eveningBucket[key].map { band(for: $0).label })))
             }
         }

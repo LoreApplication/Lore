@@ -69,6 +69,16 @@ final class SignedOutVisitTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.data(forKey: "lore.pendingVisit"))
     }
 
+    /// Core Location's "arrival unknown" is distantPast: it used to save a visit in year 1.
+    func testVisitWithNoKnownArrivalIsNotSaved() async {
+        storeSession()
+        LocationManager.shared.isSignedIn = { true }
+        await LocationManager.shared.visitDetected(
+            coord: CLLocationCoordinate2D(latitude: 40.7, longitude: -74.0),
+            arrival: .distantPast, dwell: Date().timeIntervalSince(.distantPast))
+        XCTAssertNil(LocationManager.shared.pendingVisit)
+    }
+
     func testVisitIsDroppedWhenTheSeamSaysSignedOut() async {
         storeSession()
         LocationManager.shared.isSignedIn = { false }

@@ -105,7 +105,8 @@ public struct ProfilePerson: Equatable, Identifiable {
 /// "Sam and Nia" and "you, Kemi" (you're left out) work too. "+3" counts people with no name,
 /// so they are left out.
 public func peopleNames(fromWithText text: String) -> [String] {
-    var s = text.replacingOccurrences(of: #"\+\s*\d+"#, with: ",", options: .regularExpression)
+    var s = text.replacingOccurrences(of: #"\+\s*\d+(\s+(more|others?)\b)?"#, with: ",",
+                                      options: [.regularExpression, .caseInsensitive])
     for sep in ["&", " and ", ";", "/", "\n"] {
         s = s.replacingOccurrences(of: sep, with: ",", options: .caseInsensitive)
     }

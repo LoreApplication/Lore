@@ -703,6 +703,7 @@ struct ProfileV2OwnPage: View {
     @State private var shownProfile: FriendRef?
     /// A night just logged, to scroll to once the Nights tab has it.
     @State private var scrollToNight: String?
+    @State private var scrollToTop = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Your web has been a table or more on this phone, so Profile opens on People straight away.
@@ -817,6 +818,14 @@ struct ProfileV2OwnPage: View {
             }
             scrollToNight = nil
         }
+        // Asked for the top of the page.
+        .onChange(of: scrollToTop) { _, _ in
+            if reduceMotion {
+                proxy.scrollTo(ProfileScrollID.top, anchor: .top)
+            } else {
+                withAnimation { proxy.scrollTo(ProfileScrollID.top, anchor: .top) }
+            }
+        }
         }
         .task(id: visit) {
             await tiers.load(userId: fixture == nil ? me.id : nil)
@@ -840,10 +849,13 @@ struct ProfileV2OwnPage: View {
         // request is done with here.
         .onChange(of: scrollRequest, initial: true) { _, request in
             guard let request else { return }
-            if case .night(let id) = request.target {
+            switch request.target {
+            case .night(let id):
                 tab = .nights
                 tabChosen = true
                 scrollToNight = id
+            case .top:
+                scrollToTop += 1
             }
             scrollRequest = nil
         }

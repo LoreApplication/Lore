@@ -109,6 +109,42 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(rec.followed, [ava])
     }
 
+    /// Undone while Select all is still sending: they aren't followed after all.
+    func testSomeoneUndoneDuringSelectAllStaysUnfollowed() async {
+        let rec = Recorder()
+        var fakes = services(rec)
+        var undo: (() async -> Void)?
+        let sam = self.sam
+        fakes.follow = { id in
+            rec.followed.append(id)
+            if id == sam { await undo?() }
+            return .following
+        }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        let people = model.foundPeople
+        // While Sam's follow is out, both Sam and Ava are tapped back to Follow.
+        undo = { for p in people { await model.toggleFollow(p) } }
+        await model.selectAll(reduceMotion: true)
+        XCTAssertFalse(model.found.isFollowed(sam))
+        XCTAssertFalse(model.found.isFollowed(ava))
+        XCTAssertEqual(rec.followed, [sam], "Ava's follow never went out")
+        XCTAssertEqual(rec.unfollowed.last, sam, "Sam's follow is taken back once it lands")
+    }
+
+    /// Couldn't ask is said, not shown as nobody.
+    func testAFailedContactCheckSaysSo() async {
+        var fakes = services(Recorder())
+        fakes.matchHashes = { _ in throw URLError(.notConnectedToInternet) }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        XCTAssertEqual(model.toast, "Couldn't check your contacts. Try again.")
+        XCTAssertTrue(model.foundPeople.isEmpty)
+        XCTAssertEqual(model.everyone.count, 3, "the contacts themselves are still there to invite")
+    }
+
     func testDontAllowGoesToNoRush() async {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder(), status: .denied))
         await model.findMyPeople()

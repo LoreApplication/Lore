@@ -135,7 +135,8 @@ public struct PlaceHistory: Equatable, Sendable {
                   ImportSpot(latitude: lat, longitude: lon).isReal,
                   !v.name.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
             if let i = out.firstIndex(where: {
-                PlaceGuess.sameName($0.name, v.name) && distanceMeters($0.latitude, $0.longitude, lat, lon) <= 60
+                // The distance first: comparing names is slow, and nearly every pair is far apart.
+                distanceMeters($0.latitude, $0.longitude, lat, lon) <= 60 && PlaceGuess.sameName($0.name, v.name)
             }) {
                 out[i].count += 1
             } else {

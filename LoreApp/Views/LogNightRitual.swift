@@ -761,7 +761,7 @@ struct LNFaceOffCard: View {
                 .overlay(alignment: .topLeading) {
                     if let tag {
                         Text(tag).ln(11.5, .bold).foregroundColor(.white)
-                            .padding(.horizontal, 9).frame(height: 24)
+                            .padding(.horizontal, 9).padding(.vertical, 3).frame(minHeight: 24)
                             .background(Capsule().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.92)))
                             .padding(10)
                     }
@@ -970,7 +970,7 @@ struct LNStopRow: View {
                     ProgressView().scaleEffect(0.8)
                 } else if stop.bestGuess {
                     Text(BestGuess.check).ln(13, .bold).foregroundColor(LN.ink)
-                        .padding(.horizontal, 13).frame(height: 30)
+                        .padding(.horizontal, 13).padding(.vertical, 3).frame(minHeight: 30)
                         .background(Capsule().fill(LN.gradient))
                 } else {
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LN.text2)
@@ -1090,8 +1090,8 @@ struct LogStopsMap: View {
         let lats = coords.map(\.latitude), lons = coords.map(\.longitude)
         let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2,
                                             longitude: (lons.min()! + lons.max()!) / 2)
-        let span = MKCoordinateSpan(latitudeDelta: max(0.004, (lats.max()! - lats.min()!) * 1.8),
-                                    longitudeDelta: max(0.004, (lons.max()! - lons.min()!) * 1.8))
+        let span = MKCoordinateSpan(latitudeDelta: min(180, max(0.004, (lats.max()! - lats.min()!) * 1.8)),
+                                    longitudeDelta: min(360, max(0.004, (lons.max()! - lons.min()!) * 1.8)))
         position = .region(MKCoordinateRegion(center: center, span: span))
     }
 }
@@ -1166,7 +1166,7 @@ struct LNPlaceCard: View {
                 Spacer(minLength: 4)
                 if best {
                     Text(BestGuess.bestGuessTag).ln(10.5, .regular, .mono).foregroundColor(LN.ink)
-                        .padding(.horizontal, 9).frame(height: 24)
+                        .padding(.horizontal, 9).padding(.vertical, 3).frame(minHeight: 24)
                         .background(Capsule().fill(LN.gradient))
                 }
             }
@@ -1390,7 +1390,8 @@ struct AddStopSheet: View {
 struct StopEditSheet: View {
     @Binding var stops: [StopDraft]
     let tmpId: String
-    @Binding var photosLoading: Bool
+    /// True as a pick starts loading, false once it is done, each once.
+    let onPhotosLoading: (Bool) -> Void
     let onDone: () -> Void
 
     private var one: Binding<[StopDraft]> {
@@ -1422,7 +1423,9 @@ struct StopEditSheet: View {
             }
             .padding(.horizontal, LN.edge).padding(.top, 8).padding(.bottom, 20)
         }
-        .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
+        // Not `PhotosLoadingKey`: this sheet can be closed while photos still load, and then its
+        // last word was "loading", which left Rank off for good.
+        .environment(\.photosLoadingSink, onPhotosLoading)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(34)

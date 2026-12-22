@@ -107,7 +107,9 @@ public struct ZipArchive {
                 total = t; size = s; offset = o
             }
         }
-        guard offset + size <= UInt64(data.count) else { throw ZipArchiveError.corrupt }
+        // Not `offset + size`: the numbers come from the file, and a broken one can overflow the sum.
+        let length = UInt64(data.count)
+        guard size <= length, offset <= length - size else { throw ZipArchiveError.corrupt }
 
         var entries: [ZipEntry] = []
         var at = Int(offset)

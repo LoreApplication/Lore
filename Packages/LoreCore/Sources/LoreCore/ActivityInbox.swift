@@ -317,12 +317,8 @@ public enum ActivityInbox {
         if seconds < 60 { return "now" }
         if seconds < 3600 { return "\(Int(seconds / 60))m" }
         if calendar.isDate(date, inSameDayAs: now) || seconds < recentSeconds { return "\(Int(seconds / 3600))h" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.dateFormat = seconds < 6 * 86_400 ? "EEE" : "MMM d"
-        return f.string(from: date)
+        return DateLabelFormatters.shared.string(date, seconds < 6 * 86_400 ? "EEE" : "MMM d",
+                                                 locale: Locale(identifier: "en_US_POSIX"), calendar: calendar)
     }
 
     /// Whether the bell shows its dot: something newer than when Activity was last opened.

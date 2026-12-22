@@ -629,6 +629,8 @@ final class AuthModel: ObservableObject {
         PendingClaimStore().clear()
         // The "Top x% in NYC" kept for an offline Profile.
         CityRankMemory.removeAll()
+        // Activity's rows and the bell's dot: they are this account's.
+        ActivityModel.shared.reset()
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.

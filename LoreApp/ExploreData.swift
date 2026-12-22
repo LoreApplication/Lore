@@ -196,7 +196,8 @@ final class ExploreModel: ObservableObject {
 
     /// Your own nights as faint lines: every night you logged (imported ones too) with a place.
     static func ownRoutes(_ db: AppDatabase, scores: [String: Double]) -> [ExploreRoute] {
-        let order = db.eveningRank + db.evenings.keys.filter { !db.eveningRank.contains($0) }.sorted()
+        let ranked = Set(db.eveningRank)
+        let order = db.eveningRank + db.evenings.keys.filter { !ranked.contains($0) }.sorted()
         return order.compactMap { id in
             guard let ev = db.evenings[id] else { return nil }
             let stops = ev.stopIds.compactMap { db.items[$0] }.map {
@@ -315,14 +316,46 @@ final class ActivityModel: ObservableObject {
         await refresh()
     }
 
-    /// The first page.
+    /// The account's turn. `reset` moves it on, so an answer asked for by the account that just
+    /// left is dropped instead of filling the next account's inbox.
+    private var generation = 0
+    private var refreshTask: Task<Void, Never>?
+
+    /// Logged out, or another account signed in: nothing of the last account's inbox stays.
+    func reset() {
+        generation += 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        events = []
+        loading = false
+        loadFailed = false
+        available = true
+        hasUnread = false
+        hasMore = false
+    }
+
+    /// The first page. Asked for again while it is out (the dot's check, then Activity opening),
+    /// it waits for the same answer, so opening Activity marks what that answer brought as seen.
     func refresh() async {
+        if let refreshTask { return await refreshTask.value }
+        let started = generation
+        let task = Task { await self.performRefresh(started: started) }
+        refreshTask = task
+        await task.value
+    }
+
+    private func performRefresh(started: Int) async {
+        guard started == generation else { return }
+        defer { if started == generation { refreshTask = nil } }
         guard !loading else { return }
         loading = true
-        defer { loading = false }
+        defer { if started == generation { loading = false } }
         do {
-            guard let page = try await fetch(nil) else {
+            let answer = try await fetch(nil)
+            guard started == generation else { return }
+            guard let page = answer else {
                 available = false
+                loadFailed = false
                 events = []
                 hasUnread = false
                 return
@@ -333,23 +366,26 @@ final class ActivityModel: ObservableObject {
             hasMore = ActivityInbox.nextCursor(after: page) != nil
             hasUnread = ActivityInbox.hasUnread(newest: page.first?.createdAt, lastSeen: lastSeen)
         } catch {
+            guard started == generation else { return }
             loadFailed = events.isEmpty
         }
     }
 
     func loadMore() async {
         guard hasMore, !loading, let cursor = ActivityInbox.nextCursor(after: events) else { return }
+        let started = generation
         loading = true
-        defer { loading = false }
-        guard let page = try? await fetch(cursor) else { return }
+        defer { if started == generation { loading = false } }
+        guard let page = try? await fetch(cursor), started == generation else { return }
         let known = Set(events.map(\.id))
         events += page.filter { !known.contains($0.id) }
         hasMore = ActivityInbox.nextCursor(after: page) != nil
     }
 
-    /// Opening Activity clears the dot.
+    /// Opening Activity clears the dot. With nothing loaded (a failed load) nothing was seen, so
+    /// what is waiting on the server still lights the dot next time.
     func markSeen() {
-        let newest = events.map(\.createdAt).max() ?? Date()
+        guard let newest = events.map(\.createdAt).max() else { return }
         UserDefaults.standard.set(max(newest, lastSeen ?? .distantPast).timeIntervalSinceReferenceDate, forKey: lastSeenKey)
         hasUnread = false
     }

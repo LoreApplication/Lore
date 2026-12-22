@@ -236,7 +236,8 @@ enum NightClaimRunner {
         guard let token = store.current() else { return .nothing }
         do {
             let status = try await claim(token)
-            store.clear()
+            // A second invite link opened while this one was out waits its own turn.
+            if store.current() == token { store.clear() }
             if let notice = nightClaimNotice(status) {
                 guard case .claimed(_, let nightId) = status else { return .refused }
                 return .claimed(notice: notice, nightId: nightId)

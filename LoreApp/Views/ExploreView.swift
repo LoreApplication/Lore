@@ -140,7 +140,11 @@ struct ExploreView: View {
     /// Every night on screen, and what the map can draw. `peopleListed` is in it, so a night the
     /// list filled in from another window opens with its line and pins.
     private var allRoutes: [ExploreRoute] { peopleListed + ownRoutes + picks + crowd }
-    private var selected: ExploreRoute? { allRoutes.first { $0.id == selectedId } }
+    /// Nil at once with nothing open: every route list is built to look one up, on every redraw.
+    private var selected: ExploreRoute? {
+        guard let selectedId else { return nil }
+        return allRoutes.first { $0.id == selectedId }
+    }
     /// Every night, in the sheet's order, nearest first on Near me: the peek's row and the pager.
     private var browseRoutes: [ExploreRoute] {
         ExploreBrowse.order(ExploreListOrder.browseGroups(postingFriends: postingFriends, people: peopleListed,
@@ -433,6 +437,7 @@ struct ExploreView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(ExplorePeekCopy.searchPlaceholder)
         .accessibilityAddTraits(.isSearchField)
+        .accessibilityIdentifier("explore.search")
     }
 
     /// Near me (was a Near me / Friends' nights switch): frames the map around you.

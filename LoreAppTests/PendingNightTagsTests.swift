@@ -360,6 +360,20 @@ final class PendingNightTagsTests: XCTestCase {
         XCTAssertEqual(outcome, .nothing)
     }
 
+    /// A second invite link opened while the first claim is out is kept for its own turn.
+    func testASecondLinkDuringAClaimIsKept() async throws {
+        store.save(token)
+        let first = try XCTUnwrap(store.current())
+        let second = String(first.reversed())
+        let kept = store
+        _ = await NightClaimRunner.run(store: store) { _ in
+            kept.save(second)
+            return .refused
+        }
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(store.current(), second)
+    }
+
     func testClaimedShowsTheNightAndClearsTheToken() async throws {
         store.save(token)
         server.respond = { method, path in

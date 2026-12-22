@@ -267,6 +267,24 @@ final class OverlapAddSafetyTests: XCTestCase {
         XCTAssertEqual(kept(outbox), ["s-pisellino"], "still kept for when this account signs in")
     }
 
+    func testAnAccountSwitchInTheUndoWindowSendsNothing() async {
+        let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
+        let outbox = tempOutbox()
+        var account = me
+        let model = AddToMyNightModel(sourceNightId: OverlapDemo.samsNight.nightId, ownerName: "Sam",
+                                      service: service, meId: { account }, outbox: outbox)
+        model.undoWindow = 300_000_000
+        model.retryDelays = []
+        await model.load()
+        let adding = Task { await model.addAll() }
+        for _ in 0..<100 where model.phase != .added { await Task.yield() }
+        account = OverlapDemo.sam
+        await adding.value
+        XCTAssertTrue(service.added.isEmpty, "never sent as the next account")
+        XCTAssertFalse(outbox.hasFailures, "not on the next account's banner")
+        XCTAssertEqual(Set(kept(outbox)), ["s-pisellino", "s-lebain"], "kept for its own account")
+    }
+
     func testAServerWithoutTheFunctionKeepsNothing() async {
         let service = FakeOverlapService(nights: [OverlapDemo.samsNight])
         let outbox = tempOutbox()

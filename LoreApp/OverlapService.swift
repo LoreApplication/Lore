@@ -522,6 +522,7 @@ final class OverlapAddOutbox: @unchecked Sendable {
 
     /// Whether this account is the one signed in now. Asked right before every request: an add
     /// waits its turn and its quiet retries, and must not go out as whoever signed in meanwhile.
+    /// A screen's `send` asks with the same account source that named the add's owner instead.
     private let isSignedIn: (String) -> Bool
 
     init(store: PendingStopAddStore?, isSignedIn: @escaping (String) -> Bool = { _ in true }) {
@@ -565,10 +566,11 @@ final class OverlapAddOutbox: @unchecked Sendable {
 
     /// One try at the server, after any add already on its way (each try waits its turn, not the
     /// quiet retries' pauses).
-    private func write(_ add: PendingStopAdd, service: OverlapService) async throws -> AddedToNight {
+    private func write(_ add: PendingStopAdd, service: OverlapService,
+                       isSignedIn: (String) -> Bool) async throws -> AddedToNight {
         try await oneAtATime.run {
             // Still kept on this phone for its own account's next sign-in.
-            guard add.ownerId.isEmpty || self.isSignedIn(add.ownerId) else { throw CancellationError() }
+            guard add.ownerId.isEmpty || isSignedIn(add.ownerId) else { throw CancellationError() }
             return try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
         }
     }
@@ -586,13 +588,15 @@ final class OverlapAddOutbox: @unchecked Sendable {
     /// without the function: dropped (it can never land), and `missingFunction` is rethrown so
     /// the screen falls back. Any other failure: it stays on disk for the next retry, its line
     /// goes on the banner when `announce`, and the error is rethrown for the screen's own line.
+    /// `isSignedIn` is the screen's own view of who is signed in (nil: the outbox's).
     @discardableResult
     func send(_ add: PendingStopAdd, service: OverlapService, retryDelays: [UInt64],
-              announce: Bool = true) async throws -> AddedToNight {
+              announce: Bool = true, isSignedIn: ((String) -> Bool)? = nil) async throws -> AddedToNight {
+        let stillSignedIn = isSignedIn ?? self.isSignedIn
         lock.withLock { _ = busy.insert(add.id) }
         do {
             let result = try await overlapRetrying(delays: retryDelays) {
-                try await write(add, service: service)
+                try await write(add, service: service, isSignedIn: stillSignedIn)
             }
             removeFromDisk(add)
             let handler = lock.withLock { () -> ((Bool) -> Void)? in
@@ -639,7 +643,7 @@ final class OverlapAddOutbox: @unchecked Sendable {
             }
             do {
                 _ = try await overlapRetrying(delays: retryDelays) {
-                    try await write(add, service: service)
+                    try await write(add, service: service, isSignedIn: isSignedIn)
                 }
                 removeFromDisk(add)
                 lock.withLock {
@@ -672,6 +676,12 @@ final class OverlapAddOutbox: @unchecked Sendable {
 func overlapFailureReason(_ error: Error) -> String {
     if case .failed(let message)? = error as? OverlapServiceError { return plainReason(message) }
     return plainMessage(error, fallback: "Try again.")
+}
+
+/// Whether `meId` still answers with an add's owner. A screen names the owner from `meId` at the
+/// tap, so the check before each request has to ask `meId` too (in the app, the signed-in account).
+private func stillAnswers(_ meId: @escaping () -> String?) -> (String) -> Bool {
+    { owner in meId()?.lowercased() == owner.lowercased() }
 }
 
 // MARK: - "+ Add to my night" on a friend's night
@@ -826,7 +836,8 @@ final class AddToMyNightModel: ObservableObject {
                 ?? PendingStopAdd(ownerId: meId() ?? "", sourceNightId: sourceNightId, stopId: stopId,
                                   placeName: stop.name, date: display?.date ?? "")
             do {
-                try await outbox.send(add, service: service, retryDelays: retryDelays)
+                try await outbox.send(add, service: service, retryDelays: retryDelays,
+                                      isSignedIn: stillAnswers(meId))
                 committed.insert(stop.id)
             } catch OverlapServiceError.missingFunction {
                 // The server can't take adds yet: none of them can land, so none is kept.
@@ -1011,7 +1022,8 @@ final class MorningSuggestionsModel: ObservableObject {
         held[s.id] = nil
         if done?.suggestion == s { done?.canUndo = false }
         do {
-            try await outbox.send(add, service: service, retryDelays: retryDelays)
+            try await outbox.send(add, service: service, retryDelays: retryDelays,
+                                  isSignedIn: stillAnswers(meId))
         } catch {
             // No dead end: the line comes back with its Add button.
             if done?.suggestion == s { done = nil }

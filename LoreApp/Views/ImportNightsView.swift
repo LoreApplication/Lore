@@ -725,9 +725,9 @@ struct ImportCardView: View {
                 notHereButton(stop)
             }
             if open {
-                changeStop(stop)
+                changeStop(stop, number: number)
             } else {
-                quickFixes(stop)
+                quickFixes(stop, number: number)
             }
         }
         .padding(Theme.spaceMD)
@@ -756,7 +756,13 @@ struct ImportCardView: View {
     static let quickAlternativeCount = 2
 
     static func quickAlternatives(_ stop: MatchedStop) -> [ImportPlace] {
-        stop.photoCount > 0 ? Array(stop.alternatives.prefix(quickAlternativeCount)) : []
+        stop.photoCount > 0 ? Array(listedAlternatives(stop).prefix(quickAlternativeCount)) : []
+    }
+
+    /// The stop's other places as pills show them: by name, so each name once and never the place
+    /// it has now.
+    static func listedAlternatives(_ stop: MatchedStop) -> [ImportPlace] {
+        PlaceChoices.distinct(stop.alternatives, besides: stop.place)
     }
 
     /// The stop's top places when Lore isn't sure which it was (`MatchedStop.unsureOptions`): the
@@ -781,15 +787,29 @@ struct ImportCardView: View {
         offersSearch(stop) && !PrivatePlace.isPrivate(subtype: stop.place.subtype)
     }
 
+    /// The open card's house party pill: unless the stop is someone's place, or "House party" is on
+    /// its list already (it was picked, then changed).
+    static func listsHouseParty(_ stop: MatchedStop) -> Bool {
+        let party = DeepvisionHouseParty.place()
+        return !PrivatePlace.isPrivate(subtype: stop.place.subtype)
+            && !stop.alternatives.contains { PlaceChoices.isSame($0, party) }
+    }
+
     /// What VoiceOver says for the closed card's two ways out. They name the stop, since every
     /// card has them.
     static func housePartyLabel(for name: String) -> String { "\(PrivatePlace.defaultName) instead of \(name)" }
     static func searchLabel(for name: String) -> String { "\(searchAnotherAction) instead of \(name)" }
 
+    /// Identifiers for UI tests, with the stop's number on the card since every stop has the same
+    /// buttons: "stop.2.choice.1" is the second stop's first choice (its guess).
+    static func choiceId(stop number: Int, rank: Int) -> String { "stop.\(number).choice.\(rank)" }
+    static func housePartyId(stop number: Int) -> String { "stop.\(number).houseParty" }
+    static func searchId(stop number: Int) -> String { "stop.\(number).search" }
+
     /// The closed card's one-tap answers: the top three places when Lore isn't sure (or the next
     /// two when it is), then the house party pill and Search for when it was none of them.
     @ViewBuilder
-    private func quickFixes(_ stop: MatchedStop) -> some View {
+    private func quickFixes(_ stop: MatchedStop, number: Int) -> some View {
         let choices = Self.unsureChoices(stop)
         let quick = choices.isEmpty ? Self.quickAlternatives(stop) : []
         if !choices.isEmpty {
@@ -801,34 +821,44 @@ struct ImportCardView: View {
                     ImportChoiceRow(name: option.place.name, detail: option.detail(),
                                     isGuess: option.place == stop.place,
                                     label: Self.choiceLabel(option, for: stop)) { pick(option.place, for: stop) }
-                        .accessibilityIdentifier("stop.choice.\(i + 1)")
+                        .accessibilityIdentifier(Self.choiceId(stop: number, rank: i + 1))
                 }
             }
         }
         if !quick.isEmpty || Self.offersSearch(stop) {
-            WrapHStack(spacing: Theme.spaceSM) {
+            ChipFlow(spacing: Theme.spaceSM) {
                 ForEach(Array(quick.enumerated()), id: \.offset) { i, place in
-                    ImportPill(title: place.name, label: "Change to \(place.name)") { pick(place, for: stop) }
+                    ImportPill(title: place.name, icon: Self.icon(for: place), label: "Change to \(place.name)") { pick(place, for: stop) }
                         // The guess, on the card already, is the first choice.
-                        .accessibilityIdentifier("stop.choice.\(i + 2)")
+                        .accessibilityIdentifier(Self.choiceId(stop: number, rank: i + 2))
                 }
                 if Self.offersHouseParty(stop) {
                     ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
                                label: Self.housePartyLabel(for: stop.place.name)) { pickHouseParty(for: stop) }
-                        .accessibilityIdentifier("stop.houseParty")
+                        .accessibilityIdentifier(Self.housePartyId(stop: number))
                 }
                 if Self.offersSearch(stop) {
                     ImportPill(title: Self.searchAnotherAction, icon: "magnifyingglass", accent: true,
                                label: Self.searchLabel(for: stop.place.name)) { searching = SearchingStop(stop: stop) }
-                        .accessibilityIdentifier("stop.search")
+                        .accessibilityIdentifier(Self.searchId(stop: number))
                 }
             }
         }
     }
 
     /// A friend's home or a house party: kept with its photos, never with a map spot.
-    private func pickHouseParty(for stop: MatchedStop) {
-        pick(DeepvisionHouseParty.place(latitude: stop.place.latitude, longitude: stop.place.longitude), for: stop)
+    /// It's where the photos were, not at the place it replaces: that may be one searched for
+    /// across town.
+    static func houseParty(for stop: MatchedStop) -> ImportPlace {
+        DeepvisionHouseParty.place(latitude: stop.photoSpot?.latitude ?? stop.place.latitude,
+                                   longitude: stop.photoSpot?.longitude ?? stop.place.longitude)
+    }
+
+    private func pickHouseParty(for stop: MatchedStop) { pick(Self.houseParty(for: stop), for: stop) }
+
+    /// Someone's place keeps its icon when it's back on the list. Other places have none.
+    private static func icon(for place: ImportPlace) -> String? {
+        PrivatePlace.isPrivate(subtype: place.subtype) ? PrivatePlace.icon : nil
     }
 
     /// A pill or a search result: the stop takes the place, and its card closes.
@@ -843,22 +873,25 @@ struct ImportCardView: View {
     }
 
     /// The open card: the other places it could have been, Search, and the stop's take.
-    private func changeStop(_ stop: MatchedStop) -> some View {
+    private func changeStop(_ stop: MatchedStop, number: Int) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            Text(stop.alternatives.isEmpty ? "Search for the place you were at." : Self.alternativesPrompt)
+            Text(Self.listedAlternatives(stop).isEmpty ? "Search for the place you were at." : Self.alternativesPrompt)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            WrapHStack(spacing: Theme.spaceSM) {
-                ForEach(Array(stop.alternatives.enumerated()), id: \.offset) { _, place in
-                    ImportPill(title: place.name, label: "Change to \(place.name)") { pick(place, for: stop) }
+            ChipFlow(spacing: Theme.spaceSM) {
+                ForEach(Array(Self.listedAlternatives(stop).enumerated()), id: \.offset) { i, place in
+                    ImportPill(title: place.name, icon: Self.icon(for: place), label: "Change to \(place.name)") { pick(place, for: stop) }
+                        .accessibilityIdentifier(Self.choiceId(stop: number, rank: i + 2))
                 }
                 ImportPill(title: Self.searchAction, icon: "magnifyingglass", accent: true,
                            label: "Search for another place") {
                     searching = SearchingStop(stop: stop)
                 }
-                if !PrivatePlace.isPrivate(subtype: stop.place.subtype) {
+                .accessibilityIdentifier(Self.searchId(stop: number))
+                if Self.listsHouseParty(stop) {
                     ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
                                label: "Change to \(PrivatePlace.defaultName)") { pickHouseParty(for: stop) }
+                        .accessibilityIdentifier(Self.housePartyId(stop: number))
                 }
             }
             takeMenu(stop)
@@ -933,13 +966,16 @@ struct ImportStopNumber: View {
     }
 }
 
-/// A place to change a stop to, or Search. At least 44pt tall; a long name wraps.
+/// A place to change a stop to, or Search. At least 44pt each way; a long name wraps. Its corners
+/// are a capsule's on one line and stay that round on more: a real capsule's grow with the height
+/// and cut into the first and last lines.
 struct ImportPill: View {
     let title: String
     var icon: String? = nil
     var accent = false
     let label: String
     let action: () -> Void
+    private static let shape = RoundedRectangle(cornerRadius: 22)
 
     var body: some View {
         Button(action: action) {
@@ -950,20 +986,22 @@ struct ImportPill: View {
             .font(Theme.caption).fontWeight(.semibold)
             .foregroundColor(accent ? Theme.accent : Theme.text)
             .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
-            .frame(minHeight: 44)
+            .frame(minWidth: 44, minHeight: 44)
             .background(Theme.background)
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-            .clipShape(Capsule())
-            .contentShape(Capsule())
+            .overlay(Self.shape.stroke(Theme.border, lineWidth: 1))
+            .clipShape(Self.shape)
+            .contentShape(Self.shape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        // Voice Control: "Tap Dante", what the pill shows.
+        .accessibilityInputLabels([title])
     }
 }
 
 /// One of a stop's top places, as a row to tap: its name, and under it what kind of place it is
-/// and how far from the photos. The current guess is marked, so it's plain which one stands if
-/// nothing is tapped.
+/// and how far from the photos. The current guess is marked and outlined, so it's plain which one
+/// stands if nothing is tapped.
 struct ImportChoiceRow: View {
     let name: String
     let detail: String
@@ -977,6 +1015,8 @@ struct ImportChoiceRow: View {
             HStack(alignment: .center, spacing: Theme.spaceMD) {
                 Image(systemName: isGuess ? "largecircle.fill.circle" : "circle")
                     .font(Theme.body).foregroundColor(isGuess ? Theme.accent : Theme.textSecondary)
+                    // Any bigger and it takes the width the name needs at the largest sizes.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
@@ -989,12 +1029,13 @@ struct ImportChoiceRow: View {
             .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceSM)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .background(Theme.background)
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(Theme.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMD).stroke(isGuess ? Theme.accent : Theme.border, lineWidth: 1))
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityInputLabels([name])
         .accessibilityAddTraits(isGuess ? .isSelected : [])
     }
 }

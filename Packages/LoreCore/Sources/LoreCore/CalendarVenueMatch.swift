@@ -90,7 +90,7 @@ public enum CalendarVenueMatch {
         .sorted { abs($0.startsAt.timeIntervalSince(arrival)) < abs($1.startsAt.timeIntervalSince(arrival)) }
     }
 
-    /// The evening plan in an event, or nil when it isn't one: cancelled, declined, all day, from a
+    /// The afternoon or evening plan in an event, or nil when it isn't one: cancelled, declined, all day, from a
     /// birthday or subscribed calendar, outside 2 PM to 4 AM, longer than 12 hours, travel or an
     /// appointment, or naming no place.
     public static func plan(_ e: ImportEvent, calendar: Calendar) -> PlannedVenue? {

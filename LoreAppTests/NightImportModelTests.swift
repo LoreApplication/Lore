@@ -210,6 +210,8 @@ final class NightImportModelTests: XCTestCase {
             XCTAssertTrue(text.contains("suggest"), "\(key) says what it's for: \(text)")
             XCTAssertTrue(text.contains("never uploaded"), "\(key) says what Lore doesn't do: \(text)")
         }
+        let calendar = Bundle.main.object(forInfoDictionaryKey: "NSCalendarsFullAccessUsageDescription") as? String
+        XCTAssertTrue(calendar?.contains("afternoon and evening plans") == true, "a night starts at 2 PM")
     }
 
     // MARK: Stepping through

@@ -529,9 +529,16 @@ final class DeepvisionV2AppTests: XCTestCase {
         home.answer("draft-0", wasThere: true)
         XCTAssertEqual(box.heldCount, 1)
         home.makeSomeonesPlace("draft-0")
+        XCTAssertEqual(box.heldCount, 0, "the Yes no longer stands")
         box.nightSaved(date: night, venues: home.stops.map(\.name))
         XCTAssertEqual(box.heldCount, 0)
         XCTAssertEqual(sent.batches.count, 0, "the place that was confirmed isn't on the saved night")
+
+        // Picked, then taken off the draft.
+        let gone = asking(feedback: box)
+        gone.choose("draft-0", candidate(sideBar))
+        gone.remove("draft-0")
+        XCTAssertEqual(box.heldCount, 0)
 
         // "Not a night out": the draft is put away, and so are its answers.
         let away = asking(feedback: box)

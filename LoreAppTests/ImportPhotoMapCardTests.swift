@@ -262,6 +262,56 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertNotNil(flow.stops[0].latitude, "the bar before it keeps its own")
     }
 
+    /// A house party picked, then changed: it's on the list once, not as a second pill too.
+    func testAHousePartyThatWasChangedIsListedOnce() throws {
+        var card = night
+        card.stops[1].choose(ImportCardView.houseParty(for: card.stops[1]))
+        XCTAssertFalse(ImportCardView.listsHouseParty(card.stops[1]))
+        card.stops[1].choose(viaCarota)
+        XCTAssertFalse(ImportCardView.listsHouseParty(card.stops[1]), "the list has it")
+        XCTAssertTrue(ImportCardView.listsHouseParty(card.stops[0]))
+        try ScreenElements.read(view(card, expanded: "2"), height: 4_500) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertEqual(labels.filter { $0 == "Change to \(PrivatePlace.defaultName)" }.count, 1, "\(labels)")
+        }
+    }
+
+    func testTwoListingsOfOneNameAreOnePill() {
+        let again = ImportPlace(name: viaCarota.name, category: viaCarota.category,
+                                latitude: viaCarota.latitude + 0.0002, longitude: viaCarota.longitude)
+        let guessed = stop("1", pisellino, 21, ids: ["a"], alternatives: [viaCarota, again, employeesOnly])
+        XCTAssertEqual(ImportCardView.quickAlternatives(guessed), [viaCarota, employeesOnly])
+    }
+
+    /// At the largest text every one-tap answer stays inside the card and is big enough to tap.
+    func testTheAnswersStayOnTheCardAtTheLargestText() throws {
+        var card = night
+        card.stops[1].alternatives = [ImportPlace(name: "The Extraordinarily Long Named Cocktail Lounge and Restaurant",
+                                                  category: .drinks, latitude: viaCarota.latitude,
+                                                  longitude: viaCarota.longitude)]
+        try ScreenElements.read(view(card), size: .accessibility5, height: 9_000) { elements in
+            let answers = elements.filter {
+                let label = $0.accessibilityLabel ?? ""
+                return $0.accessibilityTraits.contains(.button)
+                    && (label.hasPrefix("Change to ") || label.contains(" instead of "))
+            }
+            XCTAssertEqual(answers.count, 7, "\(ScreenElements.labels(elements))")
+            for answer in answers {
+                let frame = answer.accessibilityFrame
+                XCTAssertGreaterThanOrEqual(frame.height, 44 - 0.01, answer.accessibilityLabel ?? "")
+                XCTAssertGreaterThanOrEqual(frame.width, 44 - 0.01, answer.accessibilityLabel ?? "")
+                XCTAssertGreaterThanOrEqual(frame.minX, 0, answer.accessibilityLabel ?? "")
+                XCTAssertLessThanOrEqual(frame.maxX, XLLayoutProbe.phone.width, answer.accessibilityLabel ?? "")
+            }
+        }
+    }
+
+    func testEachStopsButtonsHaveTheirOwnIdentifiers() {
+        XCTAssertEqual(ImportCardView.choiceId(stop: 2, rank: 1), "stop.2.choice.1")
+        XCTAssertNotEqual(ImportCardView.housePartyId(stop: 1), ImportCardView.housePartyId(stop: 2))
+        XCTAssertNotEqual(ImportCardView.searchId(stop: 1), ImportCardView.searchId(stop: 2))
+    }
+
     // MARK: Inside "Not here?"
 
     func testPickingAPillSwapsThePlace() throws {

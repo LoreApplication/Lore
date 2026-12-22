@@ -90,7 +90,6 @@ public struct DeepvisionFeedback: Equatable, Sendable {
         guard !name.isEmpty, !PrivatePlace.isPrivate(subtype: picked.subtype), let pin, pin.isReal,
               ImportSpot(latitude: picked.latitude, longitude: picked.longitude).isReal else { return nil }
         let (choice, rank) = Self.choice(picked: name, guess: guess, options: options, fromSearch: fromSearch)
-        let clock = calendar.dateComponents([.hour, .minute], from: arrival)
         self.nightDate = nightDate ?? visitNightDate(arrivedAt: arrival, calendar: calendar)
         venue = name
         category = picked.category.rawValue
@@ -100,7 +99,7 @@ public struct DeepvisionFeedback: Equatable, Sendable {
         longitude = PlaceHistory.rounded(pin.longitude)
         altitudeMeters = altitude.flatMap { $0.isFinite && abs($0) < 10_000 ? Int($0.rounded()) : nil }
         accuracyMeters = accuracy.flatMap { $0.isFinite && $0 > 0 && $0 < 10_000 ? Int(($0 / 5).rounded(.up)) * 5 : nil }
-        minutes = (clock.hour ?? 0) * 60 + ((clock.minute ?? 0) / 15) * 15
+        minutes = Self.quarterHour(arrival, calendar: calendar)
         self.choice = choice
         self.rank = rank
         let guessed = String(guess.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxName))
@@ -127,6 +126,12 @@ public struct DeepvisionFeedback: Equatable, Sendable {
         let heights = altitudes.filter { ids.contains($0.photoId) }.map(\.altitude.meters).sorted()
         guard !heights.isEmpty else { return nil }
         return heights[(heights.count - 1) / 2]
+    }
+
+    /// Minutes since local midnight, to the quarter hour below.
+    static func quarterHour(_ date: Date, calendar: Calendar) -> Int {
+        let clock = calendar.dateComponents([.hour, .minute], from: date)
+        return (clock.hour ?? 0) * 60 + ((clock.minute ?? 0) / 15) * 15
     }
 
     /// Two answers about the same stop: the same night, spot and time.
@@ -187,6 +192,14 @@ public struct DeepvisionFeedbackContext: Equatable, Sendable {
                            calendar: storedDayCalendar(timeZone: timeZone), guess: guess, options: options,
                            fromSearch: fromSearch, nightDate: nightDate)
     }
+
+    /// `answer` is about this stop (`DeepvisionFeedback.isSameStop`).
+    func isAbout(_ answer: DeepvisionFeedback) -> Bool {
+        guard let pin else { return false }
+        return answer.nightDate == nightDate && answer.latitude == PlaceHistory.rounded(pin.latitude)
+            && answer.longitude == PlaceHistory.rounded(pin.longitude)
+            && answer.minutes == DeepvisionFeedback.quarterHour(arrival, calendar: storedDayCalendar(timeZone: timeZone))
+    }
 }
 
 /// The arguments of `deepvision_feedback`: one kept night's answers.
@@ -222,6 +235,12 @@ public struct DeepvisionFeedbackQueue: Equatable, Sendable {
         held.removeAll { $0.isSameStop(as: feedback) }
         held.append(feedback)
         if held.count > Self.maxHeld { held.removeFirst(held.count - Self.maxHeld) }
+    }
+
+    /// The stop became someone's place, or was taken off the night: what was answered about it
+    /// before is forgotten. Without this, a night with another stop at that place would send it.
+    public mutating func forget(_ stop: DeepvisionFeedbackContext) {
+        held.removeAll { stop.isAbout($0) }
     }
 
     /// The night was skipped, or its draft thrown away: its answers are forgotten.

@@ -850,7 +850,7 @@ func likelyHomes(_ photosByNight: [String: [ImportPhoto]],
 
 // MARK: - Calendar events into stops
 
-/// The place to look up for an event, or nil when it isn't an evening at a place: wrong hours,
+/// The place to look up for an event, or nil when it isn't a night out's plan at a place: wrong hours,
 /// no place, a call, a street address (often someone's home), or something private.
 func venueHint(for e: ImportEvent, calendar: Calendar, config: NightImportConfig = .standard) -> String? {
     guard !e.isAllDay, e.endsAt >= e.startsAt,
@@ -1018,7 +1018,10 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
         if alternatives.contains(other) { return change(to: other) }
         pickedByHand = true
         guard other != place else { return }
-        alternatives.insert(place, at: 0)
+        // Search can find a place already listed with its pin a few meters off, and "House party"
+        // can be picked twice: each is one choice, listed once.
+        alternatives.removeAll { PlaceChoices.isSame($0, other) }
+        if !PlaceChoices.isSame(place, other) { alternatives.insert(place, at: 0) }
         place = other
     }
 

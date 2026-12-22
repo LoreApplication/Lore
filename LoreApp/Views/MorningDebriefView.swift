@@ -644,7 +644,8 @@ final class AutoDraftModel: ObservableObject {
     /// newest may land.
     private var builds = 0
     /// The stops taken off the card, so a rebuild doesn't put them back.
-    private var takenOff: [DraftRebuild.Spot] = []    /// Where "Not a night out" is kept (`notANightOut`).
+    private var takenOff: [DraftRebuild.Spot] = []
+    /// Where "Not a night out" is kept (`notANightOut`).
     private let dismissals: NightDraftDismissalStore
     /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
     private let loggedPlaces: () async -> [KnownPlace]

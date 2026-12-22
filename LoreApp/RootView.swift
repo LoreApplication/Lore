@@ -712,35 +712,50 @@ final class AppModel: ObservableObject {
 
     /// Sets who a just-logged night was with, and tags friends on it. The local night changes
     /// right away; the server writes run once the night's first save lands (or now, if it has).
-    func addPeople(nightId: String, person: String, friends: [SBFriend]) {
-        let who = singleLineText(person)
-        guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
-        let base = NightEditSnapshot(nightId: nightId, in: db)        var next = db
+    /// `replacing` is what an earlier save from the same screen put on the night (this function's
+    /// last answer): anyone in it who isn't in `friends` any more comes off the night again.
+    @discardableResult
+    func addPeople(nightId: String, person: String, friends: [SBFriend], replacing: WhoSaved? = nil) -> WhoSaved? {
+        guard let night = db.evenings[nightId] else { return replacing }
+        let tags = db.nightTags[nightId] ?? []
+        let save = WhoSave(person: person, friends: friends, tags: tags, current: night.person, replacing: replacing)
+        guard !save.isEmpty || (replacing == nil && !friends.isEmpty) else { return save.saved }
+        let base = NightEditSnapshot(nightId: nightId, in: db)
+        var next = db
         if let who = save.person { next.evenings[nightId]?.person = who }
         next.nightTags[nightId] = nightTagsWithout(save.removed, in: tags)
             + save.added.map { NightTag(friend: $0, stopId: nil) }
         db = next
         localEditCount += 1
 
-        let ids = fresh.map(\.id)
+        let ids = save.added.map(\.id)
+        let removed = save.removed
         let owner = SupabaseAPI.shared.userId
-        // A night not on the server yet keeps who was there in its record, for after a relaunch.
-        if nightsNotYetSaved.contains(nightId), let store = outbox, let owner {
-            store.update(nightId, ownerId: owner) { $0.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) }) }            refreshUnsent([nightId], ownerId: owner)
+        let now = Set(ids.map { $0.lowercased() }), gone = Set(removed.map { $0.lowercased() })
+        takenOff[nightId] = (takenOff[nightId] ?? []).subtracting(now).union(gone)
+        untagsToSend[nightId] = (untagsToSend[nightId] ?? []).subtracting(now).union(gone)
+        NightTagQueue.shared.drop(friendIds: removed, nightId: nightId)
+        if let store = outbox, let owner {
+            let unsaved = nightsNotYetSaved.contains(nightId)
+            let record = !unsaved && !removed.isEmpty && isServerUUID(nightId)
+                ? OutboxNight.forUntag(nightId: nightId, in: db, ownerId: owner, now: Date()) : nil
+            store.update(nightId, ownerId: owner, creating: record) { n in
+                n.putBack(ids)
+                n.takeOff(removed)
+                if unsaved { n.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) }) }
+            }
+            refreshUnsent([nightId], ownerId: owner)
         }
         let who = save.person
         let job: () async -> [String] = {
             var out: [String] = []
-            // An earlier edit of the night isn't on the server: who you were with goes with it,
-            // after the check for a change made elsewhere.
             let waits = await MainActor.run { () -> Bool in
-                guard !who.isEmpty, self.personWaits(nightId, counted: 0) else { return false }
+                guard who != nil, self.personWaits(nightId, counted: 0) else { return false }
                 _ = self.keepEdit(nightId, ownerId: owner, removed: [], base: base)
                 if let owner { self.finishSavedNight(nightId, owner: owner) }
                 return true
             }
-            if !who.isEmpty && !waits {                // Only the person, read when the write runs: the job can wait behind photo uploads,
-                // and an Edit Night save made meanwhile must not be overwritten with older values.
+            if let who, !waits {
                 let current = (await MainActor.run { self.db.evenings[nightId]?.person }) ?? who
                 do {
                     try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
@@ -748,25 +763,19 @@ final class AppModel: ObservableObject {
                     let line = saveFailureMessage(error, lead: "Who you were with didn't save.")
                     let kind = sendFailureKind(error)
                     out.append(line)
-                    // Kept as an edit of the night, and sent again on its own.
                     await MainActor.run {
                         _ = self.editFailed(nightId, ownerId: owner, removed: [], counted: 0, base: base,
                                             reason: line, kind: kind)
                     }
                 }
             }
-            // Not anyone taken off again while this waited its turn.
             let still = await MainActor.run { ids.filter { !self.isTakenOff($0, nightId: nightId) } }
-            // A tag that didn't save is kept (`NightTagQueue.keepLeft`) and goes into the night's
-            // outbox record: by the first save once its jobs have run, or below.
             if let w = await SupabaseAPI.shared.addNewNightTags(friendIds: still, nightId: nightId) { out.append(w) }
             return out
         }
         if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
-            // The first save takes people off itself, after these jobs (`sendUntags`).
             afterSync[nightId, default: []].append(job)
         } else if unsavedNights.contains(nightId) {
-            // Its first save failed, so there is no night to write to yet. Goes with Try again.
             afterSync[nightId, default: []].append(job)
             Task { @MainActor in self.report([Self.peopleWaitLine], offerRetry: true) }
         } else {
@@ -1807,7 +1816,8 @@ final class AppModel: ObservableObject {
                     }
                     if editsSent > 0 && !unchecked {
                         try await server.updateNight(id: id, title: save.title, person: save.person, date: save.date)
-                    }                } else {
+                    }
+                } else {
                     _ = try await server.syncNight(
                         id: id, title: save.title, person: save.person, date: save.date,
                         score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
@@ -1861,19 +1871,27 @@ final class AppModel: ObservableObject {
                 }
                 let photos = kept.nightPhotos.compactMap { p in store.photoData(p, ownerId: owner).map { (id: p.id, data: $0) } }
                 let photoLines = await self.uploadKeptNightPhotos(photos, nightId: id, userId: owner)
+                let untagLines = await self.sendUntags(id, owner: owner)
+                guard isStillSignedIn(as: owner) else {
+                    self.finishingNights.remove(key)
+                    return
+                }
+                let stillLeft = self.withoutTakenOff(tagsLeft, nightId: id)
                 // An edit made while this try ran, and not sent yet, keeps the record.
                 let now = store.night(id, ownerId: owner)
                 let isHeld = now?.isHeldForConflict == true
                 let newerEdit = !isHeld && (now?.unsentEdits ?? 0) > 0
                 var goAgain = false
-                if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty && isHeld {
-                    // Everything but the held edit has gone. It stays, and nothing is retried.
+                if failed == nil && stillLeft.isEmpty && photoLines.isEmpty && isHeld
+                    && self.untagsWaiting(id, owner: owner).isEmpty {
                     store.update(id, ownerId: owner) { n in
                         n.tags.removeAll { sentTags.contains($0) }
                         n.resetForRetry()
                     }
-                } else if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty && !newerEdit {                    store.remove(id, ownerId: owner)
-                } else if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty {
+                } else if failed == nil && stillLeft.isEmpty && photoLines.isEmpty && !newerEdit
+                    && self.untagsWaiting(id, owner: owner).isEmpty {
+                    store.remove(id, ownerId: owner)
+                } else if failed == nil && stillLeft.isEmpty && photoLines.isEmpty {
                     store.update(id, ownerId: owner) { n in
                         let added = n.tags.filter { !sentTags.contains($0) }
                         if added.isEmpty { n.markOnlyEditsLeft() } else { n.markNightSaved(tagsLeft: added) }
@@ -2140,7 +2158,9 @@ final class AppModel: ObservableObject {
                 let tagsLeft = self.withoutTakenOff(NightTagQueue.shared.takeLeft(nightId: addedId), nightId: addedId)
                 if let owner = userId {
                     let editLeft = (self.outbox?.night(addedId, ownerId: owner)?.unsentEdits ?? 0) > 0
-                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft && !editLeft {                        // On the server with everything: nothing left to keep on the phone.
+                    let untagsLeft = !self.untagsWaiting(addedId, owner: owner).isEmpty
+                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft && !editLeft && !untagsLeft {
+                        // On the server with everything: nothing left to keep on the phone.
                         self.outbox?.remove(addedId, ownerId: owner)
                     } else if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft {
                         // Everything but an edit made while it was being saved: that goes now.

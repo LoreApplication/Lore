@@ -1,0 +1,165 @@
+    1.3s start ChaosTests.testRandomWalk cell=chaos-101
+    1.3s chaos seed=101 minutes=10.0 scenario=power
+   31.4s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   33.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   43.7s 1: swipe up
+   49.8s 2: swipe down
+   57.2s 3: tap 9 "Log a night" id=tab.add @201,795
+   61.0s 4: back (swipe down)
+   68.3s 5: tap 43 "" id= @299,514
+   81.5s 6: tap 9 "" id= @375,710
+   87.4s STALL at step 7 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-22T15:08:03.968Z main thread blocked 5.7 s; after: tap "" id=
+   93.2s 7: tap 9 "Report night" id=flag @269,659
+  101.5s 8: back (Cancel)
+  108.1s 9: tap 43 "" id= @201,369
+  112.8s 10: tap 9 "Close" id=xmark @38,90
+  116.4s 11: swipe left
+  122.9s 12: back (Done)
+  129.8s 13: tap 9 "Bagel Place, cafe · 14 nights" id= @295,679
+  137.4s 14: swipe up
+  141.9s 15: tap 9 "Close" id=xmark @34,88
+  146.2s 16: swipe up
+  149.8s 17: tap 9 "Keep editing" id= @201,529
+  155.1s 18: tap 9 "Rank this night →" id= @201,804
+  158.8s 19: swipe up
+  162.4s 20: tap 43 "The night so far: Bagel Place, 7:00 PM" id= @212,135
+  166.8s 21: tap 43 "cup.and.saucer" id=cup.and.saucer @200,307
+  170.8s 22: tap 43 "Do Not Disturb" id=moon @386,142
+  174.8s 23: back (swipe down)
+  178.7s 24: tap 9 "Meh" id=rank.bucket.meh @327,734
+  182.4s 25: tap 9 "Skip" id= @138,545
+  186.6s 26: tap 43 "" id= @296,373
+  190.1s 27: tap 43 "Do Not Disturb" id=moon @386,142
+  193.8s 28: back (Close/Cancel/Done)
+  198.6s 29: tap 9 "Meh. Change" id= @40,223
+  203.8s 30: tap 75 "" id= @141,324
+  207.9s 31: swipe down
+  211.6s 32: tap 43 "The night so far: Bagel Place, 7:00 PM, Meh" id= @212,134
+  214.9s 33: tap 9 "Jules' Monday night, Tonight · 1 stop" id=rank.compare.new @105,418
+  219.0s 34: swipe up
+  223.9s 35: tap 9 "" id= @40,223
+  229.5s 36: tap 9 "Meh" id= @141,324
+  232.8s 37: tap 43 "Do Not Disturb" id=moon @386,142
+  236.7s 38: swipe down
+  240.3s 39: swipe up
+  243.8s 40: swipe down (dismiss)
+  247.4s 41: back (Close/Cancel/Done)
+  251.1s 42: tap 9 "Oysters and a ferry ride 3, Your #55 · Jul 9" id=rank.compare.other @296,418
+  254.8s 43: tap 9 "Hall of Fame?, Yours to call. Goes on your profile., Yes" id= @201,375
+  258.3s 44: tap 9 "Hall of Fame, On your profile. Tap to undo." id= @201,375
+  262.1s 45: back (swipe down)
+  266.5s 46: tap 9 "Hall of Fame?" id=hof.ask @201,375
+  270.7s 47: tap 9 "Who was there? →" id=reveal.done @201,792
+  275.5s 48: tap 9 "Night card: Jules' Monday night, Mon, Dec 21, in Williamsburg, NY, scored 1.3. Stops: Bagel Place" id=who.card @59,417
+  279.2s 49: swipe up
+  282.6s 50: swipe up
+  286.5s 51: back (Close/Cancel/Done)
+  290.3s 52: swipe down
+  293.8s 53: swipe down (dismiss)
+  297.3s 54: tap 9 "Messages" id=who.messages @174,510
+  303.2s screenshot no-elements-step-0055
+  306.3s screen (no elements at step 55):
+  2 id= "Lore" @0,0
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-750
+  1 id=PopoverDismissRegion "dismiss popup" @-402,-874
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  9 id= "Sheet Grabber" @164,415
+  21 id=UIActivityContentView "" @8,435
+  43 id=safari "safari" @34,447
+  9 id=header.closeButton "close" @340,439
+  48 id= "loreapplication.github.io" @110,470
+  48 id= "loreapplication.github.io" @110,470
+  1 id=shareSheet.activity.contentView "" @8,420
+  32 id=activityCollectionView "" @8,420
+  75 id=shareCell "" @29,524
+  48 id=cellTitleLabel "Reminders" @29,612
+  48 id=cellTitleLabel "Apple Inc" @29,612
+  43 id=activityImageView "" @35,539
+  75 id=shareCell "" @117,524
+  48 id=cellTitleLabel "More" @117,612
+  48 id=cellTitleLabel "Apple Inc" @117,612
+  43 id=activityImageView "" @124,539
+  75 id=actionGroupCell "" @29,643
+  48 id=cellTitleLabel "Copy" @29,731
+  48 id=cellTitleLabel "Apple Inc" @29,731
+  43 id=activityImageView "" @47,671
+  75 id=actionGroupCell "" @117,643
+  48 id=cellTitleLabel "Add to Reading List" @117,731
+  48 id=cellTitleLabel "Apple Inc" @117,731
+  43 id=activityImageView "" @136,671
+  1 id=collectionView.footerView "" @34,642
+  306.3s 55: no accessibility elements but the screen shows content (spread 233); going back
+  310.3s 55: back (close)
+  312.1s 55: tap 9 "Add Dana" id= @344,300
+  317.0s 56: tap 9 "Night card: Jules' Monday night, Mon, Dec 21, in Williamsburg, NY, scored 1.3, with Dana. Stops: Bagel Place" id=who.card @59,532
+  320.9s 57: tap 9 "More ways to share" id=ellipsis @366,88
+  325.4s 58: tap 43 "Night card: Jules' Monday night, Mon, Dec 21, in Williamsburg, NY, scored 1.3, with Dana. Stops: Bagel Place" id= @201,447
+  329.8s 59: close iOS share sheet
+  333.4s 60: tap 9 "Messages" id= @201,806
+  337.5s 61: tap 9 "Messages" id= @201,806
+  342.2s 62: tap 43 "Message" id=message.fill @160,806
+  347.5s 63: back (Close/Cancel/Done)
+  351.1s 64: tap 9 "Messages" id= @201,806
+  355.7s 65: tap 9 "More ways to share" id=ellipsis @366,88
+  359.0s 66: swipe left
+  362.3s 67: tap 43 "Night card: Jules' Monday night, Mon, Dec 21, in Williamsburg, NY, scored 1.3, with Dana. Stops: Bagel Place" id= @201,447
+  365.5s 68: swipe up
+  369.3s 69: tap 9 "Close" id=xmark @36,88
+  373.2s 70: tap 9 "Back to the reveal" id=chevron.left @34,88
+  377.3s 71: back (swipe down)
+  381.5s 72: tap 9 "Hall of Fame, On your profile. Tap to undo." id= @201,375
+  385.7s 73: back (swipe down)
+  389.7s 74: tap 9 "Hall of Fame?, Yours to call. Goes on your profile., Yes" id= @201,375
+  393.8s 75: swipe left
+  397.8s 76: tap 9 "Who was there? →" id=reveal.done @201,792
+  402.0s 77: tap 43 "Message" id=message.fill @133,625
+  406.6s 78: close iOS share sheet
+  410.6s 79: swipe down (dismiss)
+  414.5s 80: tap 9 "Send Dana the night" id= @60,417
+  418.8s 81: close iOS share sheet
+  423.0s 82: swipe up
+  426.8s 83: swipe down
+  430.6s 84: tap 43 "Selected" id=checkmark @354,300
+  434.5s 85: tap 9 "More ways to share" id=who.more @352,510
+  439.9s 86: close iOS share sheet
+  444.3s 87: tap 9 "Night card: Jules' Monday night, Mon, Dec 21, in Williamsburg, NY, scored 1.3. Stops: Bagel Place" id=who.card @59,417
+  447.9s 88: swipe down
+  451.9s 89: tap 9 "Close" id=xmark @36,88
+  456.1s 90: swipe up
+  460.3s 91: tap 9 "Add Dana" id= @344,300
+  464.1s 92: tap 9 "Dana added. Remove them" id= @354,300
+  468.2s 93: swipe up
+  472.4s 94: swipe up
+  476.2s 95: tap 9 "Messages" id=who.messages @174,510
+  480.6s 96: close iOS share sheet
+  485.1s 97: back (Close/Cancel/Done)
+  488.9s 98: tap 43 "Share card: Jules' Monday night, Mon, Dec 21, 2026" id= @202,417
+  492.3s 99: swipe up
+  496.1s 100: tap 43 "Selected" id=checkmark @23,89
+  499.5s 101: swipe left
+  503.0s 102: swipe up
+  507.4s 103: tap 43 "Share card: Jules' Monday night, Mon, Dec 21, 2026" id= @202,417
+  511.7s 104: tap 9 "Done" id=share.done @345,90
+  521.4s 105: swipe up
+  529.4s 106: tap 9 "Rooftop and ramen" id= @170,422
+  537.2s 107: swipe up
+  543.7s 108: tap 9 "Share this night" id=square.and.arrow.up @310,90
+  549.6s 109: back (Done)
+  555.5s 110: back (Close/Cancel/Done)
+  561.9s 111: tap 9 "0 likes, 0 comments" id= @115,351
+  569.4s 112: tap 9 "More" id= @364,90
+  580.2s 113: tap 75 "" id= @261,99
+  590.5s 114: swipe up
+  598.5s 115: back (Cancel)
+  609.7s 116: back (Close/Cancel/Done)
+  615.0s 117: swipe left
+  621.5s 118: tap 9 "Score 10.0" id= @342,202
+  629.0s 119: back (Close/Cancel/Done)
+  635.5s 120: tap 9 "More for this night" id= @358,109
+  638.6s chaos finished: 120 steps, no crash, hang or blank screen
+  639.5s probe chaos-end: 389 elements, snapshot 0.8 s
+  639.9s screenshot 01-chaos-end
+  640.0s app_errors reported by the app: 24
+  640.0s hangs: 2026-12-22T15:08:03.968Z main thread blocked 5.7 s
+

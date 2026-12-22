@@ -365,6 +365,42 @@ final class DeepvisionV2AppTests: XCTestCase {
         XCTAssertNil(sent.batches.first?.stops.first?.rank)
     }
 
+    /// Closed and read again, the night starts over: an answer from the time before may be about a stop
+    /// that's grouped differently now, or that becomes a house party.
+    func testANightReadAgainForgetsWhatWasAnsweredBefore() async throws {
+        let box = outbox(Sent())
+        let model = importModel(barPhotos(), places: [cornerBar, sideBar])
+        model.feedback = box
+        await model.scan()
+        model.change(try card(model).stops[0].id, to: sideBar)
+        XCTAssertEqual(box.heldCount, 1)
+        await model.scan()
+        _ = try card(model)
+        XCTAssertEqual(box.heldCount, 0)
+    }
+
+    /// "Sam's apartment", typed on an earlier night and guessed again here, is never told.
+    func testAPlaceOnlyYouKnowIsNotToldFromTheCardOrTheDraft() async throws {
+        let sams = KnownPlace(name: "Sam's apartment", category: .other, latitude: spot.lat, longitude: spot.lon)
+        let box = outbox(Sent())
+        let model = importModel(barPhotos(), places: [cornerBar, sideBar])
+        model.feedback = box
+        model.loggedPlaces = { [sams] }
+        await model.scan()
+        let stop = try XCTUnwrap(try card(model).stops.first)
+        let home = try XCTUnwrap(([stop.place] + stop.alternatives).first { $0.name == sams.name })
+        model.change(stop.id, to: home)
+        XCTAssertEqual(box.heldCount, 0)
+
+        let drafted = DraftStop(source: .visit, arrival: at(5, 22), departure: at(5, 23, 30), latitude: spot.lat, longitude: spot.lon)
+        let match = try XCTUnwrap(NightDraftRules.pickVenue(for: drafted, candidates: [candidate(cornerBar)], calendar: calendar,
+                                                            history: PlaceHistory(logged: [sams])))
+        let asked = try XCTUnwrap(AutoDraftModel.asked(about: AssessedDraftStop(stop: drafted, match: match, isSure: false),
+                                                       nightDate: night, heights: [], timeZone: newYork))
+        XCTAssertEqual(asked.onlyYours, [sams.name])
+        XCTAssertNil(asked.answer(picked: ImportPlace(known: sams)))
+    }
+
     func testASkippedNightSendsNothing() async throws {
         let sent = Sent()
         let box = outbox(sent)

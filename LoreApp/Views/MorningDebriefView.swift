@@ -629,6 +629,9 @@ final class AutoDraftModel: ObservableObject {
     private let calendar: Calendar
     private let now: () -> Date
     private var built = false
+    /// Which build is the latest. Turning photos on starts another while one may still be looking
+    /// places up: the older one stops there, so it can't put its stops over the newer one's.
+    private var latestBuild = 0
     /// Where "Not a night out" is kept (`notANightOut`).
     private let dismissals: NightDraftDismissalStore
     /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
@@ -747,6 +750,8 @@ final class AutoDraftModel: ObservableObject {
     /// Reads visits and photos, finds the stops, looks up each stop's place and decides whether
     /// the draft is sure enough to offer (`NightDraftRules.assess`).
     func build() async {
+        latestBuild += 1
+        let thisBuild = latestBuild
         phase = .drafting
         // The draft starts over (photos were just turned on, or it was opened again): what was
         // answered on the one before no longer stands.
@@ -858,6 +863,7 @@ final class AutoDraftModel: ObservableObject {
             if let place = match?.place { earlier.append(StopStay.Earlier(place)) }
             matches.append(match)
         }
+        guard thisBuild == latestBuild else { return }
         let assessment = NightDraftRules.assess(candidates, matches: matches)
         guard assessment.offers else {
             stops = []
@@ -886,6 +892,8 @@ final class AutoDraftModel: ObservableObject {
                                      asked: Self.asked(about: assessed, nightDate: nightDate, heights: heights,
                                                        timeZone: calendar.timeZone)))
         }
+        // Street names were looked up since.
+        guard thisBuild == latestBuild else { return }
         stops = review
         fromVisits = review.contains { $0.fromVisit }
         fromPhotos = review.contains { !$0.photoIds.isEmpty || $0.clipCount > 0 }
@@ -915,7 +923,7 @@ final class AutoDraftModel: ObservableObject {
             nightDate: nightDate, pin: pin,
             altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.mediaIds, among: heights),
             accuracy: stop.accuracy, arrival: stop.arrival, timeZone: timeZone, guess: match.place.name,
-            options: match.topOptions.map(\.place.name))
+            options: match.topOptions.map(\.place.name), onlyYours: match.onlyYours)
     }
 
     /// A stop no place matched and no street name was found for.

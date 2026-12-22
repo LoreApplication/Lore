@@ -81,11 +81,12 @@ public struct DeepvisionFeedback: Equatable, Sendable {
     /// - `arrival`, `calendar`: when the stop began, on its own clock.
     /// - `guess`: the place Lore had picked. `options`: the top choices that were offered, by
     ///   name, the guess first. `fromSearch`: the place wasn't among the ones nearby.
+    /// - `tellsGuess`: false when the guess is a place only the person knows: its name stays here.
     /// - `nightDate`: the date of the night the stop is on, when the flow knows it (a stop from the
     ///   morning after is still last night's). Left out, it's worked out from `arrival`.
     public init?<P: GuessablePlace>(picked: P, pin: ImportSpot?, altitude: Double? = nil, accuracy: Double? = nil,
                                     arrival: Date, calendar: Calendar, guess: String, options: [String] = [],
-                                    fromSearch: Bool = false, nightDate: String? = nil) {
+                                    fromSearch: Bool = false, tellsGuess: Bool = true, nightDate: String? = nil) {
         let name = String(picked.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxName))
         guard !name.isEmpty, !PrivatePlace.isPrivate(subtype: picked.subtype), let pin, pin.isReal,
               ImportSpot(latitude: picked.latitude, longitude: picked.longitude).isReal else { return nil }
@@ -103,7 +104,7 @@ public struct DeepvisionFeedback: Equatable, Sendable {
         self.choice = choice
         self.rank = rank
         let guessed = String(guess.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxName))
-        self.guess = choice == .confirmed || guessed.isEmpty ? nil : guessed
+        self.guess = choice == .confirmed || guessed.isEmpty || !tellsGuess ? nil : guessed
     }
 
     /// How an answer was given, from the place picked, the guess it replaced and the choices that
@@ -175,9 +176,13 @@ public struct DeepvisionFeedbackContext: Equatable, Sendable {
     /// The place Lore guessed, and the top choices it offered by name, the guess first.
     public let guess: String
     public let options: [String]
+    /// The places here that only the person knows, by name (`DeepvisionOption.isOnlyYours`). One may
+    /// be a home they named: neither picking it nor picking something else over it is told.
+    public let onlyYours: [String]
 
     public init(nightDate: String, pin: ImportSpot?, altitude: Double? = nil, accuracy: Double? = nil,
-                arrival: Date, timeZone: TimeZone, guess: String, options: [String] = []) {
+                arrival: Date, timeZone: TimeZone, guess: String, options: [String] = [], onlyYours: [String] = []) {
+        self.onlyYours = onlyYours
         self.nightDate = nightDate
         self.pin = pin
         self.altitude = altitude
@@ -191,12 +196,15 @@ public struct DeepvisionFeedbackContext: Equatable, Sendable {
     /// The answer "it was `picked`". `fromSearch`: the person typed it in; it wasn't one of the
     /// places Lore had found nearby. `others`: the stop's place before this one and its other
     /// choices. Nil when there's nothing to send (`DeepvisionFeedback.init`), and for a typed name
-    /// that no lookup could place (`PlaceChoices.borrowsItsPin`): it may be someone's home.
+    /// that no lookup could place (`PlaceChoices.borrowsItsPin`), typed now or on an earlier night
+    /// (`onlyYours`): it may be someone's home.
     public func answer<P: GuessablePlace>(picked: P, fromSearch: Bool = false, others: [P] = []) -> DeepvisionFeedback? {
-        guard !PlaceChoices.borrowsItsPin(picked, from: others, offered: [guess] + options) else { return nil }
+        func isOnlyYours(_ name: String) -> Bool { onlyYours.contains { PlaceChoices.key($0) == PlaceChoices.key(name) } }
+        guard !isOnlyYours(picked.name),
+              !PlaceChoices.borrowsItsPin(picked, from: others, offered: [guess] + options) else { return nil }
         return DeepvisionFeedback(picked: picked, pin: pin, altitude: altitude, accuracy: accuracy, arrival: arrival,
                            calendar: storedDayCalendar(timeZone: timeZone), guess: guess, options: options,
-                           fromSearch: fromSearch, nightDate: nightDate)
+                           fromSearch: fromSearch, tellsGuess: !isOnlyYours(guess), nightDate: nightDate)
     }
 
     /// What an answer about a stop on an "Add past nights" card is made from. Nil when Lore took the
@@ -208,7 +216,8 @@ public struct DeepvisionFeedbackContext: Equatable, Sendable {
         self.init(nightDate: nightDate, pin: stop.photoSpot,
                   altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.photoIds, among: altitudes), accuracy: accuracy,
                   arrival: stop.arrivedAt, timeZone: stop.timeZone, guess: stop.place.name,
-                  options: stop.topOptions.map(\.place).filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.name))
+                  options: stop.topOptions.map(\.place).filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.name),
+                  onlyYours: stop.onlyYours)
     }
 
     /// `answer` is about this stop (`DeepvisionFeedback.isSameStop`).

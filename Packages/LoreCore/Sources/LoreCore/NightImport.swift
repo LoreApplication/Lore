@@ -985,6 +985,8 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
     /// of them at most). Always filled in for a guessed stop, so a report can measure it; shown as
     /// one-tap choices only while the guess is unsure (`unsureOptions`).
     public var topOptions: [DeepvisionOption<ImportPlace>]
+    /// The places among these that only the person knows, by name (`DeepvisionOption.isOnlyYours`).
+    public var onlyYours: [String] = []
     /// From the day after the night (`SuggestedStop.isNextDay`): shown as "next day".
     public var isNextDay: Bool
     /// The person picked the place themselves, so there's nothing left to be unsure of.
@@ -1080,6 +1082,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
     signals.witnessed = stop.photoCount > 0
     var verdict = named.map { _ in DeepvisionVerdict.planned(witnessed: signals.witnessed) }
     var options: [DeepvisionOption<ImportPlace>] = []
+    var onlyYours: [String] = []
     var photoSpot: ImportSpot?
     if stop.photoCount > 0, let lat = stop.latitude, let lon = stop.longitude {
         photoSpot = ImportSpot(latitude: lat, longitude: lon)
@@ -1096,6 +1099,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
         // An office that only its location backs is never the guess, nor an alternative.
         ranked += ranking.offered.map(\.place).filter { !ranked.contains($0) }
         options = ranking.options(leading: named)
+        onlyYours = ranking.onlyYours
     }
     guard let best = ranked.first else { return nil }
     // Only the calendar names it (no photos to weigh, or the named place isn't near them): the
@@ -1116,6 +1120,7 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
                             timeZone: stop.timeZone, photoIds: stop.photoIds, photoSpot: photoSpot, verdict: verdict,
                             topOptions: options, isNextDay: stop.isNextDay)
     match.friendTags = Deepvision.tagSuggestions(signals, place: best.name)
+    match.onlyYours = onlyYours
     return match
 }
 
@@ -1146,18 +1151,24 @@ func placesNear(latitude: Double, longitude: Double, in candidates: [ImportPlace
         .map(\.place)
 }
 
-/// Places with the event's name, where the event was. With coordinates, the closest to them.
+/// Places with the event's name, where the event was. With coordinates, the closest to them, and
+/// the very name before one like it: "The Standard" isn't "The Standard Grill" on the way in. Only
+/// when it's about as near, though: "Dante NYC" at the event beats another "Dante" blocks away.
 /// Without, the ones in the city the event names, or else around where the person was, in Apple's
 /// order. The same name in some other city is never taken.
 func placesNamed(_ hint: String, for stop: SuggestedStop, in candidates: [ImportPlace],
                  config: NightImportConfig = .standard) -> [ImportPlace] {
-    let named = candidates.filter { placeNamesMatch(hint, $0.name) }
+    func isExact(_ place: ImportPlace) -> Bool { PlaceChoices.key(place.name) == PlaceChoices.key(hint) }
+    let matching = candidates.filter { placeNamesMatch(hint, $0.name) }
+    let named = matching.filter(isExact) + matching.filter { !isExact($0) }
     if let latitude = stop.latitude, let longitude = stop.longitude {
-        return named
+        let near = named
             .map { (place: $0, d: distanceMeters(latitude, longitude, $0.latitude, $0.longitude)) }
             .filter { $0.d <= config.maxEventPlaceMeters }
             .sorted { $0.d < $1.d }
-            .map(\.place)
+        let reach = (near.first?.d ?? 0) + sameNameSlackMeters
+        let exact = near.filter { isExact($0.place) && $0.d <= reach }.map(\.place)
+        return exact + near.map(\.place).filter { !exact.contains($0) }
     }
     let city = locationParts(stop.city ?? "")
     let inCity = named.filter { place in
@@ -1173,6 +1184,10 @@ func placesNamed(_ hint: String, for stop: SuggestedStop, in candidates: [Import
         return state == placeState
     }
 }
+
+/// The very name an event says is taken over a nearer one like it when it's at most this much
+/// further (meters).
+private let sameNameSlackMeters = 60.0
 
 /// "NY", "TX", "ON"
 private func isStateCode(_ part: String) -> Bool {
@@ -1236,6 +1251,7 @@ public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig =
                 others = s.alternatives + out[i].alternatives
             }
             out[i].alternatives = Array(PlaceChoices.distinct(others, besides: out[i].place).prefix(config.maxAlternatives))
+            out[i].onlyYours += s.onlyYours.filter { !out[i].onlyYours.contains($0) }
             let offered = Set(out[i].friendTags.map(\.friend.userId))
             out[i].friendTags += s.friendTags.filter { !offered.contains($0.friend.userId) }
         } else {

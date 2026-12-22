@@ -129,51 +129,197 @@ final class DeepvisionV4AuditTests: XCTestCase {
         XCTAssertEqual(r.topOptions.last?.venue.kind, PrivatePlace.subtype)
     }
 
-    /// 400 blocks of four bars, three kitchens and five other listings within 24 m, the phone up to
-    /// 10 m off. Location alone can't tell every such block apart (the misses are bars on one pin
-    /// with two other places, taken for a building's directory), so this isn't asked to be all of them.
-    func testTheTrueBarIsOnTheCardAcrossManyDenseBlocks() throws {
-        var dice = Dice(state: 7)
-        var three = 0, onCard = 0
-        let rounds = 400
-        for noise in [15.0, 25.0] { measure(noise) } // TEMP
-        for round in 0..<rounds {
-            func off(_ m: Double) -> Double { Double.random(in: -m...m, using: &dice) }
-            var places = (0..<4).map { place("Bar \($0)", north: off(17), east: off(17)) }
-            places += (0..<3).map { place("Kitchen \($0)", .dinner, north: off(17), east: off(17)) }
-            places += (0..<2).map { place("Beans \($0)", .coffee, north: off(17), east: off(17)) }
-            places += (0..<3).map { place("Shop \($0)", .other, north: off(17), east: off(17)) }
-            let truth = places[round % 4]
-            var stop = suggested()
-            stop.latitude = truth.latitude + off(7) / 111_320
-            stop.longitude = truth.longitude + off(7) / 84_350
-            let m = try XCTUnwrap(matchStop(stop, candidates: places))
-            three += m.topOptions.contains { $0.place == truth } ? 1 : 0
-            onCard += ([m.place] + m.alternatives).contains(truth) ? 1 : 0
-        }
-        print("RECALL top-3 \(three)/\(rounds), on the card \(onCard)/\(rounds)")
-        XCTAssertGreaterThanOrEqual(Double(three) / Double(rounds), 0.95, "top-3 \(three) of \(rounds)")
-        XCTAssertGreaterThanOrEqual(Double(onCard) / Double(rounds), 0.99, "on the card \(onCard) of \(rounds)")
+    /// Twelve places within 24 m of each other: four bars, three kitchens and five other listings, with
+    /// the phone up to 10 m off one of the bars.
+    private func denseBlock(_ round: Int, _ dice: inout Dice) -> (stop: SuggestedStop, places: [ImportPlace], truth: ImportPlace) {
+        func off(_ m: Double) -> Double { Double.random(in: -m...m, using: &dice) }
+        var places = (0..<4).map { place("Bar \($0)", north: off(17), east: off(17)) }
+        places += (0..<3).map { place("Kitchen \($0)", .dinner, north: off(17), east: off(17)) }
+        places += (0..<2).map { place("Beans \($0)", .coffee, north: off(17), east: off(17)) }
+        places += (0..<3).map { place("Shop \($0)", .other, north: off(17), east: off(17)) }
+        let truth = places[round % 4]
+        var stop = suggested()
+        stop.latitude = truth.latitude + off(7) / 111_320
+        stop.longitude = truth.longitude + off(7) / 84_350
+        return (stop, places, truth)
     }
 
-    // TEMP-BEGIN
-    private func measure(_ noise: Double) {
-        var dice = Dice(state: 99); var first = 0, three = 0, card = 0
-        for round in 0..<1000 {
-            func off(_ m: Double) -> Double { Double.random(in: -m...m, using: &dice) }
-            var places = (0..<4).map { place("Bar \($0)", north: off(17), east: off(17)) }
-            places += (0..<3).map { place("Kitchen \($0)", .dinner, north: off(17), east: off(17)) }
-            let truth = places[round % 4]
-            var stop = suggested()
-            stop.latitude = truth.latitude + off(noise) / 111_320; stop.longitude = truth.longitude + off(noise) / 84_350
-            guard let m = matchStop(stop, candidates: places) else { continue }
-            first += m.place == truth ? 1 : 0
-            three += m.topOptions.contains { $0.place == truth } ? 1 : 0
-            card += ([m.place] + m.alternatives).contains(truth) ? 1 : 0
+    /// All 400 blocks. One was missed: the bar had another bar and a kitchen on its pin, and was
+    /// marked down as a tenant of a building's directory.
+    func testTheTrueBarIsInTheTopThreeOnEveryDenseBlock() throws {
+        var dice = Dice(state: 7)
+        for round in 0..<400 {
+            let (stop, places, truth) = denseBlock(round, &dice)
+            let m = try XCTUnwrap(matchStop(stop, candidates: places))
+            XCTAssertTrue(m.topOptions.contains { $0.place == truth }, "round \(round): \(m.topOptions.map(\.place.name))")
         }
-        print("RECALL noise \(noise): top1 \(first) top3 \(three) card \(card) /1000")
     }
-    // TEMP-END
+
+    /// Other blocks, a thousand of them. The only miss there may be is a true tie: three other bars
+    /// at least as near the phone as the right one, and even then it's on the card, under "Not here?".
+    func testTheOnlyMissIsAFourWayTie() throws {
+        var dice = Dice(state: 14)
+        var misses = 0
+        for round in 0..<1000 {
+            let (stop, places, truth) = denseBlock(round, &dice)
+            let m = try XCTUnwrap(matchStop(stop, candidates: places))
+            if m.topOptions.contains(where: { $0.place == truth }) { continue }
+            misses += 1
+            func away(_ p: ImportPlace) -> Double {
+                distanceMeters(stop.latitude ?? 0, stop.longitude ?? 0, p.latitude, p.longitude)
+            }
+            XCTAssertEqual(m.topOptions.filter { $0.place.category == .drinks && away($0.place) <= away(truth) }.count, 3, "round \(round)")
+            XCTAssertTrue(m.alternatives.contains(truth), "round \(round)")
+        }
+        XCTAssertLessThanOrEqual(misses, 1)
+    }
+
+    // MARK: Who shares a pin
+
+    /// A shop and a cafe at the bar's address took two thirds of its belief: three bars down the
+    /// street filled the top three, and the bar the phone was in wasn't there.
+    func testAShopAndACafeAtABarsAddressDontPushItOffTheCard() throws {
+        let bar = place("Copper Still", north: 4)
+        let nextDoor = [place("Night Owl", north: -12), place("Little Ghost", east: 18), place("Halyard Room", north: 22)]
+        for others in [[place("Daybreak Coffee", .coffee, north: 4), place("Sunrise Pharmacy", .other, north: 4)],
+                       [place("Main Street Bank", .other, north: 4), place("Block Dental", .other, north: 4)],
+                       [place("Osteria Lena", .dinner, north: 4), place("Pho Corner", .dinner, north: 4)]] {
+            let m = try XCTUnwrap(matchStop(suggested(), candidates: [bar] + others + nextDoor))
+            XCTAssertEqual(m.place, bar, "\(others.map(\.name)): \(m.topOptions.map(\.place.name))")
+        }
+    }
+
+    func testOnlyListingsFiledAlikeOnTheVerySamePinShareIt() {
+        func tenants(_ places: [ImportPlace]) -> [Int] { Deepvision.tenants(places) }
+        XCTAssertEqual(tenants([]), [])
+        XCTAssertEqual(tenants([place("Bar A")]), [1])
+        XCTAssertEqual(tenants([place("Kitchen A", .dinner), place("Kitchen B", .dinner), place("Kitchen C", .dinner), place("Bar A")]),
+                       [3, 3, 3, 1], "a directory of kitchens, and a bar over it")
+        XCTAssertEqual(tenants([place("Bar A"), place("bar a"), place("Bar B")]), [2, 2, 2], "listed again")
+        // Three in a row, a step apart: the middle one alone was near both others.
+        XCTAssertEqual(tenants([place("Bar A"), place("Bar B", north: 1.2), place("Bar C", north: 2.4)]), [2, 2, 2])
+        XCTAssertEqual(tenants([place("The Marlow", .other, "Hotel"), place("Shop A", .other), place("Shop B", .other)]), [1, 2, 2],
+                       "shops in its lobby don't make a hotel a directory")
+    }
+
+    /// Two or more bars that tie are never shown as sure, and every one of them that fits is a tap
+    /// away, whether or not Google is asked. Two never need it: both are on the card.
+    func testTiedBarsAreAlwaysOnTheCard() throws {
+        for count in 2...3 {
+            for meters in [0.0, 3, 8, 14, 20, 26, 32] {
+                for hour in [18, 20, 22, 0, 2] {
+                    let bars = (0..<count).map { i -> ImportPlace in
+                        let angle = 2 * Double.pi * Double(i) / Double(count)
+                        return place("Bar \(i)", north: meters * cos(angle), east: meters * sin(angle))
+                    }
+                    let m = try XCTUnwrap(matchStop(suggested("s", at(hour)), candidates: bars))
+                    XCTAssertEqual(m.unsureOptions.count, count, "\(count) bars \(meters) m off at \(hour)")
+                    XCTAssertEqual(m.verdict?.isUnsure, true)
+                    let asked = DeepvisionEnrichmentGate.reason(verdict: m.verdict, options: m.topOptions)
+                    if count == 2, meters <= 20 { XCTAssertNil(asked, "\(meters) m at \(hour)") }
+                }
+            }
+        }
+    }
+
+    // MARK: The very name a plan says
+
+    /// "Drinks at The Standard": the Grill beside it was a few meters nearer, and was locked in.
+    func testAPlanTakesTheVeryNameBeforeOneLikeIt() throws {
+        let grill = place("The Standard Grill", .dinner, north: 4), standard = place("The Standard", north: 14)
+        var stop = suggested()
+        stop.placeHint = "The Standard"
+        for places in [[grill, standard], [standard, grill]] {
+            let m = try XCTUnwrap(matchStop(stop, candidates: places))
+            XCTAssertEqual(m.place, standard)
+            XCTAssertTrue(m.topOptions.contains { $0.place == grill }, "still one tap away")
+        }
+        // One like it at the event beats the very name blocks away.
+        let branch = place("The Standard", north: 300)
+        XCTAssertEqual(matchStop(stop, candidates: [branch, grill])?.place, grill)
+
+        let draft = DraftStop(source: .visit, arrival: at(21), departure: at(23), latitude: lat, longitude: lon,
+                              eventName: "The Standard")
+        let candidates = [grill, standard].map {
+            DraftPlaceCandidate(name: $0.name, category: $0.category, latitude: $0.latitude, longitude: $0.longitude)
+        }
+        XCTAssertEqual(NightDraftRules.pickVenue(for: draft, candidates: candidates, calendar: cal)?.place.name, "The Standard")
+    }
+
+    // MARK: A home you gave a name
+
+    /// "Sam's apartment", typed on one night, came back as the guess on the next one: a yes to it was
+    /// told to Lore's crowd data, and its name could go to Google with the bars around it.
+    func testAPlaceOnlyYouKnowIsOfferedButNeverTold() throws {
+        let sams = place("Sam's apartment", .other, north: 2), bar = place("Bar A", north: 9), other = place("Bar B", north: -11)
+        let picked = PlaceHistory.remembering(KnownPlace(sams), atLatitude: lat, longitude: lon, in: [], now: at(1))
+        for history in [PlaceHistory(corrections: picked), PlaceHistory(logged: [KnownPlace(sams)])] {
+            let m = try XCTUnwrap(matchStop(suggested(), candidates: [bar, other], history: history))
+            XCTAssertEqual(m.onlyYours, ["Sam's apartment"])
+            XCTAssertTrue(m.topOptions.contains { $0.place.name == sams.name && $0.isOnlyYours }, "on the phone it's still a guess")
+            XCTAssertEqual(m.topOptions.filter(\.isOnlyYours).count, 1)
+            let asked = try XCTUnwrap(DeepvisionFeedbackContext(about: m, nightDate: "2026-12-05"))
+            XCTAssertNil(asked.answer(picked: sams, others: m.alternatives))
+            // Another place, picked over it: told, without the name it replaced.
+            let told = try XCTUnwrap(DeepvisionFeedbackContext(nightDate: "2026-12-05", pin: spot, arrival: at(22), timeZone: newYork,
+                                                               guess: sams.name, options: [sams.name, "Bar A"], onlyYours: m.onlyYours)
+                .answer(picked: bar))
+            XCTAssertEqual(told.choice, .option2)
+            XCTAssertNil(told.guess)
+            XCTAssertFalse("\(told.json)".contains("Sam"))
+        }
+    }
+
+    /// The same bar of yours, when Apple Maps or the crowd has it too, is a public place.
+    func testAPlaceOfYoursThatIsPublicIsToldAsUsual() throws {
+        let bar = place("Copper Still", north: 3), other = place("Night Owl", north: -9)
+        let m = try XCTUnwrap(matchStop(suggested(), candidates: [bar, other], history: PlaceHistory(logged: [KnownPlace(bar)])))
+        XCTAssertEqual(m.onlyYours, [])
+        XCTAssertEqual(DeepvisionFeedbackContext(about: m, nightDate: "2026-12-05")?.answer(picked: bar)?.choice, .confirmed)
+        let context = DeepvisionFeedbackContext(nightDate: "2026-12-05", pin: spot, arrival: at(22), timeZone: newYork, guess: "Copper Still")
+        XCTAssertEqual(context.answer(picked: other)?.guess, "Copper Still")
+    }
+
+    func testGoogleIsNeverToldAPlaceOnlyYouKnow() {
+        func option(_ name: String, _ confidence: Double, yours: Bool = false) -> DeepvisionOption<ImportPlace> {
+            DeepvisionOption(place: place(name), distance: 5, score: 0.5, confidence: confidence, isOnlyYours: yours)
+        }
+        let unsure = DeepvisionVerdict(confidence: 0.3, decision: .ask, fired: [.gps])
+        func asked(_ options: [DeepvisionOption<ImportPlace>]) -> [String] {
+            DeepvisionEnrichmentGate.places(verdict: unsure, options: options).map(\.name)
+        }
+        XCTAssertEqual(asked([option("Bar A", 0.3), option("Bar B", 0.28), option("Bar C", 0.2)]), ["Bar A", "Bar B", "Bar C"])
+        XCTAssertEqual(asked([option("Bar A", 0.3), option("Sam's apartment", 0.28, yours: true), option("Bar C", 0.2)]), ["Bar A", "Bar C"])
+        XCTAssertEqual(asked([option("Sam's apartment", 0.3, yours: true), option("Bar B", 0.28), option("Bar C", 0.2)]), [],
+                       "it may be a home: the bars around it say where it is")
+        // The harness's copy of the same rule.
+        let sams = KnownPlace(place("Sam's apartment", .other, north: 2))
+        let stop = DeepvisionNight.stops(photos: photos("p", [at(22), at(22, 30)]), timeZone: newYork)[0]
+        let r = DeepvisionNight.resolve(stop, candidates: [place("Bar A", north: 12), place("Bar B", north: -12)].map { DeepvisionVenue($0) },
+                                        history: PlaceHistory(logged: [sams]))
+        XCTAssertTrue(r.topOptions.contains { $0.venue.name == sams.name && $0.isOnlyYours })
+        XCTAssertFalse(DeepvisionNight.closerLookAsk(for: r, confidenceThreshold: 1).places.contains { $0.name == sams.name })
+    }
+
+    func testAMergedStopStillKnowsWhichPlacesAreOnlyYours() {
+        var a = matched("1", place("Copper Still"), arrived: at(21)), b = matched("2", place("Copper Still", north: 5), arrived: at(23))
+        a.onlyYours = ["Sam's apartment"]
+        b.onlyYours = ["Sam's apartment", "Mara's roof"]
+        XCTAssertEqual(mergingSamePlace([a, b]).map(\.onlyYours), [["Sam's apartment", "Mara's roof"]])
+    }
+
+    func testTheMorningDraftKnowsWhichPlacesAreOnlyYours() throws {
+        let sams = KnownPlace(place("Sam's apartment", .other, north: 2))
+        let draft = DraftStop(source: .visit, arrival: at(21), departure: at(23), latitude: lat, longitude: lon)
+        let bar = DraftPlaceCandidate(name: "Bar A", category: .drinks, latitude: lat, longitude: lon)
+        let match = try XCTUnwrap(NightDraftRules.pickVenue(for: draft, candidates: [bar], calendar: cal,
+                                                            history: PlaceHistory(logged: [sams])))
+        XCTAssertEqual(match.onlyYours, ["Sam's apartment"])
+        XCTAssertEqual(match.topOptions.filter(\.isOnlyYours).map(\.place.name), ["Sam's apartment"])
+    }
+
+    // MARK: Switching picks
+
     func testSwitchingPicksManyTimesLosesNoChoiceAndRepeatsNone() {
         var dice = Dice(state: 3)
         let a = place("Bar A"), b = place("Bar B", north: 10), c = place("Bar C", north: 20), found = place("Delta Hall", north: 900)

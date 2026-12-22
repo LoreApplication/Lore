@@ -66,6 +66,8 @@ public enum DeepvisionEnrichmentGate {
     /// - Never when the stop may be a moment on a ride: hours don't say whether a cab stopped.
     /// - Never when the stop looks like someone's home (`DeepvisionHouseParty.looksLikeHome`): hours don't
     ///   help, and the listings around a home say where it is.
+    /// - Never when the pick is a place only the person knows (`DeepvisionOption.isOnlyYours`): it may
+    ///   be a home they gave a name, and the listings around it say where it is just as well.
     /// - Never when only the calendar names the place: there's no score for hours to change.
     /// - Otherwise only for a close call between the top two, a pick with no confidence, or a top
     ///   place whose hours the phone can't guess.
@@ -76,7 +78,7 @@ public enum DeepvisionEnrichmentGate {
     ) -> Reason? {
         guard !askable(options).isEmpty, !DeepvisionHouseParty.looksLikeHome(verdict: verdict, options: options) else { return nil }
         // Only the calendar names it: the scorer never ran, so nothing it learns would be weighed.
-        guard let best = options.first, best.score != nil else { return nil }
+        guard let best = options.first, best.score != nil, !best.isOnlyYours else { return nil }
         guard let verdict else { return .noConfidence }
         guard verdict.isUnsure, !verdict.transitDoubt else { return nil }
         guard verdict.confidence < confidenceThreshold else { return nil }
@@ -97,9 +99,10 @@ public enum DeepvisionEnrichmentGate {
         reason(verdict: verdict, options: options, confidenceThreshold: confidenceThreshold) == nil ? [] : askable(options)
     }
 
-    /// The top options that may be asked about: named, on the map, and never someone's place.
+    /// The top options that may be asked about: named, on the map, and never someone's place or one
+    /// only the person knows.
     static func askable<P: GuessablePlace>(_ options: [DeepvisionOption<P>]) -> [PlaceEnrichmentRequest] {
-        options.prefix(maxCandidates).map { PlaceEnrichmentRequest($0.place) }.filter { place in
+        options.prefix(maxCandidates).filter { !$0.isOnlyYours }.map { PlaceEnrichmentRequest($0.place) }.filter { place in
             !PrivatePlace.isPrivate(subtype: place.subtype)
                 && !place.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 && place.latitude.isFinite && place.longitude.isFinite

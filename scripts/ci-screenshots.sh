@@ -71,7 +71,9 @@ rank-gut rank-showdown rank-compare rank-night
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
-empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2"
+empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
+night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
+share-card-sky share-card-sky-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2

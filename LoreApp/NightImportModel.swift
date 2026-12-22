@@ -575,7 +575,10 @@ final class NightImportModel: ObservableObject {
     // MARK: Editing the card
 
     func setTitle(_ title: String) { edit { $0.title = title } }
-    func removeStop(_ id: String) { edit { $0.removeStop(id) } }
+    func removeStop(_ id: String) {
+        edit { $0.removeStop(id) }
+        if let stop = asked[id] { feedback?.forget(stop) }
+    }
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
     func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
     /// To one of the stop's alternatives, or a place found with Search.
@@ -592,7 +595,12 @@ final class NightImportModel: ObservableObject {
                 && !card.stops[i].topOptions.contains { $0.place == place }
             card.stops[i].choose(place)
         }
-        feedback?.hold(asked[id]?.answer(picked: place, fromSearch: fromSearch))
+        if let answer = asked[id]?.answer(picked: place, fromSearch: fromSearch) {
+            feedback?.hold(answer)
+        } else if let stop = asked[id] {
+            // Someone's place: an earlier pick for this stop no longer stands either.
+            feedback?.forget(stop)
+        }
         if let spot, let corrections {
             corrections.remember(KnownPlace(place, subtype: place.subtype, area: place.area),
                                  atLatitude: spot.latitude, longitude: spot.longitude, now: now())

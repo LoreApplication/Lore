@@ -120,6 +120,12 @@ final class DeepvisionFeedbackOutbox: @unchecked Sendable {
         queue.hold(answer)
     }
 
+    /// The stop became someone's place, or was taken off the night: its answer is forgotten.
+    func forget(_ stop: DeepvisionFeedbackContext) {
+        lock.lock(); defer { lock.unlock() }
+        queue.forget(stop)
+    }
+
     /// The night was skipped, or its draft put away: its answers are forgotten.
     func discard(nightDate: String) {
         lock.lock(); defer { lock.unlock() }

@@ -277,6 +277,25 @@ final class DeepvisionFeedbackTests: XCTestCase {
         XCTAssertEqual(queue.held, [again, later, elsewhere])
     }
 
+    /// A stop answered with a bar, then made a house party: its answer goes, even when another stop
+    /// of the night is at that bar.
+    func testAStopThatBecameSomeonesPlaceForgetsItsAnswer() throws {
+        func context(_ arrival: Date) -> DeepvisionFeedbackContext {
+            DeepvisionFeedbackContext(nightDate: "2026-12-05", pin: ImportSpot(latitude: 40.7302, longitude: -74.001),
+                                      arrival: arrival, timeZone: TimeZone(identifier: "America/New_York")!,
+                                      guess: "Bravo Lounge")
+        }
+        let bar = ImportPlace(name: "Corner Bar", category: .drinks, latitude: 40.7303, longitude: -74.0011)
+        let party = context(at(21, 44)), later = context(at(23, 40))
+        let stays = try XCTUnwrap(later.answer(picked: bar))
+        var queue = DeepvisionFeedbackQueue()
+        queue.hold(try XCTUnwrap(party.answer(picked: bar)))
+        queue.hold(stays)
+        queue.forget(party)
+        XCTAssertEqual(queue.held, [stays])
+        XCTAssertEqual(queue.release(nightDate: "2026-12-05", venues: ["House party", "Corner Bar"])?.stops, [stays])
+    }
+
     func testASkippedNightForgetsItsAnswersAndOtherNightsKeepTheirs() throws {
         var queue = DeepvisionFeedbackQueue()
         let saturday = try XCTUnwrap(feedback())

@@ -94,3 +94,63 @@ export async function readJson(req: Request, max = MAX_BODY_BYTES): Promise<unkn
     return undefined;
   }
 }
+
+// --- One caller at a time ---
+
+/** Requests one address may make a minute. Opening a link is one; a bar's wifi is one address. */
+export const MAX_PER_MINUTE = 60;
+const WINDOW_MS = 60_000;
+/** Addresses remembered at once, so a flood of made-up ones can't fill the memory. */
+export const MAX_CALLERS = 10_000;
+
+/** Whose request this is, or null when nothing says. Cloudflare, in front of Supabase, writes
+ *  cf-connecting-ip itself; x-forwarded-for can be sent by the caller, so it is the last resort.
+ *  An IPv6 caller is its /64, the block one connection is given. */
+export function clientKey(headers: Headers): string | null {
+  const ip = (headers.get("cf-connecting-ip") ?? headers.get("x-real-ip") ??
+    headers.get("x-forwarded-for")?.split(",")[0] ?? "").trim().toLowerCase();
+  if (ip === "" || ip.length > 45) return null;
+  if (!ip.includes(":")) return ip;
+  const v4 = ip.match(/^::ffff:([0-9.]+)$/);
+  if (v4) return v4[1];
+  const [head, tail] = ip.split("::");
+  const parts = head === "" ? [] : head.split(":");
+  if (tail !== undefined) {
+    const end = tail === "" ? 0 : tail.split(":").length;
+    while (parts.length < 8 - end) parts.push("0");
+  }
+  return parts.slice(0, 4).map((p) => p.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+/**
+ * At most `max` requests a minute per caller. Counted in this copy of the function's memory: no
+ * address is stored or logged. Supabase may run several copies, each with its own count, so this
+ * slows a script down rather than being an exact limit.
+ */
+export class RateLimiter {
+  #callers = new Map<string, { start: number; count: number }>();
+  constructor(private max = MAX_PER_MINUTE, private maxCallers = MAX_CALLERS) {}
+
+  /** 0 to go ahead, else how many seconds to wait. A caller nobody can name isn't limited: one
+   *  shared count would let a single script lock everyone out. */
+  take(key: string | null, now: number): number {
+    if (key === null) return 0;
+    const seen = this.#callers.get(key);
+    if (seen && now - seen.start < WINDOW_MS) {
+      seen.count += 1;
+      return seen.count <= this.max ? 0 : Math.max(1, Math.ceil((seen.start + WINDOW_MS - now) / 1000));
+    }
+    // Put back at the end, so the map stays in order of start and the oldest go first.
+    this.#callers.delete(key);
+    for (const [k, v] of this.#callers) {
+      if (now - v.start < WINDOW_MS && this.#callers.size < this.maxCallers) break;
+      this.#callers.delete(k);
+    }
+    this.#callers.set(key, { start: now, count: 1 });
+    return 0;
+  }
+
+  get size(): number {
+    return this.#callers.size;
+  }
+}

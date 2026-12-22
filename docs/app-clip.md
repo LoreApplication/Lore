@@ -40,7 +40,7 @@ The clip is invoked by Lore's invite page URLs, the same ones Universal Links us
 | `LoreClip/` | The App Clip target: `LoreClipApp.swift` (the invocation URL, the overlay, the screenshot harness `ClipShots`), `ClipModel.swift`, `ClipAPI.swift` (URLSession only), `ClipScreens.swift`, `ClipSkyView.swift`, `ClipStyle.swift`, the mockup's fonts (Gelasio, Inter, DM Mono, SIL OFL, `Fonts/OFL.txt`), `Info.plist`, `LoreClip.entitlements`, `PrivacyInfo.xcprivacy` |
 | Shared with the app | LoreCore, `LoreApp/SupabaseProject.swift` (the project URL and anon key, moved out of SupabaseAPI.swift), `LoreApp/Assets.xcassets` (the icon) |
 | LoreCore | `AppClip.swift` (links, the night, the claim rule, the words, dates, the hand-off, usernames), `NightSky.swift` and `NightSkyCatalog.swift` |
-| Server | `supabase/migrations/20261220150001_app_clip.sql` (`clip_takes`, `clip_night`, `clip_add_take`), `supabase/functions/clip-night/` (the night plus a 10-minute signed link to its cover photo) |
+| Server | `supabase/migrations/20261220150001_app_clip.sql` (`clip_takes`, `clip_night`, `clip_add_take`), `supabase/functions/clip-night/` (the night plus a 10-minute signed link to its cover photo, always one of the owner's own) |
 | Tests | `AppClipTests`, `NightSkyTests`, CopyLint (now reads `LoreClip/` too), `supabase/tests/app_clip.sql` (48 pgTAP; the 9 ask tests skip until #357's migration is applied), `supabase/functions/clip-night/lib_test.ts` |
 
 The clip shares no app views: only LoreCore and its own few screens, so it stays small (see "Size").
@@ -64,7 +64,7 @@ These are signing settings this PR couldn't check, so it doesn't guess them:
 ### 2. Supabase (Ben)
 
 1. Apply `20261219200100_night_asks.sql` (#357), then `20261220150001_app_clip.sql`. Without #357's file the clip still claims personal links, but a share opens nothing and nobody can ask.
-2. Deploy the function: `supabase functions deploy clip-night`. Keep JWT verification on (the clip sends the anon key). It needs no secrets of its own.
+2. Deploy the function: `supabase functions deploy clip-night`. Keep JWT verification on (the clip sends the anon key). It needs no secrets of its own. It answers at most 60 requests a minute from one address (counted in memory; no address is stored).
 3. **Authentication → Sign In / Providers → Apple**: turn it on, and add `com.noahbutler.LoreApp.Clip` under **Client IDs** (add `com.noahbutler.LoreApp` too if the app gets Sign in with Apple later). The clip signs in natively with the identity token (`grant_type=id_token` with a nonce), so the Services ID and secret key that the web flow needs aren't used.
 
 ### 3. The website (Ben)

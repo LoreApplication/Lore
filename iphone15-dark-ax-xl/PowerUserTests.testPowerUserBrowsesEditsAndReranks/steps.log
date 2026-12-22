@@ -1,0 +1,43 @@
+ 2104.8s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=iphone15-dark-ax-xl
+ 2115.6s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2122.4s probe feed: 118 elements, snapshot 0.1 s
+ 2122.9s screenshot 01-feed
+ 2133.5s revealed "feed.react" Button after 2 swipes
+ 2133.5s slow: 8.5 s scrolling to "feed.react" Button
+ 2135.1s tap React Legendary on the top night
+ 2139.4s tap Legendary
+ 2158.3s scrolled the feed
+ 2158.5s probe feed-scrolled: 176 elements, snapshot 0.2 s
+ 2158.8s screenshot 02-feed-scrolled
+ 2162.2s tap tab profile
+ 2170.6s probe profile: 175 elements, snapshot 0.2 s
+ 2170.9s screenshot 03-profile
+ 2178.0s tap Profile's Nights tab
+ 2197.6s probe nights-list: 244 elements, snapshot 0.3 s
+ 2197.9s screenshot 04-nights-list
+ 2198.2s probe nights-list size: 244 elements, snapshot 0.4 s
+ 2215.9s tap Profile's Nights tab
+ 2221.0s revealed "#1 all time, Dec 2026: Best night of the year" Button after 1 swipes
+ 2223.6s tap Best night of the year on the Nights calendar
+ 2228.7s tap •••
+ 2236.0s slow: 7.3 s found Button (First Match)
+ 2240.5s tap Edit details on Best night of the year
+ 2245.5s slow: 5.1 s found field "night.name"
+ 2250.5s tap field e.g. WV Holiday Bar Crawl
+ 2256.3s type "Best night, edited"
+ 2261.5s tap Re-rank night
+ 2262.9s probe rerank: 31 elements, snapshot 0.2 s
+ 2263.1s screenshot 05-rerank
+ 2269.2s tap gut take rank.bucket.loved
+ 2274.6s tap compare rank.compare.new
+ 2280.9s tap compare rank.compare.new
+ 2287.6s tap compare rank.compare.new
+ 2294.7s tap compare rank.compare.new
+ 2301.2s tap compare rank.compare.new
+ 2302.0s ranking done after 6 answers
+ 2317.9s revealed "Save changes" Button after 3 swipes
+ 2317.9s slow: 13.3 s scrolling to "Save changes" Button
+ 2321.2s tap Save changes
+ 2323.8s probe nights-after-edit: 85 elements, snapshot 0.2 s
+ 2324.2s screenshot 06-nights-after-edit
+ 2324.2s app_errors reported by the app: 18

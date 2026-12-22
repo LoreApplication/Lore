@@ -1,0 +1,16 @@
+  635.6s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15promax-dark-ax-xl
+  647.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  655.7s tap + Log a night
+  669.2s revealed "log.addAStop" Button after 1 swipes
+  670.2s tap Add a stop
+  674.6s tap field Search a place
+  676.9s type "Ramen House"
+  682.8s tap add stop Ramen House
+  689.6s tap Add a stop
+  693.7s tap field Search a place
+  695.6s type "Corner Bar"
+  702.0s tap add stop Corner Bar
+  712.9s tap Add a stop
+  717.8s tap field Search a place
+  720.2s type "Jazz Cellar"
+  727.3s tap add stop Jazz Cellar

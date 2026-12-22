@@ -1,0 +1,43 @@
+ 2267.7s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=se3-light-ax-xl
+ 2277.6s launch scenario=private args=-LoreFakeServer private -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2282.8s tap tab profile
+ 2286.5s tap Settings
+ 2297.6s probe private-on: 95 elements, snapshot 0.2 s
+ 2297.9s screenshot 01-private-on
+ 2305.3s tap Follow requests
+ 2307.3s probe requests: 59 elements, snapshot 0.2 s
+ 2307.6s screenshot 02-requests
+ 2311.1s tap Accept
+ 2311.8s probe request-accepted: 48 elements, snapshot 0.2 s
+ 2312.2s screenshot 03-request-accepted
+ 2315.2s tap Done on Follow requests
+ 2326.4s flip Private account from 1
+ 2329.2s probe private-off: 94 elements, snapshot 0.2 s
+ 2329.5s screenshot 04-private-off
+ 2336.7s flip Private account from 0
+ 2347.8s screenshot failure
+ 2348.0s screen (at failure):
+  2 id= "Lore" @0,0
+  21 id=Settings "" @0,78
+  48 id= "Settings" @160,87
+  1 id= "Done" @309,82
+  9 id= "Done" @309,82
+  43 id=AdditionalDimmingOverlay "" @-120,-58
+  48 id= "Bring your Google Maps saves, or a place shared from Maps. Your download is read on your phone and never uploaded." @16,55
+  48 id= "Display" @16,309
+  43 id=circle.lefthalf.filled "circle.lefthalf.filled" @35,395
+  48 id= "Appearance" @32,441
+  9 id= "Appearance, Light" @32,395
+  48 id= "Light" @43,500
+  48 id= "Privacy" @16,588
+  43 id=lock "Lock" @37,673
+  48 id= "Private account" @32,718
+  40 id= "Private account" @16,656
+  9 id= "Follow requests" @16,817
+  43 id=person.badge.plus "person.badge.plus" @37,835
+  48 id= "Follow requests" @32,887
+  43 id=chevron.right "Forward" @350,869
+  1 id= "Vertical scroll bar, 5 pages" @369,131
+  1 id= "Vertical scroll bar, 5 pages" @369,131
+ 2348.0s FAILED
+ 2348.0s app_errors reported by the app: 16

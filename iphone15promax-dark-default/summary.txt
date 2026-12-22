@@ -1,0 +1,5 @@
+cell: iphone15promax-dark-default
+FAIL InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+result: 2 passed, 1 failed (NO RESULT)

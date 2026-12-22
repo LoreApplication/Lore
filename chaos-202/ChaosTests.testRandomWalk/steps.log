@@ -1,0 +1,130 @@
+    3.7s start ChaosTests.testRandomWalk cell=chaos-202
+    3.8s chaos seed=202 minutes=10.0 scenario=private
+   24.2s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   25.5s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   33.4s 1: tap 9 "Profile" id=tab.profile @357,782
+   41.7s 2: swipe up
+   50.5s 3: tap 43 "Lock" id=lock @337,559
+   54.2s 4: back (Close/Cancel/Done)
+   59.6s 5: tap 9 "Following" id= @70,204
+   64.3s 6: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   69.1s 7: swipe down (dismiss)
+   72.9s 8: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+   76.8s 9: tap 43 "You and Kai, no nights together yet" id= @201,441
+   83.9s 10: tap 9 "" id= @358,110
+   91.9s 11: tap 43 "flag" id=flag @176,119
+   97.4s 12: swipe up
+  102.0s 13: tap 9 "Spam" id= @45,196
+  107.0s 14: tap 9 "Cancel" id= @58,110
+  111.5s 15: swipe down
+  117.6s 16: tap 9 "More options for @kai" id= @358,110
+  123.1s 17: swipe up
+  128.7s 18: tap 9 "More options for @kai" id= @358,110
+  136.1s 19: tap 43 "block" id=hand.raised @184,157
+  141.4s 20: tap 9 "Block" id= @272,284
+  144.9s 21: tap 43 "Block" id=hand.raised @202,280
+  148.8s 22: swipe up
+  152.4s 23: tap 9 "Unblock @kai" id= @201,399
+  158.2s 24: tap 9 "More options for @kai" id= @358,110
+  163.8s 25: tap 75 "" id= @269,116
+  168.2s 26: swipe up
+  171.9s 27: tap 9 "Inappropriate content" id= @256,196
+  176.1s 28: tap 9 "Something else" id= @74,231
+  180.8s 29: back (Cancel)
+  185.7s 30: tap 9 "Done" id= @290,110
+  189.5s 31: swipe up
+  193.1s 32: swipe down
+  196.9s 33: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  202.0s 34: tap 9 "Following" id= @333,174
+  206.6s 35: tap 9 "Cancel" id= @201,804
+  210.8s 36: swipe up
+  216.1s 37: swipe up
+  220.8s 38: tap 9 "Kai's number 3, Late brunch, Nov 19, Loved it" id= @201,704
+  225.2s 39: swipe down
+  231.6s 40: back (Done)
+  237.1s 41: swipe up
+  242.8s 42: swipe down
+  247.5s 43: swipe down
+  254.3s 44: tap 9 "More options for @kai" id= @358,110
+  259.2s 45: swipe down (dismiss)
+  263.6s 46: swipe up
+  267.4s 47: swipe up
+  270.8s 48: swipe down (dismiss)
+  274.3s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  277.9s 50: swipe down (dismiss)
+  281.6s 51: tap 9 "Maya Chen, 1 night together" id= @82,743
+  285.3s 52: tap 9 "View full profile" id= @286,489
+  290.6s 53: tap 43 "More" id=ellipsis @358,100
+  295.6s 54: swipe down
+  301.4s 55: tap 9 "More options for @maya" id= @358,100
+  307.7s 56: tap 9 "Block @maya" id=hand.raised @269,148
+  314.1s 57: swipe left
+  320.3s 58: tap 43 "More" id=ellipsis @358,100
+  327.3s 59: tap 75 "" id= @267,107
+  331.3s 60: tap 9 "Inappropriate content" id= @256,196
+  335.4s 61: tap 9 "Spam" id= @45,196
+  340.0s 62: swipe down (dismiss)
+  344.5s 63: tap 9 "Following" id= @333,208
+  349.7s 64: tap 9 "" id= @358,100
+  355.5s 65: tap 75 "" id= @269,106
+  360.6s 66: tap 9 "Cancel" id= @58,110
+  366.1s 67: tap 9 "" id= @358,100
+  371.2s 68: tap 75 "" id= @268,106
+  374.8s 69: swipe left
+  378.4s 70: swipe down
+  382.0s 71: tap 9 "Something else" id= @74,231
+  385.9s 72: swipe down
+  390.2s 73: swipe down
+  394.5s 74: swipe up
+  399.6s 75: back (Cancel)
+  403.6s 76: back (Done)
+  407.6s 77: back (swipe down)
+  411.4s 78: tap 9 "Following" id= @70,449
+  415.5s 79: tap 9 "L, Leo Park, @leo" id= @201,233
+  420.2s 80: swipe up
+  425.7s 81: swipe up
+  429.8s 82: swipe left
+  434.7s 83: tap 9 "Done" id= @290,110
+  438.5s 84: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  443.7s 85: tap 9 "Done" id= @290,110
+  447.4s 86: swipe down (dismiss)
+  453.1s 87: tap 9 "Settings, 2 follow requests" id=gearshape @356,172
+  457.6s 88: tap 43 "circle.lefthalf.filled" id=circle.lefthalf.filled @44,658
+  462.3s 89: tap 75 "" id= @201,198
+  466.7s 90: swipe up
+  471.8s 91: tap 9 "Outdoors" id= @57,698
+  481.3s 92: tap 49 "Your name" id= @201,182
+  502.1s 93: back (Cancel)
+  507.3s 94: tap 75 "" id= @201,500
+  512.5s 95: swipe down
+  517.5s 96: tap 9 "Done" id= @349,110
+  523.3s 97: tap 75 "" id= @201,360
+  527.6s 98: swipe up
+  532.3s 99: tap 9 "Allow Photos" id= @339,398
+  537.8s 100: tap 9 "Allow Photos" id= @339,398
+  539.5s system alert "“Lore” would like full access to your Photo Library.": tapped Allow Full Access
+  541.7s 101: swipe left
+  546.1s 102: tap 9 "Close" id=xmark @367,112
+  550.0s 103: swipe down (dismiss)
+  553.9s 104: tap 9 "See all" id= @348,589
+  558.4s 105: tap 9 "Explore" id=tab.explore @120,770
+  564.5s 106: tap 9 "Midtown. Lively. Shows its nights." id= @106,250
+  567.9s 107: tap 43 "Sparkle" id=sparkles @177,654
+  571.9s 108: tap 42 "Legal" id= @92,444
+  586.6s 109: tap 9 "Midtown. Lively. Shows its nights." id= @107,250
+  592.0s 110: tap 43 "Food" id=fork.knife @177,630
+  598.4s 111: tap 9 "Feed" id=tab.feed @44,782
+  602.2s 112: tap 9 "Best night of the year, you, you · Sat" id= @115,444
+  606.2s 113: tap 43 "" id= @201,369
+  610.2s 114: swipe up
+  616.4s 115: tap 9 "" id= @375,473
+  619.8s 116: tap 9 "Stop 3, Disco Basement, 10 PM" id= @201,828
+  631.9s 117: swipe down (dismiss)
+  631.9s 117: left the app, coming back
+  640.8s STALL at step 117 (recovered): UI answered in 0.2 s, then 0.1 s; watchdog: 2026-12-22T03:21:02.501Z main thread blocked 5.4 s; after: tap "Stop 3, Disco Basement, 10 PM" id=
+  640.8s chaos finished: 117 steps, no crash, hang or blank screen
+  640.9s probe chaos-end: 56 elements, snapshot 0.1 s
+  641.7s screenshot 01-chaos-end
+  641.7s app_errors reported by the app: 37
+  641.7s hangs: 2026-12-22T03:21:02.501Z main thread blocked 5.4 s
+

@@ -1,0 +1,175 @@
+ 1701.3s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-ax-xl
+ 1712.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1718.5s tap + Log a night
+ 1731.8s revealed "log.addAStop" Button after 1 swipes
+ 1732.9s tap Add a stop
+ 1737.8s tap field Search a place
+ 1739.8s type "Wine Bar"
+ 1745.3s tap add stop Wine Bar
+ 1749.9s tap field Name the night
+ 1751.9s type "Offline night"
+ 1753.4s network: OFFLINE
+ 1760.9s tap Add a stop
+ 1765.6s tap field Search a place
+ 1767.8s type "Slice Shop"
+ 1773.4s tap add stop Slice Shop
+ 1774.8s probe logging-offline: 60 elements, snapshot 0.2 s
+ 1775.3s screenshot 01-logging-offline
+ 1779.8s tap Rank this night
+ 1786.0s tap gut take rank.bucket.loved
+ 1791.8s tap gut take rank.bucket.loved
+ 1797.4s tap compare rank.compare.new
+ 1807.6s tap compare rank.compare.new
+ 1817.1s tap compare rank.compare.new
+ 1822.3s tap compare rank.compare.new
+ 1822.7s ranking done after 6 answers
+ 1824.0s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1831.3s revealed "reveal.done" Button after 2 swipes
+ 1831.3s slow: 5.9 s scrolling to "reveal.done" Button
+ 1831.8s tap Done
+ 1836.0s tap Done on Who was there?
+ 1844.0s tap Done on the share card
+ 1846.6s probe offline-banner: 210 elements, snapshot 0.2 s
+ 1846.8s screenshot 02-offline-banner
+ 1846.8s network: online
+ 1848.4s tap dismiss the banner
+ 1850.4s tap tab feed
+ 1893.6s FAIL: Timed out after 40 s waiting for the feed's top night (Dumplings, then dancing)
+ 1893.8s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @20,70
+  48 id= "monday · dec 21" @20,136
+  9 id= "Activity" @342,100
+  1 id= "Vertical scroll bar, 15 pages" @369,214
+  1 id= "Vertical scroll bar, 15 pages" @369,214
+  9 id= "alex, 9 nights · 5 weeks in a row" @12,192
+  48 id= "A" @30,219
+  48 id= "alex" @70,200
+  48 id= "9 nights · 5 weeks in a row" @70,254
+  1 id= "Your weekend" @12,194
+  48 id= "fri, dec 18 – sun, dec 20" @34,216
+  48 id= "Your weekend" @34,295
+  48 id= "Your night with Dana made #1 of your nights. Your friends posted three more." @34,427
+  1 id= "Your night, Best night of the year, Friday, with Dana" @20,480
+  9 id= "Best night of the year, you, you · Fri" @20,480
+  48 id= "Best night of the year" @34,545
+  1 id= "you" @34,714
+  48 id= "Y" @39,718
+  48 id= "you · Fri" @58,706
+  1 id= "maya's night, Pasta and a play, Sunday" @217,463
+  9 id= "Pasta and a play, maya, maya · Sun" @217,463
+  48 id= "Pasta and a play" @229,463
+  1 id= "maya" @229,595
+  48 id= "M" @234,598
+  48 id= "maya · Sun" @253,587
+  1 id= "leo's night, Quiet wine night, Saturday" @217,603
+  9 id= "Quiet wine night, leo, leo · Sat" @217,603
+  48 id= "Quiet wine night" @229,603
+  1 id= "leo" @229,735
+  48 id= "L" @235,738
+  48 id= "leo · Sat" @253,727
+  1 id= "dana" @68,775
+  48 id= "D" @77,782
+  1 id= "leo" @49,775
+  48 id= "L" @58,782
+  1 id= "maya" @30,775
+  48 id= "M" @38,782
+  48 id= "dana's Friday" @106,780
+  9 id= "All 4" @318,766
+  9 id= "Invite friends to Lore" @24,852
+  43 id=envelope.fill "Get Mail" @45,897
+  48 id= "Invite friends to Lore" @105,866
+  48 id= "from the weekend" @24,994
+  48 id= "Mon, Dec 21, Greenpoint, NY, 1m" @42,1106
+  9 id= "Offline night" @42,1227
+  48 id= "Sky over Slice Shop at 8:30 PM: waxing gibbous moon, Big Dipper." @42,1281
+  1 id= "Loved it" @42,1294
+  48 id= "Loved it" @42,1294
+  9 id= "alex, alex" @42,1340
+  1 id= "alex" @42,1340
+  48 id= "A" @57,1351
+  48 id= "alex" @96,1344
+  48 id= "Wine Bar → Slice Shop" @42,1411
+  9 id=feed.react "React" @37,1507
+  43 id=face.smiling "face.smiling" @37,1507
+  9 id= "Comments" @103,1506
+  43 id=bubble.left "Comment Left" @108,1509
+  48 id= "0" @168,1505
+  9 id= "More options" @322,1506
+ 1894.3s screenshot failure
+ 1894.4s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @20,70
+  48 id= "monday · dec 21" @20,136
+  9 id= "Activity" @342,100
+  1 id= "Vertical scroll bar, 15 pages" @369,214
+  1 id= "Vertical scroll bar, 15 pages" @369,214
+  9 id= "alex, 9 nights · 5 weeks in a row" @12,192
+  48 id= "A" @30,219
+  48 id= "alex" @70,200
+  48 id= "9 nights · 5 weeks in a row" @70,254
+  1 id= "Your weekend" @12,194
+  48 id= "fri, dec 18 – sun, dec 20" @34,216
+  48 id= "Your weekend" @34,295
+  48 id= "Your night with Dana made #1 of your nights. Your friends posted three more." @34,427
+  1 id= "Your night, Best night of the year, Friday, with Dana" @20,480
+  9 id= "Best night of the year, you, you · Fri" @20,480
+  48 id= "Best night of the year" @34,545
+  1 id= "you" @34,714
+  48 id= "Y" @39,718
+  48 id= "you · Fri" @58,706
+  1 id= "maya's night, Pasta and a play, Sunday" @217,463
+  9 id= "Pasta and a play, maya, maya · Sun" @217,463
+  48 id= "Pasta and a play" @229,463
+  1 id= "maya" @229,595
+  48 id= "M" @234,598
+  48 id= "maya · Sun" @253,587
+  1 id= "leo's night, Quiet wine night, Saturday" @217,603
+  9 id= "Quiet wine night, leo, leo · Sat" @217,603
+  48 id= "Quiet wine night" @229,603
+  1 id= "leo" @229,735
+  48 id= "L" @235,738
+  48 id= "leo · Sat" @253,727
+  1 id= "dana" @68,775
+  48 id= "D" @77,782
+  1 id= "leo" @49,775
+  48 id= "L" @58,782
+  1 id= "maya" @30,775
+  48 id= "M" @38,782
+  48 id= "dana's Friday" @106,780
+  9 id= "All 4" @318,766
+  9 id= "Invite friends to Lore" @24,852
+  43 id=envelope.fill "Get Mail" @45,897
+  48 id= "Invite friends to Lore" @105,866
+  48 id= "from the weekend" @24,994
+  48 id= "Mon, Dec 21, Greenpoint, NY, 1m" @42,1106
+  9 id= "Offline night" @42,1227
+  48 id= "Sky over Slice Shop at 8:30 PM: waxing gibbous moon, Big Dipper." @42,1281
+  1 id= "Loved it" @42,1294
+  48 id= "Loved it" @42,1294
+  9 id= "alex, alex" @42,1340
+  1 id= "alex" @42,1340
+  48 id= "A" @57,1351
+  48 id= "alex" @96,1344
+  48 id= "Wine Bar → Slice Shop" @42,1411
+  9 id=feed.react "React" @37,1507
+  43 id=face.smiling "face.smiling" @37,1507
+  9 id= "Comments" @103,1506
+  43 id=bubble.left "Comment Left" @108,1509
+  48 id= "0" @168,1505
+  9 id= "More options" @322,1506
+  43 id=ellipsis "More" @322,1506
+  1 id= "Vertical scroll bar, 19 pages" @369,214
+  1 id= "Vertical scroll bar, 19 pages" @369,214
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "A" @335,748
+  48 id= "you" @342,801
+  9 id=tab.add "Log a night" @164,758
+ 1894.4s FAILED
+ 1894.5s app_errors reported by the app: 12

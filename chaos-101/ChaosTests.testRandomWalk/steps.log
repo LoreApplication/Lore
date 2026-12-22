@@ -1,0 +1,118 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-101
+    0.9s chaos seed=101 minutes=10.0 scenario=power
+   25.3s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   28.1s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   39.2s 1: swipe up
+   45.6s 2: swipe down
+   50.8s 3: tap 9 "Log a night" id=tab.add @201,795
+   55.5s 4: back (Close/Cancel/Done)
+   59.3s 5: tap 43 "" id= @201,746
+   63.2s 6: tap 9 "+ Add to my night" id= @94,649
+   67.1s 7: tap 9 "Close" id=xmark @38,90
+   70.7s 8: back (Close/Cancel/Done)
+   75.3s 9: tap 9 "All 4" id= @349,405
+   79.7s 10: tap 9 "Photo" id= @201,687
+   85.2s 11: swipe left
+   90.4s 12: back (Close/Cancel/Done)
+  108.9s 13: tap 9 "maya, maya" id= @240,327
+  114.7s STALL at step 14 (recovered): UI answered in 0.3 s, then 0.2 s; watchdog: 2026-12-22T02:45:20.009Z main thread blocked 13.5 s; after: tap "maya, maya" id=
+  117.9s 14: swipe up
+  128.5s 15: tap 9 "" id= @358,110
+  136.0s 16: swipe up
+  143.0s 17: tap 9 "Maya's number 3, Concert night, Nov 8, 9.4" id= @201,704
+  149.6s 18: tap 9 "" id= @367,177
+  155.4s 19: swipe up
+  161.8s 20: tap 43 "cup.and.saucer" id=cup.and.saucer @30,342
+  168.9s 21: tap 43 "Trailers" id=ticket @30,279
+  175.8s 22: tap 9 "More options for this account" id= @367,177
+  183.0s 23: back (Done)
+  188.6s 24: tap 9 "Maya's number 2, Comedy and cheap beer, Oct 21, 9.5" id= @201,631
+  194.7s 25: tap 43 "wineglass" id=wineglass @30,321
+  202.3s 26: tap 43 "More" id=ellipsis @367,177
+  209.1s 27: tap 43 "More" id=ellipsis @367,177
+  215.9s 28: back (Done)
+  220.9s 29: tap 9 "People" id= @59,792
+  227.5s 30: tap 9 "Done" id= @290,110
+  232.2s 31: swipe down
+  238.1s 32: tap 9 "maya, maya" id= @240,327
+  247.1s 33: tap 9 "" id= @358,110
+  253.9s 34: swipe up
+  261.0s 35: tap 9 "People" id= @59,792
+  267.3s 36: tap 9 "2, Comedy and cheap beer, Oct 21, 9.5" id= @201,631
+  276.0s 37: tap 9 "" id= @367,177
+  282.7s 38: swipe down
+  288.5s 39: swipe up
+  294.5s 40: swipe down (dismiss)
+  301.9s 41: back (Done)
+  307.9s 42: tap 9 "Done" id= @349,100
+  311.7s 43: tap 43 "" id= @115,234
+  316.5s 44: tap 9 "Best night of the year" id= @157,560
+  322.0s 45: back (Close/Cancel/Done)
+  328.6s 46: tap 43 "More" id=ellipsis @375,710
+  335.6s 47: tap 9 "Try this night" id=paperplane @269,659
+  347.6s 48: close iOS share sheet (swipe down)
+  351.0s 49: tap 9 "Photos, 2" id= @201,746
+  354.9s 50: swipe down (dismiss)
+  358.8s 51: swipe up
+  363.4s 52: back (Close/Cancel/Done)
+  367.7s 53: swipe down
+  371.8s 54: swipe down (dismiss)
+  378.0s 55: tap 43 "Get Mail" id=envelope.fill @52,704
+  382.0s 56: close iOS share sheet
+  386.8s 57: back (swipe down)
+  392.1s 58: tap 43 "Photo" id=photo @320,855
+  396.0s 59: tap 43 "" id= @201,451
+  399.9s 60: tap 9 "Close" id=xmark @368,88
+  406.0s 61: back (swipe down)
+  412.5s 62: tap 43 "Get Mail" id=envelope.fill @52,704
+  417.2s 63: close iOS share sheet
+  420.9s 64: tap 9 "Feed" id=tab.feed @44,782
+  424.7s 65: tap 9 "All 4" id= @349,615
+  429.4s 66: tap 9 "Photo" id= @201,687
+  435.0s 67: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  439.2s 68: swipe left
+  444.6s 69: tap 9 "leo, leo" id= @240,526
+  449.5s 70: swipe up
+  455.1s 71: tap 43 "Favorite" id=star.fill @171,699
+  526.0s screenshot failure
+  528.2s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id= "Cover photo" @16,120
+  48 id= "Sat, Dec 19, Chinatown, NY, Yesterday" @24,422
+  48 id= "Quiet wine night" @24,444
+  48 id= "Sky over Dumpling House at 8:30 PM: waxing gibbous moon, Big Dipper." @24,486
+  1 id= "Their number 1, score 9.7" @24,499
+  48 id= "9.7" @24,499
+  48 id= "their #1" @24,538
+  9 id= "leo, leo" @102,504
+  1 id= "leo" @102,509
+  48 id= "L" @115,517
+  48 id= "leo" @146,517
+  9 id=feed.react "React" @24,588
+  43 id=face.smiling "face.smiling" @24,588
+  9 id= "Comments" @84,588
+  43 id=bubble.left "Comment Left" @86,600
+  48 id= "0" @118,598
+  9 id= "More options for @leo" @353,588
+  43 id=ellipsis "More" @353,588
+  48 id= "The stops" @24,656
+  48 id= "2 stops" @323,656
+  9 id= "Stop 1, Noodle Bar, 7 PM, the highlight" @34,691
+  48 id= "1" @34,707
+  48 id= "Noodle Bar" @74,710
+  43 id=star.fill "Favorite" @164,714
+  48 id= "7 PM" @339,713
+  9 id= "Stop 2, Dumpling House, 8:30 PM" @34,749
+  48 id= "2" @34,765
+  48 id= "Dumpling House" @74,768
+  48 id= "8:30 PM" @317,771
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  1 id= "Vertical scroll bar, 2 pages" @369,62
+  9 id=xmark "Close" @16,68
+  9 id=square.and.arrow.up "Share this night" @342,68
+  48 id= "Quiet wine night" @131,79
+  528.2s FAILED
+  528.2s app_errors reported by the app: 26
+  528.2s hangs: 2026-12-22T02:45:20.009Z main thread blocked 13.5 s
+2026-12-22T02:51:25.043Z main thread blocked 20.9 s
+

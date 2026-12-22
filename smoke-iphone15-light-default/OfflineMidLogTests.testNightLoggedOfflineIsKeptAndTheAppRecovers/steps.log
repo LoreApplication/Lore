@@ -1,0 +1,50 @@
+  389.8s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  414.6s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  421.6s tap + Log a night
+  431.0s tap Add a stop
+  436.2s tap field Search a place
+  440.0s type "Wine Bar"
+  447.9s tap add stop Wine Bar
+  454.0s tap field Name the night
+  456.2s type "Offline night"
+  457.9s network: OFFLINE
+  466.1s tap Add a stop
+  472.1s tap field Search a place
+  475.2s type "Slice Shop"
+  482.6s tap add stop Slice Shop
+  484.3s probe logging-offline: 60 elements, snapshot 0.4 s
+  485.0s screenshot 01-logging-offline
+  490.5s tap Rank this night
+  497.3s tap gut take rank.bucket.loved
+  502.9s tap gut take rank.bucket.loved
+  509.0s tap compare rank.compare.new
+  517.9s tap compare rank.compare.new
+  527.8s tap compare rank.compare.new
+  532.5s tap compare rank.compare.new
+  533.1s ranking done after 6 answers
+  534.5s reveal: #1, of your 9 nights, Great night, New #1 night
+  537.0s tap Done
+  542.3s tap Done on Who was there?
+  556.6s slow: 5.9 s scrolling to "share.done" Button
+  557.7s tap Done on the share card
+  562.5s probe offline-banner: 337 elements, snapshot 0.7 s
+  562.7s screenshot 02-offline-banner
+  562.7s network: online
+  564.5s tap dismiss the banner
+  566.7s tap tab feed
+  573.5s revealed "feed.react" Button after 1 swipes
+  575.7s tap React Legendary, back online
+  580.4s tap Legendary
+  584.8s probe back-online: 188 elements, snapshot 0.3 s
+  585.2s screenshot 03-back-online
+  586.9s tap tab profile
+  594.3s tap Profile's Nights tab
+  598.6s revealed "Dec 21, 2026: Offline night" Button after 1 swipes
+  601.2s tap Offline night on the Nights calendar
+  605.7s tap •••
+  610.1s tap Edit details on Offline night
+  626.8s offline night reached the server after reconnecting
+  627.2s probe offline-night-after-reconnect: 119 elements, snapshot 0.4 s
+  627.5s screenshot 04-offline-night-after-reconnect
+  631.6s tap Cancel
+  631.6s app_errors reported by the app: 16

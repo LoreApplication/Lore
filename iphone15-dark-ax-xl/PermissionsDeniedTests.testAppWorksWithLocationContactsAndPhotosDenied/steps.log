@@ -1,0 +1,45 @@
+ 1873.7s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=iphone15-dark-ax-xl
+ 1887.4s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1892.4s probe feed-location-denied: 124 elements, snapshot 1.2 s
+ 1893.0s screenshot 01-feed-location-denied
+ 1898.5s tap tab explore
+ 1905.9s tap Explore's search
+ 1913.8s slow: 7.9 s found the search's contacts button
+ 1924.1s revealed "Check my contacts" Button after 1 swipes
+ 1925.7s tap contacts in Explore's search
+ 1931.6s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1933.1s slow: 7.4 s found the contacts-off message
+ 1933.3s probe contacts-denied: 121 elements, snapshot 0.2 s
+ 1933.5s screenshot 02-contacts-denied
+ 1936.1s tap Cancel the search
+ 1938.8s tap + Log a night
+ 1953.0s revealed "log.addAStop" Button after 1 swipes
+ 1954.2s tap Add a stop
+ 1959.6s tap field Search a place
+ 1961.9s type "Taco Spot"
+ 1969.0s tap add stop Taco Spot
+ 1974.6s tap field Name the night
+ 1976.9s type "Denied night"
+ 1982.9s tap stop 1
+ 1988.0s revealed "photos.add" Button after 1 swipes
+ 1989.1s tap photos for stop 1
+ 2014.9s picked photo 1
+ 2016.8s probe photo-picker: 112 elements, snapshot 1.4 s
+ 2017.3s screenshot 03-photo-picker
+ 2026.2s tap picker Done
+ 2034.9s tap Done on the stop's sheet
+ 2040.1s tap Rank this night
+ 2045.5s tap gut take rank.bucket.loved
+ 2050.6s tap compare rank.compare.new
+ 2059.5s tap compare rank.compare.new
+ 2067.7s tap compare rank.compare.new
+ 2068.7s ranking done after 4 answers
+ 2070.5s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2079.5s revealed "reveal.done" Button after 2 swipes
+ 2079.5s slow: 6.9 s scrolling to "reveal.done" Button
+ 2080.6s tap Done
+ 2085.0s tap Done on Who was there?
+ 2097.7s tap Done on the share card
+ 2102.5s probe logged-with-permissions-denied: 242 elements, snapshot 1.2 s
+ 2102.7s screenshot 04-logged-with-permissions-denied
+ 2102.8s app_errors reported by the app: 22

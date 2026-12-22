@@ -1,0 +1,226 @@
+    0.7s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=iphone15-dark-ax-xl
+   12.8s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+   15.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   20.3s tap + Log a night
+   31.7s revealed "log.addAStop" Button after 1 swipes
+   32.5s tap Add a stop
+   39.6s tap field Search a place
+   42.9s type "Dante"
+   50.3s tap add stop Dante
+   57.4s tap field Name the night
+   60.2s type "West Village crawl"
+   71.5s tap Add a stop
+   76.4s tap field Search a place
+   78.6s type "Bar Pisellino"
+   84.1s tap add stop Bar Pisellino
+   85.3s probe noah-night: 58 elements, snapshot 0.1 s
+   85.8s screenshot 01-noah-night
+   89.4s tap Rank this night
+   96.5s tap gut take rank.bucket.loved
+  106.6s tap gut take rank.bucket.loved
+  112.5s tap compare rank.compare.new
+  117.7s tap compare rank.compare.new
+  127.7s tap compare rank.compare.new
+  128.2s ranking done after 5 answers
+  129.7s reveal: #1, of your 3 nights, Great night, New #1 night
+  138.4s revealed "reveal.done" Button after 2 swipes
+  138.4s slow: 6.9 s scrolling to "reveal.done" Button
+  138.9s tap Done
+  147.5s revealed "who.search" Button after 1 swipes
+  157.0s tap Search for someone
+  163.1s tap field Search people
+  165.1s type "Sam"
+  170.8s revealed Sam Okafor from Your contacts after 1 swipes of the list
+  173.2s tap Sam Okafor from Your contacts
+  176.0s probe noah-who-was-there: 56 elements, snapshot 0.3 s
+  176.5s screenshot 02-noah-who-was-there
+  181.3s revealed "Save" Button after 1 swipes
+  182.3s tap Save
+  183.6s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  184.1s screenshot 03-noah-send-the-night
+  186.0s tap Send the night to Sam
+  189.2s invite text: Noah just logged “West Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=bbd0ed7c48bee8f363edb5456910cdcd#from=Noah&title=West%20Village%20crawl&when=2026-12-21
+  189.2s invite link: code NOAHFAKE9, token bbd0ed…
+  198.2s share sheet: Copy
+  200.3s probe noah-after-sending: 54 elements, snapshot 0.1 s
+  200.6s screenshot 04-noah-after-sending
+  232.2s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  241.6s open lore://invite/NOAHFAKE9?t=bbd0ed7c48bee8…
+  244.8s probe sam-sign-up-from-link: 42 elements, snapshot 0.1 s
+  245.1s screenshot 05-sam-sign-up-from-link
+  250.4s tap field you@email.com
+  253.8s type "sam.okafor@fake.lore"
+  257.7s tap field yourname
+  259.2s type "samokafor"
+  266.6s revealed "Password" SecureTextField after 1 swipes
+  267.8s tap field Password
+  269.5s type "lorefake1"
+  272.1s tap Sign up
+  275.2s tap I'm 18 or older
+  283.7s probe sam-first-run: 44 elements, snapshot 0.3 s
+  284.0s screenshot 06-sam-first-run
+  291.4s revealed "Log last night →" Button after 2 swipes
+  291.4s slow: 6.1 s scrolling to "Log last night →" Button
+  292.5s tap the intro's Log last night
+  298.9s tap Close (New night out)
+  307.3s tap Close (first-run step)
+  313.2s tap Not now on a first-run permission step
+  319.0s tap Next on a first-run permission step
+  326.1s revealed "perm.notNow" Button after 1 swipes
+  326.7s tap Not now on a first-run permission step
+  332.5s tap Next on a first-run permission step
+  335.1s probe sam-night-claimed: 31 elements, snapshot 0.1 s
+  335.5s screenshot 07-sam-night-claimed
+  337.7s tap Later
+  340.8s claim shown: Noah added you to a night (sheet)
+  342.5s tap tab feed
+  350.6s probe sam-feed-tagged: 141 elements, snapshot 0.1 s
+  350.8s screenshot 08-sam-feed-tagged
+  353.7s tap add the night (+ Add to my night)
+  358.1s probe sam-after-add: 36 elements, snapshot 0.1 s
+  358.3s screenshot 09-sam-after-add
+  363.9s tap gut take rank.bucket.loved
+  368.6s tap gut take rank.bucket.loved
+  373.9s tap compare rank.compare.new
+  379.1s ranking done after 3 answers
+  379.2s probe sam-reveal: 52 elements, snapshot 0.1 s
+  379.5s screenshot 10-sam-reveal
+  387.0s revealed "reveal.done" Button after 2 swipes
+  387.0s slow: 6.1 s scrolling to "reveal.done" Button
+  388.1s tap Done
+  390.1s tap tab profile
+  391.4s probe sam-nights: 125 elements, snapshot 0.1 s
+  391.7s screenshot 11-sam-nights
+  404.1s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+  450.9s FAIL: Timed out after 40 s waiting for the feed's top night (Dumplings, then dancing)
+  451.2s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @20,70
+  48 id= "monday · dec 21" @20,136
+  9 id= "Activity" @342,100
+  1 id= "Your weekend" @12,194
+  48 id= "fri, dec 18 – sun, dec 20" @34,216
+  48 id= "Your weekend" @34,295
+  48 id= "Your night with Sam made #2 of your nights. Your friends posted two more." @34,427
+  1 id= "Your night, Best night of the year, Friday, with Sam" @20,480
+  9 id= "Best night of the year, you, you · Fri" @20,480
+  48 id= "Best night of the year" @34,545
+  1 id= "you" @34,714
+  48 id= "Y" @39,718
+  48 id= "you · Fri" @58,706
+  1 id= "maya's night, Pasta and a play, Sunday" @217,463
+  9 id= "Pasta and a play, maya, maya · Sun" @217,463
+  48 id= "Pasta and a play" @229,463
+  1 id= "maya" @229,595
+  48 id= "M" @234,598
+  48 id= "maya · Sun" @253,587
+  1 id= "leo's night, Quiet wine night, Saturday" @217,603
+  9 id= "Quiet wine night, leo, leo · Sat" @217,603
+  48 id= "Quiet wine night" @229,603
+  1 id= "leo" @229,735
+  48 id= "L" @235,738
+  48 id= "leo · Sat" @253,727
+  1 id= "leo" @49,775
+  48 id= "L" @58,782
+  1 id= "maya" @30,775
+  48 id= "M" @38,782
+  9 id= "All 3" @318,766
+  9 id= "Invite friends to Lore" @24,852
+  43 id=envelope.fill "Get Mail" @45,897
+  48 id= "Invite friends to Lore" @105,866
+  48 id= "from the weekend" @24,994
+  48 id= "Mon, Dec 21, 4m" @42,1106
+  9 id= "West Village crawl" @42,1151
+  48 id= "Sky over Bar Pisellino at 8:30 PM: waxing gibbous moon, Big Dipper." @42,1260
+  1 id= "Loved it" @42,1273
+  48 id= "Loved it" @42,1273
+  9 id= "noah, noah with Sam" @42,1320
+  1 id= "noah" @42,1320
+  48 id= "N" @57,1330
+  48 id= "noah with Sam" @96,1323
+  48 id= "Dante → Bar Pisellino" @42,1391
+  9 id=feed.react "React" @37,1486
+  43 id=face.smiling "face.smiling" @37,1486
+  9 id= "Comments" @103,1485
+  43 id=bubble.left "Comment Left" @108,1489
+  48 id= "0" @168,1485
+  9 id= "More options" @322,1485
+  43 id=ellipsis "More" @322,1485
+  1 id= "Vertical scroll bar, 7 pages" @369,214
+  1 id= "Vertical scroll bar, 7 pages" @369,214
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  454.1s screenshot failure
+  454.3s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore" @20,70
+  48 id= "monday · dec 21" @20,136
+  9 id= "Activity" @342,100
+  1 id= "Your weekend" @12,194
+  48 id= "fri, dec 18 – sun, dec 20" @34,216
+  48 id= "Your weekend" @34,295
+  48 id= "Your night with Sam made #2 of your nights. Your friends posted two more." @34,427
+  1 id= "Your night, Best night of the year, Friday, with Sam" @20,480
+  9 id= "Best night of the year, you, you · Fri" @20,480
+  48 id= "Best night of the year" @34,545
+  1 id= "you" @34,714
+  48 id= "Y" @39,718
+  48 id= "you · Fri" @58,706
+  1 id= "maya's night, Pasta and a play, Sunday" @217,463
+  9 id= "Pasta and a play, maya, maya · Sun" @217,463
+  48 id= "Pasta and a play" @229,463
+  1 id= "maya" @229,595
+  48 id= "M" @234,598
+  48 id= "maya · Sun" @253,587
+  1 id= "leo's night, Quiet wine night, Saturday" @217,603
+  9 id= "Quiet wine night, leo, leo · Sat" @217,603
+  48 id= "Quiet wine night" @229,603
+  1 id= "leo" @229,735
+  48 id= "L" @235,738
+  48 id= "leo · Sat" @253,727
+  1 id= "leo" @49,775
+  48 id= "L" @58,782
+  1 id= "maya" @30,775
+  48 id= "M" @38,782
+  9 id= "All 3" @318,766
+  9 id= "Invite friends to Lore" @24,852
+  43 id=envelope.fill "Get Mail" @45,897
+  48 id= "Invite friends to Lore" @105,866
+  48 id= "from the weekend" @24,994
+  48 id= "Mon, Dec 21, 4m" @42,1106
+  9 id= "West Village crawl" @42,1151
+  48 id= "Sky over Bar Pisellino at 8:30 PM: waxing gibbous moon, Big Dipper." @42,1260
+  1 id= "Loved it" @42,1273
+  48 id= "Loved it" @42,1273
+  9 id= "noah, noah with Sam" @42,1320
+  1 id= "noah" @42,1320
+  48 id= "N" @57,1330
+  48 id= "noah with Sam" @96,1323
+  48 id= "Dante → Bar Pisellino" @42,1391
+  9 id=feed.react "React" @37,1486
+  43 id=face.smiling "face.smiling" @37,1486
+  9 id= "Comments" @103,1485
+  43 id=bubble.left "Comment Left" @108,1489
+  48 id= "0" @168,1485
+  9 id= "More options" @322,1485
+  43 id=ellipsis "More" @322,1485
+  1 id= "Vertical scroll bar, 7 pages" @369,214
+  1 id= "Vertical scroll bar, 7 pages" @369,214
+  9 id=tab.feed "Feed" @11,746
+  48 id= "feed" @24,801
+  9 id=tab.explore "Explore" @87,723
+  48 id= "explore" @85,800
+  9 id=tab.lists "Lists" @248,723
+  48 id= "lists" @256,800
+  9 id=tab.profile "Profile" @324,746
+  48 id= "N" @335,748
+  48 id= "you" @342,801
+  9 id=tab.add "Log a night" @164,758
+  454.4s FAILED
+  454.4s app_errors reported by the app: 41
+  454.4s hangs: 2026-12-22T04:17:43.023Z main thread blocked 7.4 s
+

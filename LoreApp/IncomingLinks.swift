@@ -26,6 +26,11 @@ enum IncomingLinks {
         return InviteLink.parse(url) == nil
     }
 
+    /// A place shared from Maps, for "Save to Want to try" (Maps import): `lore://save?url=<Maps
+    /// link>` or `lore://save?name=…&ll=lat,lng`, or an Apple Maps or Google Maps link handed
+    /// straight to the app. Nil for every other link (`MapsLink` in LoreCore).
+    static func mapsPlace(_ url: URL) -> SharedMapsPlace? { MapsLink.incoming(url) }
+
     /// Simulator tests, UI tests and screenshot runs never look at the pasteboard: a paste prompt
     /// would sit over the screen.
     static var pasteboardCheckAllowed: Bool {

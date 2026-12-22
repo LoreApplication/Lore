@@ -6,9 +6,13 @@ import LoreCore
 // as if `LaunchFlags.profileV2` were on. Made-up people, no network calls.
 //
 // - `people-web-8`: your web with 8 people ("Web-8"): Ben, Jake, Sam, Ava, Theo (private, a lock),
-//   Nina, and Gwen and Leo (not on Lore: dashed, Invite). Ben's card is open.
-// - `people-web-40`: about 40 people ("Web-40"): the outer ring collapsed into "+18", and a
-//   private account's card ("Private account", nothing more).
+//   Nina, and Gwen and Leo (not on Lore: dashed, Invite). Ben's card is open over the page.
+// - `people-web-40`: about 40 people ("Web-40"): your closest 15, "More" for the rest (no number),
+//   "Ben 12" counts, Sam's face from your latest night together, and no name on a face.
+// - `people-web-private-card`: the same web with a private account's card open ("Private
+//   account", nothing more).
+// - `people-web-sam-card`: Sam's card: no profile photo, so the photo from your latest night
+//   together (WV Holiday Bar Crawl) is his face and the card's photo.
 // - `people-list`: the same 8 as the list ("Web-List").
 // - `people-list-empty`: a brand-new account: the web with just you, "Your people show up here"
 //   and "Log a night".
@@ -19,7 +23,10 @@ import LoreCore
 
 enum PeopleListShots {
     static let screens = ["people-web-8", "people-web-40", "people-list", "people-list-empty",
-                          "people-web-friend", "people-web-xl", "people-web-follows"]
+                          "people-web-friend", "people-web-xl", "people-web-follows",
+                          "people-web-private-card", "people-web-sam-card",
+                          // Your web grows with you: your profile at each tier (WebMomentViews.swift).
+                          "web-tier-you-1", "web-tier-you-2", "web-tier-you-3", "web-tier-you-4", "web-tier-you-1-light"]
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000d%04d", n) }
 
@@ -62,6 +69,23 @@ enum PeopleListShots {
             OwnNamedPerson(name: "Gwen", nightsTogether: 3),
             OwnNamedPerson(name: "Leo", nightsTogether: 1),
         ])
+    }
+
+    /// Two of you: one person with nights together.
+    static var one: OwnPeople {
+        OwnPeople(userId: ProfileShots.rileyId, lore: [
+            OwnLorePerson(userId: ProfileShots.samId, username: "samokafor", displayName: "Sam Okafor",
+                          nightsTogether: 9, lastNightAt: "2026-12-19", lastNightTitle: "WV Holiday Bar Crawl"),
+        ], notOnLore: [])
+    }
+
+    /// Your table: three.
+    static var three: OwnPeople {
+        OwnPeople(userId: ProfileShots.rileyId, lore: [
+            OwnLorePerson(userId: ProfileShots.samId, username: "samokafor", displayName: "Sam Okafor",
+                          nightsTogether: 10, lastNightAt: "2026-12-19"),
+            person(3, "Ava", 3), person(2, "Jake", 1),
+        ], notOnLore: [])
     }
 
     /// Three people you follow, no nights with any of them yet (Dana is private: you follow her,
@@ -116,9 +140,24 @@ struct PeopleListShotScreen: View {
         case "people-web-40":
             v2.people = PeopleListShots.forty
             v2.peopleMode = .web
+        case "people-web-private-card":
+            v2.people = PeopleListShots.forty
+            v2.peopleMode = .web
             v2.peopleSelection = "0de00000-0000-4000-8000-0000000d0006"   // Nina, private
+        case "people-web-sam-card":
+            v2.peopleMode = .web
+            v2.peopleSelection = ProfileShots.samId
         case "people-list":
             v2.peopleMode = .list
+        case "web-tier-you-1", "web-tier-you-1-light":
+            v2.people = PeopleListShots.one
+        case "web-tier-you-2":
+            v2.people = PeopleListShots.three
+        case "web-tier-you-3":
+            v2.peopleMode = .web
+        case "web-tier-you-4":
+            v2.people = PeopleListShots.forty
+            v2.peopleMode = .web
         case "people-web-follows":
             v2.people = OwnPeople(userId: ProfileShots.rileyId, lore: [], notOnLore: [])
             v2.follows = PeopleListShots.threeFollows
@@ -171,7 +210,10 @@ struct PeopleListShotScreen: View {
 
     /// `people-web-xl` at an accessibility text size, whatever the simulator's.
     @ViewBuilder private func sized<Content: View>(_ content: Content) -> some View {
-        if name == "people-web-xl" {
+        if name.hasPrefix("web-tier-you") {
+            // As the web tiers mockup draws them: dark, and one in light.
+            content.preferredColorScheme(name.hasSuffix("-light") ? .light : .dark)
+        } else if name == "people-web-xl" {
             content.dynamicTypeSize(.accessibility2)
         } else {
             content

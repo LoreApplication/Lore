@@ -74,8 +74,8 @@ Everything is looked up by the person's user id.
 
 Things to know:
 
-- **Their invite code stops working** the moment the account is deleted.
-- **The email address is free again.** They can sign up from scratch with a new invite code. Nothing carries over.
+- **Their invite code stops working** the moment the account is deleted. Someone who signs up from an old link of theirs still gets an account, but it isn't connected to anyone.
+- **The email address is free again.** They can sign up from scratch, with no invite code. Nothing carries over.
 - **An already-issued login token stays valid for up to an hour.** Supabase can't recall a token once it is issued. The app throws its copy away at once. Someone who had copied their own token out of the app beforehand could, until it expires, still do what any logged-in person can (search usernames, add a follow). It can't bring the account or anything in it back. A follow added that way would be a stray row pointing at an id that no longer exists; leftover check 1 finds it.
 
 ## What Noah needs to do
@@ -141,11 +141,11 @@ You should see the error `Not signed in.` That is the right answer.
 
 Use an account you don't care about. **Never test this on your own account. There is no undo.**
 
-1. Get an invite code. Run this with your own username and copy the code:
+1. Get your invite code, so the throwaway has an invite record to delete (sign-up itself needs no code). Run this with your own username and copy the code:
    ```sql
    select username, invite_code from public.users where username = 'YOUR_USERNAME';
    ```
-2. In the app (a build from this branch), log out and **Sign up** with a spare email address, the username `deleteme`, and that code.
+2. On the phone, with the app (a build from this branch) logged out, open `https://loreapplication.github.io/Lore/invite.html?code=YOUR_CODE` and tap **Open in Lore**. **Sign up** with a spare email address and the username `deleteme`.
 3. Give the account something to delete:
    - change its photo (Profile → pencil),
    - log a night with at least one stop and one photo,

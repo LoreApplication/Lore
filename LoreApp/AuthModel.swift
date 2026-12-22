@@ -42,6 +42,9 @@ final class AuthModel: ObservableObject {
     /// The night a link asked for, until RootView can open it: after signing in when the link
     /// arrived signed out, or once whatever is on screen closes.
     @Published var pendingNightId: String? = nil
+    /// Share tokens (`s`) that night links carried, by night id: whoever opened the owner's own
+    /// share link can ask to be added (the invite loop). In memory only.
+    private(set) var nightShareTokens: [String: String] = [:]
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
     /// Set when a stored session turned out to have no profile (a sign-up that stopped
@@ -156,8 +159,14 @@ final class AuthModel: ObservableObject {
                 pendingInviteNight = InvitedNight.from(url: url)
             }
         }
-        if let night = NightLink.nightId(from: url) { pendingNightId = night }
+        if let night = NightLink.nightId(from: url) {
+            if let token = NightShareLink.shareToken(from: url) { nightShareTokens[night] = token }
+            pendingNightId = night
+        }
     }
+
+    /// The share token a link brought for this night, if any.
+    func shareToken(forNight id: String) -> String? { nightShareTokens[id.lowercased()] }
 
     /// Signed in, or signed out: the last invite's code and card are used up, and a claim notice
     /// belongs to the account it was for.
@@ -557,6 +566,7 @@ final class AuthModel: ObservableObject {
         pendingInviteCode = ""
         pendingInviteNight = nil
         pendingNightId = nil
+        nightShareTokens = [:]
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
@@ -603,11 +613,17 @@ final class AuthModel: ObservableObject {
         LeftNightsStore.shared.removeAll()
         // An "Out last night?" reminder waiting to fire: it is about this account's night.
         LastNightReminderScheduler.cancel()
+        // Tonight's photo nudge, and the nights kept on the phone for it.
+        EveningNudgeScheduler.cancel()
+        // "A year ago tonight", and the Hall of Fame nights kept on the phone for it.
+        OnThisDayScheduler.cancel()
         // Photos and avatars the image loader kept. The cache is large; don't leave this
         // account's photos for the next person.
         URLCache.shared.removeAllCachedResponses()
         // The feed's night photos that Explore's cards lead with.
         ExplorePhotoIndex.shared.clear()
+        // The feed's nights that Explore's week sections read.
+        WeekNightIndex.shared.clear()
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()
@@ -662,6 +678,7 @@ final class AuthModel: ObservableObject {
         pendingInviteCode = ""
         pendingInviteNight = nil
         pendingNightId = nil
+        nightShareTokens = [:]
         prefillNightDate = nil
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory
         // nights, profile and lists that RootView owned.

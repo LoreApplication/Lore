@@ -74,6 +74,19 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The layout spruce-ups (big titles, edge-to-edge night cards, "the details") are shot on PRs
+    /// at standard and XL text, light and dark.
+    func testTheLayoutSpruceUpsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        for name in ["lists", "lists-dark", "nav-activity", "nav-feed", "feed-card", "feed-card-dark",
+                     "profile-v2-nights", "profile-v2-friend", "night-page", "night-page-dark",
+                     "night-page-details", "night-page-details-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+        }
+        let nightPage = try text("LoreApp/Views/NightRecapView.swift")
+        XCTAssertTrue(nightPage.contains("\"night-page-details\""), "night-page-details isn't a harness screen")
+    }
+
     /// The new-user empty states (Dec 17) are shot on PRs at standard and XL text, and each is a
     /// harness screen.
     func testTheEmptyStatesAreInTheTour() throws {
@@ -84,5 +97,116 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
+    }
+
+    /// The Orbit nav (Dec 19 pick) is shot on PRs on Feed and on you, light and dark, as the
+    /// mockup's sheet shows it.
+    func testTheOrbitNavIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/ProfileV2Screenshots.swift")
+        for name in ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// The People web in the facelift (Ben and Noah's picks, #356) is shot on PRs, at standard and
+    /// XL text: your web, the card over it, the 40-person web, a friend's web and their profile
+    /// leading with your shared web (many, one and no nights), and the list.
+    func testThePeopleWebScreensAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/PeopleListScreenshots.swift") + text("LoreApp/Views/ProfileV2Screenshots.swift")
+        for name in ["people-web-8", "people-web-40", "people-web-private-card", "people-web-sam-card",
+                     "people-web-friend", "people-web-follows", "people-list", "people-list-empty", "people-web-xl",
+                     "profile-v2-people", "profile-v2-friend", "profile-v2-friend-one", "profile-v2-friend-zero"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Your web grows with you: every mockup screen is shot on PRs, and each is a harness screen.
+    func testTheWebTierScreensAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/WebMomentViews.swift") + text("LoreApp/Views/PeopleListScreenshots.swift")
+        for name in ["web-tier-you-1", "web-tier-you-2", "web-tier-you-3", "web-tier-you-4", "web-tier-you-1-light",
+                     "web-moment-table", "web-moment-orbit", "web-moment-sky", "web-moment-one",
+                     "web-moment-one-light", "web-moment-same", "web-moment-new", "web-moment-solo", "web-import"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Hall of Fame, reactions and the top-10 rank chip (Dec 19) are shot on PRs, so Noah and Ben
+    /// can see the look, and each is a harness screen.
+    func testTheHallOfFameIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift") + text("LoreApp/Views/HallOfFameScreenshots.swift")
+        XCTAssertTrue(harness.contains("HallOfFameShots.screens.contains(name)"), "the harness doesn't open them")
+        for name in ["hof-reveal-ask", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full", "hof-swap",
+                     "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
+                     "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// The invite loop (Dec 19): "Who was there?" (returning, added, new user, picked contacts,
+    /// light and dark) and the ask rows are shot on PRs, and each is a harness screen.
+    func testTheInviteLoopIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/WhoSuggestions.swift") + text("LoreApp/Views/NightAsks.swift")
+        for name in ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new", "invite-who-new-picked", "invite-who-new-dark", "invite-who-story-hint", "invite-card", "invite-activity-ask", "invite-activity-ask-light", "invite-night-ask", "invite-night-asked", "invite-night-ask-light"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// First run's permission steps (4 to 6 of 6) are shot on PRs, every screen, light and dark.
+    func testThePermissionStepsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/PermissionStepsView.swift")
+        for name in ["perm-people", "perm-people-later", "perm-people-found", "perm-people-all",
+                     "perm-people-limited", "perm-people-goto", "perm-people-goto-picked",
+                     "perm-places", "perm-notify", "perm-notify-on", "perm-notify-off"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Log a night v2: every step of the approved mockup is shot on PRs (dark, plus the light
+    /// ones the mockup shows), and each is a step of the harness's LogNightShotScreen.
+    func testEveryLogANightStepIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let shots = try text("LoreApp/Views/LogNightRitual.swift")
+        let harness = try text("LoreApp/LoreApp.swift")
+        XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
+        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "gut", "gut-guess",
+                     "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
+                     "end"]
+        for step in steps {
+            XCTAssertTrue(screens.contains("lognight-\(step)-dark"), "lognight-\(step)-dark isn't shot on PRs")
+            XCTAssertTrue(shots.contains("\"\(step)\""), "\(step) isn't a LogNightShotScreen step")
+        }
+        for light in ["stops", "gut", "reveal", "end"] {
+            XCTAssertTrue(screens.contains("lognight-\(light)"), "lognight-\(light) isn't shot on PRs")
+        }
+    }
+
+    /// The week's rhythm (Dec 19 mockup): every screen the mockup shows is shot on PRs, and each
+    /// is a harness screen.
+    func testTheWeeksRhythmIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/WeekRhythmShots.swift")
+        let names = ["week-mon-feed-dark", "week-mon-feed-quiet-dark", "week-mon-explore-dark", "week-mon-trending-dark",
+                     "week-thu-feed-dark", "week-thu-explore-dark", "week-thu-ideas-dark", "week-sat-feed-dark",
+                     "week-sat-explore-dark", "week-sat-tonight-dark", "week-sat-plan-dark", "week-sat-send-dark",
+                     "week-thu-send-dark", "week-sat-caught-up-dark", "week-mon-story-row-dark",
+                     "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory"]
+        for name in names {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("WeekShotScreen(name: name)"), "the harness doesn't route week- screens")
     }
 }

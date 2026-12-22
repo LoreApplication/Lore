@@ -36,6 +36,9 @@ struct ProfileView: View {
     @StateObject private var badges = ProfileBadgesModel()
     @ObservedObject private var uploads = StopPhotoUploads.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Your name font (Make it yours), kept on this phone for this account. Edit profile's Name font
+    /// writes the same key, so the header changes as soon as one is picked.
+    @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
     @State private var showEdit = false
     /// The profile photo, full screen (a tap on the avatar when there is one).
     @State private var showAvatarViewer = false
@@ -269,7 +272,9 @@ struct ProfileView: View {
                                          initial: avatarInitial, avatarURL: shownAvatarURL),
                          photosByNight: photos, coverControls: coverControls,
                          social: fixture?.social ?? social, scrollRequest: $scrollRequest,
-                         fixture: fixture?.v2, visit: visit, onLogNight: onLogLastNight)
+                         fixture: fixture?.v2, visit: visit, onLogNight: onLogLastNight,
+                         pinned: ProfileHeaderPinInfo(name: shownName, initial: avatarInitial,
+                                                      photoURL: shownAvatarURL, stats: tileStats(st)))
             .sheet(isPresented: $showFollowing) {
                 FollowingListSheet(isPresented: $showFollowing)
             }
@@ -278,48 +283,119 @@ struct ProfileView: View {
             }
     }
 
-    /// Avatar, name, @handle and "42 nights"; your bio; "Top 5% in NYC" and your streak (on your
-    /// profile only); Following (no counts, ever); Edit profile and Share profile.
+    /// The facelift tile (people-web v3, "A short header with the stats inside it"): your avatar,
+    /// name and @handle on the pastel gradient, with your nights, weeks in a row (from 2) and Top %
+    /// in NYC inside it, and Share and Settings. Under it, your bio; Year in review once earned;
+    /// Following (no counts, ever). Your #1 and Lately are on the Nights tab.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            ProfileV2Identity(avatar: AnyView(simpleAvatarButton), name: shownName, username: handle,
-                              nightsLine: nightTotal > 0 ? countWord(nightTotal, "night") : nil)
+        VStack(alignment: .leading, spacing: 0) {
+            // Launch 1.1: the tile drops in from the top of the screen each time Profile opens
+            // (ProfileHeaderDrop.swift); Reduce Motion, and the screenshots, have it in place.
+            ProfileHeaderDropIn(visit: visit, plays: fixture == nil) { v2Tile(st) }
+            v2HeaderDetails(nights: nights, unlocks: unlocks)
+        }
+    }
+
+    /// The colored tile: your photo, name and @handle, with your nights and weeks in a row inside it.
+    private func v2Tile(_ st: NightStats) -> some View {
+        FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st),
+                                 nameFont: ownNameFont) {
+            Button(action: tapAvatar) {
+                Group {
+                    if let pending = profile.pendingAvatar {
+                        Image(uiImage: pending).resizable().scaledToFill()
+                            .frame(width: 46, height: 46).clipShape(Circle())
+                    } else {
+                        FaceliftTileAvatar(initial: avatarInitial, photoURL: shownAvatarURL)
+                    }
+                }
+                .frame(width: Facelift.minTarget + 2, height: Facelift.minTarget + 2)
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(avatarAction.accessibilityLabel ?? "Profile photo")
+            .accessibilityHint(avatarAction.accessibilityHint ?? "")
+        } actions: {
+            HStack(spacing: 10) {
+                FaceliftTileButton(symbol: preparingInvite ? "hourglass" : "square.and.arrow.up",
+                                   label: "Share profile") { Task { await shareProfile() } }
+                // The one Settings gear on your profile (the mockup's), with the follow-request
+                // dot and label the top bar's gear had: Profile → gear (Settings) → Delete account.
+                let requests = fixture?.followRequests ?? privacy.incomingCount
+                FaceliftTileButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: requests),
+                                   dot: showsFollowRequestDot(requests)) { headerSheet = .settings }
+            }
+        }
+    }
+
+    /// Under the tile: a photo that didn't save, your bio, Year in review once earned, Following and
+    /// Edit profile.
+    private func v2HeaderDetails(nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
+        VStack(alignment: .leading, spacing: Facelift.Space.md) {
             // A photo change that didn't save: the old photo is back. Clears after a few seconds.
             if let message = profile.avatarChangeError {
                 Text(message)
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !bio.isEmpty {
                 Text(bio)
-                    .font(Theme.body).foregroundColor(Theme.text)
+                    .font(.system(size: 14)).foregroundColor(Facelift.Colors.text)
+                    .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ProfileV2Highlights(cityRank: cityRank, streakWeeks: fixture?.currentStreak ?? st.currentStreak)
             // Year in review (and its longest-streak tile) once earned. Its only way in was the
             // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
             if unlocks.yearInReview,
                yearInReviewEntry(profileV2: true, tabsShown: ProfileFlags.showsTabs) == .profileHeader {
                 yearCard(nights)
             }
-            Button { showFollowing = true } label: {
-                Text("Following")
-                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
-                    .frame(minHeight: Theme.minTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Lists the people you follow")
-            ProfileV2PillRow {
-                ProfileV2Pill(title: "Edit profile") { showEdit = true }
-                ProfileV2Pill(title: "Share profile", busy: preparingInvite) { Task { await shareProfile() } }
+            // Following, and Edit profile beside it (#365's pill). Edit profile has a way in
+            // without a photo too: the avatar opens the photo picker when there's none.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { followingPill; editProfilePill }
+                VStack(alignment: .leading, spacing: 10) { followingPill; editProfilePill }
             }
             if let inviteError {
                 Text(inviteError)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .padding(.horizontal, 24).padding(.top, 14)
+    }
+
+    /// "32 nights", "4 weeks in a row" (from 2: one week is never a streak) and "Top 8% in NYC".
+    /// A capsule under the profile tile ("Following", "Edit profile"), 44 pt tall.
+    private func tilePill(_ title: String, hint: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Facelift.Colors.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 15)
+                .frame(minHeight: Facelift.minTarget)
+                .background(Capsule().fill(Facelift.Colors.fill))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(hint)
+    }
+
+    private var followingPill: some View {
+        tilePill("Following", hint: "Lists the people you follow") { showFollowing = true }
+    }
+
+    private var editProfilePill: some View {
+        tilePill("Edit profile", hint: "Your name, username, photo and bio") { showEdit = true }
+    }
+
+    private func tileStats(_ st: NightStats) -> [ProfileTileStat] {
+        var out: [ProfileTileStat] = []
+        if nightTotal > 0 { out.append(ProfileTileStat(value: "\(nightTotal)", label: nightTotal == 1 ? "night" : "nights")) }
+        let weeks = fixture?.currentStreak ?? st.currentStreak ?? 0
+        if weeks >= 2 { out.append(ProfileTileStat(value: "\(weeks)", label: "weeks in a row")) }
+        if let cityRank { out.append(ProfileTileStat(value: cityRank.label, label: "in NYC")) }
+        return out
     }
 
     /// Shares your invite link (signup needs its code), as Feed's Invite does.
@@ -456,6 +532,29 @@ struct ProfileView: View {
 
     /// Your avatar, 72 pt with no ring: opens your photo (with Change photo and Edit profile),
     /// or the picker when there's none yet.
+    /// Your face on the facelift's header (`#hAv`): 64 pt, your photo or your initial in the name
+    /// font on a dark disc. The same taps as `simpleAvatarButton`.
+    private var faceliftAvatarButton: some View {
+        let action = avatarAction
+        return Button(action: tapAvatar) {
+            Group {
+                if let pending = profile.pendingAvatar {
+                    Image(uiImage: pending).resizable().scaledToFill()
+                        .frame(width: 64, height: 64)
+                        .clipShape(Circle())
+                } else {
+                    AvatarView(url: shownAvatarURL, initial: avatarInitial, size: 64,
+                               bg: Facelift.Colors.headerFace,
+                               initialFont: Facelift.Fonts.name(30, relativeTo: .title))
+                }
+            }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(action.accessibilityLabel ?? "Profile photo")
+        .accessibilityHint(action.accessibilityHint ?? "")
+    }
+
     private var simpleAvatarButton: some View {
         let action = avatarAction
         return Button(action: tapAvatar) {
@@ -578,6 +677,11 @@ struct ProfileView: View {
     }
 
     private var handle: String { fixture?.username ?? auth.currentUsername }
+
+    /// Your name on the header, in the name font you picked (Glam unless you picked another).
+    private var ownNameFont: Font {
+        Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: 50, relativeTo: .largeTitle)
+    }
     private var bio: String { fixture?.bio ?? profile.bio }
     private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }
     private var avatarInitial: String { String(handle.prefix(1)).uppercased() }

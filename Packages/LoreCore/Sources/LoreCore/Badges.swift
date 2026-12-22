@@ -6,7 +6,10 @@ public enum BadgeKind: String, CaseIterable, Codable {
     case regular, critic, explorer
     case onARoll = "on_a_roll"
     case nightOwl = "night_owl"
-    case crew, loyal
+    /// Friends you tagged. Shown as "Good company" (Dec 19 2026: no "crew" in Lore's words); the
+    /// server still calls the kind `crew`, so the raw value stays.
+    case goodCompany = "crew"
+    case loyal
     case bigNight = "big_night"
     case storyteller
     case weekendWarrior = "weekend_warrior"
@@ -19,7 +22,7 @@ public enum BadgeKind: String, CaseIterable, Codable {
     /// The kinds the app shows at launch. The server keeps awarding all 16, so when the
     /// rest unlock, people already hold the tiers they earned. This list is app-side only.
     public static let launch: [BadgeKind] = [
-        .regular, .critic, .explorer, .onARoll, .nightOwl, .bigNight, .crew, .storyteller,
+        .regular, .critic, .explorer, .onARoll, .nightOwl, .bigNight, .goodCompany, .storyteller,
     ]
 
     /// Whether the app shows this kind yet.
@@ -55,7 +58,7 @@ public enum BadgeCatalog {
         .explorer: [3, 8, 20, 40, 120],
         .onARoll: [2, 5, 10, 26, 104],
         .nightOwl: [1, 5, 15, 40, 150],
-        .crew: [1, 4, 10, 25, 75],
+        .goodCompany: [1, 4, 10, 25, 75],
         .loyal: [3, 6, 12, 24, 48],
         .bigNight: [1, 4, 10, 25, 75],
         .storyteller: [3, 10, 30, 75, 250],

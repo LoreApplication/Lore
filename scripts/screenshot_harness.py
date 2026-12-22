@@ -36,6 +36,8 @@ HOME_INDICATOR_FRAC = 0.045
 PIXEL_THRESHOLD = 12
 CHANGED_RATIO = 0.0015  # 0.15% of unmasked pixels
 BLANK_VARIANCE = 8.0
+# A blank frame has at least this share of pixels within 6 grey levels of its main colour.
+BLANK_UNIFORM_FRACTION = 0.995
 SHEET_PHONE_HEIGHT = 420
 SHEET_GAP = 12
 SHEET_HEADER = 44
@@ -122,6 +124,22 @@ def chrome_box(size: tuple[int, int]) -> tuple[int, int]:
 
 
 def is_blank(image: Image.Image) -> bool:
+    # Judge only the app area: the status bar (clock, Dynamic Island, icons) and the
+    # home indicator put detail on an otherwise empty white or black frame, which used
+    # to hide blank captures (e.g. #370 large/log-discard-reopen).
+    w, h = image.size
+    top, bottom = chrome_box(image.size)
+    if h - top - bottom > 0:
+        image = image.crop((0, top, w, h - bottom))
+    # Faint but real screens (e.g. motion-strings, variance about 7) have low variance
+    # yet clearly visible content, so low variance alone is not enough: nearly every
+    # pixel must also match the frame's main colour.
+    histogram = image.convert("L").histogram()
+    total = sum(histogram) or 1
+    modal = max(range(256), key=lambda v: histogram[v])
+    near = sum(histogram[max(0, modal - 6): modal + 7])
+    if near / total < BLANK_UNIFORM_FRACTION:
+        return False
     stat = ImageStat.Stat(image)
     variance = sum(stat.var) / max(1, len(stat.var))
     if variance < BLANK_VARIANCE:
@@ -247,18 +265,16 @@ def make_contact_sheet(
     return sheet
 
 
-def compare_dirs(
-    pr_dir: Path, baseline_dir: Path | None
-) -> tuple[list[ScreenResult], dict[str, Image.Image | None], dict[str, Image.Image | None], dict[str, Image.Image | None]]:
+def compare_dirs(pr_dir: Path, baseline_dir: Path | None) -> list[ScreenResult]:
+    """Compare every screen. Images are loaded one pair at a time and dropped again:
+    keeping every decoded screenshot (and its diff highlight) for the contact sheets
+    used ~20 GB on #370's sim-full set, which killed the 16 GB Ubuntu diff runner."""
     pr_index = index_screens(pr_dir)
     baseline_missing = baseline_dir is None or not baseline_dir.is_dir() or not index_screens(baseline_dir)
     base_index = {} if baseline_missing else index_screens(baseline_dir)
 
     keys = sorted(set(pr_index) | set(base_index))
     results: list[ScreenResult] = []
-    loaded_base: dict[str, Image.Image | None] = {}
-    loaded_pr: dict[str, Image.Image | None] = {}
-    highlights: dict[str, Image.Image | None] = {}
 
     for key in keys:
         base_path = base_index.get(key)
@@ -272,8 +288,6 @@ def compare_dirs(
 
         base_im = load_image(base_path) if base_path else None
         pr_im = load_image(pr_path) if pr_path else None
-        loaded_base[key] = base_im
-        loaded_pr[key] = pr_im
 
         if pr_path:
             result.flags.extend(quality_flags(pr_path, pr_im))
@@ -292,14 +306,12 @@ def compare_dirs(
             if "corrupt" in result.flags or "blank" in result.flags:
                 result.status = "flagged"
             results.append(result)
-            highlights[key] = pr_im
             continue
 
         if pr_path is None:
             result.status = "missing"
             result.flags.append("missing")
             results.append(result)
-            highlights[key] = None
             continue
 
         if base_path is None:
@@ -308,7 +320,6 @@ def compare_dirs(
             if "corrupt" in result.flags or "blank" in result.flags:
                 result.status = "flagged"
             results.append(result)
-            highlights[key] = pr_im
             continue
 
         if pr_im is None or base_im is None:
@@ -316,7 +327,6 @@ def compare_dirs(
             if pr_im is None and "corrupt" not in result.flags:
                 result.flags.append("corrupt")
             results.append(result)
-            highlights[key] = pr_im
             continue
 
         if pr_im.size != base_im.size:
@@ -325,19 +335,17 @@ def compare_dirs(
                 result.flags.append("aspect-ratio")
             result.status = "flagged"
             results.append(result)
-            highlights[key] = pr_im
             continue
 
-        percent, highlight = diff_images(base_im, pr_im)
+        percent, _highlight = diff_images(base_im, pr_im)
         result.percent_changed = round(percent, 4)
-        highlights[key] = highlight
         if percent / 100.0 > CHANGED_RATIO:
             result.status = "changed"
         if result.flags:
             result.status = "flagged"
         results.append(result)
 
-    return results, loaded_base, loaded_pr, highlights
+    return results
 
 
 def counts(results: list[ScreenResult]) -> dict[str, int]:
@@ -506,19 +514,27 @@ def run(pr_dir: Path, baseline_dir: Path | None, out_dir: Path) -> dict:
             f"The `main` baseline looks incomplete ({base_n} screens vs {pr_n} on this PR), "
             "so every PR screen is marked new."
         )
-    results, loaded_base, loaded_pr, highlights = compare_dirs(
-        pr_dir, None if baseline_missing else baseline_dir
-    )
+    base_dir = None if baseline_missing else baseline_dir
+    results = compare_dirs(pr_dir, base_dir)
 
     sheet_paths: dict[str, Path] = {}
     sheet_candidates = sorted((r for r in results if needs_sheet(r)), key=sheet_priority)
     for result in sheet_candidates[:MAX_CONTACT_SHEETS]:
-        sheet = make_contact_sheet(
-            result,
-            loaded_base.get(result.key),
-            loaded_pr.get(result.key),
-            highlights.get(result.key),
+        # Reload only the (at most MAX_CONTACT_SHEETS) screens that get a sheet.
+        base_im = (
+            load_image(Path(result.baseline_path))
+            if base_dir is not None and result.baseline_path
+            else None
         )
+        pr_im = load_image(Path(result.pr_path)) if result.pr_path else None
+        highlight = pr_im
+        if (
+            base_im is not None
+            and pr_im is not None
+            and base_im.size == pr_im.size
+        ):
+            _percent, highlight = diff_images(base_im, pr_im)
+        sheet = make_contact_sheet(result, base_im, pr_im, highlight)
         safe = result.key.replace("/", "__")
         dest = sheets_dir / f"{safe}.png"
         sheet.save(dest, format="PNG", optimize=True)

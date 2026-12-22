@@ -112,6 +112,8 @@ struct ExploreMapView: UIViewRepresentable {
     /// in the map's bottom margin, and Apple's terms require them to stay visible, so the margin
     /// is raised above the sheet.
     var bottomInset: CGFloat = 0
+    /// The week's rhythm (`LaunchFlags.weekRhythm`): your saved places as small dots, every day.
+    var savedDots: [SavedPlaceDot] = []
     /// A night's place was tapped (its route id).
     var onSelect: (String?) -> Void
     /// A glow, its light or its name was tapped (the highlight's id).
@@ -146,6 +148,7 @@ struct ExploreMapView: UIViewRepresentable {
         map.register(ExploreLightView.self, forAnnotationViewWithReuseIdentifier: ExploreLightView.reuseId)
         map.register(ExploreHoodLabelView.self, forAnnotationViewWithReuseIdentifier: ExploreHoodLabelView.reuseId)
         map.register(ExploreFaceView.self, forAnnotationViewWithReuseIdentifier: ExploreFaceView.reuseId)
+        map.register(ExploreSavedDotView.self, forAnnotationViewWithReuseIdentifier: ExploreSavedDotView.reuseId)
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
         map.addGestureRecognizer(tap)
@@ -178,9 +181,12 @@ struct ExploreMapView: UIViewRepresentable {
         c.apply(to: map)
     }
 
-    static func mkRegion(_ r: ExploreRegion) -> MKCoordinateRegion {
-        MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: r.center.latitude, longitude: r.center.longitude),
-                           span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta))
+    /// Clamped to a region MapKit can show (`ExploreRegion.clamped`): a span wider than the
+    /// globe, a zero span or a number that isn't one raises "Invalid Region" and ends the app.
+    static func mkRegion(_ region: ExploreRegion) -> MKCoordinateRegion {
+        let r = region.clamped
+        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: r.center.latitude, longitude: r.center.longitude),
+                                  span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta))
     }
 
     static func cl(_ c: ExploreCoordinate) -> CLLocationCoordinate2D {
@@ -210,6 +216,7 @@ struct ExploreMapView: UIViewRepresentable {
         var lastInsets: [CGFloat] = []
         private var glowSignature = ""
         private var focusSignature = ""
+        private var savedSignature = ""
         /// The glows on the map now, and the ones fading out.
         private var glows: [ExploreHeatCircle] = []
         private var fadingOut: [ExploreHeatCircle] = []
@@ -220,6 +227,17 @@ struct ExploreMapView: UIViewRepresentable {
         func apply(to map: MKMapView) {
             applyGlows(to: map)
             applyFocus(to: map)
+            applySavedDots(to: map)
+        }
+
+        /// Your saved places as dots (the week's rhythm). Redrawn only when they or the mode change.
+        private func applySavedDots(to map: MKMapView) {
+            let p = parent
+            let sig = p.savedDots.map { "\($0.name)@\($0.latitude),\($0.longitude)" }.joined(separator: ";") + "|\(p.dark)"
+            guard sig != savedSignature else { return }
+            savedSignature = sig
+            map.removeAnnotations(map.annotations.filter { $0 is ExploreSavedDotPin })
+            map.addAnnotations(p.savedDots.map { ExploreSavedDotPin(dot: $0, dark: p.dark) })
         }
 
         // MARK: City: glows and lights
@@ -310,8 +328,10 @@ struct ExploreMapView: UIViewRepresentable {
             let p = parent
             let chosen = p.routes.first { $0.id == p.selectedId }
             let venues = p.focus?.venues ?? []
-            let sig = [chosen?.id ?? "-", String(p.revealCount), p.dark ? "d" : "l",
-                       venues.map { "\($0.routeId):\($0.stop.name)" }.joined(separator: ",")].joined(separator: "|")
+            // Where each stop and place is counts too: without it an edited night, or two places
+            // with one name, kept the old pins.
+            let sig = ExploreMapSignature.focus(selected: chosen, revealCount: p.revealCount, dark: p.dark,
+                                                venues: venues.map { (routeId: $0.routeId, stop: $0.stop) })
             guard sig != focusSignature else { return }
             focusSignature = sig
             map.removeOverlays(map.overlays.filter { $0 is ExploreRouteLine })
@@ -405,6 +425,11 @@ struct ExploreMapView: UIViewRepresentable {
             if let face = annotation as? ExploreFacePin {
                 let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreFaceView.reuseId, for: face)
                 (v as? ExploreFaceView)?.configure(face)
+                return v
+            }
+            if let saved = annotation as? ExploreSavedDotPin {
+                let v = mapView.dequeueReusableAnnotationView(withIdentifier: ExploreSavedDotView.reuseId, for: saved)
+                (v as? ExploreSavedDotView)?.configure(saved)
                 return v
             }
             return nil

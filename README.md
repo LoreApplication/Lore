@@ -14,7 +14,7 @@ Lore turns your nights out into a story you can rank, relive and share.
 
 **Your list of places to go.** Save spots to Want to try, and Lore checks them off when you log a night there.
 
-**Private by design.** Lore is invite-only: join with a friend's invite code. Know someone on Lore? You know what to do. Your nights are shown only to people who follow you, and with a private account, new followers need your OK first. Report or block anyone from the menu on their night or in Find Friends, and delete your account anytime in Settings.
+**Private by design.** Anyone can join Lore, no invite code needed. Your nights are shown only to people who follow you. Keep them to friends you choose with a private account: new followers need your OK first. Report or block anyone from the menu on their night, profile or comment, and delete your account anytime in Settings.
 
 _This matches the App Store description in [docs/app-store.md](docs/app-store.md). Change both together._
 

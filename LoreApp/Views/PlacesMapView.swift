@@ -198,7 +198,7 @@ struct PlacesMapView: View {
     private var statusLine: some View {
         switch status {
         case .loading:
-            ProgressView()
+            ScreenLoading(screen: .map, compact: true)
         case .coordinatesMissing:
             note("Coordinates are not on the server yet, so there is nothing to pin.")
         case .failed:

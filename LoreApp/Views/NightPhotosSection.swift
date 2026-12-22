@@ -658,7 +658,7 @@ private struct CoverPagerBar: View {
                         .accessibilityLabel("Cover photo")
                 } else {
                     Button {
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        FaceliftHaptics.play(RevealHaptic.light)
                         Task { await store.setCover(nightId: cover.nightId, photoId: photoId) }
                     } label: {
                         Text("Set as cover")
@@ -707,7 +707,7 @@ private struct CoverMenuItem: View {
                     .disabled(true)
             } else {
                 Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    FaceliftHaptics.play(RevealHaptic.light)
                     Task { await store.setCover(nightId: cover.nightId, photoId: photoId) }
                 } label: {
                     Label("Set as cover", systemImage: "star")

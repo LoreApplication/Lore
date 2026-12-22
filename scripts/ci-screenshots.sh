@@ -42,14 +42,17 @@ follow-requests-dark unfollow-confirm-dark share-editor-dark feed-card-end-dark 
 whats-new whats-new-dark whats-new-end
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
-engage-stayed-in engage-stayed-in-done engage-suggested engage-suggested-all engage-last-night
-nav-feed nav-activity lists lists-all lists-empty lists-bars-only
-profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend
+engage-suggested engage-suggested-all engage-last-night
+nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark lists lists-all lists-empty lists-bars-only
+profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-one profile-v2-friend-zero
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
 friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
 friend-extras-top friend-extras-top-dark friend-extras-none
-people-web-follows
+people-web-follows people-web-private-card people-web-sam-card
+web-tier-you-1 web-tier-you-2 web-tier-you-3 web-tier-you-4 web-tier-you-1-light
+web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-light web-moment-same
+web-moment-new web-moment-solo web-import
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
 explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
 explore-sheet-up explore-new-here explore-new-here-dark explore-first-run
@@ -65,13 +68,33 @@ empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
 stop-search-map stop-search-map-dark
+night-page night-page-dark night-page-details night-page-details-dark lists-dark
+feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
+hof-reveal-ask hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-swap hof-night hof-night-dark
+hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs
+perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
+perm-people-goto-picked perm-places perm-notify perm-notify-on perm-notify-off
+perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
+perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-places-dark
+perm-notify-dark perm-notify-on-dark perm-notify-off-dark
+lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-gut-dark lognight-gut-guess-dark
+lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-gut lognight-reveal lognight-end
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
-empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2"
+empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
+invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-story-hint invite-card
+motion-trails motion-trails-dark motion-strings motion-strings-dark motion-count-mid
+invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
+week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
+week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
+week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
+week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory
+night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
+share-card-sky share-card-sky-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
@@ -81,14 +104,16 @@ who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3
 signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sent@2 added-night@2
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
-lists-bars-only@2 engage-stayed-in@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
+lists-bars-only@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
 explore-half@2 explore-neighbourhood-focus@2
 profile-v2-people@3 profile-v2-people@4 profile-v2-people@5 profile-v2-nights@4 profile-v2-nights@5
 profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 people-web-8@5 people-web-40@4
 people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people-list@4
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
-empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3"
+empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
+invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2
+hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-feed@2"
 if [[ -n "${SCREENS:-}" ]]; then
   XL_SCREENS=""
 else
@@ -153,6 +178,8 @@ wait_for() {
     feed-own*) echo 6 ;;
     # rank-*: the made-up nights load, then the page scrolls 1.5 s later.
     rank-*) echo 7 ;;
+    # The week's rhythm: photos from disk, map tiles, and a scroll 0.6 to 0.8 s after it lays out.
+    week-*) echo 6 ;;
     *) echo 4 ;;
   esac
 }

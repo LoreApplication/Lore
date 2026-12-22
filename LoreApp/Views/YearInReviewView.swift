@@ -52,10 +52,10 @@ struct YearInReviewView: View {
                     if hasNights {
                         YearReviewContent(review: review, calendar: calendar, showScores: model.nightScoresVisible)
                     } else if history.isFirstLoad {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+                        ScreenLoading(screen: .nights, padding: 50)
                     } else {
                         VStack(spacing: 8) {
-                            Image(systemName: "calendar").font(Theme.score).foregroundColor(Theme.border)
+                            ScreenStateMark(screen: .nights)
                             Text("No nights logged in \(String(year)) yet. Log one and it'll show up here.")
                                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                                 .multilineTextAlignment(.center)

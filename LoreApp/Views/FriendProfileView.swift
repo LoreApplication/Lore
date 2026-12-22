@@ -242,8 +242,10 @@ struct RequestPill: View {
 
     /// The label ink. The quiet pill uses `text`, not `textSecondary`: on the `border` fill
     /// `textSecondary` is only about 4.1:1 in light mode and reads faint in dark.
-    static func foreground(filled: Bool) -> Color { filled ? Theme.onAccent : Theme.text }
-    static func fill(filled: Bool) -> Color { filled ? Theme.accent : Theme.border }
+    /// The facelift: a filled pill is ink on the pastel gradient. `fill` is the gradient's
+    /// pink stop, the one the ink's contrast is checked against.
+    static func foreground(filled: Bool) -> Color { filled ? Facelift.Colors.ink : Theme.text }
+    static func fill(filled: Bool) -> Color { filled ? faceliftRGB(FaceliftPalette.pastel[0].hex) : Theme.border }
 
     var body: some View {
         Button(action: action) {
@@ -251,8 +253,7 @@ struct RequestPill: View {
                 .font(Theme.caption).fontWeight(.semibold)
                 .foregroundColor(Self.foreground(filled: filled))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Self.fill(filled: filled))
-                .cornerRadius(Theme.radiusLG)
+                .background { FaceliftAccentGround(shape: Capsule(), on: filled, off: Self.fill(filled: false)) }
                 .fixedSize()
         }
         .disabled(disabled)
@@ -731,29 +732,27 @@ struct FriendProfileView: View {
                             header: AnyView(v2Header), status: v2Status, fixture: v2Fixture)
     }
 
-    /// Avatar, name, @username, "31 nights", bio, Follow, and a request to answer.
+    /// The slim bar (people-core, friend profiles lead with your shared web): their face, name
+    /// and @username, and Following; then a request to answer and any error. Their Top % sits in
+    /// "Sam's top nights", and the people you both go out with in the web when you have no
+    /// nights together yet.
     private var v2Header: some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            // Name line with their Top %, bio, and "You and Ben both go out with …" (FriendTopPercent.swift).
-            FriendHeaderTop(userId: model.userId, firstName: profileFirstName(model.shownName),
-                             avatar: AnyView(avatar), name: model.shownName, username: model.username,
-                             nightsLine: model.canSeeNights && !model.posts.isEmpty
-                                ? (model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night"))
-                                : nil,
-                             isPrivate: model.isPrivate, bio: model.profile?.bio,
-                             me: SupabaseAPI.shared.userId,
-                             loads: !model.isMe && !model.blocked && model.profile != nil,
-                             refreshKey: model.canSeeNights ? "reads" : "no-reads")
-            if !model.isMe && model.profile != nil {
-                FollowPill(state: model.state, busy: model.busy) { followTapped() }
-            }
-            if model.requestedMe { theirRequestCard }
+        VStack(alignment: .leading, spacing: Facelift.Space.md) {
+            FriendSlimBar(id: model.userId, name: model.shownName, username: model.username, initial: model.initial,
+                          avatarURL: model.avatarURL,
+                          follow: !model.isMe && model.profile != nil
+                            ? AnyView(FaceliftFollowPill(state: model.state, busy: model.busy) { followTapped() })
+                            : nil)
+            if model.requestedMe { theirRequestCard.padding(.horizontal, Theme.pageEdge) }
             if let actionError = model.actionError {
                 Text(actionError)
-                    .font(Theme.caption).foregroundColor(Theme.accent)
+                    .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 24)
             }
         }
+        .padding(.top, Facelift.Space.xs)
+        .failureHaptic(model.actionError)
     }
 
     /// Blocked, loading, failed, or nights you can't see: what shows instead of the tabs. Nil
@@ -802,6 +801,7 @@ struct FriendProfileView: View {
 
                     nights
                 }
+                .failureHaptic(model.actionError)
                 .padding(.horizontal, ProfileFlags.showsTabs ? 18 : Theme.pageEdge)
                 .padding(.vertical, ProfileFlags.showsTabs ? 18 : Theme.spaceLG)
                 .padding(.bottom, ProfileFlags.showsTabs ? 0 : Theme.spaceXL)
@@ -986,7 +986,7 @@ struct FriendProfileView: View {
         if model.blocked {
             blockedNote
         } else if model.loading {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            ScreenLoading(screen: .profile, padding: 40)
         } else if model.loadFailed {
             note(icon: "person.slash", text: "Couldn't load this profile.") {
                 Task { await model.reload() }
@@ -999,7 +999,7 @@ struct FriendProfileView: View {
                 note(icon: "heart", text: lockedText)
             }
         } else if model.nightsLoading && model.posts.isEmpty {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 40)
+            ScreenLoading(screen: .nights, padding: 40)
         } else if model.nightsFailed && model.posts.isEmpty {
             note(icon: "heart", text: "Couldn't load their nights.") {
                 Task { await model.loadNights() }

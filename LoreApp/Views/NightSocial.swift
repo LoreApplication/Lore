@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import LoreCore
 
 // MARK: - Feed card footer
 
@@ -29,22 +31,41 @@ struct NightSocialRow: View {
         }
     }
 
+    /// Reactions without stickers (Dec 19 2026): the react button opens the words (Legendary,
+    /// I was there for people on the night, Take me next time), then the faces of who reacted
+    /// and what they said. No count. The speech bubble and its count stay for comments.
     private var simpleBody: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let summary = Reactions.summary(post.reactions, viewerId: SupabaseAPI.shared.userId,
+                                        blockedIds: SupabaseAPI.shared.blockedIds)
+        return VStack(alignment: .leading, spacing: Theme.spaceXS) {
             HStack(spacing: Theme.spaceLG) {
-                Button(action: toggleLike) {
+                Menu {
+                    ForEach(Reactions.trayKinds(viewerTagged: viewerTagged), id: \.self) { kind in
+                        Button { react(kind) } label: {
+                            if post.myReaction == kind {
+                                Label(kind.word, systemImage: "checkmark")
+                            } else {
+                                Text(kind.word)
+                            }
+                        }
+                    }
+                } label: {
                     HStack(spacing: Theme.spaceSM) {
-                        Image(systemName: post.likedByMe ? "heart.fill" : "heart")
-                            .foregroundColor(post.likedByMe ? Theme.accent : Theme.textSecondary)
-                        Text("\(post.likes)").foregroundColor(Theme.textSecondary)
+                        Image(systemName: post.myReaction == nil ? "face.smiling" : "face.smiling.inverse")
+                            .foregroundColor(post.myReaction == nil ? Theme.textSecondary : Theme.accent)
+                        if let mine = post.myReaction {
+                            Text(mine.word).font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+                                .lineLimit(1)
+                        }
                     }
                     .font(Theme.title3Sans)
                     .frame(minWidth: 44, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(post.likedByMe ? "Unlike night" : "Like night")
-                .accessibilityValue("\(post.likes)")
+                .accessibilityLabel(Reactions.buttonLabel(mine: post.myReaction))
+                .accessibilityHint("Pick a word")
+                // Sim tests find it here (LoreAppUITests `react`).
+                .accessibilityIdentifier("feed.react")
                 Button(action: { showComments = true }) {
                     HStack(spacing: Theme.spaceSM) {
                         Image(systemName: "bubble.left")
@@ -59,14 +80,54 @@ struct NightSocialRow: View {
                 .accessibilityLabel("Comments")
                 .accessibilityValue("\(post.comments)")
             }
+            // The react symbol has space of its own at its left, as the heart did (main's XL fix).
             .padding(.leading, typeSize.isAccessibilitySize ? -Self.largeHeartInset : 0)
+            if !summary.isEmpty {
+                ReactionFaces(summary: summary)
+            }
             if likeFailed {
-                Text("Couldn't save your like. Try again.")
+                Text(Reactions.saveFailed)
                     .font(Theme.meta).foregroundColor(Theme.textSecondary)
             }
         }
         .sheet(isPresented: $showComments) {
             NightCommentsView(post: $post, isPresented: $showComments)
+        }
+    }
+
+    /// You're tagged on the night: "I was there" is yours to say.
+    private var viewerTagged: Bool {
+        guard let me = SupabaseAPI.shared.userId?.lowercased() else { return false }
+        return post.tagged.contains { $0.id.lowercased() == me }
+    }
+
+    /// Shows the new word straight away, then tells the server. Tapping your word again takes it
+    /// back. A tap while a request is out is ignored, so the server ends up where the card is.
+    private func react(_ picked: ReactionKind) {
+        guard !liking, let me = SupabaseAPI.shared.userId else { return }
+        let before = (reactions: post.reactions, mine: post.myReaction, liked: post.likedByMe, likes: post.likes)
+        let next = Reactions.toggled(current: post.myReaction, picked: picked)
+        liking = true
+        likeFailed = false
+        var list = post.reactions.filter { $0.userId.lowercased() != me.lowercased() }
+        if let next { list.insert(NightReaction(userId: me, name: "You", kind: next), at: 0) }
+        post.reactions = list
+        post.myReaction = next
+        post.likedByMe = next != nil
+        post.likes = max(0, post.likes + (next != nil ? 1 : 0) - (before.liked ? 1 : 0))
+        if next != nil { FaceliftHaptics.play(RevealHaptic.light) }
+        let nightId = post.id
+        Task { @MainActor in
+            do {
+                try await SupabaseAPI.shared.setReaction(nightId: nightId, next)
+            } catch {
+                post.reactions = before.reactions
+                post.myReaction = before.mine
+                post.likedByMe = before.liked
+                post.likes = before.likes
+                likeFailed = true
+            }
+            liking = false
         }
     }
 
@@ -143,6 +204,28 @@ struct NightSocialRow: View {
     }
 }
 
+/// Up to 3 faces of who reacted, then who said what: "Sam Legendary · Jo Take me next time".
+struct ReactionFaces: View {
+    let summary: ReactionSummary
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            HStack(spacing: -8) {
+                ForEach(Array(summary.faces.enumerated()), id: \.offset) { _, r in
+                    AvatarView(url: r.avatarURL, initial: String(r.name.prefix(1)).uppercased(), size: 24,
+                               bg: personFaceColor(r.userId))
+                        .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                }
+            }
+            Text(summary.line)
+                .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary.spoken)
+    }
+}
+
 // MARK: - Comments sheet
 
 /// Report and Block for a comment: someone else's only. Nil for your own (and when logged out),
@@ -150,6 +233,12 @@ struct NightSocialRow: View {
 func commentModerationTarget(_ comment: SBNightComment, me: String?) -> ReportTarget? {
     guard let me, !me.isEmpty, comment.userId.lowercased() != me.lowercased() else { return nil }
     return .comment(id: comment.id, authorId: comment.userId, authorName: comment.username ?? "")
+}
+
+/// `comments` without anyone in `blocked` (lowercased ids, as `BlockList` keeps them), in order.
+/// The server hides a blocked person's comments too; this takes them off the screen right away.
+func commentsHidingBlocked(_ comments: [SBNightComment], blocked: Set<String>) -> [SBNightComment] {
+    SupabaseAPI.removingBlocked(comments, blocked: blocked, id: { $0.userId })
 }
 
 /// At accessibility text sizes a comment's ⋯ and ✕ go under its text, and Send goes under the
@@ -259,9 +348,13 @@ struct NightCommentsView: View {
                 Button("Delete comment", role: .destructive) { delete(comment) }
             }
             .task { await load() }
+            // A block from anywhere (a byline's profile, a long press) takes that person's
+            // comments off the thread at once.
+            .onReceive(BlockList.shared.$ids) { ids in hideBlocked(ids) }
         }
         // A tapped byline opens the profile from this sheet: one under it can't present.
         .friendProfileHost()
+        .failureHaptic(failure)
     }
 
     // MARK: Rows
@@ -295,6 +388,9 @@ struct NightCommentsView: View {
         }
         .padding(.vertical, 12)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        // Long press anywhere on the row: Report comment and Block, as in its •••.
+        .contentShape(Rectangle())
+        .moderationContextMenu(target) { removeComments(by: comment.userId) }
     }
 
     /// Report or block someone else's comment (nothing on your own), then delete when you may.
@@ -333,6 +429,14 @@ struct NightCommentsView: View {
         if let pending = pendingDelete, pending.userId.lowercased() == userId.lowercased() {
             pendingDelete = nil
         }
+    }
+
+    private func hideBlocked(_ ids: Set<String>) {
+        let shown = commentsHidingBlocked(comments, blocked: ids)
+        guard shown.count != comments.count else { return }
+        post.comments = max(0, post.comments - (comments.count - shown.count))
+        comments = shown
+        if let pending = pendingDelete, ids.contains(pending.userId.lowercased()) { pendingDelete = nil }
     }
 
     /// The server enforces this too; here it only decides whether to show the button.

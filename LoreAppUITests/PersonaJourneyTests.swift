@@ -14,8 +14,30 @@ enum Seed {
 
 extension SimTestCase {
     /// Waits for the feed's top night, which means sign-in, follows and the feed all loaded.
+    /// Monday to Wednesday the weekend recap leads. At Accessibility XL it fills the screen, and
+    /// the lazy feed hasn't built the top night below it yet, so waiting alone times out: scroll
+    /// down until the headline exists. Existence is enough: the headline can sit under the tab
+    /// bar and not be hittable.
     func waitForFeed(timeout: TimeInterval = 40) {
-        wait(text(containing: Seed.headline), "the feed's top night (\(Seed.headline))", timeout: timeout)
+        let headline = text(containing: Seed.headline)
+        let deadline = Date().addingTimeInterval(timeout)
+        // Let the feed load before scrolling, so a slow load isn't scrolled past.
+        if headline.waitForExistence(timeout: min(8, timeout)) { return }
+        var swipes = 0
+        while Date() < deadline {
+            handleSystemAlerts()
+            if headline.exists {
+                log("scrolled the feed to \(Seed.headline) after \(swipes) swipes")
+                return
+            }
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+            if headline.waitForExistence(timeout: 1) {
+                log("scrolled the feed to \(Seed.headline) after \(swipes) swipes")
+                return
+            }
+        }
+        wait(headline, "the feed's top night (\(Seed.headline))", timeout: 3)
     }
 
     /// "+" to New night out. The morning after, "+" opens last night's draft instead when the
@@ -34,9 +56,12 @@ extension SimTestCase {
     /// Picks `count` photos for the `index`th stop with the system photo picker (no library
     /// permission needed: Lore uses the out-of-process picker).
     func addPhotos(toStop index: Int, count: Int) {
+        // Log a night v2: a stop's photos are in its sheet (tap its row).
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Stop \(index + 1):")).firstMatch
+        tap(wait(row, "stop \(index + 1)'s row"), "stop \(index + 1)")
         let tiles = app.buttons.matching(NSPredicate(format: "identifier == %@", "photos.add"))
-        wait(tiles.element(boundBy: index), "the photo tile of stop \(index + 1)")
-        let tile = tiles.element(boundBy: index)
+        wait(tiles.firstMatch, "the photo tile of stop \(index + 1)")
+        let tile = tiles.firstMatch
         tap(tile, "photos for stop \(index + 1)")
         // The system picker's grid: images called "Photo, <date>" (the label varies by iOS).
         let photos = app.images.matching(NSPredicate(format: "identifier == %@ OR label BEGINSWITH %@",
@@ -45,11 +70,15 @@ extension SimTestCase {
         // the picker never opens (SE, Accessibility XL: stop 2's tile). The tile is then still
         // there to tap (an open picker covers it, even while its grid loads): tap it again, as a
         // person would.
-        if !exists(photos.firstMatch, within: 8), tile.exists, tile.isHittable {
+        if !exists(photos.firstMatch, within: 8), !pickerLoadingView.exists, tile.exists, tile.isHittable {
             log("the picker didn't open: tapping the tile again")
             tile.tap()
         }
         if !photos.firstMatch.waitForExistence(timeout: 15) {
+            // Nothing to close or swipe while the picker is still loading.
+            waitWhilePickerLoads(photos.firstMatch)
+        }
+        if !photos.firstMatch.exists {
             handleSystemAlerts(force: true)
             describeScreen("photo picker")
             // At large text iOS's "Private Access to Photos" header pushes the grid off screen:
@@ -63,7 +92,7 @@ extension SimTestCase {
             for _ in 0..<4 where !photos.firstMatch.exists {
                 (grid.exists ? grid : app).swipeUp(velocity: .default)
             }
-            wait(photos.firstMatch, "a photo in the picker", timeout: 20)
+            wait(photos.firstMatch, "a photo in the picker", timeout: 45)
         }
         // iOS's "Private Access to Photos" header (and its dimming overlay) sits over the grid
         // the first time: close it, then tap each photo where it is (XCTest calls the covered
@@ -107,15 +136,43 @@ extension SimTestCase {
             log("no photo on the stop yet: picking again")
             if !photos.firstMatch.exists, tile.exists, tile.isHittable {
                 tile.tap()
-                _ = photos.firstMatch.waitForExistence(timeout: 15)
+                if !photos.firstMatch.waitForExistence(timeout: 15) { waitWhilePickerLoads(photos.firstMatch) }
             }
             pickAndConfirm()
         }
         wait(removeButton, "a picked photo on the stop", timeout: 30)
+        // Close the stop's sheet with its Done (at accessibility sizes a swipe only scrolls it).
+        let done = button("stop.done")
+        if exists(done, within: 3) {
+            tap(done, "Done on the stop's sheet")
+        } else {
+            app.swipeDown(velocity: .fast)
+        }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// The system picker's placeholder while its own process starts.
+    private var pickerLoadingView: XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ OR label IN %@",
+                                                            "PUPickerUnavailableView",
+                                                            ["Loading...", "Loading…"])).firstMatch
+    }
+
+    /// The picker's first start on a slow runner can take over a minute (SE, run 50756627645).
+    /// Returns as soon as `photo` is there, or the picker isn't loading.
+    private func waitWhilePickerLoads(_ photo: XCUIElement, timeout: TimeInterval = 60) {
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
+        while !photo.exists && pickerLoadingView.exists && Date() < deadline {
+            handleSystemAlerts()
+            _ = photo.waitForExistence(timeout: 1)
+        }
+        noteSlow(started, "the picker loading")
     }
 
     /// "Who was there?" (#200): search for someone on Lore and add them from the "On Lore" row.
     func addPersonOnLore(_ query: String, shownName: String) {
+        openWhoSearch()
         type(query, into: field("Search people"))
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(shownName), on Lore")).firstMatch
         tapWhoResult(row, "add \(shownName) (on Lore)")
@@ -124,6 +181,7 @@ extension SimTestCase {
     /// "Who was there?": add a name that isn't on Lore (they get the night when they join), with
     /// the last row of the results, "Add “Grandma Rose” as just a name" (WhoJustANameRow).
     func addPersonNotOnLore(_ name: String) {
+        openWhoSearch()
         type(name, into: field("Search people"))
         tapWhoResult(button("Add \(name) as just a name"), "add \(name) (not on Lore)")
     }
@@ -144,18 +202,32 @@ extension SimTestCase {
         log("tap \(what)")
     }
 
-    /// After Save on "Who was there?": people not on Lore get an invite step; skip it, as
-    /// someone sending the link later would, then close the share card ("Not now"). Returns once
-    /// the add flow has closed.
+    /// After Save on the full search: people not on Lore get an invite step; skip it, as
+    /// someone sending the link later would. Back on "Who was there?", Done closes the flow.
+    /// Returns once the add flow has closed.
     func finishWhoWasThere(landingOn title: String) {
         let deadline = Date().addingTimeInterval(40)
         Thread.sleep(forTimeInterval: 1.5)
         // The screen's own title, not an untagged night's "Who was there? Add people" row (E1).
         let whoScreen = app.staticTexts.matching(NSPredicate(format: "label == %@", "Who was there?")).firstMatch
         while Date() < deadline {
-            let notNow = button("share.notNow")
-            if notNow.exists {
-                tap(notNow, "Not now on the share card")
+            let done = button("who.done")
+            if done.exists {
+                tap(done, "Done on Who was there?")
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
+            // Launch 1.1: a new tier of your web (#363) has its own page first, one Done.
+            let momentDone = button("moment.done")
+            if momentDone.exists {
+                tap(momentDone, "Done on the new tier's page")
+                Thread.sleep(forTimeInterval: 1.5)
+                continue
+            }
+            // Then the end page (#366): the card, the web moment and rewards, one Done.
+            let endDone = button("share.done")
+            if endDone.exists {
+                tap(endDone, "Done on the end page")
                 Thread.sleep(forTimeInterval: 1.5)
                 continue
             }
@@ -221,52 +293,82 @@ extension SimTestCase {
 // MARK: - 1. A new user's first night
 
 final class NewUserFirstNightTests: SimTestCase {
-    /// Sign up with a friend's invite, skip ahead from the intro, log a night with two stops,
-    /// rank it, see it land at #1, and find it on Profile → Nights.
+    /// Open sign-up: someone who found Lore on their own signs up with no code (there is no
+    /// invite code box), skips ahead from the intro, logs a night with two stops, ranks it, sees
+    /// it land at #1, and finds it on Profile → Nights. Nobody brought them, so they follow nobody.
     func testNewUserSignsUpLogsRanksAndSeesTheReveal() {
         launch("new")
         // A new install opens on Sign up (growth canvas C2), with Log in a tap away.
         wait(button("Already on Lore? Log in"), "Sign up as the first screen")
-        type("casey@fake.lore", into: field("you@email.com"))
-        type(Seed.inviteCode, into: field("From a friend"))
-        type("casey", into: field("yourname"))
+        let codeBox = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "From a friend", "Invite code")).firstMatch
+        XCTAssertFalse(codeBox.waitForExistence(timeout: 2), "No invite code box: sign-up is open")
+        firstNightJourney(email: "casey@fake.lore", username: "casey", credited: false)
+    }
+
+    /// The same journey for someone who arrives through Maya's invite link (`lore://invite/CODE`,
+    /// what the invite page's "Open in Lore" opens). They type no code: the link's code goes with
+    /// the sign-up, so Maya is credited and the new account follows her.
+    func testNewUserFromAFriendsLinkIsCreditedToTheInviter() throws {
+        launch("new")
+        wait(button("Already on Lore? Log in"), "Sign up as the first screen")
+        let link = try XCTUnwrap(URL(string: "lore://invite/\(Seed.inviteCode)"))
+        app.open(link)
+        log("open \(link.absoluteString)")
+        handleSystemAlerts(force: true)
+        wait(button("Already on Lore? Log in"), "Sign up, after the link opened Lore")
+        firstNightJourney(email: "riley@fake.lore", username: "riley", credited: true)
+    }
+
+    /// Sign up (no code typed), 18+, the intro, a two-stop night, the rank and the reveal, Who was
+    /// there (Maya is on Lore for this account only when `credited`), the share card, and Nights.
+    private func firstNightJourney(email: String, username: String, credited: Bool) {
+        type(email, into: field("you@email.com"))
+        type(username, into: field("yourname"))
         type(Seed.password, into: field("Password"))
-        shot("sign-up-filled")
+        shot(credited ? "sign-up-filled-from-link" : "sign-up-filled")
         tap(button("Sign up"), "Sign up")
         // 18+ at sign up (#246): on the fake server the gate shows Lore's own card.
         tap(button("I'm 18 or older"), "I'm 18 or older")
 
         let logLastNight = button("Log last night →")
         wait(logLastNight, "the first-run intro", timeout: 40)
-        shot("onboarding")
+        shot(credited ? "onboarding-from-link" : "onboarding")
         tap(logLastNight)
 
         wait(text(containing: "New night out"), "New night out")
+        addStop("Taco Spot")
         type("First night out", into: field("night.name"))
         dismissKeyboard()
-        addStop("Taco Spot")
         addStop("Corner Bar")
-        shot("first-night-filled")
+        shot(credited ? "first-night-filled-from-link" : "first-night-filled")
 
         let rank = rankAndReveal()
         XCTAssertTrue(rank.contains("#1"), "A first night is #1, got \"\(rank)\"")
-        shot("reveal")
+        shot(credited ? "reveal-from-link" : "reveal")
 
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
-        // Maya's invite made the new account follow her, so searching finds her on Lore.
+        // The invite loop's "Who was there?": the share option, and Done always works.
+        wait(button("who.done"), "Done on Who was there?")
+        shot(credited ? "share-the-night-from-link" : "share-the-night")
+        // Who was there's search lists the people you follow. Maya's invite link made the new
+        // account follow her; a cold sign-up follows nobody.
+        openWhoSearch()
         type("maya", into: field("Search people"))
         let inviter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maya Chen, on Lore")).firstMatch
-        XCTAssertTrue(exists(inviter, within: 10), "The inviter is found on Lore")
-        shot("who-was-there-search")
+        if credited {
+            XCTAssertTrue(exists(inviter, within: 10), "The inviter is found on Lore: the link credited her")
+        } else {
+            XCTAssertFalse(exists(inviter, within: 5), "A cold sign-up follows nobody, so no inviter is found")
+        }
+        shot(credited ? "who-was-there-search-from-link" : "who-was-there-search")
         tap(button("Skip"))
-        // A1: the night's share card is the last screen.
-        wait(button("share.notNow"), "the share card")
-        shot("share-the-night")
-        tap(button("share.notNow"), "Not now")
+        // Back on "Who was there?": Done always works.
+        skipWhoWasThere()
 
         wait(text(containing: "First night out"), "the new night on Profile → Nights")
-        shot("nights-after-first-night")
+        shot(credited ? "nights-after-first-night-from-link" : "nights-after-first-night")
     }
 }
 
@@ -279,9 +381,7 @@ final class PowerUserTests: SimTestCase {
         launch("power")
         waitForFeed()
         shot("feed")
-        tap(button("Like night"), "Like on the top night")
-        wait(button("Unlike night"), "the like to stick")
-        XCTAssertFalse(text(containing: "Couldn't save your like").exists)
+        react(.legendary, "React Legendary on the top night")
         for _ in 0..<6 { app.swipeUp(velocity: .fast) }
         log("scrolled the feed")
         shot("feed-scrolled")
@@ -308,7 +408,7 @@ final class PowerUserTests: SimTestCase {
             // Profile v2 (People · Nights · Gallery): Profile opens on People once it has someone,
             // so open Nights: a calendar, then every night's card, newest first. The #2 night's
             // card carries its rank ("Rank 2", NightRankColumn), and the list is lazy like v1's.
-            for _ in 0..<8 where !gallery.isHittable { app.swipeDown(velocity: .fast) }
+            scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             firstRow = element("Rank 2")
             scrollTo(firstRow, "the #2 night's card in Nights")
@@ -349,9 +449,9 @@ final class MultiStopNightTests: SimTestCase {
         launch("regular")
         waitForFeed()
         openNewNight()
+        for stop in ["Ramen House", "Corner Bar", "Jazz Cellar", "Bagel Place"] { addStop(stop) }
         type("Four stop Friday", into: field("night.name"))
         dismissKeyboard()
-        for stop in ["Ramen House", "Corner Bar", "Jazz Cellar", "Bagel Place"] { addStop(stop) }
         shot("four-stops")
         addPhotos(toStop: 0, count: 2)
         addPhotos(toStop: 1, count: 1)
@@ -361,6 +461,7 @@ final class MultiStopNightTests: SimTestCase {
         shot("reveal")
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoSearch()
         addPersonOnLore("maya", shownName: "Maya Chen")
         addPersonNotOnLore("Grandma Rose")
         dismissKeyboard()
@@ -406,6 +507,14 @@ final class PrivateAccountTests: SimTestCase {
         shot("request-accepted")
         // The requests sheet's Done, not Settings' own Done under it.
         tap(app.navigationBars["Follow requests"].buttons["Done"], "Done on Follow requests")
+        // The sheet must be gone before looking for the switch under it: on a missed tap the
+        // sheet stays, and the swipes and the flip then land on it (iPhone 15 light, run 50792972354).
+        let requestsSheet = app.navigationBars["Follow requests"]
+        for _ in 0..<2 where !requestsSheet.waitForNonExistence(timeout: 8) {
+            log("Follow requests still open after Done: tapping Done again")
+            if requestsSheet.buttons["Done"].exists { requestsSheet.buttons["Done"].tap() }
+        }
+        XCTAssertFalse(requestsSheet.exists, "Follow requests closed after Done")
 
         flip(toggle)
         XCTAssertEqual(toggle.value as? String, "0", "Switched to public")
@@ -424,9 +533,9 @@ final class OfflineMidLogTests: SimTestCase {
         launch("regular")
         waitForFeed()
         openNewNight()
+        addStop("Wine Bar")
         type("Offline night", into: field("night.name"))
         dismissKeyboard()
-        addStop("Wine Bar")
         setOffline(true)
         addStop("Slice Shop")
         shot("logging-offline")
@@ -447,10 +556,9 @@ final class OfflineMidLogTests: SimTestCase {
         tap(button("Dismiss"), "dismiss the banner")
         goToTab("feed")
         waitForFeed()
-        tap(button("Like night"), "Like, back online")
-        wait(button("Unlike night"), "the like to stick")
+        react(.legendary, "React Legendary, back online")
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(text(containing: "Couldn't save your like").exists, "Back online, writes work")
+        XCTAssertFalse(text(containing: "Couldn't save your reaction").exists, "Back online, writes work")
         shot("back-online")
 
         // Back online, does the night logged offline reach the server? The banner said "Try
@@ -497,9 +605,9 @@ final class PermissionsDeniedTests: SimTestCase {
         tap(button("Cancel"), "Cancel the search")
 
         openNewNight()
+        addStop("Taco Spot")
         type("Denied night", into: field("night.name"))
         dismissKeyboard()
-        addStop("Taco Spot")
         addPhotos(toStop: 0, count: 1)
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")
@@ -524,7 +632,9 @@ final class LargestTextAccessibilityTests: SimTestCase {
             XCTAssertFalse(tab.label.isEmpty, "\(id) has a VoiceOver label")
             XCTAssertTrue(tab.isHittable, "\(id) can be tapped at the largest size")
         }
-        reveal(button("Like night"))
+        // Monday to Wednesday the weekend recap leads, so the first card can be screens down,
+        // where the lazy feed hasn't built it yet: scroll to it rather than wait for it.
+        scrollTo(button("feed.react"), "the first card's reactions", swipes: 30)
         XCTAssertTrue(button("Comments").exists, "Comments has a label")
         shot("feed-largest")
         report += unlabeledButtons().map { "feed: \($0)" }
@@ -539,6 +649,8 @@ final class LargestTextAccessibilityTests: SimTestCase {
         openNewNight()
         XCTAssertTrue(button("Close").exists, "New night out's X is labelled Close")
         XCTAssertTrue(button("When").exists, "The date pill reads as When")
+        // Log a night v2 (#366): the stop search is in "Add a stop"'s sheet.
+        tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
         let search = field("log.stopSearch")
         XCTAssertEqual(search.label, "Search a place")
         addStop("Taco Spot")
@@ -553,11 +665,10 @@ final class LargestTextAccessibilityTests: SimTestCase {
         shot("reveal-largest")
         report += unlabeledButtons().map { "reveal: \($0)" }
         tap(button("reveal.done"), "Done")
-        tap(button("Skip"))
-        wait(button("share.notNow"), "the share card")
-        shot("share-card-largest")
-        report += unlabeledButtons().map { "share card: \($0)" }
-        closeShareCard()
+        wait(button("who.done"), "Who was there?")
+        shot("who-was-there-largest")
+        report += unlabeledButtons().map { "who was there: \($0)" }
+        skipWhoWasThere()
 
         let file = Self.resultsRoot.appendingPathComponent(Self.cell)
             .appendingPathComponent("unlabeled-buttons.txt")

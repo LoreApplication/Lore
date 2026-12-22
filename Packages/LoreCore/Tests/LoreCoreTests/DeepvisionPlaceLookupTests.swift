@@ -157,6 +157,47 @@ final class DeepvisionPlaceLookupTests: XCTestCase {
                      "one place and nothing to tell it from")
     }
 
+    func testConfidenceThresholdSkipsEnrichmentAtOrAboveThresholdAndFiresBelow() async {
+        // Default threshold is 0.70: even with an unknown-hours deli in the top options,
+        // a likely pick at or above the threshold skips Google Places completely.
+        let deli = place("Night Deli", .dinner, north: -20, subtype: "Deli")
+        let atThreshold = [option(cornerBar, 0.70), option(deli, 0.15)]
+        let aboveThreshold = [option(cornerBar, 0.72), option(deli, 0.12)]
+        let belowThreshold = [option(cornerBar, 0.69), option(deli, 0.15)]
+
+        XCTAssertEqual(DeepvisionEnrichmentGate.enrichmentConfidenceThreshold, 0.70, accuracy: 0.0001)
+        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.70), options: atThreshold))
+        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.72), options: aboveThreshold))
+        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.69), options: belowThreshold), .noHours)
+
+        // Configurable threshold: lowering it to 0.50 skips a 0.55 close call; raising to 0.60 allows it.
+        let closeOptions = [option(cornerBar, 0.55), option(secondBar, 0.40)]
+        XCTAssertNil(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.55), options: closeOptions,
+                                                     confidenceThreshold: 0.50))
+        XCTAssertEqual(DeepvisionEnrichmentGate.reason(verdict: verdict(.likely, 0.55), options: closeOptions,
+                                                       confidenceThreshold: 0.60), .closeCall)
+
+        // End-to-end with SupabasePlaceEnrichmentProvider: 0 calls above threshold, 1 call below.
+        let provider = SupabasePlaceEnrichmentProvider { _ in
+            Data(#"{"results":[{"index":0,"found":true,"open_hours":{"spans":[{"opens":1080,"closes":1560}]}}]}"#.utf8)
+        }
+        let skipAsk = PlaceEnrichmentAsk(stopKey: "above", verdict: verdict(.likely, 0.72),
+                                         options: aboveThreshold, stay: evening)
+        XCTAssertFalse(skipAsk.isWorthAsking)
+        let skipped = await provider.closerLook(skipAsk)
+        XCTAssertTrue(skipped.isEmpty)
+        let callsAfterSkip = await provider.callCount
+        XCTAssertEqual(callsAfterSkip, 0)
+
+        let fireAsk = PlaceEnrichmentAsk(stopKey: "below", verdict: verdict(.likely, 0.65),
+                                         options: belowThreshold, stay: evening)
+        XCTAssertTrue(fireAsk.isWorthAsking)
+        let enriched = await provider.closerLook(fireAsk)
+        XCTAssertEqual(enriched.count, 1)
+        let callsAfterFire = await provider.callCount
+        XCTAssertEqual(callsAfterFire, 1)
+    }
+
     func testAPlaceWhoseHoursThePhoneCantGuessIsWorthAsking() {
         // A deli keeps any hours: the phone has no idea whether it was open at 10 PM.
         let deli = place("Night Deli", .dinner, north: -20, subtype: "Deli")

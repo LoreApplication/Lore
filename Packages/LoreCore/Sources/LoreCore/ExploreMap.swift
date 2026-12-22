@@ -74,7 +74,32 @@ public struct ExploreRegion: Equatable {
         let center = ExploreCoordinate(latitude: (minLat + maxLat) / 2, longitude: (minLng + maxLng) / 2)
         return ExploreRegion(center: center,
                              latitudeDelta: max((maxLat - minLat) * padding, minimumDelta),
-                             longitudeDelta: max((maxLng - minLng) * padding, minimumDelta))
+                             longitudeDelta: max((maxLng - minLng) * padding, minimumDelta)).clamped
+    }
+
+    /// The tallest and widest a region may be. MapKit refuses a region taller than 180° or wider
+    /// than 360° ("Invalid Region", which ends the app), and padding a fit of two nights on
+    /// different continents went past both.
+    public static let maxLatitudeDelta = 170.0
+    public static let maxLongitudeDelta = 350.0
+    /// The tightest a region may be: MapKit also refuses a span of zero.
+    public static let minDelta = 0.0005
+
+    /// This region as MapKit can always show it: spans inside the limits, the top and bottom
+    /// edges on the globe, the centre's longitude between -180 and 180. A region with a number
+    /// that isn't finite becomes New York.
+    public var clamped: ExploreRegion {
+        guard center.latitude.isFinite, center.longitude.isFinite,
+              latitudeDelta.isFinite, longitudeDelta.isFinite else { return .newYork }
+        let lat = min(max(latitudeDelta, Self.minDelta), Self.maxLatitudeDelta)
+        let lng = min(max(longitudeDelta, Self.minDelta), Self.maxLongitudeDelta)
+        let half = lat / 2
+        let centerLat = min(max(center.latitude, -90 + half), 90 - half)
+        var centerLng = center.longitude.truncatingRemainder(dividingBy: 360)
+        if centerLng > 180 { centerLng -= 360 }
+        if centerLng < -180 { centerLng += 360 }
+        return ExploreRegion(center: ExploreCoordinate(latitude: centerLat, longitude: centerLng),
+                             latitudeDelta: lat, longitudeDelta: lng)
     }
 }
 
@@ -330,7 +355,9 @@ public func exploreRoutes(_ routes: [ExploreRoute], in window: ExploreTimeWindow
     }.sorted { a, b in
         let da = a.element.nightDate ?? "", db = b.element.nightDate ?? ""
         if da != db { return da > db }
-        let sa = a.element.score ?? -1, sb = b.element.score ?? -1
+        // A score that isn't a number sorts as no score: NaN compares false both ways, which
+        // left the order up to the sort.
+        let sa = NightScoreText.sortValue(a.element.score), sb = NightScoreText.sortValue(b.element.score)
         return sa != sb ? sa > sb : a.offset < b.offset
     }.map(\.element)
 }
@@ -373,7 +400,7 @@ public struct ExplorePeekCopy: Equatable {
     }
 
     /// The one quiet row for a map without your people's nights (Noah, Dec 14).
-    public static let tagRow = "Tag your crew in your next night. They'll show up here."
+    public static let tagRow = "Tag your people in your next night. They'll show up here."
     /// The first-run line, dismissible once.
     public static let firstRunNote = "Only posted nights. Never where anyone is right now."
     /// The label on a Pick's card.
@@ -394,6 +421,43 @@ public struct ExplorePeekCopy: Equatable {
 
     /// Whether the quiet tag row shows: only while no friend's night is on the map in this window.
     public static func showsTagRow(friendRoutes: Int) -> Bool { friendRoutes == 0 }
+
+    /// The same row, once Explore knows: while the first load is still out (or failed) an empty
+    /// map isn't "none of your people posted", so the row waits.
+    public static func showsTagRow(friendRoutes: Int, phase: ExploreLoadPhase) -> Bool {
+        phase == .loaded && showsTagRow(friendRoutes: friendRoutes)
+    }
+
+    /// The peek's title while the first load is out and nothing of your people's is on the map.
+    public static let loadingTitle = "Finding your people's nights…"
+    public static let loadingSubtitle = "Only posted nights show here"
+    /// A failed load, inline: what happened, then what to do.
+    public static let loadFailedLine = "Couldn't load your people's nights. Try again."
+
+    /// What the peek says for a load `phase`. Loading with none of your people's nights yet
+    /// says so, instead of the copy for someone whose people haven't posted.
+    public static func make(window: ExploreTimeWindow, friendRoutes: Int, ownRoutes: Int, picks: Int,
+                            phase: ExploreLoadPhase) -> ExplorePeekCopy {
+        if phase == .loading && friendRoutes == 0 {
+            return ExplorePeekCopy(title: loadingTitle, subtitle: loadingSubtitle)
+        }
+        return make(window: window, friendRoutes: friendRoutes, ownRoutes: ownRoutes, picks: picks)
+    }
+}
+
+/// Where Explore's first load of your people's nights stands.
+public enum ExploreLoadPhase: Equatable {
+    /// The first load hasn't come back yet.
+    case loading
+    /// A load came back (with nights or without).
+    case loaded
+    /// The last load failed. Whatever was loaded before stays on the map.
+    case failed
+
+    public static func make(hasLoaded: Bool, loadFailed: Bool) -> ExploreLoadPhase {
+        if loadFailed { return .failed }
+        return hasLoaded ? .loaded : .loading
+    }
 }
 
 /// The card's second line: "Sam · Sat · with Kemi". It says when the night happened: "Last
@@ -403,19 +467,35 @@ public func exploreCardByline(route: ExploreRoute, now: Date = Date(), calendar:
     var parts: [String] = []
     if route.kind == .friend, !route.ownerShortName.isEmpty { parts.append(route.ownerShortName) }
     if route.kind == .mine { parts.append("You") }
-    if let d = route.nightDate, let date = storedDayDate(String(d.prefix(10)), timeZone: calendar.timeZone) {
-        let tonight = ExploreTimeWindow.currentNight(now: now, calendar: calendar)
-        let lastNight = calendar.date(byAdding: .day, value: -1, to: tonight) ?? tonight
-        let days = calendar.dateComponents([.day], from: date, to: tonight).day ?? 0
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = storedDayCalendar(timeZone: calendar.timeZone)
-        f.timeZone = calendar.timeZone
-        f.dateFormat = days >= 7 ? "MMM d" : "EEE"
-        parts.append(calendar.isDate(date, inSameDayAs: lastNight) ? "Last night" : f.string(from: date))
-    }
+    if let when = exploreCardWhen(nightDate: route.nightDate, now: now, calendar: calendar) { parts.append(when) }
     if let with = route.withLine { parts.append("with \(with)") }
     return parts.joined(separator: " · ")
+}
+
+/// When a posted night happened, for its card: "Last night" for the night before tonight, its
+/// weekday for the rest of the past week ("Thu"), else its day ("Dec 6"). A night from another
+/// year carries the year ("Dec 6, 2025"): your own nights fill the list from any time, and a
+/// bare "Dec 6" read as this month's. A night dated after tonight (a wrong date, or a phone in
+/// another time zone) shows its day, never a bare weekday that reads as one already gone.
+/// Never "tonight" or "now". Nil when the night has no readable date.
+public func exploreCardWhen(nightDate: String?, now: Date = Date(), calendar: Calendar = .current) -> String? {
+    guard let d = nightDate, let date = storedDayDate(String(d.prefix(10)), timeZone: calendar.timeZone) else { return nil }
+    let tonight = ExploreTimeWindow.currentNight(now: now, calendar: calendar)
+    let lastNight = calendar.date(byAdding: .day, value: -1, to: tonight) ?? tonight
+    if calendar.isDate(date, inSameDayAs: lastNight) { return "Last night" }
+    let days = calendar.dateComponents([.day], from: date, to: tonight).day ?? 0
+    let stored = storedDayCalendar(timeZone: calendar.timeZone)
+    let otherYear = stored.component(.year, from: date) != stored.component(.year, from: tonight)
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.calendar = stored
+    f.timeZone = calendar.timeZone
+    if days >= 0 && days < 7 {
+        f.dateFormat = "EEE"
+    } else {
+        f.dateFormat = otherYear ? "MMM d, yyyy" : "MMM d"
+    }
+    return f.string(from: date)
 }
 
 // MARK: - Try this night
@@ -448,14 +528,29 @@ public func exploreTryThisNightText(route: ExploreRoute, shouldDo: Bool = Launch
 /// `trend_lines`). The app shows a layer or a section only when it's non-empty.
 public struct ExploreServerModules: Equatable {
     /// A hot place: a public business, by name (`popular_spots`).
-    public struct HotPlace: Equatable {
+    public struct HotPlace: Equatable, Identifiable {
         public let name: String
         public let coordinate: ExploreCoordinate?
         public let area: String?
-        public init(name: String, coordinate: ExploreCoordinate?, area: String? = nil) {
+        /// The server's category ("Drinks"), for the tile's glyph. Nil when it sent none.
+        public let category: String?
+        public init(name: String, coordinate: ExploreCoordinate?, area: String? = nil, category: String? = nil) {
             self.name = name
             self.coordinate = coordinate
             self.area = area
+            self.category = category
+        }
+
+        /// The glyph's type: the category's, else a plain place.
+        public var placeType: ExplorePlaceType { ExplorePlaceType.from(category: category) }
+
+        /// The place's own key, the same whatever its position in the answer: its name (case
+        /// and spacing aside) and where it is to about 10 m. A tile keyed by its position kept
+        /// the last window's photo under the next window's name.
+        public var id: String {
+            let words = name.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            guard let c = coordinate else { return words + "@-" }
+            return words + String(format: "@%.4f,%.4f", c.latitude, c.longitude)
         }
     }
 

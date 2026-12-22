@@ -10,7 +10,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
 
 ## Setup
 
-- At least two test accounts, **A** and **B**, plus a throwaway for item 14. Each needs a real invite code: the server refuses a profile without one.
+- At least two test accounts, **A** and **B**, plus a throwaway for item 14. None needs an invite code: sign-up is open. The live server needs `20261220050000_open_signup.sql` applied first, or it refuses a profile with no invite.
 - A has 10 or more ranked nights (so scores are unlocked). B has fewer than 10 (so scores are hidden).
 - Two iPhone/iOS combinations if you can, including the oldest supported iOS (17).
 - Record the build number (target → General → Build) and the result of every line.
@@ -18,14 +18,11 @@ A manual pass on a real iPhone before each external TestFlight build and before 
 
 ## Core flows
 
-- [ ] **01 Sign up with an invite.**
-  - Expected: the account is created once, onboarding opens, and the new account already follows the person whose code it used.
+- [ ] **01 Sign up, on your own and from an invite link.**
+  - Expected: there's no invite code box. With no link, the account is created once, onboarding opens, and it follows nobody from an invite. From a friend's invite link (`…/invite.html?code=…` → **Open in Lore**), Lore opens on **Sign up**, and the new account already follows that friend.
   - Also try:
-    - a wrong code ("That invite code isn't valid. Ask a friend for theirs.")
-    - an empty code ("An invite code is required to join.")
-    - the code of a deleted account (should fail)
-    - **`LOREDEV`, which must fail in a TestFlight build** (Release builds compile it out; with the server's invite check live, it fails in Debug too)
-    - an invite link (`…/invite.html?code=…`) → **Open in Lore**, which should fill in the code on Sign up
+    - an empty username ("Choose a username.")
+    - a link with a wrong code, or a deleted account's code (sign-up still works; nobody is followed)
     - interrupting signup partway
 - [ ] **02 Profile.**
   - Expected: display name, bio, taste tags and photo save and come back after relaunch. Username shows "Username can't be changed."

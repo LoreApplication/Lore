@@ -401,7 +401,8 @@ final class DeepvisionV2AppTests: XCTestCase {
 
     // MARK: The morning draft: answers
 
-    private func asking(feedback: DeepvisionFeedbackOutbox) -> AutoDraftModel {
+    private func asking(feedback: DeepvisionFeedbackOutbox,
+                        dismissals: NightDraftDismissalStore = .shared) -> AutoDraftModel {
         let places = [cornerBar, sideBar, lateRoom].map(candidate)
         let choices = places.enumerated().map { i, p in
             DeepvisionOption(place: p, distance: 20 + Double(i) * 4, score: -1 - Double(i), confidence: 0.2)
@@ -415,7 +416,23 @@ final class DeepvisionV2AppTests: XCTestCase {
             isSure: false, alternatives: Array(places.dropFirst()), options: choices,
             stopSpot: ImportSpot(latitude: spot.lat, longitude: spot.lon), asked: asked)
         return AutoDraftModel(nightDate: night, readyStops: [review], sources: FixtureNightDraftSources(),
-                              calendar: calendar, feedback: feedback)
+                              calendar: calendar, feedback: feedback, dismissals: dismissals)
+    }
+
+    /// The card's "Not a night out" does both: the night stays dismissed (#370), and what was
+    /// answered on its draft is forgotten (Deepvision).
+    func testNotANightOutDismissesTheNightAndForgetsItsAnswers() {
+        let suite = "DeepvisionV2AppTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = NightDraftDismissalStore(defaults: defaults)
+        let box = outbox(Sent())
+        let draft = asking(feedback: box, dismissals: store)
+        draft.choose("draft-0", candidate(sideBar))
+        XCTAssertEqual(box.heldCount, 1)
+        draft.notANightOut()
+        XCTAssertEqual(box.heldCount, 0)
+        XCTAssertNotNil(store.all.byNight[night])
     }
 
     func testTappingTheThirdChoiceOnTheDraftIsSentAsOptionThree() async throws {

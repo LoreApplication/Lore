@@ -24,6 +24,11 @@ struct StopDraft: Identifiable {
     var photosInLibrary: Int = 0
     /// A suggested past night only: this stop's own take, picked on the card. Nil copies the night's.
     var take: Bucket? = nil
+    /// Log a night v2: the photos' best guess at this stop's place ("Smalls?"). It never blocks
+    /// Rank; rating the stop confirms it, and its gut card offers "Not Smalls?".
+    var bestGuess: Bool = false
+    /// The other places near a best guess, for "Where were you?" and "Not Smalls?".
+    var guessAlternatives: [DraftPlaceCandidate] = []
     var id: String { tmpId }
 }
 
@@ -655,10 +660,8 @@ final class RankSession: ObservableObject {
             result?.anyEstimated = r.anyEstimated
             result?.stopCount = r.stops.count
             result?.isFirstLog = r.isFirstLog
-            // A week kept by a night in ("Stayed in", #198) keeps the streak going without adding
-            // to it. Empty unless Stayed in is used (`FeatureFlags.stayedIn`).
-            result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date),
-                                                  nightsInDates: NightsInStore.dates(), weekEnd: flowDate)
+            // Weeks in a row with a night out. Only nights out count (Noah, Dec 19 2026).
+            result?.streakWeeks = recapWeekStreak(nightDates: work.evenings.values.map(\.date), weekEnd: flowDate)
         }
         finished = true
     }

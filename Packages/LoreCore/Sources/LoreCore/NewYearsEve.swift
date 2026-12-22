@@ -86,7 +86,7 @@ public struct OurNYERow: Equatable {
 }
 
 /// The place the card may show for `side` (`SharedRank`): always yours, a friend's only in their
-/// top 5, so nobody finds out that a friend put the night at #23. `compare_night` sends every
+/// top 10 (`FriendRank.showMax`), so nobody finds out that a friend put the night at #23. `compare_night` sends every
 /// place, so the rule is applied here.
 private func shownPosition(_ side: CompareSide) -> Int? {
     guard !side.isAnonymous,
@@ -140,4 +140,33 @@ public func ourNYEVerdict(_ sides: [CompareSide]) -> String? {
         let whose = entry.side.isMe ? "Your" : (name.hasSuffix("s") ? "\(name)'" : "\(name)'s")
         return "\(whose) #\(entry.place)."
     }.joined(separator: " ")
+}
+
+// MARK: - New Year's Eve onboarding
+
+/// A first run on New Year's Eve or New Year's Day leads with that night: the welcome names it and
+/// its first step logs it (dated Dec 31, named "New Year's Eve", as the Jan 1 prompt does), then
+/// the usual Add past nights and permission steps follow. Every other day, onboarding is as it was.
+public enum NewYearsEveOnboarding {
+    public static let overline = "NEW YEAR'S EVE"
+    public static let headline = "Start with New Year's Eve"
+    public static let subhead = "Big night or a quiet one, it's a story. Log it, then rank the nights that come after."
+    /// The first step, in the onboarding's arrow style ("Log last night →").
+    public static let primaryAction = "Log your New Year's Eve →"
+
+    /// The New Year's Eve ("yyyy-12-31") a first run at `now` leads with: tonight on December 31,
+    /// last night all of January 1, on the clock in `calendar`'s time zone. Nil on every other
+    /// day, and nil when that night is already in `loggedNightDates` (an account that had Lore on
+    /// another phone), so onboarding stays as it is. Always the Gregorian date, as nights are stored.
+    public static func night(now: Date, calendar: Calendar, loggedNightDates: Set<String> = []) -> String? {
+        let parts = storedDayCalendar(timeZone: calendar.timeZone).dateComponents([.year, .month, .day], from: now)
+        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
+        let night: String
+        switch (month, day) {
+        case (12, 31): night = String(format: "%04d-12-31", year)
+        case (1, 1): night = String(format: "%04d-12-31", year - 1)
+        default: return nil
+        }
+        return loggedNightDates.contains(night) ? nil : night
+    }
 }

@@ -64,7 +64,7 @@ final class ActivityInboxTests: XCTestCase {
         XCTAssertEqual(rows[1].actors.map(\.actorId), ["dev", "kemi", "jess", "nia"])
         XCTAssertEqual(ActivityInbox.names(rows[1]), "Dev and 3 others")
         let t = ActivityInbox.text(rows[1])
-        XCTAssertEqual(t.lead + (t.title ?? "") + t.tail, "Dev and 3 others liked Karaoke for Kemi")
+        XCTAssertEqual(t.lead + (t.title ?? "") + t.tail, "Dev and 3 others reacted to Karaoke for Kemi")
     }
 
     func testLikesMoreThanADayApartAreSeparateRows() {
@@ -120,7 +120,7 @@ final class ActivityInboxTests: XCTestCase {
                        "Maya ranked Rooftop till sunrise too. Rank yours?")
         XCTAssertEqual(line(ev("f", .follower, ago: 60, actor: "dev", name: "Dev Patel", night: nil, title: nil)),
                        "Dev started following you")
-        XCTAssertEqual(line(ev("x", .like, ago: 60, title: nil)), "Sam liked your night")
+        XCTAssertEqual(line(ev("x", .like, ago: 60, title: nil)), "Sam reacted to your night")
         for kind: ActivityEvent.Kind in [.like, .comment, .tag, .photos, .line, .stop, .nudge, .follower, .followRequest] {
             let all = line(ev("k", kind, ago: 60, detail: "2")).lowercased()
             for banned in ["missed", "missing", "removed", "haven't", "likes"] {

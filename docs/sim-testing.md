@@ -46,7 +46,7 @@ Debug):
 
 | Scenario | Signed in as | What's there |
 |---|---|---|
-| `new` | nobody | Sign up with invite code `LOREFAKE` (Maya's); redeeming it follows Maya |
+| `new` | nobody | Open sign-up (no invite code required); an optional invite link with `LOREFAKE` (Maya's) credits and follows Maya |
 | `empty` | `newbie` | 0 nights, follows 3 |
 | `regular` | `alex` | 8 nights, follows 6 (incl. private `kai`), 3 followers, 1 incoming request, tagged on Maya's latest night |
 | `power` | `jules` | 60 nights, follows 10, a feed several pages long, 2 incoming requests |
@@ -83,7 +83,7 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 
 8. **A friend joins from an invite** (`InvitedFriendJourneyTests.swift`): Noah logs a night and
    adds Sam from his contacts (not on Lore); the invite text has the link with Noah's code and
-   Sam's claim token. A fresh install opens `lore://invite/CODE?t=TOKEN`, Sign up has the code
+   Sam's claim token. A fresh install opens `lore://invite/CODE?t=TOKEN`, Sign up carries the code
    filled in, Sam signs up (18+) and the night is claimed. Sam sees it in his feed as a night he
    was at, adds it and finds it in his Nights. Noah opens Lore again: Sam is tagged on the night
    and in Your people. Three launches and two rankings, several minutes: nightly only.

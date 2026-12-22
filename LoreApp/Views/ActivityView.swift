@@ -52,11 +52,10 @@ struct ActivityView: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Back to Feed")
                     }
-                    Text("Activity")
-                        .font(Theme.display).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
+                    // Layout spruce-up 1: the big lowercase title.
+                    SpruceScreenTitle(title: "Activity")
+                        .layoutPriority(1)
+                    Spacer(minLength: 0)
                     Button(action: { showSearch = true }) {
                         Image(systemName: "magnifyingglass")
                             .font(Theme.title)
@@ -73,6 +72,12 @@ struct ActivityView: View {
                 .padding(.top, onBack == nil ? 16 : 8).padding(.bottom, 4)
                 // Requests are answered here, so the inbox doesn't list them a second time.
                 ActivityRequestsSection(loads: loads, preview: previewRequests, onSeeAll: { showRequests = true })
+                // The invite loop: "Jules asked to be added to …", with Add and Ignore. Only the owner
+                // sees an ask, and only for 7 days; Ignore is silent.
+                NightAsksSection(loads: loads, now: now)
+                // The invite inbox: people you tagged who aren't on Lore yet, with Invite and Invite
+                // all. Gone when there is nobody to invite.
+                InviteInboxSection(loads: loads, nights: inviteNights)
                 if let failure {
                     Text(failure).font(Theme.caption).foregroundColor(Theme.accent)
                         .padding(.horizontal, 24).padding(.top, 4)
@@ -80,22 +85,26 @@ struct ActivityView: View {
                 let rows = Self.inboxRows(activity.rows)
                 if rows.isEmpty {
                     if activity.loading && loads {
-                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 60)
+                        ScreenLoading(screen: .activity, padding: 60)
                     } else {
                         empty
                     }
                 } else {
                     ForEach(ActivityInbox.grouped(rows, now: now()), id: \.section) { group in
-                        Text(group.section.rawValue)
-                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(group.rows) { row in
-                            rowView(row)
-                                .onAppear {
-                                    if row.id == rows.last?.id { Task { await activity.loadMore() } }
-                                }
+                        // The facelift: a mono label over each group's dark card.
+                        FaceliftSectionLabel(title: group.section.rawValue)
+                            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(group.rows) { row in
+                                rowView(row)
+                                    .onAppear {
+                                        if row.id == rows.last?.id { Task { await activity.loadMore() } }
+                                    }
+                            }
                         }
+                        .padding(.vertical, 6)
+                        .faceliftCard(radius: Facelift.Radius.card)
+                        .padding(.horizontal, 16)
                     }
                 }
             }
@@ -132,6 +141,13 @@ struct ActivityView: View {
             PeopleSearchSheet(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
                               fixture: searchFixture)
         }
+        .failureHaptic(failure)
+    }
+
+    /// Your nights, for the night each invite is about (the same read the People tab's Invite uses).
+    private var inviteNights: () -> [InviteInbox.NightRef] {
+        let model = self.model
+        return { model.db.evenings.values.map { (id: $0.id, date: $0.date, title: $0.title, person: $0.person) } }
     }
 
     /// The inbox under the requests: everything but follow requests, which are answered above.
@@ -144,6 +160,7 @@ struct ActivityView: View {
     /// One warm line and Invite friends (LoreCore `EmptyStates.activity`).
     private var empty: some View {
         VStack(alignment: .leading, spacing: Theme.spaceXL) {
+            ScreenStateMark(screen: .activity)
             Text(EmptyStates.activity.line)
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
@@ -165,7 +182,7 @@ struct ActivityView: View {
             ProfileLink(ref: ref(row.lead)) {
                 AvatarView(url: row.lead.actorAvatarURL,
                            initial: String(row.lead.actorShortName.first.map(String.init) ?? "?").uppercased(),
-                           size: min(avatarSize, 56), bg: personFaceColor(row.lead.actorId))
+                           size: min(avatarSize, 56), bg: personFaceColor("u:" + row.lead.actorId.lowercased()))
             }
             rowLayout {
                 Button(action: { open(row) }) {
@@ -190,9 +207,9 @@ struct ActivityView: View {
                 if row.offersFollowBack && !following.contains(row.lead.actorId) {
                     Button(action: { followBack(row.lead) }) {
                         Text("Follow back")
-                            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.text)
+                            .font(Theme.caption.weight(.semibold)).foregroundColor(Facelift.Colors.ink)
                             .padding(.horizontal, 14).padding(.vertical, 7)
-                            .background(Theme.surface, in: Capsule())
+                            .background { FaceliftAccentGround(shape: Capsule()) }
                             .fixedSize()
                     }
                     .buttonStyle(.plain)
@@ -200,7 +217,7 @@ struct ActivityView: View {
                 }
             }
         }
-        .padding(.horizontal, 24).padding(.vertical, 9)
+        .padding(.horizontal, 14).padding(.vertical, 9)
     }
 
     /// "Nia and 3 others liked **Birthday that ended on a ferry** 5h".

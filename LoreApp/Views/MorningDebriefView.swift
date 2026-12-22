@@ -55,7 +55,7 @@ struct MorningDebriefView: View {
                     if let draft {
                         NightDraftCard(draft: draft,
                                        onReview: { flow in isPresented = false; onOpenDraft(flow) },
-                                       onNotANightOut: { draft.putAway(); isPresented = false },
+                                       onNotANightOut: { draft.notANightOut(); isPresented = false },
                                        fallback: { prompt })
                     } else if let night = recentNight {
                         recap(night)
@@ -432,7 +432,7 @@ struct MorningDebriefView: View {
         /// Reports the text baselines, so the line lines up with text beside it.
         func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
                                subviews: Subviews, cache: inout ()) -> CGFloat? {
-            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            let arrangement = arrange(subviews, maxWidth: flowLayoutWidth(proposal: proposal, bounds: bounds))
             switch guide {
             case .firstTextBaseline: return arrangement.firstBaseline.map { bounds.minY + $0 }
             case .lastTextBaseline: return arrangement.lastBaseline.map { bounds.minY + $0 }
@@ -441,7 +441,7 @@ struct MorningDebriefView: View {
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            let arrangement = arrange(subviews, maxWidth: flowLayoutWidth(proposal: proposal, bounds: bounds))
             for (i, sub) in subviews.enumerated() {
                 if let frame = arrangement.frames[i] {
                     sub.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
@@ -486,6 +486,9 @@ protocol NightDraftSources: AnyObject {
     /// The same within `radius` meters (`NightDraftRules.lookupRadius`: wider for a vague photo
     /// stop). A requirement, so a call through the protocol reaches the device's own version.
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate]
+    /// The same for a stop that started at `hour` (local, 0 to 23): late at night Apple Maps is also
+    /// asked which restaurants are bars too (`DeepvisionWordSearch`). A requirement, as above.
+    func places(near latitude: Double, _ longitude: Double, radius: Double, hour: Int?) async -> [DraftPlaceCandidate]
     /// A street name for a stop no place matched ("W 13th St"), or nil.
     func streetName(near latitude: Double, _ longitude: Double) async -> String?
     /// A small square of the photo for the card.
@@ -541,6 +544,10 @@ extension NightDraftSources {
     /// Stand-ins answer the same whatever the radius.
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
         await places(near: latitude, longitude)
+    }
+    /// And whatever the hour.
+    func places(near latitude: Double, _ longitude: Double, radius: Double, hour: Int?) async -> [DraftPlaceCandidate] {
+        await places(near: latitude, longitude, radius: radius)
     }
     /// `events(in:)` without blocking the caller. The device reads the calendar on a background
     /// thread; stand-ins just answer.
@@ -619,6 +626,8 @@ final class AutoDraftModel: ObservableObject {
     private let calendar: Calendar
     private let now: () -> Date
     private var built = false
+    /// Where "Not a night out" is kept (`notANightOut`).
+    private let dismissals: NightDraftDismissalStore
     /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
     private let loggedPlaces: () -> [KnownPlace]
     /// Where a Change is remembered, so the next guess near there gets it right. Nil: nothing is
@@ -631,11 +640,13 @@ final class AutoDraftModel: ObservableObject {
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
          now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () -> [KnownPlace] = { [] },
-         corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil) {
+         corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil,
+         dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
         self.now = now
+        self.dismissals = dismissals
         self.loggedPlaces = loggedPlaces
         self.corrections = corrections
         self.feedback = feedback
@@ -648,10 +659,11 @@ final class AutoDraftModel: ObservableObject {
     /// A finished draft, for screenshots and layout tests.
     init(nightDate: String, readyStops: [ReviewStop], sources: NightDraftSources,
          thumbnails: [String: UIImage] = [:], calendar: Calendar = .current,
-         feedback: DeepvisionFeedbackOutbox? = nil) {
+         feedback: DeepvisionFeedbackOutbox? = nil, dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
         self.calendar = calendar
+        self.dismissals = dismissals
         now = Date.init
         loggedPlaces = { [] }
         corrections = nil
@@ -667,9 +679,12 @@ final class AutoDraftModel: ObservableObject {
 
     /// True when the phone has something to draft `nightDate` from (`hasDraftMaterial`): read
     /// before the debrief comes up, without looking up any place.
+    /// A night you said wasn't a night out has none, until new photos turn up in its window
+    /// (`NightDraftDismissalStore`).
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                            now: Date = Date()) -> Bool {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+                            now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
         return material(window: window, events: sources.events(in: window), nightDate: nightDate,
                         sources: sources, calendar: calendar, now: now)
     }
@@ -677,8 +692,9 @@ final class AutoDraftModel: ObservableObject {
     /// `hasMaterial`, with the calendar read off the main thread: what "Log last night" uses, so
     /// tapping it never waits on EventKit.
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-                                 now: Date = Date()) async -> Bool {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+                                 now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
         let events = await sources.loadEvents(in: window)
         return material(window: window, events: events, nightDate: nightDate,
                         sources: sources, calendar: calendar, now: now)
@@ -690,6 +706,32 @@ final class AutoDraftModel: ObservableObject {
                                                    nightDate: nightDate, now: now, calendar: calendar)
         let nightEvents = NightDraftRules.nightEvents(events, nightDate: nightDate, calendar: calendar)
         return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(nightEvents, to: stops))
+    }
+
+    /// The night "+" (`fromPlus`) or "Log last night" opens as a draft, or nil for New night out
+    /// as usual: only once your nights have loaded, and never a night you said wasn't a night
+    /// out (unless new photos came since). RootView's `openLastNightDraft`.
+    static func nightToDraft(fromPlus: Bool, now: Date, calendar: Calendar, loggedNightDates: Set<String>,
+                             libraryApplied: Bool, sources: NightDraftSources,
+                             dismissals: NightDraftDismissalStore = .shared) async -> String? {
+        let night = fromPlus
+            ? NightDraftRules.plusDraftNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates)
+            : NightDraftRules.promptNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates,
+                                          debriefShownNight: nil)
+        guard libraryApplied, let night,
+              // The calendar is read off the main thread, so the tap never hitches.
+              await hasMaterialAsync(nightDate: night, sources: sources, calendar: calendar, now: now,
+                                     dismissals: dismissals)
+        else { return nil }
+        return night
+    }
+
+    /// "Not a night out": kept on this phone for this night, with the photos its window has now,
+    /// so "+", the debrief and New night out don't offer it again (`NightDraftDismissalStore`).
+    /// What was answered on the draft is forgotten too (`putAway`).
+    func notANightOut() {
+        putAway()
+        dismissals.dismiss(nightDate: nightDate, sources: sources, calendar: calendar, now: now())
     }
 
     /// Builds the draft once (the card's `.task`).
@@ -766,7 +808,8 @@ final class AutoDraftModel: ObservableObject {
             async let text = reader.text(inPhotos: media)
             async let looked = Self.scenes(ofMedia: media, alreadySeen: first, from: reader)
             let places = await sources.places(near: stop.latitude, stop.longitude,
-                                              radius: NightDraftRules.lookupRadius(for: stop))
+                                              radius: NightDraftRules.lookupRadius(for: stop),
+                                              hour: calendar.component(.hour, from: stop.arrival))
             let stay = DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure))
             let enrichments = await sources.enrich(places.map { PlaceEnrichmentRequest($0) }, during: stay)
             var clues = NightDraftRules.signals(for: stop, photoText: await text, events: calendarEvents,
@@ -1062,6 +1105,41 @@ final class AutoDraftModel: ObservableObject {
 
 /// The phone's own visits, photos and places.
 @MainActor
+/// "Not a night out", kept on this phone (#370; `NightDraftDismissals` in LoreCore): per night,
+/// with the photos its window had. Device-wide, since the photos and visits are the phone's.
+final class NightDraftDismissalStore {
+    static let shared = NightDraftDismissalStore()
+    static let key = "lore.nightDraft.notANightOut"
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    var all: NightDraftDismissals { NightDraftDismissals.decoded(defaults.data(forKey: Self.key)) }
+
+    /// The ids of the photos in `nightDate`'s window now (none without access or a window).
+    static func windowPhotoIds(nightDate: String, sources: NightDraftSources, calendar: Calendar) -> [String] {
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return [] }
+        return sources.photos(in: window).map(\.id)
+    }
+
+    func dismiss(nightDate: String, sources: NightDraftSources, calendar: Calendar, now: Date = Date()) {
+        var value = all
+        value.dismiss(nightDate: nightDate,
+                      photoIds: Self.windowPhotoIds(nightDate: nightDate, sources: sources, calendar: calendar), at: now)
+        if let data = value.encoded() { defaults.set(data, forKey: Self.key) }
+    }
+
+    func isDismissed(nightDate: String, sources: NightDraftSources, calendar: Calendar) -> Bool {
+        let value = all
+        guard !value.byNight.isEmpty, value.byNight[nightDate] != nil else { return false }
+        return value.isDismissed(nightDate: nightDate,
+                                 photoIds: Self.windowPhotoIds(nightDate: nightDate, sources: sources, calendar: calendar))
+    }
+}
+
 final class DeviceNightDraftSources: NightDraftSources {
     static let shared = DeviceNightDraftSources()
 
@@ -1152,6 +1230,10 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     func places(near latitude: Double, _ longitude: Double, radius: Double) async -> [DraftPlaceCandidate] {
         await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius)
+    }
+
+    func places(near latitude: Double, _ longitude: Double, radius: Double, hour: Int?) async -> [DraftPlaceCandidate] {
+        await nearbyPlaces(latitude: latitude, longitude: longitude, radius: radius, hour: hour)
     }
 
     func text(inPhotos photoIds: [String]) async -> [[String]] {

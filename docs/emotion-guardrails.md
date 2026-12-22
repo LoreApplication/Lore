@@ -23,7 +23,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Ranking
 - **Evoke:** playful, and the delight of a "New #1". **Avoid:** tedium and judgment.
-- Tap caps: at most **4 taps per stop** (gut take plus 3 face-offs), 4 for the night and **12 for the whole log**. Every answer counts, Skip and Too tough included; Undo doesn't. Past a cap, place by estimate ("~#3") and say it sharpens as you log.
+- Tap caps (`LogRankCaps` in LoreCore): at most **2 taps per stop** (a gut take plus one face-off against your history) and **10 for the whole log** (tonight's showdowns count toward it). The night's own placement is never capped. Every answer counts, Skip and Too tough included; Undo doesn't. Past a cap, place by estimate ("~#3") and say it sharpens as you log.
 - **Too tough** and **Skip** are always on screen during a face-off.
 - You only ever compare your own nights and spots. Nobody else's scores or ranks show while you rank.
 - Scores stay hidden until you've ranked 10 nights (`minRankedBeforeScores`). Until then it's order plus Loved / Fine / Meh (already true).
@@ -36,7 +36,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Feed
 - **Evoke:** warm belonging. **Avoid:** envy and FOMO.
-- Like counts: undecided (Ben, Dec 14). Leave them as they are on main until he decides. Naming who ("Sam liked it", "Sam and 2 others") is always fine.
+- Reactions are faces and words, never a count and never a sticker (Ben and Noah, Dec 19 2026, replacing the like and its count): up to 3 faces, then who said what ("Sam Legendary · Jo Take me next time", then "and others"). The words are Legendary, Take me next time and, only for people tagged on the night, I was there. Naming who is always fine.
+- The rank chip on a friend's night shows their place only inside their top 10 ("#4 · 8.9"; Noah, Dec 19 2026). Outside it, the card shows the score alone, so a friend's place only ever flatters the night. The same rule as a shared night (`FriendRank.showMax`).
 - No "everyone's out but you", no "your friends went out without you", and no count of friends who went out paired with a question about you.
 - Only posted nights show, never live activity. A night appears once its owner posts it.
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
@@ -61,17 +62,45 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - No homes or private places, ever.
 - Copy invites. It's "an idea" or "Try this night", never "don't miss out", "last chance" or "everyone's going".
 
+### The week's rhythm
+- **Evoke:** anticipation midweek, nostalgia on Monday. **Avoid:** pressure, homework and FOMO.
+- What leads changes by local weekday, switching at 5 AM (Mon to Wed: last weekend; Thu and Fri: your saved places; Sat and Sun: tonight). The tabs and layout never move.
+- No new push. The day's one push stays the morning prompt (see Activity / notifications), and nothing in the week's rhythm schedules one (`WeekRhythmTests` checks the sources).
+- Friends appear only through nights they posted and you can already read. The crowd is places and neighbourhoods only, under the Map rules above, with at most one quiet bucket ("10+") on the trending neighbourhood and no numbers on ideas.
+- Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out this weekend? Add it"), never a count paired with a question about you.
+- "Send the plan": only friends you send it to (and follow) can join, and a join only pre-picks them on "Who was there?". You confirm who came. Nobody can add themselves to your night, and leaving or being taken off a plan is silent.
+- The feed never ends on a dead end: it finishes with "You're all caught up" and a way into Explore.
+
 ### Who was there / shared night
 - **Evoke:** togetherness. **Avoid:** exclusion and awkwardness.
 - Untagging is silent. Nobody sees "X removed you", and nothing tells someone they lost access to a night.
 - Nobody is told they weren't tagged, or who else was.
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").
-- On a shared night, another person's rank shows only when it flatters the night (their top 5). Otherwise it just says "Ranked" (#228).
+- On a shared night, another person's rank shows only when it flatters the night (their top 10; it was their top 5 until Dec 19 2026). Otherwise it just says "Ranked" (#228). The feed's rank chip and "Our NYE, ranked" follow the same rule.
 - Ask people to add their side ("You were there. Add yours"); never say "yours is missing".
+- The invite loop (Noah, Dec 19): people you tagged claim their spot at once. Anyone else who opened your share link can only "Ask Noah to add you", once per night. Nothing about them shows on the night, in anyone's takes or on the People web until you tap Add. You get one quiet Activity row (no push); Ignore is silent and the asker is never told; asks expire after 7 days. No counts of who's waiting ("everyone's waiting" is in copy lint).
+- The invite inbox on Activity (Noah, Dec 20; `InviteInbox` in LoreCore): the people you tagged who aren't on Lore yet and have no invite out, as names with Invite for one and Invite all. It reads `own_people`, the People tab's own list, and sends the same text the People tab sends. No count and no "waiting", nothing is sent unless you tap, no push, and the section is gone when there's nobody to invite.
+- The App Clip (docs/app-clip.md) lists only the names the owner tagged who aren't on Lore yet, by first name, to someone holding the owner's own link (Noah's design, Dec 19). Anyone else asks, and nothing about them shows until the owner adds them. "Asked Noah." reads the same whatever the owner does, so an Ignore is never told. "Get the full app" shows once, after the take, never mid-task.
+
+### Hall of Fame
+- **Evoke:** pride, and an honour ("this one made it"). **Avoid:** a sticker, a chore or a tally.
+- The one special mark in Lore (Dec 19 2026; "core memory" in the mockups). You put your own night in after the rank reveal, or from the night's •••. It's asked once, on the reveal, as one quiet card: no pulse, nothing to dismiss, and nothing ever reminds you later.
+- Rare: at most 5 nights a year by the night's own date (`HallOfFame.perYearLimit`, and `hall_of_fame_per_year` on the server). A full year says "Your 2026 Hall of Fame is full" and offers a swap. Never a count of how many are left.
+- The orb is drawn, not stuck on: no outline, no tilt. Reduce Motion holds its glow still.
+- It shows on the night page, as a Hall of Fame shelf on the profile (no count, no empty state) and on the share card's stub. Friends see it only where they can already see the night, and see "Ben and Jake put this in their Hall of Fame" only for the people whose own side of the night (their own copy) is in theirs. Nobody can mark a night they weren't on.
+- "Send to Ben and Jake" opens the iOS share sheet with the card. Lore sends nothing itself.
+- **The Jan 1 pack** (`JanFirstPack`): its own moment on January 1, never the opener of Year in Review, and matte paper, never foil (Ben). It holds only the nights you marked that year, with no count. It opens by itself once a year on Jan 1, only with at least one marked night (none, and nothing shows), and the Hall of Fame shelf can open it again all January. Reduce Motion cross-fades it; nothing flies or tears.
+- **"On this day"** (`OnThisDay`): one local notification a year after a Hall of Fame night, "A year ago tonight", at 6 PM (never before 9 AM). It's the day's one push (`OnePushADay`): not set on a day with another Lore notification, it gives way to "Out last night?", and the evening photo nudge steps aside on its day. Only when notifications are already allowed; one-tap mute on the notification and in Settings → Notifications → On this day.
 
 ### Activity / notifications
 - **Evoke:** being seen. **Avoid:** guilt and nagging.
-- **At most 1 push a day.** Ben's pick is the one morning prompt, "Out last night?". It's set only when the app was open during a night out and fires at 11:00 (13:00 after a late one). It's cancelled once that night is logged and never repeats for the same night (already true). Everything else (likes, comments, tags, friends' nights, shared-night adds) goes to Activity or rolls into that one daily push.
+- **At most 1 push a day.** Ben's pick is the one morning prompt, "Out last night?". It's set only when the app was open during a night out (or when Always location saw a night out) and fires at 11:00 (13:00 after a late one). It's cancelled once that night is logged and never repeats for the same night (already true). Everything else (likes, comments, tags, friends' nights, shared-night adds) goes to Activity or rolls into that one daily push.
+- **Evening photo nudge** (Noah and Ben, Dec 2026: "the evening photo nudge is the day's one push"). On a night you're likely out (a calendar plan at a place, one of your usual nights, or with Always location you've settled in somewhere after 9 PM), one local notification between 7 PM and midnight points you to your phone's Camera; Lore pulls the photos in the morning after through the morning draft. How it fits the one-push rule (`OnePushADay` in LoreCore):
+  - It counts as that day's one push: it isn't set on a calendar day another Lore notification went off or is set to (this morning's "Out last night?", or a friend's push still in Notification Center), and one already set steps aside when a push from the server arrives while Lore is open.
+  - One a night, and the night's only push: after a nudged night, the next morning's "Out last night?" doesn't fire. Opening Lore the morning after still brings the night's draft. So no calendar day ever gets two pushes from Lore, and no night gets two either.
+  - It never names a place ("Settled in somewhere good?", never the venue), never mentions other people, streaks or missing out, and never comes after midnight.
+  - One-tap mute: "Turn off photo nudges" on the notification itself, and Settings → Notifications → Photo nudges.
+  - Known gap: a friend's or tag push the server sends after the nudge is set, while Lore is closed, can't move the nudge; the server-side daily cap (the `push_log` cap) closes it.
 - Never "you haven't logged in X days", never a count of days away, and no "we miss you".
 - One-tap mute on every kind of push, from the notification itself and from Settings.
 - Nudges between friends are opt-in to send, sent once, private ("Nobody else sees who was nudged") and mutable.
@@ -84,7 +113,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
   - the **reveal** after you log a night;
   - the **weekly recap**: the card on Nights, the recap sheet and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
   - **Year in Review**: the Longest weekly streak tile.
-- A week kept by a night marked "Stayed in" keeps the streak going without adding to it, on the reveal and the weekly recap alike.
+- Only nights out count, on the reveal and the weekly recap alike. There is no "Stayed in" (Noah, Dec 19 2026: Lore is about nights out), so a week without a night out ends the streak, silently.
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
 - No streak pushes, and no streak on the feed. The weekly recap's share image is the only share card with a streak.
 
@@ -92,11 +121,10 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - **Evoke:** trust ("it's clear what Lore knows"). **Avoid:** surprises about what is collected.
 - Lore may collect as much as it needs to make the product better (Ben, Dec 14). Keep the checkpoints between install and the feed few: every screen and every permission before the feed counts.
 - **Disclosure must match collection.** Before any PR that collects a new kind of data ships, the privacy policy (`docs/privacy-policy.md` and the live page) and the App Store privacy labels (`docs/app-store.md`) are updated to say so. The PR description flags it as **New data type: <what>** so the policy can be updated. Nothing is collected that those documents don't describe.
-- Ask for every permission (contacts, photos, location, notifications) in context, at the moment it helps, with one line saying why. Never ask for several at once, and never at sign-up.
-  - Contacts: in Find Friends or Who was there.
+- Permissions are asked during onboarding (the owners, Dec 2026, overruling the old rule against asking at sign-up), one at a time and in this order: **Contacts**, then location **While Using**, then **Always** right after it, then **notifications**. Each screen has one line saying why and a guilt-free **Not now** that skips it, with no warning and no "are you sure". Never ask for several in one screen.
+  - Contacts, location and notifications: one screen each in first run, steps 4 to 6 of 6 (Noah and Ben, Dec 19; onboarding-perms mockup). Each screen shows what you get, then Apple's prompt. Not now is always fine and costs nothing. Contacts are matched as hashed numbers only.
+  - Outside onboarding, ask only in context, at the moment it helps: contacts later in Find Friends or Who was there, location once a night is logged, and notifications from the feed card, which asks again after Not now only once another night is logged.
   - Photos: when adding photos. The picker needs no permission.
-  - Location: once a night is logged, to offer next time's morning draft.
-  - Notifications: from the feed card (already true).
 - Don't ask for what Lore can get another way. Age comes from Apple's Declared Age Range: a one-tap system sheet, with no birthday typed, stored only as an age band.
 - No age-based recommendation weighting. Suggestions use behavior signals only: who you go out with, where you go, what you rank.
 - Don't infer sensitive traits (health, religion, sexuality, politics, finances) from nights or places.

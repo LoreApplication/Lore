@@ -105,7 +105,7 @@ public struct OverlapPerson: Identifiable, Hashable {
     public var rankPosition: Int?
     /// How many nights they've ranked ("of 24").
     public var rankedNightCount: Int?
-    /// They ranked it. The server sends no position outside someone's top 5, only this.
+    /// They ranked it. The server sends no position outside someone's top 10, only this.
     public var ranked: Bool
 
     public init(id: String, name: String, avatarUrl: String? = nil, isMe: Bool = false,
@@ -140,7 +140,7 @@ public struct OverlapPerson: Identifiable, Hashable {
         return out.isEmpty ? "?" : out
     }
 
-    /// The rank chip: "#3" for a top-5 night, "Ranked" otherwise, nil when not ranked (or private).
+    /// The rank chip: "#3" for a top-10 night, "Ranked" otherwise, nil when not ranked (or private).
     /// Your own always shows its place.
     public var rankChip: String? {
         if isPrivateCopy { return nil }
@@ -358,10 +358,10 @@ public struct SharedNightDisplay: Equatable {
     }
 }
 
-/// The rank rule from the verdict plan: a position shows when it's in someone's top 5;
-/// otherwise their chip just says "Ranked". Nil when there's no rank yet. (Your own rank always
-/// shows: `OverlapPerson.rankChip`.)
-public let sharedNightRankShowMax = 5
+/// The rank rule: a position shows when it's in someone's top 10 (`FriendRank.showMax`; it was
+/// the verdict plan's top 5 until Dec 19 2026); otherwise their chip just says "Ranked". Nil
+/// when there's no rank yet. (Your own rank always shows: `OverlapPerson.rankChip`.)
+public let sharedNightRankShowMax = FriendRank.showMax
 
 public func sharedNightRankChip(position: Int?, showMax: Int = sharedNightRankShowMax) -> String? {
     guard let position, position >= 1 else { return nil }
@@ -395,7 +395,7 @@ public func sharedNightNameList(_ names: [String]) -> String {
 
 public extension SharedNightDisplay {
     /// One plain sentence instead of a row of rank chips: "Sam's #1. Your #2.", lowest number
-    /// first. A friend's place shows only inside their top 5 (your own always shows); the best one
+    /// first. A friend's place shows only inside their top 10 (your own always shows); the best one
     /// is named. "Sam's #1. Yours too." on a tie. Nil when nobody has a place to show.
     var verdict: String? { verdictParts.map { $0.text } }
 

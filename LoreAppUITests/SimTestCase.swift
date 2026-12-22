@@ -237,6 +237,20 @@ class SimTestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", text, text)).firstMatch
     }
 
+    /// Reactions (faces and words, Dec 19 2026, in place of the heart): opens the top card's
+    /// react button, picks `word`, and waits for the card to say it's yours. Fails if the save
+    /// didn't stick ("Couldn't save your reaction").
+    enum ReactionWord: String { case legendary = "Legendary", next = "Take me next time" }
+
+    func react(_ word: ReactionWord, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        tap(button("feed.react"), what, file: file, line: line)
+        tap(app.buttons[word.rawValue].firstMatch, word.rawValue, file: file, line: line)
+        _ = wait(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "feed.react",
+                                              "Your reaction: \(word.rawValue)")).firstMatch,
+             "the reaction to stick", file: file, line: line)
+        XCTAssertFalse(text(containing: "Couldn't save your reaction").exists, "the reaction saved", file: file, line: line)
+    }
+
     func buttonStarting(_ prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
     }
@@ -253,6 +267,14 @@ class SimTestCase: XCTestCase {
                                     types.map { NSNumber(value: $0.rawValue) }, name, name)
         let hit = app.descendants(matching: .any).matching(predicate).firstMatch
         return wait(hit, "field \"\(name)\"", timeout: timeout)
+    }
+
+    /// The same field, without waiting for it (to ask whether it's on screen yet).
+    func fieldIfThere(_ name: String) -> XCUIElement {
+        let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .textView, .searchField]
+        let predicate = NSPredicate(format: "elementType IN %@ AND (identifier == %@ OR label == %@)",
+                                    types.map { NSNumber(value: $0.rawValue) }, name, name)
+        return app.descendants(matching: .any).matching(predicate).firstMatch
     }
 
     /// Waits for `element`, answering permission alerts meanwhile.
@@ -408,6 +430,12 @@ class SimTestCase: XCTestCase {
     // MARK: App steps every journey uses
 
     func goToTab(_ tab: String) {
+        // Scrolled down, the nav folds to the sun and the tab you're on (OrbitCollapse): open it.
+        if !button("tab.\(tab)").exists {
+            let folded = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS[c] %@",
+                                                          "tab.", "all tabs")).firstMatch
+            if folded.exists { tap(folded, "open the folded nav") }
+        }
         tap(button("tab.\(tab)"), "tab \(tab)")
     }
 
@@ -433,6 +461,25 @@ class SimTestCase: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "#1 night of", title)).firstMatch
     }
 
+    /// Profile v2: scrolls until the Nights tab can be tapped. It waits on Nights itself: at
+    /// accessibility sizes the tabs stack, and Gallery (the bottom one) clears the slim header
+    /// card while Nights is still under it. Nights below the middle of the screen is further down
+    /// the page; otherwise it is above, or under that card. No sheet may be open (a swipe down
+    /// would close it).
+    func scrollToProfileNightsTab() {
+        let nights = button("Nights")
+        for _ in 0..<12 {
+            if nights.isHittable { return }
+            let frame = nights.frame
+            if frame.midY > app.frame.midY {
+                app.swipeUp(velocity: .slow)
+            } else {
+                // Fast while it's far off the top; slow once close, so it isn't thrown past.
+                app.swipeDown(velocity: frame.maxY < app.frame.minY ? .fast : .slow)
+            }
+        }
+    }
+
     /// From Profile: opens Edit night on the night titled `title`. The #1 night is the card at the
     /// top: it opens the night's page, whose ••• has Edit details. Every other night is a row in
     /// Your nights below it, with Edit night on a long press (NightsView `simpleRows`).
@@ -441,9 +488,8 @@ class SimTestCase: XCTestCase {
         // calendar whose day button is "<date>: <title>"; it opens the night's page.
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
-            // Back up to the tabs (a swipe down here scrolls Profile; no sheet is open), then down
-            // to the calendar under them as the tap needs.
-            for _ in 0..<8 where !gallery.isHittable { app.swipeDown(velocity: .fast) }
+            // To the tabs, then down to the calendar under them as the tap needs.
+            scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab", file: file, line: line)
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch
@@ -470,6 +516,11 @@ class SimTestCase: XCTestCase {
 
     /// Adds a typed stop on New night out.
     func addStop(_ name: String) {
+        // Log a night v2: the search is in "Add a stop".
+        if !exists(fieldIfThere("log.stopSearch"), within: 2) {
+            dismissKeyboard()
+            tap(wait(button("log.addAStop"), "Add a stop"), "Add a stop")
+        }
         let search = field("log.stopSearch")
         type(name, into: search)
         // The + names what the box holds ("Add Dante as a stop"). On a slow runner the keyboard can
@@ -481,7 +532,8 @@ class SimTestCase: XCTestCase {
             type(name, into: search, clearing: true)
         }
         tap(wait(add, "+ for \(name) in the search box"), "add stop \(name)")
-        wait(button("Remove \(name)"), "stop \(name) on the timeline")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Stop ", name)).firstMatch
+        wait(row, "stop \(name) on the night")
     }
 
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
@@ -537,17 +589,40 @@ class SimTestCase: XCTestCase {
         return rank.label
     }
 
-    /// The add flow's last screen (A1): the night's share card. "Not now" closes the flow, to
-    /// Profile → Nights on the night.
+    /// The add flow's last screen (#366's end page): the night's card, the web moment and anything
+    /// earned tonight, after "Who was there?". Its one Done closes the flow.
     func closeShareCard(file: StaticString = #filePath, line: UInt = #line) {
-        let notNow = wait(button("share.notNow"), "the share card, the add flow's last screen",
-                          timeout: 20, file: file, line: line)
-        tap(notNow, "Not now on the share card", file: file, line: line)
+        let done = wait(button("share.done"), "the share card, the add flow's last screen",
+                        timeout: 20, file: file, line: line)
+        tap(done, "Done on the share card", file: file, line: line)
     }
 
-    /// "Who was there?" skipped, then the share card closed: the add flow is done.
+    /// "Who was there?" (the invite loop's suggestions, Dec 19) closed with Done (nothing added),
+    /// then the end page's Done: the add flow is done. Done always works.
     func skipWhoWasThere(file: StaticString = #filePath, line: UInt = #line) {
-        tap(button("Skip"), "Skip on Who was there?", file: file, line: line)
+        let done = wait(button("who.done"), "Done on Who was there?", timeout: 20, file: file, line: line)
+        tap(done, "Done on Who was there?", file: file, line: line)
+        closeRankMoment(file: file, line: line)
         closeShareCard(file: file, line: line)
+    }
+
+    /// Launch 1.1: a new tier of your web (#363, "It\u{2019}s a table now") shows once, on its own
+    /// page after "Who was there?" with one Done, before the end page. Most nights have none.
+    func closeRankMoment(file: StaticString = #filePath, line: UInt = #line) {
+        let done = button("moment.done")
+        if exists(done, within: 4) {
+            tap(done, "Done on the new tier's page", file: file, line: line)
+        }
+    }
+
+    /// "Search for someone" on "Who was there?": the full search (people you follow, past
+    /// nights, contacts). Its Save or Skip comes back to "Who was there?".
+    /// Already on the search (a second person added in a row, #366's helpers): nothing to open.
+    func openWhoSearch(file: StaticString = #filePath, line: UInt = #line) {
+        if exists(fieldIfThere("Search people"), within: 2) { return }
+        let search = wait(button("who.search"), "Search for someone", timeout: 20, file: file, line: line)
+        reveal(search, file: file, line: line)
+        tap(search, "Search for someone", file: file, line: line)
+        _ = field("Search people")
     }
 }

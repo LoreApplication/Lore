@@ -57,15 +57,44 @@ final class GuardrailRegressionTests: XCTestCase {
                       "the recap sheet doesn't get the streak")
     }
 
-    /// The recap counts a Stayed in week the way the reveal does: it keeps the streak going.
-    func testRecapStreakCountsStayedInNightsLikeTheReveal() throws {
+    /// The recap and the reveal count the streak the same way, from the nights in the library
+    /// only: nights out. "Stayed in" is gone (Noah, Dec 19 2026), so nothing else keeps a week.
+    func testRecapAndRevealStreaksCountNightsOutOnly() throws {
         let recap = try code("LoreApp/Views/WeeklyRecapView.swift")
-        XCTAssertTrue(recap.contains("nightsInDates: [String] = NightsInStore.dates()"),
-                      "AppModel.recapStreak(for:) must default to the Stayed in nights on the phone")
-        XCTAssertTrue(recap.contains("recapWeekStreak(nightDates:") && recap.contains("nightsInDates: nightsInDates"),
-                      "AppModel.recapStreak(for:) must pass the Stayed in nights to recapWeekStreak")
+        XCTAssertTrue(recap.contains("recapWeekStreak(nightDates: db.evenings.values.map(\\.date), weekEnd: recap.weekEnd)"),
+                      "AppModel.recapStreak(for:) must count the library's nights only")
         let reveal = try code("LoreApp/RankSession.swift")
-        XCTAssertTrue(reveal.contains("nightsInDates: NightsInStore.dates()"), "the reveal's streak lost its Stayed in nights")
+        XCTAssertTrue(reveal.contains("recapWeekStreak(nightDates: work.evenings.values.map(\\.date), weekEnd: flowDate)"),
+                      "the reveal's streak must count the library's nights only")
+        for (path, source) in [("WeeklyRecapView.swift", recap), ("RankSession.swift", reveal)] {
+            XCTAssertFalse(source.contains("NightsInStore") || source.contains("nightsInDates"),
+                           "\(path): the streak counts nights out only")
+        }
+    }
+
+    /// "Stayed in" is out of the app: no view, sheet, store or copy for it in any app or LoreCore
+    /// source (comments aside).
+    func testStayedInIsGoneFromTheApp() throws {
+        let fm = FileManager.default
+        var checked = 0
+        for dir in ["LoreApp", "Packages/LoreCore/Sources"] {
+            let root = Self.repoRoot.appendingPathComponent(dir)
+            guard let files = fm.enumerator(at: root, includingPropertiesForKeys: nil) else {
+                throw XCTSkip("\(dir) not reachable from this test run")
+            }
+            for case let url as URL in files where url.pathExtension == "swift" {
+                let text = try String(contentsOf: url, encoding: .utf8)
+                let source = text.components(separatedBy: "\n")
+                    .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+                    .joined(separator: "\n")
+                checked += 1
+                for banned in ["\"Stayed in", "Nights in count", "Recharged.", "NightsInStore", "StayedInSheet",
+                               "NightInKind", "saveNightIn"] {
+                    XCTAssertFalse(source.contains(banned), "\(dir)/…/\(url.lastPathComponent) still has \(banned)")
+                }
+            }
+        }
+        XCTAssertGreaterThan(checked, 0, "no app source was read")
     }
 
     /// The streak line reads "N-week streak" from 2 weeks on and is absent below 2.
@@ -107,5 +136,24 @@ final class GuardrailRegressionTests: XCTestCase {
         XCTAssertTrue(doc.contains("Weeks, not days"), "weeks, not days")
         XCTAssertTrue(doc.contains("A miss resets silently"), "a miss resets silently")
         XCTAssertTrue(doc.contains("No streak pushes, and no streak on the feed"), "no streak pushes or feed streaks")
+    }
+
+    /// The Ranking section's tap caps match the code (`LogRankCaps.standard`). The doc said 4 per
+    /// stop and 12 per log after the code had moved to 2 and 10.
+    func testGuardrailDocTapCapsMatchLogRankCaps() throws {
+        let doc = try text("docs/emotion-guardrails.md")
+        let caps = LogRankCaps.standard
+        XCTAssertTrue(doc.contains("**\(caps.perStop) taps per stop**"), "the doc's per-stop cap should be \(caps.perStop)")
+        XCTAssertTrue(doc.contains("**\(caps.perLog) for the whole log**"), "the doc's per-log cap should be \(caps.perLog)")
+        XCTAssertTrue(doc.contains("`LogRankCaps`"), "the doc should name the code it follows")
+    }
+
+    /// Permissions are asked in onboarding now (Dec 2026), in a fixed order, each with Not now.
+    func testGuardrailDocAsksPermissionsInOnboarding() throws {
+        let doc = try text("docs/emotion-guardrails.md")
+        XCTAssertFalse(doc.contains("never at sign-up"), "the never-at-sign-up rule was overruled in Dec 2026")
+        XCTAssertTrue(doc.contains("**Contacts**, then location **While Using**, then **Always** right after it, then **notifications**"),
+                      "the doc should give the onboarding order")
+        XCTAssertTrue(doc.contains("**Not now**"), "each permission screen has a guilt-free Not now")
     }
 }

@@ -8,7 +8,8 @@ import XCTest
 ///    "Send the night to Sam". The simulator can't text, so the test reads the text Lore built
 ///    (`outbox.jsonl`): it has the invite link with Noah's code and Sam's own claim token.
 /// 2. A fresh install (every launch wipes the phone) opens that link as `lore://invite/CODE?t=TOKEN`,
-///    which is what the invite page's "Open in Lore" opens. Sign up comes up with the code filled in.
+///    which is what the invite page's "Open in Lore" opens. Sign up comes up holding the night
+///    (open sign-up: no code box; the link's code is sent with the sign-up).
 /// 3. Sam signs up and answers the 18+ check. The night is claimed: he's tagged on it, by Noah.
 /// 4. Sam sees the night in his feed as one he was at, adds it, and finds it in his Nights.
 /// 5. Noah opens Lore again: Sam is tagged on the night, and is in Your people.
@@ -33,14 +34,16 @@ final class InvitedFriendJourneyTests: SimTestCase {
         launch("noah", extraArguments: noahsPhone)
         waitForFeed()
         openNewNight()
+        addStop("Dante")
+        // The name chips and the field come with the first stop (Log a night v2).
         type(Self.nightTitle, into: field("night.name"))
         dismissKeyboard()
-        addStop("Dante")
         addStop("Bar Pisellino")
         shot("noah-night")
         _ = rankAndReveal()
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
+        openWhoSearch()
 
         type("Sam", into: field("Search people"))
         let contactRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@",
@@ -76,9 +79,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         app.open(deepLink)
         log("open \(deepLink.absoluteString.prefix(40))…")
         handleSystemAlerts(force: true)
-        wait(text(containing: "Filled in from your invite link"), "the code filled in from the link", timeout: 30)
-        let codeBox = app.textFields.matching(NSPredicate(format: "value == %@", invite.code)).firstMatch
-        XCTAssertTrue(codeBox.waitForExistence(timeout: 5), "The invite code box holds Noah's code (\(invite.code))")
+        // Open sign-up: no code box. The link's code goes with the sign-up (Noah is credited), and
+        // the spot it holds turns the button into "Sign up and get the night".
+        wait(button("Sign up and get the night"), "sign-up holding Sam's spot from the link", timeout: 30)
         shot("sam-sign-up-from-link")
 
         // 3. Sign up, 18+, and the night is claimed.
@@ -111,7 +114,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         wait(text(containing: Self.nightTitle), "Noah's night in Sam's feed", timeout: 40)
         let wasThere = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
                                                         "+ Add to my night", "You were there.")).firstMatch
-        wait(wasThere, "the night marked as one Sam was at (he's tagged on it)", timeout: 20)
+        // Monday to Wednesday the night is also a recap tile, and its card sits under the recap,
+        // where the lazy feed may not have built it yet.
+        scrollTo(wasThere, "the night marked as one Sam was at (he's tagged on it)")
         shot("sam-feed-tagged")
         tap(wasThere, "add the night (\(wasThere.label))")
         // A problem here is kept for the end, so Noah's side is still checked in the same run.
@@ -241,6 +246,11 @@ final class InvitedFriendJourneyTests: SimTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             if isUsable(button("tab.profile")) && !text(containing: "Send the night").exists { return }
+            // Back on "Who was there?" after the invite step: Done closes the flow.
+            if button("who.done").exists && !text(containing: "Send the night").exists {
+                tap(button("who.done"), "Done on Who was there?")
+                continue
+            }
             handleSystemAlerts()
             Thread.sleep(forTimeInterval: 1)
         }
@@ -310,6 +320,18 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 tap(logLastNight, "the intro's Log last night")
                 continue
             }
+            // First run's permission steps (4 to 6): Not now on each, then Next and Open my profile.
+            // `exists`, not `isUsable`: at large text on a small phone these end the scrolling
+            // page, below the fold, and `tap` scrolls to them.
+            let permNotNow = button("perm.notNow"), permNext = button("perm.next")
+            if permNotNow.exists {
+                tap(permNotNow, "Not now on a first-run permission step")
+                continue
+            }
+            if permNext.exists {
+                tap(permNext, "Next on a first-run permission step")
+                continue
+            }
             let close = button("Close")
             if isUsable(close) {
                 tap(close, "Close (\(text(containing: "New night out").exists ? "New night out" : "first-run step"))")
@@ -342,7 +364,7 @@ final class InvitedFriendJourneyTests: SimTestCase {
     private func openNightFromProfile(_ title: String) {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
-            for _ in 0..<8 where !isUsable(gallery) { app.swipeDown(velocity: .fast) }
+            scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             let day = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
                                                        ": ", title)).firstMatch

@@ -5,9 +5,9 @@ import XCTest
 /// server, which answered with its own words ("Anonymous sign-ins are disabled").
 final class AccountFormTests: XCTestCase {
 
-    private func signUp(_ email: String = "maya@example.com", code: String = "LORE42", username: String = "maya",
+    private func signUp(_ email: String = "maya@example.com", username: String = "maya",
                         password: String = "long-enough") -> String? {
-        AccountForm.signUpProblem(email: email, inviteCode: code, username: username, password: password)
+        AccountForm.signUpProblem(email: email, username: username, password: password)
     }
 
     func testAFilledInFormIsSent() {
@@ -18,9 +18,8 @@ final class AccountFormTests: XCTestCase {
     }
 
     func testEachMissingFieldIsNamedFromTheTopDown() {
-        XCTAssertEqual(signUp("", code: "", username: "", password: ""), "Enter your email.")
-        XCTAssertEqual(signUp("  ", code: ""), "Enter your email.")
-        XCTAssertEqual(signUp(code: " ", username: ""), "Enter your invite code. A friend on Lore can send you theirs.")
+        XCTAssertEqual(signUp("", username: "", password: ""), "Enter your email.")
+        XCTAssertEqual(signUp("  "), "Enter your email.")
         XCTAssertEqual(signUp(username: " ", password: ""), "Choose a username.")
         XCTAssertEqual(signUp(password: ""), "Choose a password.")
         XCTAssertEqual(signUp(password: "12345"), "Use at least 6 characters for your password.")
@@ -42,7 +41,7 @@ final class AccountFormTests: XCTestCase {
         XCTAssertEqual(signUp.mode, .signUp)
         XCTAssertEqual(signUp.email, "maya@example.com")
         XCTAssertEqual(signUp.password, "")
-        XCTAssertEqual(AccountForm.signUpProblem(email: signUp.email, inviteCode: "LORE42", username: "maya",
+        XCTAssertEqual(AccountForm.signUpProblem(email: signUp.email, username: "maya",
                                                  password: signUp.password),
                        "Choose a password.", "sign up asks for a password of its own")
     }
@@ -63,12 +62,16 @@ final class AccountFormTests: XCTestCase {
         XCTAssertEqual(after.password, "half-typed")
     }
 
-    /// Someone who came in through a link already has a code, so they aren't told to ask for one.
-    func testTheInviteCaptionFollowsWhereTheCodeCameFrom() {
-        let ask = "Lore is invite-only. Ask a friend for their code."
-        XCTAssertEqual(AccountForm.inviteCaption(code: "", fromLink: ""), ask)
-        XCTAssertEqual(AccountForm.inviteCaption(code: "LORE42", fromLink: ""), ask)
-        XCTAssertEqual(AccountForm.inviteCaption(code: "LORE42", fromLink: "LORE42"), "Filled in from your invite link.")
-        XCTAssertEqual(AccountForm.inviteCaption(code: "OTHER1", fromLink: "LORE42"), ask, "typed over")
+    /// Open sign-up: someone who came on their own has no code, and the form never asks for one.
+    func testSignUpNeedsNoInviteCode() {
+        XCTAssertNil(signUp(), "email, username and password are the whole form")
+        XCTAssertNil(AccountForm.signUpCode(fromLink: ""), "no link: a normal sign-up, no code sent")
+        XCTAssertNil(AccountForm.signUpCode(fromLink: " \n"))
+    }
+
+    /// Someone who came through a friend's link still sends that link's code, so the friend is credited.
+    func testALinksCodeIsStillSentForTheCredit() {
+        XCTAssertEqual(AccountForm.signUpCode(fromLink: "AB12CD"), "AB12CD")
+        XCTAssertEqual(AccountForm.signUpCode(fromLink: " AB12CD "), "AB12CD")
     }
 }

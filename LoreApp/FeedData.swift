@@ -66,6 +66,22 @@ struct FeedPost: Identifiable {
     /// The night's cover photo (`NightCover`): the one its owner chose, else the starred stop's
     /// first photo, else the first photo. Nil with no photos.
     var coverURL: String? = nil
+    /// Where the night sits among its owner's nights (1 is their best), when known. The cover's
+    /// chip shows "#1 · 9.6" for 1 to 3 (`FeedCoverChips`), and only the score otherwise or
+    /// when it isn't known. Only the screenshot fixtures set it here; live cards get their rank from
+    /// #358's `rankPosition` (`FriendRank`, from `rank_index`), which Launch 1.1 combines with this.
+    var ownerRank: Int? = nil
+    /// The owner's place for this night among their own nights (1 = their best), from
+    /// `rank_index`. The feed's rank chip shows it only inside their top 10 (`FriendRank`).
+    var rankPosition: Int? = nil
+    /// Who reacted and with which word, newest first (`night_likes.kind`). Faces and words, no count.
+    var reactions: [NightReaction] = []
+    /// Your own reaction, nil for none.
+    var myReaction: ReactionKind? = nil
+    /// The owner put this night in their Hall of Fame (`nights.hall_of_fame_at`).
+    var hallOfFame: Bool = false
+    /// People who put their own side of this night in their Hall of Fame (`night_hall_of_fame`).
+    var hallOfFamePeople: [HallOfFamePerson] = []
 
     /// A night that exists on the server, so likes and comments can be saved against it.
     var isServerNight: Bool { ownerId != nil && SupabaseAPI.isServerNightId(id) }
@@ -143,6 +159,7 @@ extension SBNight {
                         rankContext: rankCtx,
                         comments: 0, ownerId: userId, nightDate: date, nightId: id)
         post.coverURL = cover?.url
+        post.rankPosition = FriendRank.position(rankIndex: rankIndex)
         return post
     }
 }

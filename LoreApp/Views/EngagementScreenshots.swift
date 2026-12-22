@@ -16,7 +16,6 @@ final class FakeEngagementService: EngagementService {
 
     private(set) var rankedOffsets: [Int] = []
     private(set) var answers: [(nightDate: String, answer: WereYouOutAnswer)] = []
-    private(set) var nightsIn: [(nightDate: String, kinds: [NightInKind])] = []
     private(set) var shareSets: [Bool] = []
 
     init() {}
@@ -38,10 +37,6 @@ final class FakeEngagementService: EngagementService {
     func fetchWereYouOutPrompt() async throws -> WereYouOutPromptInfo { try prompt.get() }
     func answerWereYouOut(nightDate: String, answer: WereYouOutAnswer) async throws {
         answers.append((nightDate, answer))
-        if let writeError { throw writeError }
-    }
-    func saveNightIn(nightDate: String, kinds: [NightInKind]) async throws {
-        nightsIn.append((nightDate, kinds))
         if let writeError { throw writeError }
     }
     func fetchShareInTrends() async throws -> Bool { try shareInTrends.get() }
@@ -71,12 +66,11 @@ final class FakeEngagementService: EngagementService {
 /// - `engage-feed`: the feed with the friends-went-out card, a trend card after the first night,
 ///   People you might know after the second, and a second place card further down.
 /// - `engage-were-you-out`: "Were you out?" at the top of the feed.
-/// - `engage-stayed-in`, `engage-stayed-in-done`: the Stayed-in sheet and its confirmation.
 /// - `engage-suggested`, `engage-suggested-all`: the People-you-might-know row and full list.
 /// - Anonymous trends is shot as `settings-trends`, `settings-trends-off` (#267's switch).
 /// - `engage-last-night`: what the friends-went-out card opens.
 enum EngagementShots {
-    static let screens = ["engage-feed-core", "engage-feed", "engage-were-you-out", "engage-stayed-in", "engage-stayed-in-done",
+    static let screens = ["engage-feed-core", "engage-feed", "engage-were-you-out",
                           "engage-suggested", "engage-suggested-all", "engage-last-night"]
 
     /// The shots are the morning of Sunday Dec 13 (`EngagementShotScreen.sundayMorning`).
@@ -177,11 +171,6 @@ struct EngagementShotScreen: View {
         case "engage-feed-core": coreFeed
         case "engage-feed": feed(wereYouOut: false)
         case "engage-were-you-out": feed(wereYouOut: true)
-        case "engage-stayed-in":
-            StayedInSheet(nightDate: EngagementShots.lastNight, onClose: {}, initialKinds: [.movieTV, .takeout])
-        case "engage-stayed-in-done":
-            StayedInConfirmationView(nightDate: EngagementShots.lastNight, kinds: [.movieTV, .takeout], onDone: {})
-                .background(Theme.background.ignoresSafeArea())
         case "engage-suggested":
             ScrollView {
                 SuggestedRow(suggested: EngagementShots.suggestions.people, following: $following,
@@ -206,9 +195,10 @@ struct EngagementShotScreen: View {
     /// People you might know is in Find Friends and the first-run feed, not here (round 3, #214).
     private var coreFeed: some View {
         ScrollView {
-            VStack(spacing: Theme.spaceXXL) {
+            VStack(spacing: FeedView.postSpacing) {
                 ForEach(EngagementShots.posts) { p in
                     FeedPostCard(post: .constant(p), showScore: true)
+                        .spruceCardBleed(containerEdge: Theme.spaceLG)
                 }
             }
             .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
@@ -230,12 +220,13 @@ struct EngagementShotScreen: View {
             VStack(spacing: Theme.spaceXXL) {
                 if wereYouOut {
                     WereYouOutCard(now: EngagementShotScreen.sundayMorning,
-                                   onOut: {}, onStayedIn: {}, onNotThisTime: {})
+                                   onOut: {}, onNotThisTime: {})
                 } else if pick.lead != nil {
                     FriendsOutHintCard(friendCount: 3, onOpen: {}, onDismiss: {})
                 }
                 ForEach(Array(posts.enumerated()), id: \.element.id) { i, p in
                     FeedPostCard(post: .constant(p), showScore: true)
+                        .spruceCardBleed(containerEdge: Theme.spaceLG)
                     if let h = layout.hintAfterNight[i], h < inline.count {
                         PlaceHintCard(hint: inline[h], onDismiss: {})
                     }

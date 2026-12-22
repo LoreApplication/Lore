@@ -900,6 +900,7 @@ final class AppModel: ObservableObject {
         if let atCommit = newNightSave(next, nightId: addedId) {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
+            EveningNudgeScheduler.nightLogged(date: atCommit.date)
             let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
             let unencodable = pendingPhotos.count - photoData.count
             var notes: [String] = []
@@ -1654,6 +1655,8 @@ struct RootView: View {
     /// True while the add flow is on screen (not just asked for): SwiftUI can't present it
     /// over another sheet.
     @State private var addFlowOnScreen = false
+    /// Set while the add flow was opened by the nav's sun: whether the nav was folded then.
+    @State private var addFlowSunFolded: Bool? = nil
     /// Set by the Jan 1 prompt: the next add flow says "Log your New Year's Eve".
     @State private var addFlowIsNewYearsEve = false
     /// The New Year's Eve whose prompt was closed while this screen is up. Kept here as well as
@@ -1664,6 +1667,9 @@ struct RootView: View {
     /// the debrief is presented (`presentDebrief`).
     @State private var debriefDraft: AutoDraftModel? = nil
     @State private var showOnboarding = false
+    /// A first run on December 31 or January 1: the New Year's Eve onboarding leads with
+    /// ("yyyy-12-31", `NewYearsEveOnboarding`). Its first step logs that night, not last night.
+    @State private var onboardingNewYearsEve: String? = nil
     /// Set by onboarding's "Log last night →"; the add flow opens once the cover is gone.
     @State private var logLastNightAfterOnboarding = false
     /// Set by onboarding to go on to its past-nights step, which opens once the cover is gone.
@@ -1672,6 +1678,12 @@ struct RootView: View {
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
     @State private var showPastNights = false
+    /// First run's steps 4 to 6 (People, Places, One a day) come once Add past nights (step 3)
+    /// closes, on a new account's first run on this phone.
+    @State private var permissionStepsPending = false
+    @State private var showPermissionSteps = false
+    /// Back on step 4's first screen: step 3 opens again, and the steps after it.
+    @State private var permissionStepsBack = false
     /// A night was kept there: closing it lands on Nights, like closing the add flow does.
     @State private var didKeepPastNight = false
     @State private var debriefEditId: String? = nil
@@ -1706,6 +1718,11 @@ struct RootView: View {
     /// one that was on screen is marked seen when it closes.
     @State private var whatsNew: WhatsNewPresentation? = nil
     @State private var whatsNewOnScreen: WhatsNewPresentation? = nil
+    /// The Orbit nav folding as the page scrolls (#370, `OrbitCollapse`), and whether it's drawn folded.
+    /// A box, so following every scrolled point doesn't redraw RootView; only `navCollapsed` does.
+    @State private var navCollapse = OrbitCollapseBox()
+    @State private var navCollapsed = false
+    @Environment(\.accessibilityReduceMotion) private var navReduceMotion
 
     var body: some View {
         lifecycle(moreModifiers(presentations(mainContent)))
@@ -1736,11 +1753,18 @@ struct RootView: View {
                             }
                         }
                 }
-                // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
-                // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
-                TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
-                           activityDot: activity.hasUnread)
             }
+            // The tab bar shows on every tab. Full-screen moments cover it: onboarding and
+            // the debrief are full-screen covers, and the add flow (logging, ranking, the reveal) is a sheet.
+            // Orbit: an inset, not a row under the page, so the page scrolls under its fade and
+            // stops above the planets.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                TabBarView(tab: tab, onTab: tapTab, onAdd: { openAddFlowFromPlus() },
+                           activityDot: activity.hasUnread, initial: OrbitNav.initial(for: auth.currentUsername),
+                           followRequests: followRequests,
+                           collapsed: navCollapsed, onExpand: { setNav(expanded: true) })
+            }
+            .modifier(OrbitFoldWatcher(tab: tab, onOffset: navScrolled, onTab: { setNav(expanded: true) }))
         }
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
@@ -1748,7 +1772,8 @@ struct RootView: View {
             if let moment = model.overlapMoment, !showAddFlow, !addFlowOnScreen {
                 OverlapMomentToast(moment: moment) { model.overlapMoment = nil }
                     .padding(.horizontal, 18)
-                    .padding(.bottom, 84)
+                    // Clear of the Orbit nav's planets.
+                    .padding(.bottom, CGFloat(OrbitNav.heightAboveSafeArea) - 8)
             }
         }
     }
@@ -1773,7 +1798,10 @@ struct RootView: View {
                     // Rebuilt when onboarding closes, so follows made there reach the feed.
                     FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                              joinedOffers: model.joinedOffers,
-                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) })
+                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
+                             ownNightCount: model.db.evenings.count,
+                             onOpenExplore: { tapTab(.explore) },
+                             onAddWeekend: { logLastNight() })
                         .id(feedIdentity)
                 }
             }, profile: {
@@ -1806,7 +1834,8 @@ struct RootView: View {
                 presentMorningDebriefIfNeeded()
                 scheduleAlwaysAsk()
             }) { night in
-                NightView(nightId: night.value).id(night.value)
+                // A share link's token lets someone not on the night ask to be added (invite loop).
+                NightView(nightId: night.value, shareToken: auth.shareToken(forNight: night.value)).id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
             // "Noah added you to a night": a claimed invite, or a friend's tag. "Add yours" opens
@@ -1826,6 +1855,7 @@ struct RootView: View {
                 addPrefill = nil
                 addFlowIsNewYearsEve = false
                 addFlowOnScreen = false
+                addFlowSunFolded = nil
                 // A reminder's date is for that one add flow, never the next "+".
                 auth.prefillNightDate = nil
                 if didLogNight {
@@ -1843,7 +1873,8 @@ struct RootView: View {
                 }
             }) {
                 AddFlowView(model: model, auth: auth, isPresented: $showAddFlow, didLogNight: $didLogNight,
-                            prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve)
+                            prefill: addPrefill, newYearsEve: addFlowIsNewYearsEve,
+                            sunFolded: addFlowSunFolded)
                     .onAppear { addFlowOnScreen = true }
             }
             // Overlapping nights (flag on): a stop added from a friend's night lands on yours.
@@ -1856,8 +1887,7 @@ struct RootView: View {
                 showAddFlow = true
             }
             #endif
-            // "I was out → Log it" and "Stayed in" (feed, add flow): the add flow dated to that night,
-            // and the Stayed-in sheet.
+            // "I was out → Log it" (feed): the add flow dated to that night.
             .engagementRoutes(showAddFlow: $showAddFlow, auth: auth)
             .fullScreenCover(isPresented: $showDebrief, onDismiss: {
                 markMorningDebriefShown()
@@ -1909,7 +1939,7 @@ struct RootView: View {
                 if logLastNightAfterOnboarding {
                     logLastNightAfterOnboarding = false
                     pastNightsAfterFirstNight = true
-                    openAddFlowForLastNight()
+                    openOnboardingFirstNight()
                 } else if pastNightsAfterOnboarding {
                     pastNightsAfterOnboarding = false
                     showPastNights = true
@@ -1919,14 +1949,21 @@ struct RootView: View {
             }) {
                 OnboardingView(isPresented: $showOnboarding,
                                onLogLastNight: { logLastNightAfterOnboarding = true },
-                               onAddPastNights: { pastNightsAfterOnboarding = true })
+                               onAddPastNights: { pastNightsAfterOnboarding = true },
+                               newYearsEve: onboardingNewYearsEve)
             }
     }
 
     private func moreModifiers<Content: View>(_ content: Content) -> some View {
         content
             .sheet(isPresented: $showPastNights, onDismiss: {
-                scheduleAlwaysAsk()
+                if permissionStepsPending {
+                    // First run goes on to steps 4 to 6; they ask for location themselves.
+                    permissionStepsPending = false
+                    showPermissionSteps = true
+                } else {
+                    scheduleAlwaysAsk()
+                }
                 if didKeepPastNight {
                     didKeepPastNight = false
                     apply(.afterLoggingNight(nil, from: navigation))
@@ -1934,6 +1971,18 @@ struct RootView: View {
             }) {
                 ImportNightsView(model: model, auth: auth, isPresented: $showPastNights,
                                  onKept: { didKeepPastNight = true })
+            }
+            .fullScreenCover(isPresented: $showPermissionSteps, onDismiss: {
+                if permissionStepsBack {
+                    permissionStepsBack = false
+                    permissionStepsPending = true
+                    showPastNights = true
+                } else {
+                    // Both endings open the profile.
+                    tab = .profile
+                }
+            }) {
+                permissionSteps
             }
             .sheet(isPresented: $showAlwaysAsk, onDismiss: {
                 let wasOnScreen = alwaysAskOnScreen
@@ -1970,6 +2019,8 @@ struct RootView: View {
                 WhatsNewView(release: shown.release) { whatsNew = nil }
                     .onAppear { whatsNewOnScreen = shown }
             }
+            // A place shared from Maps (lore://save…): "Save to Want to try" (MapsImportViews.swift).
+            .mapsSaveSheet()
             .task {
                 // The bell's dot: checked on launch, and again on coming back to Lore (below).
                 if mainNav.hasActivity { await activity.refreshForDot() }
@@ -1991,6 +2042,8 @@ struct RootView: View {
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()
+                    permissionStepsPending = true
+                    onboardingNewYearsEve = NewYearsEveOnboarding.night(now: Date(), calendar: .current)
                     showOnboarding = true
                 } else if ImportResumeStore().take() {
                     // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
@@ -2052,6 +2105,9 @@ struct RootView: View {
                 model.connectionCameBack()
             }
             .onReceive(PushManager.shared.$pendingRoute) { route in openPushRoute(route) }
+            // Hall of Fame moments: the Jan 1 pack (once, at a calm moment), the "A year ago
+            // tonight" memory screen, and that push kept in step with your marks.
+            .hallOfFameMoments(model: model, auth: auth, busy: anythingPresented)
     }
 
     // Kept out of `body`: with every sheet and handler inline, the modifier chain was too long
@@ -2066,11 +2122,28 @@ struct RootView: View {
             model.retryUnsavedNightsQuietly()
             if mainNav.hasActivity { Task { await activity.refreshForDot() } }
             LastNightReminderScheduler.appDidBecomeActive(loggedNightDates: loggedNightDates)
+            let nights = eveningNudgeNights
+            // Then "On this day", which sees the nudge and gives way to it (one push a day).
+            let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
+            Task {
+                await EveningNudgeScheduler.refresh(nights: nights)
+                await OnThisDayScheduler.refresh(nights: hallOfFameNights)
+            }
             presentMorningDebriefIfNeeded()
             newYearsEvePromptSeen()
             scheduleAlwaysAsk()
         case .background:
-            LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: loggedNightDates)
+            // Tonight's photo nudge first, then the morning reminder, which steps aside for a
+            // night the nudge has (one push a night). Kept running briefly in the background.
+            // "On this day" last: it gives way to both on their day (one push a day).
+            let logged = loggedNightDates
+            let nights = eveningNudgeNights
+            let hallOfFameNights = OnThisDayScheduler.knownNights(model: model)
+            EveningNudgeScheduler.withBackgroundTime {
+                await EveningNudgeScheduler.refresh(nights: nights)
+                await LastNightReminderScheduler.appDidEnterBackground(loggedNightDates: logged)
+                await OnThisDayScheduler.refresh(nights: hallOfFameNights)
+            }
         default:
             break
         }
@@ -2085,6 +2158,9 @@ struct RootView: View {
             tab = .feed
             activityOpen = false
             feedReload += 1
+        // "A year ago tonight": the memory screen for that Hall of Fame night (HallOfFameMoments.swift).
+        case .onThisDay(let nightId):
+            OnThisDayRouter.shared.open(nightId)
         // The "Out last night?" reminder: the morning debrief when the phone can draft that
         // night (`autoDraftNight`), otherwise start logging that night.
         case .logLastNight(let nightDate):
@@ -2140,9 +2216,30 @@ struct RootView: View {
         }
     }
 
-    /// A tab button (BB-42): selects the tab; a second tap on Profile scrolls it to the top.
-    /// Not an `.onChange(of: tab)`, because closing the add flow sets the tab, Profile's tab and
-    /// the scroll together.
+    /// The page under the nav scrolled (`OrbitScrollProbe`): fold or open it.
+    private func navScrolled(_ offset: Double) {
+        guard TabBarView.collapsesOnScroll else { return }
+        if navCollapse.state.scrolled(to: offset) { showNav(collapsed: navCollapse.state.isCollapsed) }
+    }
+
+    /// Opens the nav now (the folded planet, a tab change).
+    private func setNav(expanded: Bool) {
+        guard expanded, navCollapse.state.expand() || navCollapsed else { return }
+        showNav(collapsed: false)
+    }
+
+    /// Folds or opens the nav: a spring and a light tap opening, a fade with Reduce Motion.
+    private func showNav(collapsed: Bool) {
+        guard navCollapsed != collapsed else { return }
+        let animation: Animation
+        switch OrbitCollapse.motion(reduceMotion: navReduceMotion) {
+        case .spring(let response, let damping): animation = .spring(response: response, dampingFraction: damping)
+        case .fade(let duration): animation = .easeInOut(duration: duration)
+        }
+        withAnimation(animation) { navCollapsed = collapsed }
+        if OrbitCollapse.playsHaptic(nowCollapsed: collapsed) { FaceliftHaptics.play(.open) }
+    }
+
     private func tapTab(_ tapped: AppTab) {
         apply(TabNavigation.afterTabTap(tapped, from: navigation, nav: mainNav))
     }
@@ -2205,7 +2302,7 @@ struct RootView: View {
 
     /// Anything RootView knows is up, plus any sheet opened from deeper in the app.
     private var anythingPresented: Bool {
-        showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen || showAlwaysAsk
+        showOnboarding || showPastNights || showPermissionSteps || showDebrief || showAddFlow || addFlowOnScreen || showAlwaysAsk
             || alwaysAskOnScreen || compareSource != nil || debriefEditId != nil || openNight != nil
             || whatsNew != nil || whatsNewOnScreen != nil || auth.passwordRecoveryPending
             || Self.windowIsPresenting()
@@ -2234,8 +2331,8 @@ struct RootView: View {
               AlwaysLocationAsk.isCalmMoment(
                 appActive: scenePhase == .active,
                 onboardingDone: Onboarding.isDone,
-                somethingPresented: showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
-                    || compareSource != nil || debriefEditId != nil || openNight != nil
+                somethingPresented: showOnboarding || showPastNights || showPermissionSteps || showDebrief
+                    || showAddFlow || addFlowOnScreen || compareSource != nil || debriefEditId != nil || openNight != nil
                     || whatsNew != nil || whatsNewOnScreen != nil
                     || Self.windowIsPresenting(),
                 atTabRoot: !activityOverFeed)
@@ -2262,7 +2359,7 @@ struct RootView: View {
     /// Onboarding, the debrief, the add flow or any other sheet is up: a night link or "Noah added
     /// you to a night" waits for it to close.
     private var somethingOnScreen: Bool {
-        showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
+        showOnboarding || showPastNights || showPermissionSteps || showDebrief || showAddFlow || showAlwaysAsk
             || compareSource != nil || debriefEditId != nil || whatsNew != nil
             || Self.windowIsPresenting()
     }
@@ -2286,7 +2383,45 @@ struct RootView: View {
         }
     }
 
+    /// First run's steps 4 to 6, from what iOS says now about each permission.
+    private var permissionSteps: some View {
+        let flow = PermissionStepsFlow(
+            contacts: PermissionStepsModel.answer(ContactSync.permissionStatus()),
+            location: FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus),
+            notifications: PermissionStepsModel.answer(notifications: PushManager.shared.status))
+        let steps = PermissionStepsModel(flow: flow)
+        let latest = model.db.evenings.values.max { $0.date < $1.date }?.id
+        steps.latestNightLink = {
+            guard let latest, let night = try? await SupabaseAPI.shared.fetchLinkedNight(id: latest) else { return nil }
+            return night.shareURL(viewerId: SupabaseAPI.shared.userId, blockedIds: SupabaseAPI.shared.blockedIds)?.absoluteString
+        }
+        return PermissionStepsView(model: steps, myName: auth.currentUsername,
+                                   nightCount: model.db.evenings.count,
+                                   onBack: {
+                                       permissionStepsBack = true
+                                       showPermissionSteps = false
+                                   },
+                                   onFinish: { showPermissionSteps = false })
+    }
+
     /// "Log last night": the add flow with yesterday's date filled in.
+    /// Onboarding's first step: New Year's Eve on a first run on December 31 or January 1 (dated
+    /// Dec 31 and named "New Year's Eve", as the Jan 1 prompt opens it), otherwise last night.
+    /// Add past nights follows either way (`pastNightsAfterFirstNight`).
+    private func openOnboardingFirstNight() {
+        // The night the welcome named, unless it turned out to be logged already (an account
+        // that had Lore on another phone; its nights may have loaded by now).
+        let night = onboardingNewYearsEve.flatMap { loggedNightDates.contains($0) ? nil : $0 }
+        onboardingNewYearsEve = nil
+        guard let night else {
+            openAddFlowForLastNight()
+            return
+        }
+        auth.prefillNightDate = night
+        addFlowIsNewYearsEve = true
+        showAddFlow = true
+    }
+
     private func openAddFlowForLastNight() {
         Task { @MainActor in
             if await openLastNightDraft() { return }
@@ -2301,7 +2436,12 @@ struct RootView: View {
     private func openAddFlowFromPlus() {
         Task { @MainActor in
             if await openLastNightDraft(fromPlus: true) { return }
-            showAddFlow = true
+            // The sheet doesn't slide up: the sun flies out of the nav instead. Reduce Motion
+            // keeps the usual sheet.
+            addFlowSunFolded = navCollapsed
+            var opening = Transaction()
+            opening.disablesAnimations = !UIAccessibility.isReduceMotionEnabled
+            withTransaction(opening) { showAddFlow = true }
         }
     }
 
@@ -2319,14 +2459,10 @@ struct RootView: View {
     /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
     @MainActor
     private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
-        let now = Date()
-        let night = fromPlus
-            ? NightDraftRules.plusDraftNight(now: now, calendar: .current, loggedNightDates: loggedNightDates)
-            : NightDraftRules.promptNight(now: now, calendar: .current, loggedNightDates: loggedNightDates,
-                                          debriefShownNight: nil)
-        guard model.serverLibraryApplied, let night,
-              // The calendar is read off the main thread, so the tap never hitches.
-              await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared)
+        // Never a night you said wasn't a night out, unless new photos came since (#370).
+        guard let night = await AutoDraftModel.nightToDraft(
+            fromPlus: fromPlus, now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
+            libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
         else { return false }
         LastNightReminderScheduler.debriefAsked(nightDate: night)
         debriefDraft = makeDraft(night)
@@ -2411,10 +2547,11 @@ struct RootView: View {
 
     /// At most once per user per day, never over onboarding or the add flow, and only when
     /// there is something to debrief. Never on a January 1 with New Year's Eve still to log: that
-    /// prompt is the day's one.
+    /// prompt is the day's one. Not over the Jan 1 pack either: one full-screen moment at a time.
     private func presentMorningDebriefIfNeeded() {
         guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, openNight == nil,
               whatsNew == nil, whatsNewOnScreen == nil,
+              JanFirstPackPresenter.shared.open == nil, !JanFirstPackPresenter.shared.onScreen,
               !morningDebriefShownToday, unloggedNewYearsEve == nil, shouldShowDebrief() else { return }
         presentDebrief()
     }
@@ -2445,6 +2582,13 @@ struct RootView: View {
             now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
             debriefShownNight: LastNightReminderScheduler.debriefShownNight()) else { return nil }
         return AutoDraftModel.hasMaterial(nightDate: night, sources: DeviceNightDraftSources.shared) ? night : nil
+    }
+
+    /// Your recent nights for the evening photo nudge (`usualNightInputs`), once they've loaded
+    /// from the server; nil before, so the copy kept on the phone is used instead.
+    private var eveningNudgeNights: [String: Int?]? {
+        guard model.serverLibraryApplied else { return nil }
+        return usualNightInputs(model.db.evenings.values, items: model.db.items, now: Date(), calendar: .current)
     }
 
     /// The nights (evenings) already logged, for the reminder.
@@ -2517,6 +2661,72 @@ struct RootView: View {
 /// then kept while the other one is on screen, so each keeps its own scroll position: Profile
 /// no longer opens as far down as the feed was scrolled (one ScrollView used to hold both). The
 /// tab not shown is invisible, takes no taps and is hidden from VoiceOver.
+// MARK: - The nav folds as a page scrolls (#370)
+
+/// Watches the shown page's scroll offset (`OrbitScrollOffsetKey`) and tab changes for the nav's
+/// fold. Its own modifier, so RootView's body stays simple for the type checker.
+struct OrbitFoldWatcher: ViewModifier {
+    let tab: AppTab
+    let onOffset: (Double) -> Void
+    let onTab: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(OrbitScrollOffsetKey.self) { (offsets: [AppTab: Double]) in
+                if let offset = offsets[tab] { onOffset(offset) }
+            }
+            // Another tab: the nav opens (each page starts counting afresh).
+            .onChange(of: tab) { (_: AppTab, _: AppTab) in onTab() }
+    }
+}
+
+/// RootView's fold state, kept out of SwiftUI's change tracking (it moves with every point scrolled).
+final class OrbitCollapseBox {
+    var state = OrbitCollapse()
+}
+
+/// Each shown page's scroll offset, by tab: points scrolled down from its top.
+struct OrbitScrollOffsetKey: PreferenceKey {
+    static var defaultValue: [AppTab: Double] = [:]
+    static func reduce(value: inout [AppTab: Double], nextValue: () -> [AppTab: Double]) {
+        value.merge(nextValue()) { _, new in new }
+    }
+}
+
+private struct OrbitScrollTabKey: EnvironmentKey {
+    static let defaultValue: AppTab? = nil
+}
+
+extension EnvironmentValues {
+    /// The tab whose page this is, while it's the one shown (TabScrollPages); nil elsewhere, so
+    /// a probe outside the main tabs (a sheet, a screenshot) reports nothing.
+    var orbitScrollTab: AppTab? {
+        get { self[OrbitScrollTabKey.self] }
+        set { self[OrbitScrollTabKey.self] = newValue }
+    }
+}
+
+/// Put behind the top of a page's scroll content: reports how far it has scrolled.
+struct OrbitScrollProbe: View {
+    static let space = "orbitScrollPages"
+    @Environment(\.orbitScrollTab) private var tab
+
+    private func offsets(_ g: GeometryProxy) -> [AppTab: Double] {
+        guard let tab else { return [:] }
+        let top: CGFloat = g.frame(in: .named(Self.space)).minY
+        return [tab: Double(-top)]
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            Color.clear.preference(key: OrbitScrollOffsetKey.self, value: offsets(g))
+        }
+        .frame(height: 0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct TabScrollPages<Feed: View, Profile: View>: View {
     let tab: AppTab
     @ViewBuilder let feed: () -> Feed
@@ -2533,17 +2743,20 @@ struct TabScrollPages<Feed: View, Profile: View>: View {
             if built.contains(.feed) { page(.feed, scrolls: false, feed()) }
             if built.contains(.profile) { page(.profile, scrolls: profileScrollsItself, profile()) }
         }
+        // Where each page's top is measured from, for the nav's fold (`OrbitScrollProbe`).
+        .coordinateSpace(name: OrbitScrollProbe.space)
         .onAppear { opened.insert(tab) }
         .onChange(of: tab) { _, t in opened.insert(t) }
     }
 
     @ViewBuilder private func scrolling<Content: View>(_ scrollsItself: Bool, _ content: Content) -> some View {
-        if scrollsItself { content } else { ScrollView { content } }
+        if scrollsItself { content } else { ScrollView { content.background(alignment: .top) { OrbitScrollProbe() } } }
     }
 
     private func page<Content: View>(_ t: AppTab, scrolls: Bool, _ content: Content) -> some View {
         let shown = t == tab
         return scrolling(scrolls, content)
+            .environment(\.orbitScrollTab, shown ? t : nil)
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)
@@ -2562,26 +2775,40 @@ struct HeaderView: View {
     var activityBell = false
     var activityDot = false
     var onActivity: () -> Void = {}
+    /// The week's kicker's moment: now, or a fixed one on PR screenshots.
+    var kickerNow: Date? = nil
 
     /// The empty space between a header glyph and the edge of its 44 pt tap area. The button moves
     /// this far into the margin so the glyph, not the tap area, lines up with the page's edge.
     static let glyphInset: CGFloat = 11
+    /// The wordmark's size on `tab`: Feed's title, or the header's mark.
+    static func wordmarkSize(for tab: AppTab) -> LoreWordmark.Size { tab == .feed ? .feedTitle : .header }
+    /// Profile v2's gradient tile has the one Settings gear (#356's mockup), so the top bar shows
+    /// none on Profile. Profile v1 keeps the top bar's gear.
+    static var showsProfileGear: Bool { !LaunchFlags.profileV2 }
 
     var body: some View {
         // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
         HStack(alignment: .center, spacing: Theme.spaceSM) {
-            // The app icon's wordmark (main's #187). The padding gives it about the line height
-            // the "Lore" title had, so the header keeps its height.
-            LoreWordmark(isHeader: true)
-                .padding(.vertical, 7)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // The app icon's wordmark (main's #187). On Feed it is the page's title, drawn big
+            // (the facelift's "lore." in place of the word "Feed"). Elsewhere the padding gives it
+            // about the line height the "Lore" title had, so the header keeps its height.
+            VStack(alignment: .leading, spacing: 2) {
+                LoreWordmark(isHeader: true, size: HeaderView.wordmarkSize(for: tab))
+                    .padding(.vertical, tab == .feed ? 0 : 7)
+                // The week's rhythm: "monday · dec 14" under the wordmark on Feed.
+                if tab == .feed && LaunchFlags.weekRhythm {
+                    WeekKicker(text: WeekRhythm.kicker(at: kickerNow ?? Date(), calendar: .current))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             if tab == .feed && activityBell {
                 // 44 pt tap area; the glyph stops growing at XL so it isn't clipped.
-                HeaderCircleButton(symbol: "bell", label: MainNav.activityBellLabel(hasUnread: activityDot),
-                                   dot: activityDot, action: onActivity)
-                    .padding(.trailing, -Self.glyphInset)
+                // The Orbit mockup's bell (FeedBellButton, OrbitNavBar.swift).
+                FeedBellButton(label: MainNav.activityBellLabel(hasUnread: activityDot),
+                               dot: activityDot, action: onActivity)
             }
-            if tab == .profile {
+            if tab == .profile && Self.showsProfileGear {
                 HeaderCircleButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: followRequests),
                                    dot: showsFollowRequestDot(followRequests)) { onProfileSheet(.settings) }
                     .padding(.trailing, -Self.glyphInset)
@@ -2589,10 +2816,18 @@ struct HeaderView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 44)
-        .padding(.horizontal, Theme.pageEdge)
-        .padding(.top, Theme.spaceLG)
-        .padding(.bottom, Theme.spaceSM)
+        .padding(HeaderView.edges(for: tab))
         .background(Theme.background)
+    }
+
+    /// The header's padding. Feed's is the Orbit mockup's (`.thead`, `.bigt`, `.acts`): the
+    /// wordmark 20 pt from the left and 8 pt under the status bar, the bell 16 pt from the right,
+    /// and 20 pt down to the first card (the feed adds `Theme.spaceSM` of its own).
+    static func edges(for tab: AppTab) -> EdgeInsets {
+        if tab == .feed {
+            return EdgeInsets(top: 8, leading: 20, bottom: 20 - Theme.spaceSM, trailing: 16)
+        }
+        return EdgeInsets(top: Theme.spaceLG, leading: Theme.pageEdge, bottom: Theme.spaceSM, trailing: Theme.pageEdge)
     }
 }
 
@@ -2653,6 +2888,8 @@ enum TabBarClearance {
     static let bottom: CGFloat = 90
 }
 
+/// The bottom nav: Orbit (LoreApp/Facelift/OrbitNavBar.swift). The tabs are planets on one arc
+/// and Log a night is the sun in the middle. Which tabs it has is LoreCore's MainNav, as before.
 struct TabBarView: View {
     let tab: AppTab
     /// Called with the tapped tab; RootView pops to that tab's root and selects it.
@@ -2664,87 +2901,30 @@ struct TabBarView: View {
     var fiveSlots = LaunchFlags.exploreTab
     /// Profile v2: Feed · Explore · + · Lists · Profile; Activity is Feed's bell.
     var profileV2 = LaunchFlags.profileV2
+    /// Your initial, on Profile's planet. Empty shows a person symbol.
+    var initial: String = ""
+    /// Follow requests waiting: a dot on your planet, as on the gear.
+    var followRequests: Int = 0
+    /// Folded while the page scrolls down (#370, `OrbitCollapse`).
+    var collapsed: Bool = false
+    var onExpand: () -> Void = {}
+
+    /// The nav folds on scroll, except in the simulator journeys (LORE_SIM_OUT), which tap tabs
+    /// by name after scrolling and test the nav's own fold in LoreAppTests instead.
+    static let collapsesOnScroll = ProcessInfo.processInfo.environment["LORE_SIM_OUT"] == nil
     /// The slots for these flags (LoreCore's MainNav).
     var nav: MainNav { MainNav(exploreTab: fiveSlots, profileV2: profileV2) }
 
-    var body: some View {
-        HStack(spacing: 2) {
-            tabButton(.feed, "newspaper", "Feed")
-            if nav.shows(.explore) {
-                // The compass stays outlined when selected (mockups/people-search, tab name).
-                tabButton(.explore, "safari", "Explore", fills: false)
-            }
-            Button(action: onAdd) {
-                Image(systemName: "plus")
-                    .font(Theme.title)
-                    .foregroundColor(Theme.onAccent)
-                    .frame(width: 52, height: 52)
-                    .background(Theme.accent)
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel("Log a night")
-            .accessibilityIdentifier("tab.add")
-            .padding(6)
-            .background(Theme.surface)
-            .clipShape(Circle())
-            .offset(y: -22)
-            .zIndex(1)
-            if nav.shows(.activity) {
-                tabButton(.activity, "bell", "Activity", dot: activityDot)
-            }
-            if nav.shows(.lists) {
-                // A numbered list (Feed.dc.html); SF Symbols has no filled version of it.
-                tabButton(.lists, "list.number", "Lists", fills: false)
-            }
-            tabButton(.profile, "person", "Profile")
-        }
-        .padding(.horizontal, Theme.spaceSM)
-        .padding(.top, Theme.spaceSM)
-        .padding(.bottom, 14)
-        .background {
-            ZStack(alignment: .top) {
-                Theme.surface
-                Rectangle().fill(Theme.border).frame(height: 1)
-            }
-            // Down through the home indicator area: stopping at the safe area left a strip of
-            // the page's background under the bar (white under grey in light mode).
-            .ignoresSafeArea(edges: .bottom)
-        }
-        // Five slots don't fit at accessibility sizes: the bar stops growing at XL, as iOS's own
-        // tab bar does, and a long press shows the large content viewer instead.
-        .dynamicTypeSize(...(nav.bar.count >= 5 ? DynamicTypeSize.xLarge : DynamicTypeSize.accessibility5))
+    /// The planets, left to right.
+    var planets: [OrbitPlanet] {
+        OrbitNav.planets(for: nav, activityUnread: activityDot, followRequests: followRequests)
     }
+    /// The planet that's filled in for `tab`.
+    var selectedIndex: Int? { OrbitNav.selectedIndex(for: tab, in: nav) }
 
-    private func tabButton(_ t: AppTab, _ icon: String, _ label: String, fills: Bool = true,
-                           dot: Bool = false) -> some View {
-        Button(action: { onTab(t) }) {
-            VStack(spacing: 3) {
-                Image(systemName: tab == t && fills ? icon + ".fill" : icon)
-                    .font(Theme.body)
-                    .overlay(alignment: .topTrailing) {
-                        if dot {
-                            Circle().fill(Theme.accent).frame(width: 7, height: 7)
-                                .offset(x: 3, y: -1)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    // Symbols differ in height: one height for all keeps the labels on one line.
-                    .frame(minHeight: 24)
-                Text(label).font(Theme.caption).fontWeight(.semibold)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundColor(tab == t ? Theme.accent : Theme.textSecondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-        }
-        .accessibilityShowsLargeContentViewer {
-            Image(systemName: icon)
-            Text(label)
-        }
-        .accessibilityLabel(dot ? "\(label), new activity" : label)
-        .accessibilityAddTraits(tab == t ? .isSelected : [])
-        // Simulator tests find the tabs by these (LoreAppUITests).
-        .accessibilityIdentifier("tab.\(t.rawValue)")
+    var body: some View {
+        OrbitNavBar(planets: planets, selected: selectedIndex, initial: initial,
+                    onTab: onTab, onSun: onAdd, collapsed: collapsed, onExpand: onExpand)
     }
 }
 

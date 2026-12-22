@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 import LoreCore
 
-// Engagement features: the relevance feed, hint cards, "Were you out?", Stayed in, smarter
+// Engagement features: the relevance feed, hint cards, "Were you out?", smarter
 // suggestions and anonymous trends. The server builds everything (ALGORITHMS.md, Dec 12); this file
 // is the app's side of the contract with it, the small stores on the phone, and the routing to
 // RootView. The rules themselves are in LoreCore (Engagement.swift, WeeklyRecap.swift).
@@ -185,7 +185,6 @@ protocol EngagementService {
     func fetchMyHints() async throws -> [EngagementHint]
     func fetchWereYouOutPrompt() async throws -> WereYouOutPromptInfo
     func answerWereYouOut(nightDate: String, answer: WereYouOutAnswer) async throws
-    func saveNightIn(nightDate: String, kinds: [NightInKind]) async throws
     /// `profiles.share_in_trends`.
     func fetchShareInTrends() async throws -> Bool
     func setShareInTrends(_ on: Bool) async throws
@@ -220,7 +219,7 @@ extension RankedFeedBatch {
 
 /// The app's service. The relevance feed and suggested follows call main's wrappers for
 /// `ranked_feed` and `suggested_follows` (#201, supabase/migrations/20261213235415_engagement_core.sql).
-/// The rest (hints, "Were you out?", Stayed in, anonymous trends) have no server functions yet
+/// The rest (hints, "Were you out?", anonymous trends) have no server functions yet
 /// and are behind `FeatureFlags` that are off; they go to `EngagementBackendStub`, which throws
 /// `missingFunction`, so those screens show their fallback.
 struct LiveEngagementService: EngagementService {
@@ -238,9 +237,6 @@ struct LiveEngagementService: EngagementService {
     func fetchMyHints() async throws -> [EngagementHint] { try await EngagementBackendStub.call() }
     func fetchWereYouOutPrompt() async throws -> WereYouOutPromptInfo { try await EngagementBackendStub.call() }
     func answerWereYouOut(nightDate: String, answer: WereYouOutAnswer) async throws {
-        let _: Void = try await EngagementBackendStub.call()
-    }
-    func saveNightIn(nightDate: String, kinds: [NightInKind]) async throws {
         let _: Void = try await EngagementBackendStub.call()
     }
     func fetchShareInTrends() async throws -> Bool { try await EngagementBackendStub.call() }
@@ -432,37 +428,6 @@ enum EngagementSuggestions {
 
 // MARK: - Stores on the phone
 
-/// Nights marked "Stayed in", per signed-in user: date → kinds. Kept so the week streak counts
-/// them straight away and offline. Private: nothing here is ever posted or shown to anyone else.
-enum NightsInStore {
-    static func key(userId: String?) -> String? {
-        guard let userId, !userId.isEmpty else { return nil }
-        return "lore.nightsIn.\(userId.lowercased())"
-    }
-
-    static func record(nightDate: String, kinds: [NightInKind], userId: String? = SupabaseAPI.shared.userId,
-                       defaults: UserDefaults = .standard) {
-        guard let key = key(userId: userId) else { return }
-        var all = defaults.dictionary(forKey: key) as? [String: [String]] ?? [:]
-        all[String(nightDate.prefix(10))] = kinds.map(\.rawValue)
-        // A year of nights in is plenty for any streak.
-        if all.count > 400 {
-            for old in all.keys.sorted().prefix(all.count - 400) { all.removeValue(forKey: old) }
-        }
-        defaults.set(all, forKey: key)
-    }
-
-    static func dates(userId: String? = SupabaseAPI.shared.userId, defaults: UserDefaults = .standard) -> [String] {
-        guard let key = key(userId: userId) else { return [] }
-        return ((defaults.dictionary(forKey: key) as? [String: [String]]) ?? [:]).keys.sorted()
-    }
-
-    static func contains(_ nightDate: String, userId: String? = SupabaseAPI.shared.userId,
-                         defaults: UserDefaults = .standard) -> Bool {
-        dates(userId: userId, defaults: defaults).contains(String(nightDate.prefix(10)))
-    }
-}
-
 /// "×" on hint cards, for today (`HintDismissals` in LoreCore, kept in UserDefaults).
 enum HintDismissalStore {
     static let key = "lore.hintDismissals"
@@ -554,6 +519,7 @@ extension LastNightReminderScheduler {
     /// so there is never a second ask that day.
     static func dropPendingReminder(forNight nightDate: String) {
         let id = Self.identifier
+        LocalPushLog.clearIfNotFired(id: id, nightDates: [nightDate])
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: [nightDate]) }) {
@@ -565,25 +531,16 @@ extension LastNightReminderScheduler {
 
 // MARK: - Routing to RootView
 
-/// Feed cards and the add flow ask RootView to open things only it can present over the tabs:
-/// the add flow dated to a night, and the Stayed-in sheet.
+/// Feed cards ask RootView to open what only it can present over the tabs: the add flow dated
+/// to a night.
 final class EngagementRouter: ObservableObject {
     static let shared = EngagementRouter()
     /// Open the add flow dated to this night ("I was out → Log it", "Log a night").
     @Published var logNight: String? = nil
-    /// Open the Stayed-in sheet for this night.
-    @Published var stayedIn: String? = nil
-}
-
-/// The sheet item for Stayed in.
-struct StayedInRequest: Identifiable, Equatable {
-    let nightDate: String
-    var id: String { nightDate }
 }
 
 extension View {
-    /// RootView's side of `EngagementRouter`: opens the add flow dated to a night, and the
-    /// Stayed-in sheet.
+    /// RootView's side of `EngagementRouter`: opens the add flow dated to a night.
     func engagementRoutes(showAddFlow: Binding<Bool>, auth: AuthModel) -> some View {
         modifier(EngagementRoutes(showAddFlow: showAddFlow, auth: auth))
     }
@@ -593,7 +550,6 @@ private struct EngagementRoutes: ViewModifier {
     @Binding var showAddFlow: Bool
     @ObservedObject var auth: AuthModel
     @ObservedObject private var router = EngagementRouter.shared
-    @State private var stayedIn: StayedInRequest? = nil
 
     func body(content: Content) -> some View {
         content
@@ -602,21 +558,6 @@ private struct EngagementRoutes: ViewModifier {
                 router.logNight = nil
                 auth.prefillNightDate = night
                 showAddFlow = true
-            }
-            .onChange(of: router.stayedIn) { _, night in
-                guard let night else { return }
-                router.stayedIn = nil
-                // From the add flow: wait for it to close, then open over the tabs.
-                Task { @MainActor in
-                    if showAddFlow {
-                        showAddFlow = false
-                        try? await Task.sleep(nanoseconds: 600_000_000)
-                    }
-                    stayedIn = StayedInRequest(nightDate: night)
-                }
-            }
-            .sheet(item: $stayedIn) { request in
-                StayedInSheet(nightDate: request.nightDate, onClose: { stayedIn = nil })
             }
     }
 }

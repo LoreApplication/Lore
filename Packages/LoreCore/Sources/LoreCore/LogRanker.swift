@@ -474,9 +474,12 @@ public struct LogRanker {
 
     /// Opens the night's face-offs in `nightBand`: halving inside the band until its exact place
     /// is found. No cap (not even `perLog`), so the night always lands exactly where it belongs.
+    /// Never estimated: when Skip has passed over every night left in the window, the night takes
+    /// the window's edge its answers point to, as an exact place (an estimate there read as
+    /// "~#4" on a night you did rank).
     private mutating func startNight() {
         let band = nightBand ?? .fine
-        let limits = InsertLimits(maxAnswers: Int.max, estimateWhenCapped: true)
+        let limits = InsertLimits(maxAnswers: Int.max, estimateWhenCapped: false)
         var e = RankingEngine(items: nights, config: config)
         let s = e.beginInsert(id: nightId, bucket: band, limits: limits)
         engine = e

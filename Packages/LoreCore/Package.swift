@@ -27,7 +27,8 @@ let package = Package(
         // Vision and ImageIO. Shared by the app and the harness. No UIKit, no network.
         .target(name: "DeepvisionVision", dependencies: ["LoreCore"]),
         .executableTarget(name: "DeepvisionHarness", dependencies: ["LoreCore", "DeepvisionVision"]),
-        .testTarget(name: "LoreCoreTests", dependencies: ["LoreCore"]),
+        // Test resources: sample files read with `Bundle.module` (a Google Takeout zip for Maps import).
+        .testTarget(name: "LoreCoreTests", dependencies: ["LoreCore"], resources: [.copy("Resources")]),
         .testTarget(name: "DeepvisionVisionTests", dependencies: ["LoreCore", "DeepvisionVision"]),
     ],
     swiftLanguageVersions: [.v5]

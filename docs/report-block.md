@@ -24,13 +24,13 @@ People can report a night, a comment or an account, and block another account.
 | A friend's night in the feed | A "…" button next to Share with **Report night** and **Block @name**. |
 | A friend's night opened from the map | The same "…" button beside the score. |
 | A person in Find Friends (search results and contact suggestions) | A "…" button with **Report account** and **Block @name**. |
+| A comment | Its "…" and a long press on the row: **Report comment** and **Block @name**. A block takes their comments off the thread at once. |
+| Anyone's profile | A "…" at the top right: **Report account** and **Block @name**. A block switches the page to "You blocked @name." |
 | Report | A sheet: pick Spam, Harassment, Inappropriate content or Something else, add a note if you want, **Send report**. While it sends, the button says "Sending…" with a spinner and the sheet can't be closed. If it fails, a box says "Your report wasn't sent." with the reason, and the button says **Try again**. Once it's in, the page shows a check and "Report sent", and offers **Block @name**, which asks "Block @name?" (Block or Cancel) before it blocks. |
 | Block | A confirmation that says what blocking does. After it, that person's nights leave your feed and they leave Find Friends. |
 | Profile → gear (Settings) → Privacy | **Blocked people**: everyone you've blocked, each with **Unblock**. |
 
 The menu never shows on your own nights, on the sample cards a logged-out person sees, or on your own row.
-
-Comments have no menu yet, because comments are not in this branch. The database side is ready for them. See [For whoever adds comments](#for-whoever-adds-comments).
 
 ## What a block does
 

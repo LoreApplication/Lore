@@ -30,6 +30,9 @@ struct SBProfile: Codable, Identifiable {
     /// person, exactly as you sent it. Never their stored phone. Nil from servers that
     /// predate the column (BB-16) and from every other endpoint.
     var matchedPhone: String? = nil
+    /// Only from `match_contact_hashes`: which of the hashes you sent found this person, as you
+    /// sent it (lowercase hex). Never anything stored about them.
+    var matchedHash: String? = nil
     enum CodingKeys: String, CodingKey {
         case id, username, phone, bio
         case displayName = "display_name"
@@ -37,6 +40,7 @@ struct SBProfile: Codable, Identifiable {
         case tasteTags = "taste_tags"
         case inviteCode = "invite_code"
         case matchedPhone = "matched_phone"
+        case matchedHash = "matched_hash"
     }
 }
 
@@ -1255,14 +1259,14 @@ final class SupabaseAPI {
 
     /// The live project. Debug builds launched with `-LoreFakeServer <scenario>` use
     /// `FakeServer.baseURL` instead (see FakeServer.swift), so simulator tests never reach it.
-    static let liveBase = "https://uuvmkntzriiwnrqbjdtg.supabase.co"
+    static let liveBase = SupabaseProject.url
     private var base: String {
         #if DEBUG
         if let fake = FakeServer.activeBaseURL { return fake }
         #endif
         return SupabaseAPI.liveBase
     }
-    private let anon = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InV1dm1rbnR6cmlpd25ycWJqZHRnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NjY4NDksImV4cCI6MjA5ODI0Mjg0OX0.cQlz33AjVf8l7aCg7lvb01L2c6QjxFGbi_SJQxzkCyA"
+    private let anon = SupabaseProject.anonKey
 
     private let kUsername = "sb.username"
 
@@ -1296,6 +1300,29 @@ final class SupabaseAPI {
         vault.save(Self.tokens(auth))
         // A session is stored again: a refused one held for log out no longer applies.
         refusedSessionLock.withLock { refusedSession = nil }
+    }
+
+    /// The App Clip's session (docs/app-clip.md): someone who added their take in the clip and then
+    /// installed Lore is signed in already. Only called at launch with no session of its own.
+    func adoptClipSession(accessToken: String, refreshToken: String, userId: String, username: String) {
+        guard !isLoggedIn else { return }
+        save(SBAuthResponse(accessToken: accessToken, refreshToken: refreshToken, user: SBUser(id: userId)),
+             username: username)
+    }
+
+    /// The App Clip's hand-off (`ClipHandoff`): read once from the App Group container the clip and
+    /// the app share, then deleted, used or not. Without the App Group capability there's no
+    /// container and nothing happens.
+    func importClipHandoff(now: Date = Date()) {
+        guard !isLoggedIn,
+              let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ClipHandoff.appGroup)
+        else { return }
+        let file = folder.appendingPathComponent(ClipHandoff.fileName)
+        guard let data = try? Data(contentsOf: file) else { return }
+        try? FileManager.default.removeItem(at: file)
+        guard let handoff = ClipHandoff.decode(data, now: now) else { return }
+        adoptClipSession(accessToken: handoff.accessToken, refreshToken: handoff.refreshToken,
+                         userId: handoff.userId, username: handoff.username)
     }
 
     private static func tokens(_ auth: SBAuthResponse) -> SessionVault.Tokens {
@@ -1811,16 +1838,6 @@ final class SupabaseAPI {
 
     // MARK: Auth
 
-    /// Checks a code is real before we let signup proceed.
-    func validateInviteCode(_ code: String) async throws -> Bool {
-        let c = code.trimmingCharacters(in: .whitespaces).uppercased()
-        guard !c.isEmpty else { return false }
-        let data = try await call("/rest/v1/rpc/code_is_valid", method: "POST",
-                                  body: ["code": c], authd: false)
-        if let valid = try? JSONDecoder().decode(Bool.self, from: data) { return valid }
-        return false
-    }
-
     private func generateInviteCode(_ username: String) -> String {
         let clean = username.uppercased().filter { $0.isLetter || $0.isNumber }
         let prefix = String(clean.prefix(5))
@@ -1828,24 +1845,13 @@ final class SupabaseAPI {
         return "\(prefix.isEmpty ? "LORE" : prefix)\(suffix)"
     }
 
+    /// Open sign-up (20261220050000_open_signup.sql): anyone can make an account. `inviteCode` is
+    /// the code a friend's invite link brought, or "" for someone who came on their own. It only
+    /// credits that friend (`redeem_invite`); it is never a gate.
     func signUp(email: String, password: String, username: String, phone: String?,
                 inviteCode: String) async throws {
         let email = Self.cleanEmail(email)
         let codeUsed = inviteCode.trimmingCharacters(in: .whitespaces).uppercased()
-
-        // Dev bypass: a fixed code testers can use in Debug builds only.
-        // Compiled out of Release so the invite gate stays intact for shipped builds.
-        #if DEBUG
-        let isDevCode = codeUsed == "LOREDEV"
-        #else
-        let isDevCode = false
-        #endif
-
-        if !isDevCode {
-            guard try await validateInviteCode(codeUsed) else {
-                throw Err.api("That invite code isn't valid. Ask a friend for theirs.")
-            }
-        }
 
         // The users table is closed to anonymous reads; ask the server instead.
         // Argument name is `name` and the body is a JSON boolean. A missing function
@@ -1878,31 +1884,28 @@ final class SupabaseAPI {
             // An earlier try created the login and then failed. Sign in with the same email
             // and password and finish the steps it missed.
             try await resumeSignUp(email: email, password: password, username: username,
-                                   phone: phone, codeUsed: codeUsed, isDevCode: isDevCode)
+                                   phone: phone, codeUsed: codeUsed)
             return
         }
-        try await finishSignUp(auth, username: username, phone: phone,
-                               codeUsed: codeUsed, isDevCode: isDevCode)
+        try await finishSignUp(auth, username: username, phone: phone, codeUsed: codeUsed)
     }
 
-    /// Redeems the invite and inserts the profile with the new login's token, then stores the
-    /// session. If either step fails nothing is stored and the new session is signed out.
+    /// Redeems the invite (when there is a code) and inserts the profile with the new login's
+    /// token, then stores the session. If either request fails nothing is stored and the new
+    /// session is signed out.
     private func finishSignUp(_ auth: SBAuthResponse, username: String, phone: String?,
-                              codeUsed: String, isDevCode: Bool) async throws {
+                              codeUsed: String) async throws {
         let token = auth.accessToken
         let created: Data
         do {
-            // The server looks up the inviter, records the invite, and makes us follow
-            // the inviter. It must run before the profile insert: the database rejects
-            // a profile with no invite row. A retried sign-up redeems again harmlessly.
-            // Debug LOREDEV skips this, so that profile insert fails once the server
-            // trigger is in place.
-            if !isDevCode {
-                let redeemed = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
-                                              body: ["code": codeUsed], bearer: token)
-                guard (try? decode(Bool.self, redeemed)) == true else {
-                    throw Err.api("That invite code couldn't be used. Ask a friend for theirs.")
-                }
+            // With a code, the server looks up the inviter, records who brought whom, and makes
+            // us follow the inviter. It runs before the profile insert, as it always has, so the
+            // switch back to invite-only (app_config.signup_requires_invite) still works for
+            // link sign-ups. A code it can't use (an old link) answers false: the sign-up goes
+            // on without the credit. A failed request still stops here, so a retry can redeem.
+            if !codeUsed.isEmpty {
+                _ = try await call("/rest/v1/rpc/redeem_invite", method: "POST",
+                                   body: ["code": codeUsed], bearer: token)
             }
 
             // The server replaces invite_code with its own long random code; cache that one.
@@ -1931,7 +1934,7 @@ final class SupabaseAPI {
     /// has no profile row (an earlier sign-up failed partway), finish it. If the account is
     /// already complete, this is a normal sign-in.
     private func resumeSignUp(email: String, password: String, username: String, phone: String?,
-                              codeUsed: String, isDevCode: Bool) async throws {
+                              codeUsed: String) async throws {
         let auth: SBAuthResponse
         do {
             let data = try await call("/auth/v1/token?grant_type=password", method: "POST",
@@ -1955,8 +1958,7 @@ final class SupabaseAPI {
             save(auth, username: existing)
             return
         }
-        try await finishSignUp(auth, username: username, phone: phone,
-                               codeUsed: codeUsed, isDevCode: isDevCode)
+        try await finishSignUp(auth, username: username, phone: phone, codeUsed: codeUsed)
     }
 
     /// The account's username, or nil when it has no `users` row. Throws when it can't tell.
@@ -4509,6 +4511,52 @@ final class SupabaseAPI {
         return AppVersionGate.minimum(fromResponse: data)
     }
 
+    /// The People web's density (`algo_params.people_web_*`, PeopleWebPicks.swift): how many faces
+    /// and how one-night people fade. `standard` on any failure, or before those rows exist
+    /// (supabase/migrations/20261219120000_people_web_density.sql).
+    func fetchPeopleWebDensity() async -> PeopleWebDensity {
+        guard isLoggedIn, let data = try? await call("/rest/v1/algo_params", params: [
+            "key": "in.(\(PeopleWebDensity.keys.joined(separator: ",")))",
+            "select": "key,value",
+        ]) else { return .standard }
+        return PeopleWebDensity.from(algoParamsResponse: data)
+    }
+
+    /// Where the People web's tiers start (`algo_params.web_tier_*`, PeopleWebTiers.swift).
+    /// `standard` on any failure, or before those rows exist
+    /// (supabase/migrations/20261220120001_web_tiers.sql).
+    func fetchWebTierThresholds() async -> WebTierThresholds {
+        guard isLoggedIn, let data = try? await call("/rest/v1/algo_params", params: [
+            "key": "in.(\(WebTierThresholds.keys.joined(separator: ",")))",
+            "select": "key,value",
+        ]) else { return .standard }
+        return WebTierThresholds.from(algoParamsResponse: data)
+    }
+
+    /// The highest web tier you've seen (`users.web_tier_seen`). Nil when nothing is kept yet,
+    /// the column isn't on the server (the migration isn't applied), or it can't be read.
+    func fetchWebTierSeen() async -> Int? {
+        guard let uid = userId,
+              let data = try? await call("/rest/v1/users", params: ["id": "eq.\(uid)", "select": "web_tier_seen"])
+        else { return nil }
+        struct Row: Decodable { let web_tier_seen: Int? }
+        return (try? decode([Row].self, data))?.first?.web_tier_seen
+    }
+
+    /// Keeps the highest web tier you've seen. The server never lets it go down. False when it
+    /// didn't save (no column yet, offline): the phone's copy still holds it.
+    @discardableResult
+    func setWebTierSeen(_ tier: Int) async -> Bool {
+        guard let uid = userId else { return false }
+        do {
+            _ = try await call("/rest/v1/users", method: "PATCH", params: ["id": "eq.\(uid)"],
+                               body: ["web_tier_seen": tier], prefer: "return=minimal")
+            return true
+        } catch {
+            return false
+        }
+    }
+
     // MARK: Cover photo
 
     /// `ranked_feed` returns photos without `night_photos.id`, so a chosen cover can't be matched
@@ -4925,6 +4973,32 @@ final class SupabaseAPI {
         return found
     }
 
+    /// First run's "Already on Lore": who is on Lore among hashed contact numbers
+    /// (`ContactHashRequest`; 20261220050100_match_contact_hashes.sql). Only SHA-256 hashes of
+    /// E.164 numbers leave the phone, in calls of at most 300. The server shares
+    /// match_contacts' daily cap and stores nothing it was sent. You and anyone blocked are left
+    /// out. An empty answer when the function isn't on the server yet.
+    func matchContactHashes(_ batches: [[String]]) async throws -> [SBProfile] {
+        guard let me = userId else { return [] }
+        var found: [SBProfile] = []
+        var seen = Set<String>()
+        for batch in batches where !batch.isEmpty {
+            let data: Data
+            do {
+                data = try await call("/rest/v1/rpc/match_contact_hashes", method: "POST",
+                                      body: ["hashes": batch])
+            } catch let error as Err where error.isMissingFunction {
+                return found
+            }
+            let answered = try decode([SBProfile].self, data)
+            for user in SupabaseAPI.removingBlocked(answered, blocked: blockedIds, id: { $0.id })
+            where user.id.lowercased() != me.lowercased() && seen.insert(user.id.lowercased()).inserted {
+                found.append(user)
+            }
+        }
+        return found
+    }
+
     /// The PostgREST filter for usernames containing `query`, as typed. ILIKE treats `%` and `_`
     /// as wildcards and `\` as its escape character, so each is escaped to match itself
     /// ("a_b" must not find "axb"). PostgREST turns every `*` into `%`, and there is no way to
@@ -5053,7 +5127,9 @@ extension SupabaseAPI {
             "limit": "\(SupabaseAPI.commentPageSize)"
         ])
         let newestFirst = try decode([SBNightComment].self, data)
-        var comments = Array(newestFirst.reversed())
+        // A block made a moment ago: the server already hides these, this covers the gap.
+        var comments = SupabaseAPI.removingBlocked(Array(newestFirst.reversed()), blocked: blockedIds,
+                                                   id: { $0.userId })
         let names = await usernames(for: comments.map { $0.userId })
         for i in comments.indices {
             comments[i].username = names[comments[i].userId.lowercased()]
@@ -6771,5 +6847,256 @@ extension SupabaseAPI {
               let data = try? await call("/rest/v1/rpc/profile_shelf", method: "POST", body: ["p_user": id])
         else { return nil }
         return shelfTopNight(fromRPCBody: data)
+    }
+}
+
+// MARK: - Hall of Fame and reactions
+//
+// Backed by supabase/migrations/20261219200000_hall_of_fame_reactions.sql (NOT APPLIED yet):
+// `nights.hall_of_fame_at`, `night_hall_of_fame(p_night_ids)` and `night_likes.kind`. Until it is
+// applied every read here answers "nothing" and every write says so (`.notOnServer`), so the app
+// keeps your marks on your phone and saves reactions as plain likes.
+
+/// What a Hall of Fame write did.
+enum HallOfFameWrite: Equatable {
+    /// The server has it.
+    case saved
+    /// The server has no such column yet, or the night isn't on the server yet: keep it on the
+    /// phone and try again later.
+    case notOnServer
+    /// That year is already full on the server (`hall_of_fame_full`).
+    case full
+}
+
+/// One `night_hall_of_fame` row.
+struct SBHallOfFameRow: Decodable, Equatable {
+    let nightId: String
+    let userId: String
+    let username: String?
+    let displayName: String?
+    let avatarUrl: String?
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case userId = "user_id"
+        case username
+        case displayName = "display_name"
+        case avatarUrl = "avatar_url"
+    }
+
+    /// First name, else username. Empty when neither can be read.
+    var shownName: String {
+        let display = displayName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if let first = display.split(separator: " ").first { return String(first) }
+        return username ?? ""
+    }
+}
+
+/// One of someone's Hall of Fame nights, as `fetchHallOfFame(userId:)` reads it.
+struct SBHallOfFameNight: Decodable, Equatable {
+    let id: String
+    let date: String
+    let title: String
+    var mark: HallOfFameMark { HallOfFameMark(nightId: id, day: date) }
+}
+
+/// One `night_likes` row with its word.
+struct SBReactionRow: Decodable {
+    let nightId: String
+    let userId: String
+    let kind: String?
+    enum CodingKeys: String, CodingKey {
+        case nightId = "night_id"
+        case userId = "user_id"
+        case kind
+    }
+}
+
+extension SupabaseAPI {
+    /// The signed-in user's marked nights: id and day. Nil while the column isn't on the server.
+    func fetchMyHallOfFame() async -> [HallOfFameMark]? {
+        guard let uid = userId else { return nil }
+        return await fetchHallOfFame(userId: uid)?.map(\.mark)
+    }
+
+    /// Someone's marked nights that you can read (row level security on nights decides), newest
+    /// night first. Nil while the column isn't on the server or the answer can't be read.
+    func fetchHallOfFame(userId id: String) async -> [SBHallOfFameNight]? {
+        guard isLoggedIn, SupabaseAPI.isUUID(id), !isBlocked(id) else { return nil }
+        guard let data = try? await call("/rest/v1/nights", params: [
+            "user_id": "eq.\(id)", "hall_of_fame_at": "not.is.null",
+            "select": "id,date,title", "order": "date.desc,id.desc", "limit": "200",
+        ]) else { return nil }
+        return try? decode([SBHallOfFameNight].self, data)
+    }
+
+    /// Which of these nights their owners put in their Hall of Fame (lowercased ids). Empty
+    /// while the column isn't on the server.
+    func fetchHallOfFameFlags(nightIds: [String]) async -> Set<String> {
+        let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
+        guard isLoggedIn, !ids.isEmpty else { return [] }
+        struct Row: Decodable { let id: String }
+        var out = Set<String>()
+        for start in stride(from: 0, to: ids.count, by: 60) {
+            let chunk = ids[start..<min(start + 60, ids.count)]
+            guard let data = try? await call("/rest/v1/nights", params: [
+                "id": "in.(\(chunk.joined(separator: ",")))", "hall_of_fame_at": "not.is.null", "select": "id",
+            ]), let rows = try? decode([Row].self, data) else { return out }
+            for row in rows { out.insert(row.id.lowercased()) }
+        }
+        return out
+    }
+
+    /// Who put their side of each night in their Hall of Fame (`night_hall_of_fame`), keyed by
+    /// lowercased night id. Empty while the function isn't on the server.
+    func fetchHallOfFamePeople(nightIds: [String]) async -> [String: [HallOfFamePerson]] {
+        let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
+        guard isLoggedIn, !ids.isEmpty else { return [:] }
+        var out: [String: [HallOfFamePerson]] = [:]
+        for start in stride(from: 0, to: ids.count, by: 60) {
+            let chunk = Array(ids[start..<min(start + 60, ids.count)])
+            guard let data = try? await call("/rest/v1/rpc/night_hall_of_fame", method: "POST",
+                                             body: ["p_night_ids": chunk]),
+                  let rows = try? decode([SBHallOfFameRow].self, data) else { return out }
+            for row in rows where !isBlocked(row.userId) {
+                out[row.nightId.lowercased(), default: []].append(
+                    HallOfFamePerson(userId: row.userId, name: row.shownName, avatarURL: row.avatarUrl))
+            }
+        }
+        return out
+    }
+
+    /// Puts your night in your Hall of Fame, or takes it out. The server stamps the time and
+    /// checks the yearly limit; row level security lets this touch only your own night.
+    func setHallOfFame(nightId: String, _ on: Bool) async throws -> HallOfFameWrite {
+        guard userId != nil else { throw Err.api("Not signed in.") }
+        guard SupabaseAPI.isServerNightId(nightId) else { return .notOnServer }
+        do {
+            // The server ignores the time sent and stamps its own.
+            let value: Any = on ? (ISO8601DateFormatter().string(from: Date()) as Any) : (NSNull() as Any)
+            let data = try await call("/rest/v1/nights", method: "PATCH", params: ["id": "eq.\(nightId)", "select": "id"],
+                                      body: ["hall_of_fame_at": value], prefer: "return=representation")
+            struct Row: Decodable { let id: String }
+            // No row: the night hasn't reached the server yet.
+            return ((try? decode([Row].self, data)) ?? []).isEmpty ? .notOnServer : .saved
+        } catch let error as Err where error.isMissingColumn {
+            return .notOnServer
+        } catch let error as Err {
+            if case .http(_, let code, let message) = error,
+               code == "P0001" || message.contains("hall_of_fame_full") { return .full }
+            throw error
+        }
+    }
+
+    /// Everyone's reaction to these nights that you can read, newest first. A server without
+    /// `night_likes.kind` yet answers with plain likes, which are Legendary.
+    /// Nil when the answer couldn't be read (the cards keep what they show).
+    func fetchReactions(nightIds: [String]) async -> [String: [NightReaction]]? {
+        let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
+        guard isLoggedIn, !ids.isEmpty else { return nil }
+        var rows: [SBReactionRow] = []
+        for start in stride(from: 0, to: ids.count, by: 60) {
+            let chunk = ids[start..<min(start + 60, ids.count)]
+            var params = ["night_id": "in.(\(chunk.joined(separator: ",")))", "select": "night_id,user_id,kind",
+                          "order": "created_at.desc", "limit": "600"]
+            var data = try? await call("/rest/v1/night_likes", params: params)
+            if data == nil {
+                params["select"] = "night_id,user_id"
+                data = try? await call("/rest/v1/night_likes", params: params)
+            }
+            guard let data, let page = try? decode([SBReactionRow].self, data) else { return nil }
+            rows += page.filter { !isBlocked($0.userId) }
+        }
+        let profiles = await reactionProfiles(Set(rows.map { $0.userId.lowercased() }))
+        var out: [String: [NightReaction]] = [:]
+        for row in rows {
+            guard let kind = ReactionKind(server: row.kind) else { continue }
+            let p = profiles[row.userId.lowercased()]
+            out[row.nightId.lowercased(), default: []].append(
+                NightReaction(userId: row.userId, name: p?.name ?? "", avatarURL: p?.avatar, kind: kind))
+        }
+        return out
+    }
+
+    /// First names (else usernames) and avatars from `public_profiles`.
+    private func reactionProfiles(_ ids: Set<String>) async -> [String: (name: String, avatar: String?)] {
+        guard !ids.isEmpty,
+              let data = try? await call("/rest/v1/public_profiles", params: [
+                  "id": "in.(\(ids.sorted().joined(separator: ",")))", "select": "id,username,display_name,avatar_url",
+              ]),
+              let rows = try? decode([SBProfile].self, data) else { return [:] }
+        var out: [String: (name: String, avatar: String?)] = [:]
+        for row in rows {
+            let first = row.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
+                .split(separator: " ").first.map(String.init)
+            out[row.id.lowercased()] = (first ?? row.username, row.avatarUrl)
+        }
+        return out
+    }
+
+    /// Saves your reaction (nil takes it back). One per person per night: the old row goes first,
+    /// then the new word. A server without `night_likes.kind` yet saves a plain like.
+    func setReaction(nightId: String, _ kind: ReactionKind?) async throws {
+        guard let uid = userId, SupabaseAPI.isServerNightId(nightId) else {
+            throw Err.api(Reactions.saveFailed)
+        }
+        _ = try await call("/rest/v1/night_likes", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)", "user_id": "eq.\(uid)"])
+        guard let kind else { return }
+        do {
+            _ = try await call("/rest/v1/night_likes", method: "POST",
+                               params: ["on_conflict": "night_id,user_id"],
+                               body: ["night_id": nightId, "user_id": uid, "kind": kind.rawValue],
+                               prefer: "resolution=ignore-duplicates,return=minimal")
+        } catch let error as Err where error.isMissingColumn {
+            try await likeNight(nightId)
+        }
+    }
+}
+
+// MARK: - The invite loop: share tokens and asks
+// (supabase/migrations/20261219200100_night_asks.sql, not applied yet: until it is, every call
+// below throws `Err.isMissingFunction` and its caller falls back, as each says.)
+
+extension SupabaseAPI {
+    /// The owner's share token for a public night of theirs, for one kind of share (story,
+    /// Messages, link). Nil for a private night or someone else's. Throws until the migration
+    /// is applied; the link then goes out without a token, so nobody can ask from it.
+    func nightShareToken(nightId: String, via: NightShareLink.Via) async throws -> String? {
+        guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return nil }
+        let data = try await call("/rest/v1/rpc/night_share_token", method: "POST",
+                                  body: ["p_night_id": nightId.lowercased(), "p_via": via.rawValue])
+        // `try?` flattens the decoded `String?`: a JSON null (private night) lands in the else.
+        guard let raw = try? JSONDecoder().decode(String?.self, from: data) else { return nil }
+        return Invite.normalizedClaimToken(raw)
+    }
+
+    /// "Ask Noah to add you": asks once from the owner's share link. Nothing about the asker
+    /// shows anywhere until the owner adds them.
+    func askToJoinNight(shareToken: String) async throws -> NightAskRules.AskResult {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard let t = Invite.normalizedClaimToken(shareToken) else { return .invalid }
+        struct Row: Decodable { let status: String }
+        let data = try await call("/rest/v1/rpc/ask_to_join_night", method: "POST", body: ["p_token": t])
+        let status = try decode([Row].self, data).first?.status ?? ""
+        return NightAskRules.AskResult(rawValue: status) ?? .invalid
+    }
+
+    /// The signed-in owner's asks from the last 7 days, newest first. Throws until the migration
+    /// is applied (Activity then shows none).
+    func fetchMyNightAsks() async throws -> [NightAsk] {
+        guard isLoggedIn else { return [] }
+        let data = try await call("/rest/v1/rpc/my_night_asks", method: "POST", body: [String: String]())
+        return try NightAsk.decodeList(data)
+    }
+
+    /// Add (tags them on the whole night) or Ignore (silent). `.gone` when it expired or was
+    /// answered already.
+    func answerNightAsk(id: String, add: Bool) async throws -> NightAskRules.AnswerResult {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard SupabaseAPI.isUUID(id) else { return .gone }
+        let data = try await call("/rest/v1/rpc/answer_night_ask", method: "POST",
+                                  body: ["p_ask_id": id.lowercased(), "p_add": add] as [String: Any])
+        let raw = (try? JSONDecoder().decode(String.self, from: data)) ?? ""
+        return NightAskRules.AnswerResult(rawValue: raw) ?? .gone
     }
 }

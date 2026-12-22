@@ -82,7 +82,7 @@ public struct SharedNightPayloadPerson: Decodable, Equatable {
     /// Their own night here (nil for someone who was only tagged).
     public let nightId: String?
     public let hasOwnNight: Bool
-    /// 1-based place of their night among their own nights, sent only inside their top 5
+    /// 1-based place of their night among their own nights, sent only inside their top 10
     /// (always for you). See `SharedRank`.
     public let rankPosition: Int?
     public let ranked: Bool
@@ -305,9 +305,9 @@ public func peopleAtStop(tags: [StopTag], stopId: String) -> [String] {
     return out
 }
 
-// MARK: Top-5 rank rule
+// MARK: Top-10 rank rule
 
-/// How a person's rank shows on the shared night: their place only inside their own top 5
+/// How a person's rank shows on the shared night: their place only inside their own top 10
 /// (always for you); outside it just "Ranked"; nothing before they rank.
 public enum SharedRank: Equatable {
     case position(Int)
@@ -316,7 +316,7 @@ public enum SharedRank: Equatable {
 
     /// From a night's 0-based `rank_index` (and bucket, for a night ranked into a bucket only).
     public init(rankIndex: Int?, bucket: String? = nil, isMe: Bool) {
-        if let i = rankIndex, i >= 0, isMe || i < 5 {
+        if let i = rankIndex, i >= 0, isMe || i < FriendRank.showMax {
             self = .position(i + 1)
         } else if rankIndex != nil || bucket != nil {
             self = .ranked
@@ -327,7 +327,7 @@ public enum SharedRank: Equatable {
 
     /// From what `shared_night` sends (the server has already applied the rule).
     public init(person: SharedNightPayloadPerson) {
-        if let p = person.rankPosition, p >= 1, person.isMe || p <= 5 {
+        if let p = person.rankPosition, p >= 1, person.isMe || p <= FriendRank.showMax {
             self = .position(p)
         } else if person.ranked {
             self = .ranked

@@ -2,7 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// BB-20: the Feed's Invite opened the share sheet even when the invite code hadn't loaded, so
-/// the text carried a bare link with no code, and signup needs the code. Every Invite button
+/// the text carried a bare link with no code, which can't connect the friend. Every Invite button
 /// now goes through `inviteShareAction`, as Find Friends already guarded.
 final class InviteShareActionTests: XCTestCase {
 
@@ -16,11 +16,12 @@ final class InviteShareActionTests: XCTestCase {
         XCTAssertEqual(inviteShareAction(code: "  \n"), .failed(inviteCodeMissingMessage))
     }
 
-    func testACodeSharesTheMessageWithTheCodeInIt() {
+    func testACodeSharesTheMessageWithTheCodeInItsLink() {
         let action = inviteShareAction(code: "AB12CD")
         XCTAssertEqual(action, .share(message: Invite.message(code: "AB12CD")))
         guard case .share(let message) = action else { return XCTFail("expected a share") }
-        XCTAssertTrue(message.contains("Sign up with my invite code: AB12CD"))
+        XCTAssertTrue(message.contains("Tap my link to join:"))
+        XCTAssertFalse(message.lowercased().contains("invite code"))
         XCTAssertTrue(message.contains(Invite.link(code: "AB12CD")))
     }
 

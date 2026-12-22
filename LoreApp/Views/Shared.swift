@@ -141,19 +141,20 @@ struct Chip: View {
     let icon: String
     let highlight: Bool
     var body: some View {
+        // The facelift: a highlighted chip is ink on the pastel gradient, the others a `fill` chip.
         HStack(spacing: Theme.spaceXS) {
             Image(systemName: icon).font(Theme.caption)
-                .foregroundColor(highlight ? Theme.accent : Theme.textSecondary)
+                .foregroundColor(highlight ? Facelift.Colors.ink : Theme.textSecondary)
             Text(name).font(Theme.caption)
                 .fixedSize(horizontal: false, vertical: true)
             if highlight {
-                Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Theme.accent)
+                Image(systemName: "star.fill").font(Theme.caption).foregroundColor(Facelift.Colors.ink)
             }
         }
-        .foregroundColor(Theme.text)
+        .foregroundColor(highlight ? Facelift.Colors.ink : Theme.text)
         .padding(.horizontal, Theme.spaceSM).padding(.vertical, 3)
-        .background(highlight ? Theme.accentWash : Theme.background)
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(highlight ? Theme.accent : Theme.border, lineWidth: 1))
+        .background { FaceliftAccentGround(shape: RoundedRectangle(cornerRadius: 14), on: highlight,
+                                           off: Facelift.Colors.fill) }
         .clipShape(RoundedRectangle(cornerRadius: 14))
     }
 }
@@ -184,16 +185,17 @@ struct PrimaryButton: View {
         Button(action: action) {
             HStack(spacing: Theme.spaceSM) {
                 if busy {
-                    ProgressView().tint(disabled ? Theme.textSecondary : Theme.onAccent)
+                    ProgressView().tint(disabled ? Theme.textSecondary : Facelift.Colors.ink)
                 }
                 Text(title)
             }
             .font(Theme.body).fontWeight(.semibold)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 15)
-            .background(disabled ? Theme.border : Theme.accent)
-            .foregroundColor(disabled ? Theme.textSecondary : Theme.onAccent)
-            .cornerRadius(Theme.radiusLG)
+            // The facelift's one accent: ink on the pastel gradient pill (was white on crimson).
+            .background { FaceliftAccentGround(shape: Capsule(), on: !disabled, off: Theme.border) }
+            .foregroundColor(disabled ? Theme.textSecondary : Facelift.Colors.ink)
+            .contentShape(Capsule())
         }
         .disabled(disabled)
     }
@@ -651,6 +653,19 @@ struct WrappingPlaceholder: ViewModifier {
 /// (`LoreWordmark` in Assets.xcassets), so it takes `Theme.text` in light and dark mode. It
 /// replaces the "Lore" title that was set in `Theme.display` on the header and on login.
 struct LoreWordmark: View {
+    /// How big it's drawn: the header's mark, or the Feed's title (the facelift's "lore." in place
+    /// of the word "Feed", 58 pt tall as in the Orbit nav mockup).
+    enum Size: Equatable {
+        case header, feedTitle
+
+        /// Height at the default text size.
+        var baseHeight: CGFloat { self == .header ? LoreWordmark.baseHeight : LoreWordmark.feedTitleBaseHeight }
+        /// The most it grows with large text sizes.
+        var maxHeight: CGFloat { self == .header ? LoreWordmark.maxHeight : LoreWordmark.feedTitleMaxHeight }
+        /// The drawn height for `scaled`, the base height scaled for the text size.
+        func height(scaled: CGFloat) -> CGFloat { min(scaled, maxHeight) }
+    }
+
     /// The asset's name.
     static let imageName = "LoreWordmark"
     /// What VoiceOver reads.
@@ -660,16 +675,24 @@ struct LoreWordmark: View {
     static let baseHeight: CGFloat = 26
     /// The most it grows with large text sizes: it's a logo, not text to read.
     static let maxHeight: CGFloat = 36
+    /// The Feed's title: 58 pt at the default size (the mockup's), growing a little at most.
+    static let feedTitleBaseHeight: CGFloat = 58
+    static let feedTitleMaxHeight: CGFloat = 64
 
     /// The drawn height for `scaled`, the base height scaled for the text size.
     static func height(scaled: CGFloat) -> CGFloat { min(scaled, maxHeight) }
 
     /// Marks it as the screen's heading, as the "Lore" title was.
     let isHeader: Bool
-    @ScaledMetric(relativeTo: .largeTitle) private var scaledHeight: CGFloat = LoreWordmark.baseHeight
+    let size: Size
+    /// Each size's base height, scaled for the text size. (Each scales its own base: a metric of 1
+    /// doesn't grow, because SwiftUI rounds the scaled value.)
+    @ScaledMetric(relativeTo: .largeTitle) private var headerHeight: CGFloat = LoreWordmark.baseHeight
+    @ScaledMetric(relativeTo: .largeTitle) private var feedTitleHeight: CGFloat = LoreWordmark.feedTitleBaseHeight
 
-    init(isHeader: Bool = false) {
+    init(isHeader: Bool = false, size: Size = .header) {
         self.isHeader = isHeader
+        self.size = size
     }
 
     var body: some View {
@@ -677,7 +700,7 @@ struct LoreWordmark: View {
             .renderingMode(.template)
             .resizable()
             .scaledToFit()
-            .frame(height: Self.height(scaled: scaledHeight))
+            .frame(height: size.height(scaled: size == .header ? headerHeight : feedTitleHeight))
             .foregroundStyle(Theme.text)
             .accessibilityLabel(Text(Self.accessibilityLabel))
             // Read as the name it is ("Lore, heading"), not as a picture.
@@ -820,6 +843,44 @@ struct WrapHStack: Layout {
     }
 }
 
+/// The stack a list of night cards sits in, on a page that scrolls: a plain stack for a short list,
+/// a lazy one for a long history (`NightsTab.buildsWholeList`). Both are as wide as the page.
+///
+/// For the lazy one, give every `ForEach` element exactly one view: a row that is sometimes one
+/// view and sometimes two changes the stack's count and length as it is built and dropped.
+struct NightListStack<Content: View>: View {
+    /// Every night in the list, whatever filter is on.
+    let count: Int
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if NightsTab.buildsWholeList(count: count) {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            LazyVStack(alignment: .leading, spacing: spacing, content: content)
+        }
+    }
+}
+
+/// The width a wrapping flow (ChoiceCardView.MetaFlow, SpotRow.MetaFlow,
+/// ItineraryLine.RouteFlow and the morning debrief's RouteFlow) lays its parts out for when it
+/// places them or reports their baselines.
+///
+/// sizeThatFits lays out for the proposed width. The bounds a parent then gives the flow can be
+/// narrower: a parent that hugs its child hands it the width of its widest row, which is less
+/// than the proposal whenever the content doesn't fill the proposal. Laying out again for that
+/// narrower width can wrap a part or segment that fit at the proposed width, so the placed rows
+/// are taller than the height sizeThatFits reported and run over what is below. Using the
+/// proposal's width here lays the parts out exactly as sizeThatFits did. (This was not the Pro
+/// Max profile freeze, which outlived it: see `NightListStack`.) With no finite proposal (an
+/// ideal-size query), the bounds are the width.
+func flowLayoutWidth(proposal: ProposedViewSize, bounds: CGRect) -> CGFloat {
+    if let width = proposal.width, width.isFinite { return width }
+    return bounds.width
+}
+
 /// The tag on example content in the first-run screens (Nights, Spots, Feed), so an
 /// example never reads as a real night or a real spot.
 struct ExampleTag: View {
@@ -836,6 +897,70 @@ struct ExampleTag: View {
             .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
             .clipShape(Capsule())
             .accessibilityLabel(FirstRunExamples.label)
+    }
+}
+
+// MARK: - Layout spruce-ups (LoreCore's LayoutSpruce.swift)
+
+/// A screen's big lowercase title ("lists", "activity") in the facelift's Gelasio semibold
+/// italic. It grows with Dynamic Type up to `SpruceTitle.maxSize`, then scales down to fit
+/// rather than break or truncate the word. VoiceOver reads the screen's name as before, as a
+/// heading. Feed's title is the lore. wordmark, not this.
+struct SpruceScreenTitle: View {
+    let title: String
+    @ScaledMetric(relativeTo: .largeTitle) private var scaled: CGFloat = CGFloat(SpruceTitle.baseSize)
+
+    /// The size the title draws at for a Dynamic Type `scaled` size.
+    static func pointSize(scaled: CGFloat) -> CGFloat {
+        CGFloat(SpruceTitle.pointSize(scaled: Double(scaled)))
+    }
+
+    /// Gelasio semibold italic at a fixed `size` (it's already scaled), or the system serif
+    /// italic if the font isn't in the bundle.
+    static func font(size: CGFloat) -> Font {
+        let name = Facelift.FontName.serifSemiBoldItalic
+        guard Facelift.FontName.isAvailable(name) else {
+            return Font.system(size: size, weight: .semibold, design: .serif).italic()
+        }
+        return Font.custom(name, fixedSize: size)
+    }
+
+    var body: some View {
+        let size = Self.pointSize(scaled: scaled)
+        Text(SpruceTitle.text(title))
+            .font(Self.font(size: size))
+            .foregroundColor(Theme.text)
+            .lineLimit(1)
+            .minimumScaleFactor(CGFloat(SpruceTitle.minimumScale))
+            // The italic's last letter leans past its advance; this keeps it from being clipped.
+            .padding(.trailing, size * 0.06)
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+extension View {
+    /// A night card's ground: one rounded card with a 1 pt hairline (the accent, 2 pt, on a
+    /// night just logged). Light grey on the white page, warm card on dark paper.
+    func spruceNightCard(fresh: Bool = false) -> some View {
+        let shape = RoundedRectangle(cornerRadius: CGFloat(SpruceCard.radius), style: .continuous)
+        // The facelift: the card's edge is the 1 pt glass hairline; a night just logged gets
+        // the pastel gradient, 2 pt.
+        return background(Theme.surface)
+            .clipShape(shape)
+            .overlay {
+                if fresh {
+                    shape.strokeBorder(Facelift.Gradients.pastel, lineWidth: 2)
+                } else {
+                    shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1)
+                }
+            }
+    }
+
+    /// Lets a night card in a container padded `containerEdge` from the screen's edge reach to
+    /// `SpruceCard.screenEdge` (6 pt) from it.
+    func spruceCardBleed(containerEdge: CGFloat = Theme.pageEdge) -> some View {
+        padding(.horizontal, -CGFloat(SpruceCard.bleed(containerEdge: Double(containerEdge))))
     }
 }
 

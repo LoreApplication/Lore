@@ -379,21 +379,28 @@ struct FeedCardsShot: View {
     @State var posts: [FeedPost]
     /// Profile v2 (nav v2): the Activity bell's unread dot (`nav-feed`).
     var bellDot = false
+    /// The initial on your planet in the Orbit nav.
+    var initial = ""
 
     var body: some View {
         VStack(spacing: 0) {
             // The bell shows when the launch flags give Feed one, as RootView draws it.
             HeaderView(tab: .feed, activityBell: MainNav().hasActivityBell, activityDot: bellDot)
             ScrollView {
-                LazyVStack(spacing: Theme.spaceXXL) {
+                LazyVStack(spacing: FeedView.postSpacing) {
                     ForEach($posts) { $post in
                         FeedPostCard(post: $post, showScore: true)
+                            .spruceCardBleed()
                     }
                 }
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceSM).padding(.bottom, 90)
             }
-            TabBarView(tab: .feed, onTab: { _ in }, onAdd: {})
         }
+        // As RootView places the Orbit nav: an inset, so the feed scrolls under its fade.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            TabBarView(tab: .feed, onTab: { _ in }, onAdd: {}, initial: initial)
+        }
+        .background(Theme.background.ignoresSafeArea())
     }
 }
 

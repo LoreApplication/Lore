@@ -25,7 +25,8 @@ import LoreCore
 // - `nav-lists`: the Lists tab (layout A with its small map), as `lists` (`ListsShots`) draws it.
 
 enum ProfileV2Shots {
-    static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend"]
+    static let screens = ["profile-v2-people", "profile-v2-nights", "profile-v2-gallery", "profile-v2-friend",
+                          "profile-v2-friend-one", "profile-v2-friend-zero"]
 
     private static func id(_ n: Int) -> String { String(format: "0de00000-0000-4000-8000-0000000000e%d", n) }
 
@@ -75,15 +76,61 @@ enum ProfileV2Shots {
         return riley
     }
 
-    static var friendFixture: ProfileV2Fixture {
+    static var friendFixture: ProfileV2Fixture { friendFixtureOpening(.people) }
+
+    /// Who came along on your nights with Sam (the shared web): Kemi and Jess twice, Ade and Theo
+    /// once.
+    static var samSharedPeople: [PeopleRow] {
+        func row(_ id: String, _ name: String, _ n: Int) -> PeopleRow {
+            PeopleRow(id: id, userId: id, username: name.lowercased(), name: name, kind: .lore, nightsTogether: n)
+        }
+        return [row(id(4), "Kemi Adeyemi", 2), row(id(1), "Jess Moreau", 2), row(id(6), "Ade Bello", 1),
+                row(id(3), "Theo Lam", 1)]
+    }
+
+    /// Sam's profile, opening on `tab` (the shelf is on Nights): three nights together, on three
+    /// weekends in a row.
+    static func friendFixtureOpening(_ tab: ProfileV2Tab) -> ProfileV2Fixture {
         ProfileV2Fixture(circle: samCircle, myId: ProfileShots.rileyId,
                          togetherLine: ProfileV2Copy.youAnd(name: "Sam", weekendStreak: 3, nightsTogether: 9),
                          // Nov 28, Dec 5 and Dec 12: the three weekends.
                          togetherNightIds: ["0de00000-0000-4000-8000-00000000d005",
                                             "0de00000-0000-4000-8000-00000000d002",
                                             "0de00000-0000-4000-8000-00000000d003"],
+                         sharedPeople: samSharedPeople,
                          friendTopNight: ProfileShelfShots.samTopNight,
-                         initialTab: .people)
+                         initialTab: tab)
+    }
+
+    /// `profile-v2-friend-one`: one night together (WV Holiday Bar Crawl), Jess came along.
+    static var friendOneFixture: ProfileV2Fixture {
+        var f = friendFixtureOpening(.people)
+        f.togetherNightIds = ["0de00000-0000-4000-8000-00000000d003"]
+        f.sharedPeople = [PeopleRow(id: id(1), userId: id(1), username: "jessmoreau", name: "Jess Moreau",
+                                    kind: .lore, nightsTogether: 1)]
+        return f
+    }
+
+    /// `profile-v2-friend-zero`: no nights together yet; you both go out with Kemi and Jess.
+    static var friendZeroFixture: ProfileV2Fixture {
+        var f = friendFixtureOpening(.people)
+        f.togetherNightIds = []
+        f.sharedPeople = []
+        return f
+    }
+
+    static var friendZeroMutuals: [MutualPerson] {
+        [MutualPerson(userId: id(4), username: "kemi.a", displayName: "Kemi Adeyemi", nightsWithYou: 3, nightsWithThem: 7),
+         MutualPerson(userId: id(1), username: "jessmoreau", displayName: "Jess Moreau", nightsWithYou: 6, nightsWithThem: 3)]
+    }
+
+    /// The friend sheet's v2 data and header extras for a `profile-v2-friend…` screen.
+    static func friendScreen(_ name: String) -> (fixture: ProfileV2Fixture, extras: FriendExtrasFixture) {
+        switch name {
+        case "profile-v2-friend-one": return (friendOneFixture, FriendExtrasFixture(cityRank: .top5))
+        case "profile-v2-friend-zero": return (friendZeroFixture, FriendExtrasFixture(mutuals: friendZeroMutuals, cityRank: .top5))
+        default: return (friendFixture, FriendExtrasFixture(cityRank: .top5))
+        }
     }
 
     // MARK: The older profile screens, with the flag on
@@ -122,6 +169,9 @@ enum ProfileV2Shots {
 struct ProfileV2ShotScreen: View {
     let name: String
     @ObservedObject var auth: AuthModel
+    /// The Orbit nav screenshot (`OrbitShots`): Riley's initial and a follow request, so the dot
+    /// on "you" shows, as in the mockup.
+    var orbit = false
     @StateObject private var model = AppModel()
     @State private var tab: ProfileTab = .nights
     @State private var scroll: ProfileScrollRequest? = nil
@@ -129,7 +179,8 @@ struct ProfileV2ShotScreen: View {
     @State private var showFriend = false
 
     private var ownTab: ProfileV2Tab {
-        switch name {
+        // `-dark` takes the same screen in Dark mode.
+        switch name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name {
         case "profile-v2-nights", UntaggedNightShots.nightsScreen: return .nights
         case "profile-v2-gallery": return .gallery
         default: return .people
@@ -140,18 +191,23 @@ struct ProfileV2ShotScreen: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 0) {
-                HeaderView(tab: .profile, followRequests: 0)
+                HeaderView(tab: .profile, followRequests: orbit ? 1 : 0)
                 ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
                             headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: ownTab))
-                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+            }
+            // As RootView places the Orbit nav: an inset, so the page scrolls under its fade.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                TabBarView(tab: .profile, onTab: { _ in }, onAdd: {}, initial: orbit ? "R" : "",
+                           followRequests: orbit ? 1 : 0)
             }
         }
         .sheet(isPresented: $showFriend) {
             NavigationStack {
                 FriendProfileView(ref: FriendRef(id: ProfileShots.samId, username: "samokafor"),
                                   fixture: ProfileShots.samFixture, crumbDepth: 1,
-                                  v2Fixture: ProfileV2Shots.friendFixture)
+                                  v2Fixture: ProfileV2Shots.friendScreen(name).fixture)
                     .environment(\.nightScoresVisible, model.nightScoresVisible)
+                    .environment(\.friendExtrasFixture, ProfileV2Shots.friendScreen(name).extras)
                     .environment(\.profileTrail, ProfileTrail(names: ["Riley", "Sam"], jump: { _ in }))
                     .toolbar {
                         ToolbarItem(placement: .navigationBarTrailing) {
@@ -168,11 +224,19 @@ struct ProfileV2ShotScreen: View {
             MyNightsSnapshot.shared.db = db
             MyNightsSnapshot.shared.userId = ProfileShots.rileyId
             MyNightsSnapshot.shared.initial = "R"
-            if name == "profile-v2-friend" {
+            if name.hasPrefix("profile-v2-friend") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { showFriend = true }
             }
         }
     }
+}
+
+// MARK: - Orbit nav
+
+/// The Orbit nav's screenshots, as the mockup's sheet shows it (nav round 2): Feed with the
+/// lore. title, and you (Profile) with a follow request's dot, in light and dark.
+enum OrbitShots {
+    static let screens = ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark"]
 }
 
 // MARK: - Nav v2
@@ -216,6 +280,8 @@ enum NavV2Shots {
 /// on. `ScreenshotHarness` opens it for any `nav-` name.
 struct NavV2ShotScreen: View {
     let name: String
+    /// For the Orbit screens on Profile.
+    var auth: AuthModel? = nil
     @StateObject private var model = AppModel()
     @StateObject private var activity = ActivityModel(events: NavV2Shots.activityEvents())
 
@@ -232,10 +298,15 @@ struct NavV2ShotScreen: View {
             case "nav-lists":
                 // The Lists tab's own screenshot (layout A, `ListsShots`, ListsHomeView.swift).
                 ListsShotScreen(name: "lists")
+            case "nav-orbit-you", "nav-orbit-you-dark":
+                if let auth { ProfileV2ShotScreen(name: "profile-v2-nights", auth: auth, orbit: true) }
+            case "nav-orbit-feed", "nav-orbit-feed-dark":
+                FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true, initial: "R")
             default:
                 FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true)
             }
         }
+        .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
         .onAppear {
             let db = ProfileShots.rileyDatabase
             model.db = db

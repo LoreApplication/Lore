@@ -138,21 +138,19 @@ public func weeklyRecap(db: AppDatabase, today: String, extraPeople: [String: [S
 /// The streak the recap shows: weeks in a row with a night, ending with the recap's own week (the
 /// Monday-to-Sunday week that holds `weekEnd`, "yyyy-MM-dd"). Uses the recap's weeks, not the
 /// phone's, and stops at `weekEnd`: nights after it, in the week that's still going, don't count.
-/// `nightDates` are stored night dates; only ones that start with a full yyyy-MM-dd count.
-/// `nightsInDates` are nights marked "Stayed in": a week with one and no night out keeps the streak
-/// going but doesn't add to it (the moon in the streak strip). 0 when the recap's week has neither
-/// a night nor a night in, or `weekEnd` isn't a date.
-public func recapWeekStreak(nightDates: [String], nightsInDates: [String] = [], weekEnd: String) -> Int {
+/// `nightDates` are stored night dates (nights out); only ones that start with a full yyyy-MM-dd
+/// count. Only nights out count: there are no nights in (Noah, Dec 19 2026), so a week without a
+/// night out ends the streak. 0 when the recap's week has no night, or `weekEnd` isn't a date.
+public func recapWeekStreak(nightDates: [String], weekEnd: String) -> Int {
     let cal = recapCalendar
     guard let end = recapStreakDay(weekEnd), let recapWeek = cal.dateInterval(of: .weekOfYear, for: end)?.start
     else { return 0 }
     let outWeeks = recapStreakWeeks(nightDates, through: end)
-    let inWeeks = recapStreakWeeks(nightsInDates, through: end)
 
     var streak = 0
     var cursor: Date? = recapWeek
-    while let week = cursor, outWeeks.contains(week) || inWeeks.contains(week) {
-        if outWeeks.contains(week) { streak += 1 }
+    while let week = cursor, outWeeks.contains(week) {
+        streak += 1
         cursor = cal.date(byAdding: .weekOfYear, value: -1, to: week)
     }
     return streak

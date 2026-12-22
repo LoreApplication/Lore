@@ -1,9 +1,12 @@
 import SwiftUI
+import LoreCore
 
 /// The signed-in user's want-to-try list, presented as a sheet from Profile.
 /// Open items first, done items in a second group; the sort applies inside each.
 struct WantToTryView: View {
     @Binding var isPresented: Bool
+    /// Your own spots, so Maps import can match saved places to them.
+    var knownSpots: [Venue] = []
     @StateObject private var model = WantToTryModel()
     @StateObject private var searcher = VenueSearcher()
     @AppStorage("wantToTrySort") private var sort: WantToTrySort = .added
@@ -18,6 +21,10 @@ struct WantToTryView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    // Maps import: "Bring your saved spots", and Review while spots wait.
+                    WantToTryMapsImportSection(knownSpots: knownSpots) {
+                        Task { await model.refresh() }
+                    }
                     addSection
                     sortRow
                     listSection
@@ -36,6 +43,7 @@ struct WantToTryView: View {
                 }
             }
         }
+        .failureHaptic(addError)
     }
 
     // MARK: Add
@@ -141,7 +149,7 @@ struct WantToTryView: View {
         }
 
         if !model.loaded {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 30)
+            ScreenLoading(screen: .saved, padding: 30)
         } else if model.items.isEmpty {
             if model.loadError == nil { emptyState }
         } else {
@@ -167,14 +175,7 @@ struct WantToTryView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "bookmark").font(Theme.score).foregroundColor(Theme.border)
-                .accessibilityHidden(true)
-            Text("Nothing saved yet. Add a place above, or tap Save on a friend's night.")
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity).padding(.vertical, 40).padding(.horizontal, 24)
+        ScreenEmpty(screen: .saved)
     }
 
     // MARK: Actions
@@ -299,6 +300,7 @@ private struct WantToTryRow: View {
         }
         .padding(.vertical, 10)
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
+        .failureHaptic(error)
     }
 
     private var hasNote: Bool { !(item.note ?? "").isEmpty }
@@ -403,7 +405,7 @@ struct SaveToListButton: View {
     /// Want to try has no way in at launch ("Try this night" replaced it): the control draws
     /// nothing while `WantToTryFlags.showsEntryPoints` is off. Its code stays for later.
     var body: some View {
-        if WantToTryFlags.showsEntryPoints { control }
+        if WantToTryFlags.showsEntryPoints { control.failureHaptic(errorText) }
     }
 
     @ViewBuilder
@@ -503,7 +505,7 @@ struct SaveStopsMenu: View {
     /// Want to try has no way in at launch ("Try this night" replaced it): the control draws
     /// nothing while `WantToTryFlags.showsEntryPoints` is off. Its code stays for later.
     var body: some View {
-        if WantToTryFlags.showsEntryPoints { control }
+        if WantToTryFlags.showsEntryPoints { control.failureHaptic(errorText) }
     }
 
     @ViewBuilder

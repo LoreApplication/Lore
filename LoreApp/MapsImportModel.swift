@@ -1,0 +1,234 @@
+import Foundation
+import SwiftUI
+import LoreCore
+
+// Maps import (Dec 19 Growth bits, "Share to Lore"): Google Maps saves and shared Maps places come
+// into Want to try. The rules (reading the Takeout zip, matching, dedupe, copy) are in LoreCore's
+// MapsImport.swift and MapsLink.swift; this file keeps the on-phone state and runs the import.
+// Screens: Views/MapsImportViews.swift.
+//
+// Nothing here uploads the download. It's read in memory; only spots that match a place are
+// written to Want to try (the existing `want_to_do` table). Unmatched spots wait in Review, in
+// this phone's UserDefaults, per account.
+
+/// What this phone remembers about Maps import, per account.
+struct MapsImportStore {
+    let defaults: UserDefaults
+    let userId: String?
+
+    init(defaults: UserDefaults = .standard, userId: String? = SupabaseAPI.shared.userId) {
+        self.defaults = defaults
+        self.userId = userId
+    }
+
+    private func key(_ name: String) -> String { "lore.mapsImport.\(name).\((userId ?? "").lowercased())" }
+
+    /// The Want to try card was closed ("Got it").
+    var cardDismissed: Bool {
+        get { defaults.bool(forKey: key("cardDismissed")) }
+        nonmutating set { defaults.set(newValue, forKey: key("cardDismissed")) }
+    }
+
+    /// An import has finished at least once.
+    var importDone: Bool {
+        get { defaults.bool(forKey: key("done")) }
+        nonmutating set { defaults.set(newValue, forKey: key("done")) }
+    }
+
+    var showsCard: Bool { MapsImportCard.shows(dismissed: cardDismissed, importDone: importDone) }
+
+    /// Spots that had no match, waiting in Review.
+    var review: [SavedSpot] {
+        get {
+            guard let data = defaults.data(forKey: key("review")),
+                  let spots = try? JSONDecoder().decode([SavedSpot].self, from: data) else { return [] }
+            return spots
+        }
+        nonmutating set {
+            if newValue.isEmpty {
+                defaults.removeObject(forKey: key("review"))
+            } else if let data = try? JSONEncoder().encode(newValue) {
+                defaults.set(data, forKey: key("review"))
+            }
+        }
+    }
+
+    /// Adds to Review, once per spot.
+    func addToReview(_ spots: [SavedSpot]) {
+        var current = review
+        let known = Set(current.map(\.id))
+        current += spots.filter { !known.contains($0.id) }
+        review = current
+    }
+
+    func removeFromReview(_ spot: SavedSpot) {
+        review = review.filter { $0.id != spot.id }
+    }
+}
+
+/// Runs one import: read the file, match each spot, save the matches to Want to try.
+@MainActor
+final class MapsImportModel: ObservableObject {
+    enum Phase: Equatable {
+        case steps
+        case matching(done: Int, total: Int)
+        case result(added: Int, unmatched: Int)
+    }
+
+    @Published var phase: Phase = .steps
+    /// A file that couldn't be read, shown under the buttons.
+    @Published var errorText: String? = nil
+    /// Spots waiting in Review (`MapsImportStore.review`), for the Review screen.
+    @Published var review: [SavedSpot] = []
+
+    /// One of your own spots, the curated list, then Apple Maps.
+    private let knownPlaces: [MapsKnownPlace]
+    private let store: MapsImportStore
+    private let lookup: ImportPlaceSearching
+    /// Apple Maps limits how fast an app may search; this keeps a long list under it.
+    private let lookupSpacing: UInt64
+
+    init(knownSpots: [Venue] = [], store: MapsImportStore = MapsImportStore(),
+         lookup: ImportPlaceSearching? = nil, lookupSpacing: UInt64 = 1_200_000_000) {
+        self.knownPlaces = Self.knownPlaces(spots: knownSpots)
+        self.store = store
+        self.lookup = lookup ?? AppleMapsImportPlaces()
+        self.lookupSpacing = lookupSpacing
+        self.review = store.review
+    }
+
+    /// Your own spots (with their map spot when MapKit had one) and the curated NYC list.
+    static func knownPlaces(spots: [Venue]) -> [MapsKnownPlace] {
+        let yours = spots.map { MapsKnownPlace(name: $0.name, latitude: $0.latitude, longitude: $0.longitude, address: $0.area) }
+        let curated = NightRecommendationCatalog.newYork.all.map { MapsKnownPlace(name: $0.name, address: $0.address) }
+        return yours + curated
+    }
+
+    /// The picked file, from the Files picker (a security-scoped URL).
+    func importFile(at url: URL) async {
+        errorText = nil
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let name = url.lastPathComponent
+        let read: Result<[SavedSpot], MapsImportError> = await Task.detached(priority: .userInitiated) { () -> Result<[SavedSpot], MapsImportError> in
+            do {
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                return .success(try GoogleTakeout.spots(fromFile: data, named: name))
+            } catch let error as MapsImportError {
+                return .failure(error)
+            } catch {
+                return .failure(.unreadable)
+            }
+        }.value
+        switch read {
+        case .success(let spots): await run(spots)
+        case .failure(let error): errorText = MapsImportCopy.readError(error)
+        }
+    }
+
+    /// Matches and saves. Already in Want to try: left alone and not counted.
+    func run(_ spots: [SavedSpot]) async {
+        let wantToTry: [MapsKnownPlace]
+        do {
+            wantToTry = try await SupabaseAPI.shared.fetchWantToTry()
+                .filter { !$0.isDone }
+                .map { MapsKnownPlace(name: $0.placeName, latitude: $0.lat, longitude: $0.lng) }
+        } catch {
+            wantToTry = []  // The server still refuses a second open row with the same name.
+        }
+        let plan = MapsImportMatcher.plan(spots, wantToTry: wantToTry)
+        let total = plan.toMatch.count
+        var added = 0
+        var unmatched: [SavedSpot] = []
+        phase = .matching(done: 0, total: total)
+
+        for (i, spot) in plan.toMatch.enumerated() {
+            if let place = await match(spot) {
+                let draft = WantToTryDraft(placeName: place.name, placeId: nil,
+                                           lat: place.latitude ?? spot.latitude, lng: place.longitude ?? spot.longitude)
+                switch await draft.save() {
+                case .added: added += 1
+                case .alreadyOpen: break
+                // Not lost: it waits in Review, where Find it saves it again.
+                case .failed: unmatched.append(spot)
+                }
+            } else {
+                unmatched.append(spot)
+            }
+            phase = .matching(done: i + 1, total: total)
+        }
+
+        store.addToReview(unmatched)
+        store.importDone = true
+        review = store.review
+        phase = .result(added: added, unmatched: unmatched.count)
+    }
+
+    /// A place Lore knows, else the Apple Maps place the spot is (`MapsImportMatcher.bestMatch`).
+    private func match(_ spot: SavedSpot) async -> MapsKnownPlace? {
+        if let known = MapsImportMatcher.bestMatch(for: spot, among: knownPlaces) { return known }
+        let near = (spot.latitude).flatMap { lat in spot.longitude.map { ImportSpot(latitude: lat, longitude: $0) } }
+            ?? ImportSpot(latitude: 40.7230, longitude: -73.9700)
+        for attempt in 0..<2 {
+            try? await Task.sleep(nanoseconds: lookupSpacing * UInt64(attempt * 2 + 1))
+            do {
+                let found = try await lookup.places(named: MapsImportMatcher.searchQuery(for: spot), city: nil, near: near)
+                let candidates = found.map { MapsKnownPlace(name: $0.name, latitude: $0.latitude, longitude: $0.longitude, address: $0.area) }
+                return MapsImportMatcher.bestMatch(for: spot, among: candidates)
+            } catch {
+                continue  // Offline, timed out or too many lookups: one more try, a bit later.
+            }
+        }
+        return nil
+    }
+
+    // MARK: Review
+
+    func skip(_ spot: SavedSpot) {
+        store.removeFromReview(spot)
+        review = store.review
+    }
+
+    func resolved(_ spot: SavedSpot) {
+        store.removeFromReview(spot)
+        review = store.review
+    }
+}
+
+// MARK: - One shared place
+
+/// A place to save, from a lore://save link or a pasted Maps link.
+struct MapsSaveRequest: Identifiable {
+    let id = UUID()
+    let place: SharedMapsPlace
+}
+
+/// Holds a lore://save link until RootView shows "Save to Want to try" (signed in, on screen).
+/// Used on the main thread only (like `RankTooRouter`).
+final class MapsSaveRouter: ObservableObject {
+    static let shared = MapsSaveRouter()
+    @Published var request: MapsSaveRequest? = nil
+
+    func open(_ place: SharedMapsPlace) { request = MapsSaveRequest(place: place) }
+}
+
+/// Short links (maps.app.goo.gl) carry no place: follow the redirect to the full link and read it.
+enum MapsLinkResolver {
+    static func resolve(_ place: SharedMapsPlace) async -> SharedMapsPlace {
+        guard place.needsResolving, let link = place.link, let url = URL(string: link) else { return place }
+        var request = URLRequest(url: url, timeoutInterval: 8)
+        request.httpMethod = "GET"
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              var final = response.url else { return place }
+        // Google's cookie page carries the real link in `continue`.
+        if final.host?.lowercased().hasPrefix("consent.") == true,
+           let next = URLComponents(url: final, resolvingAgainstBaseURL: false)?
+               .queryItems?.first(where: { $0.name == "continue" })?.value,
+           let nextURL = URL(string: next) {
+            final = nextURL
+        }
+        guard var full = MapsLink.parse(final), !full.needsResolving else { return place }
+        if full.name == nil { full.name = place.name }
+        return full
+    }
+}

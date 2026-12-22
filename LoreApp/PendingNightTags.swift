@@ -33,6 +33,10 @@ struct PendingPerson: Equatable {
     var token: String?
     /// An invite went out (a text was sent, or the link was shared).
     var invited = false
+    /// The night this person's invite is about, when it isn't the batch's one night (the invite
+    /// inbox on Activity sends many people at once, each for their own night).
+    var nightId: String?
+    var nightTitle: String?
 
     var key: String { whoKey(name) }
     var e164: String? { phone.flatMap(PhoneNumber.e164) }
@@ -134,7 +138,8 @@ final class PendingTokenMaker {
     func token(for person: PendingPerson) async -> String? {
         if let t = person.token ?? tokens[person.key] { return t }
         if let running = inFlight[person.key] { return await running.value }
-        guard !unavailable, let nightId, SupabaseAPI.isUUID(nightId) else { return nil }
+        // Their own night when they have one, else the one this maker was made for.
+        guard !unavailable, let nightId = person.nightId ?? self.nightId, SupabaseAPI.isUUID(nightId) else { return nil }
         let create = self.create
         let task = Task<String?, Never> {
             do {
@@ -298,7 +303,8 @@ enum InvitePreviewLoader {
 // MARK: - An invite link pasted into sign-up
 
 enum PastedInviteHandler {
-    /// An invite link pasted into sign-up's Invite code box (the invite page's "Copy invite"):
+    /// Not used by sign-up since open sign-up removed its Invite code box (20261220050000); kept
+    /// for a code entry that may come back. An invite link pasted into that box:
     /// its claim token is kept for after sign-up (`PendingClaimStore`), and the code it carries is
     /// returned for the box ("" when the link has none). Nil for anything that isn't an invite
     /// link, a typed code included: then the box keeps what was typed.

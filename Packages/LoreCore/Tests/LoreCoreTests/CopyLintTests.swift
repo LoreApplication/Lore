@@ -1,9 +1,11 @@
 import Foundation
 import XCTest
+import LoreCore
 
 /// The copy side of docs/emotion-guardrails.md, enforced. Every string literal in the app's
 /// copy is checked against phrases that guilt, pressure, exclude or call someone out:
-/// - Swift under `LoreApp/` and `Packages/LoreCore/Sources/` (LoreCore holds a lot of copy)
+/// - Swift under `LoreApp/`, `LoreClip/` (the App Clip) and `Packages/LoreCore/Sources/` (LoreCore
+///   holds a lot of copy)
 /// - the push templates in `supabase/functions/push-notify/` (not `_test.ts`)
 /// - any Localizable files (`.strings`, `.xcstrings`, `.stringsdict`) under `LoreApp/`
 ///
@@ -29,6 +31,10 @@ final class CopyLintTests: XCTestCase {
         "removed you", "untagged you", "you weren't tagged", "nobody tagged you",
         // Shared nights: invite people to add their side, never scold them for not having.
         "yours is missing", "side is missing",
+        // The invite loop (Dec 19): no guilt and no counts of who's waiting on someone's take.
+        "haven't added", "everyone's waiting", "everyone is waiting",
+        // An ask that was ignored is never told.
+        "ignored your", "declined your request",
     ]
 
     /// One justified exception to `bannedPhrases`.
@@ -55,10 +61,9 @@ final class CopyLintTests: XCTestCase {
     /// An entry that no longer matches anything fails `testAllowlistEntriesAreUsedAndExplained`
     /// (unless its `pendingPR` hasn't merged yet).
     static let allowlist: [Exception] = [
-        Exception(file: "Packages/LoreCore/Sources/LoreCore/Engagement.swift", phrase: "only you",
-                  literal: "Only you can see this",
-                  reason: "Privacy reassurance on a private night in (Stayed in), not a comparison with others.",
-                  pendingPR: 198),
+        // "Only you can see this" (Engagement.swift, the Stayed in sheet) had an entry tagged
+        // pendingPR 198. Stayed in left the app on Dec 19 (Noah: Lore is about nights out), so the
+        // line is gone and so is its entry.
         // #205 has merged and overlapping nights is on (Dec 16), so this entry is checked like any
         // other: it must keep matching the line in OverlapViews.swift.
         Exception(file: "LoreApp/Views/OverlapViews.swift", phrase: "only you",
@@ -68,6 +73,24 @@ final class CopyLintTests: XCTestCase {
                   literal: "Only you see this",
                   reason: "Privacy reassurance on the People tab's \"Not on Lore yet\" names (typed or "
                       + "invited, never shown to anyone else), not a comparison with others."),
+        // The week's rhythm (Dec 19 mockup, approved as written): the draft night is private to you.
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WeekRhythm.swift", phrase: "only you",
+                  literal: "only you can see it",
+                  reason: "Privacy reassurance on a draft night made from a plan (nobody else sees it), not a "
+                      + "comparison with others."),
+        // The feed's band label over friends' older nights the viewer hasn't scrolled past yet.
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/WeekRhythm.swift", phrase: "you haven't",
+                  literal: "you haven't seen these",
+                  reason: "Labels friends' older nights not yet seen in the feed; it isn't about logging, days "
+                      + "away or anything missed."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/AppClip.swift", phrase: "only you",
+                  literal: "your take · only you can see it",
+                  reason: "Privacy reassurance on the App Clip's \"Asked Noah.\" card: the asker's take stays "
+                      + "private until the owner adds them (Noah's claim rule, Dec 19). Not a comparison."),
+        Exception(file: "Packages/LoreCore/Sources/LoreCore/AppClip.swift", phrase: "only you",
+                  literal: "Until then it's only yours.",
+                  reason: "Privacy reassurance under \"Asked Noah.\" in the App Clip: nothing about the asker "
+                      + "shows until the owner adds them. Not a comparison with others."),
         // "Only you see their number" (WhoWasTherePeople.swift) had an entry tagged pendingPR 205.
         // That line left the app on Dec 13 (91d528ff, one search on Who was there), so with #205
         // merged the entry matched nothing and would fail testAllowlistEntriesAreUsedAndExplained.
@@ -180,6 +203,58 @@ final class CopyLintTests: XCTestCase {
         XCTAssertFalse(doc.lowercased().contains("no hidden data collection"), "the hidden-collection rule was dropped on Dec 14")
     }
 
+    /// Words Lore's copy never uses, matched as whole words (case-insensitive): Noah's rules that
+    /// "crew" is cringy (Dec 12; the badge is "Good company" since Dec 19), that mockups and copy
+    /// never use "Priya" or "Tacos and a long walk" (Dec 13), and Ben's call that stickers are
+    /// off-brand (Dec 19: Hall of Fame has the orb, reactions are faces and words).
+    static let bannedWords: [String] = ["crew", "crews", "priya", "tacos and a long walk", "sticker", "stickers"]
+
+    /// A literal that may contain a banned word because it isn't copy: (file, the exact literal, why).
+    static let bannedWordExceptions: [(file: String, literal: String, reason: String)] = [
+        ("Packages/LoreCore/Sources/LoreCore/Badges.swift", "crew",
+         "The server's badge kind key (badge_tiers.kind), never shown: the badge reads \"Good company\"."),
+    ]
+
+    func testNoBannedWordsInAppCopy() {
+        var violations: [String] = []
+        for file in Self.copyFiles {
+            for literal in file.literals {
+                let text = Self.normalized(literal.text)
+                for word in Self.bannedWords where Self.containsWord(word, in: text) {
+                    if Self.bannedWordExceptions.contains(where: { $0.file == file.path && $0.literal == literal.text }) {
+                        continue
+                    }
+                    violations.append("\(file.path):\(literal.line): \"\(word)\" in \"\(literal.text)\"")
+                }
+            }
+        }
+        XCTAssertTrue(violations.isEmpty, "Banned words in app copy:\n" + violations.joined(separator: "\n"))
+    }
+
+    func testBannedWordsMatchWholeWordsOnly() {
+        XCTAssertTrue(Self.containsWord("crew", in: "tag your crew"))
+        XCTAssertTrue(Self.containsWord("crew", in: "crew."))
+        XCTAssertFalse(Self.containsWord("crew", in: "screwdriver"), "not inside another word")
+        XCTAssertFalse(Self.containsWord("crew", in: "good company"))
+        XCTAssertTrue(Self.containsWord("tacos and a long walk", in: "friday: tacos and a long walk"))
+        // The rename: the badge is "Good company", and the old word is nowhere in its copy.
+        XCTAssertFalse(Self.containsWord("crew", in: Self.normalized(BadgeKind.goodCompany.displayName)))
+        for entry in Self.bannedWordExceptions {
+            XCTAssertGreaterThanOrEqual(entry.reason.count, 10, "\(entry.file): an exception needs a reason")
+            XCTAssertTrue(Self.literals(in: entry.file).contains { $0.text == entry.literal },
+                          "\(entry.file): no literal \"\(entry.literal)\" any more. Remove the exception.")
+        }
+        // #362's checks, kept in Launch 1.1: any case, and the scanner hands the lint the literal itself.
+        XCTAssertTrue(Self.containsWord("sticker", in: Self.normalized("Sticker")), "any case")
+        let found = CopyLiteralScanner.literals(in: #"let a = "Add a Sticker""#)
+        XCTAssertTrue(found.contains { Self.containsWord("sticker", in: Self.normalized($0.text)) })
+    }
+
+    static func containsWord(_ word: String, in text: String) -> Bool {
+        let pattern = "(^|[^a-z0-9])" + NSRegularExpression.escapedPattern(for: word) + "($|[^a-z0-9])"
+        return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
     /// The lint only means something if it reads the real copy.
     func testLintReadsTheAppCopy() {
         let paths = Set(Self.copyFiles.map(\.path))
@@ -271,6 +346,7 @@ final class CopyLintTests: XCTestCase {
 
     static let copyFiles: [CopyFile] = {
         var paths = CopyLintTests.files(under: "LoreApp", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
+        paths += CopyLintTests.files(under: "LoreClip", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
         paths += CopyLintTests.files(under: "Packages/LoreCore/Sources", extensions: ["swift"])
         paths += CopyLintTests.files(under: "supabase/functions/push-notify", extensions: ["ts"])
             .filter { !$0.hasSuffix("_test.ts") }

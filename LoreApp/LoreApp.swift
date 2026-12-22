@@ -28,7 +28,7 @@ struct LoreApp: App {
         #if DEBUG
         // Screenshot runs stay off the network.
         if ScreenshotHarness.screen == nil { ErrorReporter.start() }
-        // "-dark" screens are taken in Dark mode, every other screen as the phone is.
+        // "-dark" screens are taken in Dark mode, every other screen in Light.
         if let screen = ScreenshotHarness.screen { ScreenshotHarness.setAppearance(for: screen) }
         RankShotScreen.prepareAppearance()
         ScreenshotHarness.prepareNightAppearance()
@@ -37,6 +37,9 @@ struct LoreApp: App {
         #else
         ErrorReporter.start()
         #endif
+        // Someone who added their take in the App Clip and then installed Lore: already signed in
+        // (docs/app-clip.md). Before AuthModel first reads the session.
+        SupabaseAPI.shared.importClipHandoff()
         // AsyncImage loads through URLSession.shared, whose default cache (about 512 KB in memory)
         // is too small to hold a screen of photos, so feeds and profiles re-downloaded them on
         // every scroll. 50 MB in memory and 200 MB on disk keeps recent photos and avatars.
@@ -81,6 +84,17 @@ struct LoreApp: App {
         }
         .tint(Theme.accent)
         .foregroundColor(Theme.text)
+        #if DEBUG
+        // Simulator tests (fake server): a stop's Google Maps link would open Safari and leave
+        // Lore, and coming back timed out (chaos seed 101 tapped the highlight star on leo's
+        // night). Keep web links inside the app while the fake server is on.
+        .environment(\.openURL, OpenURLAction { url in
+            if FakeServer.isActive, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+                return .handled
+            }
+            return .systemAction
+        })
+        #endif
         // Light, Dark, or nil to follow the phone. Login, sheets and pushed screens all
         // sit under this.
         .preferredColorScheme(AppearancePreference(stored: appearanceRaw).colorScheme)
@@ -155,6 +169,9 @@ struct LoreApp: App {
         guard IncomingLinks.isNew(url) else { return }
         if PasswordResetLink.isResetLink(url) {
             Task { await auth.handlePasswordResetLink(url) }
+        } else if let place = IncomingLinks.mapsPlace(url) {
+            // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
+            Task { @MainActor in MapsSaveRouter.shared.open(place) }
         } else if !IncomingLinks.isUnhandledWebLink(url) {
             handleLink(url)
         }
@@ -210,6 +227,11 @@ struct LoreApp: App {
 /// - `night-gone`: a night link to a night that can't be shown.
 /// - `night-held`: the login screen while it holds a night link.
 /// - `added-night`, `added-night-dark`, `added-night-noshots`: "Noah added you to a night".
+/// - `invite-who` (`-dark`, `-light`), `invite-who-added`, `invite-who-new` (`-dark`),
+///   `invite-who-new-picked`, `invite-who-story-hint`: "Who was there?" after ranking, as in the
+///   invite mockup (the invite loop, WhoSuggestions.swift). Dark unless `-light`.
+/// - `invite-activity-ask` (`-light`), `invite-night-ask` (`-light`), `invite-night-asked`:
+///   "Jules asked to be added" with Add and Ignore, and the asker's side (NightAsks.swift).
 /// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
 ///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
@@ -237,16 +259,24 @@ struct LoreApp: App {
 ///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
 /// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
 ///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
+///   `night-page-sky…` (`NightPageShots.skyScreens`): the sky over your night, the crawl under
+///   the real sky over Smalls at 1:20 AM (V4, `-dark`, then `-v2` and `-v3`), and `-moonless`
+///   (Dinner at Dante, the moon not up yet). All on a sheet, as the app opens the night.
+/// - `share-card-sky` (and `-dark`): share card C1, the crawl's photo then its name on the sky.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
 /// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
 ///   `ProfileV2Shots.screens` (People, Nights, Gallery, a friend's profile).
 ///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
-/// - `shelf-…`: Profile v2's shelf, your #1 and Lately (`ProfileShelfShots.screens`).
+/// - `shelf-…`: Profile v2's shelf, your #1 and Lately, on the Nights tab (`ProfileShelfShots.screens`).
+/// - `hof-…`: Hall of Fame (the orb), reactions as faces and words, and the feed's top-10 rank
+///   chip (`HallOfFameShots.screens`).
 /// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
-///   with 8 and with 40 people, the list, a new account's empty state, a friend's web with
-///   "+3 private", and the list an accessibility text size opens on.
+///   with 8 and with 40 people (your closest 15 and "More"), the card over the page (Ben's, a
+///   private account's, Sam's with the photo from your latest night together), the list, a new
+///   account's empty state, a friend's web with "+3 private", and the list an accessibility text
+///   size opens on.
 /// - `nav-…`: nav v2 as the launch build draws it (`NavV2Shots.screens`, ProfileV2Screenshots.swift):
 ///   Feed with the Activity bell, Activity opened from it (over Feed), and the Lists tab.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From
@@ -402,6 +432,10 @@ struct ScreenshotHarness: View {
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
     @State private var sheet: ShotSheet?
+    /// The sheet is presented or still sliding away (cleared in onDismiss).
+    @State private var sheetOnScreen = false
+    /// Open New night out again once the current sheet has fully gone.
+    @State private var reopenAfterDismiss = false
     @State private var didLog = false
     @State private var person = ""
     @State private var tagged: [SBFriend] = []
@@ -541,9 +575,6 @@ struct ScreenshotHarness: View {
     }()
 
     private var startsEmpty: Bool { screen == "log-reopen" || screen.hasPrefix("log-empty") }
-    private var isPresented: Binding<Bool> {
-        Binding(get: { sheet != nil }, set: { if !$0 { sheet = nil } })
-    }
 
     var body: some View {
         ZStack {
@@ -553,8 +584,17 @@ struct ScreenshotHarness: View {
             // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
+            // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
+            case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
+            // The motion pass: first run's backdrop with its strings hung, and the rank mid count.
+            case let name where MotionShots.screens.contains(name): MotionShotScreen(name: name)
+            case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
+            // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
+            case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
-            case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name)
+            // Log a night v2, every step of the approved mockup (LogNightRitual.swift).
+            case let name where LogNightShotScreen.screens.contains(name): LogNightShotScreen(name: name)
+            case let name where name.hasPrefix("nav-"): NavV2ShotScreen(name: name, auth: auth)
             case "who", "who-search", "who-add":
                 WhoWasThereView(person: $person, tagged: $tagged, onSave: { _, _, _ in }, onSkip: {},
                                 nightTitle: Self.demoNightTitle, past: Self.demoPast,
@@ -590,7 +630,7 @@ struct ScreenshotHarness: View {
                 nightShot(Self.nightScreen(name) ?? "")
             case let name where name.hasPrefix("autodraft-"):
                 AutoDraftShotScreen(name: name)
-            case "feed-cards":
+            case "feed-cards", "feed-cards-dark":
                 FeedCardsShot(posts: Self.demoFeedWithCovers)
             case "stop-search-map", "stop-search-map-dark":
                 StopSearchMapShot()
@@ -626,7 +666,7 @@ struct ScreenshotHarness: View {
                     Spacer()
                 }
                 .padding(18)
-            case "activity-requests", "activity-requests-many", "activity-search":
+            case "activity-requests", "activity-requests-many", "activity-search", "activity-requests-dark":
                 ActivityShotScreen(screen: screen)
             case "log-empty-close", "log-discard-close", "feed-own", "feed-own-night",
                  "feed-own-first-run", "feed-own-first-run-night", "feed-quiet", "feed-quiet-own":
@@ -690,12 +730,21 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where WebTierShots.screens.contains(name):
+                // Your web grows with you: the page after logging and the import (WebMomentViews.swift).
+                WebTierShotScreen(name: name)
             case let name where ShareEndShotScreen.screens.contains(name):
                 ShareEndShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
+            case let name where PermissionStepsShot.screens.contains(name):
+                // First run's steps 4 to 6 (PermissionStepsView.swift).
+                PermissionStepsShot(name: name)
             case let name where ReportShots.screens.contains(name):
                 ReportShotScreen(name: name)
+            case let name where HallOfFameShots.screens.contains(name):
+                // Hall of Fame, reactions and the feed's rank chip (HallOfFameScreenshots.swift).
+                HallOfFameShotScreen(name: name, auth: auth)
             case let name where ProfileShelfShots.screens.contains(name):
                 // Profile v2's shelf: your #1 and Lately (ProfileShelfScreenshots.swift).
                 ProfileShelfShotScreen(name: name, auth: auth)
@@ -731,8 +780,22 @@ struct ScreenshotHarness: View {
                 }
             }
         }
-        .sheet(item: $sheet) { shown in
-            AddFlowView(model: model, auth: auth, isPresented: isPresented, didLogNight: $didLog,
+        .sheet(item: $sheet, onDismiss: {
+            sheetOnScreen = false
+            // log-discard-reopen asked to open again while the discarded sheet was still sliding away.
+            if reopenAfterDismiss {
+                reopenAfterDismiss = false
+                open(prefilled: false)
+            }
+        }) { shown in
+            // Guard against a stale dismiss-completion write from SwiftUI clearing a newer sheet:
+            // only nil out `sheet` if it still points to this exact presentation (same id).
+            AddFlowView(model: model, auth: auth,
+                        isPresented: Binding(
+                            get: { sheet?.id == shown.id },
+                            set: { if !$0, sheet?.id == shown.id { sheet = nil } }
+                        ),
+                        didLogNight: $didLog,
                         prefill: shown.prefilled ? Self.demoNight : nil)
         }
         .onAppear {
@@ -771,7 +834,13 @@ struct ScreenshotHarness: View {
                 post(Self.tapCloseNotification, after: 1.5)
                 post(Self.tapDiscardNotification, after: 3.0)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) {
-                    open(prefilled: false)
+                    // Open again only once the discarded sheet has fully gone: presenting while it
+                    // is still sliding away can be dropped, which left a blank white screen.
+                    if sheetOnScreen || sheet != nil {
+                        reopenAfterDismiss = true
+                    } else {
+                        open(prefilled: false)
+                    }
                 }
             default: break
             }
@@ -779,6 +848,7 @@ struct ScreenshotHarness: View {
     }
 
     private func open(prefilled: Bool) {
+        sheetOnScreen = true
         sheet = ShotSheet(prefilled: prefilled)
     }
 
@@ -793,6 +863,8 @@ struct ScreenshotHarness: View {
         zip(demoFeed, ["neon", "karaoke"]).map { post, look in
             var post = post
             post.photoURLs = [ProfileShots.photos[look]].compactMap { $0 }
+            // Maya's is her #1 ("#1 · 9.2" on the cover); Nia's shows its score only.
+            post.ownerRank = post.who == "maya" ? 1 : nil
             return post
         }
     }
@@ -1040,11 +1112,10 @@ struct ScreenshotHarness: View {
     /// Dark mode for a `-dark` screen; otherwise back to following the phone, so one dark run
     /// doesn't carry over to the next screen.
     static func setAppearance(for screen: String) {
-        if screen.hasSuffix("-dark") {
-            UserDefaults.standard.set(AppearancePreference.dark.rawValue, forKey: AppearancePreference.storageKey)
-        } else {
-            UserDefaults.standard.removeObject(forKey: AppearancePreference.storageKey)
-        }
+        // Every other screen in Light, as the simulator was before the default became Dark, so
+        // each screen still has a light shot beside its `-dark` one.
+        let appearance: AppearancePreference = screen.hasSuffix("-dark") ? .dark : .light
+        UserDefaults.standard.set(appearance.rawValue, forKey: AppearancePreference.storageKey)
     }
 
     fileprivate static func placeholderPhoto(_ color: UIColor, _ symbol: String) -> UIImage {
@@ -1635,7 +1706,8 @@ private struct ShotXLFollowup: View {
         UnfollowPrompt(userId: "0de00000-0000-4000-8000-0000000000d1", username: "alexandra.montgomery",
                        isPrivate: true)
 
-    static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor"]
+    static let screens = ["feed-card", "place-callout", "follow-requests", "unfollow-confirm", "share-editor",
+                          "share-card-sky"]
 
     /// The screen for `<screen>[-end|-mid][-dark]`; nil for any other name. `-end` starts scrolled
     /// to the bottom (at XL text, Suggested for you and the share editor's photo slots are below the
@@ -1669,15 +1741,21 @@ private struct ShotXLFollowup: View {
     private static let suggested = [people[0], people[2], profile(5, "niabrooks", "Nia Brooks")]
 
     /// Jordan's night, on the server, so the card has its likes and comments row. No rank line: the
-    /// empty "✦" line that ran into the stop line at XL is hidden.
-    private static let feedPost = FeedPost(
-        id: "0de00000-0000-4000-8000-0000000000e1", who: "Jordan Lee", initials: "JL", when: "2h", dateLabel: "Dec 12",
-        title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
-        stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 0),
-                FeedStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", highlight: false, repeatCount: 0),
-                FeedStop(name: "Employees Only", category: .drinks, subtype: nil, highlight: false, repeatCount: 0)],
-        rankContext: "", comments: 3, ownerId: people[1].id,
-        nightId: "0de00000-0000-4000-8000-0000000000e1", likes: 4)
+    /// empty "✦" line that ran into the stop line at XL is hidden. The facelift's feed is
+    /// photo-led, so the card has its photos (the cover first) and is Jordan's #1, for the
+    /// cover's "#1 · 9.6" chip.
+    private static let feedPost: FeedPost = {
+        var post = FeedPost(
+            id: "0de00000-0000-4000-8000-0000000000e1", who: "Jordan Lee", initials: "JL", when: "2h", dateLabel: "Dec 12",
+            title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 9.6,
+            stops: [FeedStop(name: "Dante", category: .drinks, subtype: "Cocktail bar", highlight: true, repeatCount: 0),
+                    FeedStop(name: "Bar Pisellino", category: .drinks, subtype: "Wine bar", highlight: false, repeatCount: 0),
+                    FeedStop(name: "Employees Only", category: .drinks, subtype: nil, highlight: false, repeatCount: 0)],
+            photoURLs: ShotXLFollowup.photoURLs, rankContext: "", comments: 3, ownerId: people[1].id,
+            nightId: "0de00000-0000-4000-8000-0000000000e1", likes: 4)
+        post.ownerRank = 1
+        return post
+    }()
 
     private static var pin: PlacePin {
         let night = SBNight(id: "0de00000-0000-4000-8000-0000000000e1", userId: "0de00000-0000-4000-8000-0000000000d2",
@@ -1687,6 +1765,21 @@ private struct ShotXLFollowup: View {
         return PlacePin(id: "pisellino", name: "Bar Pisellino and the Little Branch Back Room", category: .drinks,
                         coordinate: CLLocationCoordinate2D(latitude: 40.7331, longitude: -74.0040), visits: 3,
                         bestScore: 8.4, bestNight: night)
+    }
+
+    /// The crawl on the sky card (C1): three stops with their places, the last at 1:20 AM.
+    static var skyCardData: ShareCardData {
+        var data = ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Ava", score: 9.1,
+                                 dateLabel: "Dec 19, 2026",
+                                 venues: [("Bar Pisellino", .drinks, 21 * 60 + 10), ("Employees Only", .drinks, 23 * 60 + 5),
+                                          ("Smalls", .club, 80)],
+                                 photoURLs: ["pisellino", "neon", "karaoke"].compactMap { ProfileShots.photos[$0] })
+        data.nightDate = "2026-12-19"
+        data.venuePlaces = [NightSkyPlace(latitude: 40.7330, longitude: -74.0033),
+                            NightSkyPlace(latitude: 40.7335, longitude: -74.0061),
+                            NightSkyPlace(latitude: 40.7344, longitude: -74.0027)]
+        data.area = "West Village"
+        return data
     }
 
     /// Four drawn photos written to the temporary folder; the editor loads them like any URL.
@@ -1707,6 +1800,7 @@ private struct ShotXLFollowup: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
                     FeedPostCard(post: $post)
+                        .spruceCardBleed(containerEdge: 18)
                     SuggestedRow(suggested: Self.suggested, following: $following)
                 }
                 .padding(18)
@@ -1737,6 +1831,9 @@ private struct ShotXLFollowup: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.background.ignoresSafeArea())
             .unfollowConfirmation($unfollow) { _ in }
+        case "share-card-sky":
+            // Share card C1: the crawl's photo, then its name on the real sky over Smalls at 1:20 AM.
+            ShareCardEditor(nightId: nil, data: Self.skyCardData, isPresented: .constant(true))
         default:
             ShareCardEditor(nightId: nil,
                             data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
@@ -1955,7 +2052,7 @@ struct RankShotScreen: View {
             }
         case "recap":
             if let recap = model.lastWeekRecap() {
-                // Signed out, so no Stayed in nights: the streak counts nights out only.
+                // The streak counts nights out only, as everywhere.
                 WeeklyRecapView(recap: recap, streak: model.recapStreak(for: recap), isPresented: .constant(true))
             }
         case "recapcard":

@@ -74,7 +74,7 @@ struct FriendLeaderboardView: View {
                 retryLink
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, 50)
+            ScreenLoading(screen: .leaderboard, padding: 50)
         }
     }
 
@@ -82,8 +82,8 @@ struct FriendLeaderboardView: View {
     private var noFriends: some View {
         VStack(spacing: Theme.spaceXL) {
             VStack(spacing: Theme.spaceSM) {
-                Image(systemName: "trophy").font(Theme.display).foregroundColor(Theme.border)
-                Text("No friends on the board yet. Follow a few to see how your nights stack up.")
+                ScreenStateMark(screen: .leaderboard)
+                Text(StateScreen.leaderboard.emptyLine)
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .multilineTextAlignment(.center)
             }

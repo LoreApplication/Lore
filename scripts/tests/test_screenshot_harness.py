@@ -98,6 +98,24 @@ class ScreenshotHarnessTests(unittest.TestCase):
         self.assertIn("blank", item["flags"])
         self.assertEqual(summary["counts"]["flagged"], 1)
 
+    def test_blank_frame_with_status_bar_is_flagged(self) -> None:
+        # A white capture whose only detail is the status bar and home indicator
+        # (like #370 large/log-discard-reopen) must still be flagged blank.
+        save(phone(), self.base / "large" / "04-blank.png")
+        blank = Image.new("RGB", (W, H), (255, 255, 255))
+        draw = ImageDraw.Draw(blank)
+        draw.rectangle((12, 6, 48, 18), fill=(0, 0, 0))  # clock
+        draw.rounded_rectangle((70, 2, 110, 20), radius=6, fill=(0, 0, 0))  # island
+        draw.rectangle((130, 8, 168, 16), fill=(20, 20, 20))  # signal and battery
+        draw.rounded_rectangle((70, H - 12, 110, H - 6), radius=2, fill=(0, 0, 0))
+        self.assertFalse(harness.is_blank(phone()))
+        self.assertTrue(harness.is_blank(blank))
+        save(blank, self.pr / "large" / "04-blank.png")
+        summary = self.run_harness()
+        item = self.screen(summary, "large/blank")
+        self.assertEqual(item["status"], "flagged")
+        self.assertIn("blank", item["flags"])
+
     def test_corrupt_image_is_flagged(self) -> None:
         save(phone(), self.base / "large" / "05-bad.png")
         bad = self.pr / "large" / "05-bad.png"

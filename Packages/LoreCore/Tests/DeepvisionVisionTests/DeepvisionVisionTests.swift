@@ -36,6 +36,31 @@ final class DeepvisionVisionTests: XCTestCase {
         XCTAssertEqual(PlaceKind.read(name: "The Marlow", category: .other, subtype: hotel?.subtype), .hotel)
     }
 
+    func testGymsAndEventVenuesAreAskedForAndKeepTheirKind() {
+        for kinds in [DeepvisionMapKinds.photoStop, DeepvisionMapKinds.morningDraft] {
+            XCTAssertTrue(kinds.contains(.fitnessCenter))
+            XCTAssertTrue(kinds.contains(.theater) && kinds.contains(.stadium) && kinds.contains(.movieTheater))
+            XCTAssertFalse(kinds.contains(.hospital) || kinds.contains(.bank) || kinds.contains(.school)
+                           || kinds.contains(.pharmacy) || kinds.contains(.postOffice) || kinds.contains(.store))
+            XCTAssertEqual(Set(kinds.map(\.rawValue)).count, kinds.count, "each asked for once")
+        }
+        let gym = DeepvisionMapKinds.visitableKind(.fitnessCenter)
+        XCTAssertEqual(gym?.category, .activity)
+        XCTAssertEqual(PlaceKind.read(name: "Northside Cycle", category: .activity, subtype: gym?.subtype), .fitness)
+        let arena = DeepvisionMapKinds.visitableKind(.stadium)
+        XCTAssertEqual(PlaceKind.read(name: "Harbor Arena", category: .activity, subtype: arena?.subtype), .eventSpace)
+        XCTAssertNil(DeepvisionMapKinds.visitableKind(.theater), "a theater is the caller's own Activity")
+        if #available(macOS 15.0, iOS 18.0, *) {
+            for kind in [MKPointOfInterestCategory.musicVenue, .conventionCenter, .bowling, .miniGolf, .rockClimbing] {
+                XCTAssertTrue(DeepvisionMapKinds.photoStop.contains(kind), kind.rawValue)
+                XCTAssertEqual(DeepvisionMapKinds.visitableKind(kind)?.category, .activity, kind.rawValue)
+            }
+            let hall = DeepvisionMapKinds.visitableKind(.musicVenue)
+            XCTAssertEqual(PlaceKind.read(name: "Hall Six", category: .activity, subtype: hall?.subtype), .musicVenue)
+            XCTAssertFalse(DeepvisionMapKinds.photoStop.contains(.spa))
+        }
+    }
+
     func testAClipThatCannotBeReadHasNoMetadata() async {
         // No real clip in the tests: a file that isn't there reads as nothing, without a crash.
         let url = URL(fileURLWithPath: "/nonexistent-deepvision-folder/clip.mov")

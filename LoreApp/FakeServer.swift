@@ -1393,6 +1393,21 @@ final class FakeStore {
                 }
             }
             return .json(200, out)
+        case "match_contact_hashes":
+            // As 20261220050000: each user's number normalised to E.164 and hashed, compared with
+            // the hashes sent. Nothing sent is kept.
+            guard me != nil else { return .json(200, [Any]()) }
+            let wanted = Set(((args["hashes"] as? [String]) ?? []).prefix(300).map { $0.lowercased() })
+            var out: [[String: Any]] = []
+            for user in tables["users"] ?? [] where !sameId(str(user["id"]), me) {
+                guard let phone = str(user["phone"]), let e164 = PhoneNumber.e164(phone) else { continue }
+                let hash = PhoneHash.sha256Hex(e164)
+                guard wanted.contains(hash) else { continue }
+                out.append(["id": user["id"] ?? "", "username": user["username"] ?? "",
+                            "display_name": user["display_name"] ?? NSNull(),
+                            "avatar_url": user["avatar_url"] ?? NSNull(), "matched_hash": hash])
+            }
+            return .json(200, out)
         case "register_device_token":
             guard let me, let token = str(args["p_token"]) else { return .empty(204) }
             tables["device_tokens"] = (tables["device_tokens"] ?? []).filter { str($0["token"]) != token }
@@ -1923,7 +1938,15 @@ enum FakeHangWatchdog {
                 let sent = Date()
                 DispatchQueue.main.async { answered.signal() }
                 if answered.wait(timeout: .now() + 5) == .timedOut {
+                    // Diagnostic (Launch 1.1, Pro Max tab.profile freeze): say the main thread is
+                    // blocked now, while it still is, so scripts/sim-hang-sample.sh on the runner
+                    // can sample the app's stacks. hangs.log is only written once it unblocks, so a
+                    // hang that never ends leaves nothing there.
+                    FakeServer.appendOutput(FakeStore.isoTimestamp(sent), to: "hang-active")
                     answered.wait()
+                    if let dir = outputDirectory {
+                        try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent("hang-active"))
+                    }
                     let blocked = Date().timeIntervalSince(sent)
                     FakeServer.appendOutput(String(format: "%@ main thread blocked %.1f s",
                                                    FakeStore.isoTimestamp(sent), blocked), to: "hangs.log")

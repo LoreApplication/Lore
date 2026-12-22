@@ -30,7 +30,7 @@ struct NewYearsEvePromptStore {
 struct NewYearsEvePromptCard: View {
     static let overline = "JAN 1"
     static let title = "Log your New Year's Eve"
-    static let message = "Big night or a quiet one. Stayed in still counts."
+    static let message = "Big night or a quiet one, it's a story."
     static let logAction = "Log it"
     static let regularAction = "Log a regular night instead"
 
@@ -73,15 +73,6 @@ struct NewYearsEvePromptCard: View {
     }
 }
 
-extension StopDraft {
-    static let stayedInName = "Stayed in"
-
-    /// The one stop of a New Year's Eve at home. A night needs a stop to be ranked.
-    static func stayedIn() -> StopDraft {
-        StopDraft(tmpId: IDGen.next(), name: stayedInName, category: .other, timeMinutes: defaultStopTime(0))
-    }
-}
-
 // MARK: - "Our NYE, ranked"
 
 /// The shared verdict for a New Year's Eve: where each person who was there ranked the night.
@@ -94,7 +85,7 @@ struct OurNYECard: View {
     var forSharing: Bool = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    static let hiddenRankNote = "A friend's place shows only when it's in their top 5."
+    static let hiddenRankNote = "A friend's place shows only when it's in their top \(FriendRank.showMax)."
 
     private var rows: [OurNYERow] { ourNYERows(sides, forSharing: forSharing) }
     private var hidesARank: Bool { rows.contains { !$0.isMe && $0.rank == ourNYEHiddenRank } }

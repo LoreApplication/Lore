@@ -378,6 +378,8 @@ public struct DeepvisionReport: Codable, Equatable {
         /// The words among them that could tell a place apart (`PlaceText.tellingWords`): no
         /// "bar", "menu", "exit" or "nyc".
         public var textWords: [String]?
+        /// The kinds of place the words speak of (`PlaceTextKind`): "pizza", "ramen". Nil for none.
+        public var textKinds: [String]? = nil
         /// The places nearby those words name, surest first. Empty or nil: none.
         public var textMatches: [TextMatchLine]?
         /// The photos were read a second time, closer, because the first guess was unsure.
@@ -619,6 +621,10 @@ public struct DeepvisionReport: Codable, Equatable {
             self.scene?.stopsBacked = resolved.filter { $0.verdict.fired.contains(.scene) }.count
         }
         let numbers = Dictionary(resolved.enumerated().map { ($1.stop.id, $0 + 1) }, uniquingKeysWith: { first, _ in first })
+        for i in stops.indices {
+            let kinds = PlaceTextKind.read(resolved[i].signals.photoText).keys.map(\.rawValue).sorted()
+            if !kinds.isEmpty { stops[i].textKinds = kinds }
+        }
         self.media = media.map { m in
             MediaLine(file: m.file, kind: !m.isMedia ? "other" : (m.isVideo ? "video" : "photo"), takenAt: m.takenAt,
                       localTime: m.takenAt.map { Self.dayAndTime($0, timeZone: m.timeZone ?? .current) },
@@ -768,6 +774,7 @@ public struct DeepvisionReport: Codable, Equatable {
                 let telling = s.textWords ?? []
                 lines.append("   Telling words: " + (telling.isEmpty ? "none (only what any sign says)"
                                                      : telling.prefix(Self.shownTextLines).joined(separator: ", ")))
+                if let kinds = s.textKinds { lines.append("   Words about the kind of place: " + kinds.joined(separator: ", ")) }
             } else if s.closerRead == true {
                 lines.append("   Words read: none, even with a closer read")
             }

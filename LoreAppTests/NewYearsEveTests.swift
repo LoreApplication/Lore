@@ -79,18 +79,6 @@ final class NewYearsEveTests: XCTestCase {
         XCTAssertFalse(LogNightView.asksAboutNewYearsEve(openedFromPrompt: true, date: "2026-12-28"))
     }
 
-    /// "Stayed in" is a complete stop: nothing left to look up, so the night can be ranked.
-    func testStayedInCanBeRanked() {
-        var flow = FlowState()
-        flow.date = "2026-12-31"
-        flow.title = LogNightView.newYearsEveName
-        flow.stops = [.stayedIn()]
-        XCTAssertFalse(flow.stops[0].pending)
-        let session = RankSession(flow: flow, db: emptyDatabase())
-        XCTAssertEqual(session.newStops.count, 1)
-        XCTAssertEqual(session.work.items[session.newStops[0].id]?.name, "Stayed in")
-    }
-
     // MARK: "Our NYE, ranked"
 
     /// From `compare_night`'s answer to the card: a private copy never gets a name or a place.

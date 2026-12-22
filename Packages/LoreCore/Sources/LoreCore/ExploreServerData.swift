@@ -87,7 +87,7 @@ public enum ExploreServerData {
                                trends: [TrendLineRow]) -> ExploreServerModules {
         let places = spots.map { s -> ExploreServerModules.HotPlace in
             let c = coordinate(s.latitude, s.longitude)
-            return .init(name: s.name, coordinate: c, area: shortArea(s.area))
+            return .init(name: s.name, coordinate: c, area: shortArea(s.area), category: s.category)
         }
         let cells = heat.compactMap { h -> ExploreServerModules.HeatCell? in
             guard let c = coordinate(h.latitude, h.longitude) else { return nil }
@@ -184,6 +184,14 @@ public enum ExploreServerData {
 }
 
 extension ExploreServerModules {
+    /// The popular places the list shows: the ones with a place on the map (a tile opens it
+    /// there, so one without was a tile that did nothing), each once, in the server's order.
+    public func listedHotPlaces(limit: Int = 8) -> [HotPlace] {
+        var seen = Set<String>()
+        let placed = hotPlaces.filter { $0.coordinate != nil && seen.insert($0.id).inserted }
+        return Array(placed.prefix(max(0, limit)))
+    }
+
     /// Every place the real layers cover, so Picks step back there (module by module, area by
     /// area) and stay everywhere else.
     public var coveredCoordinates: [ExploreCoordinate] {
@@ -199,10 +207,22 @@ extension ExploreServerModules {
         case .weekend: when = " this weekend"
         case .month: when = " this month"
         }
-        return crowdRoutes.enumerated().map { i, r in
-            ExploreRoute(id: "crowd:\(i):" + r.stops.map(\.name).joined(separator: "|"), kind: .crowd,
+        // Keyed by the places, each once: keyed by position, the open route closed (or turned
+        // into its neighbor) when a fresh answer came in another order.
+        var seen = Set<String>()
+        return crowdRoutes.compactMap { r in
+            let id = Self.crowdRouteId(r.stops)
+            guard seen.insert(id).inserted else { return nil }
+            return ExploreRoute(id: id, kind: .crowd,
                          title: r.title ?? r.stops.map(\.name).joined(separator: " → "), stops: r.stops,
                          note: r.bucket.map { "\($0) people did this one\(when)" })
         }
+    }
+
+    /// "crowd:Lilia@40.7180,-73.9520|Union Pool@40.7150,-73.9520": the same for the same places.
+    static func crowdRouteId(_ stops: [ExploreStop]) -> String {
+        "crowd:" + stops.map { s in
+            s.name + String(format: "@%.4f,%.4f", s.coordinate.latitude, s.coordinate.longitude)
+        }.joined(separator: "|")
     }
 }

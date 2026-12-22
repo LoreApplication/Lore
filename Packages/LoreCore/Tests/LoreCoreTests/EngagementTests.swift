@@ -364,34 +364,15 @@ final class EngagementTests: XCTestCase {
                        .wereYouOut)
     }
 
-    func testLoggedOrStayedInAsksNothing() {
+    func testLoggedAsksNothing() {
         XCTAssertEqual(morningPrompt(MorningPromptState(nightDate: night, nightLogged: true,
                                                         debriefVisitApplies: true, wereYouOutOffered: true)), .none)
-        XCTAssertEqual(morningPrompt(MorningPromptState(nightDate: night, stayedIn: true,
-                                                        wereYouOutOffered: true)), .none)
     }
 
+    /// The server's `mark_were_you_out_answered` takes these values. "stayed_in" is gone from the
+    /// app (Noah, Dec 19 2026), so the app never sends it.
     func testAnswerValuesMatchTheServer() {
-        XCTAssertEqual(WereYouOutAnswer.allCases.map(\.rawValue), ["out", "stayed_in", "not_this_time"])
-    }
-
-    // MARK: Stayed in
-
-    func testNightInKindsMatchTheServerAndTheChips() {
-        XCTAssertEqual(NightInKind.allCases.map(\.rawValue),
-                       ["movie_tv", "cooked", "takeout", "games", "friends_over", "early_night"])
-        XCTAssertEqual(NightInKind.allCases.map { "\($0.emoji) \($0.label)" },
-                       ["🎬 Movie/TV", "🍝 Cooked", "🥡 Takeout", "🎮 Games", "👯 Friends over", "😴 Early night"])
-    }
-
-    /// No streak on the Stayed-in confirmation: a night in is never framed as saving one
-    /// (docs/emotion-guardrails.md, Streak).
-    func testConfirmationHasNoStreak() {
-        let copy = stayedInConfirmation()
-        XCTAssertEqual(copy.title, "Recharged.")
-        XCTAssertEqual(copy.subtitle, "Nights in count too.")
-        XCTAssertNil(copy.detail)
-        XCTAssertFalse((copy.title + copy.subtitle).lowercased().contains("streak"))
+        XCTAssertEqual(WereYouOutAnswer.allCases.map(\.rawValue), ["out", "not_this_time"])
     }
 
     // MARK: Suggested follows
@@ -459,7 +440,6 @@ final class FeatureFlagsTests: XCTestCase {
         let f = FeatureFlags.shipped
         XCTAssertFalse(f.hintCards)
         XCTAssertFalse(f.wereYouOut)
-        XCTAssertFalse(f.stayedIn)
         XCTAssertNotEqual(FeatureFlags.allOn, .shipped)
     }
 

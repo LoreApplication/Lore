@@ -32,6 +32,13 @@ struct ShareCardData {
     /// The night's cover (`NightCover`), one of `photoURLs`: the card opens with it as Main.
     /// Nil keeps the usual starting picks.
     var coverURL: String? = nil
+    /// The night is in its owner's Hall of Fame: the ticket's stub carries the orb and "Hall of
+    /// Fame" in place of "Admit two". Only the owner's own mark; a friend's never changes your card.
+    var hallOfFame: Bool = false
+    /// Where each of `venues` is, when known: the sky card's sky is over the last one with a place.
+    var venuePlaces: [NightSkyPlace?] = []
+    /// The neighborhood most stops were in ("West Village"), for the invite card's date line.
+    var area: String? = nil
 
     /// The stops as the route and the receipt see them.
     var stops: [ShareCardStop] { venues.map { ShareCardStop(name: $0.name, timeMinutes: $0.timeMinutes) } }
@@ -521,6 +528,8 @@ struct ScoreTicket: View {
     let dateLabel: String
     /// "Admit one", "Admit three": everyone who was there, you included (`shareAdmitLine`).
     let admitLine: String
+    /// Hall of Fame: the orb and "HALL OF FAME" on the stub in the admit line's place.
+    var hallOfFame: Bool = false
 
     /// The room across the ticket for the two lines under the perforation.
     static let stubWidth = px(270) - px(28)
@@ -550,14 +559,20 @@ struct ScoreTicket: View {
             }
             .stroke(CardInk.onRose.opacity(0.55),
                     style: StrokeStyle(lineWidth: px(4), lineCap: .round, dash: [0, px(9)]))
-            VStack(spacing: px(4)) {
-                Text(admitLine).font(Self.admitFont)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-                Text(dateLabel).font(.system(size: px(22), weight: .medium)).opacity(0.75)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+            if hallOfFame {
+                HallOfFameStub(dateLabel: dateLabel)
+                    .padding(.top, px(312))
+                    .padding(.horizontal, px(14))
+            } else {
+                VStack(spacing: px(4)) {
+                    Text(admitLine).font(Self.admitFont)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                    Text(dateLabel).font(.system(size: px(22), weight: .medium)).opacity(0.75)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .padding(.top, px(326))
+                .padding(.horizontal, px(14))
             }
-            .padding(.top, px(326))
-            .padding(.horizontal, px(14))
         }
         .foregroundColor(CardInk.onRose)
         .frame(width: size.width, height: size.height)
@@ -875,7 +890,8 @@ struct ShareCardView: View {
             background
             photosOrReceipt
             header
-            ScoreTicket(score: data.scoreDisplay, dateLabel: data.dateLabel, admitLine: data.admitLine)
+            ScoreTicket(score: data.scoreDisplay, dateLabel: data.dateLabel, admitLine: data.admitLine,
+                        hallOfFame: data.hallOfFame)
                 .rotationEffect(.degrees(Self.ticketRotation))
                 .offset(x: px(Self.ticketOrigin.x), y: px(Self.ticketOrigin.y))
             Sparkle(x: 1000, y: 210, size: 40)

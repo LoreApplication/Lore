@@ -36,6 +36,7 @@ struct DeleteAccountView: View {
         }
         // Once the delete has started, the sheet stays until the server answers.
         .interactiveDismissDisabled(deleting)
+        .failureHaptic(error)
     }
 
     // MARK: Step 1, what goes

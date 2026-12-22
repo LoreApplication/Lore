@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import EventKit
 import LoreCore
 
 // Push notifications: someone you follow logs a night, or tags you in one.
@@ -16,6 +17,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = PushManager.shared
+        // The evening photo nudge's "Turn off photo nudges" action, and "Turn off On this day".
+        UNUserNotificationCenter.current().setNotificationCategories([EveningNudgeScheduler.category,
+                                                                       OnThisDayScheduler.category])
         // The Keychain outlives deleting the app. Only while the phone is unlocked: before its
         // first unlock the saved user id can't be read, and would look like a new install.
         if application.isProtectedDataAvailable { SupabaseAPI.shared.vault.discardLeftovers() }
@@ -371,8 +375,16 @@ enum PushRoute: Equatable {
     /// morning debrief when a detected visit belongs to that night, otherwise the add flow
     /// dated to it (today when there's no date).
     case logLastNight(nightDate: String?)
+    /// "A year ago tonight" (`OnThisDayScheduler`): the memory screen for that Hall of Fame night.
+    case onThisDay(nightId: String)
 
     init?(userInfo: [AnyHashable: Any]) {
+        if userInfo["type"] as? String == OnThisDayScheduler.payloadType {
+            guard let raw = userInfo[OnThisDayScheduler.nightIdKey] as? String,
+                  !raw.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            self = .onThisDay(nightId: raw)
+            return
+        }
         if userInfo["type"] as? String == LastNightReminderScheduler.payloadType {
             let date = userInfo[LastNightReminderScheduler.nightDateKey] as? String
             let valid = date.map { $0.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil } ?? false
@@ -395,6 +407,18 @@ extension PushManager: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
+        // "Turn off photo nudges" on the evening nudge: runs in the background, opens nothing.
+        if response.actionIdentifier == EveningNudgeScheduler.turnOffActionId {
+            EveningNudgeScheduler.turnOff()
+            completionHandler()
+            return
+        }
+        // "Turn off On this day": the same, for the Hall of Fame anniversary.
+        if response.actionIdentifier == OnThisDayScheduler.turnOffActionId {
+            OnThisDayScheduler.turnOff()
+            completionHandler()
+            return
+        }
         let route = PushRoute(userInfo: response.notification.request.content.userInfo)
         Task { @MainActor in
             if let route { PushManager.shared.pendingRoute = route }
@@ -407,6 +431,13 @@ extension PushManager: UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
                                             willPresent notification: UNNotification,
                                             withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // A push from the server is today's one push: a photo nudge set for later today steps aside.
+        let id = notification.request.identifier
+        if id != EveningNudgeScheduler.identifier, id != LastNightReminderScheduler.identifier,
+           id != OnThisDayScheduler.identifier {
+            EveningNudgeScheduler.anotherPushArrived(at: notification.date)
+            OnThisDayScheduler.anotherPushArrived(at: notification.date)
+        }
         completionHandler([.banner, .list, .sound])
     }
 }
@@ -420,11 +451,24 @@ struct NotificationPrompt: View {
     /// The feed lets people wave it off for good. Find Friends only shows it
     /// once you follow someone, so there it stays until answered.
     let dismissible: Bool
+    /// The feed passes your own night count, so after first run's Not now the card waits for the
+    /// next night logged (`NotificationReAsk`). Nil (Find Friends): no wait.
+    let ownNightCount: Int?
     @ObservedObject private var push = PushManager.shared
     @AppStorage("push.promptDismissed") private var dismissed = false
 
-    init(dismissible: Bool = true) {
+    init(dismissible: Bool = true, ownNightCount: Int? = nil) {
         self.dismissible = dismissible
+        self.ownNightCount = ownNightCount
+    }
+
+    /// Whether first run's Not now still holds the card back.
+    private var waitsForANight: Bool {
+        guard let ownNightCount else { return false }
+        return !NotificationReAsk.feedCardShows(
+            notDetermined: true, cardDismissed: false,
+            nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: SupabaseAPI.shared.userId),
+            nightCount: ownNightCount)
     }
 
     static let bodyCopy = "Hear when a friend logs a night or tags you in one, and get a nudge the morning after a night out."
@@ -435,7 +479,7 @@ struct NotificationPrompt: View {
     static let buttonFont = Theme.caption.weight(.semibold)
 
     var body: some View {
-        if push.status == .notDetermined && !(dismissible && dismissed) {
+        if push.status == .notDetermined && !(dismissible && dismissed) && !waitsForANight {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "bell").font(Theme.body).foregroundColor(Theme.accent)
@@ -493,6 +537,24 @@ struct NotificationPrompt: View {
                     .padding(.vertical, 6)
             }
         }
+    }
+}
+
+// MARK: - First run's Not now on notifications
+
+/// Not now on first run's step 6, per account on this phone: how many nights they had then. The
+/// feed's card comes back once they have more (`NotificationReAsk`). Not now means not now.
+enum NotificationFirstRunNotNow {
+    static func key(userId: String) -> String { "push.firstRunNotNow.\(userId)" }
+
+    static func record(nightCount: Int, userId: String?, defaults: UserDefaults = .standard) {
+        guard let userId, !userId.isEmpty else { return }
+        defaults.set(max(0, nightCount), forKey: key(userId: userId))
+    }
+
+    static func nights(userId: String?, defaults: UserDefaults = .standard) -> Int? {
+        guard let userId, !userId.isEmpty else { return nil }
+        return defaults.object(forKey: key(userId: userId)) as? Int
     }
 }
 
@@ -576,19 +638,34 @@ enum LastNightReminderScheduler {
     /// Lore went to the background. Sets (or replaces) the reminder when it's during a
     /// night out, that night isn't logged yet, the debrief hasn't already asked about it,
     /// and notifications are already allowed.
-    static func appDidEnterBackground(loggedNightDates: Set<String>, now: Date = Date()) {
+    ///
+    /// Not for a night the evening photo nudge already has (`OnePushADay`): the nudge, set or
+    /// gone off, was that night's one push, so the morning after doesn't push again. Run it after
+    /// `EveningNudgeScheduler.refresh`, so it sees tonight's nudge.
+    static func appDidEnterBackground(loggedNightDates: Set<String>, now: Date = Date()) async {
         guard let request = makeRequest(now: now, calendar: .current,
                                         loggedNightDates: loggedNightDates,
                                         debriefShownNight: debriefShownNight()) else { return }
         let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
-            switch settings.authorizationStatus {
-            case .authorized, .provisional, .ephemeral:
-                center.add(request)
-            default:
-                break
-            }
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: break
+        default: return
         }
+        if let fire = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
+           let night = request.content.userInfo[nightDateKey] as? String {
+            let nudges = EveningNudgeScheduler.nudges(pending: await center.pendingNotificationRequests(),
+                                                      delivered: await center.deliveredNotifications())
+                + LocalPushLog.fired(now: now).filter { $0.kind == .eveningNudge }
+            guard OnePushADay.allowsLastNightReminder(fireDate: fire, nightDate: night,
+                                                      eveningNudges: nudges, calendar: .current) else {
+                dropPendingReminder(forNight: night)
+                return
+            }
+            try? await center.add(request)
+            LocalPushLog.record(id: identifier, fireDate: fire, nightDate: night)
+            return
+        }
+        try? await center.add(request)
     }
 
     /// Lore came forward. Drops the reminder only when the night it asks about is already
@@ -607,6 +684,7 @@ enum LastNightReminderScheduler {
             let nightAsked = Self.covers(request.content.userInfo, nightDates: asked)
             guard lastNightReminderShouldCancelOnOpen(now: now, fireDate: fire, nightLogged: nightAsked)
             else { return }
+            LocalPushLog.clearIfNotFired(id: id, now: now, nightDates: asked)
             center.removePendingNotificationRequests(withIdentifiers: [id])
         }
     }
@@ -664,6 +742,7 @@ enum LastNightReminderScheduler {
     /// Takes the reminder out, pending or already delivered, when it asks about one of `nights`.
     private static func remove(forNights nights: Set<String>) {
         let id = identifier
+        LocalPushLog.clearIfNotFired(id: id, nightDates: nights)
         let center = UNUserNotificationCenter.current()
         center.getPendingNotificationRequests { requests in
             if requests.contains(where: { $0.identifier == id && Self.covers($0.content.userInfo, nightDates: nights) }) {
@@ -684,6 +763,7 @@ enum LastNightReminderScheduler {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
         UserDefaults.standard.removeObject(forKey: debriefNightKey)
+        LocalPushLog.clear(id: identifier)
     }
 }
 
@@ -712,5 +792,316 @@ struct PendingPushTokenDelete: Equatable {
     /// Only the account the row belongs to can delete it.
     func belongs(to signedInUser: String?) -> Bool {
         signedInUser?.caseInsensitiveCompare(userId) == .orderedSame
+    }
+}
+
+// MARK: - Photo nudges: the evening nudge
+
+/// The Photo nudges switch (Settings → Notifications). On unless turned off, on this phone.
+enum PhotoNudgePreference {
+    static let key = "lore.photoNudges.on"
+
+    static func isOn(_ defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: key) as? Bool ?? true
+    }
+
+    static func set(_ on: Bool, defaults: UserDefaults = .standard) {
+        defaults.set(on, forKey: key)
+    }
+}
+
+/// One local notification on an evening you're likely out, 7 PM to midnight, that points you to
+/// your phone's Camera (rules and copy in LoreCore's EveningNudge.swift). Nothing is sent to a
+/// server: the signals are your own nights (kept on the phone), today's calendar plans when
+/// calendar access was already given (never asked for here), and with Always location the
+/// visit you're at. The morning after, the morning draft pulls the night's photos in when Lore
+/// is opened, as it already does.
+///
+/// It's the day's one push (`OnePushADay`): it isn't set on a day another Lore notification
+/// went off or is set to, a night gets at most one, and the "Out last night?" reminder doesn't
+/// also come for a nudged night. It's set whenever Lore runs that day (comes forward, goes to
+/// the background, or is woken for a visit), always under the same identifier, so a newer one
+/// replaces the old. Only when notifications are already allowed; this never asks.
+enum EveningNudgeScheduler {
+    static let identifier = "lore.eveningNudge"
+    static let categoryId = "lore.evening"
+    static let turnOffActionId = "lore.evening.turnOff"
+    /// `type` in the payload. Tapping it just opens Lore (`PushRoute` has no route for it).
+    static let payloadType = "evening_nudge"
+    static let nightDateKey = "night_date"
+    static let triggerKey = "trigger"
+    /// Your recent nights (night → first stop minutes, -1 for none), kept on the phone so a
+    /// visit wake can decide before your nights load.
+    static let nightsKey = "lore.eveningNudge.nights"
+    /// When you settled in somewhere tonight (Always location), until you leave.
+    static let arrivalKey = "lore.eveningNudge.settledArrival"
+
+    /// "Turn off photo nudges", right on the notification. Runs in the background.
+    static var category: UNNotificationCategory {
+        let off = UNNotificationAction(identifier: turnOffActionId, title: EveningNudgeCopy.turnOffAction,
+                                       options: [], icon: UNNotificationActionIcon(systemImageName: "bell.slash"))
+        return UNNotificationCategory(identifier: categoryId, actions: [off], intentIdentifiers: [], options: [])
+    }
+
+    /// The notification for `trigger` at `fireDate`, about night `nightDate`.
+    static func makeRequest(trigger: EveningNudgeTrigger, fireDate: Date, nightDate: String,
+                            calendar: Calendar) -> UNNotificationRequest {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let copy = EveningNudgeCopy.forTrigger(trigger, weekday: gregorian.component(.weekday, from: fireDate))
+        let content = UNMutableNotificationContent()
+        content.title = copy.title
+        content.body = copy.body
+        content.sound = .default
+        content.categoryIdentifier = categoryId
+        content.userInfo = ["type": payloadType, nightDateKey: nightDate, triggerKey: trigger.rawValue]
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
+        let when = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+        return UNNotificationRequest(identifier: identifier, content: content, trigger: when)
+    }
+
+    /// A Lore notification as `OnePushADay` sees it: this nudge, the "Out last night?" reminder,
+    /// or (anything else) a server push.
+    static func lorePush(identifier: String, userInfo: [AnyHashable: Any], date: Date) -> LorePush {
+        let night = userInfo[nightDateKey] as? String
+        switch identifier {
+        case Self.identifier: return LorePush(kind: .eveningNudge, fireDate: date, nightDate: night)
+        case LastNightReminderScheduler.identifier:
+            return LorePush(kind: .lastNightReminder, fireDate: date,
+                            nightDate: userInfo[LastNightReminderScheduler.nightDateKey] as? String)
+        case OnThisDayScheduler.identifier: return LorePush(kind: .onThisDay, fireDate: date)
+        default: return LorePush(kind: .server, fireDate: date, nightDate: nil)
+        }
+    }
+
+    /// Every Lore notification in Notification Center or set to go off, except this nudge's own
+    /// pending copy (a new one replaces it).
+    static func otherPushes(pending: [UNNotificationRequest], delivered: [UNNotification], now: Date) -> [LorePush] {
+        let set = pending.filter { $0.identifier != identifier }.map { request in
+            lorePush(identifier: request.identifier, userInfo: request.content.userInfo,
+                     date: (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() ?? now)
+        }
+        let went = delivered.map {
+            lorePush(identifier: $0.request.identifier, userInfo: $0.request.content.userInfo, date: $0.date)
+        }
+        return set + went
+    }
+
+    /// The evening nudges in Notification Center or set to go off, for the morning reminder's check.
+    static func nudges(pending: [UNNotificationRequest], delivered: [UNNotification]) -> [LorePush] {
+        let set = pending.filter { $0.identifier == identifier }.compactMap { request -> LorePush? in
+            guard let date = (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate() else { return nil }
+            return lorePush(identifier: request.identifier, userInfo: request.content.userInfo, date: date)
+        }
+        let went = delivered.filter { $0.request.identifier == identifier }.map {
+            lorePush(identifier: $0.request.identifier, userInfo: $0.request.content.userInfo, date: $0.date)
+        }
+        return set + went
+    }
+
+    // MARK: Your nights, kept on the phone
+
+    static func saveNights(_ nights: [String: Int?], defaults: UserDefaults = .standard) {
+        defaults.set(nights.mapValues { $0 ?? -1 }, forKey: nightsKey)
+    }
+
+    static func loadNights(_ defaults: UserDefaults = .standard) -> [String: Int?] {
+        let stored = defaults.dictionary(forKey: nightsKey) as? [String: Int] ?? [:]
+        return stored.mapValues { value -> Int? in value < 0 ? nil : value }
+    }
+
+    // MARK: Deciding
+
+    /// Works out tonight's nudge and sets it, replaces it or takes it out. `nights`: your nights
+    /// from `usualNightInputs`, when they've loaded (they're kept for later); nil uses the ones
+    /// kept on the phone.
+    static func refresh(nights: [String: Int?]? = nil, now: Date = Date(),
+                        defaults: UserDefaults = .standard) async {
+        if let nights { saveNights(nights, defaults: defaults) }
+        let known = nights ?? loadNights(defaults)
+        let center = UNUserNotificationCenter.current()
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: break
+        default: return
+        }
+        let calendar = Calendar.current
+        var candidates: [EveningNudgeCandidate] = []
+        if let fire = usualNightNudgeDate(today: now, nights: known, calendar: calendar) {
+            candidates.append(EveningNudgeCandidate(trigger: .usualNight, fireDate: fire))
+        }
+        if let fire = calendarPlanNudgeDate(plans: todaysPlans(now: now, calendar: calendar), today: now,
+                                            calendar: calendar) {
+            candidates.append(EveningNudgeCandidate(trigger: .calendarPlan, fireDate: fire))
+        }
+        if let arrival = defaults.object(forKey: arrivalKey) as? Date,
+           let fire = settledInNudgeDate(arrival: arrival, now: now, calendar: calendar) {
+            candidates.append(EveningNudgeCandidate(trigger: .settledIn, fireDate: fire))
+        }
+        // No stayed-in nights to skip: Stayed in is gone (#352).
+        let state = EveningNudgeState(
+            enabled: PhotoNudgePreference.isOn(defaults), now: now, candidates: candidates,
+            loggedNightDates: Set(known.keys),
+            otherPushes: otherPushes(pending: await center.pendingNotificationRequests(),
+                                     delivered: await center.deliveredNotifications(), now: now)
+                + LocalPushLog.fired(now: now, defaults: defaults))
+        switch eveningNudgeDecision(state, calendar: calendar) {
+        case .none:
+            LocalPushLog.clearIfNotFired(id: identifier, now: now, defaults: defaults)
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        case .schedule(let trigger, let fireDate, let nightDate, let dropsLastNightReminder):
+            if dropsLastNightReminder { LastNightReminderScheduler.dropPendingReminder(forNight: nightDate) }
+            do {
+                try await center.add(makeRequest(trigger: trigger, fireDate: fireDate, nightDate: nightDate,
+                                                 calendar: calendar))
+                LocalPushLog.record(id: identifier, fireDate: fireDate, nightDate: nightDate, defaults: defaults)
+            } catch {}
+        }
+    }
+
+    /// Today's timed calendar events, only when calendar access was already given. Only when
+    /// each starts, whether it's all-day and whether it has a place are read; never its title
+    /// or place, and nothing leaves the phone.
+    static func todaysPlans(now: Date, calendar: Calendar) -> [EveningNudgePlan] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
+        let day = calendar.startOfDay(for: now)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: day) else { return [] }
+        let store = EKEventStore()
+        let predicate = store.predicateForEvents(withStart: day, end: end, calendars: nil)
+        return store.events(matching: predicate).map { event in
+            let hasPlace = event.structuredLocation != nil
+                || !(event.location ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+            return EveningNudgePlan(start: event.startDate, isAllDay: event.isAllDay, hasPlace: hasPlace)
+        }
+    }
+
+    // MARK: Events
+
+    /// Runs `work` with a little background time from iOS, for scheduling as Lore leaves the screen.
+    @MainActor
+    static func withBackgroundTime(_ work: @escaping () async -> Void) {
+        final class Token { var id = UIBackgroundTaskIdentifier.invalid }
+        let app = UIApplication.shared
+        let token = Token()
+        token.id = app.beginBackgroundTask(withName: "lore.pushes") {
+            app.endBackgroundTask(token.id)
+            token.id = .invalid
+        }
+        Task { @MainActor in
+            await work()
+            if token.id != .invalid {
+                app.endBackgroundTask(token.id)
+                token.id = .invalid
+            }
+        }
+    }
+
+    /// With Always location, Core Location says you've arrived somewhere (and not left yet).
+    static func visitArrived(_ arrival: Date, defaults: UserDefaults = .standard) {
+        defaults.set(arrival, forKey: arrivalKey)
+        Task { await refresh(defaults: defaults) }
+    }
+
+    /// You left the visit that began at `arrival`: a settled-in nudge still waiting is dropped
+    /// (another signal may still set one).
+    static func visitDeparted(arrival: Date, defaults: UserDefaults = .standard) {
+        guard let stored = defaults.object(forKey: arrivalKey) as? Date,
+              abs(stored.timeIntervalSince(arrival)) < 60 else { return }
+        defaults.removeObject(forKey: arrivalKey)
+        Task { await refresh(defaults: defaults) }
+    }
+
+    /// A night dated `date` was logged at `now`: that night needs no nudge.
+    static func nightLogged(date: String, now: Date = Date(), defaults: UserDefaults = .standard) {
+        let night = nightOfDate(date, loggedAt: now, calendar: .current)
+        var nights = loadNights(defaults)
+        if nights[night] == nil { nights[night] = .some(nil) }
+        saveNights(nights, defaults: defaults)
+        removePending(forNight: night)
+    }
+
+    /// A push from the server came in while Lore is open: it's today's one push, so a nudge set
+    /// for later today is dropped.
+    static func anotherPushArrived(at date: Date, calendar: Calendar = .current) {
+        let center = UNUserNotificationCenter.current()
+        let id = identifier
+        center.getPendingNotificationRequests { requests in
+            guard let nudge = requests.first(where: { $0.identifier == id }),
+                  let fire = (nudge.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate(),
+                  calendar.isDate(fire, inSameDayAs: date) else { return }
+            LocalPushLog.clearIfNotFired(id: id)
+            center.removePendingNotificationRequests(withIdentifiers: [id])
+        }
+    }
+
+    /// "Turn off photo nudges" on the notification, or the Settings switch.
+    static func turnOff(defaults: UserDefaults = .standard) {
+        PhotoNudgePreference.set(false, defaults: defaults)
+        LocalPushLog.clearIfNotFired(id: identifier, defaults: defaults)
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
+
+    private static func removePending(forNight night: String) {
+        let center = UNUserNotificationCenter.current()
+        let id = identifier
+        LocalPushLog.clearIfNotFired(id: id, nightDates: [night])
+        center.getPendingNotificationRequests { requests in
+            if requests.contains(where: { $0.identifier == id && ($0.content.userInfo[nightDateKey] as? String) == night }) {
+                center.removePendingNotificationRequests(withIdentifiers: [id])
+            }
+        }
+    }
+
+    /// Log out and account deletion: the nudge and the nights kept for it belong to the account
+    /// that left. The switch stays (it's this phone's).
+    static func cancel(defaults: UserDefaults = .standard) {
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        center.removeDeliveredNotifications(withIdentifiers: [identifier])
+        defaults.removeObject(forKey: nightsKey)
+        defaults.removeObject(forKey: arrivalKey)
+        LocalPushLog.clear(id: identifier, defaults: defaults)
+    }
+}
+
+/// When each of Lore's own local notifications (the evening nudge and "Out last night?") was
+/// set to go off, and for which night. iOS only lists one that went off while it's still in
+/// Notification Center, so without this one swiped away would no longer count toward the day's
+/// one push (`OnePushADay`), and a night could get a second nudge. A record is dropped when its
+/// notification is taken out before it goes off.
+enum LocalPushLog {
+    static func key(_ id: String) -> String { "lore.pushLog.\(id)" }
+
+    static func record(id: String, fireDate: Date, nightDate: String, defaults: UserDefaults = .standard) {
+        defaults.set(["fire": fireDate.timeIntervalSince1970, "night": nightDate], forKey: key(id))
+    }
+
+    /// The record for `id`, if any.
+    static func entry(id: String, defaults: UserDefaults = .standard) -> (fireDate: Date, nightDate: String)? {
+        guard let d = defaults.dictionary(forKey: key(id)), let fire = d["fire"] as? Double,
+              let night = d["night"] as? String else { return nil }
+        return (Date(timeIntervalSince1970: fire), night)
+    }
+
+    /// Drops the record for `id` when its time hasn't come (and, with `nightDates`, only when
+    /// it's about one of them): the notification was taken out before it went off.
+    static func clearIfNotFired(id: String, now: Date = Date(), nightDates: Set<String>? = nil,
+                                defaults: UserDefaults = .standard) {
+        guard let e = entry(id: id, defaults: defaults), e.fireDate > now else { return }
+        if let nightDates, !nightDates.contains(e.nightDate) { return }
+        defaults.removeObject(forKey: key(id))
+    }
+
+    static func clear(id: String, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(id))
+    }
+
+    /// The ones that went off by `now`, as `OnePushADay` reads them.
+    static func fired(now: Date, defaults: UserDefaults = .standard) -> [LorePush] {
+        [(EveningNudgeScheduler.identifier, LorePushKind.eveningNudge),
+         (LastNightReminderScheduler.identifier, LorePushKind.lastNightReminder),
+         (OnThisDayScheduler.identifier, LorePushKind.onThisDay)].compactMap { id, kind in
+            guard let e = entry(id: id, defaults: defaults), e.fireDate <= now else { return nil }
+            return LorePush(kind: kind, fireDate: e.fireDate, nightDate: e.nightDate)
+        }
     }
 }

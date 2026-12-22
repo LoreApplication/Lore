@@ -571,7 +571,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 
 | Style | Where | Examples |
 |---|---|---|
-| Sentence case | Buttons, field labels, sheet titles, step titles, taglines. This is the default for everything. | "Save changes", "Invite code", "Edit night", "New night out", "See it in your rankings" |
+| Sentence case | Buttons, field labels, sheet titles, step titles, taglines. This is the default for everything. | "Save changes", "Phone (optional)", "Edit night", "New night out", "See it in your rankings" |
 | ALL CAPS | Overline labels only, in `caption` bold or semibold, `textSecondary` (`onAccent` on the throwback card) | "THIS MONTH", "ON THIS DAY", "WHERE YOU GO", "THE STOPS", "3 NIGHTS" |
 | lowercase | Tiny inline status tags and rank-context fragments | "new", "suggested", "vs", "a standout night", "your nights, ranked" |
 | Title Case | Nowhere new. "Find Friends" is the one outlier on `main`; new strings use sentence case. | |
@@ -625,7 +625,7 @@ The three verdicts are fixed strings from `band(for:)`: **"Loved it"**, **"It wa
 > "Couldn't reach search. Type the name and hit +."
 > "Couldn't build the card. Try again."
 > "Username is required."
-> "An invite code is required to join."
+> "Choose a username."
 
 The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Something went wrong."
 
@@ -636,7 +636,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 **Privacy and permissions** state what Lore does, then what it does not do.
 
 > "Your contacts are matched privately and never posted."
-> "Lore is invite-only. Ask a friend for their code."
+> "Matched privately. Lore never posts or keeps your contacts."
 > "Nothing is uploaded until you choose to add it."
 
 **Insight copy** (reveal, rank flow) reads like an observation from a friend.

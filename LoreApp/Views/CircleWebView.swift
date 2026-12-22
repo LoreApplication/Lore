@@ -46,7 +46,7 @@ struct CircleWebView: View {
 
     var body: some View {
         if !loaded {
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+            ScreenLoading(screen: .people)
         } else if circle.isEmpty {
             if isOwn {
                 emptyOwn
@@ -102,8 +102,7 @@ struct CircleWebView: View {
 
     private var emptyOwn: some View {
         VStack(spacing: Theme.spaceSM) {
-            Image(systemName: "person.3").font(Theme.display).foregroundColor(Theme.accent)
-                .accessibilityHidden(true)
+            ScreenStateMark(screen: .people)
             Text(ProfileV2Copy.emptyOwnCircle)
                 .font(Theme.body).foregroundColor(Theme.text)
                 .multilineTextAlignment(.center)
@@ -362,8 +361,9 @@ struct CircleMemberRow: View {
 
 // MARK: - Nights those two shared
 
-/// A tap on a line: the nights both people are on that you can see, newest first. A tap on one
-/// opens it.
+/// "You and Ben" (and a tap on a line): the nights both people are on that you can see, newest
+/// first (`PeopleNightsOrder`, whatever order they arrive in), so the first row is the night a
+/// person's card calls the latest. A tap on one opens it.
 struct CircleNightsSheet: View {
     let pair: CirclePair
     /// Screenshot screens: the rows, given up front.
@@ -404,7 +404,7 @@ struct CircleNightsSheet: View {
     @ViewBuilder private var content: some View {
         switch phase {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceXXL)
+            ScreenLoading(screen: .nights)
         case .failed:
             VStack(spacing: Theme.spaceSM) {
                 Text("Couldn't load these nights.")
@@ -451,7 +451,7 @@ struct CircleNightsSheet: View {
 
     private func load() async {
         if let fixture {
-            phase = .loaded(fixture)
+            phase = .loaded(PeopleNightsOrder.newestFirst(fixture, date: { $0.date }))
             return
         }
         phase = .loading
@@ -462,7 +462,8 @@ struct CircleNightsSheet: View {
             } else {
                 ids = try await SupabaseAPI.shared.fetchNightsTogether(pair.a, pair.b)
             }
-            phase = .loaded(try await SupabaseAPI.shared.fetchNightBriefs(ids: ids))
+            let briefs = try await SupabaseAPI.shared.fetchNightBriefs(ids: ids)
+            phase = .loaded(PeopleNightsOrder.newestFirst(briefs, date: { $0.date }))
         } catch {
             phase = .failed
         }

@@ -37,6 +37,11 @@ import Foundation
 
 /// Decides whether a stop is worth a closer look, and about which places.
 public enum DeepvisionEnrichmentGate {
+    /// Initial ranking confidence at or above this skips Google Places enrichment completely:
+    /// Deepvision is already confident enough from Apple Maps, Vision, and on-device signals.
+    /// Lower this to save Google Places calls; raise it (up to `Deepvision.confidentFrom`, 0.75)
+    /// to enrich more borderline stops.
+    public static let enrichmentConfidenceThreshold = 0.70
     /// The top two places' shares of belief within this of each other is a close call.
     public static let closeMargin = 0.2
     /// One stop's question is about its top places: never more than this many.
@@ -59,13 +64,19 @@ public enum DeepvisionEnrichmentGate {
     /// - Never when only the calendar names the place: there's no score for hours to change.
     /// - Otherwise only for a close call between the top two, a pick with no confidence, or a top
     ///   place whose hours the phone can't guess.
-    public static func reason<P: GuessablePlace>(verdict: DeepvisionVerdict?, options: [DeepvisionOption<P>]) -> Reason? {
+    public static func reason<P: GuessablePlace>(
+        verdict: DeepvisionVerdict?,
+        options: [DeepvisionOption<P>],
+        confidenceThreshold: Double = enrichmentConfidenceThreshold
+    ) -> Reason? {
         guard !askable(options).isEmpty else { return nil }
         // Only the calendar names it: the scorer never ran, so nothing it learns would be weighed.
         guard let best = options.first, best.score != nil else { return nil }
         guard let verdict else { return .noConfidence }
         guard verdict.isUnsure, !verdict.transitDoubt else { return nil }
+        guard verdict.confidence < confidenceThreshold else { return nil }
         guard let confidence = best.confidence else { return .noConfidence }
+        guard confidence < confidenceThreshold else { return nil }
         if options.count > 1, confidence - (options[1].confidence ?? 0) < closeMargin { return .closeCall }
         if askable(options).contains(where: hoursUnknown) { return .noHours }
         return nil
@@ -73,8 +84,12 @@ public enum DeepvisionEnrichmentGate {
 
     /// The places to ask about: the stop's top `maxCandidates`, best first, or none when it isn't
     /// worth asking (`reason`).
-    public static func places<P: GuessablePlace>(verdict: DeepvisionVerdict?, options: [DeepvisionOption<P>]) -> [PlaceEnrichmentRequest] {
-        reason(verdict: verdict, options: options) == nil ? [] : askable(options)
+    public static func places<P: GuessablePlace>(
+        verdict: DeepvisionVerdict?,
+        options: [DeepvisionOption<P>],
+        confidenceThreshold: Double = enrichmentConfidenceThreshold
+    ) -> [PlaceEnrichmentRequest] {
+        reason(verdict: verdict, options: options, confidenceThreshold: confidenceThreshold) == nil ? [] : askable(options)
     }
 
     /// The top options that may be asked about: named, on the map, and never someone's place.
@@ -117,8 +132,11 @@ public struct PlaceEnrichmentAsk: Equatable, Sendable {
     /// About the stop's top places, if `DeepvisionEnrichmentGate` says it's worth asking: what the
     /// two photo flows build from a first guess (`MatchedStop`, `DraftVenueMatch`).
     public init<P: GuessablePlace>(stopKey: String, verdict: DeepvisionVerdict?, options: [DeepvisionOption<P>],
-                                   stay: DateInterval) {
-        self.init(stopKey: stopKey, places: DeepvisionEnrichmentGate.places(verdict: verdict, options: options),
+                                   stay: DateInterval,
+                                   confidenceThreshold: Double = DeepvisionEnrichmentGate.enrichmentConfidenceThreshold) {
+        self.init(stopKey: stopKey,
+                  places: DeepvisionEnrichmentGate.places(verdict: verdict, options: options,
+                                                          confidenceThreshold: confidenceThreshold),
                   stay: stay)
     }
 

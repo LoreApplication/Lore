@@ -218,9 +218,9 @@ insert into refused values
 
 
 -- 0. Shape and grants -------------------------------------------------------------------------
-select ok((select p.prosecdef and p.provolatile = 's' and 'search_path=public' = any(p.proconfig)
+select ok((select p.prosecdef and p.provolatile = 's' and 'search_path=""' = any(p.proconfig)
            from pg_proc p where p.oid = 'public.own_people(uuid)'::regprocedure),
-          '0: own_people is SECURITY DEFINER, STABLE, search_path = public');
+          '0: own_people is SECURITY DEFINER, STABLE, search_path empty');
 select ok(has_function_privilege('authenticated', 'public.own_people(uuid)', 'EXECUTE')
           and not has_function_privilege('anon', 'public.own_people(uuid)', 'EXECUTE'),
           '0: authenticated can execute it, anon cannot');

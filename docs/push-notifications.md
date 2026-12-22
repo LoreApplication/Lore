@@ -26,6 +26,7 @@ Lore notifies you when someone you follow logs a night, and when someone you fol
 Rules (they live in the SQL functions, so a forged call can't invent a notification):
 - **Only people you follow.** A push is only ever about someone the recipient follows. This matches the card's promise ("Only about people you follow, and your own nights.") and night visibility (`can_see_night`).
 - **Never about yourself.** The owner is excluded from their own night, and nobody gets a notification for tagging themselves.
+- **At most 5 new-night pushes per author in an hour, and 10 in 24 hours** (`20261222140000_rate_limits_and_scaling.sql`, once applied). Later nights still show in the feed. The two numbers are `night_push_hourly_cap` and `night_push_daily_cap` in `algo_params`; tag pushes aren't part of it.
 - **Blocks:**
   - Blocking removes follows in both directions (the `blocks_remove_follows` trigger), so a blocked person stops getting night notifications.
   - `blocks_no_follow` stops them re-following.

@@ -309,4 +309,25 @@ final class OverlapAddSafetyTests: XCTestCase {
         XCTAssertNil(app.syncMessage)
         XCTAssertFalse(outbox.hasFailures)
     }
+
+    /// Regression (#280): a failed add of a friend's stop replaced the "saved only on this phone"
+    /// line for an unsaved night with its own line. Both lines stay on the banner.
+    func testAFailedAddKeepsTheSavedOnlyOnThisPhoneLine() async throws {
+        let service = FakeOverlapService()
+        service.failAdds = true
+        let outbox = tempOutbox()
+        let app = AppModel(overlapAdds: outbox)
+        let draftsLine = AppModel.keptDraftsLine(1)
+        app.report([draftsLine], offerRetry: true)
+        let model = MorningSuggestionsModel(service: service, preloaded: [OverlapDemo.suggestion],
+                                            seen: freshSeen(), meId: { self.me }, outbox: outbox)
+        model.undoWindow = 0
+        model.retryDelays = []
+        await model.accept(OverlapDemo.suggestion)
+        try await settle()
+
+        XCTAssertEqual(app.syncMessage?.components(separatedBy: "\n"),
+                       [draftsLine, "Bar Pisellino didn't save to your night. offline"])
+        XCTAssertTrue(app.bannerRetriesNights)
+    }
 }

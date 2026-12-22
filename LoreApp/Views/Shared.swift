@@ -843,6 +843,24 @@ struct WrapHStack: Layout {
     }
 }
 
+/// The width a wrapping flow (ChoiceCardView.MetaFlow, SpotRow.MetaFlow,
+/// ItineraryLine.RouteFlow and the morning debrief's RouteFlow) lays its parts out for when it
+/// places them or reports their baselines.
+///
+/// sizeThatFits lays out for the proposed width. The bounds a parent then gives the flow can be
+/// narrower: a parent that hugs its child hands it the width of its widest row, which is less
+/// than the proposal whenever the content doesn't fill the proposal. Laying out again for that
+/// narrower width can wrap a part or segment that fit at the proposed width, so the placed rows
+/// are taller than the height sizeThatFits reported. SwiftUI lays out again, gets the same
+/// disagreement, and on some widths never settles: the main thread stays in layout (the Pro Max
+/// profile freeze in InvitedFriendJourneyTests). Using the proposal's width here lays the parts
+/// out exactly as sizeThatFits did. With no finite proposal (an ideal-size query), the bounds
+/// are the width.
+func flowLayoutWidth(proposal: ProposedViewSize, bounds: CGRect) -> CGFloat {
+    if let width = proposal.width, width.isFinite { return width }
+    return bounds.width
+}
+
 /// The tag on example content in the first-run screens (Nights, Spots, Feed), so an
 /// example never reads as a real night or a real spot.
 struct ExampleTag: View {

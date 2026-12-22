@@ -2096,7 +2096,7 @@ struct ItineraryLine: View {
         /// Reports the text baselines, so the line lines up with text beside it.
         func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize,
                                subviews: Subviews, cache: inout ()) -> CGFloat? {
-            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            let arrangement = arrange(subviews, maxWidth: flowLayoutWidth(proposal: proposal, bounds: bounds))
             switch guide {
             case .firstTextBaseline: return arrangement.firstBaseline.map { bounds.minY + $0 }
             case .lastTextBaseline: return arrangement.lastBaseline.map { bounds.minY + $0 }
@@ -2105,7 +2105,7 @@ struct ItineraryLine: View {
         }
 
         func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-            let arrangement = arrange(subviews, maxWidth: bounds.width)
+            let arrangement = arrange(subviews, maxWidth: flowLayoutWidth(proposal: proposal, bounds: bounds))
             for (i, sub) in subviews.enumerated() {
                 if let frame = arrangement.frames[i] {
                     sub.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),

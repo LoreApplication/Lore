@@ -357,6 +357,16 @@ public func isAlreadySavedCode(_ code: String?) -> Bool { code == "23505" }
 // MARK: - The store
 
 /// The outbox on disk. Thread-safe; every call reads or writes the file under a lock.
+/// What `NightOutbox.writeNewPhotos` wrote.
+public struct WrittenPhotos: Equatable, Sendable {
+    /// Whose folder they are in.
+    public let ownerId: String
+    /// One per photo given, in order, written or not.
+    public let ids: [String]
+    /// The ids whose file is on disk.
+    public let written: Set<String>
+}
+
 public final class NightOutbox: @unchecked Sendable {
     /// The schema this app writes. Bump it with a new case in `migrate` when a record changes in a
     /// way old files can't be decoded into.
@@ -456,6 +466,21 @@ public final class NightOutbox: @unchecked Sendable {
                 return false
             }
         }
+    }
+
+    /// `writePhoto` for a new night's photos, off the caller's thread. Each gets a new id. No
+    /// record names them yet, so save the night before anything can run `removeOrphanPhotos`.
+    public func writeNewPhotos(_ photos: [Data], ownerId: String) async -> WrittenPhotos {
+        await Task.detached(priority: .userInitiated) { [self] in
+            var ids: [String] = []
+            var written = Set<String>()
+            for data in photos {
+                let id = UUID().uuidString.lowercased()
+                ids.append(id)
+                if writePhoto(data, photoId: id, ownerId: ownerId) { written.insert(id) }
+            }
+            return WrittenPhotos(ownerId: ownerId, ids: ids, written: written)
+        }.value
     }
 
     /// Adds the night, or replaces the one with the same id (keeping its place in line). False if

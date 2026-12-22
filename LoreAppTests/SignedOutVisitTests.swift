@@ -79,6 +79,17 @@ final class SignedOutVisitTests: XCTestCase {
         XCTAssertNil(LocationManager.shared.pendingVisit)
     }
 
+    /// A good visit is kept when one with no known arrival comes after it.
+    func testAnUnknownArrivalNeverReplacesAKnownOne() {
+        let arrived = Date().addingTimeInterval(-3600)
+        LocationManager.shared.savePending(PendingVisit(placeName: "Dante", area: nil, arrivalISO: "2026-12-21",
+                                                        arrivedAt: arrived))
+        LocationManager.shared.savePending(PendingVisit(placeName: "Somewhere", area: nil, arrivalISO: "0001-01-01",
+                                                        arrivedAt: .distantPast))
+        LocationManager.shared.savePending(PendingVisit(placeName: "Elsewhere", area: nil, arrivalISO: "2026-12-21"))
+        XCTAssertEqual(LocationManager.shared.pendingVisit?.placeName, "Dante")
+    }
+
     func testVisitIsDroppedWhenTheSeamSaysSignedOut() async {
         storeSession()
         LocationManager.shared.isSignedIn = { false }

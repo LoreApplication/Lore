@@ -228,6 +228,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
     /// Not private so tests can put a visit in place.
     func savePending(_ v: PendingVisit) {
+        guard visitMayReplace(savedArrival: savedVisit?.arrivedAt, with: v.arrivedAt) else { return }
         savedVisit = v
         if let data = try? JSONEncoder().encode(v) {
             UserDefaults.standard.set(data, forKey: key)

@@ -150,33 +150,36 @@ struct RankStepView: View {
     /// Every photo that goes up with the night: its stops' and its own.
     private var uploadPhotos: [UIImage] { flow.stops.flatMap(\.photos) + flow.photos }
 
-    /// Ranking finished: the night is saved, at once when its photos are encoded already. Ranked
-    /// faster than that, it waits for the rest of them off the main thread. A library load is held
-    /// back meanwhile (`rankingSessionStarted`), so the night isn't saved over one.
+    /// Ranking finished: the night is saved, at once when its photos are encoded already and it
+    /// has none of its own. Otherwise the encoding, and writing the night's photos to disk, happen
+    /// off the main thread first. A library load is held back meanwhile (`rankingSessionStarted`),
+    /// so the night isn't saved over one.
     @MainActor
     private func saveRankedNight() {
         guard session.result != nil else { return }
         let photos = uploadPhotos
-        guard !UploadJPEGs.missing(photos).isEmpty else {
+        let nightPhotos = flow.photos
+        guard !nightPhotos.isEmpty || !UploadJPEGs.missing(photos).isEmpty else {
             commitRankedNight()
             return
         }
         model.rankingSessionStarted()
         Task { @MainActor in
             await UploadJPEGs.encode(photos)
-            commitRankedNight()
+            let written = await model.writeNightPhotos(nightPhotos)
+            commitRankedNight(writtenPhotos: written)
             model.rankingSessionEnded()
         }
     }
 
     @MainActor
-    private func commitRankedNight() {
+    private func commitRankedNight(writtenPhotos: WrittenPhotos? = nil) {
         guard var result = session.result else { return }
         let matched = Self.matchedStops(session, drafts: flow.stops)
         // Before commit: commit starts syncNight, which claims these once stop ids exist.
         stageStopPhotos(matched)
         model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
-                     taggedFromNightId: flow.taggedFromNightId)
+                     writtenPhotos: writtenPhotos, taggedFromNightId: flow.taggedFromNightId)
         // The share card on the reveal uses the photos on the phone: they upload a moment
         // after the night saves, so the server doesn't have them yet (BB-40).
         result.photos = revealPhotos(matched, nightPhotos: flow.photos)
@@ -1011,11 +1014,7 @@ struct RevealStepView: View {
                 .fixedSize(horizontal: !stacked, vertical: true)
                 .scaleEffect(popped || still ? 1 : 0.3, anchor: stacked ? .leading : .center)
                 .opacity(popped || still ? 1 : 0)
-                .overlay {
-                    if tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: false), !still {
-                        LNConfetti(progress: confetti).frame(width: 260, height: 220).allowsHitTesting(false)
-                    }
-                }
+                .anchorPreference(key: ConfettiOriginKey.self, value: .bounds) { $0 }
             VStack(alignment: .leading, spacing: 3) {
                 Text(ofLine).ln(15).foregroundColor(LN.text2)
                 if result.bucket != nil {
@@ -1034,6 +1033,8 @@ struct RevealStepView: View {
             .opacity(popped || still ? 1 : 0)
         }
         .accessibilityElement(children: .combine)
+        .confettiBurst(tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: false) && !still,
+                       progress: confetti, height: 220)
     }
 
     /// Meh: no number. The night leads, and it's still a story.
@@ -1065,11 +1066,7 @@ struct RevealStepView: View {
                 .font(.system(size: numberSize * 0.5, weight: .semibold, design: .serif).italic())
                 .foregroundStyle(LN.gradient)
                 .fixedSize(horizontal: false, vertical: true)
-                .overlay {
-                    if tier.confetti(isNewNumberOne: false, isFirstLog: true), !still {
-                        LNConfetti(progress: confetti).frame(width: 260, height: 200).allowsHitTesting(false)
-                    }
-                }
+                .anchorPreference(key: ConfettiOriginKey.self, value: .bounds) { $0 }
             if let bucket = result.bucket {
                 Text(RankFunCopy.nightBand(bucket)).ln(17, .bold).foregroundColor(LN.text)
             }
@@ -1080,6 +1077,8 @@ struct RevealStepView: View {
         .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
         .opacity(popped || still ? 1 : 0)
         .accessibilityElement(children: .combine)
+        .confettiBurst(tier.confetti(isNewNumberOne: false, isFirstLog: true) && !still,
+                       progress: confetti, height: 200)
     }
 
     private func spotRow(_ spot: RevealSpot) -> some View {
@@ -1277,6 +1276,34 @@ struct RevealClimbCard: View {
             }
         }
         .padding(Theme.spaceMD)
+    }
+}
+
+/// Where the reveal's confetti bursts from: the rank number, or the first log's title.
+private struct ConfettiOriginKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+private extension View {
+    /// Draws the confetti centered on the `ConfettiOriginKey` view. Call it after the row's
+    /// `.accessibilityElement`: the confetti box is wider than the number and hangs off the
+    /// screen's edge, and inside the element it stretched VoiceOver's frame off the screen too.
+    func confettiBurst(_ shows: Bool, progress: Double, height: CGFloat) -> some View {
+        overlayPreferenceValue(ConfettiOriginKey.self) { origin in
+            if shows, let origin {
+                GeometryReader { geo in
+                    let rect = geo[origin]
+                    LNConfetti(progress: progress)
+                        .frame(width: 260, height: height)
+                        .position(x: rect.midX, y: rect.midY)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
     }
 }
 

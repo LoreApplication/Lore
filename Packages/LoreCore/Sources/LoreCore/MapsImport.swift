@@ -460,6 +460,22 @@ public enum MapsImportCopy {
         return parts.joined(separator: " ")
     }
 
+    /// Ends a running import. What was matched stays; the rest waits in Review.
+    public static let stop = "Stop"
+    public static let stopping = "Stopping…"
+    /// Under the progress while it runs.
+    public static let matchingNote = "A long list takes a while. You can stop any time: what's left waits in Review."
+
+    /// After Stop: "They're in Want to try. The other 40 are waiting in Review."
+    public static func stoppedDetail(added: Int, waiting: Int) -> String {
+        guard waiting > 0 else { return resultDetail(added: added, unmatched: 0) }
+        if added == 0 {
+            return waiting == 1 ? "Your spot is waiting in Review." : "Your \(waiting) spots are waiting in Review."
+        }
+        return (added == 1 ? "It's in Want to try. " : "They're in Want to try. ")
+            + (waiting == 1 ? "The other one is waiting in Review." : "The other \(waiting) are waiting in Review.")
+    }
+
     public static func reviewAction(_ unmatched: Int) -> String { "Review \(unmatched)" }
     public static let done = "Done"
 

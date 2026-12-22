@@ -92,6 +92,8 @@ struct ExploreView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @GestureState private var drag: CGFloat = 0
+    /// The lists below, kept while the sheet is dragged (`ExploreListsCache`).
+    @State private var cache = ExploreListsCache()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.nightScoresVisible) private var friendScoresVisible
@@ -114,50 +116,38 @@ struct ExploreView: View {
 
     // MARK: What's on the map
 
-    private var friendRoutes: [ExploreRoute] { explore.routesInWindow }
-    private var ownRoutes: [ExploreRoute] { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
-    private var picks: [ExploreRoute] { explore.picks(near: center) }
-    private var ownInWindow: [ExploreRoute] { exploreRoutes(ownRoutes, in: explore.window, now: explore.now()) }
-    private var crowd: [ExploreRoute] { explore.crowdRoutes }
+    private var listsKey: ExploreListsCache.Key {
+        ExploreListsCache.key(model: model, explore: explore, center: center,
+                              near: scope == .nearMe ? userCoordinate : nil)
+    }
+    private var focusKey: ExploreListsCache.FocusKey {
+        ExploreListsCache.FocusKey(lists: listsKey, areaId: focusArea?.id, selectedId: selectedId)
+    }
+    /// Every list on the screen (`ExploreRouteLists`), rebuilt only when what it's made from changes.
+    private var lists: ExploreRouteLists { cache.lists(listsKey, model: model, explore: explore) }
+
+    private var friendRoutes: [ExploreRoute] { lists.friends }
+    private var picks: [ExploreRoute] { lists.picks }
+    private var crowd: [ExploreRoute] { lists.crowd }
     /// People you follow with a posted night: under `ExploreListOrder.friendsLeadAt`, Popular
     /// and Picks lead the list, and the New here shelves come up the list.
-    private var postingFriends: Int { ExploreListOrder.postingFriends(explore.friendRoutes) }
-    /// The city-wide layers have nothing for this window (below their privacy floors).
-    /// Not while another window's answer is still the one held: then they're unknown, and the
-    /// lists wait rather than fill in and un-fill.
-    private var cityLayersEmpty: Bool {
-        explore.layersAnswerWindow
-            && explore.modules.hotPlaces.isEmpty && crowd.isEmpty && explore.modules.trends.isEmpty
-    }
-    /// "From your people" and "Your nights": the window's, filled from other windows while the
-    /// city layers are empty (`ExploreListOrder.filled`).
-    private var peopleListed: [ExploreRoute] {
-        ExploreListOrder.filled(inWindow: friendRoutes, all: explore.friendRoutes, cityLayersEmpty: cityLayersEmpty)
-    }
-    private var yoursListed: [ExploreRoute] {
-        Array(ExploreListOrder.filled(inWindow: ownInWindow, all: ownRoutes, cityLayersEmpty: cityLayersEmpty).prefix(10))
-    }
-    /// Every night on screen, and what the map can draw. `peopleListed` is in it, so a night the
-    /// list filled in from another window opens with its line and pins.
-    private var allRoutes: [ExploreRoute] { peopleListed + ownRoutes + picks + crowd }
-    /// Nil at once with nothing open: every route list is built to look one up, on every redraw.
+    private var postingFriends: Int { lists.postingFriends }
+    /// "From your people" and "Your nights".
+    private var peopleListed: [ExploreRoute] { lists.peopleListed }
+    private var yoursListed: [ExploreRoute] { lists.yoursListed }
+    /// Every night on screen, and what the map can draw.
+    private var allRoutes: [ExploreRoute] { lists.all }
     private var selected: ExploreRoute? {
         guard let selectedId else { return nil }
         return allRoutes.first { $0.id == selectedId }
     }
     /// Every night, in the sheet's order, nearest first on Near me: the peek's row and the pager.
-    private var browseRoutes: [ExploreRoute] {
-        ExploreBrowse.order(ExploreListOrder.browseGroups(postingFriends: postingFriends, people: peopleListed,
-                                                          crowd: crowd, picks: picks, yours: yoursListed),
-                            near: scope == .nearMe ? userCoordinate : nil)
-    }
+    private var browseRoutes: [ExploreRoute] { lists.browse }
     private var locationAllowed: Bool { LocationManager.shared.hasPermission }
 
     /// The window's glowing areas: posted nights (your people's, yours, crowd routes) and the
     /// server's heat. Picks never light an area.
-    private var highlights: [ExploreHighlight] {
-        ExploreHighlights.make(routes: friendRoutes + ownInWindow + crowd, heat: explore.modules.heat)
-    }
+    private var highlights: [ExploreHighlight] { lists.highlights }
     private var focusedHighlight: ExploreHighlight? {
         guard let id = focusArea?.id else { return nil }
         return highlights.first { $0.id == id }
@@ -165,7 +155,7 @@ struct ExploreView: View {
     /// The open area's nights, in the sheet's order.
     private var areaRoutes: [ExploreRoute] {
         guard let h = focusedHighlight else { return [] }
-        return ExploreHighlights.routes(in: h, from: ExploreBrowse.order([browseRoutes, allRoutes]))
+        return cache.areaRoutes(focusKey) { ExploreHighlights.routes(in: h, from: lists.everyInOrder) }
     }
     /// What the pager swipes through.
     private var pagerRoutes: [ExploreRoute] { areaPaging ? areaRoutes : browseRoutes }
@@ -175,6 +165,10 @@ struct ExploreView: View {
     /// The map's focus: the open area's places (or the open night's), and how far it reaches.
     private var mapFocus: ExploreMapFocus? {
         guard focusOpen else { return nil }
+        return cache.mapFocus(focusKey) { makeMapFocus() }
+    }
+
+    private func makeMapFocus() -> ExploreMapFocus? {
         let h = focusedHighlight
         // The area's nights are this window's; the open night joins them when it came from another
         // window (`peopleListed`), so its places and its reach count too.
@@ -201,7 +195,7 @@ struct ExploreView: View {
 
     private var peekCopy: ExplorePeekCopy {
         ExplorePeekCopy.make(window: explore.window, friendRoutes: friendRoutes.count,
-                             ownRoutes: ownRoutes.count, picks: picks.count, phase: loadPhase)
+                             ownRoutes: lists.own.count, picks: picks.count, phase: loadPhase)
     }
 
     // The sheet's type (Facelift v2): Gelasio for the headline, the sections and the names, DM
@@ -236,7 +230,7 @@ struct ExploreView: View {
                 guard phase == .active, !skipsLoad else { return }
                 Task { await explore.refreshIfStale() }
             }
-            .onChange(of: allRoutes.map(\.id)) { _, _ in closeIfGone() }
+            .onChange(of: lists.allIds) { _, _ in closeIfGone() }
             .onChange(of: selectedId) { _, _ in loadOwnVisibility() }
     }
 
@@ -271,7 +265,7 @@ struct ExploreView: View {
             let pinsFit = Self.showsPins(total: total, sheet: sheetHeight, topBar: topBarHeight)
             let mapTop: CGFloat = pinsFit ? geo.safeAreaInsets.top + topBarHeight : 0
             let faces: [ExploreFaceSpot] = pinsFit
-                ? ExploreFaceSpot.make(highlights: highlights, order: browseRoutes) : []
+                ? cache.faces(listsKey) { ExploreFaceSpot.make(highlights: highlights, order: browseRoutes) } : []
             ZStack(alignment: .top) {
                 ExploreMapView(routes: allRoutes, highlights: highlights, focus: mapFocus,
                                faces: faces,
@@ -1530,7 +1524,7 @@ struct ExploreView: View {
         areaPaging = true
         focusArea = ExploreArea(id: h.id, name: h.name)
         detent = .peek
-        let nights = ExploreHighlights.routes(in: h, from: ExploreBrowse.order([browseRoutes, allRoutes]))
+        let nights = ExploreHighlights.routes(in: h, from: lists.everyInOrder)
         if let first = nights.first(where: { $0.id == night }) ?? nights.first {
             select(first.id, animate: animate, area: h)
         } else {
@@ -1666,7 +1660,7 @@ struct ExploreView: View {
     private func fitWindow(animated: Bool) {
         var coords = highlights.map(\.center)
         if coords.isEmpty { coords = friendRoutes.flatMap { $0.stops.map(\.coordinate) } }
-        if coords.isEmpty { coords = (picks + ownInWindow).flatMap { $0.stops.map(\.coordinate) } }
+        if coords.isEmpty { coords = (picks + lists.ownInWindow).flatMap { $0.stops.map(\.coordinate) } }
         guard let fit = ExploreRegion.fitting(coords, padding: 1.6, minimumDelta: 0.03) else {
             fly(to: .newYork, animated: animated)
             return

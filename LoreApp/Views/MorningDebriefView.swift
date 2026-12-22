@@ -521,6 +521,9 @@ protocol NightDraftSources: AnyObject {
     /// method) so calls through `NightDraftSources` reach the device's background read: as an
     /// extension-only method it dispatched statically to the default and read on the main thread.
     func loadEvents(in window: DateInterval) async -> [ImportEvent]
+    /// `photos(in:)` without blocking the caller, for the check made as Lore opens or comes back.
+    /// A requirement for the same reason.
+    func loadPhotos(in window: DateInterval) async -> [DraftPhoto]
     /// How the phone was moving in `window` (Core Motion), oldest first, or nothing: not asked
     /// (`LaunchFlags.deepvisionMotion`), not allowed, or a phone that doesn't keep it. Read on the
     /// phone only. A requirement, so a call through the protocol reaches the device's own version.
@@ -552,6 +555,7 @@ extension NightDraftSources {
     /// `events(in:)` without blocking the caller. The device reads the calendar on a background
     /// thread; stand-ins just answer.
     func loadEvents(in window: DateInterval) async -> [ImportEvent] { events(in: window) }
+    func loadPhotos(in window: DateInterval) async -> [DraftPhoto] { photos(in: window) }
 }
 
 /// The morning draft for one night: it builds the stops (`NightDraftRules` in LoreCore), keeps
@@ -685,24 +689,25 @@ final class AutoDraftModel: ObservableObject {
                             now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
               !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
-        return material(window: window, events: sources.events(in: window), nightDate: nightDate,
-                        sources: sources, calendar: calendar, now: now)
+        return material(events: sources.events(in: window), photos: sources.photos(in: window),
+                        nightDate: nightDate, sources: sources, calendar: calendar, now: now)
     }
 
-    /// `hasMaterial`, with the calendar read off the main thread: what "Log last night" uses, so
-    /// tapping it never waits on EventKit.
+    /// `hasMaterial`, with the calendar and the photo library read off the main thread: what "Log
+    /// last night" and the check on opening Lore use, so neither waits on EventKit or PhotoKit.
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                                  now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
-              !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
+        let photos = await sources.loadPhotos(in: window)
+        guard !dismissals.all.isDismissed(nightDate: nightDate, photoIds: photos.map(\.id)) else { return false }
         let events = await sources.loadEvents(in: window)
-        return material(window: window, events: events, nightDate: nightDate,
+        return material(events: events, photos: photos, nightDate: nightDate,
                         sources: sources, calendar: calendar, now: now)
     }
 
-    private static func material(window: DateInterval, events: [ImportEvent], nightDate: String,
+    private static func material(events: [ImportEvent], photos: [DraftPhoto], nightDate: String,
                                  sources: NightDraftSources, calendar: Calendar, now: Date) -> Bool {
-        let stops = NightDraftRules.candidateStops(visits: sources.visits(), photos: sources.photos(in: window),
+        let stops = NightDraftRules.candidateStops(visits: sources.visits(), photos: photos,
                                                    nightDate: nightDate, now: now, calendar: calendar)
         let nightEvents = NightDraftRules.nightEvents(events, nightDate: nightDate, calendar: calendar)
         return NightDraftRules.hasDraftMaterial(NightDraftRules.addingEvents(nightEvents, to: stops))
@@ -755,7 +760,7 @@ final class AutoDraftModel: ObservableObject {
         // visits and photos are as they were.
         let motion = await sources.motion(in: window)
         let visits = VisitMotionFilter.leavingOutPassing(sources.visits(), samples: motion)
-        let photos = VisitMotionFilter.unplacingRides(sources.photos(in: window), samples: motion)
+        let photos = VisitMotionFilter.unplacingRides(await sources.loadPhotos(in: window), samples: motion)
         // The evening's calendar: an event names the stop at its time and place, or becomes a
         // "Were you here?" stop of its own.
         let calendarEvents = await sources.loadEvents(in: window)
@@ -1176,6 +1181,17 @@ final class DeviceNightDraftSources: NightDraftSources {
     /// here, and how high up and how fast the phone was going.
     func photos(in window: DateInterval) -> [DraftPhoto] {
         guard photoAccess == .allowed else { return [] }
+        return Self.readPhotos(in: window)
+    }
+
+    /// The same read on a background thread, so the main thread never waits on PhotoKit.
+    func loadPhotos(in window: DateInterval) async -> [DraftPhoto] {
+        guard photoAccess == .allowed else { return [] }
+        return await Task.detached(priority: .userInitiated) { Self.readPhotos(in: window) }.value
+    }
+
+    /// Any thread: PhotoKit's fetches are safe off the main one.
+    private nonisolated static func readPhotos(in window: DateInterval) -> [DraftPhoto] {
         let options = PHFetchOptions()
         options.predicate = Self.mediaPredicate(in: window)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
@@ -1198,7 +1214,7 @@ final class DeviceNightDraftSources: NightDraftSources {
     }
 
     /// Photos and video clips taken in `window`.
-    static func mediaPredicate(in window: DateInterval) -> NSPredicate {
+    nonisolated static func mediaPredicate(in window: DateInterval) -> NSPredicate {
         NSPredicate(format: "creationDate >= %@ AND creationDate < %@ AND (mediaType == %d OR mediaType == %d)",
                     window.start as NSDate, window.end as NSDate,
                     PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
@@ -1719,6 +1735,9 @@ final class FixtureNightDraftSources: NightDraftSources {
     /// way (`loadEvents(in:)`), so a test can tell which one a caller used.
     private(set) var blockingEventReads = 0
     private(set) var backgroundEventReads = 0
+    /// The same for the photo library.
+    private(set) var blockingPhotoReads = 0
+    private(set) var backgroundPhotoReads = 0
 
     init(visits: [DraftVisit] = [], photos: [DraftPhoto] = [], photoAccess: DraftPhotoAccess = .allowed,
          grants: DraftPhotoAccess = .allowed, places: [DraftPlaceCandidate] = [], images: [String: UIImage] = [:]) {
@@ -1732,6 +1751,14 @@ final class FixtureNightDraftSources: NightDraftSources {
 
     func visits() -> [DraftVisit] { visitList }
     func photos(in window: DateInterval) -> [DraftPhoto] {
+        blockingPhotoReads += 1
+        return photosTaken(in: window)
+    }
+    func loadPhotos(in window: DateInterval) async -> [DraftPhoto] {
+        backgroundPhotoReads += 1
+        return photosTaken(in: window)
+    }
+    private func photosTaken(in window: DateInterval) -> [DraftPhoto] {
         photoAccess == .allowed ? photoList.filter { window.contains($0.takenAt) } : []
     }
     func events(in window: DateInterval) -> [ImportEvent] {

@@ -71,8 +71,14 @@ final class AppModel: ObservableObject {
     /// Starts empty. A signed-in account's nights come from `loadFromServer()`.
     @Published var db: AppDatabase = emptyDatabase() {
         // Every change to the database invalidates the cached scores below.
-        didSet { scoreCache = ScoreCache() }
+        didSet {
+            scoreCache = ScoreCache()
+            dbRevision &+= 1
+        }
     }
+    /// Goes up with every change to `db`, so a screen can keep a list it made from it (`LastAnswer`)
+    /// without comparing the whole library.
+    private(set) var dbRevision = 0
     @Published var justAdded: String? = nil
     /// The night the add flow logged, for where the flow lands when it closes. `justAdded` (the
     /// card's highlight) fades 2.6 s after the save, which is while the reveal and "Who was
@@ -901,7 +907,8 @@ final class AppModel: ObservableObject {
             // That night is logged, so the "Out last night?" reminder has nothing to ask.
             LastNightReminderScheduler.nightLogged(date: atCommit.date)
             EveningNudgeScheduler.nightLogged(date: atCommit.date)
-            let photoData = pendingPhotos.compactMap { $0.jpegData(compressionQuality: 0.8) }
+            // Encoded in the background while the night was ranked (`UploadJPEGs`).
+            let photoData = pendingPhotos.compactMap { $0.uploadJPEG() }
             let unencodable = pendingPhotos.count - photoData.count
             var notes: [String] = []
             if unencodable > 0 {
@@ -1666,6 +1673,8 @@ struct RootView: View {
     /// "The night writes itself": last night's draft, when the open debrief shows one. Set when
     /// the debrief is presented (`presentDebrief`).
     @State private var debriefDraft: AutoDraftModel? = nil
+    /// The check for something to debrief that is out now. A newer one replaces it.
+    @State private var debriefCheck: Task<Void, Never>? = nil
     @State private var showOnboarding = false
     /// A first run on December 31 or January 1: the New Year's Eve onboarding leads with
     /// ("yyyy-12-31", `NewYearsEveOnboarding`). Its first step logs that night, not last night.
@@ -2164,40 +2173,49 @@ struct RootView: View {
         // The "Out last night?" reminder: the morning debrief when the phone can draft that
         // night (`autoDraftNight`), otherwise start logging that night.
         case .logLastNight(let nightDate):
-            let draftNight = autoDraftNight()
-            let destination = LastNightReminderScheduler.destination(
-                nightDate: nightDate, loggedNightDates: loggedNightDates,
-                debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
-                locationAuthorized: draftNight != nil,
-                visitNightDate: draftNight)
-            // On January 1 the reminder is the New Year's Eve prompt: straight to logging it.
-            let isNewYearsEve = nightDate != nil && nightDate == unloggedNewYearsEve
-            switch isNewYearsEve ? .logFlow : destination {
-            case .morningDebrief:
-                // Not when it's already up (opening Lore brought it) or can't go over these.
-                if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights, openNight == nil,
-                   whatsNew == nil { presentDebrief() }
-                return
-            case .none:
-                // Logged already, or the debrief already asked: nothing more to ask.
-                return
-            case .logFlow:
-                break
-            }
-            guard !showAddFlow, !showDebrief else { break }
-            auth.prefillNightDate = nightDate
-            addFlowIsNewYearsEve = isNewYearsEve
-            showAddFlow = true
-            // With another sheet open (Settings, Edit night, onboarding…) the add flow
-            // can't be presented. Then drop the date, so the next "+" isn't dated to
-            // this night, and reset the flag so "+" still opens it.
-            Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !addFlowOnScreen else { return }
-                auth.prefillNightDate = nil
-                addFlowIsNewYearsEve = false
-                showAddFlow = false
-            }
+            Task { @MainActor in await openLastNightReminder(nightDate) }
+        }
+    }
+
+    /// The reminder tapped. What the phone can draft from is read off the main thread first, so
+    /// everything about what's on screen is checked after that.
+    @MainActor
+    private func openLastNightReminder(_ nightDate: String?) async {
+        let account = SupabaseAPI.shared.userId
+        let draftNight = await autoDraftNight()
+        guard isStillSignedIn(as: account) else { return }
+        let destination = LastNightReminderScheduler.destination(
+            nightDate: nightDate, loggedNightDates: loggedNightDates,
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight(),
+            locationAuthorized: draftNight != nil,
+            visitNightDate: draftNight)
+        // On January 1 the reminder is the New Year's Eve prompt: straight to logging it.
+        let isNewYearsEve = nightDate != nil && nightDate == unloggedNewYearsEve
+        switch isNewYearsEve ? .logFlow : destination {
+        case .morningDebrief:
+            // Not when it's already up (opening Lore brought it) or can't go over these.
+            if !showDebrief, !showAddFlow, !showOnboarding, !showPastNights, openNight == nil,
+               whatsNew == nil { presentDebrief(drafting: draftNight) }
+            return
+        case .none:
+            // Logged already, or the debrief already asked: nothing more to ask.
+            return
+        case .logFlow:
+            break
+        }
+        guard !showAddFlow, !showDebrief else { return }
+        auth.prefillNightDate = nightDate
+        addFlowIsNewYearsEve = isNewYearsEve
+        showAddFlow = true
+        // With another sheet open (Settings, Edit night, onboarding…) the add flow
+        // can't be presented. Then drop the date, so the next "+" isn't dated to
+        // this night, and reset the flag so "+" still opens it.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard !addFlowOnScreen else { return }
+            auth.prefillNightDate = nil
+            addFlowIsNewYearsEve = false
+            showAddFlow = false
         }
     }
 
@@ -2548,20 +2566,37 @@ struct RootView: View {
     /// At most once per user per day, never over onboarding or the add flow, and only when
     /// there is something to debrief. Never on a January 1 with New Year's Eve still to log: that
     /// prompt is the day's one. Not over the Jan 1 pack either: one full-screen moment at a time.
+    ///
+    /// Whether there is something to debrief takes the calendar and the photo library, read off the
+    /// main thread (they used to hold up every launch and return to Lore). So the screen is checked
+    /// twice: before the read, and again after it, when something else may have come up.
     private func presentMorningDebriefIfNeeded() {
-        guard !showDebrief, !showOnboarding, !showPastNights, !showAddFlow, openNight == nil,
-              whatsNew == nil, whatsNewOnScreen == nil,
-              JanFirstPackPresenter.shared.open == nil, !JanFirstPackPresenter.shared.onScreen,
-              !morningDebriefShownToday, unloggedNewYearsEve == nil, shouldShowDebrief() else { return }
-        presentDebrief()
+        debriefCheck?.cancel()
+        debriefCheck = nil
+        guard canPresentDebrief else { return }
+        let account = SupabaseAPI.shared.userId
+        debriefCheck = Task { @MainActor in
+            let draftNight = await autoDraftNight()
+            guard !Task.isCancelled, isStillSignedIn(as: account), canPresentDebrief,
+                  draftNight != nil || hasRecentNight else { return }
+            presentDebrief(drafting: draftNight)
+        }
+    }
+
+    /// Nothing else is up, and the day's one morning prompt hasn't been used.
+    private var canPresentDebrief: Bool {
+        !showDebrief && !showOnboarding && !showPastNights && !showAddFlow && openNight == nil
+            && whatsNew == nil && whatsNewOnScreen == nil
+            && JanFirstPackPresenter.shared.open == nil && !JanFirstPackPresenter.shared.onScreen
+            && !morningDebriefShownToday && unloggedNewYearsEve == nil
     }
 
     /// Shows the debrief. When the phone can draft last night (`autoDraftNight`), the debrief
     /// shows the draft, and that night is recorded as asked with its "Out last night?" reminder
     /// dropped (pending or delivered): one morning prompt, and neither the reminder nor this
     /// cover comes back for that night. The draft replaces the old "Looks like you were at …".
-    private func presentDebrief() {
-        if let night = autoDraftNight() {
+    private func presentDebrief(drafting draftNight: String?) {
+        if let night = draftNight {
             LastNightReminderScheduler.debriefAsked(nightDate: night)
             debriefDraft = makeDraft(night)
         } else {
@@ -2577,11 +2612,19 @@ struct RootView: View {
     /// "Out last night?" reminder asks instead. Only once your nights have loaded: before that
     /// a night you already logged would look unlogged and get drafted again.
     @MainActor
-    private func autoDraftNight() -> String? {
-        guard model.serverLibraryApplied, let night = NightDraftRules.promptNight(
+    private func autoDraftNight() async -> String? {
+        guard let night = nightToPrompt,
+              await AutoDraftModel.hasMaterialAsync(nightDate: night, sources: DeviceNightDraftSources.shared),
+              // Logged, or asked about, while that was read: nothing to draft any more.
+              nightToPrompt == night else { return nil }
+        return night
+    }
+
+    private var nightToPrompt: String? {
+        guard model.serverLibraryApplied else { return nil }
+        return NightDraftRules.promptNight(
             now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
-            debriefShownNight: LastNightReminderScheduler.debriefShownNight()) else { return nil }
-        return AutoDraftModel.hasMaterial(nightDate: night, sources: DeviceNightDraftSources.shared) ? night : nil
+            debriefShownNight: LastNightReminderScheduler.debriefShownNight())
     }
 
     /// Your recent nights for the evening photo nudge (`usualNightInputs`), once they've loaded
@@ -2644,12 +2687,10 @@ struct RootView: View {
         UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 
-    /// Only surface the morning debrief when there's something to debrief — last night to
-    /// draft (`autoDraftNight`), or a night logged today or yesterday — so it never becomes a
-    /// daily full-screen nag on quiet days.
-    @MainActor
-    private func shouldShowDebrief() -> Bool {
-        if autoDraftNight() != nil { return true }
+    /// A night logged today or yesterday. The morning debrief only comes up for one of these, or for
+    /// a last night to draft (`autoDraftNight`), so it never becomes a daily full-screen nag on
+    /// quiet days.
+    private var hasRecentNight: Bool {
         let cal = Calendar.current
         let recent: Set<String> = [isoString(Date()),
                                    isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]

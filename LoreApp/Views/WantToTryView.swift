@@ -162,14 +162,19 @@ struct WantToTryView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.vertical, 6)
             }
-            ForEach(open) { item in
-                WantToTryRow(item: item, model: model)
+            // Lazy: an import can bring hundreds, and only the rows on screen are built.
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(open) { item in
+                    WantToTryRow(item: item, model: model)
+                }
             }
             if !done.isEmpty {
                 SectionLabel(n: done.count, unit: "done")
                     .padding(.top, 14)
-                ForEach(done) { item in
-                    WantToTryRow(item: item, model: model)
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(done) { item in
+                        WantToTryRow(item: item, model: model)
+                    }
                 }
             }
         }

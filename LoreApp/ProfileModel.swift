@@ -51,16 +51,27 @@ final class ProfileModel: ObservableObject {
             return
         }
         #endif
+        let photoBefore = avatarUrl
         do {
-            if let p = try await SupabaseAPI.shared.fetchMyProfile() {
-                displayName = p.displayName ?? ""
-                bio = p.bio ?? ""
-                avatarUrl = p.avatarUrl
-                tasteTags = p.tasteTags ?? []
+            let row = try await SupabaseAPI.shared.fetchMyProfile()
+            // Profile and Edit profile both ask. The first answer counts: a second one landing later
+            // would put the server's words back over an edit.
+            guard !loaded else { return }
+            if let p = row {
+                let server = EditFields(displayName: p.displayName ?? "", bio: p.bio ?? "",
+                                        tasteTags: p.tasteTags ?? [], avatarUrl: p.avatarUrl)
+                // Edit profile may be open, with something typed already: that stays.
+                let start = editStart
+                displayName = LateLoad.field(shown: displayName, openedWith: start?.displayName,
+                                             loaded: server.displayName)
+                bio = LateLoad.field(shown: bio, openedWith: start?.bio, loaded: server.bio)
+                tasteTags = LateLoad.tags(shown: tasteTags, openedWith: start?.tasteTags, loaded: server.tasteTags)
+                // A photo changed while this was out (here or in the photo viewer) is newer.
+                if avatarUrl == photoBefore, editUploadedAvatar == nil { avatarUrl = server.avatarUrl }
+                // Cancel goes back to the loaded profile, not the blanks the sheet opened with.
+                if start != nil { editStart = server }
             }
             loaded = true
-            // Edit profile opened before the profile loaded: Cancel goes back to the loaded one.
-            if editStart != nil { editStart = currentEditFields }
         } catch {
             // Fields stay as they are; `loaded` stays false so Save refuses and the next load retries.
         }

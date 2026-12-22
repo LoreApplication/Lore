@@ -100,22 +100,14 @@ struct RankStepView: View {
             }
         }
         // The session ranks a copy of model.db; a library load waits until this closes.
-        .onAppear { model.rankingSessionStarted() }
+        .onAppear {
+            model.rankingSessionStarted()
+            // Encoded while the night is ranked, so saving it at the end has only bytes to write.
+            UploadJPEGs.warm(uploadPhotos)
+        }
         .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
-            if finished, var result = session.result {
-                let matched = Self.matchedStops(session, drafts: flow.stops)
-                // Before commit: commit starts syncNight, which claims these once stop ids exist.
-                stageStopPhotos(matched)
-                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
-                             taggedFromNightId: flow.taggedFromNightId)
-                // The share card on the reveal uses the photos on the phone: they upload a moment
-                // after the night saves, so the server doesn't have them yet (BB-40).
-                result.photos = revealPhotos(matched, nightPhotos: flow.photos)
-                result.spotImages = session.stopImages
-                pendingResult = result
-                revealWhenClimbsAreDone()
-            }
+            if finished { saveRankedNight() }
         }
         .onChange(of: session.climbs.count) { _, _ in revealWhenClimbsAreDone() }
         // Rating a best guess confirms it (`BestGuess.standing`).
@@ -153,6 +145,44 @@ struct RankStepView: View {
             flow.stops[i].bestGuess = false
         }
         session.revision += 1
+    }
+
+    /// Every photo that goes up with the night: its stops' and its own.
+    private var uploadPhotos: [UIImage] { flow.stops.flatMap(\.photos) + flow.photos }
+
+    /// Ranking finished: the night is saved, at once when its photos are encoded already. Ranked
+    /// faster than that, it waits for the rest of them off the main thread. A library load is held
+    /// back meanwhile (`rankingSessionStarted`), so the night isn't saved over one.
+    @MainActor
+    private func saveRankedNight() {
+        guard session.result != nil else { return }
+        let photos = uploadPhotos
+        guard !UploadJPEGs.missing(photos).isEmpty else {
+            commitRankedNight()
+            return
+        }
+        model.rankingSessionStarted()
+        Task { @MainActor in
+            await UploadJPEGs.encode(photos)
+            commitRankedNight()
+            model.rankingSessionEnded()
+        }
+    }
+
+    @MainActor
+    private func commitRankedNight() {
+        guard var result = session.result else { return }
+        let matched = Self.matchedStops(session, drafts: flow.stops)
+        // Before commit: commit starts syncNight, which claims these once stop ids exist.
+        stageStopPhotos(matched)
+        model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
+                     taggedFromNightId: flow.taggedFromNightId)
+        // The share card on the reveal uses the photos on the phone: they upload a moment
+        // after the night saves, so the server doesn't have them yet (BB-40).
+        result.photos = revealPhotos(matched, nightPhotos: flow.photos)
+        result.spotImages = session.stopImages
+        pendingResult = result
+        revealWhenClimbsAreDone()
     }
 
     /// Saved first, then the reveal once the climb on screen (if any) has moved on.
@@ -964,14 +994,22 @@ struct RevealStepView: View {
 
     /// Great and good: the big "#1" in the gradient, "of your 15 nights", the band and score, and
     /// "New #1 night" for a new #1 (with the confetti).
+    /// At the accessibility sizes the words go under the number: beside it, the two ran off the
+    /// screen.
     private var rankRow: some View {
-        HStack(alignment: .center, spacing: 16) {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                             : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+        return layout {
             RankCountUpText(rank: result.position, total: result.total, progress: counted ? 1 : 0,
                             size: numberSize)
                 .foregroundStyle(LN.gradient)
+                .lineLimit(1)
+                // A three-digit rank is wider than a phone at the largest sizes: it shrinks to fit.
+                .minimumScaleFactor(stacked ? 0.3 : 1)
                 .padding(.trailing, 8).padding(.bottom, 8)
-                .fixedSize()
-                .scaleEffect(popped || still ? 1 : 0.3)
+                .fixedSize(horizontal: !stacked, vertical: true)
+                .scaleEffect(popped || still ? 1 : 0.3, anchor: stacked ? .leading : .center)
                 .opacity(popped || still ? 1 : 0)
                 .overlay {
                     if tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: false), !still {
@@ -985,9 +1023,10 @@ struct RevealStepView: View {
                 }
                 if isNewNumberOne {
                     Text(RevealTier.newNumberOnePill).ln(12, .bold).foregroundColor(LN.ink)
+                        .multilineTextAlignment(.leading)
                         .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 26)
                         .background(Capsule().fill(LN.gradient))
-                        .fixedSize()
+                        .fixedSize(horizontal: !stacked, vertical: true)
                         .padding(.top, 6)
                 }
             }

@@ -59,7 +59,14 @@ enum WantToTrySort: String, CaseIterable, Identifiable {
 
 @MainActor
 final class WantToTryModel: ObservableObject {
-    @Published var items: [SBWantToTry] = []
+    @Published var items: [SBWantToTry] = [] {
+        didSet { sortedRows = [:] }
+    }
+    /// `items` sorted, by sort, until they change: the screen asks again on every letter typed in
+    /// "Add a place", and sorting reads every row's date.
+    private var sortedRows: [WantToTrySort: (open: [SBWantToTry], done: [SBWantToTry])] = [:]
+    /// How many times the rows were sorted (tests).
+    private(set) var sortPasses = 0
     @Published var loading = false
     @Published var loaded = false
     /// Set when the list couldn't load.
@@ -80,12 +87,21 @@ final class WantToTryModel: ObservableObject {
 
     /// Open items (`done_at` is null), shown first.
     func openItems(sortedBy sort: WantToTrySort) -> [SBWantToTry] {
-        Self.sorted(items.filter { !$0.isDone }, by: sort)
+        rows(sortedBy: sort).open
     }
 
     /// Done items, the second group, sorted the same way.
     func doneItems(sortedBy sort: WantToTrySort) -> [SBWantToTry] {
-        Self.sorted(items.filter { $0.isDone }, by: sort)
+        rows(sortedBy: sort).done
+    }
+
+    private func rows(sortedBy sort: WantToTrySort) -> (open: [SBWantToTry], done: [SBWantToTry]) {
+        if let kept = sortedRows[sort] { return kept }
+        let all = Self.sorted(items, by: sort)
+        let fresh = (open: all.filter { !$0.isDone }, done: all.filter { $0.isDone })
+        sortedRows[sort] = fresh
+        sortPasses += 1
+        return fresh
     }
 
     func add(_ draft: WantToTryDraft) async -> WantToTrySaveResult {

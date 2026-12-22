@@ -67,6 +67,8 @@ struct FeedView: View {
     var onOpenExplore: () -> Void = {}
     /// Monday's "Out this weekend? Add it": opens Log, set to last night.
     var onAddWeekend: () -> Void = {}
+    /// One line over the feed for a moment: a pick saved or taken off, or why it wasn't.
+    var onToast: (String) -> Void = { _ in }
 
     /// "Is this the Theo from your other 2 nights?" after someone joined from your link
     /// (`AppModel.joinedOffers`), and what to do with the answer.
@@ -79,7 +81,8 @@ struct FeedView: View {
     init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
          ownNightCount: Int = 0,
-         onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {}) {
+         onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {},
+         onToast: @escaping (String) -> Void = { _ in }) {
         self.showScores = showScores
         self.visit = visit
         self.joinedOffers = joinedOffers
@@ -87,6 +90,7 @@ struct FeedView: View {
         self.ownNightCount = ownNightCount
         self.onOpenExplore = onOpenExplore
         self.onAddWeekend = onAddWeekend
+        self.onToast = onToast
     }
 
     /// Whose nights the feed shows: the people you follow, and you. Your own posts sit in the
@@ -800,7 +804,11 @@ extension FeedView {
                     return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != WeekCopy.pickLine,
                                           photoURL: WeekNightIndex.shared.placePhotos[p.key])
                 }, saved: weekSaved.keys, onOpen: { _ in onOpenExplore() }, onSave: { place in
-                    Task { @MainActor in _ = await weekSaved.toggle(name: place.name) }
+                    Task { @MainActor in
+                        guard let line = await weekSaved.toggle(name: place.name) else { return }
+                        if line == WeekCopy.saveFailedToast || line == WeekCopy.removeFailedToast { FaceliftHaptics.error() }
+                        onToast(line)
+                    }
                 })
                 .padding(.bottom, 6)
             }
@@ -2234,12 +2242,14 @@ struct SuggestedRow: View {
             .unfollowConfirmation($confirmUnfollow) { prompt in
                 run(prompt.userId) {
                     try await SupabaseAPI.shared.unfollow(prompt.userId)
-                    return .none
+                    return FollowState.none
                 }
             }
             .modifier(SuggestedRowFrame(card: layout == .row))
             .task(id: suggested.map { $0.id }) {
-                requested = (try? await SupabaseAPI.shared.requestedAmong(suggested.map { $0.id })) ?? []
+                let states = await SupabaseAPI.shared.followStates(among: suggested.map { $0.id })
+                guard !Task.isCancelled else { return }
+                states.apply(following: &following, requested: &requested)
             }
             // A follow made on someone's profile page shows on their card here too.
             .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
@@ -2282,7 +2292,7 @@ struct SuggestedRow: View {
                 } else if state(for: user.id) == .following {
                     run(user.id) {
                         try await SupabaseAPI.shared.unfollow(user.id)
-                        return .none
+                        return FollowState.none
                     }
                 }
             }
@@ -2295,13 +2305,14 @@ struct SuggestedRow: View {
 
     /// One follow change. A failure says why under the cards, the way Find Friends and a
     /// profile page do; it used to be dropped without a word.
-    private func run(_ userId: String, _ work: @escaping () async throws -> FollowState) {
+    private func run(_ userId: String, _ work: @escaping () async throws -> FollowState?) {
         guard !busy.contains(userId) else { return }
         busy.insert(userId)
         failure = nil
         Task { @MainActor in
             do {
-                setState(try await work(), for: userId)
+                // Nil: a cancelled request whose check failed. The button stays as it is.
+                if let state = try await work() { setState(state, for: userId) }
             } catch {
                 failure = followFailureMessage(error)
             }

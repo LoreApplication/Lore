@@ -353,6 +353,8 @@ final class NameOnlyLinkUndo {
     /// The card's number hash, for a contact link (its invites are remembered by it).
     var phoneHash: String?
     var writes: Task<Void, Never>?
+    /// Undo was tapped: a link still waiting for its night's first save isn't sent.
+    var undone = false
 
     init(changes: [NameOnlyLinkChange]) { self.changes = changes }
 }

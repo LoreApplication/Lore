@@ -136,6 +136,10 @@ public struct CoverChoices: Equatable, Sendable {
         NightCover.key(nightId).map { latest[$0] != nil } ?? false
     }
 
+    /// Whether this is still the night's newest tap. A write that waited behind another is only worth
+    /// sending if it is.
+    public func isLatest(_ edit: CoverEdit) -> Bool { latest[edit.nightId] == edit.serial }
+
     /// What the server says for `nightIds`: `loaded` holds the ones with a cover; the others have
     /// none. A night with a tap still in flight keeps the tap.
     public mutating func merge(_ loaded: [String: String], for nightIds: [String]) {

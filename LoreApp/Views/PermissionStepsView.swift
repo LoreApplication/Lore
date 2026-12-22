@@ -456,7 +456,8 @@ struct PermissionStepsServices {
     /// Takes back a request to follow a private account; one accepted meanwhile is unfollowed.
     var cancelRequest: (String) async -> Bool = { id in
         do {
-            if try await SupabaseAPI.shared.cancelFollowRequest(to: id) == .following {
+            // Nil when it couldn't check: they may have accepted, so it's unfollowed to be sure.
+            if try await SupabaseAPI.shared.cancelFollowRequest(to: id) != FollowState.none {
                 try await SupabaseAPI.shared.unfollow(id)
             }
             return true

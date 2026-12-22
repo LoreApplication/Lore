@@ -329,6 +329,8 @@ struct NightCommentsView: View {
     /// The comment whose send got no answer, and the comments there were before it: it may have
     /// posted with only the reply lost, so Send looks for it before posting it again.
     @State private var unanswered: (text: String, known: Set<String>)?
+    /// Loads of the thread, and comments being sent or deleted (`FreshLoads`).
+    @State private var threadLoads = FreshLoads()
     @State private var pendingDelete: SBNightComment?
     /// Comments with a delete on its way. A second delete of the same comment
     /// would come back as a failure even though the first one worked.
@@ -589,7 +591,17 @@ struct NightCommentsView: View {
         loading = true
         loadFailed = false
         do {
-            comments = try await SupabaseAPI.shared.fetchComments(nightId: post.id)
+            while true {
+                let ticket = threadLoads.startLoad()
+                let thread = try await SupabaseAPI.shared.fetchComments(nightId: post.id)
+                let answer = threadLoads.answer(ticket)
+                // Read before a comment sent or deleted here: it may not have it, or still have it.
+                if answer == .askAgain { continue }
+                // One is still on its way: the thread loads again when it ends (`changeEnded`).
+                guard answer == .apply else { return }
+                comments = thread
+                break
+            }
             // A full page may not be the whole thread, so only then leave the count alone.
             if comments.count < SupabaseAPI.commentPageSize { post.comments = comments.count }
         } catch {
@@ -598,40 +610,56 @@ struct NightCommentsView: View {
         loading = false
     }
 
+    /// Whether `comments` is the thread, not what there is of it while it loads.
+    private var threadLoaded: Bool { !loading && !loadFailed }
+
+    /// A send or delete ended. The thread loads again when a load came back meanwhile, or never did.
+    @MainActor
+    private func changeEnded(reload: Bool = false) async {
+        if threadLoads.endChange() || reload { await load() }
+    }
+
     private func send() {
         guard canSend else { return }
         let text = draft
         sending = true
         failure = nil
         // Nil when the thread never loaded: nothing to tell an old comment from this one.
-        let known: Set<String>? = loadFailed ? nil : Set(comments.map { $0.id })
+        let known: Set<String>? = threadLoaded ? Set(comments.map { $0.id }) : nil
+        let before = post.comments
+        threadLoads.beginChange()
         Task { @MainActor in
+            var reload = false
             do {
                 if let last = unanswered, last.text == text, let me = SupabaseAPI.shared.userId {
                     let thread = try await SupabaseAPI.shared.fetchComments(nightId: post.id)
                     let posted = thread.map { PostedComment(id: $0.id, userId: $0.userId, body: $0.body) }
                     if commentAlreadyPosted(SupabaseAPI.clampedComment(text), by: me, in: posted,
                                             knownBefore: last.known) != nil {
-                        post.comments = thread.count < SupabaseAPI.commentPageSize ? thread.count : post.comments + 1
+                        SupabaseAPI.shared.commentWasPosted(nightId: post.id, body: text)
+                        post.comments = CommentCount.afterSend(now: post.comments, before: before, thread: thread.count,
+                                                               pageSize: SupabaseAPI.commentPageSize)
                         comments = thread
                         loadFailed = false
                         unanswered = nil
                         draft = ""
                         sending = false
+                        await changeEnded()
                         return
                     }
                 }
                 let comment = try await SupabaseAPI.shared.addComment(nightId: post.id, body: text)
                 unanswered = nil
-                post.comments += 1
                 draft = ""
-                if loadFailed {
-                    // The thread never loaded, so the new comment alone would pass for
-                    // the whole of it. Fetch the real thing, new comment included.
-                    await load()
-                } else {
-                    comments.append(comment)
-                }
+                let loaded = threadLoaded
+                // Not twice: an earlier try may have posted it, and a load since then has it.
+                if loaded, !comments.contains(where: { $0.id == comment.id }) { comments.append(comment) }
+                post.comments = CommentCount.afterSend(now: post.comments, before: before,
+                                                       thread: loaded ? comments.count : nil,
+                                                       pageSize: SupabaseAPI.commentPageSize)
+                // The thread never loaded, so the new comment alone would pass for
+                // the whole of it. Fetch the real thing, new comment included.
+                reload = loadFailed
             } catch {
                 // The same text keeps the first try's list: every later one was read after it.
                 if sendFailureKind(error) == .passing, unanswered?.text != text, let known {
@@ -640,6 +668,7 @@ struct NightCommentsView: View {
                 failure = "Couldn't send your comment. Try again."
             }
             sending = false
+            await changeEnded(reload: reload)
         }
     }
 
@@ -647,15 +676,20 @@ struct NightCommentsView: View {
         guard !deleting.contains(comment.id) else { return }
         deleting.insert(comment.id)
         failure = nil
+        let before = post.comments
+        threadLoads.beginChange()
         Task { @MainActor in
             do {
                 try await SupabaseAPI.shared.deleteComment(id: comment.id)
                 comments.removeAll { $0.id == comment.id }
-                post.comments = max(0, post.comments - 1)
+                post.comments = CommentCount.afterDelete(now: post.comments, before: before,
+                                                         thread: threadLoaded ? comments.count : nil,
+                                                         pageSize: SupabaseAPI.commentPageSize)
             } catch {
                 failure = "Couldn't delete that comment. Try again."
             }
             deleting.remove(comment.id)
+            await changeEnded()
         }
     }
 }

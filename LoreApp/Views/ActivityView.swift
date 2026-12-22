@@ -29,6 +29,8 @@ struct ActivityView: View {
     @State private var showRequests = false
     @State private var showSearch = false
     @State private var following: Set<String> = []
+    /// Private accounts asked but not answered yet: "Requested" where Follow back was.
+    @State private var requested: Set<String> = []
     @State private var followBusy: Set<String> = []
     @State private var failure: String?
     @ObservedObject private var blocks = BlockList.shared
@@ -126,6 +128,7 @@ struct ActivityView: View {
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
             guard let change = followStateChange(note) else { return }
             if change.state == .following { following.insert(change.userId) } else { following.remove(change.userId) }
+            if change.state == .requested { requested.insert(change.userId) } else { requested.remove(change.userId) }
         }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
             NightRecapView(eveningId: item.value, model: model,
@@ -204,7 +207,9 @@ struct ActivityView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if row.offersFollowBack && !following.contains(row.lead.actorId) {
+                if row.offersFollowBack && requested.contains(row.lead.actorId) {
+                    FollowPill(state: .requested, busy: followBusy.contains(row.lead.actorId)) { cancelRequest(row.lead) }
+                } else if row.offersFollowBack && !following.contains(row.lead.actorId) {
                     Button(action: { followBack(row.lead) }) {
                         Text("Follow back")
                             .font(Theme.caption.weight(.semibold)).foregroundColor(Facelift.Colors.ink)
@@ -269,16 +274,28 @@ struct ActivityView: View {
     private func loadFollowing() async {
         let ids = activity.events.filter { $0.kind == .follower }.map(\.actorId)
         guard !ids.isEmpty else { return }
-        following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
+        let states = await SupabaseAPI.shared.followStates(among: ids)
+        states.apply(following: &following, requested: &requested)
     }
 
     private func followBack(_ e: ActivityEvent) {
+        changeFollow(e) { try await SupabaseAPI.shared.follow(e.actorId) }
+    }
+
+    private func cancelRequest(_ e: ActivityEvent) {
+        changeFollow(e) { try await SupabaseAPI.shared.cancelFollowRequest(to: e.actorId) }
+    }
+
+    /// Nil from `work`: a cancelled request whose check failed. The button stays as it is.
+    private func changeFollow(_ e: ActivityEvent, _ work: @escaping () async throws -> FollowState?) {
         guard loads, !followBusy.contains(e.actorId) else { return }
         followBusy.insert(e.actorId)
         Task { @MainActor in
             do {
-                let state = try await SupabaseAPI.shared.follow(e.actorId)
-                if state == .following { following.insert(e.actorId) }
+                if let state = try await work() {
+                    if state == .following { following.insert(e.actorId) } else { following.remove(e.actorId) }
+                    if state == .requested { requested.insert(e.actorId) } else { requested.remove(e.actorId) }
+                }
                 failure = nil
             } catch {
                 failure = followFailureMessage(error)

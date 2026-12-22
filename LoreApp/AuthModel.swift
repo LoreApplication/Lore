@@ -631,6 +631,8 @@ final class AuthModel: ObservableObject {
         WeekNightIndex.shared.clear()
         // The plans you sent and joined.
         WeekPlans.shared.clear()
+        // A place shared from Maps that was still waiting to be shown.
+        MapsSaveRouter.shared.request = nil
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()

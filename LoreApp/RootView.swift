@@ -2022,7 +2022,7 @@ struct RootView: View {
                     .onAppear { whatsNewOnScreen = shown }
             }
             // A place shared from Maps (lore://save…): "Save to Want to try" (MapsImportViews.swift).
-            .mapsSaveSheet()
+            .mapsSaveSheet(isBusy: { somethingOnScreen || openNight != nil })
             .task {
                 // The bell's dot: checked on launch, and again on coming back to Lore (below).
                 if mainNav.hasActivity { await activity.refreshForDot() }

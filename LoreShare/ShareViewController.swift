@@ -32,10 +32,14 @@ final class ShareViewController: UIViewController {
         var captions: [String] = []
         for item in (extensionContext?.inputItems as? [NSExtensionItem]) ?? [] {
             for provider in item.attachments ?? [] {
-                if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-                    if let url = await load(URL.self, from: provider) { urls.append(url) }
-                } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-                    if let text = await load(String.self, from: provider) { texts.append(text) }
+                // Both when it has both: the text can name a place its short link doesn't.
+                if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+                   let url = await load(URL.self, from: provider) {
+                    urls.append(url)
+                }
+                if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
+                   let text = await load(String.self, from: provider) {
+                    texts.append(text)
                 }
             }
             if let caption = item.attributedContentText?.string { captions.append(caption) }

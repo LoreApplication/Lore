@@ -42,6 +42,9 @@ final class AuthModel: ObservableObject {
     /// The night a link asked for, until RootView can open it: after signing in when the link
     /// arrived signed out, or once whatever is on screen closes.
     @Published var pendingNightId: String? = nil
+    /// The plan a link asked to join (`PlanLink`), until RootView can join it: after signing in
+    /// when the link arrived signed out, or once whatever is on screen closes.
+    @Published var pendingPlanToken: String? = nil
     /// Share tokens (`s`) that night links carried, by night id: whoever opened the owner's own
     /// share link can ask to be added (the invite loop). In memory only.
     private(set) var nightShareTokens: [String: String] = [:]
@@ -176,6 +179,7 @@ final class AuthModel: ObservableObject {
         pendingInviteNight = nil
         if includingNightLink {
             pendingNightId = nil
+            pendingPlanToken = nil
             prefillNightDate = nil
             claimedNightNotice = nil
             claimedNightId = nil
@@ -582,6 +586,7 @@ final class AuthModel: ObservableObject {
         pendingInviteCode = ""
         pendingInviteNight = nil
         pendingNightId = nil
+        pendingPlanToken = nil
         nightShareTokens = [:]
         forgetOpenRequests()
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
@@ -711,6 +716,8 @@ final class AuthModel: ObservableObject {
         UserDefaults.standard.set(true, forKey: DeferredInvite.checkedKey)
         pendingInviteCode = ""
         pendingInviteNight = nil
+        pendingNightId = nil
+        pendingPlanToken = nil
         nightShareTokens = [:]
         forgetOpenRequests()
         // The night link, its claim notice and any date to log go too: the next account to sign in

@@ -20,7 +20,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(33);
+select plan(34);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-000000000e71', 'planexp-o@test.local'),
@@ -105,6 +105,19 @@ select is(public.join_plan(repeat('4', 32)), 'unavailable', '3: ... and cannot b
 reset role;
 select is(pg_temp.plans_left(4), 0, '3: trying to join swept it');
 select is(pg_temp.joins_left(4), 0, '3: ... and who joined it');
+
+-- The owner cancels between join_plan's look and its insert: the insert then finds no plan. A
+-- trigger raises the same error here, since one transaction can't race itself.
+create function pg_temp.plan_just_cancelled() returns trigger language plpgsql as $$
+begin
+  raise exception 'the plan is gone' using errcode = '23503';
+end $$;
+create trigger test_plan_just_cancelled before insert on public.plan_joins
+  for each row execute function pg_temp.plan_just_cancelled();
+set local role authenticated;
+select is(public.join_plan(repeat('0', 32)), 'unavailable', '3: a plan cancelled mid-join is unavailable, not an error');
+reset role;
+drop trigger test_plan_just_cancelled on public.plan_joins;
 
 -- 4. The plans you joined --------------------------------------------------------------------------
 select pg_temp.seed_expired(5);

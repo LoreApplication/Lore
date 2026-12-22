@@ -72,7 +72,8 @@ create trigger night_plans_cleanup
   before insert on public.night_plans
   for each statement execute function lore_private.night_plans_cleanup();
 
--- Joining a plan: as in 20261220120100_plan_joins.sql, plus the cleanup first. CREATE OR REPLACE
+-- Joining a plan: as in 20261220120100_plan_joins.sql, plus the cleanup first, and a plan cancelled
+-- at that very moment answers 'unavailable'. CREATE OR REPLACE
 -- keeps its grants; they are repeated so this file says who may call it.
 create or replace function public.join_plan(p_token text)
 returns text
@@ -98,6 +99,10 @@ begin
     on conflict (plan_id, user_id) do nothing;
   get diagnostics v_rows = row_count;
   return case when v_rows = 0 then 'already' else 'joined' end;
+exception
+  -- The owner cancelled the plan between the look and the insert: it's gone, not a server error.
+  when foreign_key_violation then
+    return 'unavailable';
 end $$;
 
 revoke all on function public.join_plan(text) from public, anon;

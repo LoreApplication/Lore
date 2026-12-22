@@ -455,6 +455,7 @@ final class AuthModel: ObservableObject {
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
                 await PushManager.shared.sessionWillEnd()
+                if let uid = previousUserId { NightOutbox.shared.removeHeldEdits(ownerId: uid) }
                 self.clearThisPhonesAccountData()
                 // The last account's open links and claim notice go too, as at log out.
                 self.nightShareTokens = [:]
@@ -566,7 +567,11 @@ final class AuthModel: ObservableObject {
         // when it signs in again), and so do their stop photos, copied out of the upload queue
         // that is emptied below. The session is already off the phone, so the account comes
         // from the session log out took (or the one a refused refresh took).
-        if let uid = ending?.userId { keepStopPhotos(in: NightOutbox.shared, ownerId: uid) }
+        if let uid = ending?.userId {
+            keepStopPhotos(in: NightOutbox.shared, ownerId: uid)
+            // An edit held for a conflict doesn't wait past a log out.
+            NightOutbox.shared.removeHeldEdits(ownerId: uid)
+        }
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()

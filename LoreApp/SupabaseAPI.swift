@@ -224,6 +224,37 @@ struct SBNightPhotoRow: Codable {
     }
 }
 
+/// A night as `fetchEditedNight` asks for it.
+struct EditedNightRow: Decodable {
+    struct Stop: Decodable {
+        let id: String
+        let name: String
+        let category: String
+        let subtype: String?
+        let area: String?
+        let highlight: Bool?
+        let sort_order: Int?
+        let time_minutes: Int?
+    }
+    let title: String
+    let person: String
+    let date: String
+    let stops: [Stop]?
+
+    var snapshot: NightEditSnapshot {
+        let ordered = (stops ?? []).enumerated().sorted { a, b in
+            let sa = a.element.sort_order ?? Int.max, sb = b.element.sort_order ?? Int.max
+            return sa != sb ? sa < sb : a.offset < b.offset
+        }.map(\.element)
+        return NightEditSnapshot(title: title, person: person, date: date, stops: ordered.map { s in
+            // An unknown category reads as `.other`, as in `buildLibraryDatabase`.
+            NightEditSnapshot.Stop(id: s.id, name: s.name, category: (Category(rawValue: s.category) ?? .other).rawValue,
+                                   subtype: s.subtype, area: s.area, highlight: s.highlight ?? false,
+                                   timeMinutes: s.time_minutes)
+        })
+    }
+}
+
 struct SBNight: Codable, Identifiable {
     let id: String
     let userId: String
@@ -495,6 +526,9 @@ protocol EditNightServer {
     /// After a night's save was sent again: brings the stops an earlier try left on the server up
     /// to date (`syncNight` adds stops, and never changes one already there). Never removes a stop.
     func refreshSavedStops(nightId: String, ordered: [SyncStop]) async throws
+    /// What the server has for a night, to check a queued edit against (`EditConflict`). Nil when
+    /// the night isn't there.
+    func fetchEditedNight(nightId: String) async throws -> NightEditSnapshot?
 }
 
 extension SupabaseAPI: EditNightServer {}
@@ -502,6 +536,8 @@ extension SupabaseAPI: EditNightServer {}
 extension EditNightServer {
     /// Tests' stand-ins hold no stops from an earlier try.
     func refreshSavedStops(nightId: String, ordered: [SyncStop]) async throws {}
+    /// Tests' stand-ins have no other device.
+    func fetchEditedNight(nightId: String) async throws -> NightEditSnapshot? { nil }
 }
 
 /// Delete night and Leave this night (supabase/migrations/20261215171341_leave_delete_night.sql).
@@ -3879,6 +3915,15 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(id)"],
                            body: ["person": singleLineText(person)],
                            prefer: "return=minimal")
+    }
+
+    func fetchEditedNight(nightId: String) async throws -> NightEditSnapshot? {
+        guard isServerUUID(nightId) else { return nil }
+        let data = try await call("/rest/v1/nights", params: [
+            "id": "eq.\(nightId)",
+            "select": "title,person,date,stops(id,name,category,subtype,area,highlight,sort_order,time_minutes)"
+        ])
+        return try decode([EditedNightRow].self, data).first?.snapshot
     }
 
     func updateNight(id: String, title: String, person: String, date: String) async throws {

@@ -157,6 +157,23 @@ public struct OutboxNight: Codable, Identifiable {
     /// Kept for an edit or a tag, and both have landed: nothing is left to send.
     public var isDone: Bool { isOnlyAnEdit && unsentEdits == 0 }
 
+    // MARK: Conflicts with another device (`EditConflict`)
+
+    /// The night as it was before the oldest unsent edit: what the server had. Nil in records
+    /// written before this existed, which send as they always did.
+    public private(set) var editBase: NightEditSnapshot?
+
+    /// Versions this phone has tried to send since `editBase`, oldest first. The server having one
+    /// of these means a try landed, not that someone else changed the night.
+    private var editSent: [NightEditSnapshot]?
+    public var editSentVersions: [NightEditSnapshot] { editSent ?? [] }
+
+    /// The server's version that a queued edit would overwrite. While set, the edit is held: it is
+    /// never sent until the person chooses (`resolveConflict`).
+    public private(set) var editConflict: NightEditSnapshot?
+
+    public var isHeldForConflict: Bool { editConflict != nil && unsentEdits > 0 }
+
     public var id: String { evening.id }
 
     public init(ownerId: String, evening: Evening, stops: [Venue], highlights: [String] = [],
@@ -213,6 +230,9 @@ public struct OutboxNight: Codable, Identifiable {
         fresh.unsentEdits = unsentEdits
         fresh.stopsRemovedByEdit = stopsRemovedByEdit
         fresh.keptForEdit = keptForEdit
+        fresh.editBase = editBase
+        fresh.editSent = editSent
+        fresh.editConflict = editConflict
         return fresh
     }
 
@@ -347,7 +367,13 @@ public struct OutboxNight: Codable, Identifiable {
 
     /// An Edit Night save of this night didn't reach the server. `removed` are the stops it took
     /// off. The record already follows every edit (`refreshed`); the night goes again as it stands.
-    public mutating func editFailed(removed: [String] = []) {
+    /// `base` is the night before this edit. Only the oldest unsent edit's is kept.
+    public mutating func editFailed(removed: [String] = [], base: NightEditSnapshot? = nil) {
+        if unsentEdits == 0 {
+            editBase = base
+            editSent = nil
+            editConflict = nil
+        }
         unsentEdits += 1
         let all = removedStopIds.union(removed.map { $0.lowercased() })
         stopsRemovedByEdit = all.isEmpty ? nil : all.sorted()
@@ -356,7 +382,65 @@ public struct OutboxNight: Codable, Identifiable {
     /// A send that carried `count` unsent edits landed. One that failed meanwhile is still to send.
     public mutating func editsLanded(_ count: Int) {
         unsentEdits = max(0, unsentEdits - count)
-        if unsentEdits == 0 { stopsRemovedByEdit = nil }
+        if unsentEdits == 0 {
+            stopsRemovedByEdit = nil
+            forgetEditHistory()
+        }
+    }
+
+    private mutating func forgetEditHistory() {
+        editBase = nil
+        editSent = nil
+        editConflict = nil
+    }
+
+    /// `version` is about to be sent, or was tried.
+    public mutating func noteSentVersion(_ version: NightEditSnapshot) {
+        guard editBase != nil, !editSentVersions.contains(version) else { return }
+        editSent = Array((editSentVersions + [version]).suffix(8))
+    }
+
+    /// Whether `server` has a change the unsent edit would overwrite.
+    public func queuedEditDecision(mine: NightEditSnapshot, server: NightEditSnapshot?) -> QueuedEditDecision {
+        guard unsentEdits > 0 else { return .send }
+        // A night whose first save left something behind may still be missing stops.
+        return EditConflict.decide(base: editBase, sent: editSentVersions, mine: mine, server: server,
+                                   stopsMayBeMissing: keptForEdit != true)
+    }
+
+    /// Holds the unsent edit: `server` is the version it would have overwritten. It waits for the
+    /// person, not the backoff.
+    public mutating func holdForConflict(_ server: NightEditSnapshot) {
+        guard unsentEdits > 0 else { return }
+        editConflict = server
+        nextAttemptAt = nil
+    }
+
+    /// The person's choice for a held edit.
+    ///
+    /// Keep mine: it can be sent. The version they were shown becomes its starting point, so only a
+    /// change made after that holds it again.
+    /// Keep newer: the edit is dropped. Friend tags and photos still to send stay.
+    public mutating func resolveConflict(_ choice: EditConflictChoice) {
+        guard let shown = editConflict else { return }
+        switch choice {
+        case .keepMine:
+            editBase = shown
+            editSent = nil
+            editConflict = nil
+            attempts = 0
+            refusals = 0
+            nextAttemptAt = nil
+        case .keepNewer:
+            dropEdit()
+        }
+    }
+
+    /// Forgets the unsent edit, without sending it.
+    public mutating func dropEdit() {
+        unsentEdits = 0
+        stopsRemovedByEdit = nil
+        forgetEditHistory()
     }
 
     /// The night's first save landed with everything but an edit made meanwhile: only that is left.
@@ -632,6 +716,21 @@ public final class NightOutbox: @unchecked Sendable {
             where !named.contains(name) {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
             }
+        }
+    }
+
+    // MARK: Edits held for a conflict
+
+    /// The account's nights whose edit waits for the person to choose, oldest first.
+    public func heldEdits(for ownerId: String) -> [OutboxNight] {
+        nights(for: ownerId).filter(\.isHeldForConflict)
+    }
+
+    /// Log out and account switch: held edits are dropped. A record with nothing else to send goes.
+    public func removeHeldEdits(ownerId: String) {
+        for night in heldEdits(for: ownerId) {
+            let after = update(night.id, ownerId: ownerId) { $0.dropEdit() }
+            if after?.isDone == true { remove(night.id, ownerId: ownerId) }
         }
     }
 

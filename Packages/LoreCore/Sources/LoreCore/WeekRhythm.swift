@@ -950,6 +950,20 @@ public enum PlanJoinRules {
         return joinedIds.filter { seen.insert($0.lowercased()).inserted }
     }
 
+    /// A plan's title as `night_plans` takes it: 1 to 80 characters. Postgres counts code points, and
+    /// one emoji on screen can be several, so whole characters come off until it fits.
+    public static func title(_ raw: String) -> String {
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while t.unicodeScalars.count > 80 { t.removeLast() }
+        t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "A plan" : t
+    }
+
+    /// A plan's stops as `night_plans` takes them: the first 12 names, without blank ones.
+    public static func stopNames(_ raw: [String]) -> [String] {
+        Array(raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(12))
+    }
+
     /// A share token is 32 lowercase hex characters (the server makes it).
     public static func isToken(_ s: String) -> Bool {
         s.count == 32 && s.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }

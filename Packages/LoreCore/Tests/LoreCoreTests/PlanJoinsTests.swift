@@ -145,6 +145,160 @@ final class PlanJoinsTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(JoinedPlan.self, from: Data(json.utf8)))
     }
 
+    func testOneOddRowOrStopDoesNotHideTheOtherPlans() throws {
+        let json = """
+        [{"plan_id":"bad","title":"T","starts_at":null,"expires_at":"soon","stops":[],"owner_name":null},
+         {"plan_id":"p1","title":"T","starts_at":null,"expires_at":"2026-12-22T17:00:00+00:00",
+          "stops":[1,{"nome":"X"},{"name":"  "},{"name":"Smalls"}],"owner_name":"Noah"}]
+        """
+        let plans = try JoinedPlan.decodeList(Data(json.utf8))
+        XCTAssertEqual(plans.map(\.id), ["p1"])
+        XCTAssertEqual(plans.first?.stops, ["Smalls"])
+        XCTAssertThrowsError(try JoinedPlan.decodeList(Data("{}".utf8)), "not a list at all is still an error")
+
+        let sent = """
+        [{"id":"bad"},{"id":"p1","user_id":"me","title":"T","starts_at":null,"expires_at":"2026-12-22T17:00:00+00:00",
+          "stops":[{"name":"Dante"}],"share_token":"\(Self.token)","plan_joins":[]}]
+        """
+        let rows = try SentPlanRow.decodeList(Data(sent.utf8))
+        XCTAssertEqual(rows.map(\.id), ["p1"])
+        XCTAssertEqual(SentPlan(row: rows[0], profiles: []).shareToken, Self.token)
+    }
+
+    // MARK: - Sending the same plan again
+
+    private static let token = "0123456789abcdef0123456789abcdef"
+
+    func testTheSamePlanSentAgainKeepsItsLink() {
+        let start = Self.at(19, 21)
+        let open = SentPlan(id: "p1", ownerId: "me", title: "Saturday at Dante", startsAt: start, expiresAt: Self.at(22, 12),
+                            stops: ["Dante", "Smalls"], joiners: [], shareToken: Self.token)
+        func link(_ title: String = "Saturday at Dante", _ startsAt: Date? = start, _ stops: [String] = ["Dante", "Smalls"],
+                  now: Date = Self.sunday) -> String? {
+            SentPlan.link(in: [open], title: title, startsAt: startsAt, stopNames: stops, now: now)?.token
+        }
+        XCTAssertEqual(link(), Self.token)
+        XCTAssertEqual(link(" Saturday at Dante ", start.addingTimeInterval(0.4)), Self.token, "as the server kept it")
+        XCTAssertNil(link("Sunday at Dante"))
+        XCTAssertNil(link("Saturday at Dante", Self.at(20, 21)))
+        XCTAssertNil(link("Saturday at Dante", nil))
+        XCTAssertNil(link("Saturday at Dante", start, ["Smalls", "Dante"]))
+        XCTAssertNil(link(now: Self.at(22, 12)), "its link is over")
+    }
+
+    func testAPlanIsMadeOnceAndSentWithItsLink() {
+        var send = PlanSend()
+        XCTAssertEqual(send.tapped(), .make)
+        XCTAssertTrue(send.isMaking)
+        XCTAssertEqual(send.tapped(), .wait, "a double tap makes one plan")
+        XCTAssertEqual(send.made(link: "L", planId: "p1"), .handOff(link: "L"))
+        XCTAssertEqual(send.tapped(), .handOff(link: "L"), "sending again uses the same link")
+        XCTAssertEqual(send.draftClosed(), .wait, "it was sent, so it stays")
+    }
+
+    func testAPlanThatCouldNotBeMadeGoesOutAsTextAndIsTriedAgain() {
+        var send = PlanSend()
+        _ = send.tapped()
+        XCTAssertEqual(send.made(link: nil, planId: nil), .handOff(link: nil))
+        XCTAssertEqual(send.tapped(), .make)
+    }
+
+    func testAPlanNobodyWasSentIsTakenBack() {
+        // The sheet closes while the plan is being made, then the draft does.
+        var send = PlanSend()
+        _ = send.tapped()
+        send.sheetClosed()
+        XCTAssertEqual(send.made(link: "L", planId: "p1"), .wait)
+        XCTAssertEqual(send.draftClosed(), .discard(planId: "p1"))
+        XCTAssertEqual(send.draftClosed(), .wait, "once")
+        // Both close before the server answers.
+        send = PlanSend()
+        _ = send.tapped()
+        send.sheetClosed()
+        XCTAssertEqual(send.draftClosed(), .wait)
+        XCTAssertEqual(send.made(link: "L", planId: "p1"), .discard(planId: "p1"))
+        // Closed while waiting, then sent after all.
+        send = PlanSend()
+        _ = send.tapped()
+        send.sheetClosed()
+        _ = send.made(link: "L", planId: "p1")
+        XCTAssertEqual(send.tapped(), .handOff(link: "L"))
+        XCTAssertEqual(send.draftClosed(), .wait)
+        // One that was already there isn't this send's to delete.
+        send = PlanSend()
+        _ = send.tapped()
+        send.sheetClosed()
+        _ = send.made(link: "L", planId: nil)
+        XCTAssertEqual(send.draftClosed(), .wait)
+        // Another tab was in front of the draft, and it's back.
+        send = PlanSend()
+        _ = send.draftClosed()
+        send.draftOpened()
+        _ = send.tapped()
+        send.sheetClosed()
+        XCTAssertEqual(send.made(link: "L", planId: "p1"), .wait)
+    }
+
+    // MARK: - Reads and changes that overlap
+
+    private func lists() -> PlanLists {
+        var l = PlanLists()
+        let read = l.beginRead()
+        l.finishRead(read, sent: [plan([sam, ava])], joined: [joinedPlan], now: Self.sunday)
+        return l
+    }
+
+    private let joinedPlan = JoinedPlan(id: "p2", title: "T", startsAt: nil, expiresAt: at(22, 12), stops: ["Dante"], ownerName: nil)
+    private var samJoiner: PlanJoiner { PlanJoiner(userId: "sam", friend: sam) }
+
+    func testAReadThatStartedBeforeAChangeIsDroppedAndAskedForAgain() {
+        var l = lists()
+        let read = l.beginRead()
+        XCTAssertEqual(l.startRemoving(samJoiner, from: "p1"), 0)
+        l.finishRead(read, sent: [plan([sam, ava, ben])], joined: nil, now: Self.sunday)
+        XCTAssertEqual(l.sent.first?.joiners.map(\.userId), ["ava"])
+        l.removed(samJoiner, from: "p1")
+        XCTAssertTrue(l.takeMissedRead(), "Ben joined, and only the dropped read knew")
+        XCTAssertFalse(l.takeMissedRead(), "once")
+        var quiet = lists()
+        quiet.left(planId: "p2")
+        XCTAssertTrue(quiet.joined.isEmpty)
+        XCTAssertFalse(quiet.takeMissedRead(), "nothing was being read")
+    }
+
+    func testAReadDuringARemovalDoesNotBringThemBack() {
+        var l = lists()
+        _ = l.startRemoving(samJoiner, from: "p1")
+        XCTAssertNil(l.startRemoving(samJoiner, from: "p1"), "a double tap asks the server once")
+        let read = l.beginRead()
+        l.finishRead(read, sent: [plan([sam, ava])], joined: nil, now: Self.sunday)
+        XCTAssertEqual(l.sent.first?.joiners.map(\.userId), ["ava"])
+        l.putBack(samJoiner, on: "p1", at: 0)
+        XCTAssertEqual(l.sent.first?.joiners.map(\.userId), ["sam", "ava"], "the server said no")
+        l.putBack(samJoiner, on: "p1", at: 0)
+        XCTAssertEqual(l.sent.first?.joiners.count, 2)
+    }
+
+    func testAFailedReadKeepsThePlansButNotExpiredOnes() {
+        var l = lists()
+        var read = l.beginRead()
+        l.finishRead(read, sent: nil, joined: nil, now: Self.sunday)
+        XCTAssertEqual(l.sent.count + l.joined.count, 2)
+        read = l.beginRead()
+        l.finishRead(read, sent: nil, joined: nil, now: Self.at(22, 12))
+        XCTAssertEqual(l.sent.count + l.joined.count, 0)
+    }
+
+    func testSigningOutDropsThePlansAndAnyReadUnderWay() {
+        var l = lists()
+        let read = l.beginRead()
+        l.clear()
+        l.finishRead(read, sent: [plan([sam])], joined: [joinedPlan], now: Self.sunday)
+        XCTAssertTrue(l.sent.isEmpty && l.joined.isEmpty)
+        l.putBack(samJoiner, on: "p1", at: 0)
+        XCTAssertTrue(l.sent.isEmpty)
+    }
+
     // MARK: - The copy
 
     func testTheCopy() {
@@ -164,7 +318,8 @@ final class PlanJoinsTests: XCTestCase {
             throw XCTSkip("docs not reachable from this test run")
         }
         XCTAssertEqual(PlanJoinRules.lifetime, 3 * 24 * 3600)
-        for claim in ["and a link code, for 3 days", "Lore suggests who joined on \"Who was there?\" and you choose",
+        for claim in ["and a link code, for 3 days", "Then we delete it, with who joined",
+                      "see its title, start time, places and your name", "Lore suggests who joined on \"Who was there?\" and you choose",
                       "You can take anyone off a plan, and a friend can leave it, at any time"] {
             XCTAssertTrue(policy.contains(claim), "the policy no longer says: \(claim)")
         }

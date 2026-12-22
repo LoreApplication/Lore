@@ -529,7 +529,7 @@ struct WhoSuggestionsView: View {
         }
     }
 
-    private func isTagged(_ f: SBFriend) -> Bool { tagged.contains { $0.id == f.id } }
+    private func isTagged(_ f: SBFriend) -> Bool { tagged.contains { $0.id.lowercased() == f.id.lowercased() } }
 
     private func overlapCard(_ s: OverlapFriendSuggestion) -> some View {
         let added = tagged.contains { $0.id.lowercased() == s.friendId.lowercased() }

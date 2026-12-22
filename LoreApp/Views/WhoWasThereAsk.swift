@@ -116,7 +116,7 @@ struct WhoWasThereSheet: View {
     @MainActor
     private func pickPlanJoiners() async {
         guard let date = model.db.evenings[nightId]?.date else { return }
-        let joiners = await PlanJoinersFetch.load(nightDate: date)
+        let joiners = await PlanJoinersFetch.load(nightDate: date) ?? []
         guard !Task.isCancelled, !inviting, !joiners.isEmpty else { return }
         var people = WhoPeople(person: person, tagged: tagged)
         for f in planPicks.picks(from: joiners, tagged: tagged) { people.tag(f) }

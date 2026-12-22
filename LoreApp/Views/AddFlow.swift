@@ -36,7 +36,7 @@ struct AddFlowView: View {
     /// pre-picked or taken off. Nobody is on the night until Done.
     @State private var planJoiners: [SBFriend] = []
     @State private var planPicks = PlanJoinPreselection()
-    @State private var planJoinersRead: Task<[SBFriend], Never>?
+    @State private var planJoinersRead: Task<[SBFriend]?, Never>?
     /// The share option on "Who was there?": the night's link with its share token.
     @State private var sharer = NightSharer(nightId: nil)
     /// "Sam and Ava again?", worked out once when "Who was there?" opens.
@@ -294,7 +294,12 @@ struct AddFlowView: View {
     private func pickPlanJoiners() {
         guard let read = planJoinersRead else { return }
         Task { @MainActor in
-            let joiners = await read.value
+            var joiners = await read.value ?? []
+            // It couldn't be read during the reveal: once more, now that it's needed.
+            if await read.value == nil {
+                let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
+                joiners = await PlanJoinersFetch.load(nightDate: date) ?? []
+            }
             guard !joiners.isEmpty, flow.phase == "who" || flow.phase == "who-search" else { return }
             planJoiners = joiners
             var people = WhoPeople(person: flow.person, tagged: tagged)

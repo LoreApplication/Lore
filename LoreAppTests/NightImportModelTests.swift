@@ -261,10 +261,10 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(m.phase, .done)
     }
 
-    func testANightWithNoPlacesIsPassedOver() async {
+    func testANightWithNoPlacesIsSuggestedAsSomeonesPlace() async throws {
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante)), places(westlight))
         await m.scan()
-        XCTAssertEqual(m.phase, .done)
+        XCTAssertEqual(try card(m).stops.map(\.place.subtype), [PrivatePlace.subtype])
     }
 
     func testAFailedLookupKeepsTheNightAndTriesAgain() async throws {

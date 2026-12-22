@@ -130,9 +130,21 @@ final class AutoDraftTests: XCTestCase {
         let draft = model(sources(visits: [visit(grill, at(12, 22, 5), at(12, 22, 23))], photoAccess: .denied))
         await draft.build()
         XCTAssertEqual(draft.phase, .nothing)
-        let unmatched = model(sources(places: []))
-        await unmatched.build()
-        XCTAssertEqual(unmatched.phase, .nothing, "no place matched: nothing is sure enough to offer")
+    }
+
+    func testANightWithNoPlaceAtAnyStopDraftsAsSomeonesPlace() async throws {
+        let draft = model(sources(places: []))
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertFalse(draft.stops.isEmpty)
+        XCTAssertTrue(draft.stops.allSatisfy { $0.isPrivatePlace && $0.asking && $0.asked == nil })
+        XCTAssertEqual(Set(draft.stops.map(\.name)), [PrivatePlace.defaultName], "no name from the street")
+        draft.answer(draft.stops[0].id, wasThere: true)
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.stops.map(\.subtype), [PrivatePlace.subtype])
+        XCTAssertNil(flow.stops.first?.latitude)
+        XCTAssertNil(flow.stops.first?.longitude)
     }
 
     /// Location and photos off, but the calendar had Employees Only at 11: a "Were you here?"

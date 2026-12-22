@@ -249,10 +249,12 @@ final class DeepvisionV2AppTests: XCTestCase {
         XCTAssertEqual(stops.first?.photoIds, ["home-0", "home-1", "home-2"])
         XCTAssertEqual(lookups.asked.count, 0)
 
-        // Nothing but a home all evening isn't suggested as a night out.
+        // Nothing but a home all evening is suggested too, with nothing asked of Google Places.
         let nightIn = importModel(home, places: [cornerBar])
+        nightIn.enricher = lookups
         await nightIn.scan()
-        XCTAssertEqual(nightIn.phase, .done)
+        XCTAssertEqual(try card(nightIn).stops.map(\.place.subtype), [PrivatePlace.subtype])
+        XCTAssertEqual(lookups.asked.count, 0)
     }
 
     func testACloserLookThatComesToNothingLeavesTheCardsGuessAsItWas() async throws {

@@ -128,7 +128,8 @@ final class DeepvisionWiringTests: XCTestCase {
         XCTAssertEqual(match?.place.name, "Dante")
         let assessed = NightDraftRules.assess(kept, matches: [match])
         XCTAssertTrue(assessed.offers)
-        XCTAssertEqual(assessed.stops.map(\.isSure), [true])
+        XCTAssertEqual(assessed.stops.map(\.isSure), [false], "Dante or the bar next door: the person picks")
+        XCTAssertEqual(match?.isTied, true)
     }
 
     func testTheDraftAsksAboutEachStopUnderItsPlaceInTheList() throws {

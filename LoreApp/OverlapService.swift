@@ -1212,7 +1212,7 @@ enum OverlapDemo {
                  OverlapPerson(id: me, name: "Riley", isMe: true, hasOwnNight: false)],
         stops: [OverlapStop(id: "k-place", name: "Kemi's place", category: .other, area: "Bed-Stuy",
                                 timeMinutes: 21 * 60, peopleIds: [kemi, sam, ben, me], addedBy: kemi,
-                                isPrivatePlace: true, privateKind: "House party")])
+                                isPrivatePlace: true, privateKind: "Someone's place")])
 
     /// WV Holiday Bar Crawl, Sat, Dec 12: your night, linked with Sam's and Maya's. Sam leaves after
     /// the second bar; Maya catches up at the last one. For Leave and its Undo.

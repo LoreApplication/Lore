@@ -34,6 +34,24 @@ public enum PlaceChoices {
         return out
     }
 
+    /// What a stop keeps on offer once it's made someone's place, so a mis-tap is one tap back:
+    /// the one-tap choices it had (`options`), or else the place it was (`current`, nil when it had
+    /// none) and the next best, `Deepvision.optionCount` at most; and `alternatives` with the place
+    /// it was in front. Someone's place is never among them: tapped, it would come back with a map
+    /// spot.
+    public static func keptForSomeonesPlace<P: GuessablePlace>(options: [DeepvisionOption<P>], current: P?,
+                                                               alternatives: [P])
+        -> (options: [DeepvisionOption<P>], alternatives: [P]) {
+        var places: [P] = []
+        for place in (current.map { [$0] } ?? []) + alternatives
+        where !PrivatePlace.isPrivate(subtype: place.subtype) && !places.contains(where: { isSame($0, place) }) {
+            places.append(place)
+        }
+        let offered = options.filter { !PrivatePlace.isPrivate(subtype: $0.place.subtype) }
+        return (offered.isEmpty ? places.prefix(Deepvision.optionCount).map { DeepvisionOption(place: $0) } : offered,
+                places)
+    }
+
     /// Where a name typed in the search goes when no lookup could place it: where the stop was, but
     /// nowhere (0,0, which is never drawn or saved) when the stop is someone's place. Its photos
     /// were taken at a home, and the typed name must not put that home on a map.

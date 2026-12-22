@@ -787,7 +787,7 @@ struct ImportCardView: View {
         offersSearch(stop) && !PrivatePlace.isPrivate(subtype: stop.place.subtype)
     }
 
-    /// The open card's house party pill: unless the stop is someone's place, or "House party" is on
+    /// The open card's house party pill: unless the stop is someone's place, or "Someone's place" is on
     /// its list already (it was picked, then changed).
     static func listsHouseParty(_ stop: MatchedStop) -> Bool {
         let party = DeepvisionHouseParty.place()

@@ -163,6 +163,10 @@ final class DeepvisionChoicesAppTests: XCTestCase {
         XCTAssertEqual(changed.stops.first?.options, [])
         let home = draft()
         home.makeSomeonesPlace("draft-0")
-        XCTAssertEqual(home.stops.first?.options, [])
+        XCTAssertEqual(home.stops.first?.options.map(\.place.name), ["Handroll Counter", "Trattoria Nove", "The Marlow"],
+                       "someone's place keeps the choices on the card")
+        home.choose("draft-0", candidate(trattoria))
+        XCTAssertEqual(home.stops.first?.name, "Trattoria Nove")
+        XCTAssertEqual(home.stops.first?.isPrivatePlace, false)
     }
 }

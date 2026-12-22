@@ -254,8 +254,10 @@ final class DeepvisionTests: XCTestCase {
                              longitude: here.lon, photoIds: ["a", "b", "c"], accuracy: 35)
         let plain = try XCTUnwrap(NightDraftRules.pickVenue(for: stop, candidates: candidates(bars), calendar: cal))
         XCTAssertEqual(plain.place.name, "Corner Tap")
-        XCTAssertTrue(plain.isStrong, "close by: as before")
-        XCTAssertEqual(plain.verdict?.decision, .ask, "Deepvision's doubt alone never takes a close match away")
+        XCTAssertEqual(plain.verdict?.decision, .ask)
+        XCTAssertTrue(plain.isTied, "several bars about as likely: close by doesn't settle it")
+        XCTAssertFalse(plain.isStrong)
+        XCTAssertEqual(plain.unsureOptions.map(\.place.name).first, "Corner Tap")
 
         let split = try XCTUnwrap(NightDraftRules.pickVenue(
             for: stop, candidates: candidates(bars), calendar: cal,

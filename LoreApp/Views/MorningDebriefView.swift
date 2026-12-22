@@ -880,7 +880,7 @@ final class AutoDraftModel: ObservableObject {
             matches.append(match)
         }
         guard thisBuild == latestBuild else { return }
-        let assessment = NightDraftRules.assess(candidates, matches: matches)
+        let assessment = NightDraftRules.assess(candidates, matches: matches, transit: readings)
         guard build == builds else { return }
         guard assessment.offers else {
             // Nothing new to offer, but the draft on the card was already answered: it stays.
@@ -896,6 +896,8 @@ final class AutoDraftModel: ObservableObject {
         for (i, assessed) in assessment.stops.enumerated() {
             let stop = assessed.stop
             var name = assessed.match?.place.name ?? stop.eventName
+            // A night at someone's place takes no name from the street it was on.
+            if assessed.isSomeonesPlace { name = PrivatePlace.defaultName }
             if name == nil { name = await sources.streetName(near: stop.latitude, stop.longitude) }
             review.append(ReviewStop(id: "draft-\(i)", name: name ?? Self.unnamedStop,
                                      category: assessed.match?.place.category ?? .other,
@@ -907,7 +909,9 @@ final class AutoDraftModel: ObservableObject {
                                      isSure: assessed.isSure,
                                      alternatives: assessed.match?.alternatives ?? [],
                                      options: assessed.match?.unsureOptions ?? [],
-                                     isUnplaced: assessed.match == nil && stop.eventName == nil,
+                                     isPrivatePlace: assessed.isSomeonesPlace,
+                                     isUnplaced: !assessed.isSomeonesPlace && assessed.match == nil
+                                         && stop.eventName == nil,
                                      eventTitle: stop.eventTitle,
                                      stopSpot: ImportSpot(latitude: stop.latitude, longitude: stop.longitude),
                                      clipCount: stop.clipIds.count,
@@ -1132,7 +1136,8 @@ final class AutoDraftModel: ObservableObject {
     }
 
     /// "Someone's place": a friend's home or a house party. Keeps its photos and time, loses the
-    /// guessed place and any map spot.
+    /// guessed place and any map spot. The places offered stay on the card
+    /// (`PlaceChoices.keptForSomeonesPlace`), so a mis-tap is one tap back.
     func makeSomeonesPlace(_ id: String, name: String? = nil) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
         forgetAnswer(for: id)
@@ -1141,12 +1146,21 @@ final class AutoDraftModel: ObservableObject {
             corrections.forget(KnownPlace(name: stops[i].name, category: stops[i].category, latitude: stops[i].latitude,
                                           longitude: stops[i].longitude), atLatitude: spot.latitude, longitude: spot.longitude)
         }
+        if !stops[i].isPrivatePlace {
+            let old = stops[i].isUnplaced ? nil : DraftPlaceCandidate(
+                name: stops[i].name, category: stops[i].category, latitude: stops[i].latitude,
+                longitude: stops[i].longitude, area: stops[i].area)
+            let kept = PlaceChoices.keptForSomeonesPlace(options: stops[i].options, current: old,
+                                                         alternatives: stops[i].alternatives)
+            stops[i].options = kept.options
+            stops[i].alternatives = kept.alternatives
+        }
         stops[i].name = PrivatePlace.name(typed: name)
         stops[i].category = .other
         stops[i].area = nil
         stops[i].isPrivatePlace = true
-        stops[i].alternatives = []
-        stops[i].options = []
+        // No longer a street with no place on it: it's someone's place.
+        stops[i].isUnplaced = false
         stops[i].confirmed = true
     }
 
@@ -1738,9 +1752,11 @@ struct DraftStopRow: View {
     /// asking; after that they're under "Change".
     private var otherAnswers: some View {
         ChipFlow(spacing: Theme.spaceSM) {
-            ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
-                       label: ImportCardView.housePartyLabel(for: stop.name)) { draft.makeSomeonesPlace(stop.id) }
-                .accessibilityIdentifier(ImportCardView.housePartyId(stop: number))
+            if !stop.isPrivatePlace {
+                ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
+                           label: ImportCardView.housePartyLabel(for: stop.name)) { draft.makeSomeonesPlace(stop.id) }
+                    .accessibilityIdentifier(ImportCardView.housePartyId(stop: number))
+            }
             ImportPill(title: ImportCardView.searchAnotherAction, icon: "magnifyingglass", accent: true,
                        label: ImportCardView.searchLabel(for: stop.name)) { searching = true }
                 .accessibilityIdentifier(ImportCardView.searchId(stop: number))
@@ -1782,6 +1798,8 @@ struct DraftStopRow: View {
 
     /// Over a stop's top choices, when Lore can't tell which place it was.
     static let unsurePrompt = ImportCardView.unsurePrompt
+    /// Over the choices a stop keeps once it's someone's place.
+    static let switchBackPrompt = "Or was it one of these?"
 
     /// What VoiceOver says for a choice: "Choose Dante, Drinks, 150 ft away", and for the guess
     /// itself "Keep Dante, Drinks, 150 ft away".
@@ -1793,7 +1811,7 @@ struct DraftStopRow: View {
     /// one (tapping the guess keeps it). "Change" still has the rest, and Remove.
     private var topChoices: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            Text(Self.unsurePrompt)
+            Text(stop.isPrivatePlace ? Self.switchBackPrompt : Self.unsurePrompt)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(Array(stop.options.enumerated()), id: \.offset) { i, option in

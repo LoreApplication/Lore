@@ -395,7 +395,8 @@ struct FindFriendsView: View {
             // never flashes up as someone to invite. Your own card is left out too.
             let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone
             invitable = ContactSync.invitableContacts(contacts, matches: matches, myPhone: mine)
-            following = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
+            // A failed check says nothing: people you follow must not turn back to "Follow".
+            if let now = try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id }) { following = now }
             requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(matches.map { $0.id })) ?? [])
         } catch {
             matchFailed = true

@@ -17,6 +17,7 @@ final class NightOutboxAppTests: XCTestCase {
     private final class KeyedServer: EditNightServer, NightExitServer, @unchecked Sendable {
         private let lock = NSLock()
         private var _offline = false
+        private var _refuses = false
         private var _rows: Set<String> = []
         private var _inserts: [String] = []
         private var _calls: [(id: String, account: String?)] = []
@@ -24,6 +25,11 @@ final class NightOutboxAppTests: XCTestCase {
         var offline: Bool {
             get { lock.withLock { _offline } }
             set { lock.withLock { _offline = newValue } }
+        }
+        /// The server reads each new night and says no.
+        var refuses: Bool {
+            get { lock.withLock { _refuses } }
+            set { lock.withLock { _refuses = newValue } }
         }
         var rows: Set<String> { lock.withLock { _rows } }
         var inserts: [String] { lock.withLock { _inserts } }
@@ -35,6 +41,7 @@ final class NightOutboxAppTests: XCTestCase {
             let me = SupabaseAPI.shared.userId
             lock.withLock { _calls.append((id, me)) }
             if offline { throw URLError(.notConnectedToInternet) }
+            if refuses { throw SupabaseAPI.Err.http(status: 400, code: nil, message: "Something went wrong.") }
             lock.withLock { if _rows.insert(id).inserted { _inserts.append(id) } }
             return []
         }
@@ -507,9 +514,33 @@ final class NightOutboxAppTests: XCTestCase {
 
     // MARK: The cap, and drafts
 
-    func testAfterTooManyFailuresTheNightIsKeptAsAVisibleDraft() async throws {
+    /// Being offline used to count here too, so about ten minutes without signal left a night
+    /// waiting for a tap for good. Now only a server that says no does.
+    func testBeingOfflineNeverMakesANightADraft() async throws {
         let server = KeyedServer()
         server.offline = true
+        let m = launch(server)
+        logNight(m)
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+        let tries = OutboxRetryPolicy.standard.maxAttempts + 2
+        for attempt in 2...tries {
+            m.retryUnsavedNightsQuietly()
+            await m.serverWritesDone()
+            await waitUntil { store.night(night, ownerId: accountA)?.attempts == attempt }
+        }
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.state, .waiting)
+
+        server.offline = false
+        m.connectionCameBack()
+        await waitUntil { m.unsavedNights.isEmpty && store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(server.inserts, [night], "sent on its own, once")
+    }
+
+    /// The server refuses the night each time. (This test used to be offline instead: that is no
+    /// longer a reason to give up, see `testBeingOfflineNeverMakesANightADraft`.)
+    func testAfterTooManyFailuresTheNightIsKeptAsAVisibleDraft() async throws {
+        let server = KeyedServer()
+        server.refuses = true
         let m = launch(server)
         logNight(m)
         await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
@@ -528,7 +559,7 @@ final class NightOutboxAppTests: XCTestCase {
         XCTAssertEqual(server.calls.count, cap)
 
         // Reconnect and the foreground leave a draft alone.
-        server.offline = false
+        server.refuses = false
         m.connectionCameBack()
         m.retryUnsavedNightsQuietly()
         await m.serverWritesDone()

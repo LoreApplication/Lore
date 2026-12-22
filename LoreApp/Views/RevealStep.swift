@@ -49,6 +49,8 @@ struct RankStepView: View {
 
     /// The finished session's reveal, held until the last climb screen has moved on.
     @State private var pendingResult: RevealResult? = nil
+    /// Drops the second half of a double tap, which would answer the next question.
+    @State private var tapGate = AnswerTapGate()
 
     var body: some View {
         Group {
@@ -83,7 +85,10 @@ struct RankStepView: View {
                             seedLabel: session.mode == "eveningTriage" ? "suggested" : "your pick",
                             linkTitle: session.canRankEveryStop ? Self.rankEveryStopAction : nil,
                             onLink: { session.rankEveryStop() },
-                            onPick: { b in session.beginSearch(b) }
+                            onPick: { b in
+                                guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                session.beginSearch(b)
+                            }
                         )
                     }
 
@@ -93,6 +98,7 @@ struct RankStepView: View {
                                         onUndo: { session.undoCompare() },
                                         onSkip: { session.skipCompare() },
                                         onTooTough: { session.tooTough() }) { newWins in
+                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
                             session.answerCompare(newIsBetter: newWins)
                         }
                     }

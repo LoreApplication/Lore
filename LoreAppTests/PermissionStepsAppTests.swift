@@ -63,7 +63,7 @@ final class PermissionStepsAppTests: XCTestCase {
         }
         s.followingAmong = { _ in following }
         s.follow = { id in rec.followed.append(id); return .following }
-        s.unfollow = { id in rec.unfollowed.append(id) }
+        s.unfollow = { id in rec.unfollowed.append(id); return true }
         s.inviteCode = { "ABC234" }
         return s
     }
@@ -107,6 +107,20 @@ final class PermissionStepsAppTests: XCTestCase {
         // A second tap follows nobody twice.
         await model.selectAll(reduceMotion: true)
         XCTAssertEqual(rec.followed, [ava])
+    }
+
+    /// An unfollow that didn't reach the server puts the row back, since they are still followed.
+    func testAnUnfollowThatFailsShowsFollowingAgain() async throws {
+        let rec = Recorder()
+        var s = services(rec, following: [sam])
+        s.unfollow = { _ in false }
+        let model = PermissionStepsModel(flow: fresh, services: s)
+        model.userId = { nil }
+        await model.findMyPeople()
+        let person = try XCTUnwrap(model.foundPeople.first { $0.userId == sam })
+        await model.toggleFollow(person)
+        XCTAssertTrue(model.found.isFollowed(person.key))
+        XCTAssertEqual(model.toast, "Couldn't undo that. Try again.")
     }
 
     func testDontAllowGoesToNoRush() async {

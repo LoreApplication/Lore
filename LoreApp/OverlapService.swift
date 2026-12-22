@@ -167,6 +167,8 @@ func overlapRetrying<T>(delays: [UInt64], _ work: () async throws -> T) async th
             return try await work()
         } catch OverlapServiceError.missingFunction {
             throw OverlapServiceError.missingFunction
+        } catch let error as CancellationError {
+            throw error
         } catch {
             lastError = error
         }
@@ -502,7 +504,8 @@ final class OverlapAddOutbox: @unchecked Sendable {
     static let shared = OverlapAddOutbox(store: PendingStopAddStore(
         folder: (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                  ?? FileManager.default.temporaryDirectory)
-            .appendingPathComponent("OverlapAdds", isDirectory: true)))
+            .appendingPathComponent("OverlapAdds", isDirectory: true)),
+        isSignedIn: { isStillSignedIn(as: $0) })
 
     /// Nil keeps nothing on disk (tests that don't need it).
     let store: PendingStopAddStore?
@@ -517,8 +520,13 @@ final class OverlapAddOutbox: @unchecked Sendable {
     private var failureHandler: (([String]) -> Void)?
     private var landedHandler: ((Bool) -> Void)?
 
-    init(store: PendingStopAddStore?) {
+    /// Whether this account is the one signed in now. Asked right before every request: an add
+    /// waits its turn and its quiet retries, and must not go out as whoever signed in meanwhile.
+    private let isSignedIn: (String) -> Bool
+
+    init(store: PendingStopAddStore?, isSignedIn: @escaping (String) -> Bool = { _ in true }) {
         self.store = store
+        self.isSignedIn = isSignedIn
     }
 
     /// `AppModel` connects the banner: `onFailure` gets the lines to show with Try again,
@@ -559,7 +567,9 @@ final class OverlapAddOutbox: @unchecked Sendable {
     /// quiet retries' pauses).
     private func write(_ add: PendingStopAdd, service: OverlapService) async throws -> AddedToNight {
         try await oneAtATime.run {
-            try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+            // Still kept on this phone for its own account's next sign-in.
+            guard add.ownerId.isEmpty || self.isSignedIn(add.ownerId) else { throw CancellationError() }
+            return try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
         }
     }
 
@@ -598,7 +608,8 @@ final class OverlapAddOutbox: @unchecked Sendable {
         } catch {
             let handler = lock.withLock { () -> (([String]) -> Void)? in
                 busy.remove(add.id)
-                guard announce else { return nil }
+                // Not on the next account's banner.
+                guard announce, !(error is CancellationError) else { return nil }
                 failedIds.insert(add.id)
                 return failureHandler
             }
@@ -641,7 +652,7 @@ final class OverlapAddOutbox: @unchecked Sendable {
             } catch {
                 let handler = lock.withLock { () -> (([String]) -> Void)? in
                     busy.remove(add.id)
-                    guard announce else { return nil }
+                    guard announce, !(error is CancellationError) else { return nil }
                     failedIds.insert(add.id)
                     return failureHandler
                 }

@@ -56,6 +56,20 @@ final class InviteStateSignOutTests: XCTestCase {
         XCTAssertNil(auth.pendingNightId)
     }
 
+    /// What was tapped but hadn't opened yet belongs to the person who tapped it: a push or an
+    /// "on this day" night must not open in the next account.
+    func testLogOutForgetsWhatWasAboutToOpen() async throws {
+        session.signIn(uid)
+        let auth = AuthModel()
+        PushManager.shared.pendingRoute = .feedNight(nightId: "44444444-4444-4444-8444-444444444444")
+        OnThisDayRouter.shared.nightId = "44444444-4444-4444-8444-444444444444"
+        EngagementRouter.shared.logNight = "2026-12-18"
+        await auth.logOut()
+        XCTAssertNil(PushManager.shared.pendingRoute)
+        XCTAssertNil(OnThisDayRouter.shared.nightId)
+        XCTAssertNil(EngagementRouter.shared.logNight)
+    }
+
     func testANewerInviteWithNoTitleReplacesTheLastCard() throws {
         let auth = AuthModel()
         auth.holdLink(try inviteURL())

@@ -179,9 +179,21 @@ public final class PendingStopAddStore: @unchecked Sendable {
         return folder.appendingPathComponent(name, isDirectory: true).appendingPathComponent("adds.json")
     }
 
-    private func read(_ url: URL, ownerId: String) -> [PendingStopAdd] {
-        guard let data = try? Data(contentsOf: url),
-              let all = try? JSONDecoder().decode([PendingStopAdd].self, from: data) else { return [] }
+    /// Reads a file's bytes. Tests swap in one that fails, as iOS does before the first unlock.
+    var readData: (URL) throws -> Data = { try Data(contentsOf: $0) }
+
+    /// The file's adds: none when there is no file or it isn't ours to read (not JSON). Throws when
+    /// it is there but can't be read now (file protection, a brief disk error): that is "unknown",
+    /// never "none", so a change must not be written over it.
+    private func read(_ url: URL, ownerId: String) throws -> [PendingStopAdd] {
+        let data: Data
+        do {
+            data = try readData(url)
+        } catch {
+            guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+            throw error
+        }
+        guard let all = try? JSONDecoder().decode([PendingStopAdd].self, from: data) else { return [] }
         let owner = ownerId.lowercased()
         return all.filter { $0.ownerId.lowercased() == owner && $0.version == PendingStopAdd.currentVersion }
     }
@@ -196,11 +208,11 @@ public final class PendingStopAddStore: @unchecked Sendable {
     }
 
     /// Keeps the add (replacing one for the same stop, which keeps its place in line). Throws if
-    /// it couldn't be written.
+    /// it couldn't be written, or the ones already there couldn't be read (they stay as they are).
     public func keep(_ add: PendingStopAdd) throws {
         guard let url = fileURL(add.ownerId) else { throw CocoaError(.fileWriteInvalidFileName) }
         try lock.withLock {
-            var adds = read(url, ownerId: add.ownerId)
+            var adds = try read(url, ownerId: add.ownerId)
             if let i = adds.firstIndex(where: { $0.id == add.id }) {
                 var kept = add
                 kept.keptAt = adds[i].keptAt
@@ -215,7 +227,7 @@ public final class PendingStopAddStore: @unchecked Sendable {
     /// The account's kept adds, oldest first.
     public func adds(for ownerId: String) -> [PendingStopAdd] {
         guard let url = fileURL(ownerId) else { return [] }
-        return lock.withLock { read(url, ownerId: ownerId).sorted { $0.keptAt < $1.keptAt } }
+        return lock.withLock { ((try? read(url, ownerId: ownerId)) ?? []).sorted { $0.keptAt < $1.keptAt } }
     }
 
     /// The add has landed, or was undone. Throws if the file couldn't be rewritten.
@@ -223,7 +235,7 @@ public final class PendingStopAddStore: @unchecked Sendable {
         guard let url = fileURL(ownerId) else { return }
         let id = stopId.lowercased()
         try lock.withLock {
-            let adds = read(url, ownerId: ownerId)
+            let adds = try read(url, ownerId: ownerId)
             guard adds.contains(where: { $0.id == id }) else { return }
             try write(adds.filter { $0.id != id }, to: url)
         }

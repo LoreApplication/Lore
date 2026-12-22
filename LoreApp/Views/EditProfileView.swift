@@ -128,8 +128,10 @@ struct EditProfileView: View {
                     }
 
                     PrimaryButton(title: status.saveTitle, disabled: status.saveDisabled) {
+                        // Set before the task starts, so a second tap can't start another save.
+                        guard !saving else { return }
+                        saving = true
                         Task {
-                            saving = true
                             error = await profile.save()
                             saving = false
                             if error == nil {

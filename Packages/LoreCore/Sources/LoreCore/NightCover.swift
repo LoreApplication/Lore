@@ -164,8 +164,9 @@ public struct CoverChoices: Equatable, Sendable {
         return edit
     }
 
-    /// The server answered. A failed save puts the previous cover back, unless a newer tap on the
-    /// same night has replaced it since (that tap's own answer decides). Returns true when it
+    /// The server answered. A failed save goes back to the cover the server has (`confirmed`), unless
+    /// a newer tap on the same night has replaced it since (that tap's own answer decides). Not to
+    /// `edit.previous`: that can be an earlier tap that never saved either. Returns true when it
     /// rolled back.
     @discardableResult
     public mutating func finish(_ edit: CoverEdit, saved: Bool) -> Bool {
@@ -174,11 +175,14 @@ public struct CoverChoices: Equatable, Sendable {
         if saved, edit.serial >= (confirmedSerial[n] ?? 0) {
             confirmed[n] = edit.photoId
             confirmedSerial[n] = edit.serial
+            // Every tap has been answered and the newest one failed: this older one, saved late, is
+            // what the server has.
+            if latest[n] == nil { chosen[n] = edit.photoId }
         }
         guard latest[n] == edit.serial else { return false }
         latest[n] = nil
         guard !saved else { return false }
-        chosen[n] = edit.previous
+        chosen[n] = confirmed[n]
         return true
     }
 }

@@ -579,12 +579,15 @@ final class FriendProfileModel: ObservableObject {
     /// Like and comment counts for cards that just arrived. A failure leaves them at zero.
     private func loadSocial(for ids: [String]) async {
         let wanted = Set(ids)
+        // A reaction made while this is out is newer than the answer.
+        let stamps = ReactionWrites.shared.stamps(ids)
         guard !wanted.isEmpty,
               let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
         let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for i in posts.indices where wanted.contains(posts[i].id) {
             guard let social = byNight[posts[i].id.lowercased()] else { continue }
             posts[i].comments = social.commentCount
+            guard ReactionWrites.shared.isCurrent(stamps, for: posts[i].id) else { continue }
             posts[i].likes = social.likeCount
             posts[i].likedByMe = social.likedByMe
         }

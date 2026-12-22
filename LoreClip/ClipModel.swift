@@ -150,7 +150,8 @@ final class ClipModel: ObservableObject {
     }
 
     func submit(idToken: String, nonce: String, givenName: String?, familyName: String?) async {
-        guard let night, let link, let gut, nightIsLive else { return }
+        // A second tap while the first is out would sign in and add the take twice.
+        guard !busy, let night, let link, let gut, nightIsLive else { return }
         let req = request
         guard req != .none else {
             problem = ClipCopy.unavailable

@@ -133,6 +133,9 @@ final class AppModel: ObservableObject {
     static let rankSaveLead = "Couldn't save your rankings."
     /// The same for a new night whose first save failed.
     static let nightSaveLead = "Your night didn't save to the server."
+    /// The same for an Edit Night save of a night on the server, and for its stops.
+    static let editSaveLead = "Your changes didn't save to the server."
+    static let stopEditLead = "Your stop changes didn't save."
 
     /// Where new nights wait on disk until the server has them (`NightOutbox`), so a night
     /// logged offline survives a relaunch. The app passes `.shared`; tests pass an outbox in a
@@ -247,6 +250,8 @@ final class AppModel: ObservableObject {
         let editsAtCall = localEditCount
         // The account this load is for. Log out (or a switch) while it runs ends it: see `finishLoad`.
         let userId = SupabaseAPI.shared.userId
+        // Places in your rankings that didn't save go first, or the load would put the old ones back.
+        if afterQueuedWrites { resendRanks() }
         libraryLoadTask = Task { @MainActor in
             var editsAtStart = editsAtCall
             if afterQueuedWrites {
@@ -455,8 +460,18 @@ final class AppModel: ObservableObject {
             // The server's copy may be missing stops; the kept one has them all. A night on the
             // server with writes still to send is kept up to date with every edit
             // (`refreshUnsent`), so its kept copy goes in even when this run saved it.
-            if d.evenings[id] != nil, !handledThisRun || night.nightSaved { d.evenings[id] = nil }
-            night.insert(into: &d)
+            if night.unsentEdits > 0 {
+                // An Edit Night save the server doesn't have yet: newer than the library. Unless the
+                // night itself is gone from it, deleted on another phone: then so is the edit.
+                if night.isOnlyAnEdit, d.evenings[id] == nil {
+                    store.remove(id, ownerId: owner)
+                    continue
+                }
+                night.replace(in: &d)
+            } else {
+                if d.evenings[id] != nil, !handledThisRun || night.nightSaved { d.evenings[id] = nil }
+                night.insert(into: &d)
+            }
             // On the server already, with a tag, stop or photo still to send: not an unsaved
             // night. What is left goes once the library is in (`finishSavedNights`).
             if night.nightSaved {
@@ -653,8 +668,9 @@ final class AppModel: ObservableObject {
         localEditCount += 1
 
         let ids = fresh.map(\.id)
+        let owner = SupabaseAPI.shared.userId
         // A night not on the server yet keeps who was there in its record, for after a relaunch.
-        if nightsNotYetSaved.contains(nightId), let store = outbox, let owner = SupabaseAPI.shared.userId {
+        if nightsNotYetSaved.contains(nightId), let store = outbox, let owner {
             store.update(nightId, ownerId: owner) { $0.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) }) }
             refreshUnsent([nightId], ownerId: owner)
         }
@@ -667,7 +683,13 @@ final class AppModel: ObservableObject {
                 do {
                     try await SupabaseAPI.shared.updateNightPerson(id: nightId, person: current)
                 } catch {
-                    out.append(saveFailureMessage(error, lead: "Who you were with didn't save."))
+                    let line = saveFailureMessage(error, lead: "Who you were with didn't save.")
+                    let kind = sendFailureKind(error)
+                    out.append(line)
+                    // Kept as an edit of the night, and sent again on its own.
+                    await MainActor.run {
+                        _ = self.editFailed(nightId, ownerId: owner, removed: [], counted: 0, reason: line, kind: kind)
+                    }
                 }
             }
             // A tag that didn't save is kept (`NightTagQueue.keepLeft`) and goes into the night's
@@ -794,10 +816,14 @@ final class AppModel: ObservableObject {
         }
         db = next
         localEditCount += 1
+        let owner = SupabaseAPI.shared.userId
         undo.writes = Task { @MainActor in
             var out: [String] = []
             for c in changes {
-                if c.newPerson != c.oldPerson, let w = await writer.person(c.nightId, c.newPerson) { out.append(w) }
+                if c.newPerson != c.oldPerson, let w = await writer.person(c.nightId, c.newPerson) {
+                    out.append(w)
+                    self.keepPersonEdit(c.nightId, ownerId: owner, reason: w)
+                }
                 if let f = c.tag, let w = await writer.tag(c.nightId, f.id) { out.append(w) }
                 if case .account = target { await writer.clearInvites(c.nightId, c.name) }
                 // The row carries the night's own spelling, so the claim tidies that name.
@@ -824,12 +850,16 @@ final class AppModel: ObservableObject {
         }
         db = next
         localEditCount += 1
+        let owner = SupabaseAPI.shared.userId
         return Task { @MainActor in
             await undo.writes?.value
             var out: [String] = []
             for c in undo.changes where c.newPerson != c.oldPerson || c.tag != nil {
-                if let w = await writer.person(c.nightId, c.oldPerson) { out.append(w) }
-                if let f = c.tag { await writer.untag(c.nightId, f.id) }
+                if let w = await writer.person(c.nightId, c.oldPerson) {
+                    out.append(w)
+                    self.keepPersonEdit(c.nightId, ownerId: owner, reason: w)
+                }
+                if let f = c.tag, let w = await writer.untag(c.nightId, f.id) { out.append(w) }
             }
             for token in undo.tokens { await writer.uninvite(token) }
             if let hash = undo.phoneHash, !undo.tokens.isEmpty {
@@ -865,7 +895,13 @@ final class AppModel: ObservableObject {
             db = next
             localEditCount += 1
             var out: [String] = []
-            for (night, person) in tidied { if let w = await writer.person(night, person) { out.append(w) } }
+            let owner = SupabaseAPI.shared.userId
+            for (night, person) in tidied {
+                if let w = await writer.person(night, person) {
+                    out.append(w)
+                    keepPersonEdit(night, ownerId: owner, reason: w)
+                }
+            }
             report(out)
         }
         joinedOffers = joinedLinkOffers(claims: found, evenings: Array(db.evenings.values), nightTags: db.nightTags,
@@ -888,6 +924,13 @@ final class AppModel: ObservableObject {
     /// rank rows.
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
                 taggedFromNightId: String? = nil) {
+        // `next` was copied from `db` when ranking started. Who was on your other nights can have
+        // changed since (a name tidied to an account, a tag that landed): that stays as it is now.
+        var next = next
+        for (id, night) in db.evenings where id != addedId && next.evenings[id] != nil {
+            next.evenings[id]?.person = night.person
+            next.nightTags[id] = db.nightTags[id]
+        }
         db = next
         // Recorded now so a second "Rank it too" tap during the save opens the comparison;
         // taken back below if the night doesn't reach the server.
@@ -949,7 +992,11 @@ final class AppModel: ObservableObject {
             store.updateAll(ownerId: owner) { if ids.contains($0.id.lowercased()) { $0.resetForRetry() } }
         }
         resendFailedFirstSaves(announceFailure: true)
+        // An edit that fails again says so too; the other leftovers stay quiet.
+        editLines = []
+        announceNextEditFailure = unsentEditNights
         finishSavedNights(only: { _ in true })
+        resendRanks()
         // Friends' stops added to your nights that didn't save go again too.
         stopAddLines = []
         retryKeptStopAdds(announce: true)
@@ -958,13 +1005,15 @@ final class AppModel: ObservableObject {
     /// On reconnect and on coming to the foreground: sends every night whose first save failed,
     /// as Try again does, but quietly. The banner is left as it is, and a try that fails again
     /// adds nothing to it: the night stays kept, and goes on the next trigger or Try again.
-    /// A night kept as a draft (`OutboxRetryPolicy.maxAttempts` failures) waits for Try again.
+    /// A night kept as a draft (refused `OutboxRetryPolicy.maxAttempts` times) waits for Try again.
     /// Nights already on the server with a tag, stop or photo still to send go too (always quietly).
     /// Kept adds of friends' stops go the same way.
     @MainActor
     func retryUnsavedNightsQuietly() {
         finishSavedNights(only: { _ in true })
         retryKeptStopAdds(announce: false)
+        resendRanks()
+        retryStopPhotos()
         guard !failedFirstSaves.isEmpty else { return }
         resendFailedFirstSaves(announceFailure: false, only: { $0.state == .waiting })
     }
@@ -981,6 +1030,161 @@ final class AppModel: ObservableObject {
     }
 
     private var nightRetryTimer: Task<Void, Never>?
+
+    /// When stop photos were last sent again on their own (uptime, so the clock can't matter).
+    private var stopPhotosRetriedAt: TimeInterval?
+    /// The shortest wait between two such tries. On a connection that answers small requests but
+    /// drops uploads, every answer looks like "back online": without a wait each one would start
+    /// the same uploads again.
+    static let stopPhotoRetryGap: TimeInterval = 120
+
+    /// Stop photos that didn't upload go again on their own, as nights do. Not for a night whose
+    /// own save is still to come: that sends them.
+    @MainActor
+    private func retryStopPhotos() {
+        guard retriesOnItsOwn else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let last = stopPhotosRetriedAt, now - last < Self.stopPhotoRetryGap { return }
+        stopPhotosRetriedAt = now
+        StopPhotoUploads.shared.retryFailed(except: nightsNotYetSaved)
+    }
+
+    // MARK: Places in your rankings that didn't save
+
+    /// The last write of your rankings didn't get through. `db` has the right order, so the whole
+    /// of it is sent again (`resendRanks`) on reconnect, in the foreground, on Try again, and
+    /// before your nights load again.
+    private var ranksUnsent = false
+
+    /// The banner line for a failed rank write, noting whether it is worth sending again.
+    @MainActor
+    private func rankFailureLine(_ error: Error) -> String {
+        ranksUnsent = sendFailureKind(error) == .passing
+        return saveFailureMessage(error, lead: Self.rankSaveLead)
+    }
+
+    /// Sends your rankings again as they stand, if the last write of them didn't get through.
+    private func resendRanks() {
+        // Only from your whole library: places read from part of it would be wrong.
+        guard ranksUnsent, serverLibraryApplied else { return }
+        ranksUnsent = false
+        let server = editNightServer
+        let userId = SupabaseAPI.shared.userId
+        rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: userId) else { return }
+            let current = self.db
+            let waiting = self.nightsAwaitingInsert
+            let waitingStops = Set(waiting.flatMap { current.evenings[$0]?.stopIds ?? [] })
+            let (nightRows, stopRows) = self.rankRows(current, excludingNights: waiting,
+                                                      excludingStops: waitingStops)
+            do {
+                try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+                self.ranksUnsent = false
+                self.clearRankLines()
+            } catch {
+                _ = self.rankFailureLine(error)
+            }
+        }
+    }
+
+    /// Takes "Couldn't save your rankings." off the banner once they have saved. Other lines stay,
+    /// with their Try again.
+    @MainActor
+    private func clearRankLines() {
+        guard let message = syncMessage else { return }
+        let lines = message.components(separatedBy: "\n")
+        let rest = lines.filter { !$0.hasPrefix(Self.rankSaveLead) }
+        guard rest.count < lines.count else { return }
+        let retries = bannerRetriesNights
+        syncMessage = rest.isEmpty ? nil : rest.joined(separator: "\n")
+        if syncMessage != nil && retries { bannerRetriesNights = true }
+    }
+
+    // MARK: Edits the server doesn't have yet
+
+    /// Banner lines about edits kept in the outbox, taken off once every edit has landed.
+    private var editLines: Set<String> = []
+    /// Nights whose edit says so on the banner if it fails again (after Try again).
+    private var announceNextEditFailure: Set<String> = []
+
+    /// The signed-in account's nights with an edit still to send.
+    private var unsentEditNights: Set<String> {
+        guard let store = outbox, let owner = SupabaseAPI.shared.userId else { return [] }
+        return Set(store.nights(for: owner).filter { $0.unsentEdits > 0 }.map(\.id))
+    }
+
+    /// Keeps an edit of a night on the server before it is sent, so closing the app or losing the
+    /// connection halfway doesn't lose it, and a load meanwhile doesn't put the old night back.
+    /// Returns how many edits of the night are now unsent, this one included; 0 if none is kept.
+    /// A night whose first save is still to land isn't: that save sends it as it stands.
+    private func keepEdit(_ id: String, ownerId: String?, removed: [String]) -> Int {
+        guard let store = outbox, let owner = ownerId, !owner.isEmpty, isServerUUID(id),
+              !nightsNotYetSaved.contains(id) else { return 0 }
+        let current = db
+        let record = OutboxNight.forEdit(nightId: id, in: current, ownerId: owner, now: Date())
+        return store.update(id, ownerId: owner, creating: record) { n in
+            n = n.refreshed(from: current)
+            n.editFailed(removed: removed)
+        }?.unsentEdits ?? 0
+    }
+
+    /// `count` edits of the night reached the server. Its record goes if nothing else is left.
+    @MainActor
+    private func editsLanded(_ id: String, ownerId: String?, count: Int) {
+        guard count > 0, let store = outbox, let owner = ownerId else { return }
+        let after = store.update(id, ownerId: owner) { $0.editsLanded(count) }
+        if let after, after.isOnlyAnEdit, after.unsentEdits == 0 { store.remove(id, ownerId: owner) }
+        clearEditLines()
+    }
+
+    /// An edit didn't reach the server: it stays kept and waits the backoff. `counted` is what
+    /// `keepEdit` returned for it (0: not counted yet). Returns whether it is kept, so the banner
+    /// only offers Try again when that will send it.
+    @MainActor
+    private func editFailed(_ id: String, ownerId: String?, removed: [String], counted: Int,
+                            reason: String, kind: SendFailureKind) -> Bool {
+        guard let store = outbox, let owner = ownerId, !owner.isEmpty, isServerUUID(id) else { return false }
+        let current = db
+        // A night whose first save hasn't landed has a record already, or nothing to add to.
+        let record = nightsNotYetSaved.contains(id)
+            ? nil : OutboxNight.forEdit(nightId: id, in: current, ownerId: owner, now: Date())
+        let random = Double.random(in: 0..<1)
+        let kept = store.update(id, ownerId: owner, creating: record) { n in
+            if counted == 0 || n.unsentEdits == 0 {
+                n = n.refreshed(from: current)
+                n.editFailed(removed: removed)
+            }
+            // The first save counts its own failures.
+            if n.nightSaved { n.recordFailure(reason, at: Date(), kind: kind, random: random) }
+        }
+        guard kept != nil else { return false }
+        scheduleNightRetry()
+        return true
+    }
+
+    /// The "with" text of a night didn't save (`NameOnlyLinkWriter.person`, which only says so in
+    /// words): the night is kept as an edit and sent again on its own.
+    @MainActor
+    private func keepPersonEdit(_ id: String, ownerId: String?, reason: String) {
+        _ = editFailed(id, ownerId: ownerId, removed: [], counted: 0, reason: reason, kind: .refused)
+    }
+
+    /// Puts lines about a kept edit on the banner, with Try again.
+    @MainActor
+    private func reportKeptEdit(_ lines: [String]) {
+        editLines.formUnion(lines)
+        // Lines already up with Try again (a night that didn't save) stay above these.
+        let earlier = bannerRetriesNights ? (syncMessage ?? "").components(separatedBy: "\n") : []
+        report(earlier + lines, offerRetry: true)
+    }
+
+    @MainActor
+    private func clearEditLines() {
+        guard !editLines.isEmpty, unsentEditNights.isEmpty else { return }
+        let lines = editLines
+        editLines = []
+        clearRetryLines { lines.contains($0) }
+    }
 
     /// Sets the backoff timer for the earliest night still waiting (`OutboxNight.nextAttemptAt`):
     /// a failed first save, or a night on the server with writes left. One being sent right now
@@ -1090,6 +1294,7 @@ final class AppModel: ObservableObject {
         syncMessage = rest.isEmpty ? nil : rest.joined(separator: "\n")
         // Setting `syncMessage` turned Try again off.
         let stillWaiting = !failedFirstSaves.isEmpty || !unsavedNights.isEmpty || overlapAdds?.hasFailures == true
+            || !editLines.isEmpty
         if syncMessage != nil && stillWaiting { bannerRetriesNights = true }
     }
 
@@ -1161,17 +1366,37 @@ final class AppModel: ObservableObject {
             NightTagQueue.shared.stage(pendingNightTags(kept), nightId: id)
             restageStopPhotos(kept, from: store)
             var failure: String? = nil
+            var failureKind: SendFailureKind = .passing
+            // Every edit so far is in `save`; one made from here on is counted on top.
+            let editsSent = kept.unsentEdits
             do {
-                _ = try await server.syncNight(
-                    id: id, title: save.title, person: save.person, date: save.date,
-                    score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
-                    stops: save.stops, taggedFromNightId: kept.taggedFromNightId)
+                if kept.isOnlyAnEdit {
+                    // Never `syncNight`: a night deleted on another phone must not come back.
+                    try await server.updateNight(id: id, title: save.title, person: save.person, date: save.date)
+                } else {
+                    _ = try await server.syncNight(
+                        id: id, title: save.title, person: save.person, date: save.date,
+                        score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
+                        stops: save.stops, taggedFromNightId: kept.taggedFromNightId)
+                }
             } catch is RankingColumnsMissingError {
                 // Saved; only the rank columns are missing on the server.
             } catch let e as NightSavedStopsFailedError {
                 failure = e.localizedDescription
+                failureKind = e.kind
             } catch {
                 failure = plainMessage(error, fallback: "Try again.")
+                failureKind = sendFailureKind(error)
+            }
+            if failure == nil && editsSent > 0 {
+                // `syncNight` adds stops but never changes or removes one already there.
+                do {
+                    try await server.saveEditedStops(nightId: id, ordered: save.stops)
+                    self.editsLanded(id, ownerId: owner, count: editsSent)
+                } catch {
+                    failure = saveFailureMessage(error, lead: Self.stopEditLead)
+                    failureKind = sendFailureKind(error)
+                }
             }
             // Tags still not on the server: left by a try that saved the night, or all of them
             // back in the queue if this try couldn't reach the night at all.
@@ -1179,6 +1404,7 @@ final class AppModel: ObservableObject {
             let sentStopIds = save.stops.map(\.id)
             let sentTags = Set(kept.tags)
             let failed = failure
+            let kind = failureKind
             Task { @MainActor in
                 guard isStillSignedIn(as: owner) else {
                     self.finishingNights.remove(key)
@@ -1186,21 +1412,44 @@ final class AppModel: ObservableObject {
                 }
                 let photos = kept.nightPhotos.compactMap { p in store.photoData(p, ownerId: owner).map { (id: p.id, data: $0) } }
                 let photoLines = await self.uploadKeptNightPhotos(photos, nightId: id, userId: owner)
-                if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty {
+                // An edit made while this try ran, and not sent yet, keeps the record.
+                let newerEdit = (store.night(id, ownerId: owner)?.unsentEdits ?? 0) > 0
+                var goAgain = false
+                if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty && !newerEdit {
                     store.remove(id, ownerId: owner)
+                } else if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty {
+                    store.update(id, ownerId: owner) { n in
+                        let added = n.tags.filter { !sentTags.contains($0) }
+                        if added.isEmpty { n.markOnlyEditsLeft() } else { n.markNightSaved(tagsLeft: added) }
+                    }
+                    goAgain = true
                 } else {
                     let left = outboxTags(tagsLeft, stopIds: sentStopIds)
                     let reason = failed ?? photoLines.first ?? "Friend tags didn't save."
                     let random = Double.random(in: 0..<1)
-                    store.update(id, ownerId: owner) { n in
+                    let after = store.update(id, ownerId: owner) { n in
                         // Tags added while this try ran (who was there) stay.
                         let added = n.tags.filter { !sentTags.contains($0) }
                         n.tags = []
                         n.addTags(left + added)
-                        n.recordFailure(reason, at: Date(), random: random)
+                        n.recordFailure(reason, at: Date(), kind: kind, random: random)
+                    }
+                    if editsSent > 0, let after {
+                        let line = "\(Self.editSaveLead) \(plainReason(reason))"
+                        if after.isOnlyAnEdit, after.refusals >= OutboxRetryPolicy.standard.maxAttempts {
+                            // The server won't take this edit however often it is sent, and while it
+                            // is kept it hides what the server has. It stops here, and says so.
+                            store.remove(id, ownerId: owner)
+                            self.clearEditLines()
+                            self.report([line])
+                        } else if self.announceNextEditFailure.remove(id) != nil {
+                            self.reportKeptEdit([line])
+                        }
                     }
                 }
                 self.finishingNights.remove(key)
+                // Behind the newer edit's own write: if that lands, there is nothing left to send.
+                if goAgain { self.finishSavedNight(id, owner: owner) }
                 self.scheduleNightRetry()
             }
         }
@@ -1254,6 +1503,7 @@ final class AppModel: ObservableObject {
             var messages = notes
             var nightSaved = false
             var failure: String? = nil
+            var failureKind: SendFailureKind = .refused
             // A stop that didn't save with the night: it goes again with what is left.
             var stopsFailed: String? = nil
             // As the night stands now, after any re-rank queued ahead of this write.
@@ -1274,6 +1524,7 @@ final class AppModel: ObservableObject {
             } catch {
                 let line = saveFailureMessage(error, lead: AppModel.nightSaveLead)
                 failure = line
+                failureKind = sendFailureKind(error)
                 messages.append(line)
             }
             self.nightsAwaitingInsert.remove(addedId)
@@ -1288,8 +1539,9 @@ final class AppModel: ObservableObject {
                                                           excludingStops: waitingStops)
                 do {
                     try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+                    self.ranksUnsent = false
                 } catch {
-                    messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
+                    messages.append(self.rankFailureLine(error))
                 }
             }
             let sentStopIds = save.stops.map(\.id)
@@ -1297,6 +1549,7 @@ final class AppModel: ObservableObject {
             let saved = nightSaved
             let soFar = messages
             let failed = failure
+            let kind = failureKind
             let stopsLeft = stopsFailed
             Task { @MainActor in
                 guard isStillSignedIn(as: userId) else { return }
@@ -1323,13 +1576,14 @@ final class AppModel: ObservableObject {
                     }
                     // The record on disk follows edits made since it was kept, keeps the night's
                     // stop photos (log out empties their queue), and counts the failure for the
-                    // backoff. Too many in a row and it is kept as a draft, sent only on Try again.
+                    // backoff. Refused too often in a row and it is kept as a draft, sent only on
+                    // Try again; being offline never does that (`sendFailureKind`).
                     self.refreshUnsent([addedId], ownerId: userId)
                     var becameDraft = false
                     if let store = self.outbox, let owner = userId {
                         keepStopPhotos(in: store, ownerId: owner)
                         let kept = store.update(addedId, ownerId: owner) {
-                            $0.recordFailure(failed ?? AppModel.nightSaveLead, at: Date(),
+                            $0.recordFailure(failed ?? AppModel.nightSaveLead, at: Date(), kind: kind,
                                              random: Double.random(in: 0..<1))
                         }
                         becameDraft = kept?.state == .draft
@@ -1359,9 +1613,14 @@ final class AppModel: ObservableObject {
                 // night that didn't save keeps its tags in the queue for its own next try.
                 let tagsLeft = NightTagQueue.shared.takeLeft(nightId: addedId)
                 if let owner = userId {
-                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft {
+                    let editLeft = (self.outbox?.night(addedId, ownerId: owner)?.unsentEdits ?? 0) > 0
+                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft && !editLeft {
                         // On the server with everything: nothing left to keep on the phone.
                         self.outbox?.remove(addedId, ownerId: owner)
+                    } else if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft {
+                        // Everything but an edit made while it was being saved: that goes now.
+                        self.outbox?.update(addedId, ownerId: owner) { $0.markOnlyEditsLeft() }
+                        self.finishSavedNight(addedId, owner: owner)
                     } else {
                         // A tag, stop or photo didn't land: the record stays, holding what is left,
                         // and is sent again with the backoff (`finishSavedNight`). The banner
@@ -1409,8 +1668,9 @@ final class AppModel: ObservableObject {
             var messages: [String] = []
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+                self.ranksUnsent = false
             } catch {
-                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
+                messages.append(self.rankFailureLine(error))
             }
             self.report(messages)
         }
@@ -1490,25 +1750,44 @@ final class AppModel: ObservableObject {
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
         refreshUnsent(nightsNotYetSaved, ownerId: userId)
+        let removed = Array(oldIds.subtracting(newIds))
+        // On disk first, as a new night is: the edit is sent again if it fails or the app is closed.
+        let kept = keepEdit(eveningId, ownerId: userId, removed: removed)
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
+            var editError: Error? = nil
             do {
                 try await server.updateNight(id: eveningId, title: title, person: person, date: date)
             } catch {
-                messages.append(saveFailureMessage(error, lead: "Your changes didn't save to the server."))
+                editError = error
+                messages.append(saveFailureMessage(error, lead: AppModel.editSaveLead))
             }
             if isServerUUID(eveningId) {
                 do {
                     try await server.saveEditedStops(nightId: eveningId, ordered: serverStops)
                 } catch {
-                    messages.append(saveFailureMessage(error, lead: "Your stop changes didn't save."))
+                    editError = editError ?? error
+                    messages.append(saveFailureMessage(error, lead: AppModel.stopEditLead))
                 }
+            }
+            var retries = false
+            if let editError {
+                retries = self.editFailed(eveningId, ownerId: userId, removed: removed, counted: kept,
+                                          reason: messages.first ?? AppModel.editSaveLead,
+                                          kind: sendFailureKind(editError))
+            } else {
+                self.editsLanded(eveningId, ownerId: userId, count: kept)
+            }
+            if retries {
+                self.reportKeptEdit(messages)
+                messages = []
             }
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+                self.ranksUnsent = false
             } catch {
-                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
+                messages.append(self.rankFailureLine(error))
             }
             self.report(messages)
         }
@@ -1546,6 +1825,9 @@ final class AppModel: ObservableObject {
                         failure = nightExitFailureMessage(error, .delete)
                         return
                     }
+                    // Its save may have landed with only the reply lost. It goes from the phone now,
+                    // so nothing else would ever take it off the server: asked again later.
+                    if sendFailureKind(error) == .passing { server.deleteNightLater(id: id) }
                 }
                 guard isStillSignedIn(as: userId) else { return }
             }
@@ -1564,8 +1846,9 @@ final class AppModel: ObservableObject {
                                                       excludingStops: waitingStops)
             do {
                 try await rankServer.syncRankPositions(nights: nightRows, stops: stopRows)
+                self.ranksUnsent = false
             } catch {
-                self.report([saveFailureMessage(error, lead: AppModel.rankSaveLead)])
+                self.report([self.rankFailureLine(error)])
             }
         }
         rankWrites.enqueue {
@@ -1599,8 +1882,8 @@ final class AppModel: ObservableObject {
     /// `EditNightNewStops.finishRanking`. The stop reaches the server in that one call, stop and
     /// rank together, after any earlier Edit Night writes; then the other stops' shifted places
     /// follow, as for any rank. Once saved, a matching Want to Try row is marked done. If the call
-    /// fails, the banner says so and nothing unranked is left on the server. The returned task
-    /// finishes when the server writes are done.
+    /// fails, the banner says so, nothing unranked is left on the server, and the stop is kept to go
+    /// again with its night (`editFailed`). The returned task finishes when the server writes are done.
     @discardableResult
     func saveRankedNewStop(_ next: AppDatabase, params: AddStopWithRankParams) -> Task<Void, Never> {
         db = next
@@ -1608,16 +1891,28 @@ final class AppModel: ObservableObject {
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
+        let kept = keepEdit(params.nightId, ownerId: userId, removed: [])
         return rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             if isServerUUID(params.nightId) {
                 do {
                     try await server.saveRankedNewStop(params)
+                } catch let error where isStopAlreadySaved(error) {
+                    // Its id was made on this phone: an earlier try saved it and only its reply was lost.
                 } catch {
-                    self.report([saveFailureMessage(error, lead: "Your stop changes didn't save.")])
+                    let line = saveFailureMessage(error, lead: AppModel.stopEditLead)
+                    // Kept with the night, stop and rank together, and sent again with it.
+                    if self.editFailed(params.nightId, ownerId: userId, removed: [], counted: kept,
+                                       reason: line, kind: sendFailureKind(error)) {
+                        self.reportKeptEdit([line])
+                    } else {
+                        self.report([line])
+                    }
                     return
                 }
+                // This one only: an earlier edit of the night that failed is still to send.
+                self.editsLanded(params.nightId, ownerId: userId, count: min(kept, 1))
                 // Logging a place ticks it off Want to Try, as Save did when it inserted new stops.
                 do {
                     try await server.markWantToTryDone(matching: [(name: params.name, placeId: nil)])
@@ -1625,8 +1920,9 @@ final class AppModel: ObservableObject {
             }
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
+                self.ranksUnsent = false
             } catch {
-                messages.append(saveFailureMessage(error, lead: AppModel.rankSaveLead))
+                messages.append(self.rankFailureLine(error))
             }
             self.report(messages)
         }

@@ -973,11 +973,11 @@ final class AutoDraftModel: ObservableObject {
 
     /// The person settled what `stop` was: the answer waits for the night to be kept
     /// (`DeepvisionFeedbackOutbox`). Never for someone's place, and nothing when feedback is off.
-    private func holdAnswer(for stop: ReviewStop) {
+    private func holdAnswer(for stop: ReviewStop, fromSearch: Bool = false) {
         guard let feedback, let asked = stop.asked, !stop.isPrivatePlace else { return }
         feedback.hold(asked.answer(picked: DraftPlaceCandidate(name: stop.name, category: stop.category,
                                                                latitude: stop.latitude, longitude: stop.longitude,
-                                                               area: stop.area)))
+                                                               area: stop.area), fromSearch: fromSearch))
     }
 
     /// "Not a night out": the draft is put away, and what was answered on it is forgotten.
@@ -1000,12 +1000,16 @@ final class AutoDraftModel: ObservableObject {
         place.name == stop.name && place.latitude == stop.latitude && place.longitude == stop.longitude
     }
 
-    /// "Change": the stop becomes `place`; the old place goes back on the list.
-    func change(_ id: String, to place: DraftPlaceCandidate) {
+    /// "Change": the stop becomes `place`; the old place goes back on the list, unless it was
+    /// someone's place: picked from the list it would come back with a map spot.
+    /// `fromSearch`: the person looked it up, so it may not be a place Lore had found nearby.
+    func change(_ id: String, to place: DraftPlaceCandidate, fromSearch: Bool = false) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
+        let isNew = fromSearch && place.name != stops[i].name && !stops[i].alternatives.contains { $0.name == place.name }
+        let wasPrivate = stops[i].isPrivatePlace
         let old = DraftPlaceCandidate(name: stops[i].name, category: stops[i].category,
                                       latitude: stops[i].latitude, longitude: stops[i].longitude, area: stops[i].area)
-        stops[i].alternatives = [old] + stops[i].alternatives.filter { $0 != place }
+        stops[i].alternatives = (wasPrivate ? [] : [old]) + stops[i].alternatives.filter { $0 != place }
         stops[i].name = place.name
         stops[i].category = place.category
         stops[i].area = place.area
@@ -1019,7 +1023,16 @@ final class AutoDraftModel: ObservableObject {
             corrections.remember(KnownPlace(place, area: place.area), atLatitude: spot.latitude,
                                  longitude: spot.longitude, now: now())
         }
-        holdAnswer(for: stops[i])
+        holdAnswer(for: stops[i], fromSearch: isNew)
+    }
+
+    /// "Search another place": the stop becomes the place that was found. Someone's place, added
+    /// from the search, keeps the name typed for it and gets no map spot.
+    func pickSearched(_ id: String, _ place: ImportPlace) {
+        guard !PrivatePlace.isPrivate(subtype: place.subtype) else { return makeSomeonesPlace(id, name: place.name) }
+        change(id, to: DraftPlaceCandidate(name: place.name, category: place.category, latitude: place.latitude,
+                                           longitude: place.longitude, area: place.area, subtype: place.subtype),
+               fromSearch: true)
     }
 
     func remove(_ id: String) {
@@ -1028,9 +1041,9 @@ final class AutoDraftModel: ObservableObject {
 
     /// "Someone's place": a friend's home or a house party. Keeps its photos and time, loses the
     /// guessed place and any map spot.
-    func makeSomeonesPlace(_ id: String) {
+    func makeSomeonesPlace(_ id: String, name: String? = nil) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
-        stops[i].name = PrivatePlace.defaultName
+        stops[i].name = PrivatePlace.name(typed: name)
         stops[i].category = .other
         stops[i].area = nil
         stops[i].isPrivatePlace = true
@@ -1537,6 +1550,7 @@ struct NightDraftCard<Fallback: View>: View {
 struct DraftStopRow: View {
     @ObservedObject var draft: AutoDraftModel
     let stop: AutoDraftModel.ReviewStop
+    @State private var searching = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -1566,12 +1580,10 @@ struct DraftStopRow: View {
                     // Deepvision's top choices take the place of the yes/no question.
                     topChoices.padding(.top, Theme.spaceXS)
                 } else if stop.asking {
-                    // At standard sizes the answers' tap areas are taller than their pills, so they
-                    // reach into the row's bottom padding.
                     wereYouHere
                         .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceSM : Theme.spaceXS)
-                        .padding(.bottom, typeSize.isAccessibilitySize ? 0 : -Theme.spaceSM)
                 }
+                if stop.asking { otherAnswers.padding(.top, Theme.spaceXS) }
                 // On its own line at accessibility sizes: beside the name it left room for a word a
                 // row, and broke long ones.
                 if typeSize.isAccessibilitySize { changeMenu.padding(.top, Theme.spaceXS) }
@@ -1585,18 +1597,42 @@ struct DraftStopRow: View {
             RoundedRectangle(cornerRadius: Theme.radiusMD)
                 .stroke(Theme.border, style: StrokeStyle(lineWidth: 1, dash: stop.asking ? [5, 4] : []))
         )
+        .sheet(isPresented: $searching) {
+            ImportPlaceSearchSheet(placeName: stop.name, time: draft.time(of: stop), latitude: stop.latitude,
+                                   longitude: stop.longitude, onPick: { place in draft.pickSearched(stop.id, place) })
+        }
     }
 
-    /// The other places nearby, and Remove.
+    /// None of the places offered: a house party, or one to look up. On the card while it's still
+    /// asking; after that they're under "Change".
+    private var otherAnswers: some View {
+        WrapHStack(spacing: Theme.spaceSM) {
+            ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
+                       label: ImportCardView.housePartyLabel(for: stop.name)) { draft.makeSomeonesPlace(stop.id) }
+                .accessibilityIdentifier("stop.houseParty")
+            ImportPill(title: ImportCardView.searchAnotherAction, icon: "magnifyingglass", accent: true,
+                       label: ImportCardView.searchLabel(for: stop.name)) { searching = true }
+                .accessibilityIdentifier("stop.search")
+        }
+    }
+
+    /// The other places nearby, a house party, Search, and Remove.
     private var changeMenu: some View {
         Menu {
             ForEach(stop.alternatives, id: \.name) { place in
                 Button(place.name) { draft.change(stop.id, to: place) }
             }
+            if !stop.isPrivatePlace {
+                Button {
+                    draft.makeSomeonesPlace(stop.id)
+                } label: {
+                    Label(PrivatePlace.defaultName, systemImage: PrivatePlace.icon)
+                }
+            }
             Button {
-                draft.makeSomeonesPlace(stop.id)
+                searching = true
             } label: {
-                Label(PrivatePlace.actionTitle, systemImage: PrivatePlace.icon)
+                Label(ImportCardView.searchAnotherAction, systemImage: "magnifyingglass")
             }
             Divider()
             Button("Remove stop", role: .destructive) { draft.remove(stop.id) }
@@ -1628,10 +1664,11 @@ struct DraftStopRow: View {
             Text(Self.unsurePrompt)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            ForEach(Array(stop.options.enumerated()), id: \.offset) { _, option in
+            ForEach(Array(stop.options.enumerated()), id: \.offset) { i, option in
                 ImportChoiceRow(name: option.place.name, detail: option.detail(),
                                 isGuess: AutoDraftModel.isCurrentPlace(option.place, of: stop),
                                 label: Self.choiceLabel(option, for: stop)) { draft.choose(stop.id, option.place) }
+                    .accessibilityIdentifier("stop.choice.\(i + 1)")
             }
         }
     }

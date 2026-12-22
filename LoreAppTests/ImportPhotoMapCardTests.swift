@@ -136,7 +136,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(ImportCardView.mapHeight, 236)
         XCTAssertEqual(ImportCardView.mapHeightXL, 200, "shorter, but tall enough to tell the pins apart")
         for size in [DynamicTypeSize.large, .accessibility3] {
-            try ScreenElements.read(view(night), size: size, height: 3_000) { elements in
+            try ScreenElements.read(view(night), size: size, height: 4_500) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertFalse(labels.contains { $0.contains(ImportCardView.mapCaption) }, "\(labels)")
                 // The list says it all instead.
@@ -165,7 +165,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
 
     func testNotHereIsOnEveryClosedStopAndBigEnough() throws {
         for size in [DynamicTypeSize.large, .accessibility3] {
-            try ScreenElements.read(view(night), size: size, height: 3_000) { elements in
+            try ScreenElements.read(view(night), size: size, height: 4_500) { elements in
                 for name in ["Dante", "Bar Pisellino", "Employees Only"] {
                     let link = try XCTUnwrap(ScreenElements.button("Not at \(name)?", in: elements),
                                              "\(ScreenElements.labels(elements))")
@@ -173,7 +173,6 @@ final class ImportPhotoMapCardTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(link.accessibilityFrame.width, 44, "\(name) at \(size)")
                 }
                 XCTAssertNil(ScreenElements.button("Remove Dante", in: elements), "only an open card can remove")
-                XCTAssertNil(ScreenElements.button("Search for another place", in: elements), "Search is under Not here?")
             }
         }
     }
@@ -181,21 +180,19 @@ final class ImportPhotoMapCardTests: XCTestCase {
     // MARK: One-tap fixes on the closed card
 
     /// A photo guess shows its next likeliest places on the closed card, so a wrong guess is one
-    /// tap to fix (it used to be two: "Not here?", then the pill). Search, Someone's place and the
-    /// rest stay under "Not here?".
+    /// tap to fix (it used to be two: "Not here?", then the pill). The rest stay under "Not here?".
     func testTheNextLikeliestPlacesAreOneTapOnTheClosedCard() throws {
         var card = night
         card.stops[1].alternatives = [viaCarota, employeesOnly, dante]
         var changed: [(String, ImportPlace)] = []
         for size in [DynamicTypeSize.large, .accessibility3] {
             try ScreenElements.read(view(card, onChange: { changed.append(($0, $1)) }), size: size,
-                                    height: 3_000) { elements in
+                                    height: 4_500) { elements in
                 let labels = ScreenElements.labels(elements)
                 let pill = try XCTUnwrap(ScreenElements.button("Change to Via Carota", in: elements), "\(labels)")
                 XCTAssertGreaterThanOrEqual(pill.accessibilityFrame.height, 44, "\(size)")
                 XCTAssertNotNil(ScreenElements.button("Change to Employees Only", in: elements), "\(labels)")
                 XCTAssertNil(ScreenElements.button("Change to Dante", in: elements), "two, not every place nearby")
-                XCTAssertNil(ScreenElements.button("Search for another place", in: elements))
                 XCTAssertTrue(pill.accessibilityActivate())
             }
         }
@@ -210,13 +207,68 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(ImportCardView.quickAlternatives(stop("1", dante, 21, ids: ["d1", "d2"])), [])
     }
 
+    // MARK: None of these: a house party, or Search
+
+    /// Both are on every closed card guessed from photos, sure or not, named for their own stop.
+    func testHousePartyAndSearchAreOneTapOnTheClosedCard() throws {
+        var changed: [(String, ImportPlace)] = []
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            try ScreenElements.read(view(night, onChange: { changed.append(($0, $1)) }), size: size,
+                                    height: 4_500) { elements in
+                let labels = ScreenElements.labels(elements)
+                for name in ["Dante", "Bar Pisellino", "Employees Only"] {
+                    for label in [ImportCardView.housePartyLabel(for: name), ImportCardView.searchLabel(for: name)] {
+                        let pill = try XCTUnwrap(ScreenElements.button(label, in: elements), "\(label): \(labels)")
+                        XCTAssertGreaterThanOrEqual(pill.accessibilityFrame.height, 44 - 0.01, "\(label) at \(size)")
+                    }
+                }
+                let party = try XCTUnwrap(ScreenElements.button(ImportCardView.housePartyLabel(for: "Dante"), in: elements))
+                XCTAssertTrue(party.accessibilityActivate())
+            }
+        }
+        XCTAssertEqual(changed.map(\.0), ["1", "1"])
+        XCTAssertEqual(changed.first?.1.name, DeepvisionConfig.defaultHousePartyLabel)
+        XCTAssertEqual(changed.first?.1.subtype, PrivatePlace.subtype, "saved with no map spot")
+    }
+
+    func testTheWaysOutGoOnceTheStopIsSettled() {
+        let guessed = stop("1", dante, 21, ids: ["d1", "d2"], alternatives: [viaCarota])
+        XCTAssertTrue(ImportCardView.offersHouseParty(guessed))
+        XCTAssertTrue(ImportCardView.offersSearch(guessed))
+        var picked = guessed
+        picked.choose(viaCarota)
+        XCTAssertFalse(ImportCardView.offersHouseParty(picked), "picked by hand: nothing left to ask")
+        XCTAssertFalse(ImportCardView.offersSearch(picked))
+        // Someone's place already: only Search is left to offer.
+        let home = stop("2", DeepvisionHouseParty.place(latitude: 40.73, longitude: -74), 22, ids: ["p1"])
+        XCTAssertFalse(ImportCardView.offersHouseParty(home))
+        XCTAssertTrue(ImportCardView.offersSearch(home))
+        // Named by a calendar event, not guessed from photos.
+        XCTAssertFalse(ImportCardView.offersSearch(stop("3", dante, 19)))
+        XCTAssertFalse(ImportCardView.offersHouseParty(stop("3", dante, 19)))
+    }
+
+    /// One tap makes the stop a house party, and the saved night has no spot for it. The guess is
+    /// still a tap away.
+    func testAHousePartyIsSavedWithItsPhotosAndNoSpot() {
+        var card = night
+        card.stops[1].choose(DeepvisionHouseParty.place(latitude: pisellino.latitude, longitude: pisellino.longitude))
+        XCTAssertEqual(ImportCardView.quickAlternatives(card.stops[1]), [pisellino, viaCarota])
+        let flow = FlowState(importing: card, username: "sam", editFirst: false)
+        XCTAssertEqual(flow.stops[1].name, DeepvisionConfig.defaultHousePartyLabel)
+        XCTAssertEqual(flow.stops[1].subtype, PrivatePlace.subtype)
+        XCTAssertNil(flow.stops[1].latitude)
+        XCTAssertNil(flow.stops[1].longitude)
+        XCTAssertNotNil(flow.stops[0].latitude, "the bar before it keeps its own")
+    }
+
     // MARK: Inside "Not here?"
 
     func testPickingAPillSwapsThePlace() throws {
         var changed: [(String, ImportPlace)] = []
         let v = view(night, expanded: "2", onChange: { changed.append(($0, $1)) })
         for size in [DynamicTypeSize.large, .accessibility3] {
-            try ScreenElements.read(v, size: size, height: 3_000) { elements in
+            try ScreenElements.read(v, size: size, height: 4_500) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains(ImportCardView.alternativesPrompt), "\(labels)")
                 let pill = try XCTUnwrap(ScreenElements.button("Change to Via Carota", in: elements), "\(labels)")
@@ -241,7 +293,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
 
     func testTheOpenCardsXRemovesTheStop() throws {
         var removed: [String] = []
-        try ScreenElements.read(view(night, expanded: "3", onRemove: { removed.append($0) }), height: 3_000) { elements in
+        try ScreenElements.read(view(night, expanded: "3", onRemove: { removed.append($0) }), height: 4_500) { elements in
             let x = try XCTUnwrap(ScreenElements.button("Remove Employees Only", in: elements),
                                   "\(ScreenElements.labels(elements))")
             XCTAssertGreaterThanOrEqual(x.accessibilityFrame.height, 44)
@@ -279,7 +331,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
         XCTAssertEqual(ImportCardView.skipAction, "Not a night out")
         var skipped = 0
         let images = RecordingImages()
-        try ScreenElements.read(view(night, onSkip: { skipped += 1 }, photos: images), height: 3_000) { elements in
+        try ScreenElements.read(view(night, onSkip: { skipped += 1 }, photos: images), height: 4_500) { elements in
             XCTAssertNil(ScreenElements.button("Skip", in: elements))
             let link = try XCTUnwrap(ScreenElements.button("Not a night out", in: elements),
                                      "\(ScreenElements.labels(elements))")
@@ -399,7 +451,7 @@ final class ImportPhotoMapCardTests: XCTestCase {
 
     func testChooseAndThePagersCheckAreBigEnough() throws {
         for size in [DynamicTypeSize.large, .accessibility3] {
-            try ScreenElements.read(view(night), size: size, height: 3_000) { elements in
+            try ScreenElements.read(view(night), size: size, height: 4_500) { elements in
                 let labels = ScreenElements.labels(elements)
                 XCTAssertTrue(labels.contains("9 photos will be added"), "\(labels)")
                 let choose = try XCTUnwrap(ScreenElements.button("Choose photos to add", in: elements), "\(labels)")

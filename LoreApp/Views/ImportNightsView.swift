@@ -320,7 +320,7 @@ struct ImportSourcesView: View {
     static let title = "Add past nights"
     /// The card shows a night's photos and reads any signs in them, on the phone only. Photos leave
     /// the phone only with a night you keep ("9 photos will be added" on its card).
-    static let photosDetail = "When and where you took photos at night, and any signs in them. They stay on your phone until you keep a night."
+    static let photosDetail = "When and where you took photos from the afternoon on, and any signs in them. They stay on your phone until you keep a night."
     static let subtitle = "Lore can suggest nights out from \(lookbackLabel(months: NightImportConfig.standard.lookbackStepMonths)), and further back if it finds only a few. You pick which ones to keep."
     static let privacyNote = "Lore looks through these on your phone. To name a place, it asks Apple Maps about that spot or the place in your calendar, one night at a time. Nothing is saved to Lore until you keep a night and rank it. Then your followers can see it, like any night you log."
 
@@ -340,7 +340,7 @@ struct ImportSourcesView: View {
             VStack(alignment: .leading, spacing: Theme.spaceLG) {
                 StepHeader(title: Self.title, sub: Self.subtitle, onClose: onClose)
                 VStack(spacing: Theme.spaceMD) {
-                    row("Calendar", icon: "calendar", detail: "Evening plans at a bar, restaurant or show.",
+                    row("Calendar", icon: "calendar", detail: "Afternoon and evening plans at a bar, restaurant or show.",
                         access: calendar, ask: onCalendar)
                     row("Photos", icon: "photo",
                         detail: Self.photosDetail,
@@ -464,6 +464,8 @@ struct ImportCardView: View {
     /// On a stop from the morning after the night (brunch the next day).
     static let nextDayLabel = "Next day"
     static let searchAction = "Search"
+    /// The search on a closed card, beside the house party pill: the place isn't one of the choices.
+    static let searchAnotherAction = "Search another place"
     static let mapCaption = "Tap a photo to see them all"
     static let chooseAction = "Choose"
     static let preparingAction = "Getting your photos…"
@@ -591,8 +593,7 @@ struct ImportCardView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(item: $searching) { s in
-            ImportPlaceSearchSheet(stop: s.stop, onPick: { place in pick(place, for: s.stop) },
-                                   searchField: searchField)
+            ImportPlaceSearchSheet(stop: s.stop, searchField: searchField, onPick: { place in pick(place, for: s.stop) })
         }
         .fullScreenCover(item: $pager) { shown in
             PhotoPagerView(count: shown.ids.count, startIndex: 0) { i in
@@ -730,7 +731,8 @@ struct ImportCardView: View {
     }
 
     /// The next likeliest places for a stop guessed from photos, as pills on the closed card:
-    /// one tap fixes a wrong guess. The rest, Search and Someone's place stay under "Not here?".
+    /// one tap fixes a wrong guess. With the guess itself on the card, that's its top three. The rest
+    /// stay under "Not here?".
     static let quickAlternativeCount = 2
 
     static func quickAlternatives(_ stop: MatchedStop) -> [ImportPlace] {
@@ -750,28 +752,63 @@ struct ImportCardView: View {
         "\(option.place == stop.place ? "Keep" : "Choose") \(option.spokenLabel())"
     }
 
+    /// "Search another place" shows on a closed card guessed from photos, until the person picks. A
+    /// stop from the calendar alone was named by its event, so there's nothing to second-guess.
+    static func offersSearch(_ stop: MatchedStop) -> Bool { stop.photoCount > 0 && !stop.pickedByHand }
+
+    /// So does the house party pill, unless the stop is someone's place already.
+    static func offersHouseParty(_ stop: MatchedStop) -> Bool {
+        offersSearch(stop) && !PrivatePlace.isPrivate(subtype: stop.place.subtype)
+    }
+
+    /// What VoiceOver says for the closed card's two ways out. They name the stop, since every
+    /// card has them.
+    static func housePartyLabel(for name: String) -> String { "\(PrivatePlace.defaultName) instead of \(name)" }
+    static func searchLabel(for name: String) -> String { "\(searchAnotherAction) instead of \(name)" }
+
+    /// The closed card's one-tap answers: the top three places when Lore isn't sure (or the next
+    /// two when it is), then the house party pill and Search for when it was none of them.
     @ViewBuilder
     private func quickFixes(_ stop: MatchedStop) -> some View {
         let choices = Self.unsureChoices(stop)
-        let quick = Self.quickAlternatives(stop)
+        let quick = choices.isEmpty ? Self.quickAlternatives(stop) : []
         if !choices.isEmpty {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Text(Self.unsurePrompt)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(Array(choices.enumerated()), id: \.offset) { _, option in
+                ForEach(Array(choices.enumerated()), id: \.offset) { i, option in
                     ImportChoiceRow(name: option.place.name, detail: option.detail(),
                                     isGuess: option.place == stop.place,
                                     label: Self.choiceLabel(option, for: stop)) { pick(option.place, for: stop) }
-                }
-            }
-        } else if !quick.isEmpty {
-            WrapHStack(spacing: Theme.spaceSM) {
-                ForEach(Array(quick.enumerated()), id: \.offset) { _, place in
-                    ImportPill(title: place.name, label: "Change to \(place.name)") { pick(place, for: stop) }
+                        .accessibilityIdentifier("stop.choice.\(i + 1)")
                 }
             }
         }
+        if !quick.isEmpty || Self.offersSearch(stop) {
+            WrapHStack(spacing: Theme.spaceSM) {
+                ForEach(Array(quick.enumerated()), id: \.offset) { i, place in
+                    ImportPill(title: place.name, label: "Change to \(place.name)") { pick(place, for: stop) }
+                        // The guess, on the card already, is the first choice.
+                        .accessibilityIdentifier("stop.choice.\(i + 2)")
+                }
+                if Self.offersHouseParty(stop) {
+                    ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
+                               label: Self.housePartyLabel(for: stop.place.name)) { pickHouseParty(for: stop) }
+                        .accessibilityIdentifier("stop.houseParty")
+                }
+                if Self.offersSearch(stop) {
+                    ImportPill(title: Self.searchAnotherAction, icon: "magnifyingglass", accent: true,
+                               label: Self.searchLabel(for: stop.place.name)) { searching = SearchingStop(stop: stop) }
+                        .accessibilityIdentifier("stop.search")
+                }
+            }
+        }
+    }
+
+    /// A friend's home or a house party: kept with its photos, never with a map spot.
+    private func pickHouseParty(for stop: MatchedStop) {
+        pick(DeepvisionHouseParty.place(latitude: stop.place.latitude, longitude: stop.place.longitude), for: stop)
     }
 
     /// A pill or a search result: the stop takes the place, and its card closes.
@@ -799,11 +836,9 @@ struct ImportCardView: View {
                            label: "Search for another place") {
                     searching = SearchingStop(stop: stop)
                 }
-                // A friend's home or a house party: kept with its photos, never with a map spot.
-                ImportPill(title: PrivatePlace.actionTitle, icon: PrivatePlace.icon, accent: true,
-                           label: "Someone's place, like a house party") {
-                    pick(ImportPlace(name: PrivatePlace.defaultName, category: .other, subtype: PrivatePlace.subtype,
-                                     latitude: stop.place.latitude, longitude: stop.place.longitude), for: stop)
+                if !PrivatePlace.isPrivate(subtype: stop.place.subtype) {
+                    ImportPill(title: PrivatePlace.defaultName, icon: PrivatePlace.icon, accent: true,
+                               label: "Change to \(PrivatePlace.defaultName)") { pickHouseParty(for: stop) }
                 }
             }
             takeMenu(stop)
@@ -1134,18 +1169,39 @@ struct ImportPhotoPage: View {
 /// isn't among the guesses. The first place picked or typed replaces the stop's.
 struct ImportPlaceSearchSheet: View {
     static let title = "Where were you?"
-    let stop: MatchedStop
-    let onPick: (ImportPlace) -> Void
+    /// The stop's place now, the time shown for it, and where it is.
+    let placeName: String
+    let time: String
+    let latitude: Double
+    let longitude: Double
     /// Screenshots: the search with text typed and made-up results. Nil is the real one.
-    var searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil
+    let searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)?
+    let onPick: (ImportPlace) -> Void
     @State private var found: [StopDraft] = []
     @Environment(\.dismiss) private var dismiss
+
+    init(placeName: String, time: String, latitude: Double, longitude: Double,
+         searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil,
+         onPick: @escaping (ImportPlace) -> Void) {
+        self.placeName = placeName
+        self.time = time
+        self.latitude = latitude
+        self.longitude = longitude
+        self.searchField = searchField
+        self.onPick = onPick
+    }
+
+    init(stop: MatchedStop, searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil,
+         onPick: @escaping (ImportPlace) -> Void) {
+        self.init(placeName: stop.place.name, time: shortTime(stop.clockMinutes()), latitude: stop.place.latitude,
+                  longitude: stop.place.longitude, searchField: searchField, onPick: onPick)
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                    Text("Instead of \(stop.place.name), at \(shortTime(stop.clockMinutes())).")
+                    Text("Instead of \(placeName), at \(time).")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let searchField { searchField($found) } else { StopSearchField(stops: $found) }
@@ -1166,7 +1222,7 @@ struct ImportPlaceSearchSheet: View {
             }
         }
         .onChange(of: found.map { "\($0.tmpId)|\($0.pending)" }) { _, _ in
-            guard let draft = found.first, let place = Self.place(from: draft, near: stop) else { return }
+            guard let draft = found.first, let place = Self.place(from: draft, latitude: latitude, longitude: longitude) else { return }
             onPick(place)
             dismiss()
         }
@@ -1175,10 +1231,13 @@ struct ImportPlaceSearchSheet: View {
     /// The stop's new place once search has looked it up. A name that never resolved to a spot
     /// stays where the stop was: that's where the photos were taken.
     static func place(from draft: StopDraft, near stop: MatchedStop) -> ImportPlace? {
+        place(from: draft, latitude: stop.place.latitude, longitude: stop.place.longitude)
+    }
+
+    static func place(from draft: StopDraft, latitude: Double, longitude: Double) -> ImportPlace? {
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !draft.pending, !name.isEmpty else { return nil }
         return ImportPlace(name: name, category: draft.category, subtype: draft.subtype, area: draft.area,
-                           latitude: draft.latitude ?? stop.place.latitude,
-                           longitude: draft.longitude ?? stop.place.longitude)
+                           latitude: draft.latitude ?? latitude, longitude: draft.longitude ?? longitude)
     }
 }

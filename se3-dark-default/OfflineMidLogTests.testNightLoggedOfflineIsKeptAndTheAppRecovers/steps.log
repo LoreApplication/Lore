@@ -1,0 +1,50 @@
+ 1241.3s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-dark-default
+ 1249.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+ 1255.8s tap + Log a night
+ 1264.8s tap Add a stop
+ 1269.3s tap field Search a place
+ 1271.7s type "Wine Bar"
+ 1279.4s tap add stop Wine Bar
+ 1285.7s tap field Name the night
+ 1288.1s type "Offline night"
+ 1290.1s network: OFFLINE
+ 1296.8s tap Add a stop
+ 1301.3s tap field Search a place
+ 1303.5s type "Slice Shop"
+ 1309.5s tap add stop Slice Shop
+ 1311.1s probe logging-offline: 60 elements, snapshot 0.2 s
+ 1311.5s screenshot 01-logging-offline
+ 1315.4s tap Rank this night
+ 1319.9s tap gut take rank.bucket.loved
+ 1324.5s tap gut take rank.bucket.loved
+ 1329.3s tap compare rank.compare.new
+ 1337.0s tap compare rank.compare.new
+ 1345.9s tap compare rank.compare.new
+ 1351.0s tap compare rank.compare.new
+ 1351.8s ranking done after 6 answers
+ 1353.0s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1355.3s tap Done
+ 1359.2s tap Done on Who was there?
+ 1372.1s slow: 5.8 s scrolling to "share.done" Button
+ 1373.1s tap Done on the share card
+ 1377.6s probe offline-banner: 337 elements, snapshot 0.5 s
+ 1377.9s screenshot 02-offline-banner
+ 1377.9s network: online
+ 1379.8s tap dismiss the banner
+ 1381.9s tap tab feed
+ 1388.6s revealed "feed.react" Button after 1 swipes
+ 1391.5s tap React Legendary, back online
+ 1396.0s tap Legendary
+ 1401.1s probe back-online: 187 elements, snapshot 0.4 s
+ 1401.6s screenshot 03-back-online
+ 1404.2s tap tab profile
+ 1411.7s tap Profile's Nights tab
+ 1416.3s revealed "Dec 21, 2026: Offline night" Button after 1 swipes
+ 1418.7s tap Offline night on the Nights calendar
+ 1423.4s tap •••
+ 1428.4s tap Edit details on Offline night
+ 1445.5s offline night reached the server after reconnecting
+ 1445.7s probe offline-night-after-reconnect: 119 elements, snapshot 0.2 s
+ 1446.0s screenshot 04-offline-night-after-reconnect
+ 1449.2s tap Cancel
+ 1449.3s app_errors reported by the app: 16

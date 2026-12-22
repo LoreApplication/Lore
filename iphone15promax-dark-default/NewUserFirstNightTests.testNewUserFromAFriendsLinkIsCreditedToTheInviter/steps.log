@@ -1,0 +1,50 @@
+ 1360.4s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=iphone15promax-dark-default
+ 1371.7s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 1382.1s open lore://invite/LOREFAKE
+ 1389.1s tap field you@email.com
+ 1391.1s type "riley@fake.lore"
+ 1394.3s tap field yourname
+ 1395.9s type "riley"
+ 1399.0s tap field Password
+ 1400.7s type "lorefake1"
+ 1400.9s probe sign-up-filled-from-link: 85 elements, snapshot 0.1 s
+ 1401.2s screenshot 01-sign-up-filled-from-link
+ 1402.8s tap Sign up
+ 1404.6s tap I'm 18 or older
+ 1410.8s probe onboarding-from-link: 44 elements, snapshot 1.8 s
+ 1411.6s screenshot 02-onboarding-from-link
+ 1414.3s tap Log last night →
+ 1424.2s tap Add a stop
+ 1428.0s tap field Search a place
+ 1430.0s type "Taco Spot"
+ 1437.6s tap add stop Taco Spot
+ 1444.0s tap field Name the night
+ 1446.7s type "First night out"
+ 1455.7s tap Add a stop
+ 1459.6s tap field Search a place
+ 1461.9s type "Corner Bar"
+ 1470.9s tap add stop Corner Bar
+ 1473.2s probe first-night-filled-from-link: 60 elements, snapshot 0.2 s
+ 1473.7s screenshot 03-first-night-filled-from-link
+ 1478.7s tap Rank this night
+ 1484.5s tap gut take rank.bucket.loved
+ 1489.5s tap gut take rank.bucket.loved
+ 1489.9s ranking done after 2 answers
+ 1491.1s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1491.4s probe reveal-from-link: 52 elements, snapshot 0.1 s
+ 1491.8s screenshot 04-reveal-from-link
+ 1493.9s tap Done
+ 1496.8s probe share-the-night-from-link: 52 elements, snapshot 0.2 s
+ 1497.3s screenshot 05-share-the-night-from-link
+ 1506.8s tap Search for someone
+ 1519.2s tap field Search people
+ 1523.6s type "maya"
+ 1525.7s probe who-was-there-search-from-link: 112 elements, snapshot 0.2 s
+ 1526.2s screenshot 06-who-was-there-search-from-link
+ 1530.8s tap Skip
+ 1536.2s tap Done on Who was there?
+ 1550.2s slow: 5.8 s scrolling to "share.done" Button
+ 1551.3s tap Done on the share card
+ 1555.2s probe nights-after-first-night-from-link: 30 elements, snapshot 0.6 s
+ 1555.7s screenshot 07-nights-after-first-night-from-link
+ 1555.8s app_errors reported by the app: 14

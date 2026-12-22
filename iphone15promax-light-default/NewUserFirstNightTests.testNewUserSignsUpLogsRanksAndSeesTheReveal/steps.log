@@ -1,0 +1,49 @@
+ 1582.6s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15promax-light-default
+ 1591.4s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+ 1601.6s tap field you@email.com
+ 1603.8s type "casey@fake.lore"
+ 1607.2s tap field yourname
+ 1608.8s type "casey"
+ 1612.6s tap field Password
+ 1614.3s type "lorefake1"
+ 1614.5s probe sign-up-filled: 85 elements, snapshot 0.1 s
+ 1614.8s screenshot 01-sign-up-filled
+ 1616.8s tap Sign up
+ 1618.7s tap I'm 18 or older
+ 1623.7s slow: 5.0 s found the first-run intro
+ 1624.6s probe onboarding: 44 elements, snapshot 0.8 s
+ 1625.0s screenshot 02-onboarding
+ 1627.1s tap Log last night →
+ 1635.0s tap Add a stop
+ 1639.5s tap field Search a place
+ 1641.8s type "Taco Spot"
+ 1649.2s tap add stop Taco Spot
+ 1654.5s tap field Name the night
+ 1656.5s type "First night out"
+ 1665.8s tap Add a stop
+ 1670.0s tap field Search a place
+ 1672.2s type "Corner Bar"
+ 1679.0s tap add stop Corner Bar
+ 1680.6s probe first-night-filled: 60 elements, snapshot 0.1 s
+ 1681.1s screenshot 03-first-night-filled
+ 1685.3s tap Rank this night
+ 1690.5s tap gut take rank.bucket.loved
+ 1696.5s tap gut take rank.bucket.loved
+ 1696.8s ranking done after 2 answers
+ 1698.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1699.4s probe reveal: 52 elements, snapshot 0.1 s
+ 1699.8s screenshot 04-reveal
+ 1701.8s tap Done
+ 1704.4s probe share-the-night: 52 elements, snapshot 0.2 s
+ 1704.9s screenshot 05-share-the-night
+ 1711.9s tap Search for someone
+ 1716.8s tap field Search people
+ 1718.9s type "maya"
+ 1725.0s probe who-was-there-search: 105 elements, snapshot 0.1 s
+ 1725.2s screenshot 06-who-was-there-search
+ 1727.5s tap Skip
+ 1730.6s tap Done on Who was there?
+ 1743.6s tap Done on the share card
+ 1747.3s probe nights-after-first-night: 30 elements, snapshot 0.3 s
+ 1747.8s screenshot 07-nights-after-first-night
+ 1747.8s app_errors reported by the app: 11

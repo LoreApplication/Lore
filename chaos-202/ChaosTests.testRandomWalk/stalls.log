@@ -1,0 +1,2 @@
+STALL at step 20 (recovered): UI answered in 0.3 s, then 0.3 s; watchdog: 2026-12-22T06:32:39.910Z main thread blocked 7.4 s; after: tap "block" id=hand.raised
+STALL at step 88 (recovered): UI answered in 0.9 s, then 0.4 s; watchdog: 2026-12-22T06:39:21.459Z main thread blocked 19.2 s; after: tap "Clear Night" id=moon.stars

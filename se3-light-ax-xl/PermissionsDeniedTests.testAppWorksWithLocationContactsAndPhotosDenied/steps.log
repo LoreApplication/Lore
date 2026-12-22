@@ -1,0 +1,44 @@
+ 1925.3s start PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied cell=se3-light-ax-xl
+ 1934.7s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1940.0s probe feed-location-denied: 124 elements, snapshot 1.2 s
+ 1940.7s screenshot 01-feed-location-denied
+ 1944.5s tap tab explore
+ 1948.6s tap Explore's search
+ 1955.4s revealed "Check my contacts" Button after 1 swipes
+ 1956.8s tap contacts in Explore's search
+ 1966.0s system alert "“Lore” would like to access your Contacts.": tapped Don’t Allow
+ 1968.0s slow: 11.2 s found the contacts-off message
+ 1968.1s probe contacts-denied: 121 elements, snapshot 0.1 s
+ 1968.3s screenshot 02-contacts-denied
+ 1970.0s tap Cancel the search
+ 1972.1s tap + Log a night
+ 1983.6s revealed "log.addAStop" Button after 1 swipes
+ 1984.6s tap Add a stop
+ 1989.4s tap field Search a place
+ 1991.6s type "Taco Spot"
+ 1998.5s tap add stop Taco Spot
+ 2004.7s tap field Name the night
+ 2006.9s type "Denied night"
+ 2012.6s tap stop 1
+ 2018.4s revealed "photos.add" Button after 1 swipes
+ 2019.4s tap photos for stop 1
+ 2045.3s picked photo 1
+ 2047.3s probe photo-picker: 112 elements, snapshot 1.5 s
+ 2047.8s screenshot 03-photo-picker
+ 2055.8s tap picker Done
+ 2065.5s tap Done on the stop's sheet
+ 2070.5s tap Rank this night
+ 2075.7s tap gut take rank.bucket.loved
+ 2081.3s tap compare rank.compare.new
+ 2090.0s tap compare rank.compare.new
+ 2095.9s tap compare rank.compare.new
+ 2096.9s ranking done after 4 answers
+ 2098.7s reveal: #1, of your 9 nights, Great night, New #1 night
+ 2107.7s revealed "reveal.done" Button after 2 swipes
+ 2107.7s slow: 7.1 s scrolling to "reveal.done" Button
+ 2108.6s tap Done
+ 2113.0s tap Done on Who was there?
+ 2120.7s tap Done on the share card
+ 2124.3s probe logged-with-permissions-denied: 242 elements, snapshot 0.9 s
+ 2124.5s screenshot 04-logged-with-permissions-denied
+ 2124.6s app_errors reported by the app: 18

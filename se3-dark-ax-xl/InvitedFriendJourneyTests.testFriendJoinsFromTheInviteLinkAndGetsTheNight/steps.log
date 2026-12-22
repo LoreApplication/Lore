@@ -1,0 +1,58 @@
+    1.2s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-dark-ax-xl
+   48.9s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+   54.2s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   68.5s tap + Log a night
+   87.0s revealed "log.addAStop" Button after 1 swipes
+   88.1s tap Add a stop
+  136.7s tap field Search a place
+  158.9s type "Dante"
+  169.4s tap add stop Dante
+  178.9s tap field Name the night
+  181.6s type "West Village crawl"
+  196.6s tap Add a stop
+  201.9s tap field Search a place
+  204.9s type "Bar Pisellino"
+  213.1s tap add stop Bar Pisellino
+  225.8s probe noah-night: 58 elements, snapshot 1.7 s
+  260.0s screenshot failure
+  260.4s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=xmark "Close" @12,66
+  48 id= "New night out" @110,70
+  9 id= "When" @162,118
+  48 id= "mon, dec 21" @178,122
+  43 id=chevron.down "Go Down" @366,137
+  43 id= "The night so far: Dante, 7:00 PM; Bar Pisellino, 8:30 PM" @31,155
+  48 id= "7 PM" @72,155
+  48 id= "8 PM" @209,155
+  43 id=moon "Do Not Disturb" @379,183
+  48 id= "mon, dec 21" @16,211
+  49 id=night.name "Name the night" @16,246
+  1 id=_UITextSelectionRangeAdjustmentContainerView "" @16,246
+  1 id=com.apple.text.grabber.leading "" @16,246
+  1 id=com.apple.text.grabber.leading "" @16,246
+  1 id= "Horizontal scroll bar, 1 page" @16,471
+  46 id= "Name the night: suggestions" @0,513
+  9 id=pencil "Type a name" @15,512
+  9 id= "Stop 1: Dante, 7:00 PM. Change" @16,566
+  43 id=fork.knife "Food" @23,591
+  48 id= "1" @28,594
+  48 id= "Dante" @75,574
+  48 id= "7 pm" @75,615
+  43 id=chevron.right "Forward" @366,605
+  9 id= "Stop 2: Bar Pisellino, 8:30 PM. Change" @16,662
+  43 id=fork.knife "Food" @23,687
+  48 id= "2" @27,690
+  48 id= "Bar Pisellino" @75,670
+  48 id= "8:30 pm" @75,711
+  43 id=chevron.right "Forward" @366,701
+  9 id=log.addAStop "Add a stop" @16,758
+  43 id=plus "Add" @114,774
+  48 id= "Add a stop" @136,761
+  9 id= "Rank this night →" @16,842
+  1 id= "Vertical scroll bar, 2 pages" @368,100
+  1 id= "Vertical scroll bar, 2 pages" @368,100
+  260.4s FAILED
+  260.4s app_errors reported by the app: 12
+  260.4s hangs: 2026-12-22T06:33:39.290Z main thread blocked 40.1 s
+

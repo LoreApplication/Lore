@@ -58,13 +58,12 @@ Invite codes were a name prefix plus four digits. That is only 10,000 possibilit
 - The same rule applies to profiles added from the dashboard. Insert the `invites` row first.
 
 **Invite codes**
-- Four-digit codes could be brute-forced. The trigger now ignores the code the app sends and writes a random 20-character code (about 100 bits). The app caches the code the server returns.
-- Existing users keep their old short codes, which can still be guessed. To replace them, run this separately. Any code someone has already shared will stop working:
-  ```sql
-  update public.users
-  set invite_code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 20))
-  where length(invite_code) < 16;
-  ```
+- Four-digit codes could be brute-forced. The trigger now ignores the code the app sends and writes a random 20-character code. The app caches the code the server returns.
+- **Safe alphabet (CB-95).** `20261213233000_invite_code_safe_alphabet.sql` (not applied yet) draws new codes from 24 symbols: `BCDFGHJLMNPQRSTVWXZ26789`. There are no vowels (A E I O U Y), no digits that read as vowels (0 1 3 4), no K, and no 5 (it reads as S). With no vowels, a random code can't spell out something readable, so nothing has to check codes after they are drawn.
+- Codes stay 20 characters. That is about 92 bits (the first 20-character codes used 32 symbols, about 100 bits), still far too many to guess.
+- **Codes made before that keep working.** The alphabet applies only when a code is created. `code_is_valid` and `redeem_invite` look for an exact match with a stored code, ignoring case and spaces around it, and never check its format. Don't add a format check for the new alphabet anywhere: it would reject older codes.
+- If you re-run `20261208050000_rls_policies.sql`, run the CB-95 file again straight after. The older file puts the old alphabet back.
+- The original short codes can still be guessed. `20261208213500_rotate_short_invite_codes.sql` replaces them. Its header says it was applied on Dec 8, but `docs/migration-history-repair.md` asks Ben to confirm that. If it still has to run, change its alphabet first: it draws from the old one.
 
 **Storage**
 - `avatars` and `night-photos`: a logged-in user can upload only inside a folder named with their own user id. Only avatars can be overwritten. Anonymous users can't upload.

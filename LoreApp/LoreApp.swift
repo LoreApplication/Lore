@@ -84,6 +84,17 @@ struct LoreApp: App {
         }
         .tint(Theme.accent)
         .foregroundColor(Theme.text)
+        #if DEBUG
+        // Simulator tests (fake server): a stop's Google Maps link would open Safari and leave
+        // Lore, and coming back timed out (chaos seed 101 tapped the highlight star on leo's
+        // night). Keep web links inside the app while the fake server is on.
+        .environment(\.openURL, OpenURLAction { url in
+            if FakeServer.isActive, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+                return .handled
+            }
+            return .systemAction
+        })
+        #endif
         // Light, Dark, or nil to follow the phone. Login, sheets and pushed screens all
         // sit under this.
         .preferredColorScheme(AppearancePreference(stored: appearanceRaw).colorScheme)

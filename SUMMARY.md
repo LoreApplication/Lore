@@ -1,0 +1,79 @@
+# Simulator test results
+
+## Failing
+- `iphone15promax-light-default/InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight`
+
+### iphone15-dark-ax-xl
+```
+cell: iphone15-dark-ax-xl
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+result: 9 passed, 0 failed (TEST SUCCEEDED)
+```
+
+### iphone15promax-dark-ax-xl
+```
+cell: iphone15promax-dark-ax-xl
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+result: 9 passed, 0 failed (TEST SUCCEEDED)
+```
+
+### iphone15promax-light-ax-xl
+```
+cell: iphone15promax-light-ax-xl
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+result: 9 passed, 0 failed (TEST SUCCEEDED)
+```
+
+### iphone15promax-light-default
+```
+cell: iphone15promax-light-default
+FAIL InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+result: 8 passed, 1 failed (TEST FAILED)
+```
+
+### se3-dark-ax-xl
+```
+cell: se3-dark-ax-xl
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+result: 9 passed, 0 failed (TEST SUCCEEDED)
+```

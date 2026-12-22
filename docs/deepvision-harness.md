@@ -56,7 +56,7 @@ fixtures below aside).
   daytime photos alone make no night. The report says which photos were daytime and what became
   of each.
 - A photo or clip from the night's hours with a time but no location goes with the stop nearest in
-  time, within 45 minutes. The rest group by time into a stop at someone's place (`House party`,
+  time, within 45 minutes. The rest group by time into a stop at someone's place (`Someone's place`,
   `DeepvisionConfig.defaultHousePartyLabel`), and so does a stop with no business near it. Google
   Places is never asked about either.
 - Candidates are bars, restaurants, cafes and the like, music venues, theaters, arenas, event

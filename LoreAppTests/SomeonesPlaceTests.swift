@@ -44,7 +44,8 @@ final class SomeonesPlaceTests: XCTestCase {
         draft.makeSomeonesPlace("s1")
         XCTAssertEqual(draft.stops[0].name, DeepvisionConfig.defaultHousePartyLabel)
         XCTAssertTrue(draft.stops[0].isPrivatePlace)
-        XCTAssertTrue(draft.stops[0].alternatives.isEmpty)
+        XCTAssertEqual(draft.stops[0].alternatives.map(\.name), ["Bar Pisellino", "Dante"])
+        XCTAssertEqual(draft.stops[0].options.map(\.place.name), ["Bar Pisellino", "Dante"], "one tap back")
         let made = await draft.makeFlow()
         let flow = try XCTUnwrap(made)
         XCTAssertEqual(flow.stops.first?.subtype, PrivatePlace.subtype)
@@ -91,6 +92,6 @@ final class SomeonesPlaceTests: XCTestCase {
         draft.makeSomeonesPlace("s1")
         draft.pickSearched("s1", ImportPlace(name: "Dante", category: .drinks, latitude: 40.7290, longitude: -74.0003))
         XCTAssertFalse(draft.stops[0].isPrivatePlace)
-        XCTAssertEqual(draft.stops[0].alternatives, [])
+        XCTAssertEqual(draft.stops[0].alternatives.map(\.name), ["Bar Pisellino"], "never someone's place")
     }
 }

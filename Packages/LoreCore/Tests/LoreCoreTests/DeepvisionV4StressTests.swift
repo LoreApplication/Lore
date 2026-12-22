@@ -247,12 +247,12 @@ final class DeepvisionV4StressTests: XCTestCase {
         var config = NightImportConfig.standard
         XCTAssertEqual(config.housePartyLabel, DeepvisionConfig.defaultHousePartyLabel)
         XCTAssertEqual(PrivatePlace.defaultName, DeepvisionConfig.defaultHousePartyLabel)
-        config.housePartyLabel = "Someone's place"
+        config.housePartyLabel = "Sam's roof"
         let located = try XCTUnwrap(DeepvisionNight.stops(photos: photos("h", near: home, [at(20), at(21)]), timeZone: newYork).first)
         let unlocated = try XCTUnwrap(withUnlocated([("a", at(20))], config: config).stops.first)
         for stop in [located, unlocated] {
             let r = DeepvisionNight.resolve(stop, candidates: [], config: config)
-            XCTAssertEqual(r.venue?.name, "Someone's place")
+            XCTAssertEqual(r.venue?.name, "Sam's roof")
             XCTAssertEqual(r.venue?.kind, PrivatePlace.subtype, "still someone's place, whatever it's called")
             XCTAssertEqual(googleCalls([r]), 0)
         }

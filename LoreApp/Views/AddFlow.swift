@@ -1803,7 +1803,7 @@ struct StopSearchField: View {
             }
 
             // A friend's home or a house party: a stop with no map spot. A typed name becomes its
-            // name ("Sam's place"); otherwise "House party".
+            // name ("Sam's place"); otherwise "Someone's place".
             Button(action: addSomeonesPlace) {
                 Label(PrivatePlace.actionTitle, systemImage: PrivatePlace.icon)
                     .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
@@ -1814,7 +1814,7 @@ struct StopSearchField: View {
             // Wrapped text fills the tap area at accessibility sizes and sat tight under the field.
             .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceSM : 0)
             .accessibilityLabel(name.trimmingCharacters(in: .whitespaces).isEmpty
-                                ? "Add someone's place, like a house party"
+                                ? "Add someone's place, like a friend's apartment"
                                 : "Add \(name) as someone's place")
             .accessibilityHint("Saved without an address or map spot")
 
@@ -1987,7 +1987,7 @@ struct StopSearchField: View {
         .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
     }
 
-    /// "Someone's place": the typed name (or "House party"), no lookup, no map spot.
+    /// "Someone's place": the typed name (or "Someone's place"), no lookup, no map spot.
     private func addSomeonesPlace() {
         stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
                                subtype: PrivatePlace.subtype, pending: false,

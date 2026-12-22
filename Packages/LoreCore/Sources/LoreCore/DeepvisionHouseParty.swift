@@ -12,7 +12,7 @@ public enum DeepvisionConfig {
     /// What a house party or any other stop at someone's home is called until it's renamed. This
     /// is the only place the words are written: `PrivatePlace.defaultName` and
     /// `NightImportConfig.housePartyLabel` both read it. To switch the label, edit this line.
-    public static let defaultHousePartyLabel = "House party"
+    public static let defaultHousePartyLabel = "Someone's place"
 }
 
 /// Tells a stop at someone's home from one at a business.
@@ -52,13 +52,6 @@ public enum DeepvisionHouseParty {
                            verdict: DeepvisionVerdict(confidence: confidence, decision: .ask, fired: []),
                            topOptions: [DeepvisionOption(place: place, distance: spot == nil ? nil : 0,
                                                          confidence: confidence)])
-    }
-
-    /// `stops`, or none when every one of them is someone's place: photos at one home all evening
-    /// are as likely a night in, and it could be your own. Between other stops it was part of the
-    /// night.
-    public static func nightWorthShowing(_ stops: [MatchedStop]) -> [MatchedStop] {
-        stops.allSatisfy { PrivatePlace.isPrivate(subtype: $0.place.subtype) } ? [] : stops
     }
 
     /// Whether a stop with these top `options` (best first) looks like someone's home: the pick is

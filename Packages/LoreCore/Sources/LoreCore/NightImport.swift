@@ -1026,7 +1026,7 @@ public struct MatchedStop: Equatable, Identifiable, Sendable {
         if alternatives.contains(other) { return change(to: other) }
         pickedByHand = true
         guard other != place else { return }
-        // Search can find a place already listed with its pin a few meters off, and "House party"
+        // Search can find a place already listed with its pin a few meters off, and "Someone's place"
         // can be picked twice: each is one choice, listed once.
         alternatives.removeAll { PlaceChoices.isSame($0, other) }
         if !PlaceChoices.isSame(place, other) { alternatives.insert(place, at: 0) }

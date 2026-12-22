@@ -774,7 +774,7 @@ final class NightImportModel: ObservableObject {
                 found.append(home)
             }
         }
-        return DeepvisionHouseParty.nightWorthShowing(mergingSamePlace(found))
+        return mergingSamePlace(found)
     }
 
     /// What a stop's photos and clips show: what the first look found, or a look now.

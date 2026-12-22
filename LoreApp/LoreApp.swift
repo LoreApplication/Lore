@@ -91,7 +91,7 @@ struct LoreApp: App {
             AppearancePreference(stored: raw).applyToWindows()
         }
         .onOpenURL { url in openIncoming(url) }
-        // Universal Links (the invite page and the reset page; IncomingLinks). SwiftUI can hand
+        // Universal Links (the invite, plan and reset pages; IncomingLinks). SwiftUI can hand
         // one to onOpenURL instead, so both go to `openIncoming`, which drops a repeat.
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             if let url = activity.webpageURL { openIncoming(url) }
@@ -152,12 +152,15 @@ struct LoreApp: App {
         }
     }
 
-    /// Every link that opens the app: lore:// links, and Universal Links to the invite page and the
-    /// reset page.
+    /// Every link that opens the app: lore:// links, and Universal Links to the invite page, the
+    /// plan page and the reset page.
     private func openIncoming(_ url: URL) {
         guard IncomingLinks.isNew(url) else { return }
         if PasswordResetLink.isResetLink(url) {
             Task { await auth.handlePasswordResetLink(url) }
+        } else if let plan = PlanLink.parse(url) {
+            // A plan a friend sent: joined once signed in (`PlanJoinHost`).
+            auth.pendingPlanToken = plan.token
         } else if let place = IncomingLinks.mapsPlace(url) {
             // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
             Task { @MainActor in MapsSaveRouter.shared.open(place) }

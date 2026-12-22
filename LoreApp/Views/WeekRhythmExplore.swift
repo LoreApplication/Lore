@@ -628,6 +628,8 @@ struct WeekDraft: Identifiable, Equatable {
     let dateLabel: String
     let hour: Int
     let photos: [String: String]
+    /// The start as a moment, for the plan's row on the server.
+    var startsAt: Date? = nil
 
     var title: String { plan.title(weekday: weekday) }
     var area: String? { plan.start.area }
@@ -643,10 +645,16 @@ struct WeekDraftNightView: View {
     let onBack: () -> Void
     var onSendInMessages: (String) -> Void = { _ in }
     var onMore: (String) -> Void = { _ in }
-    /// The plan link once the server has made one (nil before plan_joins is applied).
+    /// The plan link, when it's known already.
     var link: String? = nil
+    /// Asks the server for the plan link, the first time the plan is sent. Nil when it can't make
+    /// one (offline, or plan_joins isn't applied): the plan then goes out as text with no link.
+    var makeLink: (() async -> String?)? = nil
 
     @State private var sending = false
+    /// The link `makeLink` made, so sending again doesn't make a second plan.
+    @State private var madeLink: String? = nil
+    @State private var makingLink = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -673,9 +681,9 @@ struct WeekDraftNightView: View {
                     .onTapGesture { close() }
                     .accessibilityHidden(true)
                     .transition(.opacity)
-                WeekSendPlanSheet(draft: draft, onClose: close,
-                                  onSendInMessages: { onSendInMessages(shareText) },
-                                  onMore: { onMore(shareText) })
+                WeekSendPlanSheet(draft: draft, preparing: makingLink, onClose: close,
+                                  onSendInMessages: { send(onSendInMessages) },
+                                  onMore: { send(onMore) })
                     .padding(8)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
@@ -684,8 +692,23 @@ struct WeekDraftNightView: View {
         .onAppear { if startsSending { sending = true } }
     }
 
-    private var shareText: String {
+    private func shareText(link: String?) -> String {
         draft.plan.shareText(title: draft.title, dateLabel: draft.dateLabel, hour: draft.hour, link: link)
+    }
+
+    /// Hands the plan's text on, with its link when there is one. The plan is saved on the server
+    /// only here, when it's really being sent, never by opening the sheet.
+    private func send(_ handOff: @escaping (String) -> Void) {
+        guard !makingLink else { return }
+        guard let makeLink, link == nil, madeLink == nil else { return handOff(shareText(link: link ?? madeLink)) }
+        makingLink = true
+        Task { @MainActor in
+            let made = await makeLink()
+            madeLink = made
+            makingLink = false
+            // Closed while waiting: they changed their mind.
+            if sending { handOff(shareText(link: made)) }
+        }
     }
 
     private func close() {
@@ -863,6 +886,8 @@ struct WeekPlanShareCard: View {
 /// "Send the plan" (`.ssheet`): the card, Send in Messages and More.
 struct WeekSendPlanSheet: View {
     let draft: WeekDraft
+    /// The plan link is on its way: the buttons wait for it.
+    var preparing = false
     let onClose: () -> Void
     let onSendInMessages: () -> Void
     let onMore: () -> Void
@@ -887,6 +912,8 @@ struct WeekSendPlanSheet: View {
                 WeekCTA(title: WeekCopy.sendInMessages, systemImage: "paperplane", action: onSendInMessages)
                 WeekPill(title: WeekCopy.sendMore, height: 54, horizontal: 22, action: onMore)
             }
+            .disabled(preparing)
+            .opacity(preparing ? 0.6 : 1)
             .padding(.top, 16)
             Text(WeekCopy.sendFine).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -926,6 +953,66 @@ enum WeekDraftWriter {
     }
 }
 
+// MARK: - The plan link
+
+enum WeekPlanLink {
+    /// Saves the plan on the server and returns its link. Nil signed out, on the simulator's fake
+    /// server, or when the server can't be asked: the plan still goes out, as text.
+    static func make(for draft: WeekDraft) async -> String? {
+        #if DEBUG
+        if FakeServer.isActive { return nil }
+        #endif
+        guard SupabaseAPI.shared.isLoggedIn,
+              let token = try? await SupabaseAPI.shared.createNightPlan(
+                  title: draft.title, startsAt: draft.startsAt, stopNames: draft.plan.stops.map(\.name))
+        else { return nil }
+        return PlanLink(token: token)?.webURL.absoluteString
+    }
+}
+
+/// RootView: joins the plan a link asked for (`AuthModel.pendingPlanToken`), then says what
+/// happened. Waits, as a night link does, until nothing else is on screen.
+struct PlanJoinHost: ViewModifier {
+    @ObservedObject var auth: AuthModel
+    let isBusy: () -> Bool
+    @State private var notice: PlanJoinNotice?
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: auth.pendingPlanToken) { await joinPendingPlan() }
+            .alert(notice?.title ?? "", isPresented: Binding(
+                get: { notice != nil },
+                set: { if !$0 { notice = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(notice?.message ?? "")
+            }
+    }
+
+    @MainActor
+    private func joinPendingPlan() async {
+        guard let token = auth.pendingPlanToken else { return }
+        repeat {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+        } while isBusy() || UIApplication.shared.applicationState != .active
+        let result = await Self.join(token)
+        // Cancelled: another plan link, or a log out. This answer isn't for what's on screen now.
+        guard !Task.isCancelled else { return }
+        notice = result
+        // Last: clearing it restarts (cancels) this task.
+        auth.pendingPlanToken = nil
+    }
+
+    private static func join(_ token: String) async -> PlanJoinNotice {
+        let api = SupabaseAPI.shared
+        guard let status = try? await api.joinNightPlan(token: token) else { return .failed }
+        let plan = try? await api.fetchPlanByToken(token: token)
+        return PlanJoinNotice(status: status, planTitle: plan?.title, ownerName: plan?.ownerName)
+    }
+}
+
 // MARK: - Explore's chrome for the week
 
 /// A message to send: through Messages when it can, else the share sheet.
@@ -950,7 +1037,8 @@ struct WeekExploreChrome: ViewModifier {
                 if let d = draft {
                     WeekDraftNightView(draft: d, onBack: onBack,
                                        onSendInMessages: { message = WeekMessage(text: $0, viaMessages: true) },
-                                       onMore: { message = WeekMessage(text: $0, viaMessages: false) })
+                                       onMore: { message = WeekMessage(text: $0, viaMessages: false) },
+                                       makeLink: { await WeekPlanLink.make(for: d) })
                         .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                         .zIndex(2)
                 }

@@ -1036,9 +1036,11 @@ struct ExploreView: View {
         let now = explore.now()
         let cal = Calendar.current
         let day = WeekRhythm.lensDay(now, calendar: cal)
+        let hour = NightPlan.startHour(weekday: cal.component(.weekday, from: day))
         let draft = WeekDraft(plan: plan, favorites: data.favorites, weekday: data.weekday,
                               dateLabel: WeekRhythm.format("EEE, MMM d", day, cal),
-                              hour: NightPlan.startHour(weekday: cal.component(.weekday, from: day)), photos: data.photos)
+                              hour: hour, photos: data.photos,
+                              startsAt: cal.date(bySettingHour: hour, minute: 0, second: 0, of: day))
         let again = weekAdded.contains(plan.start.key)
         if !again {
             let kept = LogDraftStore.shared.hasDraft

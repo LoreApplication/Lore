@@ -9,10 +9,11 @@ The site file `https://loreapplication.github.io/.well-known/apple-app-site-asso
 | `/Lore/reset-password.html?code=…` | Password reset (`PasswordResetLink`, docs/password-reset.md) |
 | `/Lore/invite.html?code=CODE&t=TOKEN` | Keeps the friend's optional invite code (to credit and follow them at sign-up) and the claim token for the night they were added to (`PendingClaimStore`) |
 | `/Lore/invite.html?night=ID` (with or without `code`) | Opens the night (`NightLink`) |
+| `/Lore/plan.html?t=TOKEN` (also `lore://plan?t=TOKEN`) | Joins the plan a friend sent (`PlanLink`), once signed in. **Not live yet:** the site file needs a `/Lore/plan*` component and the page has to be published |
 
 The component `/Lore/invite*` also covers `/Lore/invite` and `/Lore/invite/`, which Pages serves as the same page.
 
-`LoreApp` sends both `onContinueUserActivity(NSUserActivityTypeBrowsingWeb)` and `onOpenURL` to `openIncoming` (`IncomingLinks`), which drops the same link arriving twice (a reset code works once) and ignores web addresses that aren't the invite page (`InviteLink.parse`, LoreCore). Everything after that is the invite flow that `lore://invite/CODE?t=TOKEN` already used.
+`LoreApp` sends both `onContinueUserActivity(NSUserActivityTypeBrowsingWeb)` and `onOpenURL` to `openIncoming` (`IncomingLinks`), which drops the same link arriving twice (a reset code works once) and ignores web addresses that aren't the reset page, a plan link (`PlanLink.parse`, LoreCore), a Maps place or the invite page (`InviteLink.parse`, LoreCore). Everything after that is the invite flow that `lore://invite/CODE?t=TOKEN` already used.
 
 ## When they don't have Lore yet (deferred invite)
 

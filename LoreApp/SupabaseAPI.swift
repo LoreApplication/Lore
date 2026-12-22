@@ -7100,3 +7100,52 @@ extension SupabaseAPI {
         return NightAskRules.AnswerResult(rawValue: raw) ?? .gone
     }
 }
+
+// MARK: - Send the plan
+// (supabase/migrations/20261220120100_plan_joins.sql, not applied yet: until it is, every call
+// below throws, and the plan goes out as text with no link.)
+
+/// A plan behind a link, as `plan_by_token` shows it to its owner or someone who can join.
+struct SBLinkedPlan: Decodable, Equatable {
+    let title: String
+    let ownerName: String?
+    enum CodingKeys: String, CodingKey {
+        case title
+        case ownerName = "owner_name"
+    }
+}
+
+extension SupabaseAPI {
+    /// Saves a plan for 3 days and returns the share token the server made for its link.
+    /// `user_id` always comes from this session. A short timeout: Messages waits for this.
+    func createNightPlan(title: String, startsAt: Date?, stopNames: [String]) async throws -> String {
+        guard let uid = userId else { throw Err.api("Sign in to send a plan.") }
+        // The table's limits: a title of 1 to 80 characters.
+        var body: [String: Any] = ["user_id": uid, "title": String(title.prefix(80)),
+                                   "stops": stopNames.map { ["name": $0] }]
+        if let startsAt { body["starts_at"] = ISO8601DateFormatter().string(from: startsAt) }
+        let data = try await call("/rest/v1/night_plans", method: "POST", params: ["select": "share_token"],
+                                  body: body, prefer: "return=representation", timeout: 6)
+        struct Row: Decodable { let share_token: String }
+        guard let token = try decode([Row].self, data).first?.share_token, PlanJoinRules.isToken(token) else {
+            throw Err.api("The server didn't send the plan's link back.")
+        }
+        return token
+    }
+
+    /// Joins the plan behind a link: "joined", "already" or "unavailable" (`join_plan`).
+    func joinNightPlan(token: String) async throws -> String {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard let link = PlanLink(token: token) else { return "unavailable" }
+        let data = try await call("/rest/v1/rpc/join_plan", method: "POST", body: ["p_token": link.token])
+        return try decode(String.self, data)
+    }
+
+    /// The plan behind a link, or nil when it isn't this person's to see (`plan_by_token`).
+    func fetchPlanByToken(token: String) async throws -> SBLinkedPlan? {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard let link = PlanLink(token: token) else { return nil }
+        let data = try await call("/rest/v1/rpc/plan_by_token", method: "POST", body: ["p_token": link.token])
+        return try decode([SBLinkedPlan].self, data).first
+    }
+}

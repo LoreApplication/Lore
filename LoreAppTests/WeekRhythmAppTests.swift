@@ -4,14 +4,14 @@ import UIKit
 import LoreCore
 @testable import LoreApp
 
-/// The week's rhythm in the app (`LaunchFlags.weekRhythm`, on in Debug): the feed's posts read as
+/// The week's rhythm in the app (`LaunchFlags.weekRhythm`): the feed's posts read as
 /// week nights, the PR screenshots' made-up week gives the mockup's copy on a fixed clock, Explore's
 /// sections, the seen store, saved places and their dots, the draft writer, and the views at
 /// standard and XL text. Offline: no session, no network.
 @MainActor
 final class WeekRhythmAppTests: XCTestCase {
 
-    func testTheFlagIsOnInDebug() {
+    func testTheFlagIsOn() {
         XCTAssertTrue(LaunchFlags.weekRhythm)
         XCTAssertEqual(FeedView.postSpacing, 12, "the week's feed sets cards 12 pt apart, as the mockup does")
     }

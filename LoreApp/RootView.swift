@@ -1838,6 +1838,8 @@ struct RootView: View {
                 NightView(nightId: night.value, shareToken: auth.shareToken(forNight: night.value)).id(night.value)
             }
             .task(id: auth.pendingNightId) { await openPendingNight() }
+            // A plan link: joins the plan, then says so.
+            .modifier(PlanJoinHost(auth: auth, isBusy: { somethingOnScreen || openNight != nil }))
             // "Noah added you to a night": a claimed invite, or a friend's tag. "Add yours" opens
             // Edit night on your copy, or "Rank it too" when you have none yet.
             .addedNightSheet(addedNight, auth: auth, isBusy: { somethingOnScreen || openNight != nil }) { night in

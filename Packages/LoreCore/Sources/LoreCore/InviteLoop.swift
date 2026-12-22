@@ -230,14 +230,17 @@ public func overlapFriendSuggestions(_ display: SharedNightDisplay, taggedIds: S
 public struct WhoSuggestionLayout: Equatable {
     public let showsUsual: Bool
     public let overlapCount: Int
+    /// Friends who joined the plan you sent for this evening (`PlanJoinPreselection`).
+    public let planJoinerCount: Int
 
-    public init(hasUsual: Bool, overlapCount: Int) {
+    public init(hasUsual: Bool, overlapCount: Int, planJoinerCount: Int = 0) {
         showsUsual = hasUsual
         self.overlapCount = max(0, overlapCount)
+        self.planJoinerCount = max(0, planJoinerCount)
     }
 
     /// Nobody to suggest: the share option leads.
-    public var isFirstTime: Bool { !showsUsual && overlapCount == 0 }
+    public var isFirstTime: Bool { !showsUsual && overlapCount == 0 && planJoinerCount == 0 }
     public var showsPickFromContacts: Bool { isFirstTime }
 
     public var shareTitle: String { isFirstTime ? "Share the night" : "Anyone else? Share the night" }

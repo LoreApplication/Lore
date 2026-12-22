@@ -74,6 +74,8 @@ struct WhoWasThereSheet: View {
     @State private var askFriends: [String: SBFriend] = [:]
     @State private var tokenMaker: PendingTokenMaker
     @State private var inviting = false
+    /// Who joined your plan for this evening: pre-picked, unless you took them off.
+    @State private var planPicks = PlanJoinPreselection()
 
     init(model: AppModel, nightId: String, isPresented: Binding<Bool>) {
         self.model = model
@@ -106,6 +108,20 @@ struct WhoWasThereSheet: View {
         }
         .padding(AddFlowView.edgePadding)
         .background(Theme.background.ignoresSafeArea())
+        .onChange(of: tagged.map(\.id)) { old, new in planPicks.tagsChanged(from: old, to: new) }
+        .task { await pickPlanJoiners() }
+    }
+
+    /// Only a suggestion: they're faces to keep or take off, and Skip leaves the night as it was.
+    @MainActor
+    private func pickPlanJoiners() async {
+        guard let date = model.db.evenings[nightId]?.date else { return }
+        let joiners = await PlanJoinersFetch.load(nightDate: date)
+        guard !Task.isCancelled, !inviting, !joiners.isEmpty else { return }
+        var people = WhoPeople(person: person, tagged: tagged)
+        for f in planPicks.picks(from: joiners, tagged: tagged) { people.tag(f) }
+        tagged = people.tagged
+        person = people.person
     }
 
     /// As the add flow saves "Who was there?": the people go on the night, then anyone not on

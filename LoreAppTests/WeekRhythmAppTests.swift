@@ -203,6 +203,76 @@ final class WeekRhythmAppTests: XCTestCase {
         XCTAssertEqual(store.savedDraft()?.title, "Saturday in the West Village")
     }
 
+    // MARK: - Your plans
+
+    private struct Offline: Error {}
+
+    private func plansSource(fails: Bool = false, calls: @escaping (String) -> Void = { _ in }) -> WeekPlansSource {
+        let later = Date().addingTimeInterval(3600)
+        let sam = PlanJoiner(userId: "sam", friend: SBFriend(id: "sam", username: "sam", displayName: "Sam", avatarUrl: nil))
+        let ava = PlanJoiner(userId: "ava", friend: SBFriend(id: "ava", username: "ava", displayName: "Ava", avatarUrl: nil))
+        func change(_ what: String) throws {
+            calls(what)
+            if fails { throw Offline() }
+        }
+        return WeekPlansSource(
+            sent: { [SentPlan(id: "p1", ownerId: "me", title: "Saturday in the West Village", startsAt: later, expiresAt: later,
+                              stops: ["Smalls"], joiners: [sam, ava]),
+                     SentPlan(id: "old", ownerId: "me", title: "Over", startsAt: nil, expiresAt: Date().addingTimeInterval(-1),
+                              stops: ["Dante"], joiners: [])] },
+            joined: { [JoinedPlan(id: "p2", title: "Dinner at Dante", startsAt: later, expiresAt: later, stops: ["Dante"],
+                                  ownerName: "Noah")] },
+            remove: { try change("remove \($1) from \($0)") },
+            leave: { try change("leave \($0)") },
+            cancel: { try change("cancel \($0)") })
+    }
+
+    func testYourPlansCanLoseAPersonBeLeftAndBeCancelled() async throws {
+        var calls: [String] = []
+        let plans = WeekPlans(source: plansSource { calls.append($0) })
+        await plans.refresh()
+        XCTAssertEqual(plans.sent.map(\.id), ["p1"], "an expired plan never shows")
+        XCTAssertEqual(plans.joined.map(\.id), ["p2"])
+        let sam = try XCTUnwrap(plans.sent.first?.joiners.first)
+        let removed = await plans.remove(sam, from: "p1")
+        XCTAssertNil(removed)
+        XCTAssertEqual(plans.sent.first?.joiners.map(\.userId), ["ava"])
+        let left = await plans.leave(planId: "p2")
+        XCTAssertNil(left)
+        XCTAssertTrue(plans.joined.isEmpty)
+        let cancelled = await plans.cancel(planId: "p1")
+        XCTAssertNil(cancelled)
+        XCTAssertTrue(plans.sent.isEmpty)
+        XCTAssertEqual(calls, ["remove sam from p1", "leave p2", "cancel p1"])
+    }
+
+    func testAPlanChangeThatFailsIsPutBackAndSaysSo() async throws {
+        let plans = WeekPlans(source: plansSource(fails: true))
+        await plans.refresh()
+        let sam = try XCTUnwrap(plans.sent.first?.joiners.first)
+        let removed = await plans.remove(sam, from: "p1")
+        XCTAssertEqual(removed, PlanCopy.removeFailed)
+        XCTAssertEqual(plans.sent.first?.joiners.map(\.userId), ["sam", "ava"], "back where they were")
+        let left = await plans.leave(planId: "p2")
+        XCTAssertEqual(left, PlanCopy.leaveFailed)
+        XCTAssertEqual(plans.joined.count, 1)
+        let cancelled = await plans.cancel(planId: "p1")
+        XCTAssertEqual(cancelled, PlanCopy.cancelFailed)
+        XCTAssertEqual(plans.sent.count, 1)
+        plans.clear()
+        XCTAssertTrue(plans.sent.isEmpty && plans.joined.isEmpty)
+    }
+
+    func testYourPlansDrawAtStandardAndXLText() async {
+        let plans = WeekPlans(source: plansSource())
+        await plans.refresh()
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let s = fits(WeekPlansSection(sent: plans.sent, joined: plans.joined, onOpen: { _ in }), size: size)
+            XCTAssertLessThanOrEqual(s.width, 393, "\(size)")
+            XCTAssertGreaterThan(s.height, 44 * 2, "\(size)")
+        }
+    }
+
     // MARK: - The views
 
     private func fits<V: View>(_ view: V, width: CGFloat = 393, size: DynamicTypeSize = .large) -> CGSize {

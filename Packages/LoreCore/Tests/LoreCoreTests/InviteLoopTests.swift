@@ -143,6 +143,8 @@ final class InviteLoopTests: XCTestCase {
         let back = WhoSuggestionLayout(hasUsual: true, overlapCount: 1)
         XCTAssertFalse(back.showsPickFromContacts)
         XCTAssertEqual(back.shareTitle, "Anyone else? Share the night")
+        XCTAssertFalse(WhoSuggestionLayout(hasUsual: false, overlapCount: 0, planJoinerCount: 1).isFirstTime,
+                       "someone joined your plan, so there is somebody to suggest")
         XCTAssertEqual(WhoSuggestionLayout.withLine(["Sam Park", "Ava", "Jake"]), "with Sam, Ava and Jake")
         XCTAssertNil(WhoSuggestionLayout.withLine([]))
     }

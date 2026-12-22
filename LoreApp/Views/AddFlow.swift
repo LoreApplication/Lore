@@ -32,6 +32,11 @@ struct AddFlowView: View {
     @State private var afterMoment: (() -> Void)?
     /// "Jake was at Smalls too": friends whose own logged night overlaps this one.
     @StateObject private var overlapSuggestions = WhoOverlapModel()
+    /// Friends who joined the plan you sent for this evening, and who among them has been
+    /// pre-picked or taken off. Nobody is on the night until Done.
+    @State private var planJoiners: [SBFriend] = []
+    @State private var planPicks = PlanJoinPreselection()
+    @State private var planJoinersRead: Task<[SBFriend], Never>?
     /// The share option on "Who was there?": the night's link with its share token.
     @State private var sharer = NightSharer(nightId: nil)
     /// "Sam and Ava again?", worked out once when "Who was there?" opens.
@@ -136,7 +141,7 @@ struct AddFlowView: View {
                 if let result = flow.result {
                     WhoSuggestionsView(person: $flow.person, tagged: $tagged,
                                        header: WhoNightHeader.from(result),
-                                       usual: usual, overlap: overlapSuggestions,
+                                       usual: usual, overlap: overlapSuggestions, planJoiners: planJoiners,
                                        card: shareEndData(result), sharer: sharer,
                                        tokenMaker: tokenMaker,
                                        preview: InviteNightPreview(title: result.title,
@@ -230,6 +235,11 @@ struct AddFlowView: View {
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
             if phase == "reveal" { draft.nightSaved() }
+            // Read during the reveal, so they're usually in when "Who was there?" opens.
+            if phase == "reveal", flow.taggedFromNightId == nil, planJoinersRead == nil {
+                let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
+                planJoinersRead = Task { await PlanJoinersFetch.load(nightDate: date) }
+            }
             if phase == "who", tokenMaker.nightId != flow.result?.nightId {
                 tokenMaker = PendingTokenMaker(nightId: flow.result?.nightId)
             }
@@ -238,6 +248,8 @@ struct AddFlowView: View {
             }
             if phase == "share" { loadRewards() }
         }
+        // Someone taken off here is never pre-picked again.
+        .onChange(of: tagged.map(\.id)) { old, new in planPicks.tagsChanged(from: old, to: new) }
         // Starts loading your nights now if the launch load failed, so they are usually in by
         // the time the details are done. Logging the details doesn't need them; ranking does.
         .onAppear {
@@ -273,6 +285,22 @@ struct AddFlowView: View {
             await overlap.load(nightId: nightId, meId: SupabaseAPI.shared.userId, taggedIds: taggedIds,
                                blockedIds: SupabaseAPI.shared.blockedIds,
                                isLinkPending: { nightId.map { model.willLink($0) } ?? false })
+        }
+        pickPlanJoiners()
+    }
+
+    /// Pre-picks who joined your plan, if you're still choosing when they arrive: after Done it's
+    /// too late to add anyone you haven't seen.
+    private func pickPlanJoiners() {
+        guard let read = planJoinersRead else { return }
+        Task { @MainActor in
+            let joiners = await read.value
+            guard !joiners.isEmpty, flow.phase == "who" || flow.phase == "who-search" else { return }
+            planJoiners = joiners
+            var people = WhoPeople(person: flow.person, tagged: tagged)
+            for f in planPicks.picks(from: joiners, tagged: tagged) { people.tag(f) }
+            tagged = people.tagged
+            flow.person = people.person
         }
     }
 

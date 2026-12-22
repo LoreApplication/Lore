@@ -311,6 +311,9 @@ struct WhoSuggestionsView: View {
     let header: WhoNightHeader
     let usual: UsualPeopleSuggestion?
     @ObservedObject var overlap: WhoOverlapModel
+    /// Friends who joined the plan you sent for this evening. The add flow pre-picks them; each has
+    /// a row here, so any of them can be taken off before Done.
+    var planJoiners: [SBFriend] = []
     /// The night's card data, as the reveal had it (photos still on the phone).
     let card: ShareCardData
     @ObservedObject var sharer: NightSharer
@@ -338,7 +341,8 @@ struct WhoSuggestionsView: View {
     private var people: WhoPeople { WhoPeople(person: person, tagged: tagged) }
 
     private var layout: WhoSuggestionLayout {
-        WhoSuggestionLayout(hasUsual: usual != nil, overlapCount: overlap.suggestions.count)
+        WhoSuggestionLayout(hasUsual: usual != nil, overlapCount: overlap.suggestions.count,
+                            planJoinerCount: planJoiners.count)
     }
 
     /// Who the card names: "with Sam, Ava and Jake".
@@ -468,6 +472,7 @@ struct WhoSuggestionsView: View {
                 if !picked.isEmpty { pickedCard.rise(index: 1, reduce: reduceMotion || !animatesIn) }
                 pickRow.rise(index: 2, reduce: reduceMotion || !animatesIn)
             } else {
+                if !planJoiners.isEmpty { planCard.rise(index: 0, reduce: reduceMotion || !animatesIn) }
                 if let usual { usualCard(usual).rise(index: 0, reduce: reduceMotion || !animatesIn) }
                 ForEach(Array(overlap.suggestions.enumerated()), id: \.element.id) { i, s in
                     overlapCard(s).rise(index: 1 + i, reduce: reduceMotion || !animatesIn)
@@ -504,6 +509,27 @@ struct WhoSuggestionsView: View {
             if !waiting.isEmpty { sendRow(group: waiting) }
         }
     }
+
+    /// Who joined your plan, a row each: picked already, one tap to take off or put back.
+    private var planCard: some View {
+        WhoOptionCard(selected: planJoiners.allSatisfy { isTagged($0) }) {
+            ForEach(planJoiners) { f in
+                let added = isTagged(f)
+                WhoOptionRow(faces: [WhoFace(id: f.id, name: f.shownName, photo: f.avatarUrl)],
+                             title: f.shownName, detail: PlanCopy.joinedYourPlan, button: "Add", selected: added,
+                             label: PlanCopy.pickLabel(f.shownName, picked: added)) {
+                    FaceliftHaptics.play(added ? .chip : .faceLanded)
+                    withAnimation(toggleAnimation) {
+                        var p = people
+                        if added { p.untag(id: f.id) } else { _ = p.tag(f) }
+                        write(p)
+                    }
+                }
+            }
+        }
+    }
+
+    private func isTagged(_ f: SBFriend) -> Bool { tagged.contains { $0.id == f.id } }
 
     private func overlapCard(_ s: OverlapFriendSuggestion) -> some View {
         let added = tagged.contains { $0.id.lowercased() == s.friendId.lowercased() }

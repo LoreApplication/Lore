@@ -526,6 +526,11 @@ final class WeekRhythmTests: XCTestCase {
         // The server shows a plan it won't let you join only to its owner.
         XCTAssertEqual(PlanJoinNotice(status: "unavailable", planTitle: "T", ownerName: "Noah").title, "This is your plan")
         XCTAssertEqual(PlanJoinNotice(status: "unavailable", planTitle: nil, ownerName: nil).title, "This plan isn't open to join")
+        // Leave plan is offered only when you're on it.
+        XCTAssertTrue(joined.canLeave)
+        XCTAssertTrue(PlanJoinNotice(status: "already", planTitle: "T", ownerName: nil).canLeave)
+        XCTAssertFalse(PlanJoinNotice(status: "unavailable", planTitle: "T", ownerName: "Noah").canLeave)
+        XCTAssertFalse(PlanJoinNotice.failed.canLeave)
     }
 
     // MARK: - Explore

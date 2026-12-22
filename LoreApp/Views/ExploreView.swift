@@ -75,6 +75,9 @@ struct ExploreView: View {
     @State private var weekDraft: WeekDraft?
     @State private var weekToast: String?
     @State private var weekMessage: WeekMessage?
+    /// The plans you sent and joined, and the one that's open.
+    @ObservedObject private var weekPlans = WeekPlans.shared
+    @State private var weekOpenPlan: WeekOpenPlan?
     /// A block made while Explore is open: that person's nights leave the map.
     @ObservedObject private var blocks = BlockList.shared
     /// Whether your own nights are private, for "Try this night" on a night of yours.
@@ -370,7 +373,8 @@ struct ExploreView: View {
         .riseInScope("explore")
         // The week's rhythm: the draft night over Explore, its toast and Send the plan's sheets.
         .modifier(WeekExploreChrome(draft: $weekDraft, toast: weekToast, message: $weekMessage,
-                                    onBack: { closeWeekDraft() }))
+                                    openPlan: $weekOpenPlan, onBack: { closeWeekDraft() }))
+        .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekPlans.refresh() } }
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekSaved.refresh() } }
         .sheet(item: $share) { item in ShareSheet(items: [item.text]) }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
@@ -1013,7 +1017,9 @@ struct ExploreView: View {
                             onArea: { name in openWeekArea(name) },
                             onAdd: { plan in addWeekPlan(plan, data: data) },
                             onOpenPlace: { place in openWeekPlace(place) },
-                            onSave: { place in saveWeekPlace(place) })
+                            onSave: { place in saveWeekPlace(place) },
+                            sentPlans: skipsLoad ? [] : weekPlans.sent, joinedPlans: skipsLoad ? [] : weekPlans.joined,
+                            onOpenPlan: { weekOpenPlan = $0 })
     }
 
     /// A neighbourhood's row or pill: its glow when it has one, else the map around it. One that
@@ -1085,6 +1091,8 @@ struct ExploreView: View {
 
     private func closeWeekDraft() {
         withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { weekDraft = nil }
+        // Sending it made it a plan: it joins Your plans.
+        Task { @MainActor in await weekPlans.refresh() }
     }
 
     private func showWeekToast(_ text: String) {

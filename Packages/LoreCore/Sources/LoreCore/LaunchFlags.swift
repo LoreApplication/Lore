@@ -47,7 +47,8 @@ public enum LaunchFlags {
     /// "Send the plan". On in every build, Debug and Release. No new push. "Send the plan" stores
     /// plans and joins (a new data type), so before a build with it ships: apply
     /// supabase/migrations/20261220120100_plan_joins.sql (until then the plan goes out as text
-    /// with no link), put up the plan link's page (/Lore/plan.html) and add `/Lore/plan*` to the
+    /// with no link) and 20261222120000_plan_expiry_cleanup.sql (deletes plans after 3 days and
+    /// lists the plans you joined), put up the plan link's page (/Lore/plan.html) and add `/Lore/plan*` to the
     /// site file so the link opens Lore, and update the published privacy policy. Off would mean
     /// the Feed and Explore as before, the same every day.
     public static let weekRhythm = true

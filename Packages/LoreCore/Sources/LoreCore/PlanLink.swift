@@ -49,6 +49,8 @@ public struct PlanLink: Equatable, Sendable {
 public struct PlanJoinNotice: Equatable, Sendable {
     public let title: String
     public let message: String
+    /// You're on the plan now, so the alert can offer Leave plan.
+    public let canLeave: Bool
 
     /// `status` is `join_plan`'s answer. The plan's title and owner are nil when it can't be
     /// shown. The server answers "unavailable" to a plan's own owner too, but shows them the
@@ -58,9 +60,11 @@ public struct PlanJoinNotice: Equatable, Sendable {
         let about = plan.isEmpty ? "" : plan + ". "
         switch status {
         case "joined":
-            self.init(title: "You're on the plan", message: about + "Whoever sent it confirms who came when they log the night.")
+            self.init(title: "You're on the plan", message: about + "Whoever sent it confirms who came when they log the night.",
+                      canLeave: true)
         case "already":
-            self.init(title: "You're already on this plan", message: about + "Whoever sent it confirms who came when they log the night.")
+            self.init(title: "You're already on this plan", message: about + "Whoever sent it confirms who came when they log the night.",
+                      canLeave: true)
         default:
             if let planTitle {
                 self.init(title: "This is your plan", message: "\(planTitle). Friends you follow can join it from this link.")
@@ -70,12 +74,17 @@ public struct PlanJoinNotice: Equatable, Sendable {
         }
     }
 
-    private init(title: String, message: String) {
+    private init(title: String, message: String, canLeave: Bool = false) {
         self.title = title
         self.message = message
+        self.canLeave = canLeave
     }
 
     /// The server couldn't be asked.
     public static let failed = PlanJoinNotice(title: "Couldn't open that plan",
                                               message: "Check your connection, then open the link again.")
+
+    /// Leave plan, from the alert, didn't reach the server.
+    public static let leaveFailed = PlanJoinNotice(title: "Couldn't leave the plan",
+                                                   message: "You're still on it. Leave it from Your plans on Explore.")
 }

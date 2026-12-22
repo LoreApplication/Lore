@@ -1,6 +1,6 @@
 # Lore — Privacy Policy
 
-**Effective date:** December 14, 2026
+**Effective date:** December 22, 2026
 **Who we are:** Lore ("we", "us") is operated by Noah Butler, New York, NY, USA.
 **Contact:** nbutler070@gmail.com
 

@@ -15,11 +15,12 @@
 // Tests (offline, no secrets): deno test supabase/functions/clip-night/
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { timeoutFetch } from "../_shared/timeout.ts";
 import { answer, BUCKET, COVER_SECONDS, coverPath, isNightsFile, parseRequest, readJson } from "./lib.ts";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const db = createClient(url, key, { auth: { persistSession: false } });
+const db = createClient(url, key, { auth: { persistSession: false }, global: { fetch: timeoutFetch() } });
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });

@@ -793,3 +793,23 @@ Deno.test("allPages: a first page that fails throws; a later one keeps what was 
   assert.deepEqual(await allPages(page, (t) => t, 2, (e) => errors.push(e)), ["a", "b"]);
   assert.equal(errors.length, 1);
 });
+
+Deno.test("a night over its author's push cap: one read, nothing sent, no JWT minted", async () => {
+  // push_targets_for_night answers with no rows (20261222140000_rate_limits_and_scaling.sql).
+  let reads = 0;
+  const targets = await allPages<Target>(() => {
+    reads += 1;
+    return Promise.resolve([]);
+  }, (t) => t.token);
+  const never = () => Promise.reject(new Error("should not be called"));
+  const summary = await deliver(targets, "friend_night", nightAlert, {
+    jwt: never,
+    send: never,
+    removeDead: never,
+    dropJwt: () => {},
+    bundleId: "com.example",
+    now: () => 0,
+  });
+  assert.equal(reads, 1);
+  assert.deepEqual(summary, { devices: 0, sent: 0, failed: {}, removed: 0 });
+});

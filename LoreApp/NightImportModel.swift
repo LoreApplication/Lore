@@ -216,7 +216,17 @@ struct PlaceCorrectionStore {
 
     /// The stop at `latitude`, `longitude` was `place`.
     func remember(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double, now: Date = Date()) {
-        let next = PlaceHistory.remembering(place, atLatitude: latitude, longitude: longitude, in: all, now: now)
+        save(PlaceHistory.remembering(place, atLatitude: latitude, longitude: longitude, in: all, now: now))
+    }
+
+    /// The stop at `latitude`, `longitude` turned out to be someone's place, not `place`.
+    func forget(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double) {
+        let before = all
+        let next = PlaceHistory.forgetting(place, atLatitude: latitude, longitude: longitude, in: before)
+        if next != before { save(next) }
+    }
+
+    private func save(_ next: [PlaceCorrection]) {
         guard let data = try? JSONEncoder().encode(next) else { return }
         defaults.set(data, forKey: key)
     }
@@ -593,22 +603,29 @@ final class NightImportModel: ObservableObject {
     /// Either way it's the person's answer about the stop (the guess kept, the second or third
     /// choice, another place), held for Lore's crowd data until the night is kept (`feedback`).
     func change(_ id: String, to place: ImportPlace) {
-        var spot: ImportSpot?
+        var before: MatchedStop?
         var fromSearch = false
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
-            spot = card.stops[i].photoSpot
+            before = card.stops[i]
             fromSearch = place != card.stops[i].place && !card.stops[i].alternatives.contains(place)
                 && !card.stops[i].topOptions.contains { $0.place == place }
             card.stops[i].choose(place)
         }
-        if let answer = asked[id]?.answer(picked: place, fromSearch: fromSearch) {
+        // The stop was taken off the card, or its night is being kept: nothing was answered.
+        guard let old = before else { return }
+        if let answer = asked[id]?.answer(picked: place, fromSearch: fromSearch, others: [old.place] + old.alternatives) {
             feedback?.hold(answer)
         } else if let stop = asked[id] {
-            // Someone's place: an earlier pick for this stop no longer stands either.
+            // Someone's place, or a name with no pin: an earlier pick for this stop no longer
+            // stands either.
             feedback?.forget(stop)
         }
-        if let spot, let corrections {
+        guard let spot = old.photoSpot, let corrections else { return }
+        if PrivatePlace.isPrivate(subtype: place.subtype) {
+            // The bar it was isn't remembered here either.
+            corrections.forget(KnownPlace(old.place), atLatitude: spot.latitude, longitude: spot.longitude)
+        } else {
             corrections.remember(KnownPlace(place, subtype: place.subtype, area: place.area),
                                  atLatitude: spot.latitude, longitude: spot.longitude, now: now())
         }
@@ -656,16 +673,14 @@ final class NightImportModel: ObservableObject {
     }
 
     /// What an answer about each of a card's stops is made from: where its photos were (the
-    /// stop's own spot, how high, how vague), when, and what Lore guessed and offered.
+    /// stop's own spot, how high, how vague), when, and what Lore guessed and offered. Nothing for
+    /// a stop Lore took for someone's place (`DeepvisionFeedbackContext.init(about:)`).
     static func asked(_ stops: [MatchedStop], nightDate: String, altitudes: [LocatedAltitude],
                       accuracies: [String: Double]) -> [String: DeepvisionFeedbackContext] {
         var out: [String: DeepvisionFeedbackContext] = [:]
         for stop in stops {
-            out[stop.id] = DeepvisionFeedbackContext(
-                nightDate: nightDate, pin: stop.photoSpot,
-                altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.photoIds, among: altitudes),
-                accuracy: accuracies[stop.id], arrival: stop.arrivedAt, timeZone: stop.timeZone,
-                guess: stop.place.name, options: stop.topOptions.map(\.place.name))
+            out[stop.id] = DeepvisionFeedbackContext(about: stop, nightDate: nightDate, altitudes: altitudes,
+                                                     accuracy: accuracies[stop.id])
         }
         return out
     }

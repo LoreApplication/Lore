@@ -107,11 +107,14 @@ public struct DeepvisionFeedback: Equatable, Sendable {
     }
 
     /// How an answer was given, from the place picked, the guess it replaced and the choices that
-    /// were on offer (the guess first).
+    /// were on offer (the guess first). The very name picked counts before one like it: "The
+    /// Standard", tapped under the guess "The Standard Grill", is the second choice, not a yes.
     public static func choice(picked: String, guess: String, options: [String],
                               fromSearch: Bool = false) -> (choice: Choice, rank: Int?) {
-        let rank = options.firstIndex { PlaceGuess.sameName($0, picked) }.map { $0 + 1 }
-        if PlaceGuess.sameName(picked, guess) { return (.confirmed, rank ?? 1) }
+        func isExact(_ name: String) -> Bool { PlaceChoices.key(name) == PlaceChoices.key(picked) }
+        let exact = options.firstIndex(where: isExact)
+        let rank = (exact ?? options.firstIndex { PlaceGuess.sameName($0, picked) }).map { $0 + 1 }
+        if isExact(guess) || (exact == nil && PlaceGuess.sameName(picked, guess)) { return (.confirmed, rank ?? 1) }
         switch rank {
         case 2: return (.option2, 2)
         case 3: return (.option3, 3)
@@ -186,11 +189,26 @@ public struct DeepvisionFeedbackContext: Equatable, Sendable {
     }
 
     /// The answer "it was `picked`". `fromSearch`: the person typed it in; it wasn't one of the
-    /// places Lore had found nearby. Nil when there's nothing to send (`DeepvisionFeedback.init`).
-    public func answer<P: GuessablePlace>(picked: P, fromSearch: Bool = false) -> DeepvisionFeedback? {
-        DeepvisionFeedback(picked: picked, pin: pin, altitude: altitude, accuracy: accuracy, arrival: arrival,
+    /// places Lore had found nearby. `others`: the stop's place before this one and its other
+    /// choices. Nil when there's nothing to send (`DeepvisionFeedback.init`), and for a typed name
+    /// that no lookup could place (`PlaceChoices.borrowsItsPin`): it may be someone's home.
+    public func answer<P: GuessablePlace>(picked: P, fromSearch: Bool = false, others: [P] = []) -> DeepvisionFeedback? {
+        guard !PlaceChoices.borrowsItsPin(picked, from: others, offered: [guess] + options) else { return nil }
+        return DeepvisionFeedback(picked: picked, pin: pin, altitude: altitude, accuracy: accuracy, arrival: arrival,
                            calendar: storedDayCalendar(timeZone: timeZone), guess: guess, options: options,
                            fromSearch: fromSearch, nightDate: nightDate)
+    }
+
+    /// What an answer about a stop on an "Add past nights" card is made from. Nil when Lore took the
+    /// stop for someone's place: its photos were taken where no business is, most likely a home, so
+    /// where that was never goes to Lore's crowd data, whatever the person changes the stop to.
+    /// Someone's place is never named among the choices either.
+    public init?(about stop: MatchedStop, nightDate: String, altitudes: [LocatedAltitude] = [], accuracy: Double? = nil) {
+        guard !PrivatePlace.isPrivate(subtype: stop.place.subtype) else { return nil }
+        self.init(nightDate: nightDate, pin: stop.photoSpot,
+                  altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.photoIds, among: altitudes), accuracy: accuracy,
+                  arrival: stop.arrivedAt, timeZone: stop.timeZone, guess: stop.place.name,
+                  options: stop.topOptions.map(\.place).filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.name))
     }
 
     /// `answer` is about this stop (`DeepvisionFeedback.isSameStop`).
@@ -251,13 +269,23 @@ public struct DeepvisionFeedbackQueue: Equatable, Sendable {
     /// Every answer is forgotten: the account logged out of this phone.
     public mutating func removeAll() { held = [] }
 
-    /// The night was saved with stops at `venues`: its answers, to send. Only the ones whose place
-    /// is still on the saved night go; the rest were changed again or removed, and are dropped.
+    /// The night was saved with stops at `venues` (its public places: `PrivatePlace.publicNames`): its
+    /// answers, to send. Only the ones whose place is still on the saved night go; the rest were
+    /// changed again or removed, and are dropped. So are all of a place's answers when more stops
+    /// were said to be there than the night has: one of them is something else now, a house party
+    /// maybe, and nothing says which.
     /// Either way the night's answers leave the queue, so nothing is sent twice.
     public mutating func release(nightDate: String, venues: [String]) -> DeepvisionFeedbackBatch? {
         let night = held.filter { $0.nightDate == nightDate }
         held.removeAll { $0.nightDate == nightDate }
-        let kept = night.filter { answer in venues.contains { PlaceGuess.sameName($0, answer.venue) } }
+        let kept = night.filter { answer in
+            // By the very name first: "The Standard" and "The Standard Grill" can both be on a night.
+            func isExact(_ name: String) -> Bool { PlaceChoices.key(name) == PlaceChoices.key(answer.venue) }
+            let there = venues.filter(isExact).count
+            if there > 0 { return there >= night.filter { isExact($0.venue) }.count }
+            let said = night.filter { PlaceGuess.sameName($0.venue, answer.venue) }.count
+            return venues.filter { PlaceGuess.sameName($0, answer.venue) }.count >= said
+        }
         return DeepvisionFeedbackBatch(nightDate: nightDate, stops: kept)
     }
 }

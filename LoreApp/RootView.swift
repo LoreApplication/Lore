@@ -2123,7 +2123,8 @@ final class AppModel: ObservableObject {
                 // The night is on Lore's server: what the person said its stops were, when
                 // Deepvision asked, goes to the crowd data (behind
                 // `LaunchFlags.deepvisionFeedback`, on). Never waited on, and it can't fail the save.
-                DeepvisionFeedbackOutbox.shared.nightSaved(date: save.date, venues: save.stops.map(\.name))
+                DeepvisionFeedbackOutbox.shared.nightSaved(
+                    date: save.date, venues: PrivatePlace.publicNames(save.stops.map { ($0.name, $0.subtype) }))
                 // Saved by a second try: its stop photos failed with the first, so send them now.
                 if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
                 // Someone taken off meanwhile leaves it to `sendUntags` below, once their tag is in.

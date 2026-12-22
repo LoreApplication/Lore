@@ -596,6 +596,9 @@ final class AutoDraftModel: ObservableObject {
         var options: [DeepvisionOption<DraftPlaceCandidate>] = []
         /// "Someone's place": saved with no map spot (PrivatePlace).
         var isPrivatePlace = false
+        /// No place was found here, only the street the phone was on. It's often a friend's home, so
+        /// a stop kept like this is saved with no map spot. Picking a place clears it.
+        var isUnplaced = false
         /// The title of the calendar event that named this stop, or nil: the night's title if
         /// this stop is kept.
         var eventTitle: String? = nil
@@ -768,6 +771,9 @@ final class AutoDraftModel: ObservableObject {
         let build = builds
         let answered = stops.filter(\.confirmed)
         phase = .drafting
+        // The draft starts over (photos were just turned on, or it was opened again): what was
+        // answered on the one before no longer stands.
+        feedback?.discard(nightDate: nightDate)
         photoAccess = sources.photoAccess
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else {
             phase = .nothing
@@ -902,6 +908,7 @@ final class AutoDraftModel: ObservableObject {
                                      isSure: assessed.isSure,
                                      alternatives: assessed.match?.alternatives ?? [],
                                      options: assessed.match?.unsureOptions ?? [],
+                                     isUnplaced: assessed.match == nil && stop.eventName == nil,
                                      eventTitle: stop.eventTitle,
                                      stopSpot: ImportSpot(latitude: stop.latitude, longitude: stop.longitude),
                                      clipCount: stop.clipIds.count,
@@ -1049,11 +1056,16 @@ final class AutoDraftModel: ObservableObject {
 
     /// The person settled what `stop` was: the answer waits for the night to be kept
     /// (`DeepvisionFeedbackOutbox`). Never for someone's place, and nothing when feedback is off.
+    /// A typed name with no pin of its own isn't told either, and whatever was held before it goes.
     private func holdAnswer(for stop: ReviewStop, fromSearch: Bool = false) {
         guard let feedback, let asked = stop.asked, !stop.isPrivatePlace else { return }
-        feedback.hold(asked.answer(picked: DraftPlaceCandidate(name: stop.name, category: stop.category,
-                                                               latitude: stop.latitude, longitude: stop.longitude,
-                                                               area: stop.area), fromSearch: fromSearch))
+        let picked = DraftPlaceCandidate(name: stop.name, category: stop.category, latitude: stop.latitude,
+                                         longitude: stop.longitude, area: stop.area)
+        if let answer = asked.answer(picked: picked, fromSearch: fromSearch, others: stop.alternatives) {
+            feedback.hold(answer)
+        } else {
+            feedback.forget(asked)
+        }
     }
 
     /// "Not a night out": the draft is put away, and what was answered on it is forgotten.
@@ -1082,16 +1094,18 @@ final class AutoDraftModel: ObservableObject {
     func change(_ id: String, to place: DraftPlaceCandidate, fromSearch: Bool = false) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
         let isNew = fromSearch && place.name != stops[i].name && !stops[i].alternatives.contains { $0.name == place.name }
-        let wasPrivate = stops[i].isPrivatePlace
+        // A street with no place on it isn't somewhere to go back to either.
+        let wasNoPlace = stops[i].isPrivatePlace || stops[i].isUnplaced
         let old = DraftPlaceCandidate(name: stops[i].name, category: stops[i].category,
                                       latitude: stops[i].latitude, longitude: stops[i].longitude, area: stops[i].area)
-        stops[i].alternatives = PlaceChoices.distinct((wasPrivate ? [] : [old]) + stops[i].alternatives, besides: place)
+        stops[i].alternatives = PlaceChoices.distinct((wasNoPlace ? [] : [old]) + stops[i].alternatives, besides: place)
         stops[i].name = place.name
         stops[i].category = place.category
         stops[i].area = place.area
         stops[i].latitude = place.latitude
         stops[i].longitude = place.longitude
         stops[i].isPrivatePlace = false
+        stops[i].isUnplaced = false
         stops[i].confirmed = true
         stops[i].options = []
         // The guess was wrong: remembered where the phone was, for next time.
@@ -1124,6 +1138,11 @@ final class AutoDraftModel: ObservableObject {
     func makeSomeonesPlace(_ id: String, name: String? = nil) {
         guard let i = stops.firstIndex(where: { $0.id == id }) else { return }
         forgetAnswer(for: id)
+        // The bar it was isn't remembered as the place here (a pick made a moment ago, or an old one).
+        if let spot = stops[i].stopSpot, let corrections, !stops[i].isPrivatePlace {
+            corrections.forget(KnownPlace(name: stops[i].name, category: stops[i].category, latitude: stops[i].latitude,
+                                          longitude: stops[i].longitude), atLatitude: spot.latitude, longitude: spot.longitude)
+        }
         stops[i].name = PrivatePlace.name(typed: name)
         stops[i].category = .other
         stops[i].area = nil
@@ -1181,6 +1200,10 @@ final class AutoDraftModel: ObservableObject {
         // here?" answered Yes): a plan the person said No to doesn't title the night.
         flow.title = NightDraftText.title(names: kept.map(\.name), eventTitles: kept.map(\.eventTitle))
         for stop in kept {
+            // Someone's place, and a street with no place on it, keep no map spot.
+            let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
+            let spot = PrivatePlace.coordinates(subtype: subtype, latitude: stop.isUnplaced ? nil : stop.latitude,
+                                                longitude: stop.isUnplaced ? nil : stop.longitude)
             var photos: [UIImage] = []
             for id in NightDraftRules.pickPhotos(stop.photoIds) {
                 // The debrief was closed while the photos loaded: nothing opens.
@@ -1188,11 +1211,9 @@ final class AutoDraftModel: ObservableObject {
                 if let image = await sources.image(for: id) { photos.append(image) }
             }
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
-                                        subtype: stop.isPrivatePlace ? PrivatePlace.subtype : nil,
-                                        area: stop.area, pending: false,
+                                        subtype: subtype, area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
-                                        latitude: stop.isPrivatePlace ? nil : stop.latitude,
-                                        longitude: stop.isPrivatePlace ? nil : stop.longitude, photos: photos,
+                                        latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                                         photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count)))
         }
         return flow
@@ -1701,7 +1722,8 @@ struct DraftStopRow: View {
         )
         .sheet(isPresented: $searching) {
             ImportPlaceSearchSheet(placeName: stop.name, time: draft.time(of: stop), latitude: stop.latitude,
-                                   longitude: stop.longitude, onPick: { place in draft.pickSearched(stop.id, place) })
+                                   longitude: stop.longitude, isPrivate: stop.isPrivatePlace || stop.isUnplaced,
+                                   onPick: { place in draft.pickSearched(stop.id, place) })
         }
     }
 

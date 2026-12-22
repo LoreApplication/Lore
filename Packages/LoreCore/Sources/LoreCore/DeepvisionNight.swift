@@ -351,12 +351,13 @@ public enum DeepvisionNight {
                             candidateCount: candidates.count, lookupRadius: radius, textMatches: named)
         }
         var options = match.topOptions
-        // The best business is a stretch: someone's place is one of the choices too, the last.
+        // The best business is a stretch: someone's place is offered too, after the top places, as
+        // the app's own button is. It never takes a place's spot among them.
         if let lat = stop.latitude, let lon = stop.longitude, !stop.photoIds.isEmpty,
            !options.contains(where: { PrivatePlace.isPrivate(subtype: $0.place.subtype) }),
            DeepvisionHouseParty.isWorthOffering(verdict: match.verdict, options: options) {
-            options = options.prefix(Deepvision.optionCount - 1) + [DeepvisionOption(
-                place: DeepvisionHouseParty.place(latitude: lat, longitude: lon, label: config.housePartyLabel), distance: 0)]
+            options.append(DeepvisionOption(
+                place: DeepvisionHouseParty.place(latitude: lat, longitude: lon, label: config.housePartyLabel), distance: 0))
         }
         return Resolved(stop: stop, venue: venue(match.place), alternatives: match.alternatives.map(venue),
                         verdict: match.verdict ?? DeepvisionVerdict(confidence: 0, decision: .ask, fired: []),
@@ -435,7 +436,9 @@ public enum DeepvisionNight {
             // Two homes with no location could be anywhere: never the same one.
             guard let venue = s.venue, venue.place.spot.isReal, let i = out.firstIndex(where: {
                 guard let other = $0.venue else { return false }
+                // A home called what a bar is called isn't the bar.
                 return other.name == venue.name
+                    && PrivatePlace.isPrivate(subtype: other.kind) == PrivatePlace.isPrivate(subtype: venue.kind)
                     && distanceMeters(other.latitude, other.longitude, venue.latitude, venue.longitude) <= config.sameEventMeters
             }) else {
                 out.append(s)

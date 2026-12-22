@@ -180,6 +180,9 @@ public struct NightImportConfig: Equatable, Sendable {
     public var maxPhotoAccuracyMeters = 200.0
     /// An event and a photo stop this close are the same stop.
     public var sameEventMeters = 150.0
+    /// ...when the event started this long before the stop's first photo or after its last, at most:
+    /// a matinee isn't the bar next door eight hours later.
+    public var sameEventHours = 6.0
     /// How far around a spot a lookup that isn't told how vague the spot is reaches. A photo stop
     /// says how vague it is, and is looked up within `photoStopRadius`.
     public var maxPlaceMeters = 120.0
@@ -390,7 +393,7 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
     let whereabouts = Whereabouts(placed, config: config)
     let usual = usualSpot(photosByNight, events: events, config: config) ?? importCity(in: timeZone)
     let phone = storedDayCalendar(timeZone: timeZone)
-    for e in events where e.endsAt <= now {
+    for e in events where e.endsAt <= now && e.status.counts {
         // Where it was: its own coordinates, or where a photo was taken around then. With
         // neither, it's read in the phone's time and looked up where the person usually is.
         let there = e.spot ?? whereabouts.around(e.startsAt)
@@ -410,9 +413,9 @@ public func suggestNights(photos: [ImportPhoto], events: [ImportEvent], excluded
             let a = $0.placeHint != nil, b = $1.placeHint != nil
             if a != b { return a }
             if $0.photoCount != $1.photoCount { return $0.photoCount > $1.photoCount }
-            return $0.arrivedAt < $1.arrivedAt
+            return ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id)
         }.prefix(config.maxStopsPerNight)
-        return SuggestedNight(date: date, stops: kept.sorted { $0.arrivedAt < $1.arrivedAt })
+        return SuggestedNight(date: date, stops: kept.sorted { ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id) })
     }
     return nights.sorted { $0.date > $1.date }
 }
@@ -930,13 +933,16 @@ func isPrivateOrTravel(_ text: String) -> Bool {
 
 /// Adds an event's stop to its night. One at a photo stop joins it: the event says what the place
 /// is called and when the night got there. With two photo stops next door to each other, it's the
-/// one closest in time.
+/// one closest in time. A photo stop hours away from the event (`sameEventHours`), or from the
+/// morning after, is another visit: it keeps its own time and name.
 func adding(_ event: SuggestedStop, to stops: [SuggestedStop], config: NightImportConfig) -> [SuggestedStop] {
     var next = stops
     if let lat = event.latitude, let lon = event.longitude,
        let i = next.indices.filter({ i in
-           guard next[i].placeHint == nil, let sLat = next[i].latitude, let sLon = next[i].longitude else { return false }
-           return distanceMeters(lat, lon, sLat, sLon) <= config.sameEventMeters
+           guard next[i].placeHint == nil, !next[i].isNextDay, let sLat = next[i].latitude, let sLon = next[i].longitude else { return false }
+           let gap = max(next[i].arrivedAt.timeIntervalSince(event.arrivedAt),
+                         event.arrivedAt.timeIntervalSince(next[i].departedAt ?? next[i].arrivedAt))
+           return gap <= config.sameEventHours * 3600 && distanceMeters(lat, lon, sLat, sLon) <= config.sameEventMeters
        }).min(by: { abs(next[$0].arrivedAt.timeIntervalSince(event.arrivedAt))
            < abs(next[$1].arrivedAt.timeIntervalSince(event.arrivedAt)) }) {
         next[i].arrivedAt = event.arrivedAt
@@ -1095,15 +1101,17 @@ public func matchStop(_ stop: SuggestedStop, candidates: [ImportPlace], history:
     // Only the calendar names it (no photos to weigh, or the named place isn't near them): the
     // options are the places with that name.
     if options.first?.place != best {
-        let scored = options.filter { $0.place != best }
+        let scored = options.filter { !PlaceChoices.isSame($0.place, best) }
         options = [DeepvisionOption(place: best, distance: stop.latitude.flatMap { lat in
             stop.longitude.map { distanceMeters(lat, $0, best.latitude, best.longitude) }
-        })] + ranked.dropFirst().filter { place in !scored.contains { $0.place == place } }
+        })] + PlaceChoices.distinct(Array(ranked.dropFirst()), besides: best)
             .prefix(scored.isEmpty ? Deepvision.optionCount - 1 : 0).map { DeepvisionOption(place: $0) } + scored
         options = Array(options.prefix(Deepvision.optionCount))
     }
     var match = MatchedStop(id: stop.id, place: best,
-                            alternatives: Array(ranked.dropFirst().prefix(config.maxAlternatives)),
+                            // Each place once: a second listing of one takes no other place's spot.
+                            alternatives: Array(PlaceChoices.distinct(Array(ranked.dropFirst()), besides: best)
+                                .prefix(config.maxAlternatives)),
                             arrivedAt: stop.arrivedAt, photoCount: stop.photoCount, eventTitle: stop.eventTitle,
                             timeZone: stop.timeZone, photoIds: stop.photoIds, photoSpot: photoSpot, verdict: verdict,
                             topOptions: options, isNextDay: stop.isNextDay)
@@ -1201,23 +1209,33 @@ func nameWords(_ s: String) -> [String] {
 }
 
 /// Stops that turned out to be the same place become one: an event and the photos from it, or
-/// two groups of photos from one big room. Keeps the earlier arrival. In time order.
+/// two groups of photos from one big room. Keeps the earlier arrival, and every other place either
+/// could have been. In time order. Two homes with no location could be anywhere, so they stay two
+/// stops, and a home called what a bar is called isn't the bar.
 public func mergingSamePlace(_ stops: [MatchedStop], config: NightImportConfig = .standard) -> [MatchedStop] {
     var out: [MatchedStop] = []
-    for s in stops.sorted(by: { $0.arrivedAt < $1.arrivedAt }) {
-        if let i = out.firstIndex(where: {
+    for s in stops.sorted(by: { ($0.arrivedAt, $0.id) < ($1.arrivedAt, $1.id) }) {
+        if s.place.spot.isReal, let i = out.firstIndex(where: {
             $0.place.name == s.place.name
+                && PrivatePlace.isPrivate(subtype: $0.place.subtype) == PrivatePlace.isPrivate(subtype: s.place.subtype)
                 && distanceMeters($0.place.latitude, $0.place.longitude,
                                   s.place.latitude, s.place.longitude) <= config.sameEventMeters
         }) {
             out[i].photoCount += s.photoCount
             out[i].photoIds += s.photoIds
             out[i].eventTitle = out[i].eventTitle ?? s.eventTitle
-            // The surer of the two guesses speaks for the place.
+            // An event has no photos to say where it was: the photos that join it do.
+            out[i].photoSpot = out[i].photoSpot ?? s.photoSpot
+            var others = out[i].alternatives + s.alternatives
+            // The surer of the two guesses speaks for the place, with its own pin, so the guess is
+            // still the one marked among its choices.
             if (s.verdict?.confidence ?? 0) > (out[i].verdict?.confidence ?? 0) {
                 out[i].verdict = s.verdict
                 out[i].topOptions = s.topOptions
+                out[i].place = s.place
+                others = s.alternatives + out[i].alternatives
             }
+            out[i].alternatives = Array(PlaceChoices.distinct(others, besides: out[i].place).prefix(config.maxAlternatives))
             let offered = Set(out[i].friendTags.map(\.friend.userId))
             out[i].friendTags += s.friendTags.filter { !offered.contains($0.friend.userId) }
         } else {

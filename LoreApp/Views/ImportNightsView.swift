@@ -1235,19 +1235,22 @@ struct ImportPlaceSearchSheet: View {
     let time: String
     let latitude: Double
     let longitude: Double
+    /// The stop is someone's place now: a typed name search can't place gets no spot from it.
+    let isPrivate: Bool
     /// Screenshots: the search with text typed and made-up results. Nil is the real one.
     let searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)?
     let onPick: (ImportPlace) -> Void
     @State private var found: [StopDraft] = []
     @Environment(\.dismiss) private var dismiss
 
-    init(placeName: String, time: String, latitude: Double, longitude: Double,
+    init(placeName: String, time: String, latitude: Double, longitude: Double, isPrivate: Bool,
          searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil,
          onPick: @escaping (ImportPlace) -> Void) {
         self.placeName = placeName
         self.time = time
         self.latitude = latitude
         self.longitude = longitude
+        self.isPrivate = isPrivate
         self.searchField = searchField
         self.onPick = onPick
     }
@@ -1255,7 +1258,8 @@ struct ImportPlaceSearchSheet: View {
     init(stop: MatchedStop, searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil,
          onPick: @escaping (ImportPlace) -> Void) {
         self.init(placeName: stop.place.name, time: shortTime(stop.clockMinutes()), latitude: stop.place.latitude,
-                  longitude: stop.place.longitude, searchField: searchField, onPick: onPick)
+                  longitude: stop.place.longitude, isPrivate: PrivatePlace.isPrivate(subtype: stop.place.subtype),
+                  searchField: searchField, onPick: onPick)
     }
 
     var body: some View {
@@ -1283,22 +1287,27 @@ struct ImportPlaceSearchSheet: View {
             }
         }
         .onChange(of: found.map { "\($0.tmpId)|\($0.pending)" }) { _, _ in
-            guard let draft = found.first, let place = Self.place(from: draft, latitude: latitude, longitude: longitude) else { return }
+            guard let draft = found.first, let place = Self.place(from: draft, latitude: latitude, longitude: longitude,
+                                                                          isPrivate: isPrivate) else { return }
             onPick(place)
             dismiss()
         }
     }
 
     /// The stop's new place once search has looked it up. A name that never resolved to a spot
-    /// stays where the stop was: that's where the photos were taken.
+    /// stays where the stop was: that's where the photos were taken. At someone's place it gets no
+    /// spot at all, so a home never ends up on a map under a typed name
+    /// (`PlaceChoices.spotForTypedName`).
     static func place(from draft: StopDraft, near stop: MatchedStop) -> ImportPlace? {
-        place(from: draft, latitude: stop.place.latitude, longitude: stop.place.longitude)
+        place(from: draft, latitude: stop.place.latitude, longitude: stop.place.longitude,
+              isPrivate: PrivatePlace.isPrivate(subtype: stop.place.subtype))
     }
 
-    static func place(from draft: StopDraft, latitude: Double, longitude: Double) -> ImportPlace? {
+    static func place(from draft: StopDraft, latitude: Double, longitude: Double, isPrivate: Bool) -> ImportPlace? {
         let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !draft.pending, !name.isEmpty else { return nil }
+        let typed = PlaceChoices.spotForTypedName(latitude: latitude, longitude: longitude, isPrivate: isPrivate)
         return ImportPlace(name: name, category: draft.category, subtype: draft.subtype, area: draft.area,
-                           latitude: draft.latitude ?? latitude, longitude: draft.longitude ?? longitude)
+                           latitude: draft.latitude ?? typed.latitude, longitude: draft.longitude ?? typed.longitude)
     }
 }

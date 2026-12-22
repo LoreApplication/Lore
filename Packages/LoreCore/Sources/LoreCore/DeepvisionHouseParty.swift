@@ -93,6 +93,8 @@ extension DeepvisionNight {
         let calendar = storedDayCalendar(timeZone: timeZone)
         var result = stops
         var groups: [[(id: String, takenAt: Date)]] = []
+        /// How many photos from before a stop began have gone to the front of it.
+        var ahead: [Int: Int] = [:]
         /// How long before or after the stop `date` was. 0: during it.
         func gap(_ stop: Stop, _ date: Date) -> TimeInterval {
             max(0, stop.arrival.timeIntervalSince(date), date.timeIntervalSince(stop.departure))
@@ -106,7 +108,14 @@ extension DeepvisionNight {
             // Measured from the stops as they were found, so a run of photos can't walk a stop on.
             if let nearest = stops.indices.min(by: { gap(stops[$0], photo.takenAt) < gap(stops[$1], photo.takenAt) }),
                gap(stops[nearest], photo.takenAt) <= attachMinutes * 60 {
-                result[nearest].photoIds.append(photo.id)
+                // Photos stay in the order they were taken, as far as it's known: one from before the
+                // stop's own goes ahead of them.
+                if photo.takenAt < stops[nearest].arrival {
+                    result[nearest].photoIds.insert(photo.id, at: ahead[nearest, default: 0])
+                    ahead[nearest, default: 0] += 1
+                } else {
+                    result[nearest].photoIds.append(photo.id)
+                }
                 result[nearest].arrival = min(result[nearest].arrival, photo.takenAt)
                 result[nearest].departure = max(result[nearest].departure, photo.takenAt)
                 outcomes.append(PhotoOutcome(photoId: photo.id, fate: .stop, stopId: result[nearest].id,

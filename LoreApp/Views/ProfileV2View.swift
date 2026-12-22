@@ -7,8 +7,10 @@ import LoreCore
 // - People: the layered web with a Web / List toggle (PeopleWebView.swift, PeopleListView.swift).
 //   A tap on a face opens a card; its name opens that profile on its People tab, with a
 //   breadcrumb row on top ("Noah › Ben › Dante").
-// - Nights: a month calendar with a dot on each night out, then every night newest first. No #1
-//   hero on top.
+// - Nights: your #1 and Lately (ProfileShelf.swift) on top, then a month calendar with a dot on
+//   each night out, then every night newest first. The #1 and Lately used to sit above the tabs;
+//   Ben and Noah moved them here (Dec 19) so the header is short and the web fits on the first
+//   screen.
 // - Gallery: every photo from their posted nights, newest first.
 //
 // On someone else's profile, "You and Ben · 3 weekends in a row" sits under the header when you
@@ -33,6 +35,8 @@ struct ProfileV2Fixture {
     var myId: String? = nil
     var togetherLine: String? = nil
     var togetherNightIds: [String] = []
+    /// A friend's shared web: the people who came along on your nights together, given up front.
+    var sharedPeople: [PeopleRow]? = nil
     /// The friend's #1 for their shelf (nil: no card). ProfileShelf.swift.
     var friendTopNight: ShelfTopNight? = nil
     var initialTab: ProfileV2Tab = .people
@@ -213,28 +217,24 @@ struct ProfileBreadcrumbRow: View {
 /// line so no label is cut.
 struct ProfileV2TabBar: View {
     @Binding var selection: ProfileV2Tab
-    @ScaledMetric(relativeTo: .body) private var iconHeight: CGFloat = 22
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// The mockups' tabs (`.ptabs`): "people nights gallery", lowercase Gelasio semibold italic
+    /// 21, 26 pt apart, 24 pt in; the one you're on in the text colour with a short gradient bar
+    /// under it. One under the other when they don't fit side by side.
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) {
-                ForEach(ProfileV2Tab.allCases) { tab in
-                    button(tab, stacked: true).frame(maxWidth: .infinity)
-                }
+            HStack(spacing: 26) {
+                ForEach(ProfileV2Tab.allCases) { tab in button(tab) }
+                Spacer(minLength: 0)
             }
-            VStack(spacing: 0) {
-                ForEach(ProfileV2Tab.allCases) { tab in
-                    button(tab, stacked: false).frame(maxWidth: .infinity, alignment: .leading)
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(ProfileV2Tab.allCases) { tab in button(tab) }
             }
-            // With the bar's own padding, the rows start at the page's edge like everything else.
-            .padding(.horizontal, Theme.pageEdge - Theme.spaceSM)
         }
-        .padding(.horizontal, Theme.spaceSM)
-        .frame(maxWidth: .infinity)
-        // Behind the tabs, so the picked tab's line isn't half covered by it.
-        .background(alignment: .bottom) { Rectangle().fill(Theme.border).frame(height: 1) }
-        .background(Theme.background)
+        .padding(.horizontal, 24)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(Facelift.Colors.background)
         .accessibilityElement(children: .contain)
     }
 
@@ -246,34 +246,188 @@ struct ProfileV2TabBar: View {
         }
     }
 
-    private func button(_ tab: ProfileV2Tab, stacked: Bool) -> some View {
+    private func button(_ tab: ProfileV2Tab) -> some View {
         let selected = tab == selection
-        let layout = stacked
-            ? AnyLayout(VStackLayout(spacing: Theme.spaceXS))
-            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
-        return Button { selection = tab } label: {
-            layout {
-                // One height for all three: the symbols differ, which put "Gallery" higher than the rest.
-                Image(systemName: Self.symbol(tab))
-                    .font(Theme.body)
-                    .frame(height: iconHeight)
-                    .accessibilityHidden(true)
-                Text(tab.title)
-                    .font(Theme.meta.weight(.semibold))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .foregroundColor(selected ? Theme.text : Theme.textSecondary)
-            .padding(.vertical, Theme.spaceSM).padding(.horizontal, stacked ? Theme.spaceSM : 0)
-            .frame(minHeight: Theme.minTarget)
-            .overlay(alignment: .bottom) {
-                Capsule().fill(selected ? Theme.accent : Color.clear).frame(height: 2)
-            }
-            .contentShape(Rectangle())
+        return Button {
+            withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { selection = tab }
+        } label: {
+            Text(tab.title.lowercased())
+                .font(Facelift.Fonts.serif(21, relativeTo: .title3))
+                .tracking(0.1)
+                .foregroundColor(selected ? Facelift.Colors.text : Facelift.Colors.textSecondary)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 1)
+                .frame(minHeight: Facelift.minTarget)
+                .overlay(alignment: .bottom) {
+                    Capsule().fill(Facelift.Gradients.pastel)
+                        .frame(width: 20, height: 3)
+                        .scaleEffect(x: selected ? 1 : 0, y: 1)
+                        .padding(.bottom, 3)
+                }
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+// MARK: - The facelift profile tile
+
+/// One stat in the tile: "32" over "nights".
+struct ProfileTileStat: Identifiable, Equatable {
+    let value: String
+    let label: String
+    var id: String { label }
+}
+
+/// The profile header as the mockups draw it (`.phead`): the pastel gradient with a grain and two
+/// soft blobs, 36 pt corners at the foot; a dark round avatar with its initial in Gelasio; the
+/// name in Gelasio semibold italic 48; @username; and the stats in it, Gelasio numbers over DM
+/// Mono labels with a hairline between. Round glass buttons on the right (share, settings).
+struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
+    let name: String
+    let username: String
+    let stats: [ProfileTileStat]
+    @ViewBuilder let avatar: () -> Avatar
+    @ViewBuilder let actions: () -> Actions
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                avatar()
+                Spacer(minLength: 0)
+                actions()
+            }
+            Text(name)
+                .font(Facelift.Fonts.serif(48, relativeTo: .largeTitle))
+                .foregroundColor(Facelift.Colors.ink)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                .minimumScaleFactor(0.5)
+                .padding(.top, -4).padding(.leading, -1)
+                .accessibilityAddTraits(.isHeader)
+            if !username.isEmpty {
+                Text("@\(username)")
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(Facelift.Colors.ink.opacity(0.66))
+                    .lineLimit(1)
+                    .padding(.leading, 1)
+            }
+            if !stats.isEmpty {
+                statsRow.padding(.top, 22)
+            }
+        }
+        .padding(.horizontal, 20).padding(.top, 6).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { FaceliftTileBackground() }
+        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous))
+    }
+
+    private var statsRow: some View {
+        WrapHStack(spacing: 0) {
+            ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(stat.value)
+                            .font(Facelift.Fonts.serifUpright(20, relativeTo: .title3))
+                            .tracking(-0.2)
+                            .foregroundColor(Facelift.Colors.ink)
+                        Text(stat.label)
+                            .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
+                            .foregroundColor(Facelift.Colors.ink.opacity(0.62))
+                    }
+                    .fixedSize()
+                    if index < stats.count - 1 {
+                        Rectangle().fill(Facelift.Colors.ink.opacity(0.14)).frame(width: 1)
+                            .padding(.horizontal, 16)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// The tile's ground: `radial-gradient(130% 120% at 16% 22%, #FFE3EC, #F9A8C9 28%, #FFCBA4 62%,
+/// #CDB4F6)`, two white blobs at 32%, and the grain.
+struct FaceliftTileBackground: View {
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack {
+                Color(red: 0xCD / 255, green: 0xB4 / 255, blue: 0xF6 / 255)
+                EllipticalGradient(stops: [
+                    .init(color: Color(red: 0xFF / 255, green: 0xE3 / 255, blue: 0xEC / 255), location: 0),
+                    .init(color: Color(red: 0xF9 / 255, green: 0xA8 / 255, blue: 0xC9 / 255), location: 0.28),
+                    .init(color: Color(red: 0xFF / 255, green: 0xCB / 255, blue: 0xA4 / 255), location: 0.62),
+                    .init(color: Color(red: 0xCD / 255, green: 0xB4 / 255, blue: 0xF6 / 255), location: 1),
+                ], center: .center, startRadiusFraction: 0, endRadiusFraction: 1)
+                .frame(width: w * 2.6, height: h * 2.4)
+                .position(x: w * 0.16, y: h * 0.22)
+                Circle().fill(Color.white.opacity(0.32))
+                    .frame(width: 240, height: 240)
+                    .position(x: w + 90 - 120, y: -120 + 120)
+                Circle().fill(Color.white.opacity(0.32 * 0.55))
+                    .frame(width: 130, height: 130)
+                    .position(x: w - 70 - 65, y: h + 84 - 65)
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+        .faceliftGrain()
+        .accessibilityHidden(true)
+    }
+}
+
+/// A round glass button on the tile (`.hacts .circ`): 44 pt, white at 42%, ink icon.
+struct FaceliftTileButton: View {
+    let symbol: String
+    let label: String
+    var dot = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundColor(Facelift.Colors.ink)
+                .frame(width: Facelift.minTarget, height: Facelift.minTarget)
+                .background(Circle().fill(Color.white.opacity(0.42)))
+                .overlay(alignment: .topTrailing) {
+                    if dot { Circle().fill(Facelift.Colors.ink).frame(width: 8, height: 8).offset(x: -6, y: 6) }
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The tile's avatar (`.hav`): 46 pt, near-black, the initial in Gelasio italic; the photo when
+/// there is one.
+struct FaceliftTileAvatar: View {
+    let initial: String
+    let photoURL: String?
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Facelift.Colors.ink.opacity(0.88))
+            Text(initial)
+                .font(Facelift.Fonts.serif(22, relativeTo: .title3))
+                .foregroundColor(Color(red: 0xFF / 255, green: 0xF3 / 255, blue: 0xEC / 255))
+            if let photoURL, let url = URL(string: photoURL) {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: Color.clear
+                    }
+                }
+            }
+        }
+        .frame(width: 46, height: 46)
+        .clipShape(Circle())
     }
 }
 
@@ -505,23 +659,25 @@ struct ProfileV2OwnPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
-                    .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
-                // Your #1 and Lately (ProfileShelf.swift).
-                OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
+                // The #1 and Lately are on Nights now: the header stays short, so the web fits on
+                // the first screen.
                 ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true }))
-                    .padding(.top, Theme.spaceLG)
+                    .padding(.top, 6)
                 switch tab {
                 case .people:
                     OwnPeopleSection(model: people, me: me, nights: Array(model.db.evenings.values),
+                                     nightTags: model.db.nightTags, photosByNight: photosByNight,
                                      initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
                                      onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
-                        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+                        .padding(.top, Facelift.Space.md)
                 case .nights:
                     let nights = timeline
                     if nights.isEmpty {
                         EmptyStateBlock(copy: EmptyStates.profileNights, onLogNight: onLogNight)
                             .padding(.top, Theme.spaceMD)
                     } else {
+                    // Your #1 and Lately (ProfileShelf.swift).
+                    OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
                     NightsCalendarView(nights: nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
                                        onOpen: { recap = ProfileV2NightID(value: $0) })
                         .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
@@ -544,6 +700,7 @@ struct ProfileV2OwnPage: View {
                 }
             }
         }
+        .background(Facelift.Colors.background.ignoresSafeArea())
         // As Profile v1 does: the card of the night just logged, under the calendar, comes
         // into view (`NightsView` gives each card `ProfileScrollID.night`).
         .task(id: scrollToNight) {
@@ -600,8 +757,10 @@ struct ProfileV2OwnPage: View {
 
 // MARK: - Someone else's profile
 
-/// Someone else's profile with the flag on: the header FriendProfileView builds, "You and Ben",
-/// then the three tabs. `status` (blocked, loading, private, failed) shows in place of the tabs.
+/// Someone else's profile with the flag on (people-core pick 2): the slim bar FriendProfileView
+/// builds, then your shared web first ("12 nights together", the two of you in the middle, the
+/// people who came along around you, the film strip), then "Sam's top nights" with their stats,
+/// then their tabs. `status` (blocked, loading, private, failed) shows in place of all of it.
 struct FriendProfileV2Page: View {
     @ObservedObject var model: FriendProfileModel
     let showScores: Bool
@@ -617,8 +776,13 @@ struct FriendProfileV2Page: View {
     @State private var pair: CirclePair?
     /// A face tapped where nobody above pushes profiles (outside a profile sheet).
     @State private var shownProfile: FriendRef?
+    @StateObject private var mutuals = MutualsModel()
+    @State private var showRankInfo = false
+    @StateObject private var cityRank = FriendCityRankModel()
+    @ObservedObject private var snapshot = MyNightsSnapshot.shared
     @Environment(\.openFriendProfile) private var openProfile
     @Environment(\.closeFriendProfile) private var closeProfile
+    @Environment(\.friendExtrasFixture) private var extrasFixture
 
     init(model: FriendProfileModel, showScores: Bool, crumbDepth: Int?, header: AnyView, status: AnyView?,
          fixture: ProfileV2Fixture? = nil) {
@@ -636,6 +800,72 @@ struct FriendProfileV2Page: View {
     private var myId: String? { fixture?.myId ?? SupabaseAPI.shared.userId }
     private var firstName: String { profileFirstName(model.shownName) }
 
+    private var friendOwner: CircleOwner {
+        CircleOwner(id: model.userId, firstName: firstName, initial: model.initial, avatarURL: model.avatarURL)
+    }
+
+    private var meOwner: CircleOwner {
+        CircleOwner(id: myId ?? "", firstName: "You", initial: snapshot.initial ?? "Y", avatarURL: snapshot.avatarURL)
+    }
+
+    /// "41 nights" (or "41+ nights" while more are loading).
+    private var nightsLine: String? {
+        guard model.canSeeNights, !model.posts.isEmpty else { return nil }
+        return model.moreToLoad ? "\(model.posts.count)+ nights" : countWord(model.posts.count, "night")
+    }
+
+    /// Their stats under "Sam's top nights": nights and their Top % in NYC (as their header had).
+    private var topStats: [ProfileTileStat] {
+        var out: [ProfileTileStat] = []
+        if model.canSeeNights, !model.posts.isEmpty {
+            out.append(ProfileTileStat(value: model.moreToLoad ? "\(model.posts.count)+" : "\(model.posts.count)",
+                                       label: model.posts.count == 1 ? "night" : "nights"))
+        }
+        if let bucket = cityRank.bucket { out.append(ProfileTileStat(value: bucket.label, label: "in NYC")) }
+        return out
+    }
+
+    /// Your nights together and who came along, from what's loaded (their nights, your library).
+    private var sharedData: (rows: [FriendSharedNightRow], people: [PeopleRow]) {
+        let built = friendSharedNights(ids: together.nightIds, posts: model.posts, db: snapshot.db,
+                                       members: circle.circle.members, showScores: showScores)
+        let people = fixture?.sharedPeople
+            ?? PeopleSharedWeb.people(on: built.nights, me: myId, friend: model.userId)
+        return (built.rows, people)
+    }
+
+    /// The people you both go out with, for the web with no nights yet.
+    private var mutualRows: [PeopleRow] {
+        mutuals.people.map {
+            PeopleRow(id: $0.userId, userId: $0.userId, username: $0.username,
+                      name: ($0.displayName?.isEmpty == false ? $0.displayName : nil) ?? $0.username,
+                      avatarUrl: $0.avatarUrl, kind: .lore, nightsTogether: 0)
+        }
+    }
+
+    @ViewBuilder private var shared: some View {
+        let data = sharedData
+        FriendSharedSection(friend: friendOwner, me: meOwner, nightCount: together.nightIds.count, rows: data.rows,
+                            people: data.people, mutuals: mutualRows, freezesOrbit: fixture != nil,
+                            onSeeAll: {
+                                if let myId {
+                                    pair = CirclePair(a: myId, b: model.userId, title: "You and \(firstName)",
+                                                      nightIds: together.nightIds.isEmpty ? nil : together.nightIds)
+                                }
+                            },
+                            onOpenNight: { openNight = ProfileV2NightID(value: $0) },
+                            onOpenPerson: { row in
+                                guard let id = row.userId else { return }
+                                let ref = FriendRef(id: id, username: row.username, displayName: row.name, avatarURL: row.avatarUrl)
+                                if let openProfile { openProfile(ref) } else { shownProfile = ref }
+                            },
+                            onLogNight: {
+                                guard fixture == nil else { return }
+                                let request = LogNightWithRouter.Request(friendId: model.userId, name: firstName)
+                                afterClosingFriendProfile(closeProfile) { LogNightWithRouter.shared.request = request }
+                            })
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -644,29 +874,31 @@ struct FriendProfileV2Page: View {
                         .padding(.horizontal, Theme.pageEdge)
                 }
                 header
-                    .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
                 if let status {
                     status
                         .padding(.horizontal, Theme.pageEdge)
                 } else {
-                    if let line = together.line, !model.isMe {
-                        YouAndCard(line: line) {
-                            if let myId {
-                                pair = CirclePair(a: myId, b: model.userId, title: "You and \(firstName)",
-                                                  nightIds: together.nightIds.isEmpty ? nil : together.nightIds)
-                            }
-                        }
-                        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
+                    if !model.isMe {
+                        shared
+                        FriendTopNightsSection(friendFirstName: firstName, nightsLine: nightsLine, stats: topStats,
+                                               top: Array(friendRankedPosts(model.posts).prefix(3)),
+                                               showScores: showScores,
+                                               onOpen: { openNight = ProfileV2NightID(value: $0) },
+                                               onTapRank: { showRankInfo = true })
                     }
-                    // Their #1 and Lately (ProfileShelf.swift).
-                    FriendProfileShelf(model: model, myId: myId, togetherIds: together.nightIds,
-                                       preview: fixture.map { $0.friendTopNight })
                     ProfileV2TabBar(selection: $tab)
-                        .padding(.top, Theme.spaceLG)
+                        .padding(.top, Facelift.Space.xl)
                     tabContent
                     Color.clear.frame(height: Theme.spaceXL)
                 }
             }
+        }
+        .background(Facelift.Colors.background.ignoresSafeArea())
+        .task(id: "mutuals|\(model.userId)") {
+            if let extrasFixture { mutuals.useFixture(extrasFixture.mutuals, owner: model.userId); cityRank.useFixture(extrasFixture.cityRank); return }
+            guard fixture == nil else { return }
+            await mutuals.load(me: myId, owner: model.userId)
+            await cityRank.load(userId: model.userId)
         }
         .task(id: model.canSeeNights) {
             guard status == nil || model.canSeeNights else { return }
@@ -682,6 +914,12 @@ struct FriendProfileV2Page: View {
         .sheet(item: $pair) { pair in
             CircleNightsSheet(pair: pair)
         }
+        .sheet(isPresented: $showRankInfo) {
+            if let bucket = cityRank.bucket {
+                FriendTopPercentSheet(firstName: firstName, bucket: bucket)
+                    .presentationDetents([.medium])
+            }
+        }
         .sheet(item: $shownProfile) { ref in
             FriendProfileSheet(root: ref)
                 .environment(\.nightScoresVisible, showScores)
@@ -695,7 +933,9 @@ struct FriendProfileV2Page: View {
             FriendPeopleSection(circle: circle.circle, loaded: circle.loaded,
                                 owner: CircleOwner(id: model.userId, firstName: firstName, initial: model.initial,
                                                    avatarURL: model.avatarURL),
-                                myId: myId, initialMode: fixture?.peopleMode,
+                                myId: myId, posts: model.canSeeNights ? model.posts : [],
+                                initialMode: fixture?.peopleMode, initialSelection: fixture?.peopleSelection,
+                                isPreview: fixture != nil,
                                 onOpenProfile: { ref in
                                     if let openProfile { openProfile(ref) } else { shownProfile = ref }
                                 },
@@ -703,8 +943,11 @@ struct FriendProfileV2Page: View {
                                     guard fixture == nil else { return }
                                     afterClosingFriendProfile(closeProfile) { OwnProfileRouter.shared.request = OwnProfileRouter.Request() }
                                 })
-                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
+                .padding(.top, Facelift.Space.md)
         case .nights:
+            // Their #1 and Lately (ProfileShelf.swift).
+            FriendProfileShelf(model: model, myId: myId, togetherIds: together.nightIds,
+                               preview: fixture.map { $0.friendTopNight })
             NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
                                onOpen: { openNight = ProfileV2NightID(value: $0) })
                 .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
@@ -834,6 +1077,445 @@ struct FollowingListSheet: View {
             people = try await SupabaseAPI.shared.fetchTaggableFriends()
         } catch {
             failed = true
+        }
+    }
+}
+
+// MARK: - A friend's profile: your shared web first (people-core pick 2)
+
+/// One of your nights with a friend, for the film strip and the one-night card.
+struct FriendSharedNightRow: Identifiable, Equatable {
+    let id: String
+    let title: String
+    /// "yyyy-MM-dd".
+    let date: String
+    let coverURL: String?
+    /// Your score or band, when it shows ("9.1").
+    let score: String?
+}
+
+/// Your nights with this friend, newest first, and who was on each: their posted nights you can
+/// open (from `nights_together`), else your own copy on this phone. Names come from their circle
+/// or your own tags; a tag with neither shows its username.
+func friendSharedNights(ids: [String], posts: [FeedPost], db: AppDatabase, members: [CircleMember],
+                        showScores: Bool) -> (rows: [FriendSharedNightRow], nights: [PeopleSharedNight]) {
+    var names: [String: String] = [:]
+    for m in members { names[m.userId.lowercased()] = m.shownName }
+    for tags in db.nightTags.values {
+        for t in tags where names[t.friend.id.lowercased()] == nil {
+            names[t.friend.id.lowercased()] = t.friend.displayName ?? t.friend.username
+        }
+    }
+    let byId = Dictionary(posts.map { (($0.nightId ?? $0.id).lowercased(), $0) }, uniquingKeysWith: { a, _ in a })
+    var rows: [FriendSharedNightRow] = []
+    var nights: [PeopleSharedNight] = []
+    var seen = Set<String>()
+    for raw in ids {
+        let id = raw.lowercased()
+        guard seen.insert(id).inserted else { continue }
+        if let post = byId[id] {
+            rows.append(FriendSharedNightRow(id: post.nightId ?? post.id, title: post.title, date: post.nightDate ?? "",
+                                             coverURL: post.photosCoverFirst.first,
+                                             score: simpleRowScore(post.score, scoresVisible: showScores,
+                                                                   bandLabel: bandForScore(post.score).label)))
+            nights.append(PeopleSharedNight(id: id, people: post.tagged.map {
+                PeopleSharedPerson(id: $0.id, name: names[$0.id.lowercased()] ?? $0.username, username: $0.username,
+                                   avatarUrl: $0.avatarURL)
+            }))
+        } else if let key = db.evenings.keys.first(where: { $0.lowercased() == id }), let ev = db.evenings[key] {
+            rows.append(FriendSharedNightRow(id: key, title: ev.title, date: ev.date, coverURL: nil, score: nil))
+            nights.append(PeopleSharedNight(id: id, people: (db.nightTags[key] ?? []).map {
+                PeopleSharedPerson(id: $0.friend.id,
+                                   name: names[$0.friend.id.lowercased()] ?? $0.friend.displayName ?? $0.friend.username,
+                                   username: $0.friend.username, avatarUrl: $0.friend.avatarUrl)
+            }))
+        }
+    }
+    return (PeopleNightsOrder.newestFirst(rows, date: { $0.date }), nights)
+}
+
+/// The top of a friend's profile under the slim bar (`.shd` + `.fweb`): "you & sam" in DM Mono,
+/// "12 nights together" in Gelasio 31 with See all, your shared web, then the film strip of
+/// those nights (newest first). One night: "1 night together" and that night as a card. None:
+/// "You both go out with Ben and Jake", the two of you apart, and "Log a night with Dana".
+struct FriendSharedSection: View {
+    let friend: CircleOwner
+    let me: CircleOwner
+    /// Nights together (`nights_together`), even past the ones loaded.
+    let nightCount: Int
+    let rows: [FriendSharedNightRow]
+    let people: [PeopleRow]
+    let mutuals: [PeopleRow]
+    var freezesOrbit = false
+    let onSeeAll: () -> Void
+    let onOpenNight: (String) -> Void
+    let onOpenPerson: (PeopleRow) -> Void
+    let onLogNight: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading
+                .padding(.leading, 24).padding(.trailing, 14).padding(.top, 14)
+            PeopleSharedWebView(people: nightCount > 0 ? people : mutuals, friend: friend, me: me, nights: nightCount,
+                                freezesOrbit: freezesOrbit, onOpen: onOpenPerson)
+                .padding(.top, 6)
+            if nightCount > 1 || (nightCount > 0 && rows.count > 1) {
+                NightsFilmStrip(rows: rows, onOpen: onOpenNight)
+                    .padding(.top, 4)
+            } else if nightCount > 0, let only = rows.first {
+                FriendOneNightCard(row: only, friendFirstName: friend.firstName) { onOpenNight(only.id) }
+                    .padding(.horizontal, 16).padding(.top, 12)
+            } else if nightCount == 0 {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(PeopleSharedCopy.zeroBody(friendFirstName: friend.firstName))
+                        .font(.system(size: 15)).foregroundColor(Facelift.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(PeopleSharedCopy.logWith(friendFirstName: friend.firstName), action: onLogNight)
+                        .buttonStyle(.gradientPill)
+                        .frame(minHeight: 48)
+                }
+                .padding(.horizontal, 24).padding(.top, 4)
+            }
+        }
+    }
+
+    private var heading: some View {
+        HStack(alignment: .bottom, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(PeopleSharedCopy.kicker(friendFirstName: friend.firstName, nights: nightCount))
+                    .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                    .foregroundColor(Facelift.Colors.textSecondary)
+                Text(nightCount > 0 ? PeopleSharedCopy.title(nights: nightCount)
+                                    : PeopleSharedCopy.zeroTitle(mutualFirstNames: mutuals.map(\.firstName)))
+                    .font(Facelift.Fonts.serifUpright(nightCount > 0 ? 31 : 25, relativeTo: .title))
+                    .tracking(-0.4)
+                    .foregroundColor(Facelift.Colors.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 0)
+            if nightCount > 1 {
+                Button(action: onSeeAll) {
+                    Text(PeopleSharedCopy.seeAll)
+                        .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Facelift.Colors.text)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: Facelift.minTarget)
+                        .background(Capsule().fill(Facelift.Colors.fill))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Lists your nights together, newest first")
+            }
+        }
+    }
+}
+
+/// Your nights together as a strip of film (`.film`): a near-black band with sprocket holes top
+/// and bottom, 122 × 158 frames 5 apart, your score in Gelasio on top, the night and its date at
+/// the foot. Swipe it.
+struct NightsFilmStrip: View {
+    let rows: [FriendSharedNightRow]
+    let onOpen: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 5) {
+                ForEach(rows) { row in
+                    Button { onOpen(row.id) } label: { frame(row) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score))
+                        .accessibilityHint("Opens the night")
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        .padding(.vertical, 15)
+        .background(Color(red: 0x0D / 255, green: 0x0C / 255, blue: 0x0B / 255))
+        .overlay(alignment: .top) { sprockets.padding(.top, 5) }
+        .overlay(alignment: .bottom) { sprockets.padding(.bottom, 5) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Your nights together")
+    }
+
+    /// Holes 8 × 6 every 15 pt, 3 in, at half strength.
+    private var sprockets: some View {
+        Canvas { ctx, size in
+            var x: CGFloat = 3
+            while x < size.width {
+                ctx.fill(Path(roundedRect: CGRect(x: x, y: 0, width: 8, height: 6), cornerRadius: 1.6),
+                         with: .color(Color(red: 0xF3 / 255, green: 0xEE / 255, blue: 0xE6 / 255).opacity(0.32)))
+                x += 15
+            }
+        }
+        .frame(height: 6)
+        .opacity(0.5)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func frame(_ row: FriendSharedNightRow) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color(red: 0x1A / 255, green: 0x17 / 255, blue: 0x16 / 255)
+            if let url = row.coverURL { ProfilePhoto(url: url) }
+            LinearGradient(stops: [.init(color: Color.black.opacity(0.28), location: 0),
+                                   .init(color: .clear, location: 0.26), .init(color: .clear, location: 0.44),
+                                   .init(color: Color(red: 8 / 255, green: 6 / 255, blue: 5 / 255).opacity(0.9), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            if let score = row.score {
+                Text(score)
+                    .font(Facelift.Fonts.serifUpright(15, relativeTo: .subheadline))
+                    .foregroundColor(.white)
+                    .padding(.leading, 8).padding(.top, 7)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Spacer(minLength: 0)
+                Text(row.title.isEmpty ? "A night out" : row.title)
+                    .font(Facelift.Fonts.serifUpright(13.5, relativeTo: .footnote))
+                    .foregroundColor(.white)
+                    .lineLimit(3)
+                if let d = PeopleWebCopy.shortDate(row.date) {
+                    Text(d)
+                        .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
+                        .foregroundColor(Color.white.opacity(0.66))
+                }
+            }
+            .padding(.leading, 9).padding(.trailing, 8).padding(.bottom, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+        }
+        .frame(width: 122, height: 158)
+        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+    }
+}
+
+/// Your one night with them (`.one1`): its photo, its name in Gelasio, "Dec 19 · your first with
+/// Jules", your score.
+struct FriendOneNightCard: View {
+    let row: FriendSharedNightRow
+    let friendFirstName: String
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                ZStack {
+                    Facelift.Colors.fill
+                    if let url = row.coverURL { ProfilePhoto(url: url) }
+                }
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.title.isEmpty ? "A night out" : row.title)
+                        .font(Facelift.Fonts.serifUpright(18, relativeTo: .headline))
+                        .foregroundColor(Facelift.Colors.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(PeopleSharedCopy.firstWith(friendFirstName: friendFirstName, date: row.date))
+                        .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                }
+                Spacer(minLength: 0)
+                if let score = row.score {
+                    Text(score)
+                        .font(Facelift.Fonts.serifUpright(24, relativeTo: .title2))
+                        .foregroundColor(Facelift.Colors.text)
+                }
+            }
+            .padding(.leading, 8).padding(.trailing, 14).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Facelift.Colors.card))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score))
+        .accessibilityHint("Opens the night")
+    }
+}
+
+/// "Sam's top nights" (`.fsec`): a hairline, the heading in Gelasio with "41 nights" in DM Mono,
+/// their stats (Gelasio numbers over DM Mono words), and their top three on a card: rank, photo,
+/// name, date, score.
+struct FriendTopNightsSection: View {
+    let friendFirstName: String
+    let nightsLine: String?
+    let stats: [ProfileTileStat]
+    let top: [RankedFriendPost]
+    let showScores: Bool
+    let onOpen: (String) -> Void
+    /// A tap on their Top %: what it means (a rough band, not a ranking).
+    var onTapRank: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(Facelift.Colors.line).frame(height: 1)
+            HStack(alignment: .firstTextBaseline) {
+                Text(PeopleSharedCopy.topNightsTitle(friendFirstName: friendFirstName))
+                    .font(Facelift.Fonts.serifUpright(19, relativeTo: .title3))
+                    .foregroundColor(Facelift.Colors.text)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                if let nightsLine {
+                    Text(nightsLine)
+                        .font(Facelift.Fonts.mono(12.5, relativeTo: .caption))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                }
+            }
+            .padding(.horizontal, 24).padding(.top, 20)
+            if !stats.isEmpty {
+                WrapHStack(spacing: 0) {
+                    ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
+                        HStack(spacing: 0) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(stat.value)
+                                    .font(Facelift.Fonts.serifUpright(21, relativeTo: .title3))
+                                    .foregroundColor(Facelift.Colors.text)
+                                Text(stat.label)
+                                    .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
+                                    .foregroundColor(Facelift.Colors.textSecondary)
+                            }
+                            .fixedSize()
+                            if index < stats.count - 1 {
+                                Rectangle().fill(Facelift.Colors.line).frame(width: 1).padding(.horizontal, 16)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .contentShape(Rectangle())
+                        .onTapGesture { if stat.label == "in NYC" { onTapRank?() } }
+                        .accessibilityAddTraits(stat.label == "in NYC" && onTapRank != nil ? .isButton : [])
+                        .accessibilityHint(stat.label == "in NYC" && onTapRank != nil ? "Says what it means" : "")
+                    }
+                }
+                .padding(.horizontal, 24).padding(.top, 12)
+            }
+            if !top.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(top.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { Rectangle().fill(Facelift.Colors.line).frame(height: 1) }
+                        row(item)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 4)
+                .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Facelift.Colors.card))
+                .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+                .padding(.horizontal, 16).padding(.top, 12)
+            }
+        }
+        .padding(.top, 26)
+    }
+
+    private func row(_ item: RankedFriendPost) -> some View {
+        let post = item.post
+        let score = simpleRowScore(post.score, scoresVisible: showScores, bandLabel: bandForScore(post.score).label)
+        let date = PeopleWebCopy.shortDate(post.nightDate)
+        return Button { onOpen(post.nightId ?? post.id) } label: {
+            HStack(spacing: 12) {
+                Text("\(item.rank)")
+                    .font(Facelift.Fonts.serifUpright(18, relativeTo: .headline))
+                    .foregroundColor(Facelift.Colors.text)
+                    .frame(width: 22)
+                ZStack {
+                    Facelift.Colors.fill
+                    if let url = post.photosCoverFirst.first { ProfilePhoto(url: url) }
+                }
+                .frame(width: 50, height: 56)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(post.title.isEmpty ? "A night out" : post.title)
+                        .font(Facelift.Fonts.serifUpright(16, relativeTo: .body))
+                        .foregroundColor(Facelift.Colors.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let date {
+                        Text(date)
+                            .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                            .foregroundColor(Facelift.Colors.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if let score {
+                    Text(score)
+                        .font(Facelift.Fonts.serifUpright(18, relativeTo: .headline))
+                        .foregroundColor(Facelift.Colors.text)
+                }
+            }
+            .padding(.vertical, 8)
+            .frame(minHeight: 62)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(friendFirstName)'s number \(item.rank), \(post.title)" + (date.map { ", \($0)" } ?? "")
+                            + (score.map { ", \($0)" } ?? ""))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// The slim bar on a friend's profile (`.fbar`): their face, their name in Gelasio and @username
+/// in DM Mono, and Following (a fill pill) on the right.
+struct FriendSlimBar: View {
+    let id: String
+    let name: String
+    let username: String
+    let initial: String
+    let avatarURL: String?
+    let follow: AnyView?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            PeopleMatteFace(id: id, name: name, initial: initial, photo: avatarURL, size: 40)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name)
+                    .font(Facelift.Fonts.serifUpright(19, relativeTo: .title3))
+                    .foregroundColor(Facelift.Colors.text)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .accessibilityAddTraits(.isHeader)
+                if !username.isEmpty {
+                    Text("@\(username)")
+                        .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                        .foregroundColor(Facelift.Colors.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 8)
+            if let follow { follow }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 56)
+    }
+}
+
+/// Following / Follow / Requested in the slim bar (`.fol`): 44 tall, the fill (the gradient to
+/// follow), with a chevron when you follow.
+struct FaceliftFollowPill: View {
+    let state: FollowState
+    var busy = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title)
+                if state == .following {
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).accessibilityHidden(true)
+                }
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundColor(state == .none ? Facelift.Colors.ink : Facelift.Colors.text)
+            .padding(.horizontal, 15)
+            .frame(minHeight: Facelift.minTarget)
+            .background {
+                if state == .none { Capsule().fill(Facelift.Gradients.pastel) } else { Capsule().fill(Facelift.Colors.fill) }
+            }
+            .contentShape(Capsule())
+            .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .accessibilityHint(state == .requested ? "Cancels your request" : (state == .following ? "Unfollows" : ""))
+    }
+
+    private var title: String {
+        switch state {
+        case .none: return "Follow"
+        case .requested: return "Requested"
+        case .following: return "Following"
         }
     }
 }

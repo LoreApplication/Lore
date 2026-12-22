@@ -362,8 +362,9 @@ struct CircleMemberRow: View {
 
 // MARK: - Nights those two shared
 
-/// A tap on a line: the nights both people are on that you can see, newest first. A tap on one
-/// opens it.
+/// "You and Ben" (and a tap on a line): the nights both people are on that you can see, newest
+/// first (`PeopleNightsOrder`, whatever order they arrive in), so the first row is the night a
+/// person's card calls the latest. A tap on one opens it.
 struct CircleNightsSheet: View {
     let pair: CirclePair
     /// Screenshot screens: the rows, given up front.
@@ -451,7 +452,7 @@ struct CircleNightsSheet: View {
 
     private func load() async {
         if let fixture {
-            phase = .loaded(fixture)
+            phase = .loaded(PeopleNightsOrder.newestFirst(fixture, date: { $0.date }))
             return
         }
         phase = .loading
@@ -462,7 +463,8 @@ struct CircleNightsSheet: View {
             } else {
                 ids = try await SupabaseAPI.shared.fetchNightsTogether(pair.a, pair.b)
             }
-            phase = .loaded(try await SupabaseAPI.shared.fetchNightBriefs(ids: ids))
+            let briefs = try await SupabaseAPI.shared.fetchNightBriefs(ids: ids)
+            phase = .loaded(PeopleNightsOrder.newestFirst(briefs, date: { $0.date }))
         } catch {
             phase = .failed
         }

@@ -243,10 +243,12 @@ struct LoreApp: App {
 /// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
 ///   `ProfileV2Shots.screens` (People, Nights, Gallery, a friend's profile).
 ///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
-/// - `shelf-…`: Profile v2's shelf, your #1 and Lately (`ProfileShelfShots.screens`).
+/// - `shelf-…`: Profile v2's shelf, your #1 and Lately, on the Nights tab (`ProfileShelfShots.screens`).
 /// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
-///   with 8 and with 40 people, the list, a new account's empty state, a friend's web with
-///   "+3 private", and the list an accessibility text size opens on.
+///   with 8 and with 40 people (your closest 15 and "More"), the card over the page (Ben's, a
+///   private account's, Sam's with the photo from your latest night together), the list, a new
+///   account's empty state, a friend's web with "+3 private", and the list an accessibility text
+///   size opens on.
 /// - `nav-…`: nav v2 as the launch build draws it (`NavV2Shots.screens`, ProfileV2Screenshots.swift):
 ///   Feed with the Activity bell, Activity opened from it (over Feed), and the Lists tab.
 /// - `name-only-search`: "Theo" typed: Theo Lam from your contacts, then your own Theo "From

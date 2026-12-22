@@ -278,48 +278,82 @@ struct ProfileView: View {
             }
     }
 
-    /// Avatar, name, @handle and "42 nights"; your bio; "Top 5% in NYC" and your streak (on your
-    /// profile only); Following (no counts, ever); Edit profile and Share profile.
+    /// The facelift tile (people-web v3, "A short header with the stats inside it"): your avatar,
+    /// name and @handle on the pastel gradient, with your nights, weeks in a row (from 2) and Top %
+    /// in NYC inside it, and Share and Settings. Under it, your bio; Year in review once earned;
+    /// Following (no counts, ever). Your #1 and Lately are on the Nights tab.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
-        VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            ProfileV2Identity(avatar: AnyView(simpleAvatarButton), name: shownName, username: handle,
-                              nightsLine: nightTotal > 0 ? countWord(nightTotal, "night") : nil)
-            // A photo change that didn't save: the old photo is back. Clears after a few seconds.
-            if let message = profile.avatarChangeError {
-                Text(message)
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 0) {
+            FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st)) {
+                Button(action: tapAvatar) {
+                    Group {
+                        if let pending = profile.pendingAvatar {
+                            Image(uiImage: pending).resizable().scaledToFill()
+                                .frame(width: 46, height: 46).clipShape(Circle())
+                        } else {
+                            FaceliftTileAvatar(initial: avatarInitial, photoURL: shownAvatarURL)
+                        }
+                    }
+                    .frame(width: Facelift.minTarget + 2, height: Facelift.minTarget + 2)
+                    .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(avatarAction.accessibilityLabel ?? "Profile photo")
+                .accessibilityHint(avatarAction.accessibilityHint ?? "")
+            } actions: {
+                HStack(spacing: 10) {
+                    FaceliftTileButton(symbol: preparingInvite ? "hourglass" : "square.and.arrow.up",
+                                       label: "Share profile") { Task { await shareProfile() } }
+                    FaceliftTileButton(symbol: "gearshape", label: "Settings") { headerSheet = .settings }
+                }
             }
-            if !bio.isEmpty {
-                Text(bio)
-                    .font(Theme.body).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: Facelift.Space.md) {
+                // A photo change that didn't save: the old photo is back. Clears after a few seconds.
+                if let message = profile.avatarChangeError {
+                    Text(message)
+                        .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !bio.isEmpty {
+                    Text(bio)
+                        .font(.system(size: 14)).foregroundColor(Facelift.Colors.text)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                // Year in review (and its longest-streak tile) once earned. Its only way in was the
+                // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
+                if unlocks.yearInReview,
+                   yearInReviewEntry(profileV2: true, tabsShown: ProfileFlags.showsTabs) == .profileHeader {
+                    yearCard(nights)
+                }
+                Button { showFollowing = true } label: {
+                    Text("Following")
+                        .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Facelift.Colors.text)
+                        .padding(.horizontal, 15)
+                        .frame(minHeight: Facelift.minTarget)
+                        .background(Capsule().fill(Facelift.Colors.fill))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Lists the people you follow")
+                if let inviteError {
+                    Text(inviteError)
+                        .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            ProfileV2Highlights(cityRank: cityRank, streakWeeks: fixture?.currentStreak ?? st.currentStreak)
-            // Year in review (and its longest-streak tile) once earned. Its only way in was the
-            // Stats tab's card, which the v2 profile doesn't have, so it couldn't be opened at all.
-            if unlocks.yearInReview,
-               yearInReviewEntry(profileV2: true, tabsShown: ProfileFlags.showsTabs) == .profileHeader {
-                yearCard(nights)
-            }
-            Button { showFollowing = true } label: {
-                Text("Following")
-                    .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.text)
-                    .frame(minHeight: Theme.minTarget)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Lists the people you follow")
-            ProfileV2PillRow {
-                ProfileV2Pill(title: "Edit profile") { showEdit = true }
-                ProfileV2Pill(title: "Share profile", busy: preparingInvite) { Task { await shareProfile() } }
-            }
-            if let inviteError {
-                Text(inviteError)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .padding(.horizontal, 24).padding(.top, 14)
         }
+    }
+
+    /// "32 nights", "4 weeks in a row" (from 2: one week is never a streak) and "Top 8% in NYC".
+    private func tileStats(_ st: NightStats) -> [ProfileTileStat] {
+        var out: [ProfileTileStat] = []
+        if nightTotal > 0 { out.append(ProfileTileStat(value: "\(nightTotal)", label: nightTotal == 1 ? "night" : "nights")) }
+        let weeks = fixture?.currentStreak ?? st.currentStreak ?? 0
+        if weeks >= 2 { out.append(ProfileTileStat(value: "\(weeks)", label: "weeks in a row")) }
+        if let cityRank { out.append(ProfileTileStat(value: cityRank.label, label: "in NYC")) }
+        return out
     }
 
     /// Shares your invite link (signup needs its code), as Feed's Invite does.

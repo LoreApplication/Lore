@@ -4,7 +4,7 @@ import LoreCore
 
 // Debug builds only: the Profile v2 shelf for PR screenshots (`-LoreShotScreen <name>`), drawn as
 // if `LaunchFlags.profileV2` were on, on Riley's and Sam's made-up nights (`ProfileShots`). No
-// network calls, nothing saves.
+// network calls, nothing saves. The shelf is on the Nights tab (Dec 19), so these open there.
 //
 // - `shelf-own`: your profile: "Top night" (WV Holiday Bar Crawl, #1 all time · Dec 2026) and
 //   Lately in one row (5A), with the ••• on the #1.
@@ -53,14 +53,14 @@ struct ProfileShelfShotScreen: View {
                 NavigationStack {
                     FriendProfileView(ref: FriendRef(id: ProfileShots.samId, username: "samokafor"),
                                       fixture: ProfileShots.samFixture,
-                                      v2Fixture: ProfileV2Shots.friendFixture)
+                                      v2Fixture: ProfileV2Shots.friendFixtureOpening(.nights))
                         .environment(\.nightScoresVisible, model.nightScoresVisible)
                 }
             } else {
                 VStack(spacing: 0) {
                     HeaderView(tab: .profile, followRequests: 0)
                     ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
-                                headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: .people))
+                                headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: .nights))
                     TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
                 }
             }

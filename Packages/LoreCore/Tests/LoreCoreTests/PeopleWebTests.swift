@@ -2,7 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// Profile v2's People tab as a layered web (PeopleWeb.swift): which ring, how big, where each face
-/// lands, "+N" on a crowded outer ring, the private bubble, and the card's words.
+/// lands, "More" past your closest 15, the private bubble, and the card's words.
 final class PeopleWebTests: XCTestCase {
 
     // MARK: - Helpers
@@ -106,7 +106,6 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(layout.nodes.count, 8)
         XCTAssertTrue(layout.bubbles.isEmpty)
         XCTAssertTrue(layout.hiddenIds.isEmpty)
-        XCTAssertFalse(layout.isOuterCollapsed)
         for node in layout.nodes {
             XCTAssertEqual(node.center.distance(to: layout.center), PeopleWeb.ringRadii[node.ring.rawValue],
                            accuracy: 0.001, node.id)
@@ -122,36 +121,53 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertEqual(layout.node("u-nina")?.diameter, 22.5)
     }
 
-    func testFortyPeopleCollapseTheOuterRingIntoPlusN() throws {
+    /// Ben and Noah, Dec 19: the web holds your closest 15 (`PeopleWebDensity.maxFaces`), and
+    /// everyone else is behind "More". This replaces the old rule (12 on the outer ring, then 10
+    /// faces without names and "+18"), which put a number on the size of the web.
+    func testFortyPeopleShowTheClosestFifteenAndMore() throws {
         let layout = PeopleWeb.layout(people: forty, width: 353)
-        XCTAssertTrue(layout.isOuterCollapsed)
-        XCTAssertEqual(layout.outerCount, 28)
-        let outerFaces = layout.nodes.filter { $0.ring == .outer }
-        XCTAssertEqual(outerFaces.count, PeopleWeb.outerFacesWhenCollapsed)
-        XCTAssertTrue(outerFaces.allSatisfy { !$0.showsLabel }, "a crowded outer ring has no names")
-        XCTAssertTrue(layout.nodes.filter { $0.ring != .outer }.allSatisfy(\.showsLabel))
+        XCTAssertEqual(layout.nodes.count, 15)
+        XCTAssertEqual(layout.nodes.map(\.id), PeopleWeb.ordered(forty).prefix(15).map(\.id),
+                       "the closest 15, in the web's order")
+        XCTAssertEqual(layout.nodes.filter { $0.ring == .inner }.count, 3)
+        XCTAssertEqual(layout.nodes.filter { $0.ring == .middle }.count, 9)
+        XCTAssertTrue(layout.nodes.allSatisfy(\.showsLabel), "every face has a name")
         let more = try XCTUnwrap(layout.bubbles.first)
         XCTAssertEqual(more.kind, .more)
-        XCTAssertEqual(more.count, 18)
-        XCTAssertEqual(layout.moreCount, 18)
+        XCTAssertTrue(layout.hasMore)
+        XCTAssertEqual(layout.moreCount, 25)
         XCTAssertEqual(angle(more.center, around: layout.center), -90, accuracy: 0.001)
-        // Nobody lost: drawn + in "+N" = everyone.
+        // Nobody lost: drawn + behind "More" = everyone.
         XCTAssertEqual(layout.nodes.count + layout.hiddenIds.count, 40)
         XCTAssertEqual(Set(layout.nodes.map(\.id) + layout.hiddenIds).count, 40)
         XCTAssertNotNil(layout.node("u-ben"))
         XCTAssertNotNil(layout.node("name:maya"), "Maya (3 nights) comes first on the outer ring")
+        XCTAssertNil(layout.node("u-pal25"), "one-night people past the closest 15 are in the list")
     }
 
-    func testTwelveOnTheOuterRingStillFitWithNames() {
-        let people = (0..<12).map { lore("P\($0)", 1) }
+    func testFifteenOnTheOuterRingStillFitThenMore() {
+        // Same nights and no dates, so the order falls back to the name: zero-padded, so P15 is
+        // the 16th closest (with "P9" it sorted after "P15" as text).
+        let people = (0..<15).map { lore(String(format: "P%02d", $0), 1) }
         let layout = PeopleWeb.layout(people: people, width: 353)
-        XCTAssertFalse(layout.isOuterCollapsed)
-        XCTAssertEqual(layout.nodes.count, 12)
+        XCTAssertEqual(layout.nodes.count, 15)
         XCTAssertTrue(layout.bubbles.isEmpty)
-        XCTAssertTrue(layout.nodes.allSatisfy(\.showsLabel))
-        let thirteen = PeopleWeb.layout(people: people + [lore("P12", 1)], width: 353)
-        XCTAssertTrue(thirteen.isOuterCollapsed)
-        XCTAssertEqual(thirteen.moreCount, 3)
+        XCTAssertFalse(layout.hasMore)
+        let sixteen = PeopleWeb.layout(people: people + [lore("P15", 1)], width: 353)
+        XCTAssertEqual(sixteen.nodes.count, 15)
+        XCTAssertEqual(sixteen.bubbles.map(\.kind), [.more])
+        XCTAssertEqual(sixteen.hiddenIds, ["u-p15"])
+    }
+
+    func testTheCapComesFromTheDensitySetting() {
+        let people = (0..<30).map { lore("P\($0)", 1) }
+        let twelve = PeopleWebDensity(maxFaces: 12, fadeStartNights: 10, fadeEndNights: 30, fadedOpacity: 0.4)
+        XCTAssertEqual(PeopleWeb.layout(people: people, width: 353, density: twelve).nodes.count, 12)
+        // The outer ring holds 17 places at most (16 faces and "More").
+        let lots = PeopleWebDensity(maxFaces: 40, fadeStartNights: 10, fadeEndNights: 30, fadedOpacity: 0.4)
+        let layout = PeopleWeb.layout(people: people, width: 353, density: lots)
+        XCTAssertEqual(layout.nodes.count + layout.bubbles.count, 17)
+        XCTAssertEqual(layout.nodes.count + layout.hiddenIds.count, 30)
     }
 
     func testACrowdedInnerRingSpillsIntoPlusN() {
@@ -161,7 +177,6 @@ final class PeopleWebTests: XCTestCase {
         XCTAssertLessThan(inner.count, 12)
         XCTAssertEqual(layout.moreCount, 12 - inner.count)
         XCTAssertEqual(inner.first?.id, "u-close0", "the closest stay on the web")
-        XCTAssertFalse(layout.isOuterCollapsed)
     }
 
     func testFriendsPrivatePeopleAreOneBubbleLastOnTheOuterRing() throws {
@@ -320,13 +335,12 @@ final class PeopleWebTests: XCTestCase {
 
     func testHeadingsBubblesAndKey() {
         XCTAssertEqual(PeopleWebCopy.subheading(isOwn: true, showsList: false), "Closer means more nights together")
-        XCTAssertEqual(PeopleWebCopy.subheading(isOwn: true, showsList: false, collapsedOuterCount: 28),
-                       "28 people on the outer ring")
         XCTAssertEqual(PeopleWebCopy.subheading(isOwn: true, showsList: true), "Closest first")
         XCTAssertEqual(PeopleWebCopy.subheading(isOwn: false, showsList: false), "Who they\u{2019}re tagged with")
-        XCTAssertEqual(PeopleWebCopy.moreBubble(18), "+18")
-        XCTAssertEqual(PeopleWebCopy.moreLabel(18), "18 more people, opens the list")
-        XCTAssertEqual(PeopleWebCopy.moreLabel(1), "1 more person, opens the list")
+        // No number for the size of a web, on screen or read aloud.
+        XCTAssertEqual(PeopleWebCopy.moreCaption, "More")
+        XCTAssertEqual(PeopleWebCopy.moreLabel, "More people, opens the list")
+        XCTAssertFalse(PeopleWebCopy.moreLabel.contains(where: \.isNumber))
         XCTAssertEqual(PeopleWebCopy.legend(isOwn: true, hasLocks: true), ["5+ nights", "2–4", "1", "Private / not on Lore"])
         XCTAssertEqual(PeopleWebCopy.legend(isOwn: false, hasLocks: true), ["5+ nights", "2–4", "1", "Private"])
         XCTAssertEqual(PeopleWebCopy.legend(isOwn: false, hasLocks: false), ["5+ nights", "2–4", "1"])

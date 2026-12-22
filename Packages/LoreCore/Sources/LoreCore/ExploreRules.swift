@@ -10,8 +10,18 @@ public enum ExploreFirstFrame {
     /// Whether the map may frame itself once Explore's load is over. Not when something was
     /// opened while it loaded, or the map was sent to a place: it used to yank the camera back
     /// out to the city under an open night.
-    public static func frames(focusOpen: Bool, atPlace: Bool) -> Bool {
-        !focusOpen && !atPlace
+    /// Nor when the person moved the map while it loaded (`movedByHand`).
+    public static func frames(focusOpen: Bool, atPlace: Bool, movedByHand: Bool = false) -> Bool {
+        !focusOpen && !atPlace && !movedByHand
+    }
+
+    /// Whether to frame the map before the load too, so it opens where it will stay: only when
+    /// there's something to frame already (`knowsWhere`: you, or the nights from last time), and
+    /// not when a night or an area is about to open.
+    public static func framesBeforeLoad(knowsWhere: Bool, opensOnNight: Bool, focusOpen: Bool,
+                                        atPlace: Bool, movedByHand: Bool) -> Bool {
+        knowsWhere && !opensOnNight
+            && frames(focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand)
     }
 }
 

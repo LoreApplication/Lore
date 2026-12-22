@@ -88,7 +88,9 @@ struct YearInReviewView: View {
                 .background(on ? Theme.accent : Theme.surface)
                 .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                 .clipShape(Capsule())
+                .minTapTarget()
         }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

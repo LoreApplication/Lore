@@ -406,6 +406,7 @@ struct WhoSuggestionsView: View {
                         .background(Circle().fill(Facelift.Colors.fill))
                 }
                 .buttonStyle(.plain)
+                .disabled(matching)
                 .accessibilityLabel("Back to the reveal")
             } else {
                 Color.clear.frame(width: 44, height: 44)
@@ -471,6 +472,10 @@ struct WhoSuggestionsView: View {
                 ForEach(Array(overlap.suggestions.enumerated()), id: \.element.id) { i, s in
                     overlapCard(s).rise(index: 1 + i, reduce: reduceMotion || !animatesIn)
                 }
+                // Contacts picked before a suggestion arrived keep their card, with Send and ✕.
+                if !picked.isEmpty {
+                    pickedCard.rise(index: 1 + overlap.suggestions.count, reduce: reduceMotion || !animatesIn)
+                }
                 shareCard.rise(index: 1 + overlap.suggestions.count, reduce: reduceMotion || !animatesIn)
             }
             Button(action: onSearch) {
@@ -482,6 +487,7 @@ struct WhoSuggestionsView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(matching)
             .accessibilityIdentifier("who.search")
         }
     }
@@ -546,6 +552,17 @@ struct WhoSuggestionsView: View {
                 .padding(.top, 4)
             }
             shareButtons.padding(.top, 14 - 12)
+                // Making the link can take a few seconds: said, and no second tap meanwhile.
+                .disabled(sharer.busy)
+                .opacity(sharer.busy ? 0.6 : 1)
+            if sharer.busy {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Making the link…").font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
             if let note = sharer.note {
                 Text(note).font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -700,6 +717,9 @@ struct WhoSuggestionsView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(WhoPressStyle(scale: 0.97))
+            // The contacts just picked are still being looked up: leaving now would lose them.
+            .disabled(matching)
+            .opacity(matching ? 0.5 : 1)
             .accessibilityIdentifier("who.done")
         }
     }
@@ -1380,19 +1400,29 @@ struct WhoShareRow: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
         let gaps = spacing * CGFloat(max(0, subviews.count - 1))
         let ideal = subviews.reduce(gaps) { $0 + $1.sizeThatFits(.unspecified).width }
-        return CGSize(width: proposal.width ?? ideal, height: height)
+        let width = proposal.width ?? ideal
+        // As tall as the buttons are at the width each one gets, so a title that wraps isn't cut.
+        let height = zip(subviews, widths(in: width, subviews: subviews)).map { sub, w in
+            sub.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+        }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    /// Each button's share of `total`.
+    private func widths(in total: CGFloat, subviews: Subviews) -> [CGFloat] {
+        let fixed = subviews.filter { $0[WhoFlex.self] == 0 }.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(.unspecified).width }
+        let flex = subviews.reduce(CGFloat(0)) { $0 + $1[WhoFlex.self] }
+        let free = max(0, total - fixed - spacing * CGFloat(max(0, subviews.count - 1)))
+        return subviews.map { s in
+            s[WhoFlex.self] > 0 && flex > 0 ? free * s[WhoFlex.self] / flex : s.sizeThatFits(.unspecified).width
+        }
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let fixed = subviews.filter { $0[WhoFlex.self] == 0 }.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(.unspecified).width }
-        let flex = subviews.reduce(CGFloat(0)) { $0 + $1[WhoFlex.self] }
-        let free = max(0, bounds.width - fixed - spacing * CGFloat(max(0, subviews.count - 1)))
         var x = bounds.minX
-        for s in subviews {
-            let w = s[WhoFlex.self] > 0 && flex > 0 ? free * s[WhoFlex.self] / flex : s.sizeThatFits(.unspecified).width
+        for (s, w) in zip(subviews, widths(in: bounds.width, subviews: subviews)) {
             s.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: w, height: bounds.height))
             x += w + spacing
         }

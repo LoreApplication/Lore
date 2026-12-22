@@ -98,6 +98,7 @@ public enum LegacyNightImport {
                 }
                 if outbox.night(record.evening.id, ownerId: record.ownerId) != nil {
                     report.alreadyThere += 1
+                    removeMoved(record, named: name, in: dir)
                     continue
                 }
                 var photos: [OutboxPhoto] = []
@@ -123,6 +124,7 @@ public enum LegacyNightImport {
                                         photos: photos, createdAt: record.savedAt)
                 if photosOK, outbox.save(night), outbox.night(night.id, ownerId: night.ownerId) != nil {
                     report.imported += 1
+                    removeMoved(record, named: name, in: dir)
                 } else {
                     accountMoved = false
                 }
@@ -132,6 +134,30 @@ public enum LegacyNightImport {
         guard allMoved else { return false }
         removeIfEmpty(folder)
         return true
+    }
+
+    /// A night the outbox has now: its own files go straight away. One unreadable record keeps the
+    /// folder, and the nights beside it used to come over again at the next launch, after they had
+    /// been sent.
+    private static func removeMoved(_ record: UnsentRecord, named name: String, in dir: URL) {
+        let files = FileManager.default
+        // The record first: photos left behind are named by nothing.
+        try? files.removeItem(at: dir.appendingPathComponent(name))
+        for file in record.photoFiles where !file.contains("/") {
+            try? files.removeItem(at: dir.appendingPathComponent(file))
+        }
+    }
+
+    /// The same for #171's one file per account: the nights that moved are taken out of it.
+    private static func removeMoved(nights: Set<String>, held: Set<String>, from url: URL) {
+        guard !nights.isEmpty || !held.isEmpty, let data = try? Data(contentsOf: url),
+              var body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+        for (key, moved) in [("nights", nights), ("held", held)] {
+            guard let all = body[key] as? [[String: Any]] else { continue }
+            body[key] = all.filter { night in (night["id"] as? String).map { !moved.contains($0) } ?? true }
+        }
+        guard let left = try? JSONSerialization.data(withJSONObject: body) else { return }
+        try? left.write(to: url, options: .atomic)
     }
 
     /// Removes a folder only when nothing is left in it (empty subfolders aside).
@@ -241,6 +267,8 @@ public enum LegacyNightImport {
                 continue
             }
             var fileMoved = true
+            var movedNights = Set<String>()
+            var movedHeld = Set<String>()
             let photoRoot = folder.appendingPathComponent("pending-photos", isDirectory: true)
                 .appendingPathComponent(fileAccount, isDirectory: true)
             for n in body.nights {
@@ -251,6 +279,7 @@ public enum LegacyNightImport {
                 }
                 if outbox.night(n.id, ownerId: n.ownerId) != nil {
                     report.alreadyThere += 1
+                    movedNights.insert(n.id)
                     continue
                 }
                 var photos: [OutboxPhoto] = []
@@ -283,6 +312,7 @@ public enum LegacyNightImport {
                     photos: photos, createdAt: n.createdAt)
                 if photosOK, outbox.save(night), outbox.night(night.id, ownerId: night.ownerId) != nil {
                     report.imported += 1
+                    movedNights.insert(n.id)
                 } else {
                     fileMoved = false
                 }
@@ -298,6 +328,7 @@ public enum LegacyNightImport {
                 }
                 if outbox.night(h.id, ownerId: h.ownerId) != nil {
                     report.alreadyThere += 1
+                    movedHeld.insert(h.id)
                     continue
                 }
                 var photos: [OutboxPhoto] = []
@@ -330,6 +361,7 @@ public enum LegacyNightImport {
                     state: .draft)
                 if photosOK, outbox.save(night), outbox.night(night.id, ownerId: night.ownerId) != nil {
                     report.imported += 1
+                    movedHeld.insert(h.id)
                 } else {
                     fileMoved = false
                 }
@@ -344,6 +376,7 @@ public enum LegacyNightImport {
                 removeIfEmpty(heldRoot)
                 removeIfEmpty(folder.appendingPathComponent("pending-photos", isDirectory: true))
             } else {
+                removeMoved(nights: movedNights, held: movedHeld, from: folder.appendingPathComponent(name))
                 allMoved = false
             }
         }

@@ -186,7 +186,10 @@ final class PasswordResetSessionTests: XCTestCase {
 
         let message = await auth.setNewPassword("new-password")
 
-        XCTAssertNotNil(message)
+        XCTAssertEqual(message, passwordChangedMessage, "the password did change (launch audit #87)")
+        // Saving again: still not the link's fault.
+        let again = await auth.setNewPassword("new-password")
+        XCTAssertEqual(again, passwordChangedMessage)
         XCTAssertFalse(SupabaseAPI.shared.isLoggedIn)
         XCTAssertFalse(auth.isLoggedIn)
         XCTAssertEqual(auth.currentUsername, "")

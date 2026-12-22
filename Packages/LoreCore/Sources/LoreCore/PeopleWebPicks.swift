@@ -589,6 +589,12 @@ public enum PeopleSharedCopy {
         return nights > 0 ? base : base + " · no nights yet"
     }
 
+    /// The same line before the nights have loaded: it doesn't say there are none.
+    public static func waitingKicker(friendFirstName: String) -> String { kicker(friendFirstName: friendFirstName, nights: 1) }
+
+    public static let loading = "Finding your nights together."
+    public static let failed = "Couldn't load your nights together."
+
     /// "12 nights together", "1 night together".
     public static func title(nights: Int) -> String { PeopleListCopy.nightsTogether(nights) }
 

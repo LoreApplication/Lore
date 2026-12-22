@@ -140,9 +140,14 @@ struct FriendPicker: View {
         if loading && friends.isEmpty {
             ProgressView()
         } else if loadFailed, friends.isEmpty {
-            ContentUnavailableView("Couldn't load who you follow",
-                                   systemImage: "wifi.exclamationmark",
-                                   description: Text("Check your connection and try again."))
+            ContentUnavailableView {
+                Label("Couldn't load who you follow", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text("Check your connection and try again.")
+            } actions: {
+                Button("Try again") { Task { await load() } }
+                    .accessibilityIdentifier("tags.retry")
+            }
         } else if friends.isEmpty {
             ContentUnavailableView("No one to tag yet", systemImage: "person.2",
                                    description: Text("Follow friends on Lore to tag them on your nights."))

@@ -19,6 +19,8 @@ struct NightPhotosSection: View {
     @Environment(\.photosLoadingSink) private var photosLoadingSink
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var loading = false
+    /// Photos from the last pick that couldn't be loaded.
+    @State private var missed = 0
     /// 1 at the default text size. Tiles grow with the text, up to half again, so "Add" and its
     /// icon still fit inside the Add tile at the larger sizes.
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
@@ -36,10 +38,29 @@ struct NightPhotosSection: View {
 
     var body: some View {
         Group {
-            if linkOnly { photosLink } else { full }
+            if linkOnly {
+                VStack(alignment: .leading, spacing: 0) {
+                    photosLink
+                    missedLine
+                }
+            } else { full }
         }
         .onChange(of: pickerItems) { _, items in loadPicked(items) }
+        .onChange(of: missed) { _, count in
+            guard count > 0 else { return }
+            UIAccessibility.post(notification: .announcement, argument: PickedPhotoCopy.missed(count))
+        }
         .preference(key: PhotosLoadingKey.self, value: loading)
+    }
+
+    /// "2 photos couldn't be loaded." under the picker, until the next pick.
+    @ViewBuilder private var missedLine: some View {
+        if missed > 0 {
+            Text(PickedPhotoCopy.missed(missed))
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("photos.missed")
+        }
     }
 
     /// One "Photos" link that opens the picker.
@@ -118,6 +139,7 @@ struct NightPhotosSection: View {
                     }
                 }
             }
+            missedLine
         }
     }
 
@@ -126,38 +148,47 @@ struct NightPhotosSection: View {
         guard !items.isEmpty else { return }
         // Set before the task starts, so Rank / Save are disabled from the moment of the pick.
         loading = true
+        missed = 0
         // Held by the load itself, so the screen behind hears the end even after this one closes.
         let tell = photosLoadingSink
         tell?(true)
         Task {
+            var failed = 0
             for item in items {
                 // Checked on every photo, so a second picker session can't go past the cap.
                 guard room > 0 else { break }
-                // A photo that won't load (e.g. iCloud original not downloaded) is skipped.
-                // No UI for it yet (needs a design decision), so at least report it.
+                // A photo that won't load (e.g. iCloud original not downloaded) is skipped, and
+                // counted for the line under the picker.
                 let data: Data
                 do {
                     guard let d = try await item.loadTransferable(type: Data.self) else {
                         ErrorReporter.shared.report(message: "picked photo loaded as nil",
                                                     source: "NightPhotosSection.loadTransferable")
+                        failed += 1
                         continue
                     }
                     data = d
                 } catch {
                     ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
+                    failed += 1
                     continue
                 }
                 // Decode and shrink off the main thread; picker data can be full resolution.
                 let shrunk = await Task.detached(priority: .userInitiated) {
-                    PickedImage(image: UIImage(data: data)?.preparedForUpload())
+                    let image = UIImage(data: data)?.preparedForUpload()
+                    // Its upload bytes too, so Save has nothing left to encode.
+                    if let image { UploadJPEGs.data(for: image) }
+                    return PickedImage(image: image)
                 }.value
                 if let img = shrunk.image, room > 0 {
                     images.append(img)
                 } else if shrunk.image == nil {
                     ErrorReporter.shared.report(message: "picked photo couldn't be decoded",
                                                 source: "NightPhotosSection.decode")
+                    failed += 1
                 }
             }
+            missed = failed
             pickerItems = []
             loading = false
             tell?(false)
@@ -490,6 +521,7 @@ struct PhotoPagerView: View {
                         .font(.body.weight(.semibold))
                         .frame(width: closeSize, height: closeSize)
                         .background(.ultraThinMaterial, in: Circle())
+                        .minTapTarget()
                 }
                 .accessibilityLabel("Close")
             }

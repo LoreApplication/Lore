@@ -338,6 +338,13 @@ struct ImportCard: Equatable, Identifiable {
         }
         return out
     }
+
+    /// How many of the photos to add `loadAddedPhotos` couldn't read (in iCloud only, with no
+    /// signal).
+    func missedPhotoCount(in loaded: [String: [UIImage]]) -> Int {
+        max(0, addedPhotoCount - loaded.values.reduce(0) { $0 + $1.count })
+    }
+
     var eventTitles: [String] {
         stops.compactMap(\.eventTitle).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
@@ -396,7 +403,7 @@ final class NightImportModel: ObservableObject {
     /// Nights already logged. Read each time, so a library that loads late still counts.
     var loggedDates: () -> Set<String> = { [] }
     /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
-    var loggedPlaces: () -> [KnownPlace] = { [] }
+    var loggedPlaces: () async -> [KnownPlace] = { [] }
     /// Where a stop's place changed by hand is remembered, so the next guess near there gets it
     /// right. Nil: nothing is remembered (tests that don't ask).
     var corrections: PlaceCorrectionStore?
@@ -656,7 +663,7 @@ final class NightImportModel: ObservableObject {
     }
 
     private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
-        let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
+        let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = photoText
         let looks = photoScenes
         let enricher = self.enricher

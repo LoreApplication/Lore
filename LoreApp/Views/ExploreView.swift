@@ -85,6 +85,10 @@ struct ExploreView: View {
     @State private var atPlace = false
     /// Only the newest recommendation lookup may move the map.
     @State private var placeLookup = LatestRequest<String>()
+    /// The open night, when it's a Pick: Picks are made again as the map moves (`allRoutes`).
+    @State private var openPick: ExploreRoute?
+    /// The person has moved the map: a load that lands afterwards leaves it where it is.
+    @State private var movedByHand = false
     /// Only the newest toast's timer may hide it.
     @State private var toastTurn = LatestRequest<String>()
     /// The peek's floor at this text size, so large text never squeezes it before it's measured.
@@ -135,8 +139,14 @@ struct ExploreView: View {
     /// "From your people" and "Your nights".
     private var peopleListed: [ExploreRoute] { lists.peopleListed }
     private var yoursListed: [ExploreRoute] { lists.yoursListed }
-    /// Every night on screen, and what the map can draw.
-    private var allRoutes: [ExploreRoute] { lists.all }
+    /// Every night on screen, and what the map can draw. The open night stays in it after the
+    /// lists move on without it: the server's layers landing used to close a night the list had
+    /// filled in from another window, and any Pick they covered.
+    private var allRoutes: [ExploreRoute] {
+        guard let selectedId, !lists.all.contains(where: { $0.id == selectedId }) else { return lists.all }
+        return ExploreBrowse.withSelected(lists.all, from: explore.friendRoutes + lists.own + (openPick.map { [$0] } ?? []),
+                                          selectedId: selectedId)
+    }
     private var selected: ExploreRoute? {
         guard let selectedId else { return nil }
         return allRoutes.first { $0.id == selectedId }
@@ -231,6 +241,8 @@ struct ExploreView: View {
                 Task { await explore.refreshIfStale() }
             }
             .onChange(of: lists.allIds) { _, _ in closeIfGone() }
+            // The open night can be one the lists don't have (`allRoutes`).
+            .onChange(of: explore.revision) { _, _ in closeIfGone() }
             .onChange(of: selectedId) { _, _ in loadOwnVisibility() }
     }
 
@@ -290,6 +302,7 @@ struct ExploreView: View {
                                    // they were asked for.
                                    if !skipsLoad { explore.mapMoved(to: c) }
                                },
+                               onMovedByHand: { if !movedByHand { movedByHand = true } },
                                onUserLocation: { c in
                                    // Only a real move (200 m) reorders the nights, so cards don't
                                    // shuffle while you swipe.
@@ -298,7 +311,7 @@ struct ExploreView: View {
                                    userCoordinate = c
                                    // The first fix, or one far from the cached fix the map opened on:
                                    // open on you, unless something is open.
-                                   if reframe && scope == .nearMe && !focusOpen && !atPlace { frameMap(animated: true) }
+                                   if reframe && scope == .nearMe && !focusOpen && !atPlace && !movedByHand { frameMap(animated: true) }
                                })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel("Map of nights")
@@ -370,13 +383,23 @@ struct ExploreView: View {
             if locationAllowed, userCoordinate == nil {
                 userCoordinate = LocationManager.shared.lastKnownCoordinate
             }
-            if !skipsLoad { await explore.load() }
+            if !skipsLoad {
+                // Open where the map will stay: on you, or on the nights from last time. It used to
+                // sit on the whole city until the load landed, then jump.
+                if ExploreFirstFrame.framesBeforeLoad(
+                    knowsWhere: explore.hasLoaded || (scope == .nearMe && userCoordinate != nil),
+                    opensOnNight: initialArea != nil || initialSelection != nil,
+                    focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand) {
+                    frameMap(animated: false)
+                }
+                await explore.load()
+            }
             guard !Task.isCancelled else { return }
             if let initialArea {
                 openArea(initialArea, animate: false)
             } else if let initialSelection {
                 select(initialSelection, animate: false)
-            } else if ExploreFirstFrame.frames(focusOpen: focusOpen, atPlace: atPlace) {
+            } else if ExploreFirstFrame.frames(focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand) {
                 frameMap(animated: false)
             }
         }
@@ -719,14 +742,18 @@ struct ExploreView: View {
         }
     }
 
-    /// One row of pills; at the accessibility sizes they wrap onto more lines, never cut off.
+    /// One row of pills. They wrap onto more lines at the accessibility sizes, and wherever a
+    /// row of them is wider than the phone, never cut off.
     @ViewBuilder private var timeControl: some View {
         if Self.timeTabsWrap(typeSize) {
             WrapHStack(spacing: 6) { timeButtonItems }
         } else {
-            HStack(spacing: 6) {
-                timeButtonItems
-                Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    timeButtonItems
+                    Spacer(minLength: 0)
+                }
+                WrapHStack(spacing: 6) { timeButtonItems }
             }
         }
     }
@@ -753,6 +780,7 @@ struct ExploreView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("explore.window.\(w.rawValue)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -1549,6 +1577,7 @@ struct ExploreView: View {
             areaPaging = false
             focusArea = ExploreNeighbourhoods.area(of: route)
         }
+        openPick = route.kind == .pick ? route : nil
         selectedId = id
         if pageId != id { pageId = id }
         let areaId = area?.id ?? focusArea?.id
@@ -1573,6 +1602,7 @@ struct ExploreView: View {
     private func closeFocus() {
         revealTask?.cancel()
         selectedId = nil
+        openPick = nil
         pageId = nil
         revealCount = 0
         focusArea = nil
@@ -1617,9 +1647,13 @@ struct ExploreView: View {
     private func openRecommendation(_ rec: NightRecommendation) {
         let ticket = placeLookup.begin("\(rec.id)")
         Task { @MainActor in
-            guard let item = await RecommendationPlaces.shared.mapItem(for: rec) else { return }
+            let item = await RecommendationPlaces.shared.mapItem(for: rec)
             guard placeLookup.isCurrent(ticket) else { return }
             placeLookup.finish(ticket)
+            guard let item else {
+                showWeekToast(ExplorePeekCopy.placeFailedToast)
+                return
+            }
             let c = item.placemark.coordinate
             openPlace(ExploreCoordinate(latitude: c.latitude, longitude: c.longitude))
         }
@@ -1649,6 +1683,7 @@ struct ExploreView: View {
     /// Near me: the map around you. Friends' nights (or no fix yet): this window's nights.
     private func frameMap(animated: Bool) {
         atPlace = false
+        movedByHand = false
         if scope == .nearMe, let c = userCoordinate, let region = ExploreBrowse.nearMe(c) {
             fly(to: region, animated: animated)
         } else {

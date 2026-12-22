@@ -187,8 +187,11 @@ struct MapsImportSheet: View {
         }
         .interactiveDismissDisabled(isMatching)
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: Self.fileTypes) { result in
-            guard case .success(let url) = result else { return }
-            model.start(fileAt: url)
+            switch result {
+            case .success(let url): model.start(fileAt: url)
+            // The picker couldn't hand the file over (one only in iCloud, with no signal).
+            case .failure: model.errorText = MapsImportCopy.readError(.unreadable)
+            }
         }
         .sheet(item: $pasted) { request in
             SaveToWantToTrySheet(place: request.place)

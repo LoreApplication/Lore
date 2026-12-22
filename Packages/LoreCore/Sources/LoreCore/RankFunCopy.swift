@@ -161,19 +161,9 @@ public enum RankFunCopy {
     /// "Sat, Dec 12 · 3 stops" above the night's title. A date that isn't yyyy-MM-dd is shown as is.
     public static func savedDateLine(date: String, stopCount: Int, locale: Locale = Locale(identifier: "en_US_POSIX")) -> String {
         var day = date
-        let parts = date.split(separator: "-").compactMap { Int($0) }
-        if date.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil, parts.count == 3 {
-            var comps = DateComponents()
-            comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-            let calendar = storedDayCalendar()
-            if let d = calendar.date(from: comps) {
-                let f = DateFormatter()
-                f.locale = locale
-                f.calendar = calendar
-                f.timeZone = calendar.timeZone
-                f.dateFormat = "EEE, MMM d"
-                day = f.string(from: d)
-            }
+        let calendar = storedDayCalendar()
+        if let parts = storedDayParts(date), let d = calendar.date(from: parts) {
+            day = DateLabelFormatters.shared.string(d, "EEE, MMM d", locale: locale, calendar: calendar)
         }
         let stops = stopCount == 0 ? "" : "\(stopCount) stop\(stopCount == 1 ? "" : "s")"
         return meta([day, stops])

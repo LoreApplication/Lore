@@ -376,6 +376,8 @@ final class AutoLinkNightsModel: ObservableObject {
     @Published private(set) var available = true
     @Published private(set) var saving = false
     @Published private(set) var failure: String?
+    /// Goes up each time the switch is flipped, so a load that was already out can't undo it.
+    private var changes = 0
     private let defaults: UserDefaults
     /// Who is signed in now: read each time, so a model kept across an account switch follows it.
     private let userId: () -> String?
@@ -410,6 +412,7 @@ final class AutoLinkNightsModel: ObservableObject {
         isOn = Self.cachedValue(defaults, userId: requested)
         // Signed out: nothing to ask for.
         guard let id = requested, !id.isEmpty else { return }
+        let asked = changes
         do {
             let value = try await fetch(id)
             // Someone else signed in meanwhile: the answer is still the first account's own
@@ -424,8 +427,11 @@ final class AutoLinkNightsModel: ObservableObject {
                 return
             }
             available = true
+            // Flipped while this was out: it's the setting from before, and the switch jumped back.
+            guard asked == changes else { return }
             store(value, for: id)
         } catch {
+            guard asked == changes else { return }
             // Not loaded: the switch shows the account signed in now, with its value on this
             // phone or the default (#292 N1: not the account that was signed in before).
             followSignedInAccount()
@@ -435,6 +441,7 @@ final class AutoLinkNightsModel: ObservableObject {
     /// Optimistic: the switch moves at once; a failed save puts it back with a quiet line.
     func set(_ on: Bool) async {
         guard available, !saving, on != isOn else { return }
+        changes += 1
         // The account the save is for, taken before it goes out, and sent with it.
         let requested = userId()
         let clears = AutoLinkSessionClears.shared.current

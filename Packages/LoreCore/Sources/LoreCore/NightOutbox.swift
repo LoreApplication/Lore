@@ -174,6 +174,25 @@ public struct OutboxNight: Codable, Identifiable {
 
     public var isHeldForConflict: Bool { editConflict != nil && unsentEdits > 0 }
 
+    // MARK: Untag tracking
+
+    /// Friends taken off the night whose tags may still be on the server. Optional so older files
+    /// still read (as none).
+    private var takenOff: [String]?
+
+    /// Friends taken off on "Who was there?" after an earlier save tagged them. Kept until the
+    /// server has dropped their tags, so closing the app or losing the connection can't leave them
+    /// on the night.
+    public var untags: [String] { takenOff ?? [] }
+
+    /// Kept only to take someone off: the night itself was saved before. Optional so older files
+    /// still read (as false).
+    private var keptForUntag: Bool?
+
+    /// True for a record that holds nothing but people to take off. It is sent as an update, never
+    /// as a new night: a night deleted on another phone must not come back.
+    public var isOnlyUntags: Bool { keptForUntag == true && tags.isEmpty && photos.isEmpty }
+
     public var id: String { evening.id }
 
     public init(ownerId: String, evening: Evening, stops: [Venue], highlights: [String] = [],
@@ -233,6 +252,8 @@ public struct OutboxNight: Codable, Identifiable {
         fresh.editBase = editBase
         fresh.editSent = editSent
         fresh.editConflict = editConflict
+        fresh.takenOff = takenOff
+        fresh.keptForUntag = keptForUntag
         return fresh
     }
 
@@ -298,9 +319,40 @@ public struct OutboxNight: Codable, Identifiable {
         }
     }
 
-    /// Adds tags not here yet (same person and stop).
+    /// Adds tags not here yet (same person and stop). Someone taken off since stays off: a tag that
+    /// failed to send before they were must not bring them back (`putBack` does).
     public mutating func addTags(_ more: [OutboxTag]) {
-        for t in more where !tags.contains(t) { tags.append(t) }
+        let gone = Set(untags.map { $0.lowercased() })
+        for t in more where !tags.contains(t) && !gone.contains(t.taggedUserId.lowercased()) { tags.append(t) }
+    }
+
+    /// Takes friends off the night: their tags here are not sent, and any on the server are dropped
+    /// by the next send (`untagsLanded`).
+    public mutating func takeOff(_ friendIds: [String]) {
+        let gone = Set(friendIds.map { $0.lowercased() })
+        tags.removeAll { gone.contains($0.taggedUserId.lowercased()) }
+        setUntags(Set(untags.map { $0.lowercased() }).union(gone))
+    }
+
+    /// Friends taken off and then added again are not taken off.
+    public mutating func putBack(_ friendIds: [String]) {
+        setUntags(Set(untags.map { $0.lowercased() }).subtracting(friendIds.map { $0.lowercased() }))
+    }
+
+    /// The server dropped these friends' tags.
+    public mutating func untagsLanded(_ friendIds: [String]) { putBack(friendIds) }
+
+    private mutating func setUntags(_ ids: Set<String>) {
+        takenOff = ids.isEmpty ? nil : ids.sorted()
+    }
+
+    /// The record for taking someone off a night the outbox no longer holds: on the server already,
+    /// so nothing else is left to send. Nil if the night isn't in `db`.
+    public static func forUntag(nightId: String, in db: AppDatabase, ownerId: String, now: Date) -> OutboxNight? {
+        guard var night = OutboxNight(nightId: nightId, in: db, ownerId: ownerId, createdAt: now) else { return nil }
+        night.nightSaved = true
+        night.keptForUntag = true
+        return night
     }
 
     /// A tag of the whole night landed, or was undone.

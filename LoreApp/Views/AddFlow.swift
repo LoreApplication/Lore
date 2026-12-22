@@ -14,6 +14,11 @@ struct AddFlowView: View {
     @State private var flow: FlowState
     /// Lore accounts tagged on this night. Picked after the reveal, so the night is saved by then.
     @State private var tagged: [SBFriend] = []
+    /// What "Who was there?" has saved on the night so far, so its next save takes off anyone who
+    /// was removed since.
+    @State private var whoSaved: WhoSaved?
+    /// Who was on the night when "Search for someone" opened: Skip goes back to them.
+    @State private var whoBeforeSearch: (person: String, tagged: [SBFriend])?
     /// Claim tokens for people added on "Who was there?" who aren't on Lore yet. Made for the
     /// night once it has an id (the reveal), shared with the invite step after it.
     @State private var tokenMaker = PendingTokenMaker(nightId: nil)
@@ -138,9 +143,12 @@ struct AddFlowView: View {
                                                                    date: result.date.isEmpty ? flow.date : result.date,
                                                                    drafts: flow.stops),
                                        onBack: { flow.phase = "reveal" },
-                                       onSearch: { flow.phase = "who-search" },
+                                       onSearch: {
+                                           whoBeforeSearch = (flow.person, tagged)
+                                           flow.phase = "who-search"
+                                       },
                                        onDone: {
-                                           model.addPeople(nightId: result.nightId, person: flow.person, friends: tagged)
+                                           savePeople(nightId: result.nightId, person: flow.person, friends: tagged)
                                            whoDone()
                                        })
                 }
@@ -150,7 +158,7 @@ struct AddFlowView: View {
                 WhoWasThereView(person: $flow.person, tagged: $tagged,
                                 onSave: { person, friends, invitees in
                                     if let id = flow.result?.nightId {
-                                        model.addPeople(nightId: id, person: person, friends: friends)
+                                        savePeople(nightId: id, person: person, friends: friends)
                                     }
                                     // People who aren't on Lore: one tap sends each of them the night.
                                     if invitees.isEmpty {
@@ -159,7 +167,13 @@ struct AddFlowView: View {
                                         startInvites(friends: friends, invitees: invitees)
                                     }
                                 },
-                                onSkip: { flow.phase = "who" },
+                                onSkip: {
+                                    if let before = whoBeforeSearch {
+                                        flow.person = before.person
+                                        tagged = before.tagged
+                                    }
+                                    flow.phase = "who"
+                                },
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker,
                                 past: whoPastPeople(evenings: Array(model.db.evenings.values),
@@ -343,6 +357,13 @@ struct AddFlowView: View {
         afterMoment = { flow.phase = "share" }
         momentPage = page
         flow.phase = "moment"
+    }
+
+    /// Saves who was there: the people on screen are the night's people. The night was logged with
+    /// a "with" text already, so that counts as saved before the first time.
+    private func savePeople(nightId: String, person: String, friends: [SBFriend]) {
+        let before = whoSaved ?? WhoSaved(person: model.db.evenings[nightId]?.person ?? "")
+        whoSaved = model.addPeople(nightId: nightId, person: person, friends: friends, replacing: before)
     }
 
     /// The invite step for people who aren't on Lore, from "Search for someone". Someone with only
@@ -1048,6 +1069,8 @@ struct WhoWasThereView: View {
 
     /// The last removal, for Undo: who it was and the screen as it was just before.
     @State private var undo: WhoUndo?
+    /// Someone was on the night already when this opened.
+    @State private var openedWithPeople: Bool
 
     /// The screen's starting point. `query`, `contacts`, `contactResults` and `pendingPeople`
     /// start it part-way (screenshots).
@@ -1068,6 +1091,8 @@ struct WhoWasThereView: View {
          contactsOnLore: [SBFriend] = [], preview: InviteNightPreview? = nil) {
         _person = person
         _tagged = tagged
+        _openedWithPeople = State(initialValue: !person.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                  || !tagged.wrappedValue.isEmpty)
         self.onSave = onSave
         self.onSkip = onSkip
         self.nightTitle = nightTitle
@@ -1202,7 +1227,8 @@ struct WhoWasThereView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } actions: {
             VStack(spacing: Theme.spaceMD) {
-                PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty) { save() }
+                // Taking the last person off is a change to save too.
+                PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
                 Button(action: skip) {
                     Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)

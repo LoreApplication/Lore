@@ -130,21 +130,61 @@ public struct PlaceHistory: Equatable, Sendable {
     /// Someone's place is left out (it has no spot anyway).
     public static func loggedPlaces(_ db: AppDatabase) -> [KnownPlace] {
         var out: [KnownPlace] = []
+        // What's in `out`, by where it is: each stop is compared with its neighbours only.
+        // Comparing it with every place so far took seconds on a long history.
+        var near: [Cell: [Int]] = [:]
         for v in db.items.values.sorted(by: { $0.id < $1.id }) {
             guard let lat = v.latitude, let lon = v.longitude, !PrivatePlace.isPrivate(subtype: v.subtype),
                   ImportSpot(latitude: lat, longitude: lon).isReal,
                   !v.name.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            if let i = out.firstIndex(where: {
-                // The distance first: comparing names is slow, and nearly every pair is far apart.
-                distanceMeters($0.latitude, $0.longitude, lat, lon) <= 60 && PlaceGuess.sameName($0.name, v.name)
+            let neighbours = Cell.around(latitude: lat, longitude: lon).flatMap { near[$0] ?? [] }.sorted()
+            if let i = neighbours.first(where: {
+                // The distance first: comparing names is slow.
+                distanceMeters(out[$0].latitude, out[$0].longitude, lat, lon) <= 60
+                    && PlaceGuess.sameName(out[$0].name, v.name)
             }) {
                 out[i].count += 1
             } else {
+                near[Cell(latitude: lat, longitude: lon), default: []].append(out.count)
                 out.append(KnownPlace(name: v.name, category: v.category, subtype: v.subtype, area: v.area,
                                       latitude: lat, longitude: lon))
             }
         }
         return out
+    }
+
+    /// `loggedPlaces` on a background thread, for the screens that ask while they're drawing.
+    public static func loadLoggedPlaces(_ db: AppDatabase) async -> [KnownPlace] {
+        await Task.detached(priority: .userInitiated) { loggedPlaces(db) }.value
+    }
+
+    /// A patch of ground at least 60 m on each side, so two spots within 60 m are always in the
+    /// same patch or in ones that touch.
+    private struct Cell: Hashable {
+        let row: Int
+        let column: Int
+
+        private init(row: Int, longitude: Double, step: Int) {
+            self.row = row
+            // Near the poles a degree of longitude is too short to split up: one patch per row.
+            column = abs(row) > 70_000 ? 0 : Int((longitude * 500).rounded(.down)) + step
+        }
+
+        init(latitude: Double, longitude: Double) {
+            self.init(row: Self.row(latitude), longitude: longitude, step: 0)
+        }
+
+        private static func row(_ latitude: Double) -> Int { Int((latitude * 1_000).rounded(.down)) }
+
+        static func around(latitude: Double, longitude: Double) -> Set<Cell> {
+            var cells = Set<Cell>()
+            for r in -1...1 {
+                for step in -1...1 {
+                    cells.insert(Cell(row: row(latitude) + r, longitude: longitude, step: step))
+                }
+            }
+            return cells
+        }
     }
 }
 

@@ -144,6 +144,7 @@ struct WantToTryView: View {
                         .background(on ? Theme.accent : Theme.surface)
                         .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                         .clipShape(Capsule())
+                        .minTapTarget()
                 }
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
@@ -224,10 +225,11 @@ struct WantToTryView: View {
         let name = typedName
         guard !name.isEmpty, !adding else { return }
         adding = true; notice = nil; addError = nil
+        let typed = query
         Task {
             let place = await classifyVenue(name)
             let result = await model.add(.place(place, name: name))
-            finish(result, name: name)
+            finish(result, name: name, typed: typed)
         }
     }
 
@@ -235,20 +237,23 @@ struct WantToTryView: View {
     private func addResult(_ r: PlaceResult) {
         guard !adding else { return }
         adding = true; notice = nil; addError = nil
+        let typed = query
         Task {
             let full = await searcher.resolve(r)
             let result = await model.add(.place(full, name: r.name))
-            finish(result, name: r.name)
+            finish(result, name: r.name, typed: typed)
         }
     }
 
-    private func finish(_ result: WantToTrySaveResult, name: String) {
+    /// `typed`: what was in the field when the add started. Anything typed since is the next
+    /// place, and stays.
+    private func finish(_ result: WantToTrySaveResult, name: String, typed: String) {
         adding = false
         switch result {
         case .added:
-            query = ""
+            if query == typed { query = "" }
         case .alreadyOpen:
-            query = ""
+            if query == typed { query = "" }
             notice = "\(name) is already on your list."
         case .failed(let message):
             addError = "\(name) wasn't saved. \(message)"

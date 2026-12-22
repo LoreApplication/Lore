@@ -199,8 +199,11 @@ struct SearchField: View {
             if !query.isEmpty {
                 Button(action: { query = "" }) {
                     Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
+                        .minTapTarget()
                 }
                 .accessibilityLabel("Clear search")
+                // The box stays the size it is: the target reaches into its own padding.
+                .padding(-12)
             }
         }
         .padding(12)

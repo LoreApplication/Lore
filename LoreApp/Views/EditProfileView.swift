@@ -58,6 +58,8 @@ struct EditProfileView: View {
                                         .background(Theme.accent)
                                         .clipShape(Circle())
                                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                                        // The badge stays in the photo's corner; the tap area grows inward.
+                                        .minTapTarget(alignment: .bottomTrailing)
                                 }
                                 .accessibilityLabel(status.cameraLabel)
                                 .disabled(status.pickerDisabled)
@@ -121,6 +123,7 @@ struct EditProfileView: View {
                                         .background(on ? Theme.accent : Theme.surface)
                                         .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                                         .clipShape(Capsule())
+                                        .minTapTarget()
                                 }
                                 .accessibilityAddTraits(on ? .isSelected : [])
                             }
@@ -553,6 +556,8 @@ struct AvatarPhotoViewer: View {
                 if AvatarViewerGesture.isFitted(Double(zoom)) {
                     pull = max(0, value.translation.height)
                 } else {
+                    // A second finger zoomed in mid-pull: the photo isn't being pulled down any more.
+                    if pull != 0 { pull = 0 }
                     pan = clamped(CGSize(width: panStart.width + value.translation.width,
                                          height: panStart.height + value.translation.height), size: size)
                 }
@@ -567,6 +572,7 @@ struct AvatarPhotoViewer: View {
                         withAnimation(settle) { pull = 0 }
                     }
                 } else {
+                    if pull != 0 { withAnimation(settle) { pull = 0 } }
                     panStart = pan
                 }
             }

@@ -241,6 +241,7 @@ struct ActivityView: View {
                             .padding(.horizontal, 14).padding(.vertical, 7)
                             .background { FaceliftAccentGround(shape: Capsule()) }
                             .fixedSize()
+                            .minTapTarget()
                     }
                     .buttonStyle(.plain)
                     .disabled(followBusy.contains(row.lead.actorId))

@@ -32,6 +32,9 @@ struct ProfileView: View {
 
     @StateObject private var profile = ProfileModel()
     @StateObject private var history = ProfileStatsModel()
+    /// The nights and their stats, kept between redraws: every letter typed in Edit profile redraws
+    /// this page behind the sheet.
+    @State private var kept = LastAnswer<ProfileStatsKey, (nights: [StatNight], stats: NightStats)>()
     @StateObject private var privacy = AccountPrivacyModel()
     @StateObject private var badges = ProfileBadgesModel()
     @ObservedObject private var uploads = StopPhotoUploads.shared
@@ -102,8 +105,11 @@ struct ProfileView: View {
     }
 
     var body: some View {
-        let nights = history.nights(with: model)
-        let st = NightStats(nights: nights)
+        let (nights, st) = kept.value(for: ProfileStatsKey(db: model.dbRevision, server: history.revision,
+                                                           today: ExploreDay(Date()))) {
+            let nights = history.nights(with: model)
+            return (nights: nights, stats: NightStats(nights: nights))
+        }
         let following = fixture?.followingCount ?? followingCount
         // Year in review and the friend leaderboard show once they're earned; until then they're hidden.
         let unlocks = profileUnlocks(nightsThisYear: nightsInReviewYear(nights), followingCount: following)

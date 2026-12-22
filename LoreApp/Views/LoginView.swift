@@ -408,10 +408,13 @@ struct ForgotPasswordView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        Button(sent ? "Done" : "Cancel") { isPresented = false }
-                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        Button { isPresented = false } label: {
+                            Text(sent ? "Done" : "Cancel")
+                                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                                .minTapTarget(alignment: .trailing)
+                        }
                     }
-                    .padding(.top, Theme.spaceLG)
+                    .padding(.top, Theme.spaceSM)
 
                     Text("Reset password")
                         .font(Theme.title).foregroundColor(Theme.text)
@@ -501,10 +504,13 @@ struct SetNewPasswordView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        Button("Cancel") { auth.cancelPasswordRecovery() }
-                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        Button { auth.cancelPasswordRecovery() } label: {
+                            Text("Cancel")
+                                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                                .minTapTarget(alignment: .trailing)
+                        }
                     }
-                    .padding(.top, Theme.spaceLG)
+                    .padding(.top, Theme.spaceSM)
 
                     Text("Choose a new password")
                         .font(Theme.title).foregroundColor(Theme.text)

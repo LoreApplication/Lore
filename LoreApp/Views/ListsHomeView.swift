@@ -743,6 +743,9 @@ final class UserListsModel: ObservableObject {
     @Published var saving: Set<String> = []
     /// Only the newest refresh's answer is kept: an older, slower one can't hide a list made since.
     private var refreshGeneration = 0
+    /// Goes up when a change is saved: lists asked for before it don't have it, and used to undo
+    /// it on screen.
+    private var changes = 0
 
     /// Spinner, failure with Try again, or the lists (`UserLists.shown`).
     var shown: UserLists.Shown {
@@ -753,17 +756,23 @@ final class UserListsModel: ObservableObject {
     func refresh() async {
         refreshGeneration += 1
         let generation = refreshGeneration
-        do {
-            async let l = SupabaseAPI.shared.fetchUserLists()
-            async let i = SupabaseAPI.shared.fetchUserListItems()
-            let (newLists, newItems) = try await (l, i)
-            guard generation == refreshGeneration else { return }
-            lists = newLists
-            items = newItems
-            loadError = nil
-        } catch {
-            guard generation == refreshGeneration else { return }
-            loadError = plainMessage(error, fallback: "Couldn't load your lists. Try again.")
+        // Asked again when a change was saved meanwhile; a few times at most.
+        for _ in 0..<3 {
+            let before = changes
+            do {
+                async let l = SupabaseAPI.shared.fetchUserLists()
+                async let i = SupabaseAPI.shared.fetchUserListItems()
+                let (newLists, newItems) = try await (l, i)
+                guard generation == refreshGeneration else { return }
+                guard before == changes else { continue }
+                lists = newLists
+                items = newItems
+                loadError = nil
+            } catch {
+                guard generation == refreshGeneration else { return }
+                loadError = plainMessage(error, fallback: "Couldn't load your lists. Try again.")
+            }
+            break
         }
         loaded = true
     }
@@ -780,6 +789,7 @@ final class UserListsModel: ObservableObject {
         case .ok(let name):
             do {
                 let row = try await SupabaseAPI.shared.createUserList(name: name)
+                changes += 1
                 lists.append(row)
                 return (row, nil)
             } catch {
@@ -802,6 +812,7 @@ final class UserListsModel: ObservableObject {
     func delete(_ list: SBUserList) async -> String? {
         do {
             try await SupabaseAPI.shared.deleteUserList(id: list.id)
+            changes += 1
             lists.removeAll { $0.id == list.id }
             items.removeAll { $0.listId == list.id }
             return nil
@@ -824,6 +835,7 @@ final class UserListsModel: ObservableObject {
             let row = try await SupabaseAPI.shared.addToUserList(
                 listId: list.id, placeName: placeName, placeId: placeId, lat: lat, lng: lng,
                 sourceNightId: sourceNightId)
+            changes += 1
             items.insert(row, at: 0)
             return UserLists.savedLine(listName: list.name)
         } catch {
@@ -847,6 +859,7 @@ final class UserListsModel: ObservableObject {
     func remove(_ item: SBListItem) async -> String? {
         do {
             try await SupabaseAPI.shared.removeFromUserList(itemId: item.id)
+            changes += 1
             items.removeAll { $0.id == item.id }
             return nil
         } catch { return plainMessage(error, fallback: "Try again.") }

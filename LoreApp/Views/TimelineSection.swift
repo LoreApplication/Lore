@@ -213,6 +213,7 @@ struct TimelineStopCard: View {
                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                 .background(Theme.accentWash)
                                 .clipShape(Capsule())
+                                .minTapTarget()
                             }
                             .buttonStyle(.borderless)
                         }
@@ -312,6 +313,11 @@ struct TimeStepper: View {
     /// The stop's name, for VoiceOver: "Move Westlight 15 minutes earlier".
     var stopName: String = ""
     @State private var dragAnchor: Int? = nil
+    /// A drag that started up or down: it was meant to scroll, so it leaves the time alone.
+    @State private var scrolling = false
+    /// True while a finger is dragging. Unlike `onEnded`, it also goes back when the drag is taken
+    /// away (the page scrolls), so the next one never starts from an old time.
+    @GestureState private var dragging = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -325,14 +331,23 @@ struct TimeStepper: View {
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 4)
+                        .updating($dragging) { _, state, _ in state = true }
                         .onChanged { value in
-                            if dragAnchor == nil { dragAnchor = minutes }
+                            if dragAnchor == nil {
+                                dragAnchor = minutes
+                                scrolling = abs(value.translation.height) > abs(value.translation.width)
+                            }
+                            guard !scrolling else { return }
                             // 8 px per 15-min tick
                             let ticks = Int((value.translation.width / 8).rounded())
                             minutes = steppedTime(dragAnchor ?? minutes, by: ticks * timeStepMinutes)
                         }
-                        .onEnded { _ in dragAnchor = nil }
                 )
+                .onChange(of: dragging) { _, now in
+                    guard !now else { return }
+                    dragAnchor = nil
+                    scrolling = false
+                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(timeAdjustLabel(stopName: stopName))
                 .accessibilityValue(fullClockLabel(minutes))

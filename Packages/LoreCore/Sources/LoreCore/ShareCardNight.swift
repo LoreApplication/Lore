@@ -327,22 +327,11 @@ public struct ShareReceipt: Equatable {
 // MARK: - Dates
 
 private func storedDay(_ s: String) -> Date? {
-    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return nil }
-    let parts = s.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 3 else { return nil }
-    var comps = DateComponents()
-    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-    return storedDayCalendar().date(from: comps)
+    storedDayParts(s).flatMap { storedDayCalendar().date(from: $0) }
 }
 
 private func formatStoredDay(_ date: Date, _ format: String, locale: Locale) -> String {
-    let calendar = storedDayCalendar()
-    let f = DateFormatter()
-    f.locale = locale   // set before `calendar`: a new locale resets it
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.dateFormat = format
-    return f.string(from: date)
+    DateLabelFormatters.shared.string(date, format, locale: locale, calendar: storedDayCalendar())
 }
 
 /// The card's date line with the weekday: "Sun, Dec 6, 2026" for a stored "2026-12-06", in

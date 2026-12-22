@@ -369,7 +369,8 @@ struct FindFriendsView: View {
                 }
             }
             Spacer()
-            FollowPill(state: state(for: user.id), busy: followBusy.contains(user.id)) { toggleFollow(user) }
+            FollowPill(state: state(for: user.id), busy: followBusy.contains(user.id),
+                       name: user.displayName?.isEmpty == false ? user.displayName : user.username) { toggleFollow(user) }
             ModerationMenu(target: .user(id: user.id, name: user.username), circled: false)
         }
         .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)

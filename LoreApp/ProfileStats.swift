@@ -334,13 +334,25 @@ struct YearReview {
 
 // MARK: - Loading
 
+/// What a profile's nights and stats are made from: your library, the server's nights, and the day
+/// (streaks move on with it).
+struct ProfileStatsKey: Equatable {
+    let db: Int
+    let server: Int
+    let today: ExploreDay
+}
+
 /// Fetches the signed-in user's nights from Supabase so stats cover more than this session.
 /// The local database only holds what was logged since launch (plus the seeded examples).
 @MainActor
 final class ProfileStatsModel: ObservableObject {
     enum Phase { case idle, loading, loaded, failed }
 
-    @Published private(set) var serverNights: [StatNight] = []
+    @Published private(set) var serverNights: [StatNight] = [] {
+        didSet { revision &+= 1 }
+    }
+    /// Goes up when the server's nights change, for `ProfileStatsKey`.
+    private(set) var revision = 0
     @Published private(set) var phase: Phase = .idle
     /// True until the first fetch finishes, either way. Later refreshes keep showing what they had.
     @Published private(set) var isFirstLoad = true

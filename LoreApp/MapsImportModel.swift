@@ -171,6 +171,9 @@ final class MapsImportModel: ObservableObject {
     /// Every spot to match goes to Review first and leaves it as it's saved. A long list takes many
     /// minutes, so stopping it, or iOS closing Lore part way, loses nothing.
     func run(_ spots: [SavedSpot]) async {
+        // The account these places are for. A session the server ended leaves this running, and the
+        // rest used to be saved to whoever signed in next.
+        let owner = SupabaseAPI.shared.userId
         let wantToTry: [MapsKnownPlace]
         do {
             wantToTry = try await SupabaseAPI.shared.fetchWantToTry()
@@ -184,6 +187,10 @@ final class MapsImportModel: ObservableObject {
         let plan = await Task.detached(priority: .userInitiated) { [wantToTry] in
             MapsImportMatcher.plan(spots, wantToTry: wantToTry)
         }.value
+        guard isStillSignedIn(as: owner) else {
+            phase = .stopped(added: 0, waiting: 0)
+            return
+        }
         let total = plan.toMatch.count
         var added = 0
         var waiting = total
@@ -191,8 +198,8 @@ final class MapsImportModel: ObservableObject {
         phase = .matching(done: 0, total: total)
 
         for (i, spot) in plan.toMatch.enumerated() {
-            if Task.isCancelled { break }
-            if let place = await match(spot) {
+            if Task.isCancelled || !isStillSignedIn(as: owner) { break }
+            if let place = await match(spot), isStillSignedIn(as: owner) {
                 let draft = WantToTryDraft(placeName: place.name, placeId: nil,
                                            lat: place.latitude ?? spot.latitude, lng: place.longitude ?? spot.longitude)
                 switch await draft.save() {
@@ -212,7 +219,7 @@ final class MapsImportModel: ObservableObject {
 
         store.importDone = true
         review = store.review
-        phase = Task.isCancelled ? .stopped(added: added, waiting: waiting)
+        phase = Task.isCancelled || !isStillSignedIn(as: owner) ? .stopped(added: added, waiting: waiting)
                                  : .result(added: added, unmatched: waiting)
     }
 

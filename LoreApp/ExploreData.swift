@@ -49,6 +49,8 @@ final class ExploreModel: ObservableObject {
     private var didPickWindow = false
     /// The load that is out. Everyone who asks for one meanwhile waits for this one.
     private var loadTask: Task<Void, Never>?
+    /// People unfollowed while a load is out: its answer may still have their nights.
+    private var leftDuringLoad: Set<String> = []
     /// When the nights on the map landed, for coming back to Lore (`ExploreRefreshRule`).
     private var loadedAt: Date?
     /// Only the newest request for the layers lands (two for one window used to race).
@@ -97,6 +99,7 @@ final class ExploreModel: ObservableObject {
 
     private func performLoad() async {
         defer { loadTask = nil }
+        leftDuringLoad = []
         loading = true
         loadFailed = false
         let since = ExploreTimeWindow.month.earliestNightDate(now: now())
@@ -104,7 +107,7 @@ final class ExploreModel: ObservableObject {
             let page = try await nightsSource(since)
             // The server leaves blocked people out; a block made while this was out is applied here.
             friendRoutes = ExploreRouteFilter.visible(Self.routes(from: page),
-                                                      blocked: SupabaseAPI.shared.blockedIds)
+                                                      blocked: SupabaseAPI.shared.blockedIds.union(leftDuringLoad))
             hasLoaded = true
             loadedAt = now()
             let opening = ExploreWindowPick.opening(current: window, userPicked: didPickWindow,
@@ -158,8 +161,13 @@ final class ExploreModel: ObservableObject {
     /// you just followed comes onto it.
     func followChanged(userId: String?, state: String?) async {
         switch ExploreFollowChange.make(userId: userId, state: state) {
-        case .remove(let ownerId): removeBlocked([ownerId])
-        case .reload: await load()
+        case .remove(let ownerId):
+            if loadTask != nil { leftDuringLoad.insert(ownerId) }
+            removeBlocked([ownerId])
+        case .reload:
+            // A load already out was asked before the follow: it's let land, then one more goes.
+            if let loadTask { await loadTask.value }
+            await load()
         case .nothing: break
         }
     }
@@ -361,7 +369,12 @@ final class ActivityModel: ObservableObject {
     @Published private(set) var hasUnread = false
     @Published private(set) var hasMore = false
 
-    var fetch: (Date?) async throws -> [ActivityEvent]? = { before in
+    /// Where the next page starts (`p_before`). Nil: that was all of it.
+    private var cursor: Date? {
+        didSet { hasMore = cursor != nil }
+    }
+
+    var fetch: (Date?) async throws -> ActivityPage? = { before in
         try await SupabaseAPI.shared.fetchMyActivity(before: before)
     }
 
@@ -403,7 +416,7 @@ final class ActivityModel: ObservableObject {
         loadFailed = false
         available = true
         hasUnread = false
-        hasMore = false
+        cursor = nil
     }
 
     /// The first page. Asked for again while it is out (the dot's check, then Activity opening),
@@ -434,9 +447,9 @@ final class ActivityModel: ObservableObject {
             }
             available = true
             loadFailed = false
-            events = page
-            hasMore = ActivityInbox.nextCursor(after: page) != nil
-            hasUnread = ActivityInbox.hasUnread(newest: page.first?.createdAt, lastSeen: lastSeen)
+            events = page.events
+            cursor = ActivityInbox.nextCursor(after: page)
+            hasUnread = ActivityInbox.hasUnread(newest: page.events.first?.createdAt, lastSeen: lastSeen)
         } catch {
             guard started == generation else { return }
             loadFailed = events.isEmpty
@@ -444,14 +457,21 @@ final class ActivityModel: ObservableObject {
     }
 
     func loadMore() async {
-        guard hasMore, !loading, let cursor = ActivityInbox.nextCursor(after: events) else { return }
+        guard !loading, cursor != nil else { return }
         let started = generation
         loading = true
         defer { if started == generation { loading = false } }
-        guard let page = try? await fetch(cursor), started == generation else { return }
-        let known = Set(events.map(\.id))
-        events += page.filter { !known.contains($0.id) }
-        hasMore = ActivityInbox.nextCursor(after: page) != nil
+        // A page with nothing to show (all of it from people you've blocked, say) goes straight on
+        // to the next: the list asks again only once it has grown.
+        while let before = cursor {
+            guard let page = try? await fetch(before), started == generation else { return }
+            let known = Set(events.map(\.id))
+            let fresh = page.events.filter { !known.contains($0.id) }
+            events += fresh
+            // Only ever further back, so this ends.
+            cursor = ActivityInbox.nextCursor(after: page).flatMap { $0 < before ? $0 : nil }
+            if !fresh.isEmpty { return }
+        }
     }
 
     /// Opening Activity clears the dot. With nothing loaded (a failed load) nothing was seen, so

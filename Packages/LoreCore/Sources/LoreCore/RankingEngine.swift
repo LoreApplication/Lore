@@ -366,12 +366,7 @@ public struct RankingEngine {
     public static func recencyFactor(for dateString: String, now: Date = Date(),
                               config: RankingConfig = .standard) -> Double {
         guard config.recencyFadeDays > 0 else { return 0 }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.timeZone = TimeZone.current
-        f.dateFormat = "yyyy-MM-dd"
-        guard let date = f.date(from: dateString) else { return 0 }
+        guard let date = storedDayDate(dateString) else { return 0 }
         let ageDays = max(0, now.timeIntervalSince(date) / 86_400)
         return max(0, 1 - ageDays / config.recencyFadeDays)
     }

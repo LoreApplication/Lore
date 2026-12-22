@@ -831,7 +831,8 @@ struct FriendHallOfFameShelf: View {
         }
         .task(id: "\(model.userId)|\(model.canSeeNights)") {
             guard preview == nil, model.canSeeNights else { return }
-            loaded = await SupabaseAPI.shared.fetchHallOfFame(userId: model.userId) ?? []
+            // A failed request keeps the shelf that had loaded.
+            if let rows = await SupabaseAPI.shared.fetchHallOfFame(userId: model.userId) { loaded = rows }
         }
         .sheet(item: $open) { item in NightView(nightId: item.value) }
     }

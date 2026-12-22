@@ -17,19 +17,16 @@ public struct CalendarMonth: Hashable, Comparable, Sendable {
     public func title(locale: Locale = .current) -> String {
         var gregorian = Calendar(identifier: .gregorian)
         gregorian.timeZone = TimeZone(identifier: "GMT") ?? .current
-        let formatter = DateFormatter()
         // The phone's language and region, on the Gregorian calendar: a locale that names its own
         // calendar ("@calendar=japanese") otherwise adds an era to the pattern ("December AD 2026").
         var parts = Locale.components(fromIdentifier: locale.identifier)
         parts["calendar"] = "gregorian"
-        formatter.locale = Locale(identifier: Locale.identifier(fromComponents: parts))
-        formatter.calendar = gregorian
-        formatter.timeZone = gregorian.timeZone
-        formatter.setLocalizedDateFormatFromTemplate("MMMMy")
         guard let date = gregorian.date(from: DateComponents(year: year, month: month, day: 1)) else {
             return "\(month)/\(year)"
         }
-        return formatter.string(from: date)
+        return DateLabelFormatters.shared.string(
+            date, "MMMMy", template: true,
+            locale: Locale(identifier: Locale.identifier(fromComponents: parts)), calendar: gregorian)
     }
 
     public init(year: Int, month: Int) {

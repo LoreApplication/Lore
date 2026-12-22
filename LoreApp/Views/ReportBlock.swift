@@ -470,6 +470,7 @@ struct ReportSheet: View {
                             .background(on ? Theme.accent : Theme.surface)
                             .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                             .clipShape(Capsule())
+                            .minTapTarget()
                     }
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -758,6 +759,7 @@ struct BlockedUsersView: View {
                             .padding(.horizontal, 14).padding(.vertical, 7)
                             .background(Theme.accentWash)
                             .clipShape(Capsule())
+                            .minTapTarget()
                     }
                     .accessibilityLabel(known ? "Unblock @\(user.username)" : "Unblock")
                 }

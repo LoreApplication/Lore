@@ -15,7 +15,7 @@
 // Tests (offline, no secrets): deno test supabase/functions/clip-night/
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { answer, BUCKET, COVER_SECONDS, coverPath, parseRequest } from "./lib.ts";
+import { answer, BUCKET, COVER_SECONDS, coverPath, isNightsFile, parseRequest, readJson } from "./lib.ts";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -26,13 +26,7 @@ const json = (body: unknown, status = 200) =>
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return json({ night: null });
-  }
-  const ask = parseRequest(body);
+  const ask = parseRequest(await readJson(req));
   if (!ask) return json({ night: null });
 
   const { data, error } = await db.rpc("clip_night", { p_night: ask.night, p_share: ask.share, p_claim: ask.claim });
@@ -45,7 +39,7 @@ Deno.serve(async (req) => {
 
   let cover: string | null = null;
   const path = coverPath(night.cover_path, url);
-  if (path) {
+  if (path && isNightsFile(path, night.id)) {
     const signed = await db.storage.from(BUCKET).createSignedUrl(path, COVER_SECONDS);
     cover = signed.data?.signedUrl ?? null;
   }

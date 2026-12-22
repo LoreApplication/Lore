@@ -3,7 +3,7 @@
 //   deno test supabase/functions/clip-night/
 
 import { strict as assert } from "node:assert";
-import { answer, coverPath, parseRequest } from "./lib.ts";
+import { answer, coverPath, isNightsFile, MAX_BODY_BYTES, parseRequest, readJson } from "./lib.ts";
 
 const NIGHT = "0de00000-0000-4000-8000-000000000001";
 const T = "0123456789abcdef0123456789abcdef";
@@ -44,4 +44,25 @@ Deno.test("the answer swaps the path for a link", () => {
     night: { id: NIGHT, cover_url: "https://x/signed" },
   });
   assert.deepEqual(answer(null, null), { night: null });
+});
+
+Deno.test("a link with a stray % has no cover, and doesn't throw", () => {
+  assert.equal(coverPath(`${PROJECT}/storage/v1/object/public/night-photos/u/n/a%zz.jpg`, PROJECT), null);
+});
+
+Deno.test("only the night's own files are signed", () => {
+  assert.equal(isNightsFile(`u/${NIGHT}/a.jpg`, NIGHT), true);
+  assert.equal(isNightsFile(`U/${NIGHT.toUpperCase()}/stop/a.jpg`, NIGHT), true);
+  assert.equal(isNightsFile("u/0de00000-0000-4000-8000-000000000002/a.jpg", NIGHT), false);
+  assert.equal(isNightsFile(`${NIGHT}/a.jpg`, NIGHT), false);
+  assert.equal(isNightsFile(`u/${NIGHT}/a.jpg`, undefined), false);
+});
+
+Deno.test("a body that isn't JSON, or is too big, reads as nothing", async () => {
+  const post = (body?: string) => new Request("https://x.test", { method: "POST", body });
+  assert.deepEqual(await readJson(post(`{"t":"${T}"}`)), { t: T });
+  assert.equal(await readJson(post("{")), undefined);
+  assert.equal(await readJson(post()), undefined);
+  assert.equal(await readJson(post(JSON.stringify("x".repeat(MAX_BODY_BYTES)))), undefined);
+  assert.equal(parseRequest(undefined), null);
 });

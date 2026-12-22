@@ -31,6 +31,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   type Alert,
+  allPages,
   DEFAULT_BUNDLE_ID,
   deliver,
   type DeliverDeps,
@@ -119,9 +120,12 @@ async function sendTest(userId: string): Promise<Summary> {
 }
 
 async function targetsFrom(fn: string, args: Record<string, string>): Promise<Target[]> {
-  const { data, error } = await supabase.rpc(fn, args);
-  if (error) throw new Error(`${fn}: ${error.message}`);
-  return (data ?? []) as Target[];
+  // Ordered by token (one row each), so the pages don't overlap or skip.
+  return await allPages<Target>(async (from, to) => {
+    const { data, error } = await supabase.rpc(fn, args).order("token").range(from, to);
+    if (error) throw new Error(`${fn}: ${error.message}`);
+    return (data ?? []) as Target[];
+  }, (t) => t.token);
 }
 
 // --- Sending ---

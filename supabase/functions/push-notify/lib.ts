@@ -347,6 +347,43 @@ export function providerTokenRejected(r: SendResult): boolean {
     (r.reason === "ExpiredProviderToken" || r.reason === "InvalidProviderToken");
 }
 
+// --- Reading the targets ---
+
+/** PostgREST answers at most this many rows at a time (Supabase's default `max_rows`). */
+export const PAGE_ROWS = 1000;
+
+/**
+ * Every row, however many pages that takes. One read stops at `PAGE_ROWS` without saying so, and
+ * everyone after that got no notification. `page(from, to)` reads rows from..to inclusive, in a
+ * fixed order. A row that moved between two reads is kept once. If a later page fails, the
+ * people already read still get theirs.
+ */
+export async function allPages<T>(
+  page: (from: number, to: number) => Promise<T[]>,
+  key: (row: T) => string,
+  size = PAGE_ROWS,
+  onLaterError: (e: unknown) => void = (e) => console.error("push-notify: a page of targets failed", errorText(e)),
+): Promise<T[]> {
+  const rows = new Map<string, T>();
+  let from = 0;
+  while (true) {
+    const before = rows.size;
+    let got: T[];
+    try {
+      got = await page(from, from + size - 1);
+    } catch (e) {
+      if (before === 0) throw e;
+      onLaterError(e);
+      break;
+    }
+    for (const row of got) if (!rows.has(key(row))) rows.set(key(row), row);
+    // A short page is the last one. Nothing new means the range was ignored: stop, don't spin.
+    if (got.length < size || rows.size === before) break;
+    from += size;
+  }
+  return [...rows.values()];
+}
+
 // --- Fan-out ---
 
 export type DeliverDeps = {

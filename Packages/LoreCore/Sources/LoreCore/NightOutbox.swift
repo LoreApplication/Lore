@@ -154,8 +154,9 @@ public struct OutboxNight: Codable, Identifiable {
     /// that was saved long ago). Also never sent as a new night: its tags go on their own.
     public var goesAsEdit: Bool { keptForEdit == true && photos.isEmpty }
 
-    /// Kept for an edit or a tag, and both have landed: nothing is left to send.
-    public var isDone: Bool { isOnlyAnEdit && unsentEdits == 0 }
+    /// Kept for an edit or a tag, and both have landed: nothing is left to send. Someone still to
+    /// take off (`untags`) is something left.
+    public var isDone: Bool { isOnlyAnEdit && unsentEdits == 0 && untags.isEmpty }
 
     // MARK: Conflicts with another device (`EditConflict`)
 

@@ -268,7 +268,9 @@ final class WeekRhythmAppTests: XCTestCase {
         await plans.refresh()
         for size in [DynamicTypeSize.large, .accessibility3] {
             let s = fits(WeekPlansSection(sent: plans.sent, joined: plans.joined, onOpen: { _ in }), size: size)
-            XCTAssertLessThanOrEqual(s.width, 393, "\(size)")
+            // The fitted size is rounded up to a whole pixel (a third of a point), so a section that
+            // fills the width exactly can come back as 393.33. Half a point allows that and no more.
+            XCTAssertLessThanOrEqual(s.width, 393 + 0.5, "\(size)")
             XCTAssertGreaterThan(s.height, 44 * 2, "\(size)")
         }
     }

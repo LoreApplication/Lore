@@ -22,6 +22,16 @@ final class FreshAnswersTests: XCTestCase {
         XCTAssertEqual(loads.answer(loads.startLoad()), .apply)
     }
 
+    /// A row that is already saved goes in while the list loads, with no send around it.
+    func testALoadFromBeforeASavedRowCameInIsAskedForAgain() {
+        var loads = FreshLoads()
+        let t = loads.startLoad()
+        loads.noteChange()
+        XCTAssertFalse(loads.isChanging)
+        XCTAssertEqual(loads.answer(t), .askAgain)
+        XCTAssertEqual(loads.answer(loads.startLoad()), .apply)
+    }
+
     func testALoadThatComesBackDuringAChangeIsAskedForAgainWhenItEnds() {
         var loads = FreshLoads()
         let before = loads.startLoad()

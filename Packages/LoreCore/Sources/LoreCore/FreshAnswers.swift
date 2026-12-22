@@ -50,6 +50,10 @@ public struct FreshLoads: Equatable, Sendable {
         return true
     }
 
+    /// The list changed on screen with nothing left to send (a row saved elsewhere came in): a load
+    /// asked for before this may not have it.
+    public mutating func noteChange() { changes += 1 }
+
     public var isChanging: Bool { out > 0 }
 
     public mutating func startLoad() -> Ticket {

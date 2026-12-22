@@ -119,6 +119,20 @@ final class WhoSaveTests: XCTestCase {
         XCTAssertTrue(back.refreshed(from: db).isOnlyUntags)
     }
 
+    /// An edit and a removal waiting in one record: the edit landing doesn't finish it, or the
+    /// removal would be lost with the record.
+    func testARecordWithSomeoneToTakeOffIsNotDoneWhenItsEditLands() throws {
+        var db = emptyDatabase()
+        db.evenings["n1"] = Evening(id: "n1", title: "Friday", person: "", date: "2026-12-18", stopIds: [])
+        var n = try XCTUnwrap(OutboxNight.forEdit(nightId: "n1", in: db, ownerId: "me", now: Date()))
+        n.editFailed()
+        n.takeOff([sam.id])
+        n.editsLanded(1)
+        XCTAssertFalse(n.isDone)
+        n.untagsLanded([sam.id])
+        XCTAssertTrue(n.isDone)
+    }
+
     /// A record from before this field reads as nobody taken off.
     func testAnOlderRecordHasNobodyToTakeOff() throws {
         let data = try JSONEncoder().encode(try record())

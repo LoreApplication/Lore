@@ -668,23 +668,13 @@ final class PermissionStepsModel: ObservableObject {
 
     /// Follow or Following on one row.
     func toggleFollow(_ person: PermPerson) async {
-        guard let id = person.userId, writing.insert(person.key).inserted else { return }
-        defer { writing.remove(person.key) }
+        guard let id = person.userId else { return }
+        // Only the row changes here. `settle` does every write: taking its turn (`writing`) here
+        // would turn it away, and the tap would never reach the server.
         if found.isFollowed(person.key) {
-            let asked = requested.contains(person.key)
-            let wasLanded = landed.contains(person.key)
             found.markUnfollowed(person.key)
             requested.remove(person.key)
             landed.removeAll { $0 == person.key }
-            let done: Bool
-            if asked { done = await services.cancelRequest(id) } else { done = await services.unfollow(id) }
-            guard !done else { return }
-            // Still followed (or asked) on the server: the row says so again.
-            found.markFollowed([person.key])
-            if asked { requested.insert(person.key) }
-            if wasLanded, !landed.contains(person.key) { landed.append(person.key) }
-            show("Couldn't undo that. Try again.")
-            return
         } else {
             found.markFollowed([person.key])
             land(person.key)

@@ -65,7 +65,8 @@ final class Audit335ShareTests: XCTestCase {
         let strip = ["Dante", "Bar Pisellino", "Employees Only"]
         for size in [DynamicTypeSize.large, .accessibility3] {
             let sizes = strip.map { ShareCardEditor.tileCaptionPointSize($0, beside: strip, at: size) }
-            XCTAssertEqual(Set(sizes).count, 1, "\(size): \(sizes)")
+            // UIKit measures the same word a hair differently from one call to the next (about 1e-9 pt).
+            XCTAssertEqual(try XCTUnwrap(sizes.min()), try XCTUnwrap(sizes.max()), accuracy: 0.001, "\(size): \(sizes)")
             XCTAssertGreaterThanOrEqual(sizes[0], 10.5, "\(size)")
         }
     }

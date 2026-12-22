@@ -847,7 +847,7 @@ final class AppModel: ObservableObject {
             let random = Double.random(in: 0..<1)
             store.update(nightId, ownerId: owner) { $0.recordFailure(reason, at: Date(), random: random) }
             scheduleNightRetry()
-        } else if night.isOnlyUntags, !finishingNights.contains(nightId.lowercased()) {
+        } else if night.isOnlyUntags || night.isDone, !finishingNights.contains(nightId.lowercased()) {
             store.remove(nightId, ownerId: owner)
         }
         return lines
@@ -1806,8 +1806,9 @@ final class AppModel: ObservableObject {
             }
             do {
                 // Held or unchecked, nothing that writes the night or its stops goes: only tags.
-                if kept.goesAsEdit || held || unchecked {
-                    // Never `syncNight`: a night deleted on another phone must not come back. A friend
+                if kept.goesAsEdit || kept.isOnlyUntags || held || unchecked {
+                    // Never `syncNight`: a night deleted on another phone must not come back. Someone
+                    // taken off goes below (`sendUntags`), which is all `isOnlyUntags` has. A friend
                     // linked to it goes first, so a refused edit can't hold the tag back.
                     let tags = NightTagQueue.shared.take(nightId: id)
                     if !tags.isEmpty {
@@ -1835,7 +1836,8 @@ final class AppModel: ObservableObject {
                     self.keepSecondCopyUnlinked(id, source: kept.taggedFromNightId, existing: e.copyId, ownerId: owner)
                     self.finishSavedNight(id, owner: owner)
                 }
-                return            } catch is RankingColumnsMissingError {
+                return
+            } catch is RankingColumnsMissingError {
                 // Saved; only the rank columns are missing on the server.
             } catch let e as NightSavedStopsFailedError {
                 failure = e.localizedDescription

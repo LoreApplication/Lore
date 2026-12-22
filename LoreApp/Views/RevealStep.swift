@@ -828,6 +828,9 @@ struct RevealStepView: View {
                 revealContent
                     .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 20)
             }
+            .overlayPreferenceValue(ConfettiOriginKey.self) { origin in
+                confettiBurst(from: origin)
+            }
             .overlayPreferenceValue(HallOfFameFlightKey.self) { anchors in
                 orbOnPhoto(anchors)
             }
@@ -839,6 +842,24 @@ struct RevealStepView: View {
         .sheet(isPresented: $showShareCard) {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    /// The confetti, centered on the rank number or the first log's title. Drawn over the whole page,
+    /// not the row: its box is wider than the number and hangs off the screen's edge, and anywhere
+    /// inside the "reveal.rank" view (even hidden from VoiceOver, even outside the row's combined
+    /// element) it stretched the row's VoiceOver frame off the screen too.
+    @ViewBuilder
+    private func confettiBurst(from origin: Anchor<CGRect>?) -> some View {
+        if let origin, !still, tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: result.isFirstLog) {
+            GeometryReader { geo in
+                let rect = geo[origin]
+                LNConfetti(progress: confetti)
+                    .frame(width: 260, height: result.isFirstLog ? 200 : 220)
+                    .position(x: rect.midX, y: rect.midY)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 
@@ -1039,8 +1060,6 @@ struct RevealStepView: View {
             .opacity(popped || still ? 1 : 0)
         }
         .accessibilityElement(children: .combine)
-        .confettiBurst(tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: false) && !still,
-                       progress: confetti, height: 220)
     }
 
     /// Meh: no number. The night leads, and it's still a story.
@@ -1083,8 +1102,6 @@ struct RevealStepView: View {
         .scaleEffect(popped || still ? 1 : 0.85, anchor: .leading)
         .opacity(popped || still ? 1 : 0)
         .accessibilityElement(children: .combine)
-        .confettiBurst(tier.confetti(isNewNumberOne: false, isFirstLog: true) && !still,
-                       progress: confetti, height: 200)
     }
 
     private func spotRow(_ spot: RevealSpot) -> some View {
@@ -1290,26 +1307,6 @@ private struct ConfettiOriginKey: PreferenceKey {
     static var defaultValue: Anchor<CGRect>? { nil }
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
         value = value ?? nextValue()
-    }
-}
-
-private extension View {
-    /// Draws the confetti centered on the `ConfettiOriginKey` view. Call it after the row's
-    /// `.accessibilityElement`: the confetti box is wider than the number and hangs off the
-    /// screen's edge, and inside the element it stretched VoiceOver's frame off the screen too.
-    func confettiBurst(_ shows: Bool, progress: Double, height: CGFloat) -> some View {
-        overlayPreferenceValue(ConfettiOriginKey.self) { origin in
-            if shows, let origin {
-                GeometryReader { geo in
-                    let rect = geo[origin]
-                    LNConfetti(progress: progress)
-                        .frame(width: 260, height: height)
-                        .position(x: rect.midX, y: rect.midY)
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-        }
     }
 }
 

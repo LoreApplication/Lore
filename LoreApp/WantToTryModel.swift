@@ -72,11 +72,6 @@ final class WantToTryModel: ObservableObject {
     @Published var loaded = false
     /// Set when the list couldn't load.
     @Published var loadError: String? = nil
-    /// Only the newest refresh's answer is kept.
-    private var refreshes = 0
-    /// Goes up when a change is saved: a list asked for before it doesn't have it, and used to
-    /// undo it on screen.
-    private var changes = 0
     /// The list from the server. Tests swap in their own.
     var fetch: () async throws -> [SBWantToTry] = { try await SupabaseAPI.shared.fetchWantToTry() }
 
@@ -91,8 +86,6 @@ final class WantToTryModel: ObservableObject {
     }
 
     func refresh() async {
-        refreshes += 1
-        let mine = refreshes
         loading = true
         do {
             while true {
@@ -169,7 +162,8 @@ final class WantToTryModel: ObservableObject {
     }
 
     func upsert(_ row: SBWantToTry) {
-        changes += 1
+        // A list asked for before this doesn't have it, and would undo it on screen.
+        loads.noteChange()
         if let i = items.firstIndex(where: { $0.id == row.id }) {
             items[i] = row
         } else {

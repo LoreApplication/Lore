@@ -199,6 +199,8 @@ struct FriendProfileSheet: View {
 struct FollowPill: View {
     let state: FollowState
     var busy = false
+    /// Who it is for, in a list: VoiceOver says "Follow, Sam", not "Follow" on every row.
+    var name: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -211,8 +213,10 @@ struct FollowPill: View {
                 .background(state == .none ? Theme.accent : Theme.border)
                 .cornerRadius(Theme.radiusLG)
                 .fixedSize()
+                .minTapTarget()
         }
         .disabled(busy)
+        .accessibilityLabel(name.map { "\(title), \($0)" } ?? title)
         .accessibilityHint(hint)
     }
 
@@ -255,6 +259,7 @@ struct RequestPill: View {
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background { FaceliftAccentGround(shape: Capsule(), on: filled, off: Self.fill(filled: false)) }
                 .fixedSize()
+                .minTapTarget()
         }
         .disabled(disabled)
     }
@@ -438,7 +443,9 @@ final class FriendProfileModel: ObservableObject {
     func load() async {
         guard !didLoad else { return }
         didLoad = true
-        await reload()
+        // In a task of its own: pushing another profile cancels the page's `.task`, and a load cut
+        // off halfway read as a failure with nothing to run it again.
+        await Task { await self.reload() }.value
     }
 
     /// "You blocked @riley."

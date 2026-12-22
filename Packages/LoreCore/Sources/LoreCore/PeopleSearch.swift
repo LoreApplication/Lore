@@ -39,6 +39,12 @@ public enum PeopleSearch {
     /// The fewest letters that start a people search on the server.
     public static let minimumQueryLength = 2
 
+    /// "No one called …" shows only for a query that was searched: under `minimumQueryLength` no
+    /// search ran, so nothing is known about who is on Lore. `found` counts every row shown.
+    public static func showsNoResults(query: String, found: Int) -> Bool {
+        found == 0 && query.count >= minimumQueryLength
+    }
+
     /// Lowercased with accents folded ("Jérémy" → "jeremy"), whitespace runs collapsed.
     public static func folded(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))

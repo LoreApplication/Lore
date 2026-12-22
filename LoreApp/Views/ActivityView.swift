@@ -29,6 +29,8 @@ struct ActivityView: View {
     @State private var showRequests = false
     @State private var showSearch = false
     @State private var following: Set<String> = []
+    /// Private accounts you've asked to follow back.
+    @State private var requested: Set<String> = []
     @State private var followBusy: Set<String> = []
     @State private var failure: String?
     @ObservedObject private var blocks = BlockList.shared
@@ -132,7 +134,7 @@ struct ActivityView: View {
         .onChange(of: blocks.ids) { _, _ in activity.removeBlocked() }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
             guard let change = followStateChange(note) else { return }
-            if change.state == .following { following.insert(change.userId) } else { following.remove(change.userId) }
+            followed(change.userId, change.state)
         }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
             NightRecapView(eveningId: item.value, model: model,
@@ -229,13 +231,22 @@ struct ActivityView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if row.offersFollowBack && !following.contains(row.lead.actorId) {
+                if row.offersFollowBack && requested.contains(row.lead.actorId) {
+                    // A private account: they have the request.
+                    Text("Requested")
+                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
+                        .padding(.horizontal, 14).padding(.vertical, 7)
+                        .background(Capsule().fill(Facelift.Colors.fill))
+                        .fixedSize()
+                        .accessibilityLabel("Requested to follow \(row.lead.actorShortName)")
+                } else if row.offersFollowBack && !following.contains(row.lead.actorId) {
                     Button(action: { followBack(row.lead) }) {
                         Text("Follow back")
                             .font(Theme.caption.weight(.semibold)).foregroundColor(Facelift.Colors.ink)
                             .padding(.horizontal, 14).padding(.vertical, 7)
                             .background { FaceliftAccentGround(shape: Capsule()) }
                             .fixedSize()
+                            .minTapTarget()
                     }
                     .buttonStyle(.plain)
                     .disabled(followBusy.contains(row.lead.actorId))
@@ -295,6 +306,14 @@ struct ActivityView: View {
         let ids = activity.events.filter { $0.kind == .follower }.map(\.actorId)
         guard !ids.isEmpty else { return }
         following.formUnion((try? await SupabaseAPI.shared.followingAmong(ids)) ?? [])
+        requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(ids)) ?? [])
+        requested.subtract(following)
+    }
+
+    /// Where you stand with someone now, from a tap here or anywhere else in the app.
+    private func followed(_ id: String, _ state: FollowState) {
+        if state == .following { following.insert(id) } else { following.remove(id) }
+        if state == .requested { requested.insert(id) } else { requested.remove(id) }
     }
 
     private func followBack(_ e: ActivityEvent) {
@@ -303,7 +322,7 @@ struct ActivityView: View {
         Task { @MainActor in
             do {
                 let state = try await SupabaseAPI.shared.follow(e.actorId)
-                if state == .following { following.insert(e.actorId) }
+                followed(e.actorId, state)
                 failure = nil
             } catch {
                 failure = followFailureMessage(error)

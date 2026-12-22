@@ -90,12 +90,8 @@ public enum WeekRhythm {
 
     /// A stored night date ("yyyy-MM-dd…") as a date at noon UTC, for weekday names.
     public static func parse(_ nightDate: String) -> Date? {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = Calendar(identifier: .gregorian)
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "yyyy-MM-dd HH"
-        return f.date(from: String(nightDate.prefix(10)) + " 12")
+        storedDayDate(String(nightDate.prefix(10)), timeZone: TimeZone(identifier: "UTC") ?? .current)
+            .map { $0.addingTimeInterval(12 * 3600) }
     }
 
     /// "Saturday" (or "Sat" when `short`) for a stored night date. Empty when it can't be read.

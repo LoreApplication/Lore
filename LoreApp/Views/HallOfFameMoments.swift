@@ -544,6 +544,9 @@ private struct SlideToOpen: View {
                 Text(JanFirstPack.slideToOpen)
                     .font(Facelift.Fonts.mono(14, relativeTo: .body))
                     .foregroundColor(Theme.textSecondary)
+                    // One line inside the track, clear of the knob, at any text size.
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .padding(.horizontal, knob + 8)
                     .frame(maxWidth: .infinity)
                     .opacity(1 - Double(drag / travel))
                 Circle()
@@ -672,10 +675,15 @@ struct OnThisDayMemoryView: View {
     private func makeCard(_ night: HallOfFameMomentNight) {
         guard !preparing else { return }
         preparing = true
-        if let data = HallOfFameMomentData.shareData(night.id, model: model, photoURLs: photos) {
-            send = HallOfFameSendRequest(data: data)
+        Task { @MainActor in
+            // Tapped before the memory's photos were in: the card waits for them.
+            var urls = photos
+            if urls.isEmpty { urls = await HallOfFameMomentData.photos(night.id) }
+            if let data = HallOfFameMomentData.shareData(night.id, model: model, photoURLs: urls) {
+                send = HallOfFameSendRequest(data: data)
+            }
+            preparing = false
         }
-        preparing = false
     }
 }
 

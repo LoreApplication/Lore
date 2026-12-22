@@ -37,6 +37,7 @@ final class PermissionStepsAppTests: XCTestCase {
         var sent: [[String]] = []
         var followed: [String] = []
         var unfollowed: [String] = []
+        var cancelled: [String] = []
     }
 
     private func services(_ rec: Recorder, status: ContactPermission = .granted,
@@ -63,7 +64,8 @@ final class PermissionStepsAppTests: XCTestCase {
         }
         s.followingAmong = { _ in following }
         s.follow = { id in rec.followed.append(id); return .following }
-        s.unfollow = { id in rec.unfollowed.append(id) }
+        s.unfollow = { id in rec.unfollowed.append(id); return true }
+        s.cancelRequest = { id in rec.cancelled.append(id); return true }
         s.inviteCode = { "ABC234" }
         return s
     }
@@ -133,16 +135,57 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(rec.unfollowed.last, sam, "Sam's follow is taken back once it lands")
     }
 
-    /// Couldn't ask is said, not shown as nobody.
+    /// Couldn't ask is said, not shown as nobody: the step stays where the button tries again.
     func testAFailedContactCheckSaysSo() async {
         var fakes = services(Recorder())
-        fakes.matchHashes = { _ in throw URLError(.notConnectedToInternet) }
+        let answer = fakes.matchHashes
+        var offline = true
+        fakes.matchHashes = { batches in
+            if offline { throw URLError(.notConnectedToInternet) }
+            return try await answer(batches)
+        }
         let model = PermissionStepsModel(flow: fresh, services: fakes)
         model.userId = { nil }
         await model.findMyPeople()
         XCTAssertEqual(model.toast, "Couldn't check your contacts. Try again.")
         XCTAssertTrue(model.foundPeople.isEmpty)
-        XCTAssertEqual(model.everyone.count, 3, "the contacts themselves are still there to invite")
+        XCTAssertEqual(model.screen, .peoplePrime, "no results screen that says nobody is on Lore")
+
+        offline = false
+        await model.findMyPeople()
+        XCTAssertEqual(model.screen, .peopleFound)
+        XCTAssertEqual(model.foundPeople.count, 2)
+    }
+
+    /// Audit #33: an unfollow that didn't reach the server shows Following again.
+    func testAnUnfollowThatFailsShowsFollowingAgain() async throws {
+        var fakes = services(Recorder(), following: [sam])
+        fakes.unfollow = { _ in false }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        let person = try XCTUnwrap(model.foundPeople.first { $0.userId == sam })
+        await model.toggleFollow(person)
+        XCTAssertTrue(model.found.isFollowed(person.key))
+        XCTAssertEqual(model.toast, "Couldn't undo that. Try again.")
+    }
+
+    /// Audit #33: undoing a request to a private account takes the request back.
+    func testUndoingARequestCancelsIt() async throws {
+        let rec = Recorder()
+        var fakes = services(rec)
+        fakes.follow = { _ in .requested }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        let person = try XCTUnwrap(model.foundPeople.first { $0.userId == ava })
+        await model.toggleFollow(person)
+        XCTAssertTrue(model.requested.contains(person.key))
+        await model.toggleFollow(person)
+        XCTAssertEqual(rec.cancelled, [ava])
+        XCTAssertEqual(rec.unfollowed, [])
+        XCTAssertFalse(model.requested.contains(person.key))
+        XCTAssertFalse(model.found.isFollowed(person.key))
     }
 
     func testDontAllowGoesToNoRush() async {

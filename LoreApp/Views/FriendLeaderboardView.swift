@@ -158,6 +158,7 @@ struct FriendLeaderboardView: View {
         Button(action: { Task { await board.load() } }) {
             Text("Try again")
                 .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .minTapTarget(alignment: .leading)
         }
     }
 }
@@ -202,7 +203,7 @@ struct LeaderboardMetricPicker: View {
                 .background(on ? Theme.accent : Theme.surface)
                 .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                 .clipShape(Capsule())
-                .contentShape(Capsule())
+                .minTapTarget()
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

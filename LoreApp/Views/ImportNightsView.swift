@@ -19,6 +19,8 @@ struct ImportNightsView: View {
     @State private var ranking: RankingNight? = nil
     /// Keep was tapped and the checked photos are being read.
     @State private var preparing = false
+    /// Photos of the night being ranked that couldn't be read from the library.
+    @State private var missedPhotos = 0
     @State private var didLogNight = false
     /// Nights that hadn't saved before this screen opened, so it counts only its own.
     @State private var unsavedBefore: Set<String> = []
@@ -54,6 +56,7 @@ struct ImportNightsView: View {
                 }
             }
             screen
+                .safeAreaInset(edge: .bottom, spacing: 0) { missedPhotosLine }
                 .padding(AddFlowView.edgePadding)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -65,7 +68,10 @@ struct ImportNightsView: View {
                                                             calendar: .current)
             }
             // Guesses prefer your own places, and remember the ones you pick instead.
-            imports.loggedPlaces = { [weak model] in model.map { PlaceHistory.loggedPlaces($0.db) } ?? [] }
+            imports.loggedPlaces = { [weak model] in
+                guard let db = model?.db else { return [] }
+                return await PlaceHistory.loadLoggedPlaces(db)
+            }
             if imports.corrections == nil { imports.corrections = PlaceCorrectionStore() }
             // The name on a sign in the photos settles which of two neighbors it was.
             if imports.photoText == nil { imports.photoText = PhotoTextReader() }
@@ -105,7 +111,10 @@ struct ImportNightsView: View {
         }
         .sheet(item: $ranking, onDismiss: {
             // Closed before ranking finished: nothing was saved, and the card is still here.
-            guard didLogNight else { return }
+            guard didLogNight else {
+                missedPhotos = 0
+                return
+            }
             didLogNight = false
             onKept()
             Task { await imports.kept() }
@@ -113,6 +122,18 @@ struct ImportNightsView: View {
             AddFlowView(model: model, auth: auth,
                         isPresented: Binding(get: { ranking != nil }, set: { if !$0 { ranking = nil } }),
                         didLogNight: $didLogNight, prefill: night.flow)
+        }
+    }
+
+    /// Said once the night is kept: the card promised "9 photos will be added".
+    @ViewBuilder private var missedPhotosLine: some View {
+        if missedPhotos > 0 {
+            Text(PickedPhotoCopy.missedInImport(missedPhotos))
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, Theme.spaceSM)
+                .accessibilityIdentifier("import.missedPhotos")
         }
     }
 
@@ -238,6 +259,7 @@ struct ImportNightsView: View {
         Task {
             // The checked photos, read now and uploaded with the night once it's ranked.
             let photos = await card.loadAddedPhotos(from: photoImages)
+            missedPhotos = card.missedPhotoCount(in: photos)
             preparing = false
             // Still the same night: it wasn't put away while the photos were read.
             guard case .card(let shown) = imports.phase, shown.id == card.id else { return }
@@ -613,10 +635,8 @@ struct ImportCardView: View {
     /// "Saturday, Dec 5, 2026"
     static func dateLine(_ date: String) -> String {
         let long = formatDateLabelLong(date)
-        guard let day = isoDate(date) else { return long }
-        let f = DateFormatter()
-        f.dateFormat = "EEEE"
-        return "\(f.string(from: day)), \(long)"
+        let day = WeekRhythm.weekday(ofNightDate: date)
+        return day.isEmpty ? long : "\(day), \(long)"
     }
 
     /// "9:30 PM · 4 photos", or "Next day · 12:15 PM · 1 photo" for a stop from the morning

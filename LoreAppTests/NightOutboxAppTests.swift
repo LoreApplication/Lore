@@ -505,6 +505,94 @@ final class NightOutboxAppTests: XCTestCase {
         XCTAssertEqual(tagPosts(sent).last?["tagged_user_id"] as? String, friend)
     }
 
+    // MARK: Someone taken off "Who was there?" after an earlier save (launch audit #1)
+
+    private var sam: SBFriend { SBFriend(id: friend, username: "sam.k", displayName: "Sam", avatarUrl: nil) }
+
+    /// The query of each request that dropped tags, in order.
+    private final class Untags: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _asked: [String] = []
+        private var _fails = 0
+        var asked: [String] { lock.withLock { _asked } }
+        var fails: Int {
+            get { lock.withLock { _fails } }
+            set { lock.withLock { _fails = newValue } }
+        }
+        /// The answer to a request that drops tags, or nil for any other request.
+        func answer(_ rq: URLRequest) -> (Int, String)? {
+            guard rq.httpMethod == "DELETE", rq.url?.path == "/rest/v1/night_tags" else { return nil }
+            return lock.withLock { () -> (Int, String) in
+                _asked.append(rq.url?.query ?? "")
+                if _fails > 0 { _fails -= 1; return (503, "") }
+                return (204, "")
+            }
+        }
+    }
+
+    /// Search saved Sam, then Sam was removed and Done tapped: gone from the phone and the server.
+    func testSomeoneTakenOffAfterAnEarlierSaveLeavesTheNightOnTheServerToo() async throws {
+        let sent = Sent(), rows = Rows(), untags = Untags()
+        StubNetwork.start { rq in sent.add(rq); return untags.answer(rq) ?? rows.answer(rq) }
+        let m = launchWithAPI()
+        logNight(m)
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+
+        let first = m.addPeople(nightId: night, person: "Sam", friends: [sam], replacing: WhoSaved(person: ""))
+        await waitUntil { tagPosts(sent).count == 1 }
+        let second = m.addPeople(nightId: night, person: "", friends: [], replacing: first)
+        XCTAssertEqual(m.db.nightTags[night] ?? [], [])
+        XCTAssertEqual(m.db.evenings[night]?.person, "")
+        XCTAssertEqual(second, WhoSaved(person: ""))
+        await waitUntil { untags.asked.count == 1 && store.nights(for: accountA).isEmpty }
+        XCTAssertTrue(untags.asked[0].contains(night))
+        XCTAssertTrue(untags.asked[0].contains(friend))
+        XCTAssertNil(m.syncMessage)
+    }
+
+    /// The server can't be reached: the removal stays on disk and goes again after its wait, without
+    /// making the night again.
+    func testARemovalThatFailsIsKeptAndSentAgain() async throws {
+        let sent = Sent(), rows = Rows(), untags = Untags()
+        StubNetwork.start { rq in sent.add(rq); return untags.answer(rq) ?? rows.answer(rq) }
+        let m = launchWithAPI()
+        logNight(m)
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        let saved = m.addPeople(nightId: night, person: "Sam", friends: [sam], replacing: WhoSaved(person: ""))
+        await waitUntil { tagPosts(sent).count == 1 }
+        let nightPosts = sent.count("POST", "/rest/v1/nights")
+
+        untags.fails = 1
+        m.addPeople(nightId: night, person: "", friends: [], replacing: saved)
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+        let kept = try XCTUnwrap(store.night(night, ownerId: accountA))
+        XCTAssertEqual(kept.untags, [friend])
+        XCTAssertTrue(m.unsavedNights.isEmpty, "the night itself is on the server")
+
+        m.retryDueNights(now: try XCTUnwrap(kept.nextAttemptAt).addingTimeInterval(1))
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(untags.asked.count, 2)
+        XCTAssertEqual(tagPosts(sent).count, 1, "never tagged again")
+        XCTAssertEqual(sent.count("POST", "/rest/v1/nights"), nightPosts)
+    }
+
+    /// Taken off before the night reached the server: they are never tagged there.
+    func testSomeoneTakenOffBeforeTheNightSavedIsNeverTagged() async throws {
+        let sent = Sent(), rows = Rows(), untags = Untags()
+        StubNetwork.start { rq in sent.add(rq); return untags.answer(rq) ?? rows.answer(rq) }
+        let m = launchWithAPI()
+        logNight(m)
+        let saved = m.addPeople(nightId: night, person: "Sam", friends: [sam], replacing: WhoSaved(person: ""))
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.tags, [OutboxTag(taggedUserId: friend, stopId: nil)])
+        m.addPeople(nightId: night, person: "", friends: [], replacing: saved)
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.tags, [])
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertTrue(tagPosts(sent).isEmpty)
+    }
+
     // MARK: The cap, and drafts
 
     func testAfterTooManyFailuresTheNightIsKeptAsAVisibleDraft() async throws {

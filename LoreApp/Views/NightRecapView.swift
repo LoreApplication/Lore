@@ -53,6 +53,8 @@ struct NightRecapView: View {
     @State private var comments: [SBNightComment] = []
     /// The comments sheet works on a feed post; this one stands for this night.
     @State private var commentsPost: FeedPost
+    /// The comments couldn't be loaded, so none on screen doesn't mean there are none.
+    @State private var commentsFailed = false
     /// Redraws "who ranked what" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The friend's night you left, if this one was your copy of it: offers the way back.
@@ -710,6 +712,16 @@ struct NightRecapView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if commentsFailed && comments.isEmpty {
+                // Not "add the first comment": there may be some, they just didn't load.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Couldn't load the comments.")
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    TextLinkButton(title: "Try again") { Task { await loadComments() } }
+                        .accessibilityIdentifier("night.comments.retry")
+                }
+            } else {
             Button { showComments = true } label: {
                 Text(nightCommentsLink(total: comments.count, shown: shown.count))
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
@@ -718,6 +730,7 @@ struct NightRecapView: View {
             }
             .buttonStyle(.plain)
             .padding(.top, -Theme.spaceSM)
+            }
         }
     }
 
@@ -915,8 +928,12 @@ struct NightRecapView: View {
 
     @MainActor
     private func loadComments() async {
-        guard fixture == nil, onServer,
-              let loaded = try? await SupabaseAPI.shared.fetchComments(nightId: eveningId) else { return }
+        guard fixture == nil, onServer else { return }
+        guard let loaded = try? await SupabaseAPI.shared.fetchComments(nightId: eveningId) else {
+            if !Task.isCancelled { commentsFailed = true }
+            return
+        }
+        commentsFailed = false
         comments = loaded
         commentsPost.comments = loaded.count
     }
@@ -1604,12 +1621,14 @@ struct ShareNudgeCard: View {
             Text(shareNudgeAction)
                 .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(Theme.text)
+                .minTapTarget(alignment: .leading)
         }
         .disabled(saving)
         Button(action: onDismiss) {
             Text(shareNudgeDismiss)
                 .font(Theme.body)
                 .foregroundColor(Theme.textSecondary)
+                .minTapTarget(alignment: .leading)
         }
         .disabled(saving)
     }

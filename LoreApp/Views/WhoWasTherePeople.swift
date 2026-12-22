@@ -438,6 +438,8 @@ struct BatchInviteView: View {
     @State private var compose: WhoInviteDraft?
     @State private var share: ShareDraft?
     @State private var running = false
+    /// A compose is up and hasn't said how it went (`finished`).
+    @State private var waitingForAnswer = false
     @State private var note: String?
     @State private var canText = true
     @State private var started = false
@@ -490,7 +492,7 @@ struct BatchInviteView: View {
                 }
             }
         }
-        .sheet(item: $compose) { draft in
+        .sheet(item: $compose, onDismiss: composeClosed) { draft in
             MessageComposer(recipients: draft.recipients, message: draft.message) { outcome in
                 compose = nil
                 switch outcome {
@@ -501,7 +503,7 @@ struct BatchInviteView: View {
             }
             .ignoresSafeArea()
         }
-        .sheet(item: $share) { draft in
+        .sheet(item: $share, onDismiss: composeClosed) { draft in
             ShareSheet(items: [draft.text]) { sent in
                 share = nil
                 finished(sent ? .sent : .skipped)
@@ -609,6 +611,7 @@ struct BatchInviteView: View {
                 // Simulator tests: the text a friend would get (the simulator can't send it).
                 FakeServer.recordOutgoingText(message, to: person.phone)
                 #endif
+                waitingForAnswer = true
                 if canText, let phone = person.phone {
                     compose = WhoInviteDraft(rowId: person.key, recipients: [phone], message: message, viaMessages: true)
                 } else {
@@ -618,8 +621,18 @@ struct BatchInviteView: View {
         }
     }
 
+    /// A compose left the screen. Swiped away, it gives no answer of its own, and "Send the next
+    /// one" stayed off for good. Not when the next one is already up.
+    private func composeClosed() {
+        guard compose == nil, share == nil else { return }
+        finished(.skipped)
+    }
+
     /// One compose closed: record it, then open the next one (or finish).
     private func finished(_ result: BatchInviteQueue.Result) {
+        // Once per compose: its own answer, or its sheet closing without one.
+        guard waitingForAnswer else { return }
+        waitingForAnswer = false
         queue.finish(result)
         running = false
         if result == .sent, let i = queue.results.indices.last, invitees.indices.contains(i) {

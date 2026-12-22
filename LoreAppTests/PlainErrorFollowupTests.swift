@@ -87,7 +87,7 @@ final class PlainErrorFollowupTests: XCTestCase {
                                           fallback: fallback),
                        "That email and password don't match.")
         for sentence in [signUpUnfinishedMessage, accountAlreadyExistsMessage, unfinishedSignUpNotice,
-                         signInUnfinishedMessage, "That reset link has expired. Ask for a new one."] {
+                         signInUnfinishedMessage, passwordChangedMessage, "That reset link has expired. Ask for a new one."] {
             XCTAssertEqual(authFailureMessage(Err.api(sentence), fallback: fallback), sentence)
         }
         XCTAssertEqual(authFailureMessage(DeleteAccountError.offline(filesRemoved: false), fallback: fallback),

@@ -1191,8 +1191,12 @@ struct LNTileCard: View {
     var big = false
     var on = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At the accessibility sizes the whole name shows: two places with the same first word
+        // looked the same.
+        let lines: Int? = typeSize.isAccessibilitySize ? nil : 1
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 PlaceArt(category: category)
@@ -1205,8 +1209,10 @@ struct LNTileCard: View {
                         }
                     }
                     .padding(.bottom, 7)
-                Text(name).lnSerif(18).foregroundColor(LN.text).lineLimit(1).padding(.horizontal, 5)
-                Text(meta).lnMono(11).foregroundColor(LN.text2).lineLimit(1).padding(.horizontal, 5)
+                Text(name).lnSerif(18).foregroundColor(LN.text).lineLimit(lines).padding(.horizontal, 5)
+                    .multilineTextAlignment(.leading)
+                Text(meta).lnMono(11).foregroundColor(LN.text2).lineLimit(lines).padding(.horizontal, 5)
+                    .multilineTextAlignment(.leading)
             }
             .padding(.horizontal, 7).padding(.top, 7).padding(.bottom, 11)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(big ? LN.card : LN.fill))
@@ -1302,6 +1308,7 @@ struct BestGuessSheet: View {
 /// "Anywhere else?": add a stop. Places near the first and the last stop as cards, and the search
 /// (the only place in the flow with typing).
 struct AddStopSheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var stops: [StopDraft]
     /// "Somewhere else" on a best guess: the new place takes that stop's time and photos.
     var replacing: String? = nil
@@ -1357,7 +1364,9 @@ struct AddStopSheet: View {
     private func group(_ title: String, _ places: [DraftPlaceCandidate], at minutes: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).lnMono(11.5).foregroundColor(LN.text2).padding(.horizontal, 6).padding(.top, 14)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            // One per row at the accessibility sizes: half a phone can't hold a name that big.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2),
+                      spacing: 8) {
                 ForEach(Array(places.enumerated()), id: \.offset) { _, p in
                     LNTileCard(name: p.name, meta: p.category.label.lowercased() + (p.area.map { " · \($0.lowercased())" } ?? ""),
                                category: p.category) { add(p, at: minutes) }

@@ -13,11 +13,24 @@ import LoreCore
 // - Always comes back: a failed or slow lookup gives nil, and the card shows its fallback
 //   (`RecommendationPhotoView`), never a spinner forever.
 
+/// What Apple Maps answered. "It has none" is remembered; a lookup that failed (offline, too slow)
+/// is asked again next time.
+enum RecommendationLookup<Found> {
+    case found(Found)
+    case notFound
+    case failed
+
+    var value: Found? {
+        if case .found(let found) = self { return found }
+        return nil
+    }
+}
+
 /// How a recommendation is found and photographed. Tests use a fake; the app uses Apple Maps.
 @MainActor
 protocol RecommendationPlaceLooking {
-    func mapItem(for recommendation: NightRecommendation) async -> MKMapItem?
-    func lookAroundScene(for item: MKMapItem) async -> MKLookAroundScene?
+    func mapItem(for recommendation: NightRecommendation) async -> RecommendationLookup<MKMapItem>
+    func lookAroundScene(for item: MKMapItem) async -> RecommendationLookup<MKLookAroundScene>
 }
 
 /// Apple Maps and Look Around.
@@ -33,32 +46,43 @@ struct AppleMapsRecommendationLookup: RecommendationPlaceLooking {
 
     nonisolated init() {}
 
-    func mapItem(for recommendation: NightRecommendation) async -> MKMapItem? {
+    func mapItem(for recommendation: NightRecommendation) async -> RecommendationLookup<MKMapItem> {
         let request = MKLocalSearch.Request()
         request.naturalLanguageQuery = recommendation.mapSearchQuery()
         request.resultTypes = .pointOfInterest
         request.region = Self.newYorkRegion
         let search = MKLocalSearch(request: request)
         let state = RecommendationLookupState()
-        return await withCheckedContinuation { (cont: CheckedContinuation<MKMapItem?, Never>) in
+        return await withCheckedContinuation { (cont: CheckedContinuation<RecommendationLookup<MKMapItem>, Never>) in
             // MapKit calls back on the main thread, the same one the timeout uses.
-            search.start { response, _ in
+            search.start { response, error in
                 guard !state.finished else { return }
                 state.finished = true
-                cont.resume(returning: response?.mapItems.first)
+                if let item = response?.mapItems.first {
+                    cont.resume(returning: .found(item))
+                } else if let error, (error as? MKError)?.code != .placemarkNotFound {
+                    cont.resume(returning: .failed)
+                } else {
+                    cont.resume(returning: .notFound)
+                }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.timeout) {
                 guard !state.finished else { return }
                 state.finished = true
                 search.cancel()
-                cont.resume(returning: nil)
+                cont.resume(returning: .failed)
             }
         }
     }
 
-    func lookAroundScene(for item: MKMapItem) async -> MKLookAroundScene? {
-        // Not every street has Look Around imagery; nil (or an error) means "use the fallback".
-        try? await MKLookAroundSceneRequest(mapItem: item).scene
+    func lookAroundScene(for item: MKMapItem) async -> RecommendationLookup<MKLookAroundScene> {
+        // Not every street has Look Around imagery: nil means "use the fallback".
+        do {
+            guard let scene = try await MKLookAroundSceneRequest(mapItem: item).scene else { return .notFound }
+            return .found(scene)
+        } catch {
+            return .failed
+        }
     }
 }
 
@@ -72,10 +96,10 @@ final class RecommendationPlaces {
     private let lookup: RecommendationPlaceLooking
     private var items: [String: MKMapItem] = [:]
     private var itemMisses: Set<String> = []
-    private var itemTasks: [String: Task<MKMapItem?, Never>] = [:]
+    private var itemTasks: [String: Task<RecommendationLookup<MKMapItem>, Never>] = [:]
     private var scenes: [String: MKLookAroundScene] = [:]
     private var sceneMisses: Set<String> = []
-    private var sceneTasks: [String: Task<MKLookAroundScene?, Never>] = [:]
+    private var sceneTasks: [String: Task<RecommendationLookup<MKLookAroundScene>, Never>] = [:]
     private var snapshots: [String: UIImage] = [:]
 
     init(lookup: RecommendationPlaceLooking = AppleMapsRecommendationLookup()) {
@@ -83,19 +107,28 @@ final class RecommendationPlaces {
     }
 
     /// The venue in Apple Maps, or nil if it couldn't be found. Looked up once; a miss is
-    /// remembered too, so a closed or renamed venue isn't searched again on every scroll.
+    /// remembered too, so a closed or renamed venue isn't searched again on every scroll. A lookup
+    /// that failed isn't a miss: it's tried again the next time the venue is asked for.
     func mapItem(for recommendation: NightRecommendation) async -> MKMapItem? {
+        await lookUp(recommendation).value
+    }
+
+    private func lookUp(_ recommendation: NightRecommendation) async -> RecommendationLookup<MKMapItem> {
         let id = recommendation.id
-        if let item = items[id] { return item }
-        if itemMisses.contains(id) { return nil }
+        if let item = items[id] { return .found(item) }
+        if itemMisses.contains(id) { return .notFound }
         if let task = itemTasks[id] { return await task.value }
         let lookup = self.lookup
         let task = Task { await lookup.mapItem(for: recommendation) }
         itemTasks[id] = task
-        let item = await task.value
+        let answer = await task.value
         itemTasks[id] = nil
-        if let item { items[id] = item } else { itemMisses.insert(id) }
-        return item
+        switch answer {
+        case .found(let item): items[id] = item
+        case .notFound: itemMisses.insert(id)
+        case .failed: break
+        }
+        return answer
     }
 
     /// Look Around for the venue, or nil when the place wasn't found or the street has none.
@@ -103,17 +136,24 @@ final class RecommendationPlaces {
         let id = recommendation.id
         if let scene = scenes[id] { return scene }
         if sceneMisses.contains(id) { return nil }
-        if let task = sceneTasks[id] { return await task.value }
+        if let task = sceneTasks[id] { return await task.value.value }
         let lookup = self.lookup
-        let task = Task { () -> MKLookAroundScene? in
-            guard let item = await self.mapItem(for: recommendation) else { return nil }
-            return await lookup.lookAroundScene(for: item)
+        let task = Task { () -> RecommendationLookup<MKLookAroundScene> in
+            switch await self.lookUp(recommendation) {
+            case .found(let item): return await lookup.lookAroundScene(for: item)
+            case .notFound: return .notFound
+            case .failed: return .failed
+            }
         }
         sceneTasks[id] = task
-        let scene = await task.value
+        let answer = await task.value
         sceneTasks[id] = nil
-        if let scene { scenes[id] = scene } else { sceneMisses.insert(id) }
-        return scene
+        switch answer {
+        case .found(let scene): scenes[id] = scene
+        case .notFound: sceneMisses.insert(id)
+        case .failed: break
+        }
+        return answer.value
     }
 
     /// A still image of the venue's Look Around view, sized for a card. Nil means "show the

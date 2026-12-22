@@ -26,6 +26,9 @@ final class HallOfFameStore: ObservableObject {
     /// Night id (lowercased) → wanted state, for writes the server hasn't taken yet.
     private var pending: [String: Bool] = [:]
     private var loadedFor: String?
+    /// Goes up with every change made here and every write that lands, so a list asked for before
+    /// one can't undo it.
+    private var changes = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -90,7 +93,8 @@ final class HallOfFameStore: ObservableObject {
         for (id, on) in pending.sorted(by: { $0.key < $1.key }) {
             _ = await push(id, on, undo: { $0 })
         }
-        guard let server = await fetch(), currentUser() == uid else { return }
+        let before = changes
+        guard let server = await fetch(), currentUser() == uid, changes == before else { return }
         var merged = server
         for (id, on) in pending {
             merged = HallOfFame.removing(id, from: merged)
@@ -111,6 +115,7 @@ final class HallOfFameStore: ObservableObject {
         } catch {
             return true
         }
+        changes += 1
         switch result {
         case .saved:
             if pending[key] == on { pending[key] = nil; save() }
@@ -126,6 +131,7 @@ final class HallOfFameStore: ObservableObject {
 
     @MainActor private func apply(_ next: [HallOfFameMark], pending changes: [(String, Bool)]) {
         marks = next
+        self.changes += 1
         for (id, on) in changes { pending[id.lowercased()] = on }
         save()
     }

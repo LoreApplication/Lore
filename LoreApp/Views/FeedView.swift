@@ -342,7 +342,11 @@ struct FeedView: View {
         // Big invite button
         Button(action: { Task { await prepareInviteAndShare() } }) {
             HStack(spacing: Theme.spaceSM) {
-                Image(systemName: "envelope.fill").font(Theme.body)
+                if preparingInvite {
+                    ProgressView().tint(Facelift.Colors.ink)
+                } else {
+                    Image(systemName: "envelope.fill").font(Theme.body)
+                }
                 Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -355,6 +359,7 @@ struct FeedView: View {
             .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
             .background { FaceliftAccentGround(shape: Capsule()) }
         }
+        .disabled(preparingInvite)
         inviteErrorLine
 
         // Find friends (secondary). Explore v1: people are found from Explore's search bar, not
@@ -391,7 +396,7 @@ struct FeedView: View {
                 .padding(.top, Theme.spaceSM)
             ExampleFeedPostCard()
         }
-        PrimaryButton(title: "Invite friends") { Task { await prepareInviteAndShare() } }
+        PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
             .padding(.top, Theme.spaceSM)
         inviteErrorLine
     }
@@ -2353,6 +2358,7 @@ private struct SuggestedFollowPill: View {
             .fixedSize(horizontal: large, vertical: false)
             .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
             .background { FaceliftAccentGround(shape: Capsule(), on: state == .none, off: Theme.border) }
+            .minTapTarget()
     }
 }
 

@@ -42,6 +42,8 @@ struct PeopleSearchView: View {
     @State private var syncing = false
     @State private var contactMatches: [SearchPerson] = []
     @State private var invitable: [DeviceContact] = []
+    /// The last contact match didn't get an answer, so `invitable` is everyone, unchecked.
+    @State private var matchFailed = false
     @State private var invited: Set<String> = []
     // Invites
     @State private var inviteDraft: SearchInviteDraft?
@@ -310,7 +312,7 @@ struct PeopleSearchView: View {
         }
         if searching && people.isEmpty {
             ScreenLoading(screen: .search, padding: 24)
-        } else if people.isEmpty && myNights.isEmpty && myPlaces.isEmpty {
+        } else if PeopleSearch.showsNoResults(query: trimmed, found: people.count + myNights.count + myPlaces.count) {
             noResults
         }
     }
@@ -404,17 +406,28 @@ struct PeopleSearchView: View {
             if syncing {
                 ScreenLoading(screen: .search, padding: 24, line: "Looking through your contacts.")
             } else {
+                if matchFailed {
+                    TextLinkButton(title: "Try again") { Task { await syncContacts() } }
+                        .padding(.horizontal, 24)
+                }
+                // An invite that couldn't be made says so here: the contacts' own rows don't.
+                if !invitable.isEmpty, let inviteNote {
+                    Text(inviteNote).font(Theme.caption).foregroundColor(Theme.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 24).padding(.top, 8)
+                }
                 if !contactMatches.isEmpty {
                     header("On Lore")
                     ForEach(contactMatches) { personRow($0, highlight: nil) }
                 }
                 if !invitable.isEmpty {
-                    header("Not on Lore yet")
+                    // Nobody was checked: some of them may well be on Lore.
+                    header(matchFailed ? "Your contacts" : "Not on Lore yet")
                     ForEach(invitable) { contact in
                         inviteRow(title: contact.name, detail: nil, contact: contact)
                     }
                 }
-                if contactMatches.isEmpty && invitable.isEmpty {
+                if contactMatches.isEmpty && invitable.isEmpty && !matchFailed {
                     Text("None of your contacts are on Lore yet.")
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .padding(.horizontal, 24).padding(.vertical, 12)
@@ -452,7 +465,7 @@ struct PeopleSearchView: View {
         .simultaneousGesture(TapGesture().onEnded {
             remember(.person(id: p.id, username: p.username, displayName: p.displayName, avatarURL: p.avatarURL))
         })
-        let pill = FollowPill(state: state(for: p.id), busy: followBusy.contains(p.id)) { toggleFollow(p) }
+        let pill = FollowPill(state: state(for: p.id), busy: followBusy.contains(p.id), name: p.name) { toggleFollow(p) }
         return Group {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) {
@@ -635,7 +648,10 @@ struct PeopleSearchView: View {
     }
 
     private func syncContacts() async {
+        guard !syncing else { return }
         syncing = true
+        failure = nil
+        matchFailed = false
         defer { syncing = false }
         let contacts = await ContactSync.fetchContacts()
         do {
@@ -654,6 +670,8 @@ struct PeopleSearchView: View {
             requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(ids)) ?? [])
         } catch {
             failure = plainMessage(error, fallback: "Couldn't check your contacts. Try again.")
+            matchFailed = true
+            contactMatches = []
             invitable = contacts
         }
     }

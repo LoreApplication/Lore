@@ -139,7 +139,7 @@ final class ExploreAppTests: XCTestCase {
         let event = ActivityEvent(id: "like:1", kind: .like, createdAt: Date(), actorId: "u-nia",
                                   actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
                                   nightId: "n1", nightTitle: "Birthday that ended on a ferry")
-        activity.fetch = { _ in [event] }
+        activity.fetch = { _ in ActivityPage(events: [event]) }
         await activity.refresh()
         XCTAssertTrue(activity.available)
         XCTAssertTrue(activity.hasUnread)
@@ -159,7 +159,7 @@ final class ExploreAppTests: XCTestCase {
     func testActivityResetClearsTheLastAccountsInbox() async {
         let activity = ActivityModel()
         let event = like("like:1")
-        activity.fetch = { _ in [event] }
+        activity.fetch = { _ in ActivityPage(events: [event]) }
         await activity.refresh()
         XCTAssertEqual(activity.events.count, 1)
         activity.reset()
@@ -175,13 +175,13 @@ final class ExploreAppTests: XCTestCase {
         let event = like("like:1")
         activity.fetch = { [weak activity] _ in
             await activity?.reset()
-            return [event]
+            return ActivityPage(events: [event])
         }
         await activity.refresh()
         XCTAssertTrue(activity.events.isEmpty)
         XCTAssertFalse(activity.hasUnread)
         // The next account's own load still works.
-        activity.fetch = { _ in [event] }
+        activity.fetch = { _ in ActivityPage(events: [event]) }
         await activity.refresh()
         XCTAssertEqual(activity.events.map(\.id), ["like:1"])
     }

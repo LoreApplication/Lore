@@ -97,8 +97,8 @@ struct SpotDetailView: View {
                 }
                 .scaledFont(size: 13, weight: .semibold)
                 .foregroundColor(Theme.accent)
+                .minTapTarget(alignment: .leading)
             }
-            .padding(.top, 2)
         }
     }
 

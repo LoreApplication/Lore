@@ -524,6 +524,7 @@ struct NotificationPrompt: View {
                 .frame(maxWidth: fullWidth ? .infinity : nil)
                 .padding(.horizontal, 14).padding(.vertical, 9)
                 .background(Theme.accent).clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .minTapTarget()
         }
     }
 
@@ -535,6 +536,7 @@ struct NotificationPrompt: View {
                 Text("Not now")
                     .font(Self.buttonFont).foregroundColor(Theme.textSecondary)
                     .padding(.vertical, 6)
+                    .minTapTarget()
             }
         }
     }

@@ -92,6 +92,39 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.thumbnails.count, AutoDraftModel.stripCount + 1, "every square the strip can show is loaded")
     }
 
+    /// Launch audit #16: photos were allowed after answering, and the draft built from them asked
+    /// everything again and put back the stop taken off.
+    func testADraftBuiltAgainKeepsWhatWasAnswered() async throws {
+        let from = sources(photoAccess: .denied)
+        let draft = model(from)
+        await draft.build()
+        let dinner = try XCTUnwrap(draft.stops.first { $0.name == "The Standard Grill" })
+        draft.answer(dinner.id, wasThere: true)
+        let club = try XCTUnwrap(draft.stops.first { $0.name == "Pacha" })
+        draft.remove(club.id)
+
+        from.photoAccess = .allowed
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertEqual(draft.stops.map(\.name), ["The Standard Grill", "Le Bain"])
+        XCTAssertEqual(draft.stops.first?.confirmed, true)
+        XCTAssertFalse(draft.stops.contains { $0.asking })
+        XCTAssertFalse(draft.photoIds.isEmpty, "the new photos are on it")
+    }
+
+    func testAConfirmedStopTheNewDraftDoesntHaveStaysOn() {
+        func stop(_ id: String, _ name: String, _ hour: Int, confirmed: Bool = false) -> AutoDraftModel.ReviewStop {
+            AutoDraftModel.ReviewStop(id: id, name: name, category: .drinks, area: nil, latitude: leBain.lat, longitude: leBain.lon,
+                                      arrival: at(12, hour), departure: at(12, hour, 30), fromVisit: true, photoIds: [],
+                                      isSure: false, confirmed: confirmed)
+        }
+        let kept = AutoDraftModel.keepingAnswers([stop("draft-0", "Le Bain", 20, confirmed: true)], takenOff: [],
+                                                 in: [stop("draft-0", "Pacha", 23)], build: 2)
+        XCTAssertEqual(kept.map(\.name), ["Le Bain", "Pacha"])
+        XCTAssertEqual(kept.map(\.confirmed), [true, false])
+        XCTAssertEqual(Set(kept.map(\.id)).count, 2, "both were draft-0")
+    }
+
     func testOnlyShortOrUnmatchedStopsFallBackToThePlainPrompt() async {
         // Only the 18-minute dinner, and nowhere matched for anything else.
         let draft = model(sources(visits: [visit(grill, at(12, 22, 5), at(12, 22, 23))], photoAccess: .denied))

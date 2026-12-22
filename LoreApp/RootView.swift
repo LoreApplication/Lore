@@ -250,6 +250,7 @@ final class AppModel: ObservableObject {
         didStartLoad = true
         libraryLoadInFlight = true
         libraryLoadFailed = false
+        reloadAgain = false
         let editsAtCall = localEditCount
         // The account this load is for. Log out (or a switch) while it runs ends it: see `finishLoad`.
         let userId = SupabaseAPI.shared.userId
@@ -330,9 +331,17 @@ final class AppModel: ObservableObject {
     /// Stops added from a friend's night ("+ Add to my night", overlapping nights) are written by
     /// the server, so your nights load again once every local change has reached it.
     func reloadAfterServerAdd() {
-        guard isSignedIn(), !libraryLoadInFlight, newNightsAreSafeFromALoad else { return }
+        guard isSignedIn(), newNightsAreSafeFromALoad else { return }
+        // The load that's out may have read the server before the stop was added: one more after it.
+        guard !libraryLoadInFlight else {
+            reloadAgain = true
+            return
+        }
         startLibraryLoad(afterQueuedWrites: true)
     }
+
+    /// Something was added on the server while a load was out.
+    private var reloadAgain = false
 
     /// Whether a load may land now without losing a new night the server doesn't have yet. With
     /// the outbox every such night is on disk, and a load merges them back in at their ranks
@@ -371,6 +380,10 @@ final class AppModel: ObservableObject {
             db = library
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true
+            if reloadAgain {
+                reloadAgain = false
+                Task { @MainActor [weak self] in self?.reloadAfterServerAdd() }
+            }
         case .keepLocal:
             // A local change landed during the load, so `db` holds only this session's edits,
             // not the library. Get started would count from it ("Rank 10 nights: 1 of 10" for
@@ -644,29 +657,58 @@ final class AppModel: ObservableObject {
     private var failedFirstSaves: [FirstSave] = []
     private static let peopleWaitLine = "Who was there didn't save, because the night didn't reach the server."
 
+    /// Friends taken off a night on "Who was there?" this run, by night (lowercased ids). A tag for
+    /// one of them that is still on its way, or failed, is dropped instead of being sent again.
+    private var takenOff: [String: Set<String>] = [:]
+    /// The same friends until the server has dropped their tags. The outbox record has them too,
+    /// for after a relaunch.
+    private var untagsToSend: [String: Set<String>] = [:]
+    /// The last who-was-there write of a night already on the server. The next one waits for it, so
+    /// a tag and its removal can't land in the wrong order.
+    private var peopleWrites: [String: Task<Void, Never>] = [:]
+
     /// Sets who a just-logged night was with, and tags friends on it. The local night changes
     /// right away; the server writes run once the night's first save lands (or now, if it has).
-    func addPeople(nightId: String, person: String, friends: [SBFriend]) {
-        let who = singleLineText(person)
-        guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
+    /// `replacing` is what an earlier save from the same screen put on the night (this function's
+    /// last answer): anyone in it who isn't in `friends` any more comes off the night again.
+    @discardableResult
+    func addPeople(nightId: String, person: String, friends: [SBFriend], replacing: WhoSaved? = nil) -> WhoSaved? {
+        guard let night = db.evenings[nightId] else { return replacing }
+        let tags = db.nightTags[nightId] ?? []
+        let save = WhoSave(person: person, friends: friends, tags: tags, current: night.person, replacing: replacing)
+        // With nothing to replace, tagging someone already there still counts as a save, as before.
+        guard !save.isEmpty || (replacing == nil && !friends.isEmpty) else { return save.saved }
         var next = db
-        if !who.isEmpty { next.evenings[nightId]?.person = who }
-        var tags = next.nightTags[nightId] ?? []
-        let fresh = friends.filter { f in !tags.contains { $0.friend.id == f.id && $0.stopId == nil } }
-        tags += fresh.map { NightTag(friend: $0, stopId: nil) }
-        next.nightTags[nightId] = tags
+        if let who = save.person { next.evenings[nightId]?.person = who }
+        next.nightTags[nightId] = nightTagsWithout(save.removed, in: tags)
+            + save.added.map { NightTag(friend: $0, stopId: nil) }
         db = next
         localEditCount += 1
 
-        let ids = fresh.map(\.id)
-        // A night not on the server yet keeps who was there in its record, for after a relaunch.
-        if nightsNotYetSaved.contains(nightId), let store = outbox, let owner = SupabaseAPI.shared.userId {
-            store.update(nightId, ownerId: owner) { $0.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) }) }
+        let ids = save.added.map(\.id)
+        let removed = save.removed
+        let owner = SupabaseAPI.shared.userId
+        let now = Set(ids.map { $0.lowercased() }), gone = Set(removed.map { $0.lowercased() })
+        takenOff[nightId] = (takenOff[nightId] ?? []).subtracting(now).union(gone)
+        untagsToSend[nightId] = (untagsToSend[nightId] ?? []).subtracting(now).union(gone)
+        NightTagQueue.shared.drop(friendIds: removed, nightId: nightId)
+        // On disk first. A night not on the server yet keeps who was there in its record, for after
+        // a relaunch; one that is gets a record only when someone has to come off it.
+        if let store = outbox, let owner {
+            let unsaved = nightsNotYetSaved.contains(nightId)
+            let record = !unsaved && !removed.isEmpty && isServerUUID(nightId)
+                ? OutboxNight.forUntag(nightId: nightId, in: db, ownerId: owner, now: Date()) : nil
+            store.update(nightId, ownerId: owner, creating: record) { n in
+                n.putBack(ids)
+                n.takeOff(removed)
+                if unsaved { n.addTags(ids.map { OutboxTag(taggedUserId: $0, stopId: nil) }) }
+            }
             refreshUnsent([nightId], ownerId: owner)
         }
+        let who = save.person
         let job: () async -> [String] = {
             var out: [String] = []
-            if !who.isEmpty {
+            if let who {
                 // Only the person, read when the write runs: the job can wait behind photo uploads,
                 // and an Edit Night save made meanwhile must not be overwritten with older values.
                 let current = (await MainActor.run { self.db.evenings[nightId]?.person }) ?? who
@@ -676,24 +718,93 @@ final class AppModel: ObservableObject {
                     out.append(saveFailureMessage(error, lead: "Who you were with didn't save."))
                 }
             }
+            // Not anyone taken off again while this waited its turn.
+            let still = await MainActor.run { ids.filter { !self.isTakenOff($0, nightId: nightId) } }
             // A tag that didn't save is kept (`NightTagQueue.keepLeft`) and goes into the night's
             // outbox record: by the first save once its jobs have run, or below.
-            if let w = await SupabaseAPI.shared.addNewNightTags(friendIds: ids, nightId: nightId) { out.append(w) }
+            if let w = await SupabaseAPI.shared.addNewNightTags(friendIds: still, nightId: nightId) { out.append(w) }
             return out
         }
         if syncingNights.contains(nightId) && !syncedNights.contains(nightId) {
+            // The first save takes people off itself, after these jobs (`sendUntags`).
             afterSync[nightId, default: []].append(job)
         } else if unsavedNights.contains(nightId) {
             // Its first save failed, so there is no night to write to yet. Goes with Try again.
             afterSync[nightId, default: []].append(job)
             Task { @MainActor in self.report([Self.peopleWaitLine], offerRetry: true) }
         } else {
-            Task { @MainActor in
-                let lines = await job()
+            let before = peopleWrites[nightId]
+            peopleWrites[nightId] = Task { @MainActor in
+                await before?.value
+                guard isStillSignedIn(as: owner) else { return }
+                var lines = await job()
+                lines += await self.finishUntags(nightId, owner: owner)
                 self.keepTagsLeftAfterSave(nightId)
                 self.report(lines)
             }
         }
+        return save.saved
+    }
+
+    /// Whether this friend was taken off the night this run and not added again.
+    private func isTakenOff(_ friendId: String, nightId: String) -> Bool {
+        takenOff[nightId]?.contains(friendId.lowercased()) ?? false
+    }
+
+    /// Tags that didn't land, without anyone taken off the night since they were sent.
+    private func withoutTakenOff(_ tags: [PendingNightTag], nightId: String) -> [PendingNightTag] {
+        tags.filter { !isTakenOff($0.taggedUserId, nightId: nightId) }
+    }
+
+    /// Friends to take off the night on the server, from this run and from its outbox record.
+    private func untagsWaiting(_ nightId: String, owner: String?) -> Set<String> {
+        let kept = owner.flatMap { outbox?.night(nightId, ownerId: $0)?.untags } ?? []
+        return (untagsToSend[nightId] ?? []).union(kept.map { $0.lowercased() })
+    }
+
+    /// Drops the tags of everyone taken off the night, until nobody is waiting (someone can be
+    /// taken off while this runs). Returns the banner line when the server couldn't be reached.
+    @MainActor
+    private func sendUntags(_ nightId: String, owner: String?) async -> [String] {
+        guard isServerUUID(nightId) else { untagsToSend[nightId] = nil; return [] }
+        // A few rounds at most: if the record can't be written now, they stay in it.
+        for _ in 0..<5 {
+            let ids = untagsWaiting(nightId, owner: owner).sorted()
+            guard !ids.isEmpty, isStillSignedIn(as: owner) else { return [] }
+            do {
+                try await SupabaseAPI.shared.removeNightTags(nightId: nightId, friendIds: ids)
+            } catch {
+                return [saveFailureMessage(error, lead: "Taking someone off your night didn't save.")]
+            }
+            guard isStillSignedIn(as: owner) else { return [] }
+            untagsToSend[nightId]?.subtract(ids)
+            if let owner { outbox?.update(nightId, ownerId: owner) { $0.untagsLanded(ids) } }
+            // Added again while that was out: the tag may have landed first and gone with the rest.
+            let onNight = Set((db.nightTags[nightId] ?? []).map { $0.friend.id.lowercased() })
+            let back = ids.filter { onNight.contains($0) && !isTakenOff($0, nightId: nightId) }
+            if let w = await SupabaseAPI.shared.addNewNightTags(friendIds: back, nightId: nightId) { return [w] }
+        }
+        return []
+    }
+
+    /// `sendUntags` for a night on the server, outside its own save. A save of the night on its way
+    /// takes them off itself once its tags are in: before that they could be tagged again. Done, a
+    /// record kept only for this goes; not done, it waits the backoff.
+    @MainActor
+    private func finishUntags(_ nightId: String, owner: String?) async -> [String] {
+        guard !finishingNights.contains(nightId.lowercased()) else { return [] }
+        let lines = await sendUntags(nightId, owner: owner)
+        guard let store = outbox, let owner, isStillSignedIn(as: owner),
+              let night = store.night(nightId, ownerId: owner) else { return lines }
+        if !night.untags.isEmpty {
+            let reason = lines.first ?? "Taking someone off your night didn't save."
+            let random = Double.random(in: 0..<1)
+            store.update(nightId, ownerId: owner) { $0.recordFailure(reason, at: Date(), random: random) }
+            scheduleNightRetry()
+        } else if night.isOnlyUntags, !finishingNights.contains(nightId.lowercased()) {
+            store.remove(nightId, ownerId: owner)
+        }
+        return lines
     }
 
     /// Who-was-there tags that didn't save on a new night already on the server go into its
@@ -702,7 +813,7 @@ final class AppModel: ObservableObject {
     /// the banner line is all there is, as before.
     @MainActor
     private func keepTagsLeftAfterSave(_ nightId: String) {
-        let left = NightTagQueue.shared.takeLeft(nightId: nightId)
+        let left = withoutTakenOff(NightTagQueue.shared.takeLeft(nightId: nightId), nightId: nightId)
         guard !left.isEmpty, let store = outbox, let owner = SupabaseAPI.shared.userId,
               isStillSignedIn(as: owner),
               syncedNights.contains(nightId) || store.night(nightId, ownerId: owner) != nil else { return }
@@ -775,7 +886,12 @@ final class AppModel: ObservableObject {
             // Its first save failed, so there are no stops to write to yet. Goes with Try again.
             afterSync[nightId, default: []].append(job)
         } else {
-            Task { @MainActor in self.report(await job()) }
+            // Behind any who-was-there write: someone taken off must not come back by a stop.
+            let before = peopleWrites[nightId]
+            peopleWrites[nightId] = Task { @MainActor in
+                await before?.value
+                self.report(await job())
+            }
         }
     }
 
@@ -1169,10 +1285,15 @@ final class AppModel: ObservableObject {
             restageStopPhotos(kept, from: store)
             var failure: String? = nil
             do {
-                _ = try await server.syncNight(
-                    id: id, title: save.title, person: save.person, date: save.date,
-                    score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
-                    stops: save.stops, taggedFromNightId: kept.taggedFromNightId)
+                if kept.isOnlyUntags {
+                    // Never `syncNight`: a night deleted on another phone must not come back.
+                    try await server.updateNight(id: id, title: save.title, person: save.person, date: save.date)
+                } else {
+                    _ = try await server.syncNight(
+                        id: id, title: save.title, person: save.person, date: save.date,
+                        score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
+                        stops: save.stops, taggedFromNightId: kept.taggedFromNightId)
+                }
             } catch is RankingColumnsMissingError {
                 // Saved; only the rank columns are missing on the server.
             } catch let e as NightSavedStopsFailedError {
@@ -1193,11 +1314,18 @@ final class AppModel: ObservableObject {
                 }
                 let photos = kept.nightPhotos.compactMap { p in store.photoData(p, ownerId: owner).map { (id: p.id, data: $0) } }
                 let photoLines = await self.uploadKeptNightPhotos(photos, nightId: id, userId: owner)
-                if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty {
+                // After its tags: anyone taken off, also while this try ran.
+                let untagLines = await self.sendUntags(id, owner: owner)
+                guard isStillSignedIn(as: owner) else {
+                    self.finishingNights.remove(key)
+                    return
+                }
+                let stillLeft = self.withoutTakenOff(tagsLeft, nightId: id)
+                if failed == nil && stillLeft.isEmpty && photoLines.isEmpty && self.untagsWaiting(id, owner: owner).isEmpty {
                     store.remove(id, ownerId: owner)
                 } else {
-                    let left = outboxTags(tagsLeft, stopIds: sentStopIds)
-                    let reason = failed ?? photoLines.first ?? "Friend tags didn't save."
+                    let left = outboxTags(stillLeft, stopIds: sentStopIds)
+                    let reason = failed ?? photoLines.first ?? untagLines.first ?? "Friend tags didn't save."
                     let random = Double.random(in: 0..<1)
                     store.update(id, ownerId: owner) { n in
                         // Tags added while this try ran (who was there) stay.
@@ -1224,7 +1352,12 @@ final class AppModel: ObservableObject {
         let store = outbox
         var lines: [String] = []
         for (i, photo) in photos.enumerated() {
-            guard isStillSignedIn(as: userId) else { break }
+            // The rest wait for this account: said, or the record holding them would be dropped as
+            // finished.
+            guard isStillSignedIn(as: userId) else {
+                lines.append("Photos are waiting for you to sign in again.")
+                break
+            }
             let photoId = photo.id
             let known = userId.flatMap { owner in
                 store?.night(nightId, ownerId: owner)?.photos.first { $0.id == photoId }?.uploadedURL
@@ -1314,6 +1447,8 @@ final class AppModel: ObservableObject {
                         (id: i < first.photoIds.count ? first.photoIds[i] : UUID().uuidString.lowercased(), data: data)
                     }
                     let lines = await self.uploadKeptNightPhotos(photos, nightId: addedId, userId: userId)
+                    // Logged out meanwhile: the record keeps what's left, and the banner isn't theirs.
+                    guard isStillSignedIn(as: userId) else { return }
                     photosLeft = !lines.isEmpty
                     messages += lines
                 }
@@ -1359,14 +1494,20 @@ final class AppModel: ObservableObject {
                 DeepvisionFeedbackOutbox.shared.nightSaved(date: save.date, venues: save.stops.map(\.name))
                 // Saved by a second try: its stop photos failed with the first, so send them now.
                 if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
+                // Someone taken off meanwhile leaves it to `sendUntags` below, once their tag is in.
+                self.finishingNights.insert(addedId.lowercased())
                 for job in self.afterSync.removeValue(forKey: addedId) ?? [] { messages += await job() }
+                messages += await self.sendUntags(addedId, owner: userId)
+                self.finishingNights.remove(addedId.lowercased())
+                guard isStillSignedIn(as: userId) else { return }
                 // Friend tags that didn't land though the night did (a failed tag write, in the
                 // save or in who was there just now, or a stop not on the server yet): they move
                 // into the night's outbox record, which sends them again with the backoff. A
                 // night that didn't save keeps its tags in the queue for its own next try.
-                let tagsLeft = NightTagQueue.shared.takeLeft(nightId: addedId)
+                let tagsLeft = self.withoutTakenOff(NightTagQueue.shared.takeLeft(nightId: addedId), nightId: addedId)
                 if let owner = userId {
-                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft {
+                    let untagsLeft = !self.untagsWaiting(addedId, owner: owner).isEmpty
+                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft && !untagsLeft {
                         // On the server with everything: nothing left to keep on the phone.
                         self.outbox?.remove(addedId, ownerId: owner)
                     } else {
@@ -2468,7 +2609,10 @@ struct RootView: View {
     @MainActor
     private func makeDraft(_ night: String) -> AutoDraftModel {
         AutoDraftModel(nightDate: night, sources: DeviceNightDraftSources.shared,
-                       loggedPlaces: { [weak model] in model.map { PlaceHistory.loggedPlaces($0.db) } ?? [] },
+                       loggedPlaces: { [weak model] in
+                           guard let db = model?.db else { return [] }
+                           return await PlaceHistory.loadLoggedPlaces(db)
+                       },
                        corrections: PlaceCorrectionStore(), feedback: DeepvisionFeedbackOutbox.shared)
     }
 
@@ -2738,12 +2882,23 @@ private struct OrbitScrollTabKey: EnvironmentKey {
     static let defaultValue: AppTab? = nil
 }
 
+private struct TabPageHiddenKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
     /// The tab whose page this is, while it's the one shown (TabScrollPages); nil elsewhere, so
     /// a probe outside the main tabs (a sheet, a screenshot) reports nothing.
     var orbitScrollTab: AppTab? {
         get { self[OrbitScrollTabKey.self] }
         set { self[OrbitScrollTabKey.self] = newValue }
+    }
+
+    /// True on the tab page that's built but not the one shown (TabScrollPages): its live
+    /// animations rest. False everywhere else.
+    var tabPageHidden: Bool {
+        get { self[TabPageHiddenKey.self] }
+        set { self[TabPageHiddenKey.self] = newValue }
     }
 }
 
@@ -2798,6 +2953,7 @@ struct TabScrollPages<Feed: View, Profile: View>: View {
         let shown = t == tab
         return scrolling(scrolls, content)
             .environment(\.orbitScrollTab, shown ? t : nil)
+            .environment(\.tabPageHidden, !shown)
             .opacity(shown ? 1 : 0)
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)

@@ -123,6 +123,8 @@ struct ExploreMapView: UIViewRepresentable {
     /// In focus mode, a tap outside the focused area: back to the city.
     var onTapOutside: () -> Void = {}
     var onCenterChange: (ExploreCoordinate) -> Void = { _ in }
+    /// The person dragged, pinched or double-tapped the map.
+    var onMovedByHand: () -> Void = {}
     /// Each fix of the blue dot (yours only, never anyone else's), so Explore can open on you.
     var onUserLocation: (ExploreCoordinate) -> Void = { _ in }
 
@@ -152,6 +154,18 @@ struct ExploreMapView: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
         map.addGestureRecognizer(tap)
+        // These only listen (the map does the moving): a double-tap zooms and never counts as a
+        // tap, and a map moved by hand is left where it is.
+        let zoom = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.movedByHand(_:)))
+        zoom.numberOfTapsRequired = 2
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.movedByHand(_:)))
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.movedByHand(_:)))
+        for listener in [zoom, pan, pinch] as [UIGestureRecognizer] {
+            listener.delegate = context.coordinator
+            listener.cancelsTouchesInView = false
+            map.addGestureRecognizer(listener)
+        }
+        tap.require(toFail: zoom)
         let start = camera?.region ?? .newYork
         map.setRegion(Self.mkRegion(start), animated: false)
         context.coordinator.lastCameraId = camera?.id
@@ -488,6 +502,12 @@ struct ExploreMapView: UIViewRepresentable {
                 let id = hit.id
                 DispatchQueue.main.async { self.parent.onHighlight(id) }
             }
+        }
+
+        @objc func movedByHand(_ g: UIGestureRecognizer) {
+            // A tap only ever ends; a drag or a pinch begins first.
+            guard g.state == .began || (g is UITapGestureRecognizer && g.state == .ended) else { return }
+            DispatchQueue.main.async { self.parent.onMovedByHand() }
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer,

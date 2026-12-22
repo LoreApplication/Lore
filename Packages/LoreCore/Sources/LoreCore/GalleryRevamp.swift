@@ -74,12 +74,7 @@ public enum GalleryLayout {
         comps.year = parts[0]; comps.month = parts[1]; comps.day = 1
         let calendar = storedDayCalendar(timeZone: utc)
         guard let date = calendar.date(from: comps) else { return key }
-        let f = DateFormatter()
-        f.locale = locale   // set before `calendar`: a new locale resets it
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.setLocalizedDateFormatFromTemplate("MMMMyyyy")
-        return f.string(from: date)
+        return DateLabelFormatters.shared.string(date, "MMMMyyyy", template: true, locale: locale, calendar: calendar)
     }
 
     /// The gallery by month, in the order the months first appear (newest first, as
@@ -201,12 +196,7 @@ public enum GalleryLayout {
         comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
         let calendar = storedDayCalendar(timeZone: utc)
         guard let day = calendar.date(from: comps) else { return "" }
-        let f = DateFormatter()
-        f.locale = locale   // set before `calendar`: a new locale resets it
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.setLocalizedDateFormatFromTemplate("EEEMMMdyyyy")
-        return f.string(from: day)
+        return DateLabelFormatters.shared.string(day, "EEEMMMdyyyy", template: true, locale: locale, calendar: calendar)
     }
 
     /// The viewer's caption for the photo at `index`. Nil when `index` is out of range.

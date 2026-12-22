@@ -613,6 +613,13 @@ final class AutoDraftModel: ObservableObject {
         var included: Bool { isSure || confirmed }
         /// Still asking "Were you here?".
         var asking: Bool { !isSure && !confirmed }
+
+        /// Where and when the phone was, to find this stop again in a rebuilt draft (`DraftRebuild`).
+        func spot(id: String) -> DraftRebuild.Spot {
+            DraftRebuild.Spot(id: id, latitude: stopSpot?.latitude ?? latitude,
+                              longitude: stopSpot?.longitude ?? longitude,
+                              arrival: arrival, departure: departure)
+        }
     }
 
     let nightDate: String
@@ -630,10 +637,15 @@ final class AutoDraftModel: ObservableObject {
     private let calendar: Calendar
     private let now: () -> Date
     private var built = false
+    /// Goes up with each `build`: photos allowed while one is out start another, and only the
+    /// newest may land.
+    private var builds = 0
+    /// The stops taken off the card, so a rebuild doesn't put them back.
+    private var takenOff: [DraftRebuild.Spot] = []
     /// Where "Not a night out" is kept (`notANightOut`).
     private let dismissals: NightDraftDismissalStore
     /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
-    private let loggedPlaces: () -> [KnownPlace]
+    private let loggedPlaces: () async -> [KnownPlace]
     /// Where a Change is remembered, so the next guess near there gets it right. Nil: nothing is
     /// remembered.
     private let corrections: PlaceCorrectionStore?
@@ -643,7 +655,7 @@ final class AutoDraftModel: ObservableObject {
     private let feedback: DeepvisionFeedbackOutbox?
 
     init(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
-         now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () -> [KnownPlace] = { [] },
+         now: @escaping () -> Date = Date.init, loggedPlaces: @escaping () async -> [KnownPlace] = { [] },
          corrections: PlaceCorrectionStore? = nil, feedback: DeepvisionFeedbackOutbox? = nil,
          dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
@@ -748,7 +760,13 @@ final class AutoDraftModel: ObservableObject {
 
     /// Reads visits and photos, finds the stops, looks up each stop's place and decides whether
     /// the draft is sure enough to offer (`NightDraftRules.assess`).
+    ///
+    /// Building again (photos were allowed part way through) keeps what was already answered: the
+    /// stops confirmed or changed stay as they are, and the ones taken off stay off.
     func build() async {
+        builds += 1
+        let build = builds
+        let answered = stops.filter(\.confirmed)
         phase = .drafting
         photoAccess = sources.photoAccess
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else {
@@ -769,7 +787,7 @@ final class AutoDraftModel: ObservableObject {
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
         let possible = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
-        let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
+        let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = sources
         // A lone photo from the back of a cab isn't a stop. The few photo stops that are only a
         // moment are looked at first, and the ones that plainly show a ride are left out
@@ -858,7 +876,13 @@ final class AutoDraftModel: ObservableObject {
             matches.append(match)
         }
         let assessment = NightDraftRules.assess(candidates, matches: matches)
+        guard build == builds else { return }
         guard assessment.offers else {
+            // Nothing new to offer, but the draft on the card was already answered: it stays.
+            guard answered.isEmpty else {
+                phase = .ready
+                return
+            }
             stops = []
             phase = .nothing
             return
@@ -884,12 +908,52 @@ final class AutoDraftModel: ObservableObject {
                                      asked: Self.asked(about: assessed, nightDate: nightDate, heights: heights,
                                                        timeZone: calendar.timeZone)))
         }
+        guard build == builds else { return }
+        review = Self.keepingAnswers(answered, takenOff: takenOff, in: review, build: build)
         stops = review
         fromVisits = review.contains { $0.fromVisit }
         fromPhotos = review.contains { !$0.photoIds.isEmpty || $0.clipCount > 0 }
         fromCalendar = assessment.stops.contains { $0.stop.eventName != nil }
         phase = .ready
         await loadThumbnails()
+    }
+
+    /// A rebuilt draft with the last one's answers on it. A stop you confirmed, or changed, keeps
+    /// its place and takes the new draft's photos and times. One the new draft no longer has stays
+    /// on. One you took off stays off.
+    static func keepingAnswers(_ answered: [ReviewStop], takenOff: [DraftRebuild.Spot],
+                               in fresh: [ReviewStop], build: Int) -> [ReviewStop] {
+        guard !answered.isEmpty || !takenOff.isEmpty else { return fresh }
+        let matches = DraftRebuild.matches(old: answered.map { $0.spot(id: $0.id) } + takenOff,
+                                           new: fresh.map { $0.spot(id: $0.id) })
+        let gone = Set(takenOff.compactMap { matches[$0.id] })
+        var out = fresh.filter { !gone.contains($0.id) }
+        for old in answered {
+            if let i = out.firstIndex(where: { $0.id == matches[old.id] }) {
+                out[i].name = old.name
+                out[i].category = old.category
+                out[i].area = old.area
+                out[i].latitude = old.latitude
+                out[i].longitude = old.longitude
+                out[i].alternatives = old.alternatives
+                out[i].options = []
+                out[i].isPrivatePlace = old.isPrivatePlace
+                out[i].eventTitle = old.eventTitle ?? out[i].eventTitle
+                out[i].asked = old.asked
+                out[i].confirmed = true
+            } else {
+                // Its photos, unless another stop has them now.
+                let elsewhere = Set(out.flatMap(\.photoIds))
+                out.append(ReviewStop(id: "kept-\(build)-\(old.id)", name: old.name, category: old.category,
+                                      area: old.area, latitude: old.latitude, longitude: old.longitude,
+                                      arrival: old.arrival, departure: old.departure, fromVisit: old.fromVisit,
+                                      photoIds: old.photoIds.filter { !elsewhere.contains($0) }, isSure: old.isSure,
+                                      confirmed: true, alternatives: old.alternatives,
+                                      isPrivatePlace: old.isPrivatePlace, eventTitle: old.eventTitle,
+                                      stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked))
+            }
+        }
+        return out.sorted { $0.arrival < $1.arrival }
     }
 
     /// What a stop's photos and clips show: what the first look found, or a look now.
@@ -972,7 +1036,7 @@ final class AutoDraftModel: ObservableObject {
             stops[i].options = []
             holdAnswer(for: stops[i])
         } else {
-            stops.remove(at: i)
+            remove(id)
         }
     }
 
@@ -1028,6 +1092,9 @@ final class AutoDraftModel: ObservableObject {
     }
 
     func remove(_ id: String) {
+        if let stop = stops.first(where: { $0.id == id }) {
+            takenOff.append(stop.spot(id: "off-\(takenOff.count)"))
+        }
         stops.removeAll { $0.id == id }
     }
 
@@ -1094,6 +1161,8 @@ final class AutoDraftModel: ObservableObject {
         for stop in kept {
             var photos: [UIImage] = []
             for id in NightDraftRules.pickPhotos(stop.photoIds) {
+                // The debrief was closed while the photos loaded: nothing opens.
+                guard !Task.isCancelled else { return nil }
                 if let image = await sources.image(for: id) { photos.append(image) }
             }
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
@@ -1326,6 +1395,8 @@ struct NightDraftCard<Fallback: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    /// "Rank it" or "Edit details", while its photos load.
+    @State private var openTask: Task<Void, Never>?
 
     static var title: String { "Your night's ready ✨" }
     static var draftingTitle: String { "Drafting last night…" }
@@ -1358,6 +1429,8 @@ struct NightDraftCard<Fallback: View>: View {
             guard phase == .active else { return }
             Task { await draft.refreshPhotoAccess() }
         }
+        // Closed while the photos were loading: the add flow used to open anyway.
+        .onDisappear { openTask?.cancel() }
     }
 
     private var drafting: some View {
@@ -1429,7 +1502,10 @@ struct NightDraftCard<Fallback: View>: View {
             ? AnyLayout(VStackLayout(spacing: Self.stackedActionSpacing))
             : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return layout {
-            secondary("Not a night out", action: onNotANightOut)
+            secondary("Not a night out", action: {
+                openTask?.cancel()
+                onNotANightOut()
+            })
             secondary(Self.editAction, action: { open(onRanking: false) })
         }
     }
@@ -1438,8 +1514,9 @@ struct NightDraftCard<Fallback: View>: View {
     /// details"; the night's date alone when every stop was taken off).
     private func open(onRanking: Bool) {
         guard !draft.opening else { return }
-        Task {
+        openTask = Task {
             let made = await draft.makeFlow()
+            guard !Task.isCancelled else { return }
             if onRanking, made == nil { return }
             var flow = made ?? FlowState()
             if made == nil { flow.date = draft.nightDate }

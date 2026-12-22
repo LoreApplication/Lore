@@ -206,8 +206,12 @@ final class WebTierStore: ObservableObject {
         guard loadedFor != key else { return }
         seen = localSeen(userId)
         loadedFor = key
-        thresholds = await fetchThresholds()
+        let lines = await fetchThresholds()
+        // Another account signed in while that was out: this answer isn't theirs.
+        guard loadedFor == key else { return }
+        thresholds = lines
         let server = await fetchSeen()
+        guard loadedFor == key else { return }
         seen = WebTierMark.merged(local: WebTierMark.merged(local: localSeen(userId), server: server), server: seen)
         if let now = seen {
             defaults.set(now, forKey: Self.seenKey(userId))
@@ -489,8 +493,11 @@ struct RankMomentPage: View {
                 Text("#\(shownRank)")
                     .font(WebLook.serif(96, italic: true)).tracking(-3.8)
                     .monospacedDigit()
+                    // "#1,204" shrinks to the band's width instead of running off it.
+                    .lineLimit(1).minimumScaleFactor(0.5)
                     .foregroundStyle(WebLook.rankGradient)
                     .frame(height: 122)
+                    .padding(.horizontal, 20)
                     .padding(.top, 104 - 58 - 46)
                     .opacity(Double(min(1, rankIn * 1.6)))
                     .scaleEffect(0.84 + 0.16 * rankIn, anchor: UnitPoint(x: 0.5, y: 0.6))

@@ -587,18 +587,9 @@ public func inviteCardDateLine(day: String, area: String?) -> String {
 /// like the rest of Lore's copy. Nil for anything else.
 public func inviteDayLabel(_ stored: String) -> String? {
     let head = String(stored.prefix(10))
-    guard head.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return nil }
-    let parts = head.split(separator: "-").compactMap { Int($0) }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
-    guard parts.count == 3,
-          let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.dateFormat = "EEE, MMM d"
-    return f.string(from: date)
+    let calendar = storedDayCalendar(timeZone: TimeZone(identifier: "UTC") ?? .current)
+    guard let parts = storedDayParts(head), let date = calendar.date(from: parts) else { return nil }
+    return DateLabelFormatters.shared.string(date, "EEE, MMM d", locale: Locale(identifier: "en_US_POSIX"), calendar: calendar)
 }
 
 /// "ranked · 9.1 · Sat, Dec 19": the night's line over "Who was there?". No score while scores

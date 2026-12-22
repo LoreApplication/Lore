@@ -446,7 +446,22 @@ struct PermissionStepsServices {
         (try? await SupabaseAPI.shared.followingAmong($0)) ?? []
     }
     var follow: (String) async -> FollowState? = { try? await SupabaseAPI.shared.follow($0) }
-    var unfollow: (String) async -> Void = { _ = try? await SupabaseAPI.shared.unfollow($0) }
+    /// False when it didn't reach the server.
+    var unfollow: (String) async -> Bool = { id in
+        do {
+            try await SupabaseAPI.shared.unfollow(id)
+            return true
+        } catch { return false }
+    }
+    /// Takes back a request to follow a private account; one accepted meanwhile is unfollowed.
+    var cancelRequest: (String) async -> Bool = { id in
+        do {
+            if try await SupabaseAPI.shared.cancelFollowRequest(to: id) == .following {
+                try await SupabaseAPI.shared.unfollow(id)
+            }
+            return true
+        } catch { return false }
+    }
     var inviteCode: () async -> String? = { await SupabaseAPI.shared.fetchMyInviteCode() }
 }
 
@@ -509,6 +524,10 @@ final class PermissionStepsModel: ObservableObject {
     var latestNightLink: () async -> String? = { nil }
     var userId: () -> String? = { SupabaseAPI.shared.userId }
     private var toastTask: Task<Void, Never>?
+    /// People with a follow or unfollow on its way: two at once could land in either order.
+    private var writing: Set<String> = []
+    /// What the server has for the people found: followed, or asked. Not in here: neither.
+    private var onServer: [String: FollowState] = [:]
 
     init(flow: PermissionStepsFlow, services: PermissionStepsServices = PermissionStepsServices()) {
         self.flow = flow
@@ -583,12 +602,15 @@ final class PermissionStepsModel: ObservableObject {
             return
         }
         limited = answer == .limited
-        await loadMatches()
+        // Couldn't check: stay here, where the button tries again and Not now moves on.
+        guard await loadMatches() else { return }
         send(.contactsAnswered(answer, onLore: foundPeople.count, contacts: everyone.count))
     }
 
-    /// Reads the contacts Lore can see, sends only their hashes, and lays out the results.
-    func loadMatches() async {
+    /// Reads the contacts Lore can see, sends only their hashes, and lays out the results. False
+    /// when the check failed: it says so, and whoever was already found stays.
+    @discardableResult
+    func loadMatches() async -> Bool {
         let contacts = await services.fetchContacts()
         let request = ContactHashRequest(contacts: contacts.map { (id: $0.id, phones: $0.allPhones) },
                                          hash: PhoneHash.sha256Hex)
@@ -596,10 +618,9 @@ final class PermissionStepsModel: ObservableObject {
         do {
             matches = try await services.matchHashes(request.batches)
         } catch {
-            // Couldn't ask is not "nobody is on Lore": say so, and keep anyone already found.
+            // Couldn't ask is not "nobody is on Lore".
             show("Couldn't check your contacts. Try again.")
-            guard foundPeople.isEmpty else { return }
-            matches = []
+            return false
         }
         let cards = Dictionary(contacts.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var people: [PermPerson] = []
@@ -617,12 +638,14 @@ final class PermissionStepsModel: ObservableObject {
         found = FoundOnLore(ids: people.map(\.key), followed: followed)
         foundPeople = people
         landed = found.ids.filter { found.isFollowed($0) }
+        onServer = Dictionary(uniqueKeysWithValues: landed.map { ($0, FollowState.following) })
         let others = contacts.filter { !matchedCards.contains($0.id) }.map {
             PermPerson(key: "contact:\($0.id)", name: $0.name, detail: PermissionStepsCopy.goToInviteDetail,
                        userId: nil, phone: $0.phone)
         }
         everyone = people + others
         gridPeople = Array(everyone.prefix(8))
+        return true
     }
 
     /// Follow or Following on one row.
@@ -632,12 +655,11 @@ final class PermissionStepsModel: ObservableObject {
             found.markUnfollowed(person.key)
             requested.remove(person.key)
             landed.removeAll { $0 == person.key }
-            await services.unfollow(id)
-            return
+        } else {
+            found.markFollowed([person.key])
+            land(person.key)
         }
-        found.markFollowed([person.key])
-        land(person.key)
-        await follow(id, key: person.key)
+        await settle(id, key: person.key)
     }
 
     /// Select all: follows everyone here not followed yet, and their faces land one after another.
@@ -666,19 +688,42 @@ final class PermissionStepsModel: ObservableObject {
             // Undone while the ones before were going out: leave them unfollowed.
             guard found.isFollowed(key),
                   let id = foundPeople.first(where: { $0.key == key })?.userId else { continue }
-            await follow(id, key: key)
+            await settle(id, key: key)
         }
     }
 
-    /// Sends one follow. Undone while it was out, it is taken back: the unfollow the tap sent can
-    /// reach the server before the follow does.
-    private func follow(_ id: String, key: String) async {
-        let state = await services.follow(id)
-        guard found.isFollowed(key) else {
-            if state != nil { await services.unfollow(id) }
-            return
+    /// Makes the server match the row, one write at a time per person. A tap while one is out only
+    /// changes the row; the write that's out sees it when it lands and sends the next. A write that
+    /// fails puts the row back to what the server has.
+    private func settle(_ id: String, key: String) async {
+        guard writing.insert(key).inserted else { return }
+        defer { writing.remove(key) }
+        while found.isFollowed(key) != (onServer[key] != nil) {
+            if let had = onServer[key] {
+                let done: Bool
+                if had == .requested { done = await services.cancelRequest(id) } else { done = await services.unfollow(id) }
+                if done {
+                    onServer[key] = nil
+                } else if !found.isFollowed(key) {
+                    // Still followed (or asked) on the server: the row says so again.
+                    found.markFollowed([key])
+                    if had == .requested { requested.insert(key) }
+                    if !landed.contains(key) { landed.append(key) }
+                    show("Couldn't undo that. Try again.")
+                }
+            } else {
+                switch await services.follow(id) {
+                case .following?: onServer[key] = .following
+                case .requested?: onServer[key] = .requested
+                default:
+                    guard found.isFollowed(key) else { return }
+                    found.markUnfollowed(key)
+                    landed.removeAll { $0 == key }
+                    show("Couldn't follow. Try again.")
+                }
+            }
         }
-        apply(state, to: key)
+        if onServer[key] == .requested { requested.insert(key) }
     }
 
     private func celebrateAll() {
@@ -692,17 +737,6 @@ final class PermissionStepsModel: ObservableObject {
         guard !landed.contains(key) else { return }
         landed.append(key)
         backdrop.landedFaces += 1
-    }
-
-    private func apply(_ state: FollowState?, to key: String) {
-        switch state {
-        case .following?: break
-        case .requested?: requested.insert(key)
-        default:
-            found.markUnfollowed(key)
-            landed.removeAll { $0 == key }
-            show("Couldn't follow. Try again.")
-        }
     }
 
     /// iOS 18's Add more: the newly shared contacts come in with the rest.
@@ -2376,7 +2410,8 @@ struct PermissionStepsShot: View {
         }
         s.followingAmong = { _ in base == "perm-people-all" ? Set(shown.compactMap { $0.2 }) : [] }
         s.follow = { _ in .following }
-        s.unfollow = { _ in }
+        s.unfollow = { _ in true }
+        s.cancelRequest = { _ in true }
         s.inviteCode = { "MAYA2345" }
         let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
         let m = PermissionStepsModel(flow: flow, services: s)

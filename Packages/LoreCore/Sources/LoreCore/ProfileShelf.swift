@@ -71,13 +71,7 @@ public enum ProfileShelf {
     /// "Aug 2026" from a stored "2026-08-15". Nil when it isn't a stored day.
     public static func monthYear(_ day: String, locale: Locale = .current) -> String? {
         guard let date = storedDay(day) else { return nil }
-        let calendar = storedDayCalendar()
-        let f = DateFormatter()
-        f.locale = locale
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.dateFormat = "MMM yyyy"
-        return f.string(from: date)
+        return DateLabelFormatters.shared.string(date, "MMM yyyy", locale: locale, calendar: storedDayCalendar())
     }
 
     /// "Dec 12" from a stored "2026-12-12". Nil when it isn't a stored day.

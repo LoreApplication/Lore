@@ -621,7 +621,9 @@ struct OverlapMomentToast: View {
         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         .task {
             guard frozenBurst == nil else { return }
-            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            // Taken off screen early (the add flow opened): its four seconds aren't up, so it comes
+            // back afterwards.
+            do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
             onDone()
         }
     }

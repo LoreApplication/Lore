@@ -75,6 +75,8 @@ final class CircleModel: ObservableObject {
         do {
             result = try await fetch(userId)
         } catch {
+            // Coming back offline keeps the circle that had loaded.
+            if loaded { return }
             result = nil
         }
         guard !Task.isCancelled else { return }
@@ -91,27 +93,61 @@ final class CircleModel: ObservableObject {
 final class TogetherLineModel: ObservableObject {
     @Published private(set) var line: String?
     @Published private(set) var nightIds: [String] = []
-    private let isFixture: Bool
 
-    init(fixture: ProfileV2Fixture? = nil) {
+    /// Whether `nightIds` is an answer yet: none while it loads or after a failed try must not read
+    /// as "No nights together yet".
+    enum Status { case loading, ready, failed }
+    @Published private(set) var status: Status = .loading
+
+    private let isFixture: Bool
+    private let fetchIds: (String, String) async throws -> [String]
+    private let fetchBriefs: ([String]) async throws -> [SBNightBrief]
+
+    init(fixture: ProfileV2Fixture? = nil,
+         fetchIds: @escaping (String, String) async throws -> [String] = {
+             try await SupabaseAPI.shared.fetchNightsTogether($0, $1)
+         },
+         fetchBriefs: @escaping ([String]) async throws -> [SBNightBrief] = {
+             try await SupabaseAPI.shared.fetchNightBriefs(ids: $0)
+         }) {
         isFixture = fixture != nil
+        self.fetchIds = fetchIds
+        self.fetchBriefs = fetchBriefs
         line = fixture?.togetherLine
         nightIds = fixture?.togetherNightIds ?? []
+        if fixture != nil { status = .ready }
     }
 
     func load(me: String?, friend: String, name: String) async {
         guard !isFixture else { return }
-        guard let me, me.lowercased() != friend.lowercased(),
-              let ids = try? await SupabaseAPI.shared.fetchNightsTogether(me, friend), !ids.isEmpty else {
+        guard let me, me.lowercased() != friend.lowercased() else {
             line = nil
             nightIds = []
+            status = .ready
             return
         }
-        let briefs = (try? await SupabaseAPI.shared.fetchNightBriefs(ids: ids)) ?? []
+        if status == .failed { status = .loading }
+        let ids: [String]
+        do {
+            ids = try await fetchIds(me, friend)
+        } catch {
+            // What had loaded stays. A load cut off by leaving the page isn't a failure.
+            if status != .ready, !Task.isCancelled { status = .failed }
+            return
+        }
+        guard !Task.isCancelled else { return }
+        guard !ids.isEmpty else {
+            line = nil
+            nightIds = []
+            status = .ready
+            return
+        }
+        let briefs = (try? await fetchBriefs(ids)) ?? []
         guard !Task.isCancelled else { return }
         let streak = WeekendStreak.count(nightDays: briefs.map(\.date), now: Date(), calendar: storedDayCalendar())
         nightIds = ids
         line = ProfileV2Copy.youAnd(name: name, weekendStreak: streak, nightsTogether: ids.count)
+        status = .ready
     }
 }
 
@@ -372,6 +408,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
 struct ProfileTileGround: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
+    @Environment(\.tabPageHidden) private var tabPageHidden
 
     private var live: Bool {
         ProfileHeaderDrift.isLive(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
@@ -389,10 +426,10 @@ struct ProfileTileGround: View {
         .accessibilityHidden(true)
     }
 
-    /// The clock runs only while the lights may move.
+    /// The clock runs only while the lights may move, and stops while another tab is shown.
     @ViewBuilder private func lights(in size: CGSize) -> some View {
         if live {
-            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval)) { context in
+            TimelineView(.animation(minimumInterval: ProfileHeaderDrift.frameInterval, paused: tabPageHidden)) { context in
                 ProfileTileLights(size: size, time: context.date.timeIntervalSinceReferenceDate, live: true)
             }
         } else {
@@ -961,7 +998,11 @@ struct FriendProfileV2Page: View {
     @ViewBuilder private var shared: some View {
         let data = sharedData
         FriendSharedSection(friend: friendOwner, me: meOwner, nightCount: together.nightIds.count, rows: data.rows,
-                            people: data.people, mutuals: mutualRows, freezesOrbit: fixture != nil,
+                            people: data.people, mutuals: mutualRows, status: together.status,
+                            freezesOrbit: fixture != nil,
+                            onRetry: {
+                                Task { await together.load(me: myId, friend: model.userId, name: firstName) }
+                            },
                             onSeeAll: {
                                 if let myId {
                                     pair = CirclePair(a: myId, b: model.userId, title: "You and \(firstName)",
@@ -1267,13 +1308,41 @@ struct FriendSharedSection: View {
     let rows: [FriendSharedNightRow]
     let people: [PeopleRow]
     let mutuals: [PeopleRow]
+    /// Until your nights together have loaded nothing says there are none.
+    var status: TogetherLineModel.Status = .ready
     var freezesOrbit = false
+    var onRetry: () -> Void = {}
     let onSeeAll: () -> Void
     let onOpenNight: (String) -> Void
     let onOpenPerson: (PeopleRow) -> Void
     let onLogNight: () -> Void
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if status == .ready { answer } else { waiting }
+        }
+    }
+
+    /// Still loading, or it couldn't load: who it's about, and Try again.
+    private var waiting: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(PeopleSharedCopy.waitingKicker(friendFirstName: friend.firstName))
+                .font(Facelift.Fonts.mono(12, relativeTo: .caption))
+                .foregroundColor(Facelift.Colors.textSecondary)
+            if status == .loading {
+                ScreenLoading(screen: .nights, padding: Theme.spaceXL, line: PeopleSharedCopy.loading)
+            } else {
+                Text(PeopleSharedCopy.failed)
+                    .font(Theme.body).foregroundColor(Facelift.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                TextLinkButton(title: "Try again", action: onRetry)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 24).padding(.top, 14)
+    }
+
+    private var answer: some View {
         VStack(alignment: .leading, spacing: 0) {
             heading
                 .padding(.leading, 24).padding(.trailing, 14).padding(.top, 14)
@@ -1337,6 +1406,9 @@ struct FriendSharedSection: View {
 struct NightsFilmStrip: View {
     let rows: [FriendSharedNightRow]
     let onOpen: (String) -> Void
+    /// The frames grow with the text on them, up to 1.7 times (two still show on a small phone).
+    @ScaledMetric(relativeTo: .footnote) private var textScale: CGFloat = 1
+    private var frameScale: CGFloat { min(max(textScale, 1), 1.7) }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -1403,7 +1475,7 @@ struct NightsFilmStrip: View {
             .padding(.leading, 9).padding(.trailing, 8).padding(.bottom, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         }
-        .frame(width: 122, height: 158)
+        .frame(width: 122 * frameScale, height: 158 * frameScale)
         .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 }

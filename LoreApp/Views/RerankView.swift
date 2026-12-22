@@ -97,6 +97,7 @@ struct RerankView: View {
                         Text("Remove this stop")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .padding(.vertical, Theme.spaceSM)
+                            .minTapTarget()
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, Theme.spaceSM)

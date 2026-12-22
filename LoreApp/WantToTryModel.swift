@@ -71,15 +71,33 @@ final class WantToTryModel: ObservableObject {
     @Published var loaded = false
     /// Set when the list couldn't load.
     @Published var loadError: String? = nil
+    /// Only the newest refresh's answer is kept.
+    private var refreshes = 0
+    /// Goes up when a change is saved: a list asked for before it doesn't have it, and used to
+    /// undo it on screen.
+    private var changes = 0
+    /// The list from the server. Tests swap in their own.
+    var fetch: () async throws -> [SBWantToTry] = { try await SupabaseAPI.shared.fetchWantToTry() }
 
     func refresh() async {
+        refreshes += 1
+        let mine = refreshes
         loading = true
-        do {
-            items = try await SupabaseAPI.shared.fetchWantToTry()
-            loadError = nil
-        } catch {
-            // Shown after "Couldn't load your list."
-            loadError = plainMessage(error, fallback: "Try again.")
+        // Asked again when a change was saved meanwhile; a few times at most.
+        for _ in 0..<3 {
+            let before = changes
+            do {
+                let rows = try await fetch()
+                guard mine == refreshes else { return }
+                guard before == changes else { continue }
+                items = rows
+                loadError = nil
+            } catch {
+                guard mine == refreshes else { return }
+                // Shown after "Couldn't load your list."
+                loadError = plainMessage(error, fallback: "Try again.")
+            }
+            break
         }
         loading = false
         loaded = true
@@ -128,12 +146,14 @@ final class WantToTryModel: ObservableObject {
     func delete(_ item: SBWantToTry) async -> String? {
         do {
             try await SupabaseAPI.shared.deleteWantToTry(id: item.id)
+            changes += 1
             items.removeAll { $0.id == item.id }
             return nil
         } catch { return plainMessage(error, fallback: "Try again.") }
     }
 
-    private func upsert(_ row: SBWantToTry) {
+    func upsert(_ row: SBWantToTry) {
+        changes += 1
         if let i = items.firstIndex(where: { $0.id == row.id }) {
             items[i] = row
         } else {

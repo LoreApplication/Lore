@@ -975,7 +975,8 @@ struct WeekToast: View {
     let text: String
     var body: some View {
         Text(text).font(WeekType.sans(14, .semibold)).foregroundColor(Facelift.Colors.text)
-            .lineLimit(1)
+            .multilineTextAlignment(.center)
+            .lineLimit(3)
             .padding(.horizontal, 16).padding(.vertical, 10)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .background(Facelift.Colors.glass, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

@@ -890,6 +890,14 @@ final class NightTagQueue {
         return left.removeValue(forKey: nightId) ?? []
     }
 
+    /// Someone taken off the night: their tags waiting here are never sent.
+    func drop(friendIds: [String], nightId: String) {
+        let gone = Set(friendIds.map { $0.lowercased() })
+        lock.lock(); defer { lock.unlock() }
+        pending[nightId]?.removeAll { gone.contains($0.taggedUserId.lowercased()) }
+        left[nightId]?.removeAll { gone.contains($0.taggedUserId.lowercased()) }
+    }
+
     /// The night's staged tags, left in place (kept with a night that hasn't reached the server).
     func peek(nightId: String) -> [PendingNightTag] {
         lock.lock(); defer { lock.unlock() }
@@ -1062,10 +1070,7 @@ extension Notification.Name {
 // MARK: - Helpers
 
 func timeAgo(_ iso: String) -> String {
-    let f = ISO8601DateFormatter()
-    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    let f2 = ISO8601DateFormatter()
-    guard let date = f.date(from: iso) ?? f2.date(from: iso) else { return "" }
+    guard let date = supabaseDate(iso) else { return "" }
     let s = Date().timeIntervalSince(date)
     if s < 3600 { return "\(max(1, Int(s / 60)))m" }
     if s < 86400 { return "\(Int(s / 3600))h" }
@@ -1157,6 +1162,8 @@ let unfinishedSignUpNotice =
 /// Log in (or a new password) was accepted, but reading the account's profile afterwards failed
 /// on the server. The stored session is cleared, so the person is on the login screen again.
 let signInUnfinishedMessage = "Couldn't finish logging in. Try again."
+/// A reset link's new password went through, and then the sign-in with it didn't.
+let passwordChangedMessage = "Your password was changed. Log in with it."
 
 /// Wording from docs/copy-review-empty-states-errors.md.
 let usernameTakenMessage = "That username's taken. Try another."
@@ -2102,12 +2109,14 @@ final class SupabaseAPI {
         }
         guard let auth = try? decode(SBAuthResponse.self, data) else { throw PasswordRecoveryError.refused }
         recovery = RecoverySession(access: auth.accessToken, refresh: auth.refreshToken, uid: auth.user.id)
+        passwordSetByReset = false
     }
 
     /// Drops the reset session (Cancel, or a link that didn't work). The stored session, if any,
     /// is left as it was.
     func discardPasswordRecovery() {
         recovery = nil
+        passwordSetByReset = false
     }
 
     /// The signed-in account's email, for Settings to show. Read-only: it reads Supabase Auth's
@@ -2128,14 +2137,26 @@ final class SupabaseAPI {
     func setNewPassword(_ password: String,
                         willSignIn: @MainActor (_ userId: String) async -> Void = { _ in }) async throws {
         guard let r = recovery else {
-            throw Err.api("That reset link has expired. Ask for a new one.")
+            // The password did change, and only the sign-in after it failed: the link isn't to blame.
+            throw Err.api(passwordSetByReset ? passwordChangedMessage
+                                             : "That reset link has expired. Ask for a new one.")
         }
         _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password], bearer: r.access)
         recovery = nil
+        passwordSetByReset = true
         await willSignIn(r.uid)
-        try await finishSignIn(SBAuthResponse(accessToken: r.access, refreshToken: r.refresh,
-                                              user: SBUser(id: r.uid)), email: "")
+        do {
+            try await finishSignIn(SBAuthResponse(accessToken: r.access, refreshToken: r.refresh,
+                                                  user: SBUser(id: r.uid)), email: "")
+        } catch let error as Err where error.errorDescription == unfinishedSignUpNotice {
+            throw error
+        } catch {
+            throw Err.api(passwordChangedMessage)
+        }
     }
+
+    /// The last reset set its password, whether or not the sign-in after it worked. In memory only.
+    private var passwordSetByReset = false
 
     /// Stores the session, then looks up the username for it.
     private func finishSignIn(_ auth: SBAuthResponse, email: String) async throws {
@@ -3009,6 +3030,9 @@ final class SupabaseAPI {
         if missing { throw RankingColumnsMissingError() }
     }
 
+    /// The most rows the server answers with at once.
+    private static let libraryPageSize = 1000
+
     /// Loads the signed-in user's nights and stops, oldest first, and rebuilds the local database.
     func fetchMyLibrary() async throws -> MyLibrary {
         guard let uid = userId else { throw Err.api("Not signed in.") }
@@ -3023,30 +3047,51 @@ final class SupabaseAPI {
         let withoutRanks = "id,user_id,title,person,date,score,created_at,"
             + "stops(id,name,category,subtype,area,highlight,sort_order,time_minutes)"
         func params(_ select: String) -> [String: String] {
-            ["user_id": "eq.\(uid)", "select": select, "order": "created_at.asc"]
+            // By id too, so nights made in the same moment keep their order from page to page.
+            ["user_id": "eq.\(uid)", "select": select, "order": "created_at.asc,id.asc"]
         }
         func missingColumn(_ error: Error) -> Bool {
             (error as? Err)?.isMissingColumn == true || isMissingRankingColumn(error.localizedDescription)
         }
         var available = true
         var linksAsked = true
+        /// The columns this database has, for the pages after the first.
+        var settled = withLinks
         let data: Data
         do {
             data = try await call("/rest/v1/nights", params: params(withLinks))
         } catch let err0 where missingColumn(err0) {
             linksAsked = false
+            settled = withRanks
             do {
                 data = try await call("/rest/v1/nights", params: params(withRanks))
             } catch let err where missingColumn(err) {
+                settled = ranksOnly
                 do {
                     data = try await call("/rest/v1/nights", params: params(ranksOnly))
                 } catch let err2 where missingColumn(err2) {
                     available = false
+                    settled = withoutRanks
                     data = try await call("/rest/v1/nights", params: params(withoutRanks))
                 }
             }
         }
-        let nights = try decode([SBNight].self, data)
+        var nights = try decode([SBNight].self, data)
+        // The server hands out at most `libraryPageSize` rows at a time, oldest first, so a longer
+        // library was missing its newest nights. A full page means there may be more.
+        let select = settled
+        var known = Set(nights.map(\.id))
+        var pageCount = nights.count
+        var asked = nights.count
+        while pageCount >= Self.libraryPageSize {
+            var next = params(select)
+            next["offset"] = String(asked)
+            next["limit"] = String(Self.libraryPageSize)
+            let page = try decode([SBNight].self, try await call("/rest/v1/nights", params: next))
+            pageCount = page.count
+            asked += page.count
+            nights += page.filter { known.insert($0.id).inserted }
+        }
         return MyLibrary(db: buildLibraryDatabase(nights), rankingColumnsAvailable: available,
                          copyLinks: linksAsked ? libraryCopyLinks(nights) : nil)
     }
@@ -3615,12 +3660,16 @@ final class SupabaseAPI {
     func fetchNightTags(nightIds: [String]) async throws -> [String: [NightTag]] {
         let ids = nightIds.filter(SupabaseAPI.isUUID)
         guard !ids.isEmpty else { return [:] }
-        let data = try await call("/rest/v1/night_tags", params: [
-            "night_id": "in.(\(ids.joined(separator: ",")))",
-            "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
-            "order": "created_at.asc"
-        ])
-        var rows = try decode([SBNightTagRow].self, data)
+        var rows: [SBNightTagRow] = []
+        // In chunks, as the friends above: a whole library's ids made a URL too long to send.
+        for chunk in chunked(ids, size: 100) {
+            let data = try await call("/rest/v1/night_tags", params: [
+                "night_id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
+                "order": "created_at.asc"
+            ])
+            rows += try decode([SBNightTagRow].self, data)
+        }
         // The `users` embed only names you (`users_select_own`), so everyone else tagged came
         // back without a name and was dropped: a friend tagged from another phone, or someone
         // who joined from your invite link, never showed on your night or in Your people.
@@ -6417,8 +6466,8 @@ extension SupabaseAPI {
     /// One page of the Activity inbox from `my_activity` (supabase/migrations/
     /// 20261214120000_my_activity.sql), newest first, older than `before` when given. Nil until
     /// that migration is applied (`Err.isMissingFunction`): Activity then shows its empty state.
-    func fetchMyActivity(before: Date? = nil, limit: Int = ActivityInbox.pageSize) async throws -> [ActivityEvent]? {
-        guard isLoggedIn else { return [] }
+    func fetchMyActivity(before: Date? = nil, limit: Int = ActivityInbox.pageSize) async throws -> ActivityPage? {
+        guard isLoggedIn else { return ActivityPage(events: []) }
         var body: [String: Any] = ["p_limit": min(max(limit, 1), 100)]
         if let before {
             let f = ISO8601DateFormatter()
@@ -6427,7 +6476,7 @@ extension SupabaseAPI {
         }
         do {
             let data = try await call("/rest/v1/rpc/my_activity", method: "POST", body: body)
-            return try ActivityEvent.decodeList(data).filter { !isBlocked($0.actorId) }
+            return try ActivityPage.decode(data).leavingOut { isBlocked($0.actorId) }
         } catch let error as Err where error.isMissingFunction {
             return nil
         }
@@ -6607,11 +6656,7 @@ extension SupabaseAPI {
 
     /// Postgres timestamptz text ("2027-01-11T18:00:00.123456+00:00") as a Date.
     static func parseTimestamp(_ s: String) -> Date? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: s) { return d }
-        f.formatOptions = [.withInternetDateTime]
-        return f.date(from: s)
+        supabaseDate(s)
     }
 }
 
@@ -6726,6 +6771,18 @@ extension SupabaseAPI {
         _ = try await call("/rest/v1/night_tags", method: "DELETE",
                            params: ["night_id": "eq.\(nightId)", "tagged_user_id": "eq.\(friendId)",
                                     "stop_id": "is.null"],
+                           prefer: "return=minimal")
+    }
+
+    /// Takes these friends off one of your nights altogether, tags on its stops included ("Who was
+    /// there?" saved them, then they were taken off). Fine to send twice: a tag already gone is no
+    /// error. The server only lets you drop tags you made (`night_tags_delete`).
+    func removeNightTags(nightId: String, friendIds: [String]) async throws {
+        let ids = friendIds.filter(SupabaseAPI.isUUID)
+        guard SupabaseAPI.isUUID(nightId), !ids.isEmpty else { return }
+        _ = try await call("/rest/v1/night_tags", method: "DELETE",
+                           params: ["night_id": "eq.\(nightId)",
+                                    "tagged_user_id": "in.(\(ids.joined(separator: ",")))"],
                            prefer: "return=minimal")
     }
 }

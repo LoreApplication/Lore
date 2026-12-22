@@ -408,6 +408,7 @@ struct NightCommentsView: View {
                     .foregroundColor(Theme.textSecondary)
                     .frame(width: 34, height: 34)
                     .background(Theme.surface).clipShape(Circle())
+                    .minTapTarget()
             }
             .accessibilityLabel("Delete comment")
             .disabled(deleting.contains(comment.id))
@@ -494,10 +495,11 @@ struct NightCommentsView: View {
                         .padding(.horizontal, 14).padding(.vertical, 7)
                         .background(canSend ? Theme.accent : Theme.border)
                         .clipShape(Capsule())
+                        .minTapTarget()
                 }
                 .disabled(!canSend)
-                // Beside the field it sits level with the field's last line as the field grows.
-                .padding(.bottom, stacked ? 0 : 6)
+                // Beside the field it sits level with the field's last line as the field grows
+                // (its 44 pt target reaches past the pill, above and below).
             }
         }
         // ScreenWithActions draws the bar: its background, hairline and the space above.

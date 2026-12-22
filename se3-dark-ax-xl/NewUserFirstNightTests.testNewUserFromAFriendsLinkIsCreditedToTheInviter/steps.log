@@ -1,0 +1,57 @@
+  867.3s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=se3-dark-ax-xl
+  875.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+  884.1s open lore://invite/LOREFAKE
+  891.9s tap field you@email.com
+  893.7s type "riley@fake.lore"
+  896.8s tap field yourname
+  898.4s type "riley"
+  934.8s slow: 33.9 s scrolling to "Password" SecureTextField
+  935.7s tap field Password
+  937.5s type "lorefake1"
+  937.7s probe sign-up-filled-from-link: 111 elements, snapshot 0.2 s
+  938.0s screenshot 01-sign-up-filled-from-link
+  940.4s tap Sign up
+  942.2s tap I'm 18 or older
+  949.3s probe onboarding-from-link: 44 elements, snapshot 2.4 s
+  949.7s screenshot 02-onboarding-from-link
+  957.2s revealed "Log last night →" Button after 2 swipes
+  957.2s slow: 6.2 s scrolling to "Log last night →" Button
+  958.5s tap Log last night →
+  968.8s revealed "log.addAStop" Button after 1 swipes
+  969.9s tap Add a stop
+  974.5s tap field Search a place
+  976.5s type "Taco Spot"
+  983.0s tap add stop Taco Spot
+  989.3s tap field Name the night
+  991.6s type "First night out"
+  999.7s tap Add a stop
+ 1004.3s tap field Search a place
+ 1006.2s type "Corner Bar"
+ 1011.9s tap add stop Corner Bar
+ 1013.3s probe first-night-filled-from-link: 60 elements, snapshot 0.1 s
+ 1013.7s screenshot 03-first-night-filled-from-link
+ 1017.4s tap Rank this night
+ 1022.1s tap gut take rank.bucket.loved
+ 1027.1s tap gut take rank.bucket.loved
+ 1027.5s ranking done after 2 answers
+ 1028.8s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1029.2s probe reveal-from-link: 50 elements, snapshot 0.2 s
+ 1029.5s screenshot 04-reveal-from-link
+ 1037.1s revealed "reveal.done" Button after 2 swipes
+ 1037.1s slow: 6.3 s scrolling to "reveal.done" Button
+ 1037.8s tap Done
+ 1040.4s probe share-the-night-from-link: 52 elements, snapshot 0.1 s
+ 1040.8s screenshot 05-share-the-night-from-link
+ 1048.7s revealed "who.search" Button after 1 swipes
+ 1050.7s tap Search for someone
+ 1056.0s tap field Search people
+ 1057.9s type "maya"
+ 1059.4s probe who-was-there-search-from-link: 112 elements, snapshot 0.1 s
+ 1059.8s screenshot 06-who-was-there-search-from-link
+ 1090.7s slow: 29.0 s scrolling to "Skip" Button
+ 1092.0s tap Skip
+ 1095.5s tap Done on Who was there?
+ 1103.3s tap Done on the share card
+ 1106.9s probe nights-after-first-night-from-link: 30 elements, snapshot 0.1 s
+ 1107.2s screenshot 07-nights-after-first-night-from-link
+ 1107.2s app_errors reported by the app: 14

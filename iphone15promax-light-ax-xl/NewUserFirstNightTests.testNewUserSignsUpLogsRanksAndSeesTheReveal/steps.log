@@ -1,0 +1,53 @@
+ 1239.8s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15promax-light-ax-xl
+ 1250.3s launch scenario=new args=-LoreFakeServer new -settings.appearance light -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1261.6s tap field you@email.com
+ 1264.0s type "casey@fake.lore"
+ 1267.8s tap field yourname
+ 1269.6s type "casey"
+ 1274.8s revealed "Password" SecureTextField after 1 swipes
+ 1275.5s tap field Password
+ 1277.3s type "lorefake1"
+ 1277.5s probe sign-up-filled: 111 elements, snapshot 0.2 s
+ 1277.9s screenshot 01-sign-up-filled
+ 1279.8s tap Sign up
+ 1281.7s tap I'm 18 or older
+ 1286.9s probe onboarding: 44 elements, snapshot 0.2 s
+ 1287.2s screenshot 02-onboarding
+ 1293.6s revealed "Log last night →" Button after 1 swipes
+ 1296.2s tap Log last night →
+ 1304.6s tap Add a stop
+ 1308.5s tap field Search a place
+ 1310.9s type "Taco Spot"
+ 1315.9s tap add stop Taco Spot
+ 1320.3s tap field Name the night
+ 1322.1s type "First night out"
+ 1329.4s tap Add a stop
+ 1333.5s tap field Search a place
+ 1335.5s type "Corner Bar"
+ 1340.3s tap add stop Corner Bar
+ 1341.7s probe first-night-filled: 60 elements, snapshot 0.1 s
+ 1342.0s screenshot 03-first-night-filled
+ 1345.4s tap Rank this night
+ 1349.8s tap gut take rank.bucket.loved
+ 1354.7s tap gut take rank.bucket.loved
+ 1354.9s ranking done after 2 answers
+ 1356.2s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1356.4s probe reveal: 50 elements, snapshot 0.1 s
+ 1356.7s screenshot 04-reveal
+ 1364.1s revealed "reveal.done" Button after 2 swipes
+ 1364.1s slow: 6.1 s scrolling to "reveal.done" Button
+ 1365.0s tap Done
+ 1367.4s probe share-the-night: 52 elements, snapshot 0.1 s
+ 1367.8s screenshot 05-share-the-night
+ 1374.5s tap Search for someone
+ 1380.0s tap field Search people
+ 1382.0s type "maya"
+ 1388.4s probe who-was-there-search: 105 elements, snapshot 0.1 s
+ 1388.8s screenshot 06-who-was-there-search
+ 1392.7s revealed "Skip" Button after 1 swipes
+ 1394.8s tap Skip
+ 1398.2s tap Done on Who was there?
+ 1406.4s tap Done on the share card
+ 1409.1s probe nights-after-first-night: 30 elements, snapshot 0.3 s
+ 1409.4s screenshot 07-nights-after-first-night
+ 1409.5s app_errors reported by the app: 11

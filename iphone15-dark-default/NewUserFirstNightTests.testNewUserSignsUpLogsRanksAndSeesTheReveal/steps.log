@@ -1,0 +1,49 @@
+ 1248.0s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=iphone15-dark-default
+ 1259.4s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 1269.1s tap field you@email.com
+ 1271.0s type "casey@fake.lore"
+ 1274.7s tap field yourname
+ 1276.3s type "casey"
+ 1281.0s tap field Password
+ 1283.0s type "lorefake1"
+ 1283.3s probe sign-up-filled: 85 elements, snapshot 0.2 s
+ 1283.5s screenshot 01-sign-up-filled
+ 1285.3s tap Sign up
+ 1287.1s tap I'm 18 or older
+ 1290.9s probe onboarding: 44 elements, snapshot 0.6 s
+ 1291.2s screenshot 02-onboarding
+ 1294.3s tap Log last night →
+ 1304.3s tap Add a stop
+ 1310.9s tap field Search a place
+ 1313.9s type "Taco Spot"
+ 1323.5s tap add stop Taco Spot
+ 1329.6s tap field Name the night
+ 1331.7s type "First night out"
+ 1339.7s tap Add a stop
+ 1344.2s tap field Search a place
+ 1346.5s type "Corner Bar"
+ 1352.6s tap add stop Corner Bar
+ 1353.9s probe first-night-filled: 60 elements, snapshot 0.1 s
+ 1354.2s screenshot 03-first-night-filled
+ 1358.2s tap Rank this night
+ 1363.8s tap gut take rank.bucket.loved
+ 1369.4s tap gut take rank.bucket.loved
+ 1369.7s ranking done after 2 answers
+ 1371.1s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+ 1371.4s probe reveal: 52 elements, snapshot 0.1 s
+ 1371.7s screenshot 04-reveal
+ 1373.8s tap Done
+ 1376.7s probe share-the-night: 52 elements, snapshot 0.2 s
+ 1377.0s screenshot 05-share-the-night
+ 1385.0s tap Search for someone
+ 1390.6s tap field Search people
+ 1392.5s type "maya"
+ 1398.9s probe who-was-there-search: 105 elements, snapshot 0.1 s
+ 1399.2s screenshot 06-who-was-there-search
+ 1402.0s tap Skip
+ 1405.8s tap Done on Who was there?
+ 1418.4s tap Done on the share card
+ 1423.6s slow: 5.2 s found the new night on Profile → Nights
+ 1424.0s probe nights-after-first-night: 30 elements, snapshot 0.4 s
+ 1424.3s screenshot 07-nights-after-first-night
+ 1424.3s app_errors reported by the app: 11

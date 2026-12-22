@@ -1,0 +1,57 @@
+    5.6s start InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight cell=se3-dark-ax-xl
+   51.1s launch scenario=noah args=-LoreFakeServer noah -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL -LoreFakeContacts Sam Okafor:+12125550177
+   57.7s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   68.9s tap + Log a night
+   92.9s revealed "log.addAStop" Button after 1 swipes
+   94.2s tap Add a stop
+  113.3s tap field Search a place
+  123.1s type "Dante"
+  131.4s tap add stop Dante
+  138.0s tap field Name the night
+  170.5s type "West Village crawl"
+  184.1s tap Add a stop
+  188.7s tap field Search a place
+  191.1s type "Bar Pisellino"
+  197.7s tap add stop Bar Pisellino
+  199.3s probe noah-night: 126 elements, snapshot 0.2 s
+  199.9s screenshot 01-noah-night
+  205.5s tap Rank this night
+  211.5s tap gut take rank.bucket.loved
+  218.2s tap gut take rank.bucket.loved
+  223.6s tap compare rank.compare.new
+  229.2s tap compare rank.compare.new
+  238.5s tap compare rank.compare.new
+  238.9s ranking done after 5 answers
+  240.2s reveal: #1, of your 3 nights, Great night, New #1 night
+  247.9s revealed "reveal.done" Button after 2 swipes
+  247.9s slow: 6.2 s scrolling to "reveal.done" Button
+  249.0s tap Done
+  260.0s revealed "who.search" Button after 1 swipes
+  262.4s tap Search for someone
+  267.8s tap field Search people
+  269.7s type "Sam"
+  274.9s revealed Sam Okafor from Your contacts after 1 swipes of the list
+  277.3s tap Sam Okafor from Your contacts
+  280.0s probe noah-who-was-there: 56 elements, snapshot 0.2 s
+  280.4s screenshot 02-noah-who-was-there
+  284.3s revealed "Save" Button after 1 swipes
+  285.3s tap Save
+  286.6s probe noah-send-the-night: 30 elements, snapshot 0.1 s
+  287.0s screenshot 03-noah-send-the-night
+  288.9s tap Send the night to Sam
+  292.3s invite text: Noah just logged “We st Village crawl” and you were there 👀 / Your spot on the night is saved. Add your photos and your take: https://loreapplication.github.io/Lore/invite.html?code=NOAHFAKE9&t=58002be8233920dff27459d79edccb55#from=Noah&title=We%20st%20Village%20crawl&when=2026-12-22
+  294.8s screenshot failure
+  298.9s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id=ActivityListView "" @0,0
+  1 id=ShareSheet.RemoteContainerView "" @0,0
+  21 id=UIActivityContentView "" @0,0
+  9 id=header.closeButton "close" @-24,4
+  1 id=shareSheet.activity.contentView "" @0,0
+  32 id=activityCollectionView "" @0,0
+  298.9s FAILED
+  298.9s app_errors reported by the app: 13
+  298.9s hangs: 2026-12-22T18:59:18.234Z main thread blocked 13.7 s
+2026-12-22T19:00:07.450Z main thread blocked 10.9 s
+2026-12-22T19:00:19.571Z main thread blocked 10.0 s
+

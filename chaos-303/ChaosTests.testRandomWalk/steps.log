@@ -1,0 +1,151 @@
+    1.0s start ChaosTests.testRandomWalk cell=chaos-303
+    1.0s chaos seed=303 minutes=10.0 scenario=empty
+   18.1s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   20.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   27.7s 1: swipe up
+   34.4s 2: tap 9 "Explore" id=tab.explore @120,770
+   41.4s 3: back (swipe down)
+   47.4s 4: tap 9 "Search people, places, nights" id= @201,93
+   51.2s 5: swipe up
+   55.0s 6: swipe down
+   62.0s 7: type "the best"
+   65.1s 8: type "x"
+   68.2s 9: type "jazz"
+   72.2s 10: swipe down
+   75.5s 11: swipe left
+   78.6s 12: swipe left
+   81.5s 13: type "🎉"
+   83.0s 14: tap 42 "Legal" id= @92,178
+   88.7s 15: tap 43 "Get Mail" id=envelope @43,234
+   95.2s 16: close iOS share sheet
+   99.1s 17: swipe up
+  102.5s 18: tap 9 "Near me" id=explore.locate @362,158
+  106.6s 19: tap 9 "Invite the bestxjazz🎉 to Lore, Sends your invite link" id= @201,234
+  111.4s 20: close iOS share sheet
+  115.8s 21: swipe up
+  119.1s 22: swipe left
+  122.8s 23: type "jazz"
+  126.2s 24: swipe left
+  129.8s 25: tap 43 "Food" id=fork.knife @52,393
+  133.6s 26: back (Close/Cancel/Done)
+  138.2s 27: tap 43 "Search" id=magnifyingglass @42,93
+  142.4s 28: back (Close/Cancel/Done)
+  146.6s 29: tap 43 "" id= @52,662
+  150.2s 30: swipe left
+  153.9s 31: back (swipe down)
+  158.2s 32: tap 9 "See all nights on the map" id=explore.focus.close @37,463
+  162.4s 33: tap 9 "This month" id= @279,592
+  166.5s 34: tap 9 "Explore" id=tab.explore @120,770
+  170.0s 35: tap 9 "Chinatown. Lively. Shows its nights." id= @91,306
+  173.8s 36: swipe left
+  177.3s 37: tap 43 "Sparkle" id=sparkles @176,630
+  182.6s 38: tap 43 "Sparkle" id=sparkles @176,607
+  187.4s 39: swipe up
+  193.0s 40: tap 43 "" id=AdditionalDimmingOverlay @201,62
+  199.2s 41: tap 9 "Done" id= @290,100
+  203.0s 42: tap 43 "Sparkle" id=sparkles @176,607
+  207.5s 43: swipe down (dismiss)
+  211.1s 44: swipe up
+  215.3s 45: tap 9 "Lists" id=tab.lists @281,770
+  219.0s 46: tap 9 "New list" id=plus @364,103
+  226.3s 47: swipe up
+  230.0s 48: tap 49 "List name" id= @201,193
+  233.6s 49: tap 49 "List name" id= @201,193
+  237.1s 50: type "tacos"
+  241.3s 51: tap 9 "Emoji" id= @42,840
+  246.3s 52: tap 49 "" id= @201,516
+  249.7s 53: type "late night"
+  254.0s 54: back (Cancel)
+  257.6s 55: tap 43 "Bookmark" id=bookmark @44,411
+  261.1s 56: swipe left
+  264.9s 57: tap 43 "Download" id=square.and.arrow.down @95,290
+  268.4s 58: tap 9 "Open Google Takeout" id= @201,739
+  271.6s 59: tap 9 "Paste a Maps link" id= @73,559
+  275.1s 60: tap 9 "Paste a Maps link" id= @73,559
+  278.7s 61: tap 9 "Open Google Takeout" id= @201,739
+  282.3s 62: tap 9 "Open Google Takeout" id= @201,739
+  286.6s 63: tap 9 "Done" id= @349,110
+  290.3s 64: tap 43 "Download" id=square.and.arrow.down @95,290
+  294.6s 65: swipe down
+  299.8s 66: tap 9 "Done" id= @349,110
+  303.7s 67: tap 9 "Date added" id= @85,536
+  308.2s 68: swipe up
+  312.2s 69: tap 9 "Dismiss" id=xmark @346,176
+  316.1s 70: tap 43 "Sort" id=arrow.up.arrow.down @26,342
+  320.0s 71: swipe down (dismiss)
+  324.4s 72: tap 9 "Done" id= @349,100
+  327.9s 73: swipe down
+  330.9s 74: tap 9 "Couldn't load your lists, Couldn't load your lists. Try again." id= @201,536
+  334.0s 75: tap 9 "Want to try, Save places for a night out" id= @201,411
+  338.0s 76: swipe up
+  342.7s 77: tap 9 "Done" id= @349,100
+  346.3s 78: swipe up
+  351.6s 79: tap 9 "Explore" id=tab.explore @120,770
+  356.1s 80: back (swipe down)
+  360.2s 81: swipe down (dismiss)
+  364.9s 82: tap 9 "Search people, places, nights" id= @201,93
+  369.5s 83: back (Close/Cancel/Done)
+  373.1s 84: tap 9 "This weekend" id= @159,592
+  377.5s 85: back (swipe down)
+  381.7s 86: tap 9 "Near me" id=explore.locate @362,427
+  385.2s 87: tap 9 "Dana's night: Concert night" id= @105,312
+  389.1s 88: tap 9 "Profile" id=tab.profile @357,782
+  392.5s 89: tap 9 "Lists" id=tab.lists @281,770
+  395.6s 90: tap 43 "Bookmark" id=bookmark @44,411
+  399.3s 91: tap 9 "Name" id= @164,307
+  403.4s 92: tap 9 "Done" id= @349,100
+  407.6s 93: tap 43 "Refresh" id=arrow.clockwise @44,536
+  410.7s 94: tap 9 "Feed" id=tab.feed @44,782
+  414.7s 95: swipe left
+  420.6s 96: swipe up
+  425.4s 97: tap 9 "" id= @357,531
+  431.3s 98: tap 75 "" id= @254,480
+  435.5s 99: tap 9 "Spam" id= @45,186
+  441.0s 100: swipe up
+  446.1s 101: tap 9 "Harassment" id= @127,186
+  451.1s 102: swipe up
+  456.1s 103: tap 49 "" id= @201,316
+  460.2s 104: hide keyboard
+  463.6s 105: type "x"
+  468.7s 106: tap 9 "Dictate" id=dictation @359,839
+  470.4s system alert "Enable Dictation?": tapped Not Now
+  472.9s 107: tap 9 "Spam" id= @45,186
+  477.1s 108: swipe up
+  482.3s 109: tap 9 "Dictate" id=dictation @359,839
+  483.9s system alert "Enable Dictation?": tapped Not Now
+  486.4s 110: swipe up
+  490.5s 111: tap 9 "Something else" id= @74,221
+  494.8s 112: swipe down
+  498.0s 113: type "rooftop"
+  501.8s 114: swipe up
+  505.8s 115: swipe down
+  510.2s 116: tap 9 "Dictate" id=dictation @359,839
+  519.0s 117: swipe up
+  525.0s 118: swipe down (dismiss)
+  531.3s 119: swipe down (dismiss)
+  533.7s system alert "Enable Dictation?": tapped Not Now
+  538.7s 120: tap 9 "Emoji" id= @42,840
+  543.3s 121: swipe up
+  549.4s 122: tap 49 "" id= @201,316
+  554.9s 123: type "late night"
+  559.6s 124: swipe down
+  565.5s 125: tap 9 "Cancel" id= @58,100
+  571.7s 126: back (swipe down)
+  577.5s 127: swipe up
+  583.1s 128: tap 9 "Explore" id=tab.explore @120,770
+  586.6s 129: tap 9 "Lists" id=tab.lists @281,770
+  589.9s 130: swipe down (dismiss)
+  592.8s 131: tap 43 "Bookmark" id=bookmark @44,411
+  594.3s 132: tap 9 "Date added" id= @85,307
+  597.6s 133: tap 9 "Name" id= @164,307
+  601.2s 134: tap 49 "Search or type a name…" id= @201,193
+  604.5s 135: type "rooftop"
+  608.1s 136: tap 43 "Bookmark" id=bookmark @363,252
+  611.2s 137: type "Maya"
+  615.6s 138: back (Done)
+  619.1s 139: swipe down (dismiss)
+  622.8s 140: tap 9 "Log last night →" id= @201,297
+  625.2s chaos finished: 140 steps, no crash, hang or blank screen
+  625.3s probe chaos-end: 37 elements, snapshot 0.1 s
+  625.8s screenshot 01-chaos-end
+  625.9s app_errors reported by the app: 38

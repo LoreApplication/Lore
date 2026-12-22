@@ -1,0 +1,44 @@
+ 1819.8s start PowerUserTests.testPowerUserBrowsesEditsAndReranks cell=se3-dark-ax-xl
+ 1830.7s launch scenario=power args=-LoreFakeServer power -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 1837.6s probe feed: 118 elements, snapshot 0.3 s
+ 1838.2s screenshot 01-feed
+ 1847.1s revealed "feed.react" Button after 2 swipes
+ 1847.1s slow: 7.5 s scrolling to "feed.react" Button
+ 1850.1s tap React Legendary on the top night
+ 1853.6s tap Legendary
+ 1871.8s scrolled the feed
+ 1872.0s probe feed-scrolled: 176 elements, snapshot 0.2 s
+ 1872.3s screenshot 02-feed-scrolled
+ 1875.1s tap tab profile
+ 1879.5s probe profile: 175 elements, snapshot 0.9 s
+ 1879.8s screenshot 03-profile
+ 1886.6s tap Profile's Nights tab
+ 1908.4s probe nights-list: 244 elements, snapshot 0.4 s
+ 1908.7s screenshot 04-nights-list
+ 1909.1s probe nights-list size: 244 elements, snapshot 0.4 s
+ 1930.0s tap Profile's Nights tab
+ 1935.1s revealed "#1 all time, Dec 2026: Best night of the year" Button after 1 swipes
+ 1938.2s tap Best night of the year on the Nights calendar
+ 1946.6s tap •••
+ 1953.6s tap Edit details on Best night of the year
+ 1979.1s slow: 22.2 s found "night.name" TextField
+ 1982.5s tap field e.g. WV Holiday Bar Crawl
+ 1987.9s type "Best night, edited"
+ 1993.2s tap Re-rank night
+ 1994.7s probe rerank: 31 elements, snapshot 0.3 s
+ 1995.0s screenshot 05-rerank
+ 2000.0s tap gut take rank.bucket.loved
+ 2005.5s tap compare rank.compare.new
+ 2011.1s tap compare rank.compare.new
+ 2016.6s tap compare rank.compare.new
+ 2022.2s tap compare rank.compare.new
+ 2028.4s tap compare rank.compare.new
+ 2029.2s ranking done after 6 answers
+ 2043.3s revealed "Save changes" Button after 3 swipes
+ 2043.3s slow: 11.8 s scrolling to "Save changes" Button
+ 2045.9s tap Save changes
+ 2048.2s probe nights-after-edit: 85 elements, snapshot 0.2 s
+ 2048.5s screenshot 06-nights-after-edit
+ 2048.6s app_errors reported by the app: 18
+ 2048.6s hangs: 2026-12-22T19:30:19.855Z main thread blocked 16.5 s
+

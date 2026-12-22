@@ -1938,7 +1938,15 @@ enum FakeHangWatchdog {
                 let sent = Date()
                 DispatchQueue.main.async { answered.signal() }
                 if answered.wait(timeout: .now() + 5) == .timedOut {
+                    // Diagnostic (Launch 1.1, Pro Max tab.profile freeze): say the main thread is
+                    // blocked now, while it still is, so scripts/sim-hang-sample.sh on the runner
+                    // can sample the app's stacks. hangs.log is only written once it unblocks, so a
+                    // hang that never ends leaves nothing there.
+                    FakeServer.appendOutput(FakeStore.isoTimestamp(sent), to: "hang-active")
                     answered.wait()
+                    if let dir = outputDirectory {
+                        try? FileManager.default.removeItem(atPath: (dir as NSString).appendingPathComponent("hang-active"))
+                    }
                     let blocked = Date().timeIntervalSince(sent)
                     FakeServer.appendOutput(String(format: "%@ main thread blocked %.1f s",
                                                    FakeStore.isoTimestamp(sent), blocked), to: "hangs.log")

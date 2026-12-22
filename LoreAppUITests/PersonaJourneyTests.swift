@@ -14,8 +14,30 @@ enum Seed {
 
 extension SimTestCase {
     /// Waits for the feed's top night, which means sign-in, follows and the feed all loaded.
+    /// Monday to Wednesday the weekend recap leads. At Accessibility XL it fills the screen, and
+    /// the lazy feed hasn't built the top night below it yet, so waiting alone times out: scroll
+    /// down until the headline exists. Existence is enough: the headline can sit under the tab
+    /// bar and not be hittable.
     func waitForFeed(timeout: TimeInterval = 40) {
-        wait(text(containing: Seed.headline), "the feed's top night (\(Seed.headline))", timeout: timeout)
+        let headline = text(containing: Seed.headline)
+        let deadline = Date().addingTimeInterval(timeout)
+        // Let the feed load before scrolling, so a slow load isn't scrolled past.
+        if headline.waitForExistence(timeout: min(8, timeout)) { return }
+        var swipes = 0
+        while Date() < deadline {
+            handleSystemAlerts()
+            if headline.exists {
+                log("scrolled the feed to \(Seed.headline) after \(swipes) swipes")
+                return
+            }
+            app.swipeUp(velocity: .slow)
+            swipes += 1
+            if headline.waitForExistence(timeout: 1) {
+                log("scrolled the feed to \(Seed.headline) after \(swipes) swipes")
+                return
+            }
+        }
+        wait(headline, "the feed's top night (\(Seed.headline))", timeout: 3)
     }
 
     /// "+" to New night out. The morning after, "+" opens last night's draft instead when the

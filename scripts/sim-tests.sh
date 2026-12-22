@@ -125,11 +125,23 @@ run_tests() {
   if [ "$workers" -gt 1 ]; then
     parallel=(-parallel-testing-enabled YES -parallel-testing-worker-count "$workers")
   fi
+  # Diagnostic: samples the app's stacks if its main thread stops answering (see the script).
+  local sampler=""
+  if [ "${LORE_HANG_SAMPLE:-1}" = 1 ] && command -v sample >/dev/null 2>&1; then
+    bash "$(dirname "$0")/sim-hang-sample.sh" "$out" >> "$out/hang-sample.log" 2>&1 &
+    sampler=$!
+  fi
+  local status=0
   xcodebuild test-without-building "${source_args[@]}" \
     -destination "platform=iOS Simulator,id=$udid" \
     "${parallel[@]}" \
     -resultBundlePath "${RESULT_BUNDLE:-$out/${LORE_CELL:-local}.xcresult}" \
-    "$@"
+    "$@" || status=$?
+  if [ -n "$sampler" ]; then
+    kill "$sampler" 2>/dev/null || true
+    wait "$sampler" 2>/dev/null || true
+  fi
+  return "$status"
 }
 
 # Writes <out>/<cell>/summary.txt from an xcodebuild log: one PASS/FAIL line per test (both the

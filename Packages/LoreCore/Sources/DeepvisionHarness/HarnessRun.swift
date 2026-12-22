@@ -55,12 +55,15 @@ struct HarnessRun {
             .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         var photos: [ImportPhoto] = []
+        /// Photos that say when but not where.
+        var unlocated: [(id: String, takenAt: Date)] = []
+        var unlocatedClips = Set<String>()
         var urls: [String: URL] = [:]
         /// Every file that isn't one of the harness's own, in name order, and what's known of it.
         var listed: [(name: String, kind: HarnessMediaKind, takenAt: Date?, zone: TimeZone?)] = []
         /// Files left out before Deepvision saw them, and why.
         var leftOut: [String: PhotoOutcome] = [:]
-        var unreadable = 0, unplaced = 0, skipped = 0
+        var unreadable = 0, undated = 0, skipped = 0
         // A Live Photo copied off a phone is a photo and a short clip with one name. The clip is
         // the same moment, so it isn't media of its own: its frames are read with the photo.
         var livePhotoClips: [String: URL] = [:]
@@ -103,15 +106,22 @@ struct HarnessRun {
             }
             listed.append((name, kind, metadata.takenAt, zone ?? options.timeZone))
             guard let photo = metadata.importPhoto(id: name) else {
-                unplaced += 1
-                leftOut[name] = PhotoOutcome(photoId: name, fate: .dropped, reason: .noLocation,
-                                             note: metadata.takenAt == nil ? "the file says no time" : "the file says no place")
+                if let takenAt = metadata.takenAt {
+                    // It says when: that can still put it with a stop, or make one at someone's place.
+                    unlocated.append((name, takenAt))
+                    if metadata.isVideo { unlocatedClips.insert(name) }
+                    urls[name] = url
+                } else {
+                    undated += 1
+                    leftOut[name] = PhotoOutcome(photoId: name, fate: .dropped, reason: .noLocation,
+                                                 note: "the file says no time")
+                }
                 continue
             }
             photos.append(photo)
             urls[photo.id] = url
         }
-        let videoIds = Set(photos.filter(\.isVideo).map(\.id))
+        let videoIds = unlocatedClips.union(photos.filter(\.isVideo).map(\.id))
         latency.metadataSeconds = seconds(since: started)
         if listed.allSatisfy({ $0.kind == .other }) {
             notes.append("No photos (JPEG, HEIC) or videos (MOV, MP4) in \(options.folder).")
@@ -119,9 +129,13 @@ struct HarnessRun {
         if unreadable > 0 {
             notes.append("\(unreadable) " + (unreadable == 1 ? "file" : "files") + " couldn't be read as a photo or a video.")
         }
-        if unplaced > 0 {
-            notes.append("\(unplaced) " + (unplaced == 1 ? "file has" : "files have")
-                         + " no location or no time inside, so can't say where the night went. Left out.")
+        if undated > 0 {
+            notes.append("\(undated) " + (undated == 1 ? "file has" : "files have")
+                         + " no time inside, so can't say when in the night it was. Left out.")
+        }
+        if !unlocated.isEmpty {
+            notes.append("\(unlocated.count) " + (unlocated.count == 1 ? "file has" : "files have")
+                         + " a time but no location: matched to a stop by time, or a stop at someone's place.")
         }
         if skipped > 0 {
             notes.append("\(skipped) " + (skipped == 1 ? "file isn't" : "files aren't") + " a photo or a video. Skipped.")
@@ -177,14 +191,14 @@ struct HarnessRun {
         // 3. The night's stops.
         var fusionStarted = Date()
         let plan = DeepvisionNight.plan(photos: photos, events: events, visits: visits, motion: motion, timeZone: zone)
-        var stops = plan.stops
         var outcomes = plan.outcomes
+        var stops = DeepvisionNight.addingUnlocatedEveningPhotos(unlocated, to: plan.stops, outcomes: &outcomes, timeZone: zone)
         latency.fusionSeconds = seconds(since: fusionStarted)
         let daytime = outcomes.filter(\.isDaytime)
         if !daytime.isEmpty {
             let kept = daytime.filter { $0.fate != .dropped }.count
             notes.append("\(daytime.count) daytime " + (daytime.count == 1 ? "photo" : "photos")
-                         + " (outside 5 PM to 7 AM): \(kept) kept as the morning after a night, "
+                         + " (outside 2 PM to 7 AM): \(kept) kept as the morning after a night, "
                          + "\(daytime.count - kept) left out. Each is listed under \"Photos and clips\".")
         }
 

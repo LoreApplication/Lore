@@ -22,6 +22,9 @@
 # always come from the commit the workflow itself runs from, so branches cut before
 # supabase/ci existed can still be tested.
 
+# The edge-functions job is separate and needs no database: it type-checks every Edge Function and
+# runs their offline tests (supabase/functions/**/*_test.ts) with Deno.
+
 name: DB tests
 
 on:
@@ -50,6 +53,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  edge-functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.test_ref || '' }}
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      # --no-lock: the repo keeps no deno.lock. The check downloads supabase-js from npm; the tests
+      # get no network permission.
+      - name: Type-check
+        run: deno check --no-lock supabase/functions
+
+      - name: Test
+        run: deno test --allow-read --no-lock supabase/functions
+
   db-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 25

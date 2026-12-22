@@ -16,6 +16,46 @@ public enum PeopleCarousel {
         return abs(index - at) <= 1
     }
 
+    /// The cards to build with `current` in view: it and two either side, so a card is there
+    /// before its edge shows. The rest hold their place until then.
+    public static func building(around current: String?, in pages: [String]) -> [String] {
+        guard let current, let at = pages.firstIndex(of: current) else { return [] }
+        return Array(pages[max(0, at - 2)...min(pages.count - 1, at + 2)])
+    }
+
+    /// What decides how tall a person's card is.
+    public struct CardShape {
+        let id: String
+        let kind: PeopleRowKind
+        let hasPhoto: Bool
+        let hasNights: Bool
+        let nameLength: Int
+        let lineLength: Int
+
+        public init(id: String, kind: PeopleRowKind, hasPhoto: Bool, hasNights: Bool,
+                    nameLength: Int, lineLength: Int) {
+            self.id = id
+            self.kind = kind
+            self.hasPhoto = hasPhoto
+            self.hasNights = hasNights
+            self.nameLength = nameLength
+            self.lineLength = lineLength
+        }
+    }
+
+    /// The few cards that can be the tallest, laid out unseen to set the carousel's height: for
+    /// each layout (kind, photo, nights) the longest name and the longest line. Its size stays
+    /// small however many people there are.
+    public static func sizers(_ cards: [CardShape]) -> [String] {
+        let layouts = Dictionary(grouping: cards) { "\($0.kind)|\($0.hasPhoto)|\($0.hasNights)" }
+        var picked = Set<String>()
+        for group in layouts.values {
+            if let name = group.max(by: { $0.nameLength < $1.nameLength }) { picked.insert(name.id) }
+            if let line = group.max(by: { $0.lineLength < $1.lineLength }) { picked.insert(line.id) }
+        }
+        return cards.map(\.id).filter(picked.contains)
+    }
+
     /// Whether a change of page is a swipe to feel (one selection tap): not the first card
     /// settling as the carousel opens, and not the same one again.
     public static func taps(from old: String?, to new: String?) -> Bool {

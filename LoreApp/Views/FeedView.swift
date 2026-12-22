@@ -67,6 +67,8 @@ struct FeedView: View {
     var onOpenExplore: () -> Void = {}
     /// Monday's "Out this weekend? Add it": opens Log, set to last night.
     var onAddWeekend: () -> Void = {}
+    /// One line over the feed for a moment: a pick saved or taken off, or why it wasn't.
+    var onToast: (String) -> Void = { _ in }
 
     /// "Is this the Theo from your other 2 nights?" after someone joined from your link
     /// (`AppModel.joinedOffers`), and what to do with the answer.
@@ -79,7 +81,8 @@ struct FeedView: View {
     init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
          ownNightCount: Int = 0,
-         onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {}) {
+         onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {},
+         onToast: @escaping (String) -> Void = { _ in }) {
         self.showScores = showScores
         self.visit = visit
         self.joinedOffers = joinedOffers
@@ -87,6 +90,7 @@ struct FeedView: View {
         self.ownNightCount = ownNightCount
         self.onOpenExplore = onOpenExplore
         self.onAddWeekend = onAddWeekend
+        self.onToast = onToast
     }
 
     /// Whose nights the feed shows: the people you follow, and you. Your own posts sit in the
@@ -173,8 +177,14 @@ struct FeedView: View {
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                         } else if !(week.items.last == .caughtUp) {
                             // Past the friends' pages: the extras load, then the feed ends warmly.
+                            // Built again after a refresh, which turns a page away: appearing is
+                            // what asks for the next one.
                             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
-                                .onAppear { syncWeekPaging() }
+                                .id(isRefreshing)
+                                .onAppear {
+                                    loadMore()
+                                    syncWeekPaging()
+                                }
                         }
                     } else {
                     if let top = layout.hintAtTop, top < inline.count {
@@ -205,6 +215,14 @@ struct FeedView: View {
                         Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                             .font(Theme.caption)
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    } else if FeedPaging.showsNextPageRow(hasMore: hasMore, isLoading: isLoading,
+                                                          isRefreshing: isRefreshing,
+                                                          isLoadingMore: isLoadingMore, failed: loadMoreFailed) {
+                        // Asks again whenever the end of the feed is on screen with more to come. The
+                        // last card asks too, once, and could be turned away.
+                        Color.clear.frame(height: 1)
+                            .onAppear { loadMore() }
+                            .accessibilityHidden(true)
                     }
                     }
                 }
@@ -328,7 +346,11 @@ struct FeedView: View {
         // Big invite button
         Button(action: { Task { await prepareInviteAndShare() } }) {
             HStack(spacing: Theme.spaceSM) {
-                Image(systemName: "envelope.fill").font(Theme.body)
+                if preparingInvite {
+                    ProgressView().tint(Facelift.Colors.ink)
+                } else {
+                    Image(systemName: "envelope.fill").font(Theme.body)
+                }
                 Text("Invite friends to Lore").font(Theme.body).fontWeight(.semibold)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -341,6 +363,7 @@ struct FeedView: View {
             .padding(.horizontal, Theme.spaceLG).padding(.vertical, 14)
             .background { FaceliftAccentGround(shape: Capsule()) }
         }
+        .disabled(preparingInvite)
         inviteErrorLine
 
         // Find friends (secondary). Explore v1: people are found from Explore's search bar, not
@@ -377,7 +400,7 @@ struct FeedView: View {
                 .padding(.top, Theme.spaceSM)
             ExampleFeedPostCard()
         }
-        PrimaryButton(title: "Invite friends") { Task { await prepareInviteAndShare() } }
+        PrimaryButton(title: "Invite friends", disabled: preparingInvite, busy: preparingInvite) { Task { await prepareInviteAndShare() } }
             .padding(.top, Theme.spaceSM)
         inviteErrorLine
     }
@@ -427,7 +450,10 @@ struct FeedView: View {
         guard !merged.people.isEmpty else { return }
         suggested = merged.people
         suggestionReasons = merged.reasons
-        followingSuggested = (try? await SupabaseAPI.shared.followingAmong(merged.people.map { $0.id })) ?? []
+        // A failed check says nothing: people you follow must not turn back to "Follow".
+        if let following = try? await SupabaseAPI.shared.followingAmong(merged.people.map { $0.id }) {
+            followingSuggested = following
+        }
     }
 
     /// Drops what is already loaded from anyone on the block list. The queries leave the same
@@ -554,13 +580,15 @@ struct FeedView: View {
     private func loadSocial() async {
         let ids = posts.filter { $0.isServerNight }.map { $0.id }
         let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
+        // A reaction made while this is out, here or on another view of the night, is newer.
+        let stamps = ReactionWrites.shared.stamps(ids)
         defer { Task { await loadReactionsAndHallOfFame(ids) } }
         guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
         let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for i in posts.indices {
             guard let social = byNight[posts[i].id.lowercased()] else { continue }
             posts[i].comments = social.commentCount
-            if posts[i].likedByMe == likedBefore[posts[i].id] {
+            if posts[i].likedByMe == likedBefore[posts[i].id], ReactionWrites.shared.isCurrent(stamps, for: posts[i].id) {
                 posts[i].likes = social.likeCount
                 posts[i].likedByMe = social.likedByMe
             } else {
@@ -581,6 +609,7 @@ struct FeedView: View {
         guard !ids.isEmpty else { return }
         let api = SupabaseAPI.shared
         let mineBefore = Dictionary(posts.map { ($0.id, $0.myReaction) }, uniquingKeysWith: { first, _ in first })
+        let stamps = ReactionWrites.shared.stamps(ids)
         async let reactions = api.fetchReactions(nightIds: ids)
         async let flags = api.fetchHallOfFameFlags(nightIds: ids)
         async let people = api.fetchHallOfFamePeople(nightIds: ids)
@@ -589,7 +618,8 @@ struct FeedView: View {
         let asked = Set(ids.map { $0.lowercased() })
         for i in posts.indices where asked.contains(posts[i].id.lowercased()) {
             let key = posts[i].id.lowercased()
-            if let r, posts[i].myReaction == mineBefore[posts[i].id] ?? nil {
+            if let r, posts[i].myReaction == mineBefore[posts[i].id] ?? nil,
+               ReactionWrites.shared.isCurrent(stamps, for: key) {
                 posts[i].reactions = r[key] ?? []
                 posts[i].myReaction = posts[i].reactions.first { $0.userId.lowercased() == me }?.kind
             }
@@ -664,8 +694,11 @@ struct FeedView: View {
             guard gen == generation, !Task.isCancelled else { return }
             loadMoreFailed = true
         }
-        if gen == generation { await loadSocial() }
+        // A newer first page has its own paging state: an old load must not clear its flag.
+        guard gen == generation else { return }
+        // Before the likes and comments: a card appearing while they load can ask for the next page.
         isLoadingMore = false
+        await loadSocial()
         if gen == generation { syncWeekPaging() }
     }
 }
@@ -793,7 +826,11 @@ extension FeedView {
                     return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != WeekCopy.pickLine,
                                           photoURL: WeekNightIndex.shared.placePhotos[p.key])
                 }, saved: weekSaved.keys, onOpen: { _ in onOpenExplore() }, onSave: { place in
-                    Task { @MainActor in _ = await weekSaved.toggle(name: place.name) }
+                    Task { @MainActor in
+                        guard let line = await weekSaved.toggle(name: place.name) else { return }
+                        if line == WeekCopy.saveFailedToast || line == WeekCopy.removeFailedToast { FaceliftHaptics.error() }
+                        onToast(line)
+                    }
                 })
                 .padding(.bottom, 6)
             }
@@ -1421,8 +1458,9 @@ struct FeedNightSkyPage: View {
     @State private var showShareCard = false
     /// False only while the page waits to fade in (Reduce Motion).
     @State private var shown: Bool
-    /// The words' frame in the scroll view's space, for the top bar's chrome.
-    @State private var wordsFrame = NightTitleFrameKey.defaultValue
+    /// The top bar's chrome, from the words' frame. The frame itself isn't kept: it changes on
+    /// every scrolled frame, and storing it redrew the whole page each time.
+    @State private var headerChrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
 
     static let scrollSpace = "feed-night-sky-scroll"
     /// The page's text edge, and the stops card's.
@@ -1448,13 +1486,18 @@ struct FeedNightSkyPage: View {
     var body: some View {
         GeometryReader { outer in
             let safeTop = outer.safeAreaInsets.top
+            let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
             ScrollView {
                 column(safeTop: safeTop)
             }
             .coordinateSpace(name: Self.scrollSpace)
             .ignoresSafeArea(edges: .top)
-            .onPreferenceChange(NightTitleFrameKey.self) { wordsFrame = $0 }
-            .overlay(alignment: .top) { bar(safeTop: safeTop, width: outer.size.width) }
+            .onPreferenceChange(NightTitleFrameKey.self) { frame in
+                let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
+                                                   barBottom: Double(barBottom))
+                if next != headerChrome { headerChrome = next }
+            }
+            .overlay(alignment: .top) { bar(width: outer.size.width) }
         }
         .opacity(shown ? 1 : 0)
         .background(Theme.background.ignoresSafeArea())
@@ -1496,12 +1539,9 @@ struct FeedNightSkyPage: View {
         .padding(.bottom, Theme.spaceXL * 2)
     }
 
-    private func bar(safeTop: CGFloat, width: CGFloat) -> some View {
-        let barBottom = safeTop + CGFloat(NightHeaderChrome.barHeight)
-        let state = NightHeaderChrome.state(titleMinY: Double(wordsFrame.minY), titleMaxY: Double(wordsFrame.maxY),
-                                            barBottom: Double(barBottom))
-        return FeedNightSkyBar(title: post.title, state: state, width: width, onClose: onClose,
-                               onShare: { showShareCard = true })
+    private func bar(width: CGFloat) -> some View {
+        FeedNightSkyBar(title: post.title, state: headerChrome, width: width, onClose: onClose,
+                        onShare: { showShareCard = true })
     }
 }
 
@@ -2227,12 +2267,14 @@ struct SuggestedRow: View {
             .unfollowConfirmation($confirmUnfollow) { prompt in
                 run(prompt.userId) {
                     try await SupabaseAPI.shared.unfollow(prompt.userId)
-                    return .none
+                    return FollowState.none
                 }
             }
             .modifier(SuggestedRowFrame(card: layout == .row))
             .task(id: suggested.map { $0.id }) {
-                requested = (try? await SupabaseAPI.shared.requestedAmong(suggested.map { $0.id })) ?? []
+                let states = await SupabaseAPI.shared.followStates(among: suggested.map { $0.id })
+                guard !Task.isCancelled else { return }
+                states.apply(following: &following, requested: &requested)
             }
             // A follow made on someone's profile page shows on their card here too.
             .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
@@ -2275,7 +2317,7 @@ struct SuggestedRow: View {
                 } else if state(for: user.id) == .following {
                     run(user.id) {
                         try await SupabaseAPI.shared.unfollow(user.id)
-                        return .none
+                        return FollowState.none
                     }
                 }
             }
@@ -2288,13 +2330,14 @@ struct SuggestedRow: View {
 
     /// One follow change. A failure says why under the cards, the way Find Friends and a
     /// profile page do; it used to be dropped without a word.
-    private func run(_ userId: String, _ work: @escaping () async throws -> FollowState) {
+    private func run(_ userId: String, _ work: @escaping () async throws -> FollowState?) {
         guard !busy.contains(userId) else { return }
         busy.insert(userId)
         failure = nil
         Task { @MainActor in
             do {
-                setState(try await work(), for: userId)
+                // Nil: a cancelled request whose check failed. The button stays as it is.
+                if let state = try await work() { setState(state, for: userId) }
             } catch {
                 failure = followFailureMessage(error)
             }
@@ -2333,6 +2376,7 @@ private struct SuggestedFollowPill: View {
             .fixedSize(horizontal: large, vertical: false)
             .padding(.horizontal, state == .requested ? Theme.spaceSM : 14).padding(.vertical, 5)
             .background { FaceliftAccentGround(shape: Capsule(), on: state == .none, off: Theme.border) }
+            .minTapTarget()
     }
 }
 

@@ -26,6 +26,11 @@ final class HallOfFameStore: ObservableObject {
     /// Night id (lowercased) → wanted state, for writes the server hasn't taken yet.
     private var pending: [String: Bool] = [:]
     private var loadedFor: String?
+    /// Nights with a write out. A tap meanwhile only changes `pending`; the write out sends it next.
+    private var sending: Set<String> = []
+    /// Goes up with every change made here and every write that lands, so a list asked for before
+    /// one can't undo it.
+    private var changes = 0
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -62,14 +67,13 @@ final class HallOfFameStore: ObservableObject {
         guard let next = HallOfFame.adding(HallOfFameMark(nightId: nightId, day: day), to: marks, limit: limit)
         else { return false }
         apply(next, pending: [(nightId, true)])
-        return await push(nightId, true, undo: { HallOfFame.removing(nightId, from: $0) })
+        return await push(nightId, true)
     }
 
     @MainActor func unmark(nightId: String) async {
         switchToCurrentUser()
-        let removed = marks.first { $0.nightId.lowercased() == nightId.lowercased() }
         apply(HallOfFame.removing(nightId, from: marks), pending: [(nightId, false)])
-        _ = await push(nightId, false, undo: { marks in removed.map { marks + [$0] } ?? marks })
+        _ = await push(nightId, false)
     }
 
     /// Takes `out` out and puts `nightId` in, in one go.
@@ -79,18 +83,26 @@ final class HallOfFameStore: ObservableObject {
         guard let next = HallOfFame.swapping(out, for: HallOfFameMark(nightId: nightId, day: day), in: marks,
                                              limit: limit) else { return false }
         apply(next, pending: [(out, false), (nightId, true)])
-        _ = await push(out, false, undo: { $0 })
-        return await push(nightId, true, undo: { HallOfFame.removing(nightId, from: $0) })
+        _ = await push(out, false)
+        // Still in on the server (offline, say): the year is full there, and the new one would be
+        // refused and taken back off. Both wait, and `load` sends the removal first.
+        guard pending[out.lowercased()] == nil else { return true }
+        return await push(nightId, true)
     }
 
     /// This account's marks at once, then any waiting writes, then the server's list.
     @MainActor func load() async {
         switchToCurrentUser()
         guard let uid = currentUser() else { return }
-        for (id, on) in pending.sorted(by: { $0.key < $1.key }) {
-            _ = await push(id, on, undo: { $0 })
+        for (id, on) in removalsFirst(pending) {
+            guard currentUser() == uid, loadedFor == uid else { return }
+            // An add waits for a removal that hasn't gone: its year may only be full because of it.
+            if on, pending.values.contains(false) { break }
+            guard pending[id] == on else { continue }
+            _ = await push(id, on)
         }
-        guard let server = await fetch(), currentUser() == uid else { return }
+        let before = changes
+        guard let server = await fetch(), currentUser() == uid, loadedFor == uid, changes == before else { return }
         var merged = server
         for (id, on) in pending {
             merged = HallOfFame.removing(id, from: merged)
@@ -103,29 +115,47 @@ final class HallOfFameStore: ObservableObject {
 
     /// Sends one change. A night not on the server yet (or a server without the column) keeps
     /// it waiting; a failed request keeps it waiting too. Only the server's "full" undoes it.
-    @MainActor private func push(_ nightId: String, _ on: Bool, undo: ([HallOfFameMark]) -> [HallOfFameMark]) async -> Bool {
+    @MainActor private func push(_ nightId: String, _ on: Bool) async -> Bool {
         let key = nightId.lowercased()
-        let result: HallOfFameWrite
-        do {
-            result = try await write(nightId, on)
-        } catch {
-            return true
-        }
-        switch result {
-        case .saved:
-            if pending[key] == on { pending[key] = nil; save() }
-            return true
-        case .notOnServer:
-            return true
-        case .full:
-            pending[key] = nil
-            apply(undo(marks), pending: [])
-            return false
+        let uid = loadedFor
+        // One write per night at a time: two could land in either order.
+        guard sending.insert(key).inserted else { return true }
+        defer { sending.remove(key) }
+        var on = on
+        while true {
+            let result: HallOfFameWrite
+            do {
+                result = try await write(nightId, on)
+            } catch {
+                return true
+            }
+            // Someone else signed in meanwhile: what waits here is theirs now. This one still waits
+            // in its own account's copy, and goes again with its next load.
+            guard loadedFor == uid, currentUser() == uid else { return true }
+            changes += 1
+            switch result {
+            case .saved:
+                if pending[key] == on { pending[key] = nil; save() }
+                // Changed while this was out: the newest goes now.
+                guard let newer = pending[key] else { return true }
+                on = newer
+            case .notOnServer:
+                // Nothing there to take out of it.
+                if !on, pending[key] == false { pending[key] = nil; save() }
+                return true
+            case .full:
+                let stillWanted = pending[key] != false
+                pending[key] = nil
+                guard stillWanted else { save(); return true }
+                apply(HallOfFame.removing(nightId, from: marks), pending: [])
+                return false
+            }
         }
     }
 
     @MainActor private func apply(_ next: [HallOfFameMark], pending changes: [(String, Bool)]) {
         marks = next
+        self.changes += 1
         for (id, on) in changes { pending[id.lowercased()] = on }
         save()
     }

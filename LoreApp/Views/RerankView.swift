@@ -27,6 +27,8 @@ struct RerankView: View {
     /// Set only for a stop Edit Night just added.
     let newStop: NewStopRanking?
     @StateObject private var session: RankSession
+    /// Drops the second half of a double tap, which would answer the next question.
+    @State private var tapGate = AnswerTapGate()
 
     init(target: RerankTarget, model: AppModel, isPresented: Binding<Bool>,
          newStop: NewStopRanking? = nil) {
@@ -74,7 +76,10 @@ struct RerankView: View {
                         hint: copy.hint,
                         seed: session.originalBucket,
                         seedLabel: "current",
-                        onPick: { b in session.beginSearch(b) }
+                        onPick: { b in
+                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                            session.beginSearch(b)
+                        }
                     )
                 }
 
@@ -85,6 +90,7 @@ struct RerankView: View {
                                     onSkip: { session.skipCompare() },
                                     onTooTough: { session.tooTough() },
                                     newTag: copy.newTag) { newWins in
+                        guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
                         session.answerCompare(newIsBetter: newWins)
                     }
                 }
@@ -97,6 +103,7 @@ struct RerankView: View {
                         Text("Remove this stop")
                             .font(Theme.caption).foregroundColor(Theme.textSecondary)
                             .padding(.vertical, Theme.spaceSM)
+                            .minTapTarget()
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, Theme.spaceSM)

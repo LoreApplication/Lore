@@ -302,6 +302,8 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     @Published var results: [PlaceResult] = []
     @Published var isSearching = false
     @Published var hasError = false
+    /// The completer couldn't answer for the text in the field.
+    private var suggestionsFailed = false
 
     /// Stop search's map: at most this many places.
     static let spotLimit = 8
@@ -375,6 +377,7 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
         activeQuery = q
         isSearching = true
         hasError = false
+        suggestionsFailed = false
         completer.queryFragment = q
         findSpots(q)
     }
@@ -404,6 +407,9 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
             hasError = false
         }
         refresh()
+        // The suggestions had already failed, and these were the last chance of a place: say so. The
+        // list used to go blank with nothing said.
+        if suggestionsFailed && results.isEmpty { hasError = true }
     }
 
     nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
@@ -421,6 +427,7 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
     func showSuggestions(_ places: [PlaceResult]) {
         guard !activeQuery.isEmpty else { return }
         suggestions = places
+        suggestionsFailed = false
         isSearching = false
         refresh()
     }
@@ -431,14 +438,18 @@ final class VenueSearcher: NSObject, ObservableObject, MKLocalSearchCompleterDel
 
     nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
         ErrorReporter.shared.report(error, source: "place_search.complete")
-        Task { @MainActor in
-            guard !self.activeQuery.isEmpty else { return }
-            self.suggestions = []
-            self.isSearching = false
-            self.refresh()
-            // The map search may still have places; only say search is down when nothing shows.
-            self.hasError = self.results.isEmpty
-        }
+        Task { @MainActor in self.suggestionsDidFail() }
+    }
+
+    /// The completer couldn't answer. Internal, not private, so tests can play a failure.
+    func suggestionsDidFail() {
+        guard !activeQuery.isEmpty else { return }
+        suggestions = []
+        suggestionsFailed = true
+        isSearching = false
+        refresh()
+        // The map search may still have places; only say search is down when nothing shows.
+        hasError = results.isEmpty
     }
 
     /// Resolve a tapped autocomplete suggestion into a full, tagged place. A place from the map

@@ -66,6 +66,7 @@
 // Tests (offline, no secrets): deno test supabase/functions/deepvision-place-enrich/
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { timeoutFetch } from "../_shared/timeout.ts";
 import {
   type CacheRow,
   handleRequest,
@@ -79,7 +80,7 @@ import {
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  { auth: { persistSession: false, autoRefreshToken: false } },
+  { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: timeoutFetch() } },
 );
 
 Deno.serve((req) =>

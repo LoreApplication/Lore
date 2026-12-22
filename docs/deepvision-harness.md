@@ -35,8 +35,9 @@ eight frames are pulled out across it, and its two sharpest are read for words a
 the scene (the sharpest stands in for faces). A Live Photo copied off a phone is a photo and a
 short clip with one name (`IMG_4021.HEIC` and `IMG_4021.MOV`, 6 seconds at most): the clip is the
 same moment, so it isn't counted as media of its own, and its sharpest frames are read with the
-photo. A file with no location or no time can't say where the night went, so it's left out, and
-the report lists it with the reason. So is any file that's neither a photo nor a clip (the
+photo. A file with no time can't say when it was, so it's left out, and the report lists it with
+the reason. One with a time but no location joins the evening's stop it was taken at, or makes a
+house party stop of its own (below). A file that's neither a photo nor a clip is left out too (the
 fixtures below aside).
 
 **What becomes a stop.**
@@ -49,11 +50,15 @@ fixtures below aside).
   inside of a vehicle (a dashboard, a seat). One that only might be a ride (a faint seat behind a
   face, with one other sign of a ride) is kept, capped at 30% confidence and marked
   "May have been taken on a ride".
-- A night is 5 PM to 7 AM. A photo from the day after, before 3 PM and within 14 hours of the
+- A night is 2 PM to 7 AM. A photo from the day after, before 2 PM and within 14 hours of the
   night's last photo, continues the night as a stop marked `NEXT DAY (daytime)` (or joins the
   night's stop, if it was taken at the same place). Any other daytime photo is left out, and
   daytime photos alone make no night. The report says which photos were daytime and what became
   of each.
+- A photo or clip from the night's hours with a time but no location goes with the stop nearest in
+  time, within 45 minutes. The rest group by time into a stop at someone's place (`Someone's place`,
+  `DeepvisionConfig.defaultHousePartyLabel`), and so does a stop with no business near it. Google
+  Places is never asked about either.
 - Candidates are bars, restaurants, cafes and the like, music venues, theaters, arenas, event
   spaces, gyms and studios, bowling and other games, plus hotels, landmarks and places of worship.
   Offices, management companies, concierge services, nonprofits and networks, medical practices and

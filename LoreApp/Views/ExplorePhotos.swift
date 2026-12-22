@@ -50,6 +50,8 @@ final class ExploreLookAround {
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     /// Requests that failed rather than coming back empty (offline): asked again next time.
     private var failed = Set<String>()
+    /// Pictures that came back from disk: nothing to write again.
+    private var fromDisk = Set<String>()
     /// Places Apple has no Look Around for: not asked again this launch.
     private var none = Set<String>()
 
@@ -73,13 +75,26 @@ final class ExploreLookAround {
         return folder?.appendingPathComponent(name + ".jpg")
     }
 
-    /// The cached picture, without asking Apple.
+    /// The picture held in memory. One that's only on disk comes back from `image`.
     func cached(_ c: ExploreCoordinate, size: CGSize, dark: Bool) -> UIImage? {
-        let key = Self.key(c, size: size, dark: dark)
-        if let hit = memory.object(forKey: key as NSString) { return hit }
-        guard let url = Self.file(key), let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
-        memory.setObject(image, forKey: key as NSString)
-        return image
+        memory.object(forKey: Self.key(c, size: size, dark: dark) as NSString)
+    }
+
+    /// Off the main thread: read and decoded, ready to draw.
+    private nonisolated static func readPicture(at url: URL) async -> UIImage? {
+        await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
+            return image.preparingForDisplay() ?? image
+        }.value
+    }
+
+    /// Off the main thread: encoded and written. Nobody waits for it.
+    private nonisolated static func keepPicture(_ image: UIImage, in folder: URL, at url: URL) {
+        Task.detached(priority: .utility) {
+            guard let data = image.jpegData(compressionQuality: 0.8) else { return }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? data.write(to: url, options: .atomic)
+        }
     }
 
     /// The place's Look Around picture, or nil where Apple has none (or offline).
@@ -90,6 +105,10 @@ final class ExploreLookAround {
         if none.contains(key) { return nil }
         if let running = inFlight[key] { return await running.value }
         let task = Task<UIImage?, Never> { @MainActor in
+            if let url = Self.file(key), let kept = await Self.readPicture(at: url) {
+                self.fromDisk.insert(key)
+                return kept
+            }
             do {
                 let request = MKLookAroundSceneRequest(coordinate: ExploreMapView.cl(c))
                 guard let scene = try await request.scene else { return nil }
@@ -109,9 +128,8 @@ final class ExploreLookAround {
         let requestFailed = failed.remove(key) != nil
         if let image {
             memory.setObject(image, forKey: key as NSString)
-            if let folder = Self.folder, let url = Self.file(key), let data = image.jpegData(compressionQuality: 0.8) {
-                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try? data.write(to: url, options: .atomic)
+            if fromDisk.remove(key) == nil, let folder = Self.folder, let url = Self.file(key) {
+                Self.keepPicture(image, in: folder, at: url)
             }
         } else if ExplorePictureRule.remembersMissing(gotPicture: false, requestFailed: requestFailed) {
             none.insert(key)

@@ -41,7 +41,7 @@ public struct DraftVisit: Codable, Equatable {
 }
 
 /// A photo or a video clip from the photo library: when and (if the camera knew) where it was taken.
-public struct DraftPhoto: Equatable {
+public struct DraftPhoto: Equatable, Sendable {
     /// The library's id for it (PHAsset `localIdentifier`).
     public let id: String
     public let takenAt: Date
@@ -185,6 +185,11 @@ public struct DraftVenueMatch: Equatable {
     /// The top places the stop could be, best first, `place` among them (`Deepvision.optionCount`
     /// of them at most). Shown as one-tap choices only while the pick is unsure (`unsureOptions`).
     public var topOptions: [DeepvisionOption<DraftPlaceCandidate>] = []
+    /// The places among these that only the person knows, by name (`DeepvisionOption.isOnlyYours`).
+    public var onlyYours: [String] = []
+    /// Close enough to trust, but the next place is about as likely (`NightDraftRules.isTie`): the
+    /// match isn't strong, so the person picks.
+    public var isTied = false
 
     public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate],
                 verdict: DeepvisionVerdict? = nil) {
@@ -212,8 +217,12 @@ public struct AssessedDraftStop: Equatable {
     public let match: DraftVenueMatch?
     /// Shown as a solid stop. Otherwise it's dashed, with "Were you here?" Yes / No.
     public let isSure: Bool
+    /// A stop of a night spent only at homes: drafted as someone's place (`PrivatePlace`), with no
+    /// name from the street and no map spot, and asked about.
+    public let isSomeonesPlace: Bool
 
-    public init(stop: DraftStop, match: DraftVenueMatch?, isSure: Bool) {
+    public init(stop: DraftStop, match: DraftVenueMatch?, isSure: Bool, isSomeonesPlace: Bool = false) {
+        self.isSomeonesPlace = isSomeonesPlace
         self.stop = stop
         self.match = match
         self.isSure = isSure
@@ -223,8 +232,8 @@ public struct AssessedDraftStop: Equatable {
 /// The draft's verdict on a night: its stops, and whether to offer it at all.
 public struct NightDraftAssessment: Equatable {
     public let stops: [AssessedDraftStop]
-    /// True when at least one stop is sure. Otherwise the morning falls back to the plain
-    /// "Log last night" prompt.
+    /// True when at least one stop is worth drafting (`NightDraftRules.assess`). Otherwise the
+    /// morning falls back to the plain "Log last night" prompt.
     public let offers: Bool
 
     public init(stops: [AssessedDraftStop], offers: Bool) {
@@ -292,10 +301,11 @@ public enum NightVisitLog {
 // MARK: - Rules
 
 public enum NightDraftRules {
-    /// The night starts at 6 PM (the "Out last night?" reminder's start)...
+    /// The night starts at 6 PM (the "Out last night?" reminder's start).
     public static let nightStartHour = lastNightReminderNightStartHour
-    /// ...and a visit may have begun up to an hour before that (dinner at 5:30).
-    public static let earlyStartGrace: TimeInterval = 60 * 60
+    /// Visits and photos are collected from 2 PM — matching "Add past nights".
+    /// Only nights with activity at or after `nightStartHour` (6 PM) produce a morning draft.
+    public static let draftWindowStartHour = 14
     /// The draft is offered until 7 PM the day after (12 hours after the night ends).
     public static let offerFor: TimeInterval = 12 * 60 * 60
     /// A visit shorter than this is noise (a red light, a pickup).
@@ -408,17 +418,20 @@ public enum NightDraftRules {
 
     // MARK: Stops
 
-    /// The night's visits as stops: those that overlap the night (and began no more than an hour
-    /// before it), at least `minVisitDwell` long, left before the night ended, and not where you
-    /// sleep; back-to-back visits at one place merged. Oldest first.
+    /// The night's visits as stops: those that began at or after 2 PM (`draftWindowStartHour`) and
+    /// extend past 6 PM (`nightStartHour`), at least `minVisitDwell` long, and not where you sleep;
+    /// back-to-back visits at one place merged. Oldest first.
     public static func nightVisits(_ log: [DraftVisit], nightDate: String, now: Date,
                                    calendar: Calendar) -> [DraftStop] {
-        guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
+        guard let window = window(nightDate: nightDate, calendar: calendar),
+              let day = storedDayDate(nightDate, timeZone: calendar.timeZone),
+              let draftStart = calendar.date(bySettingHour: draftWindowStartHour, minute: 0, second: 0, of: day)
+        else { return [] }
         let homes = sleepPlaces(in: log, now: now, calendar: calendar)
         let kept = log.filter { v in
             // Still there at the end of the night, or no departure yet: where you slept.
             guard let departure = v.departure, departure <= window.end else { return false }
-            guard v.arrival >= window.start.addingTimeInterval(-earlyStartGrace),
+            guard v.arrival >= draftStart,
                   v.arrival < window.end, departure > window.start,
                   departure.timeIntervalSince(v.arrival) >= minVisitDwell else { return false }
             return !homes.contains { h in
@@ -470,10 +483,13 @@ public enum NightDraftRules {
     /// Stops oldest first.
     public static func candidateStops(visits log: [DraftVisit], photos: [DraftPhoto], nightDate: String,
                                       now: Date, calendar: Calendar) -> [DraftStop] {
-        guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
+        guard let window = window(nightDate: nightDate, calendar: calendar),
+              let day = storedDayDate(nightDate, timeZone: calendar.timeZone),
+              let draftStart = calendar.date(bySettingHour: draftWindowStartHour, minute: 0, second: 0, of: day)
+        else { return [] }
         var stops = nightVisits(log, nightDate: nightDate, now: now, calendar: calendar)
         let nightPhotos = photos
-            .filter { !$0.isScreenshot && $0.takenAt >= window.start && $0.takenAt < window.end }
+            .filter { !$0.isScreenshot && $0.takenAt >= draftStart && $0.takenAt < window.end }
             .sorted { $0.takenAt < $1.takenAt }
 
         let located = nightPhotos.filter(\.hasLocation)
@@ -492,6 +508,8 @@ public enum NightDraftRules {
         }
         stops += photoClusters(leftover)
         stops.sort { $0.arrival < $1.arrival }
+        // Afternoon-only activity (nothing at or past 6 PM): no morning draft.
+        guard stops.contains(where: { $0.departure >= window.start }) else { return [] }
 
         for photo in nightPhotos where !photo.hasLocation {
             if let i = stopInTime(for: photo.takenAt, in: stops) { add(photo, to: i) }
@@ -589,13 +607,16 @@ public enum NightDraftRules {
     public static let eventSlack: TimeInterval = 45 * 60
 
     /// The night's calendar events that can be stops: timed (not all-day), with a place, and
-    /// starting inside the night (`window`), oldest first.
+    /// starting inside the night (`window`), oldest first. As in "Add past nights" (`venueHint`), a
+    /// call, a trip, an appointment and someone's home ("Home", an apartment) aren't: a home on the
+    /// calendar would come back as a stop with that home's map spot.
     public static func nightEvents(_ events: [ImportEvent], nightDate: String, calendar: Calendar) -> [ImportEvent] {
         guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
         return events
-            .filter { !$0.isAllDay && $0.startsAt >= window.start && $0.startsAt < window.end
-                && eventPlaceName($0) != nil }
-            .sorted { $0.startsAt < $1.startsAt }
+            .filter { !$0.isAllDay && $0.status.counts && $0.startsAt >= window.start && $0.startsAt < window.end
+                && eventPlaceName($0) != nil && placeName(inLocation: $0.location) != nil
+                && !isPrivateOrTravel($0.title) && !isPrivateOrTravel($0.location) }
+            .sorted { ($0.startsAt, $0.id) < ($1.startsAt, $1.id) }
     }
 
     /// The place an event names: its location's first part ("Dante, 79 MacDougal St" → "Dante").
@@ -674,17 +695,19 @@ public enum NightDraftRules {
         var scored = ranking.offered
         // The place the calendar named wins over anything nearer.
         var namedByCalendar = false
+        // The very name first: "The Standard" isn't "The Standard Grill" beside it.
         if let eventKey = stop.eventName.map(placeKey), !eventKey.isEmpty,
-           let i = scored.firstIndex(where: { samePlace(placeKey($0.place.name), eventKey) }) {
+           let i = scored.firstIndex(where: { placeKey($0.place.name) == eventKey })
+               ?? scored.firstIndex(where: { samePlace(placeKey($0.place.name), eventKey) }) {
             scored.insert(scored.remove(at: i), at: 0)
             namedByCalendar = true
         }
         guard let best = scored.first else { return nil }
         let verdict = ranking.verdict(picking: best.place, namedByCalendar: namedByCalendar)
-        var seen: Set<String> = [best.place.name.lowercased()]
+        var seen: Set<String> = [PlaceChoices.key(best.place.name)]
         var alternatives: [DraftPlaceCandidate] = []
         for s in scored.dropFirst() where alternatives.count < maxAlternatives {
-            guard seen.insert(s.place.name.lowercased()).inserted else { continue }
+            guard seen.insert(PlaceChoices.key(s.place.name)).inserted else { continue }
             alternatives.append(s.place)
         }
         let picked = history.corrections.contains {
@@ -696,11 +719,17 @@ public enum NightDraftRules {
         // from further away, and hints that name another place make it one to ask about.
         let agreed = verdict?.upgrades ?? false
         let disputed = verdict?.isDisputed ?? false
-        var match = DraftVenueMatch(place: best.place, distance: best.distance,
-                                    isStrong: (isClose || picked || agreed) && !disputed,
+        let options = ranking.options(leading: best.place)
+        // Two places about as likely as each other: close by doesn't settle it. A place you picked
+        // here before does.
+        let trusted = (isClose || picked || agreed) && !disputed
+        let tied = trusted && !picked && isTie(verdict: verdict, options: options)
+        var match = DraftVenueMatch(place: best.place, distance: best.distance, isStrong: trusted && !tied,
                                     alternatives: alternatives, verdict: verdict)
+        match.isTied = tied
         match.friendTags = Deepvision.tagSuggestions(signals, place: best.place.name)
-        match.topOptions = ranking.options(leading: best.place)
+        match.topOptions = options
+        match.onlyYours = ranking.onlyYours
         return match
     }
 
@@ -780,10 +809,23 @@ public enum NightDraftRules {
     /// phone kept (locked), or a visit the phone stayed still for (`motionSureDwell`).
     public static func isSure(_ stop: DraftStop, match: DraftVenueMatch?) -> Bool {
         guard let match, match.isStrong else { return false }
+        return staysLongEnough(stop, match: match)
+    }
+
+    /// Deepvision is unsure, and the second of the top places is within
+    /// `DeepvisionEnrichmentGate.closeMargin` of the first's share of belief.
+    static func isTie<P: GuessablePlace>(verdict: DeepvisionVerdict?, options: [DeepvisionOption<P>]) -> Bool {
+        guard verdict?.isUnsure == true, options.count > 1,
+              let first = options[0].confidence, let second = options[1].confidence else { return false }
+        return first - second < DeepvisionEnrichmentGate.closeMargin
+    }
+
+    /// The stay half of `isSure`: there long enough, or with enough photos, to count as a stop.
+    private static func staysLongEnough(_ stop: DraftStop, match: DraftVenueMatch?) -> Bool {
         switch stop.source {
         case .visit:
-            if stop.dwell >= sureDwell || match.verdict?.decision == .locked { return true }
-            return stop.dwell >= motionSureDwell && (match.verdict?.fired.contains(.motion) ?? false)
+            if stop.dwell >= sureDwell || match?.verdict?.decision == .locked { return true }
+            return stop.dwell >= motionSureDwell && (match?.verdict?.fired.contains(.motion) ?? false)
         case .photos: return stop.mediaIds.count >= minPhotosForPhotoStop
         case .calendar: return false
         }
@@ -807,16 +849,30 @@ public enum NightDraftRules {
         return a.contains(b) || b.contains(a)
     }
 
-    /// Each stop with its place and confidence, and whether the draft is offered: at least one
-    /// sure stop. `matches` lines up with `stops` (nil where the lookup found nothing).
-    public static func assess(_ stops: [DraftStop], matches: [DraftVenueMatch?]) -> NightDraftAssessment {
-        let assessed = stops.enumerated().map { i, stop -> AssessedDraftStop in
-            let match = i < matches.count ? matches[i] : nil
-            return AssessedDraftStop(stop: stop, match: match, isSure: isSure(stop, match: match))
+    /// Each stop with its place and confidence, and whether the draft is offered. `matches` and
+    /// `transit` line up with `stops` (nil where the lookup found nothing). Offered with:
+    /// - a sure stop;
+    /// - a calendar stop, asked about: the plan is worth a "Were you here?";
+    /// - a stop that would be sure but for a tie (`DraftVenueMatch.isTied`): the person picks;
+    /// - a night with no place or plan at any stop, and a stop there long enough that wasn't a
+    ///   ride: a night at someone's place. All its stops are `isSomeonesPlace`.
+    public static func assess(_ stops: [DraftStop], matches: [DraftVenueMatch?],
+                              transit: [DeepvisionTransit.Reading] = []) -> NightDraftAssessment {
+        func match(_ i: Int) -> DraftVenueMatch? { i < matches.count ? matches[i] : nil }
+        let onlyHomes = stops.indices.allSatisfy {
+            match($0) == nil && stops[$0].eventName == nil && stops[$0].source != .calendar
+        } && stops.indices.contains {
+            staysLongEnough(stops[$0], match: nil) && ($0 >= transit.count || transit[$0] == .venue)
         }
-        // A calendar stop is offered too, asked about: the plan is worth a "Were you here?".
-        return NightDraftAssessment(stops: assessed,
-                                    offers: assessed.contains { $0.isSure || $0.stop.source == .calendar })
+        let assessed = stops.enumerated().map { i, stop -> AssessedDraftStop in
+            AssessedDraftStop(stop: stop, match: match(i), isSure: isSure(stop, match: match(i)),
+                              isSomeonesPlace: onlyHomes)
+        }
+        let offers = onlyHomes || assessed.contains {
+            $0.isSure || $0.stop.source == .calendar
+                || ($0.match?.isTied == true && staysLongEnough($0.stop, match: $0.match))
+        }
+        return NightDraftAssessment(stops: assessed, offers: offers)
     }
 
     // MARK: Into the log flow

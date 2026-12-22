@@ -210,6 +210,8 @@ final class NightImportModelTests: XCTestCase {
             XCTAssertTrue(text.contains("suggest"), "\(key) says what it's for: \(text)")
             XCTAssertTrue(text.contains("never uploaded"), "\(key) says what Lore doesn't do: \(text)")
         }
+        let calendar = Bundle.main.object(forInfoDictionaryKey: "NSCalendarsFullAccessUsageDescription") as? String
+        XCTAssertTrue(calendar?.contains("afternoon and evening plans") == true, "a night starts at 2 PM")
     }
 
     // MARK: Stepping through
@@ -259,10 +261,10 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertEqual(m.phase, .done)
     }
 
-    func testANightWithNoPlacesIsPassedOver() async {
+    func testANightWithNoPlacesIsSuggestedAsSomeonesPlace() async throws {
         let m = model(FakeCalendar(.denied), FakePhotos(.allowed, photos(5, 21, at: dante)), places(westlight))
         await m.scan()
-        XCTAssertEqual(m.phase, .done)
+        XCTAssertEqual(try card(m).stops.map(\.place.subtype), [PrivatePlace.subtype])
     }
 
     func testAFailedLookupKeepsTheNightAndTriesAgain() async throws {
@@ -403,16 +405,29 @@ final class NightImportModelTests: XCTestCase {
         XCTAssertFalse(m.hasOlder)
     }
 
-    /// A night whose places can't be named isn't shown, so it doesn't count as one that turned up.
+    /// A night whose places can't be named isn't shown, so it doesn't count as one that turned up:
+    /// here, plans at a place Apple Maps doesn't know.
     func testNightsWithNoPlaceDontCountTowardEnough() async {
-        func nowhere(_ latitude: Double) -> ImportPlace {
-            ImportPlace(name: "Nowhere", category: .drinks, subtype: nil, area: nil, latitude: latitude, longitude: -75.5)
-        }
-        let recent = nights([1, 3, 5, 8, 10], nowhere(41.5), nowhere(41.9))
-        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, recent + monthsBack(5)), places(westlight))
+        let plans = [1, 3, 5, 8, 10].map { event("Dinner \($0)", $0, location: "Nowhere") }
+        let m = model(FakeCalendar(.allowed, plans), FakePhotos(.allowed, monthsBack(5)), places(westlight))
         await m.scan()
         let found = await skipThrough(m)
         XCTAssertEqual(found, ["2026-07-05"])
+    }
+
+    /// Photos with no bar or restaurant near them are a night at someone's place. Those are shown,
+    /// so they do count, and older nights wait for "Look further back".
+    func testNightsAtSomeonesPlaceCountTowardEnough() async throws {
+        func home(_ latitude: Double) -> ImportPlace {
+            ImportPlace(name: "Home", category: .other, subtype: nil, area: nil, latitude: latitude, longitude: -75.5)
+        }
+        let recent = nights([1, 3, 5, 8, 10], home(41.5), home(41.9))
+        let m = model(FakeCalendar(.denied), FakePhotos(.allowed, recent + monthsBack(5)), places(westlight))
+        await m.scan()
+        XCTAssertEqual(try card(m).stops.map(\.place.subtype), [PrivatePlace.subtype])
+        let found = await skipThrough(m)
+        XCTAssertEqual(found, ["2026-12-10", "2026-12-08", "2026-12-05", "2026-12-03", "2026-12-01"])
+        XCTAssertTrue(m.hasOlder)
     }
 
     /// The last night so far can't be looked up. Older ones can still be tried.

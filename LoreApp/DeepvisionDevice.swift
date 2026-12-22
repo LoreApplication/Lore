@@ -120,6 +120,12 @@ final class DeepvisionFeedbackOutbox: @unchecked Sendable {
         queue.hold(answer)
     }
 
+    /// The stop became someone's place, or was taken off the night: its answer is forgotten.
+    func forget(_ stop: DeepvisionFeedbackContext) {
+        lock.lock(); defer { lock.unlock() }
+        queue.forget(stop)
+    }
+
     /// The night was skipped, or its draft put away: its answers are forgotten.
     func discard(nightDate: String) {
         lock.lock(); defer { lock.unlock() }
@@ -132,7 +138,8 @@ final class DeepvisionFeedbackOutbox: @unchecked Sendable {
         queue.removeAll()
     }
 
-    /// The night on `date` is saved on Lore's server, with stops at `venues`: its answers go, the
+    /// The night on `date` is saved on Lore's server, with stops at `venues` (its public places,
+    /// `PrivatePlace.publicNames`: never what a house party was called): its answers go, the
     /// ones whose place is still on the night. Returns at once; the sending is never waited on.
     func nightSaved(date: String, venues: [String]) {
         guard isOn, let batch = release(nightDate: date, venues: venues) else { return }

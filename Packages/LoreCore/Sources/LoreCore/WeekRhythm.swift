@@ -80,22 +80,18 @@ public enum WeekRhythm {
     }
 
     /// `date` in `pattern` ("EEE, MMM d"), in English, in `calendar`'s time zone.
+    ///
+    /// Always the Gregorian calendar, like every stored night date: callers pass the phone's own,
+    /// and one set to the Buddhist or Japanese calendar gave years like 2569, which match no night.
     public static func format(_ pattern: String, _ date: Date, _ calendar: Calendar) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.dateFormat = pattern
-        return f.string(from: date)
+        DateLabelFormatters.shared.string(date, pattern, locale: Locale(identifier: "en_US_POSIX"),
+                                          calendar: storedDayCalendar(timeZone: calendar.timeZone))
     }
 
     /// A stored night date ("yyyy-MM-dd…") as a date at noon UTC, for weekday names.
     public static func parse(_ nightDate: String) -> Date? {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "UTC")
-        f.dateFormat = "yyyy-MM-dd HH"
-        return f.date(from: String(nightDate.prefix(10)) + " 12")
+        storedDayDate(String(nightDate.prefix(10)), timeZone: TimeZone(identifier: "UTC") ?? .current)
+            .map { $0.addingTimeInterval(12 * 3600) }
     }
 
     /// "Saturday" (or "Sat" when `short`) for a stored night date. Empty when it can't be read.
@@ -393,8 +389,8 @@ public struct WeekendRecap: Equatable, Sendable {
                 let day = WeekRhythm.weekday(ofNightDate: best.nightDate)
                 first += day.isEmpty ? "." : ", on \(day)."
             }
-            let others = inWindow.count - 1
-            line = others > 0 ? first + " Your friends posted \(numberWord(others)) more." : first
+            // Only friends' nights: a second night of your own isn't one they posted.
+            line = friends.isEmpty ? first : first + " Your friends posted \(numberWord(friends.count)) more."
             // The footer leads with the latest night that isn't a tile, the last given on a tie:
             // "Jake's Sunday and 3 more".
             if let lead = rest.reversed().max(by: { $0.nightDate < $1.nightDate }) {
@@ -952,6 +948,20 @@ public enum PlanJoinRules {
     public static func preselected(joinedIds: [String], alreadyTagged: Set<String>) -> [String] {
         var seen = Set(alreadyTagged.map { $0.lowercased() })
         return joinedIds.filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// A plan's title as `night_plans` takes it: 1 to 80 characters. Postgres counts code points, and
+    /// one emoji on screen can be several, so whole characters come off until it fits.
+    public static func title(_ raw: String) -> String {
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        while t.unicodeScalars.count > 80 { t.removeLast() }
+        t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? "A plan" : t
+    }
+
+    /// A plan's stops as `night_plans` takes them: the first 12 names, without blank ones.
+    public static func stopNames(_ raw: [String]) -> [String] {
+        Array(raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(12))
     }
 
     /// A share token is 32 lowercase hex characters (the server makes it).

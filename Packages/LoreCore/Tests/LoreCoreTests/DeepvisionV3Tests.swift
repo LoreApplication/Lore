@@ -44,10 +44,14 @@ final class DeepvisionV3Tests: XCTestCase {
         XCTAssertEqual(PlaceKind.fitness.label, "Fitness")
         XCTAssertFalse(PlaceKind.fitness.isNotAPlaceToGo)
         XCTAssertEqual(PlaceKind.fitness.prior, 0)
-        // After work, not at midnight, and under a bar or a restaurant all night long.
+        // After work, not at midnight. Straight after work a class is a little likelier than a bar;
+        // the rest of the night it's under one.
         XCTAssertGreaterThan(PlaceKind.fitness.timeFit(hour: 18)!, PlaceKind.fitness.timeFit(hour: 21)!)
         XCTAssertGreaterThan(PlaceKind.fitness.timeFit(hour: 21)!, PlaceKind.fitness.timeFit(hour: 1)!)
-        for hour in Array(17...23) + Array(0..<5) {
+        for hour in 17...19 {
+            XCTAssertEqual(PlaceKind.fitness.timeFit(hour: hour)!, 0.65, accuracy: 0.0001, "\(hour)")
+        }
+        for hour in Array(20...23) + Array(0..<5) {
             XCTAssertLessThan(PlaceKind.fitness.timeFit(hour: hour)!, PlaceGuess.timeFit(.drinks, hour: hour), "\(hour)")
         }
         XCTAssertFalse(DeepvisionPlaceEnricher.typicalHours(category: .activity, kind: .fitness)!

@@ -37,6 +37,11 @@ struct MapsImportStore {
 
     var showsCard: Bool { MapsImportCard.shows(dismissed: cardDismissed, importDone: importDone) }
 
+    /// How many wait in Review, without reading them all: Want to try asks as you type.
+    var reviewCount: Int {
+        defaults.object(forKey: key("reviewCount")) as? Int ?? review.count
+    }
+
     /// Spots that had no match, waiting in Review.
     var review: [SavedSpot] {
         get {
@@ -47,8 +52,10 @@ struct MapsImportStore {
         nonmutating set {
             if newValue.isEmpty {
                 defaults.removeObject(forKey: key("review"))
+                defaults.set(0, forKey: key("reviewCount"))
             } else if let data = try? JSONEncoder().encode(newValue) {
                 defaults.set(data, forKey: key("review"))
+                defaults.set(newValue.count, forKey: key("reviewCount"))
             }
         }
     }
@@ -73,6 +80,8 @@ final class MapsImportModel: ObservableObject {
         case steps
         case matching(done: Int, total: Int)
         case result(added: Int, unmatched: Int)
+        /// Stop was tapped: `waiting` spots, tried or not, are in Review.
+        case stopped(added: Int, waiting: Int)
     }
 
     @Published var phase: Phase = .steps
@@ -80,6 +89,10 @@ final class MapsImportModel: ObservableObject {
     @Published var errorText: String? = nil
     /// Spots waiting in Review (`MapsImportStore.review`), for the Review screen.
     @Published var review: [SavedSpot] = []
+    /// Stop was tapped and the lookup that was out is finishing.
+    @Published private(set) var stopping = false
+    /// The import that is running, for Stop.
+    private var running: Task<Void, Never>? = nil
 
     /// One of your own spots, the curated list, then Apple Maps.
     private let knownPlaces: [MapsKnownPlace]
@@ -104,6 +117,33 @@ final class MapsImportModel: ObservableObject {
         return yours + curated
     }
 
+    /// Imports the picked file, one at a time.
+    func start(fileAt url: URL) {
+        start { await $0.importFile(at: url) }
+    }
+
+    /// Runs `work` as the import `stop` stops.
+    func start(_ work: @escaping @MainActor (MapsImportModel) async -> Void) {
+        guard running == nil else { return }
+        stopping = false
+        running = Task { @MainActor in
+            await work(self)
+            self.running = nil
+            self.stopping = false
+        }
+    }
+
+    /// Ends the import after the spot it's on. What was added stays in Want to try and the rest is
+    /// in Review already.
+    func stop() {
+        guard let running, !stopping else { return }
+        stopping = true
+        running.cancel()
+    }
+
+    /// Returns once no import is running (tests).
+    func finished() async { await running?.value }
+
     /// The picked file, from the Files picker (a security-scoped URL).
     func importFile(at url: URL) async {
         errorText = nil
@@ -127,7 +167,13 @@ final class MapsImportModel: ObservableObject {
     }
 
     /// Matches and saves. Already in Want to try: left alone and not counted.
+    ///
+    /// Every spot to match goes to Review first and leaves it as it's saved. A long list takes many
+    /// minutes, so stopping it, or iOS closing Lore part way, loses nothing.
     func run(_ spots: [SavedSpot]) async {
+        // The account these places are for. A session the server ended leaves this running, and the
+        // rest used to be saved to whoever signed in next.
+        let owner = SupabaseAPI.shared.userId
         let wantToTry: [MapsKnownPlace]
         do {
             wantToTry = try await SupabaseAPI.shared.fetchWantToTry()
@@ -136,32 +182,45 @@ final class MapsImportModel: ObservableObject {
         } catch {
             wantToTry = []  // The server still refuses a second open row with the same name.
         }
-        let plan = MapsImportMatcher.plan(spots, wantToTry: wantToTry)
+        // Off the main thread: a long list is compared with itself, and the page froze meanwhile.
+        phase = .matching(done: 0, total: spots.count)
+        let plan = await Task.detached(priority: .userInitiated) { [wantToTry] in
+            MapsImportMatcher.plan(spots, wantToTry: wantToTry)
+        }.value
+        guard isStillSignedIn(as: owner) else {
+            phase = .stopped(added: 0, waiting: 0)
+            return
+        }
         let total = plan.toMatch.count
         var added = 0
-        var unmatched: [SavedSpot] = []
+        var waiting = total
+        store.addToReview(plan.toMatch)
         phase = .matching(done: 0, total: total)
 
         for (i, spot) in plan.toMatch.enumerated() {
-            if let place = await match(spot) {
+            if Task.isCancelled || !isStillSignedIn(as: owner) { break }
+            if let place = await match(spot), isStillSignedIn(as: owner) {
                 let draft = WantToTryDraft(placeName: place.name, placeId: nil,
                                            lat: place.latitude ?? spot.latitude, lng: place.longitude ?? spot.longitude)
                 switch await draft.save() {
-                case .added: added += 1
-                case .alreadyOpen: break
-                // Not lost: it waits in Review, where Find it saves it again.
-                case .failed: unmatched.append(spot)
+                case .added:
+                    added += 1
+                    waiting -= 1
+                    store.removeFromReview(spot)
+                case .alreadyOpen:
+                    waiting -= 1
+                    store.removeFromReview(spot)
+                // Not lost: it stays in Review, where Find it saves it again.
+                case .failed: break
                 }
-            } else {
-                unmatched.append(spot)
             }
             phase = .matching(done: i + 1, total: total)
         }
 
-        store.addToReview(unmatched)
         store.importDone = true
         review = store.review
-        phase = .result(added: added, unmatched: unmatched.count)
+        phase = Task.isCancelled || !isStillSignedIn(as: owner) ? .stopped(added: added, waiting: waiting)
+                                 : .result(added: added, unmatched: waiting)
     }
 
     /// A place Lore knows, else the Apple Maps place the spot is (`MapsImportMatcher.bestMatch`).
@@ -171,6 +230,7 @@ final class MapsImportModel: ObservableObject {
             ?? ImportSpot(latitude: 40.7230, longitude: -73.9700)
         for attempt in 0..<2 {
             try? await Task.sleep(nanoseconds: lookupSpacing * UInt64(attempt * 2 + 1))
+            if Task.isCancelled { return nil }
             do {
                 let found = try await lookup.places(named: MapsImportMatcher.searchQuery(for: spot), city: nil, near: near)
                 let candidates = found.map { MapsKnownPlace(name: $0.name, latitude: $0.latitude, longitude: $0.longitude, address: $0.area) }

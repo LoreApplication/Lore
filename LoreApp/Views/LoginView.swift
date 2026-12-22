@@ -45,7 +45,10 @@ struct LoginView: View {
     }
 
     /// The line under the wordmark. A night link opened signed out waits for the login, and says so.
-    static func subtitle(_ mode: Mode, nightHeld: Bool) -> String {
+    static func subtitle(_ mode: Mode, nightHeld: Bool, planHeld: Bool = false) -> String {
+        if planHeld && !nightHeld {
+            return mode == .signIn ? "Log in to open that plan." : "Sign up to open that plan."
+        }
         switch mode {
         case .signIn: return nightHeld ? "Log in to see that night." : "Welcome back."
         case .signUp: return nightHeld ? "Sign up to see that night." : "Create your account."
@@ -92,7 +95,7 @@ struct LoginView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     LoreWordmark(isHeader: true)
                         .padding(.top, Self.topSpace(at: typeSize)).padding(.bottom, Theme.spaceXS + 7)
-                    Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil))
+                    Text(LoginView.subtitle(mode, nightHeld: auth.pendingNightId != nil, planHeld: auth.pendingPlanToken != nil))
                         .font(Theme.body).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 28)
@@ -249,6 +252,8 @@ struct LoginView: View {
     }
 
     private func submit() {
+        // Checked here too: a second tap can come in before the button redraws as disabled.
+        guard !loading else { return }
         error = mode == .signIn
             ? AccountForm.logInProblem(email: email, password: password)
             : AccountForm.signUpProblem(email: email, username: username, password: password)
@@ -406,10 +411,13 @@ struct ForgotPasswordView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        Button(sent ? "Done" : "Cancel") { isPresented = false }
-                            .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        Button { isPresented = false } label: {
+                            Text(sent ? "Done" : "Cancel")
+                                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                                .minTapTarget(alignment: .trailing)
+                        }
                     }
-                    .padding(.top, Theme.spaceLG)
+                    .padding(.top, Theme.spaceSM)
 
                     Text("Reset password")
                         .font(Theme.title).foregroundColor(Theme.text)
@@ -447,6 +455,7 @@ struct ForgotPasswordView: View {
     }
 
     private func send() {
+        guard !loading else { return }
         let e = SupabaseAPI.cleanEmail(email)
         guard e.contains("@") else { error = "Enter the email you signed up with."; return }
         error = nil; loading = true
@@ -498,10 +507,13 @@ struct SetNewPasswordView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
                         Spacer()
-                        Button("Cancel") { auth.cancelPasswordRecovery() }
-                        .font(Theme.body).foregroundColor(Theme.textSecondary)
+                        Button { auth.cancelPasswordRecovery() } label: {
+                            Text("Cancel")
+                                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                                .minTapTarget(alignment: .trailing)
+                        }
                     }
-                    .padding(.top, Theme.spaceLG)
+                    .padding(.top, Theme.spaceSM)
 
                     Text("Choose a new password")
                         .font(Theme.title).foregroundColor(Theme.text)
@@ -559,6 +571,7 @@ struct SetNewPasswordView: View {
 
     /// The link's code got no answer (offline, server trouble): sends it again.
     private func retryLink() {
+        guard !loading else { return }
         loading = true
         Task {
             await auth.retryPasswordResetLink()
@@ -567,6 +580,7 @@ struct SetNewPasswordView: View {
     }
 
     private func save() {
+        guard !loading else { return }
         guard password.count >= 6 else { error = "Use at least 6 characters."; return }
         guard password == confirm else { error = "The two passwords don't match."; return }
         error = nil; loading = true

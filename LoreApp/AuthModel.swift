@@ -42,6 +42,9 @@ final class AuthModel: ObservableObject {
     /// The night a link asked for, until RootView can open it: after signing in when the link
     /// arrived signed out, or once whatever is on screen closes.
     @Published var pendingNightId: String? = nil
+    /// The plan a link asked to join (`PlanLink`), until RootView can join it: after signing in
+    /// when the link arrived signed out, or once whatever is on screen closes.
+    @Published var pendingPlanToken: String? = nil
     /// Share tokens (`s`) that night links carried, by night id: whoever opened the owner's own
     /// share link can ask to be added (the invite loop). In memory only.
     private(set) var nightShareTokens: [String: String] = [:]
@@ -176,6 +179,7 @@ final class AuthModel: ObservableObject {
         pendingInviteNight = nil
         if includingNightLink {
             pendingNightId = nil
+            pendingPlanToken = nil
             prefillNightDate = nil
             claimedNightNotice = nil
             claimedNightId = nil
@@ -455,7 +459,12 @@ final class AuthModel: ObservableObject {
                 guard Self.isAccountSwitch(wasSignedIn: wasSignedIn, previousUserId: previousUserId,
                                            newUserId: resetUserId) else { return }
                 await PushManager.shared.sessionWillEnd()
+                if let uid = previousUserId { NightOutbox.shared.removeHeldEdits(ownerId: uid) }
                 self.clearThisPhonesAccountData()
+                // The last account's open links and claim notice go too, as at log out.
+                self.nightShareTokens = [:]
+                self.forgetOpenRequests()
+                self.forgetInviteState(includingNightLink: true)
             }
             passwordRecoveryPending = false
             resetCodeInHand = nil
@@ -488,6 +497,9 @@ final class AuthModel: ObservableObject {
                 // half signed in. Push gets the old token, since the stored one is gone.
                 await PushManager.shared.sessionWillEnd(bearer: previousToken)
                 clearThisPhonesAccountData()
+                nightShareTokens = [:]
+                forgetOpenRequests()
+                forgetInviteState(includingNightLink: true)
                 isLoggedIn = false
                 currentUsername = ""
             }
@@ -511,6 +523,7 @@ final class AuthModel: ObservableObject {
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
         let inviteCode = pendingInviteCode, inviteNight = pendingInviteNight
+        let linkedNight = pendingNightId, shareTokens = nightShareTokens
         // Log out also ends the session on the server, with its newest access token (renewed in
         // memory if the push-token delete or the server log out needed it; finding 8). It
         // returns nil only if it couldn't take the session: end this one here instead.
@@ -519,6 +532,9 @@ final class AuthModel: ObservableObject {
         // Same person, back on the sign-up form: their link's code and night stay filled in.
         pendingInviteCode = inviteCode
         pendingInviteNight = inviteNight
+        // And the night link they opened: it opens once the account is finished.
+        pendingNightId = linkedNight
+        nightShareTokens = shareTokens
         if cleared == nil { await SupabaseAPI.shared.revokeSession(token) }
     }
 
@@ -555,7 +571,11 @@ final class AuthModel: ObservableObject {
         // when it signs in again), and so do their stop photos, copied out of the upload queue
         // that is emptied below. The session is already off the phone, so the account comes
         // from the session log out took (or the one a refused refresh took).
-        if let uid = ending?.userId { keepStopPhotos(in: NightOutbox.shared, ownerId: uid) }
+        if let uid = ending?.userId {
+            keepStopPhotos(in: NightOutbox.shared, ownerId: uid)
+            // An edit held for a conflict doesn't wait past a log out.
+            NightOutbox.shared.removeHeldEdits(ownerId: uid)
+        }
         // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
         // dropped with the rest of this account's data, and a pass still running stops.
         clearThisPhonesAccountData()
@@ -566,7 +586,9 @@ final class AuthModel: ObservableObject {
         pendingInviteCode = ""
         pendingInviteNight = nil
         pendingNightId = nil
+        pendingPlanToken = nil
         nightShareTokens = [:]
+        forgetOpenRequests()
         // A refused session's sign-out is no longer unfinished (`finishInterruptedSignOut`).
         UserDefaults.standard.removeObject(forKey: SupabaseAPI.signOutUnfinishedKey)
         // Written through too (finding 11): a force-quit next must not bring this data back.
@@ -624,11 +646,32 @@ final class AuthModel: ObservableObject {
         ExplorePhotoIndex.shared.clear()
         // The feed's nights that Explore's week sections read.
         WeekNightIndex.shared.clear()
+        // The plans you sent and joined.
+        WeekPlans.shared.clear()
+        // A place shared from Maps that was still waiting to be shown.
+        MapsSaveRouter.shared.request = nil
         // An invite link's unclaimed night: it was for whoever opened the link, not the next
         // person to sign in here.
         PendingClaimStore().clear()
         // The "Top x% in NYC" kept for an offline Profile.
         CityRankMemory.removeAll()
+        // Activity's rows and the bell's dot: they are this account's.
+        ActivityModel.shared.reset()
+    }
+
+    /// What this account tapped that hadn't opened yet (a push, "Rank it too", "Log a night with …",
+    /// a place from Maps): it must not open in the next account. Not part of
+    /// `clearThisPhonesAccountData`, which also runs as someone signs in, when a link they opened
+    /// signed out is still waiting for them.
+    @MainActor
+    private func forgetOpenRequests() {
+        PushManager.shared.pendingRoute = nil
+        RankTooRouter.shared.request = nil
+        LogNightWithRouter.shared.request = nil
+        MapsSaveRouter.shared.request = nil
+        OwnProfileRouter.shared.request = nil
+        EngagementRouter.shared.logNight = nil
+        OnThisDayRouter.shared.nightId = nil
     }
 
     /// Deletes the account for good, then clears this phone and returns to the login screen.
@@ -678,8 +721,12 @@ final class AuthModel: ObservableObject {
         pendingInviteCode = ""
         pendingInviteNight = nil
         pendingNightId = nil
+        pendingPlanToken = nil
         nightShareTokens = [:]
-        prefillNightDate = nil
+        forgetOpenRequests()
+        // The night link, its claim notice and any date to log go too: the next account to sign in
+        // here must not be told it was added to this one's night.
+        forgetInviteState(includingNightLink: true)
         // LoreApp swaps RootView for LoginView on this, which also drops the in-memory
         // nights, profile and lists that RootView owned.
         isLoggedIn = false

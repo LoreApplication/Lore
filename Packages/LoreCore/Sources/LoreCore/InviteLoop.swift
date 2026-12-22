@@ -230,14 +230,17 @@ public func overlapFriendSuggestions(_ display: SharedNightDisplay, taggedIds: S
 public struct WhoSuggestionLayout: Equatable {
     public let showsUsual: Bool
     public let overlapCount: Int
+    /// Friends who joined the plan you sent for this evening (`PlanJoinPreselection`).
+    public let planJoinerCount: Int
 
-    public init(hasUsual: Bool, overlapCount: Int) {
+    public init(hasUsual: Bool, overlapCount: Int, planJoinerCount: Int = 0) {
         showsUsual = hasUsual
         self.overlapCount = max(0, overlapCount)
+        self.planJoinerCount = max(0, planJoinerCount)
     }
 
     /// Nobody to suggest: the share option leads.
-    public var isFirstTime: Bool { !showsUsual && overlapCount == 0 }
+    public var isFirstTime: Bool { !showsUsual && overlapCount == 0 && planJoinerCount == 0 }
     public var showsPickFromContacts: Bool { isFirstTime }
 
     public var shareTitle: String { isFirstTime ? "Share the night" : "Anyone else? Share the night" }
@@ -587,18 +590,9 @@ public func inviteCardDateLine(day: String, area: String?) -> String {
 /// like the rest of Lore's copy. Nil for anything else.
 public func inviteDayLabel(_ stored: String) -> String? {
     let head = String(stored.prefix(10))
-    guard head.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil else { return nil }
-    let parts = head.split(separator: "-").compactMap { Int($0) }
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
-    guard parts.count == 3,
-          let date = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else { return nil }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.dateFormat = "EEE, MMM d"
-    return f.string(from: date)
+    let calendar = storedDayCalendar(timeZone: TimeZone(identifier: "UTC") ?? .current)
+    guard let parts = storedDayParts(head), let date = calendar.date(from: parts) else { return nil }
+    return DateLabelFormatters.shared.string(date, "EEE, MMM d", locale: Locale(identifier: "en_US_POSIX"), calendar: calendar)
 }
 
 /// "ranked · 9.1 · Sat, Dec 19": the night's line over "Who was there?". No score while scores

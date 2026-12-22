@@ -167,6 +167,8 @@ func overlapRetrying<T>(delays: [UInt64], _ work: () async throws -> T) async th
             return try await work()
         } catch OverlapServiceError.missingFunction {
             throw OverlapServiceError.missingFunction
+        } catch let error as CancellationError {
+            throw error
         } catch {
             lastError = error
         }
@@ -374,6 +376,8 @@ final class AutoLinkNightsModel: ObservableObject {
     @Published private(set) var available = true
     @Published private(set) var saving = false
     @Published private(set) var failure: String?
+    /// Goes up each time the switch is flipped, so a load that was already out can't undo it.
+    private var changes = 0
     private let defaults: UserDefaults
     /// Who is signed in now: read each time, so a model kept across an account switch follows it.
     private let userId: () -> String?
@@ -408,6 +412,7 @@ final class AutoLinkNightsModel: ObservableObject {
         isOn = Self.cachedValue(defaults, userId: requested)
         // Signed out: nothing to ask for.
         guard let id = requested, !id.isEmpty else { return }
+        let asked = changes
         do {
             let value = try await fetch(id)
             // Someone else signed in meanwhile: the answer is still the first account's own
@@ -422,8 +427,11 @@ final class AutoLinkNightsModel: ObservableObject {
                 return
             }
             available = true
+            // Flipped while this was out: it's the setting from before, and the switch jumped back.
+            guard asked == changes else { return }
             store(value, for: id)
         } catch {
+            guard asked == changes else { return }
             // Not loaded: the switch shows the account signed in now, with its value on this
             // phone or the default (#292 N1: not the account that was signed in before).
             followSignedInAccount()
@@ -433,6 +441,7 @@ final class AutoLinkNightsModel: ObservableObject {
     /// Optimistic: the switch moves at once; a failed save puts it back with a quiet line.
     func set(_ on: Bool) async {
         guard available, !saving, on != isOn else { return }
+        changes += 1
         // The account the save is for, taken before it goes out, and sent with it.
         let requested = userId()
         let clears = AutoLinkSessionClears.shared.current
@@ -502,7 +511,8 @@ final class OverlapAddOutbox: @unchecked Sendable {
     static let shared = OverlapAddOutbox(store: PendingStopAddStore(
         folder: (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                  ?? FileManager.default.temporaryDirectory)
-            .appendingPathComponent("OverlapAdds", isDirectory: true)))
+            .appendingPathComponent("OverlapAdds", isDirectory: true)),
+        isSignedIn: { isStillSignedIn(as: $0) })
 
     /// Nil keeps nothing on disk (tests that don't need it).
     let store: PendingStopAddStore?
@@ -517,8 +527,14 @@ final class OverlapAddOutbox: @unchecked Sendable {
     private var failureHandler: (([String]) -> Void)?
     private var landedHandler: ((Bool) -> Void)?
 
-    init(store: PendingStopAddStore?) {
+    /// Whether this account is the one signed in now. Asked right before every request: an add
+    /// waits its turn and its quiet retries, and must not go out as whoever signed in meanwhile.
+    /// A screen's `send` asks with the same account source that named the add's owner instead.
+    private let isSignedIn: (String) -> Bool
+
+    init(store: PendingStopAddStore?, isSignedIn: @escaping (String) -> Bool = { _ in true }) {
         self.store = store
+        self.isSignedIn = isSignedIn
     }
 
     /// `AppModel` connects the banner: `onFailure` gets the lines to show with Try again,
@@ -557,9 +573,12 @@ final class OverlapAddOutbox: @unchecked Sendable {
 
     /// One try at the server, after any add already on its way (each try waits its turn, not the
     /// quiet retries' pauses).
-    private func write(_ add: PendingStopAdd, service: OverlapService) async throws -> AddedToNight {
+    private func write(_ add: PendingStopAdd, service: OverlapService,
+                       isSignedIn: (String) -> Bool) async throws -> AddedToNight {
         try await oneAtATime.run {
-            try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
+            // Still kept on this phone for its own account's next sign-in.
+            guard add.ownerId.isEmpty || isSignedIn(add.ownerId) else { throw CancellationError() }
+            return try await service.addStopToMyNight(sourceNightId: add.sourceNightId, stopId: add.stopId)
         }
     }
 
@@ -576,13 +595,15 @@ final class OverlapAddOutbox: @unchecked Sendable {
     /// without the function: dropped (it can never land), and `missingFunction` is rethrown so
     /// the screen falls back. Any other failure: it stays on disk for the next retry, its line
     /// goes on the banner when `announce`, and the error is rethrown for the screen's own line.
+    /// `isSignedIn` is the screen's own view of who is signed in (nil: the outbox's).
     @discardableResult
     func send(_ add: PendingStopAdd, service: OverlapService, retryDelays: [UInt64],
-              announce: Bool = true) async throws -> AddedToNight {
+              announce: Bool = true, isSignedIn: ((String) -> Bool)? = nil) async throws -> AddedToNight {
+        let stillSignedIn = isSignedIn ?? self.isSignedIn
         lock.withLock { _ = busy.insert(add.id) }
         do {
             let result = try await overlapRetrying(delays: retryDelays) {
-                try await write(add, service: service)
+                try await write(add, service: service, isSignedIn: stillSignedIn)
             }
             removeFromDisk(add)
             let handler = lock.withLock { () -> ((Bool) -> Void)? in
@@ -598,7 +619,8 @@ final class OverlapAddOutbox: @unchecked Sendable {
         } catch {
             let handler = lock.withLock { () -> (([String]) -> Void)? in
                 busy.remove(add.id)
-                guard announce else { return nil }
+                // Not on the next account's banner.
+                guard announce, !(error is CancellationError) else { return nil }
                 failedIds.insert(add.id)
                 return failureHandler
             }
@@ -628,7 +650,7 @@ final class OverlapAddOutbox: @unchecked Sendable {
             }
             do {
                 _ = try await overlapRetrying(delays: retryDelays) {
-                    try await write(add, service: service)
+                    try await write(add, service: service, isSignedIn: isSignedIn)
                 }
                 removeFromDisk(add)
                 lock.withLock {
@@ -641,7 +663,7 @@ final class OverlapAddOutbox: @unchecked Sendable {
             } catch {
                 let handler = lock.withLock { () -> (([String]) -> Void)? in
                     busy.remove(add.id)
-                    guard announce else { return nil }
+                    guard announce, !(error is CancellationError) else { return nil }
                     failedIds.insert(add.id)
                     return failureHandler
                 }
@@ -661,6 +683,12 @@ final class OverlapAddOutbox: @unchecked Sendable {
 func overlapFailureReason(_ error: Error) -> String {
     if case .failed(let message)? = error as? OverlapServiceError { return plainReason(message) }
     return plainMessage(error, fallback: "Try again.")
+}
+
+/// Whether `meId` still answers with an add's owner. A screen names the owner from `meId` at the
+/// tap, so the check before each request has to ask `meId` too (in the app, the signed-in account).
+private func stillAnswers(_ meId: @escaping () -> String?) -> (String) -> Bool {
+    { owner in meId()?.lowercased() == owner.lowercased() }
 }
 
 // MARK: - "+ Add to my night" on a friend's night
@@ -815,7 +843,8 @@ final class AddToMyNightModel: ObservableObject {
                 ?? PendingStopAdd(ownerId: meId() ?? "", sourceNightId: sourceNightId, stopId: stopId,
                                   placeName: stop.name, date: display?.date ?? "")
             do {
-                try await outbox.send(add, service: service, retryDelays: retryDelays)
+                try await outbox.send(add, service: service, retryDelays: retryDelays,
+                                      isSignedIn: stillAnswers(meId))
                 committed.insert(stop.id)
             } catch OverlapServiceError.missingFunction {
                 // The server can't take adds yet: none of them can land, so none is kept.
@@ -1000,7 +1029,8 @@ final class MorningSuggestionsModel: ObservableObject {
         held[s.id] = nil
         if done?.suggestion == s { done?.canUndo = false }
         do {
-            try await outbox.send(add, service: service, retryDelays: retryDelays)
+            try await outbox.send(add, service: service, retryDelays: retryDelays,
+                                  isSignedIn: stillAnswers(meId))
         } catch {
             // No dead end: the line comes back with its Add button.
             if done?.suggestion == s { done = nil }
@@ -1182,7 +1212,7 @@ enum OverlapDemo {
                  OverlapPerson(id: me, name: "Riley", isMe: true, hasOwnNight: false)],
         stops: [OverlapStop(id: "k-place", name: "Kemi's place", category: .other, area: "Bed-Stuy",
                                 timeMinutes: 21 * 60, peopleIds: [kemi, sam, ben, me], addedBy: kemi,
-                                isPrivatePlace: true, privateKind: "House party")])
+                                isPrivatePlace: true, privateKind: "Someone's place")])
 
     /// WV Holiday Bar Crawl, Sat, Dec 12: your night, linked with Sam's and Maya's. Sam leaves after
     /// the second bar; Maya catches up at the last one. For Leave and its Undo.

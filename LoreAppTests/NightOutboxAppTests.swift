@@ -17,6 +17,7 @@ final class NightOutboxAppTests: XCTestCase {
     private final class KeyedServer: EditNightServer, NightExitServer, @unchecked Sendable {
         private let lock = NSLock()
         private var _offline = false
+        private var _refuses = false
         private var _rows: Set<String> = []
         private var _inserts: [String] = []
         private var _calls: [(id: String, account: String?)] = []
@@ -24,6 +25,11 @@ final class NightOutboxAppTests: XCTestCase {
         var offline: Bool {
             get { lock.withLock { _offline } }
             set { lock.withLock { _offline = newValue } }
+        }
+        /// The server reads each new night and says no.
+        var refuses: Bool {
+            get { lock.withLock { _refuses } }
+            set { lock.withLock { _refuses = newValue } }
         }
         var rows: Set<String> { lock.withLock { _rows } }
         var inserts: [String] { lock.withLock { _inserts } }
@@ -35,6 +41,7 @@ final class NightOutboxAppTests: XCTestCase {
             let me = SupabaseAPI.shared.userId
             lock.withLock { _calls.append((id, me)) }
             if offline { throw URLError(.notConnectedToInternet) }
+            if refuses { throw SupabaseAPI.Err.http(status: 400, code: nil, message: "Something went wrong.") }
             lock.withLock { if _rows.insert(id).inserted { _inserts.append(id) } }
             return []
         }
@@ -505,11 +512,123 @@ final class NightOutboxAppTests: XCTestCase {
         XCTAssertEqual(tagPosts(sent).last?["tagged_user_id"] as? String, friend)
     }
 
+    // MARK: Someone taken off "Who was there?" after an earlier save (launch audit #1)
+
+    private var sam: SBFriend { SBFriend(id: friend, username: "sam.k", displayName: "Sam", avatarUrl: nil) }
+
+    /// The query of each request that dropped tags, in order.
+    private final class Untags: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _asked: [String] = []
+        private var _fails = 0
+        var asked: [String] { lock.withLock { _asked } }
+        var fails: Int {
+            get { lock.withLock { _fails } }
+            set { lock.withLock { _fails = newValue } }
+        }
+        /// The answer to a request that drops tags, or nil for any other request.
+        func answer(_ rq: URLRequest) -> (Int, String)? {
+            guard rq.httpMethod == "DELETE", rq.url?.path == "/rest/v1/night_tags" else { return nil }
+            return lock.withLock { () -> (Int, String) in
+                _asked.append(rq.url?.query ?? "")
+                if _fails > 0 { _fails -= 1; return (503, "") }
+                return (204, "")
+            }
+        }
+    }
+
+    /// Search saved Sam, then Sam was removed and Done tapped: gone from the phone and the server.
+    func testSomeoneTakenOffAfterAnEarlierSaveLeavesTheNightOnTheServerToo() async throws {
+        let sent = Sent(), rows = Rows(), untags = Untags()
+        StubNetwork.start { rq in sent.add(rq); return untags.answer(rq) ?? rows.answer(rq) }
+        let m = launchWithAPI()
+        logNight(m)
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+
+        let first = m.addPeople(nightId: night, person: "Sam", friends: [sam], replacing: WhoSaved(person: ""))
+        await waitUntil { tagPosts(sent).count == 1 }
+        let second = m.addPeople(nightId: night, person: "", friends: [], replacing: first)
+        XCTAssertEqual(m.db.nightTags[night] ?? [], [])
+        XCTAssertEqual(m.db.evenings[night]?.person, "")
+        XCTAssertEqual(second, WhoSaved(person: ""))
+        await waitUntil { untags.asked.count == 1 && store.nights(for: accountA).isEmpty }
+        XCTAssertTrue(untags.asked[0].contains(night))
+        XCTAssertTrue(untags.asked[0].contains(friend))
+        XCTAssertNil(m.syncMessage)
+    }
+
+    /// The server can't be reached: the removal stays on disk and goes again after its wait, without
+    /// making the night again.
+    func testARemovalThatFailsIsKeptAndSentAgain() async throws {
+        let sent = Sent(), rows = Rows(), untags = Untags()
+        StubNetwork.start { rq in sent.add(rq); return untags.answer(rq) ?? rows.answer(rq) }
+        let m = launchWithAPI()
+        logNight(m)
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        let saved = m.addPeople(nightId: night, person: "Sam", friends: [sam], replacing: WhoSaved(person: ""))
+        await waitUntil { tagPosts(sent).count == 1 }
+        let nightPosts = sent.count("POST", "/rest/v1/nights")
+
+        untags.fails = 1
+        m.addPeople(nightId: night, person: "", friends: [], replacing: saved)
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+        let kept = try XCTUnwrap(store.night(night, ownerId: accountA))
+        XCTAssertEqual(kept.untags, [friend])
+        XCTAssertTrue(m.unsavedNights.isEmpty, "the night itself is on the server")
+
+        m.retryDueNights(now: try XCTUnwrap(kept.nextAttemptAt).addingTimeInterval(1))
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(untags.asked.count, 2)
+        XCTAssertEqual(tagPosts(sent).count, 1, "never tagged again")
+        XCTAssertEqual(sent.count("POST", "/rest/v1/nights"), nightPosts)
+    }
+
+    /// Taken off before the night reached the server: they are never tagged there.
+    func testSomeoneTakenOffBeforeTheNightSavedIsNeverTagged() async throws {
+        let sent = Sent(), rows = Rows(), untags = Untags()
+        StubNetwork.start { rq in sent.add(rq); return untags.answer(rq) ?? rows.answer(rq) }
+        let m = launchWithAPI()
+        logNight(m)
+        let saved = m.addPeople(nightId: night, person: "Sam", friends: [sam], replacing: WhoSaved(person: ""))
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.tags, [OutboxTag(taggedUserId: friend, stopId: nil)])
+        m.addPeople(nightId: night, person: "", friends: [], replacing: saved)
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.tags, [])
+        await m.serverWritesDone()
+        await waitUntil { store.nights(for: accountA).isEmpty }
+        XCTAssertTrue(tagPosts(sent).isEmpty)
+    }
+
     // MARK: The cap, and drafts
 
-    func testAfterTooManyFailuresTheNightIsKeptAsAVisibleDraft() async throws {
+    /// Being offline used to count here too, so about ten minutes without signal left a night
+    /// waiting for a tap for good. Now only a server that says no does.
+    func testBeingOfflineNeverMakesANightADraft() async throws {
         let server = KeyedServer()
         server.offline = true
+        let m = launch(server)
+        logNight(m)
+        await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
+        let tries = OutboxRetryPolicy.standard.maxAttempts + 2
+        for attempt in 2...tries {
+            m.retryUnsavedNightsQuietly()
+            await m.serverWritesDone()
+            await waitUntil { store.night(night, ownerId: accountA)?.attempts == attempt }
+        }
+        XCTAssertEqual(store.night(night, ownerId: accountA)?.state, .waiting)
+
+        server.offline = false
+        m.connectionCameBack()
+        await waitUntil { m.unsavedNights.isEmpty && store.nights(for: accountA).isEmpty }
+        XCTAssertEqual(server.inserts, [night], "sent on its own, once")
+    }
+
+    /// The server refuses the night each time. (This test used to be offline instead: that is no
+    /// longer a reason to give up, see `testBeingOfflineNeverMakesANightADraft`.)
+    func testAfterTooManyFailuresTheNightIsKeptAsAVisibleDraft() async throws {
+        let server = KeyedServer()
+        server.refuses = true
         let m = launch(server)
         logNight(m)
         await waitUntil { store.night(night, ownerId: accountA)?.attempts == 1 }
@@ -528,7 +647,7 @@ final class NightOutboxAppTests: XCTestCase {
         XCTAssertEqual(server.calls.count, cap)
 
         // Reconnect and the foreground leave a draft alone.
-        server.offline = false
+        server.refuses = false
         m.connectionCameBack()
         m.retryUnsavedNightsQuietly()
         await m.serverWritesDone()

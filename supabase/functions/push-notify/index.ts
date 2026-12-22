@@ -29,8 +29,10 @@
 // Tests (offline, no secrets): deno test supabase/functions/push-notify/
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { timeoutFetch } from "../_shared/timeout.ts";
 import {
   type Alert,
+  allPages,
   DEFAULT_BUNDLE_ID,
   deliver,
   type DeliverDeps,
@@ -61,7 +63,7 @@ const TAG_GRACE_MS = 8000;
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-  { auth: { persistSession: false, autoRefreshToken: false } },
+  { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: timeoutFetch() } },
 );
 
 const providerTokens = new ProviderTokenCache();
@@ -82,6 +84,8 @@ Deno.serve((req) =>
 
 // --- The two notifications ---
 
+// An author's nights past 5 in an hour or 10 in a day come back with no targets
+// (supabase/migrations/20261222140000_rate_limits_and_scaling.sql), so nothing is sent.
 async function notifyNight(nightId: string): Promise<Summary> {
   await new Promise((resolve) => setTimeout(resolve, TAG_GRACE_MS));
   const targets = await targetsFrom("push_targets_for_night", { p_night_id: nightId });
@@ -119,9 +123,12 @@ async function sendTest(userId: string): Promise<Summary> {
 }
 
 async function targetsFrom(fn: string, args: Record<string, string>): Promise<Target[]> {
-  const { data, error } = await supabase.rpc(fn, args);
-  if (error) throw new Error(`${fn}: ${error.message}`);
-  return (data ?? []) as Target[];
+  // Ordered by token (one row each), so the pages don't overlap or skip.
+  return await allPages<Target>(async (from, to) => {
+    const { data, error } = await supabase.rpc(fn, args).order("token").range(from, to);
+    if (error) throw new Error(`${fn}: ${error.message}`);
+    return (data ?? []) as Target[];
+  }, (t) => t.token);
 }
 
 // --- Sending ---

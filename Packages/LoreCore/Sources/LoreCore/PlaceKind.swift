@@ -252,16 +252,18 @@ public enum PlaceKind: String, Equatable, Sendable {
             // night: they're everywhere, and it takes a photo that looks like one to say so.
             guard let hour else { return -0.5 }
             switch hour {
-            case 17...19: return 0.5
+            // Straight after work is when most evening classes are.
+            case 17...19: return 0.65
             case 20: return 0.2
             case 21...23: return -0.7
             case 0..<5: return -1.5
             default: return 0.6
             }
         case .musicVenue:
-            // Doors at 7, the headliner at 10, a late set after midnight.
+            // A matinee, doors at 7, the headliner at 10, a late set after midnight.
             guard let hour else { return 0.6 }
             switch hour {
+            case 12...16: return 0.6
             case 17...20: return 0.8
             case 21...23: return 0.9
             case 0..<5: return 0.6
@@ -270,6 +272,7 @@ public enum PlaceKind: String, Equatable, Sendable {
         case .eventSpace:
             guard let hour else { return 0.4 }
             switch hour {
+            case 12...16: return 0.5
             case 17...20: return 0.7
             case 21...23: return 0.7
             case 0..<5: return 0.4

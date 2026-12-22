@@ -22,7 +22,8 @@ import Foundation
 //   never sent with another account's session. Log out keeps the folder (the night goes when that
 //   account signs in again); delete account removes it.
 // - Sending is the app's job (`AppModel`): oldest night first, one at a time. A failed send waits
-//   `OutboxRetryPolicy`'s backoff (exponential, with jitter). After `maxAttempts` failures in a
+//   `OutboxRetryPolicy`'s backoff (exponential, with jitter). Being offline, a timeout or a server
+//   error never uses up a night's tries (`SendFailureKind.passing`). After `maxAttempts` refusals in a
 //   row the night stops being retried on its own and is kept as a draft that stays visible in the
 //   person's nights until they tap Try again. Nothing is ever dropped for failing.
 
@@ -72,7 +73,7 @@ public struct OutboxPhoto: Codable, Equatable, Identifiable {
 public enum OutboxState: String, Codable, Equatable {
     /// Sent on the next trigger (launch, reconnect, foreground, the backoff timer, Try again).
     case waiting
-    /// Failed `OutboxRetryPolicy.maxAttempts` times in a row, or never ranked (a held night from
+    /// Refused `OutboxRetryPolicy.maxAttempts` times in a row, or never ranked (a held night from
     /// #171): kept in your nights as a draft, and sent only when you tap Try again.
     case draft
 }
@@ -113,6 +114,85 @@ public struct OutboxNight: Codable, Identifiable {
         get { savedOnServer ?? false }
         set { savedOnServer = newValue ? true : nil }
     }
+
+    /// Refusals in a row (`SendFailureKind.refused`). Optional so older files still read (as 0).
+    private var refusedCount: Int?
+
+    /// Failed sends in a row that the server itself refused. Only these lead to a draft: an evening
+    /// in a basement with no signal fails more than `maxAttempts` times without one.
+    public var refusals: Int {
+        get { refusedCount ?? 0 }
+        set { refusedCount = newValue > 0 ? newValue : nil }
+    }
+
+    /// Edits not on the server yet, counted. Optional so older files still read (as 0).
+    private var editsNotSent: Int?
+
+    /// How many Edit Night saves of a night already on the server didn't reach it. Counted, not a
+    /// flag, so a resend that ends after another edit failed can tell there is more to send.
+    public var unsentEdits: Int {
+        get { editsNotSent ?? 0 }
+        set { editsNotSent = newValue > 0 ? newValue : nil }
+    }
+
+    /// The stops those edits took off the night. Optional so older files still read (as none).
+    private var stopsRemovedByEdit: [String]?
+
+    /// Stop ids the unsent edits removed. Only these may go from the server's copy: a stop it has
+    /// that is in neither list was added since (a friend's stop, another phone) and stays.
+    public var removedStopIds: Set<String> { Set((stopsRemovedByEdit ?? []).map { $0.lowercased() }) }
+
+    /// Kept only because an edit didn't reach the server: the night itself was saved long ago.
+    /// Optional so older files still read (as false).
+    private var keptForEdit: Bool?
+
+    /// True for a record that holds nothing but an edit (`forEdit`, `markOnlyEditsLeft`). It is sent as an
+    /// edit, never as a new night: a night deleted on another phone must not come back.
+    public var isOnlyAnEdit: Bool { keptForEdit == true && tags.isEmpty && photos.isEmpty }
+
+    /// Like `isOnlyAnEdit`, but it may hold friend tags too (a name linked to a friend on a night
+    /// that was saved long ago). Also never sent as a new night: its tags go on their own.
+    public var goesAsEdit: Bool { keptForEdit == true && photos.isEmpty }
+
+    /// Kept for an edit or a tag, and both have landed: nothing is left to send. Someone still to
+    /// take off (`untags`) is something left.
+    public var isDone: Bool { isOnlyAnEdit && unsentEdits == 0 && untags.isEmpty }
+
+    // MARK: Conflicts with another device (`EditConflict`)
+
+    /// The night as it was before the oldest unsent edit: what the server had. Nil in records
+    /// written before this existed, which send as they always did.
+    public private(set) var editBase: NightEditSnapshot?
+
+    /// Versions this phone has tried to send since `editBase`, oldest first. The server having one
+    /// of these means a try landed, not that someone else changed the night.
+    private var editSent: [NightEditSnapshot]?
+    public var editSentVersions: [NightEditSnapshot] { editSent ?? [] }
+
+    /// The server's version that a queued edit would overwrite. While set, the edit is held: it is
+    /// never sent until the person chooses (`resolveConflict`).
+    public private(set) var editConflict: NightEditSnapshot?
+
+    public var isHeldForConflict: Bool { editConflict != nil && unsentEdits > 0 }
+
+    // MARK: Untag tracking
+
+    /// Friends taken off the night whose tags may still be on the server. Optional so older files
+    /// still read (as none).
+    private var takenOff: [String]?
+
+    /// Friends taken off on "Who was there?" after an earlier save tagged them. Kept until the
+    /// server has dropped their tags, so closing the app or losing the connection can't leave them
+    /// on the night.
+    public var untags: [String] { takenOff ?? [] }
+
+    /// Kept only to take someone off: the night itself was saved before. Optional so older files
+    /// still read (as false).
+    private var keptForUntag: Bool?
+
+    /// True for a record that holds nothing but people to take off. It is sent as an update, never
+    /// as a new night: a night deleted on another phone must not come back.
+    public var isOnlyUntags: Bool { keptForUntag == true && tags.isEmpty && photos.isEmpty }
 
     public var id: String { evening.id }
 
@@ -166,7 +246,48 @@ public struct OutboxNight: Codable, Identifiable {
         fresh.nextAttemptAt = nextAttemptAt
         fresh.state = state
         fresh.nightSaved = nightSaved
+        fresh.refusals = refusals
+        fresh.unsentEdits = unsentEdits
+        fresh.stopsRemovedByEdit = stopsRemovedByEdit
+        fresh.keptForEdit = keptForEdit
+        fresh.editBase = editBase
+        fresh.editSent = editSent
+        fresh.editConflict = editConflict
+        fresh.takenOff = takenOff
+        fresh.keptForUntag = keptForUntag
         return fresh
+    }
+
+    /// Puts the night into `d` as this record has it, over the server's older copy: an edit that
+    /// hasn't been sent is newer than the library that just loaded. Stops the edit removed go, and
+    /// a highlight it took off stays off. A stop the server has that this record never knew stays,
+    /// after the stop it followed. Places in the rankings are kept where they still fit.
+    public func replace(in d: inout AppDatabase) {
+        let mine = Set(stops.map(\.id))
+        let removed = removedStopIds
+        var order = stops.map(\.id)
+        var before: String? = nil
+        for sid in d.evenings[id]?.stopIds ?? [] {
+            if mine.contains(sid) {
+                d.highlights.remove(sid)
+                before = sid
+            } else if removed.contains(sid.lowercased()) || d.items[sid] == nil {
+                if let v = d.items[sid] { d.catRanks[v.category]?.removeAll { $0 == sid } }
+                d.items[sid] = nil
+                d.highlights.remove(sid)
+            } else {
+                let at = before.flatMap { order.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+                order.insert(sid, at: at)
+                before = sid
+            }
+        }
+        // A stop whose category the edit changed leaves its old category's ranking.
+        for v in stops {
+            if let old = d.items[v.id], old.category != v.category { d.catRanks[old.category]?.removeAll { $0 == v.id } }
+        }
+        d.evenings[id] = nil
+        insert(into: &d)
+        d.evenings[id]?.stopIds = order
     }
 
     /// Puts the night back into `d`: the night, its stops, and both in their rankings near the
@@ -199,9 +320,45 @@ public struct OutboxNight: Codable, Identifiable {
         }
     }
 
-    /// Adds tags not here yet (same person and stop).
+    /// Adds tags not here yet (same person and stop). Someone taken off since stays off: a tag that
+    /// failed to send before they were must not bring them back (`putBack` does).
     public mutating func addTags(_ more: [OutboxTag]) {
-        for t in more where !tags.contains(t) { tags.append(t) }
+        let gone = Set(untags.map { $0.lowercased() })
+        for t in more where !tags.contains(t) && !gone.contains(t.taggedUserId.lowercased()) { tags.append(t) }
+    }
+
+    /// Takes friends off the night: their tags here are not sent, and any on the server are dropped
+    /// by the next send (`untagsLanded`).
+    public mutating func takeOff(_ friendIds: [String]) {
+        let gone = Set(friendIds.map { $0.lowercased() })
+        tags.removeAll { gone.contains($0.taggedUserId.lowercased()) }
+        setUntags(Set(untags.map { $0.lowercased() }).union(gone))
+    }
+
+    /// Friends taken off and then added again are not taken off.
+    public mutating func putBack(_ friendIds: [String]) {
+        setUntags(Set(untags.map { $0.lowercased() }).subtracting(friendIds.map { $0.lowercased() }))
+    }
+
+    /// The server dropped these friends' tags.
+    public mutating func untagsLanded(_ friendIds: [String]) { putBack(friendIds) }
+
+    private mutating func setUntags(_ ids: Set<String>) {
+        takenOff = ids.isEmpty ? nil : ids.sorted()
+    }
+
+    /// The record for taking someone off a night the outbox no longer holds: on the server already,
+    /// so nothing else is left to send. Nil if the night isn't in `db`.
+    public static func forUntag(nightId: String, in db: AppDatabase, ownerId: String, now: Date) -> OutboxNight? {
+        guard var night = OutboxNight(nightId: nightId, in: db, ownerId: ownerId, createdAt: now) else { return nil }
+        night.nightSaved = true
+        night.keptForUntag = true
+        return night
+    }
+
+    /// A tag of the whole night landed, or was undone.
+    public mutating func removeNightTag(_ userId: String) {
+        tags.removeAll { $0.stopId == nil && $0.taggedUserId.caseInsensitiveCompare(userId) == .orderedSame }
     }
 
     /// Each tag with its stop's place in the night now (its `sort_order`), for the send. A tag
@@ -224,16 +381,19 @@ public struct OutboxNight: Codable, Identifiable {
         state == .waiting && (nextAttemptAt.map { $0 <= now } ?? true)
     }
 
-    /// A send failed: counts it, keeps the reason and sets the next wait. Once the policy's cap is
-    /// reached the night becomes a draft and isn't sent again until a tap. `random` is in 0..<1.
+    /// A send failed: counts it, keeps the reason and sets the next wait. Once the server has refused
+    /// it as often as the policy allows, the night becomes a draft and isn't sent again until a tap.
+    /// A `passing` failure (offline, a timeout, a 5xx) only lengthens the wait: however long the
+    /// phone is offline, the night still goes by itself on reconnect. `random` is in 0..<1.
     /// With no policy given, a night not on the server yet uses `.standard`, and one that is
     /// (`nightSaved`) uses `.savedNightLeftovers`, which never gives up.
     public mutating func recordFailure(_ reason: String, at now: Date, policy: OutboxRetryPolicy? = nil,
-                                       random: Double) {
+                                       kind: SendFailureKind = .refused, random: Double) {
         let policy = policy ?? (nightSaved ? .savedNightLeftovers : .standard)
         attempts += 1
+        if kind == .refused { refusals += 1 }
         lastError = reason
-        if policy.isExhausted(attempts: attempts) {
+        if policy.isExhausted(attempts: refusals) {
             state = .draft
             nextAttemptAt = nil
         } else {
@@ -244,6 +404,7 @@ public struct OutboxNight: Codable, Identifiable {
     /// Try again: sent now, and the count starts over.
     public mutating func resetForRetry() {
         attempts = 0
+        refusals = 0
         nextAttemptAt = nil
         state = .waiting
     }
@@ -255,6 +416,99 @@ public struct OutboxNight: Codable, Identifiable {
         tags = []
         addTags(tagsLeft)
         resetForRetry()
+    }
+
+    /// An Edit Night save of this night didn't reach the server. `removed` are the stops it took
+    /// off. The record already follows every edit (`refreshed`); the night goes again as it stands.
+    /// `base` is the night before this edit. Only the oldest unsent edit's is kept.
+    public mutating func editFailed(removed: [String] = [], base: NightEditSnapshot? = nil) {
+        if unsentEdits == 0 {
+            editBase = base
+            editSent = nil
+            editConflict = nil
+        }
+        unsentEdits += 1
+        let all = removedStopIds.union(removed.map { $0.lowercased() })
+        stopsRemovedByEdit = all.isEmpty ? nil : all.sorted()
+    }
+
+    /// A send that carried `count` unsent edits landed. One that failed meanwhile is still to send.
+    public mutating func editsLanded(_ count: Int) {
+        unsentEdits = max(0, unsentEdits - count)
+        if unsentEdits == 0 {
+            stopsRemovedByEdit = nil
+            forgetEditHistory()
+        }
+    }
+
+    private mutating func forgetEditHistory() {
+        editBase = nil
+        editSent = nil
+        editConflict = nil
+    }
+
+    /// `version` is about to be sent, or was tried.
+    public mutating func noteSentVersion(_ version: NightEditSnapshot) {
+        guard editBase != nil, !editSentVersions.contains(version) else { return }
+        editSent = Array((editSentVersions + [version]).suffix(8))
+    }
+
+    /// Whether `server` has a change the unsent edit would overwrite.
+    public func queuedEditDecision(mine: NightEditSnapshot, server: NightEditSnapshot?) -> QueuedEditDecision {
+        guard unsentEdits > 0 else { return .send }
+        // A night whose first save left something behind may still be missing stops.
+        return EditConflict.decide(base: editBase, sent: editSentVersions, mine: mine, server: server,
+                                   stopsMayBeMissing: keptForEdit != true)
+    }
+
+    /// Holds the unsent edit: `server` is the version it would have overwritten. It waits for the
+    /// person, not the backoff.
+    public mutating func holdForConflict(_ server: NightEditSnapshot) {
+        guard unsentEdits > 0 else { return }
+        editConflict = server
+        nextAttemptAt = nil
+    }
+
+    /// The person's choice for a held edit.
+    ///
+    /// Keep mine: it can be sent. The version they were shown becomes its starting point, so only a
+    /// change made after that holds it again.
+    /// Keep newer: the edit is dropped. Friend tags and photos still to send stay.
+    public mutating func resolveConflict(_ choice: EditConflictChoice) {
+        guard let shown = editConflict else { return }
+        switch choice {
+        case .keepMine:
+            editBase = shown
+            editSent = nil
+            editConflict = nil
+            attempts = 0
+            refusals = 0
+            nextAttemptAt = nil
+        case .keepNewer:
+            dropEdit()
+        }
+    }
+
+    /// Forgets the unsent edit, without sending it.
+    public mutating func dropEdit() {
+        unsentEdits = 0
+        stopsRemovedByEdit = nil
+        forgetEditHistory()
+    }
+
+    /// The night's first save landed with everything but an edit made meanwhile: only that is left.
+    public mutating func markOnlyEditsLeft() {
+        markNightSaved(tagsLeft: [])
+        keptForEdit = true
+    }
+
+    /// The record for an edit of a night the outbox doesn't hold: long on the server, so nothing
+    /// but the edit is left to send. Nil if the night isn't in `db`.
+    public static func forEdit(nightId: String, in db: AppDatabase, ownerId: String, now: Date) -> OutboxNight? {
+        guard var night = OutboxNight(nightId: nightId, in: db, ownerId: ownerId, createdAt: now) else { return nil }
+        night.nightSaved = true
+        night.keptForEdit = true
+        return night
     }
 }
 
@@ -268,7 +522,7 @@ public struct OutboxNight: Codable, Identifiable {
 public struct OutboxRetryPolicy: Equatable {
     public var base: TimeInterval
     public var cap: TimeInterval
-    /// Failures in a row after which the night is kept as a draft and only sent on a tap.
+    /// Refusals in a row after which the night is kept as a draft and only sent on a tap.
     public var maxAttempts: Int
 
     public static let standard = OutboxRetryPolicy(base: 5, cap: 15 * 60, maxAttempts: 8)
@@ -307,6 +561,16 @@ public func isAlreadySavedCode(_ code: String?) -> Bool { code == "23505" }
 // MARK: - The store
 
 /// The outbox on disk. Thread-safe; every call reads or writes the file under a lock.
+/// What `NightOutbox.writeNewPhotos` wrote.
+public struct WrittenPhotos: Equatable, Sendable {
+    /// Whose folder they are in.
+    public let ownerId: String
+    /// One per photo given, in order, written or not.
+    public let ids: [String]
+    /// The ids whose file is on disk.
+    public let written: Set<String>
+}
+
 public final class NightOutbox: @unchecked Sendable {
     /// The schema this app writes. Bump it with a new case in `migrate` when a record changes in a
     /// way old files can't be decoded into.
@@ -361,6 +625,8 @@ public final class NightOutbox: @unchecked Sendable {
 
     func fileURL(_ ownerId: String) -> URL? { accountFolder(ownerId)?.appendingPathComponent("outbox.json") }
 
+    func ranksURL(_ ownerId: String) -> URL? { accountFolder(ownerId)?.appendingPathComponent("ranks.json") }
+
     func photoFolder(_ ownerId: String) -> URL? { accountFolder(ownerId)?.appendingPathComponent("photos", isDirectory: true) }
 
     // MARK: Reading
@@ -406,6 +672,21 @@ public final class NightOutbox: @unchecked Sendable {
                 return false
             }
         }
+    }
+
+    /// `writePhoto` for a new night's photos, off the caller's thread. Each gets a new id. No
+    /// record names them yet, so save the night before anything can run `removeOrphanPhotos`.
+    public func writeNewPhotos(_ photos: [Data], ownerId: String) async -> WrittenPhotos {
+        await Task.detached(priority: .userInitiated) { [self] in
+            var ids: [String] = []
+            var written = Set<String>()
+            for data in photos {
+                let id = UUID().uuidString.lowercased()
+                ids.append(id)
+                if writePhoto(data, photoId: id, ownerId: ownerId) { written.insert(id) }
+            }
+            return WrittenPhotos(ownerId: ownerId, ids: ids, written: written)
+        }.value
     }
 
     /// Adds the night, or replaces the one with the same id (keeping its place in line). False if
@@ -514,6 +795,60 @@ public final class NightOutbox: @unchecked Sendable {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
             }
         }
+    }
+
+    // MARK: Edits held for a conflict
+
+    /// The account's nights whose edit waits for the person to choose, oldest first.
+    public func heldEdits(for ownerId: String) -> [OutboxNight] {
+        nights(for: ownerId).filter(\.isHeldForConflict)
+    }
+
+    /// Log out and account switch: held edits are dropped. A record with nothing else to send goes.
+    public func removeHeldEdits(ownerId: String) {
+        for night in heldEdits(for: ownerId) {
+            let after = update(night.id, ownerId: ownerId) { $0.dropEdit() }
+            if after?.isDone == true { remove(night.id, ownerId: ownerId) }
+        }
+    }
+
+    // MARK: Rankings not on the server yet
+
+    /// Keeps the account's rankings, over any kept before. False if they couldn't be written.
+    @discardableResult
+    public func saveRanks(_ ranks: UnsentRanks) -> Bool {
+        guard let folder = accountFolder(ranks.ownerId), let url = ranksURL(ranks.ownerId) else { return false }
+        return lock.withLock { () -> Bool in
+            do {
+                try makeFolder(folder)
+                try JSONEncoder().encode(ranks).write(to: url, options: Self.writeOptions)
+                return true
+            } catch {
+                onError?(error, "NightOutbox.saveRanks")
+                return false
+            }
+        }
+    }
+
+    /// The account's rankings still to send, or nil. One that can't be read now stays where it is.
+    public func ranks(for ownerId: String) -> UnsentRanks? {
+        guard let url = ranksURL(ownerId) else { return nil }
+        return lock.withLock { () -> UnsentRanks? in
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            do {
+                let ranks = try JSONDecoder().decode(UnsentRanks.self, from: readData(url))
+                return ranks.ownerId.caseInsensitiveCompare(ownerId) == .orderedSame ? ranks : nil
+            } catch {
+                onError?(error, "NightOutbox.ranks")
+                return nil
+            }
+        }
+    }
+
+    /// The account's rankings reached the server.
+    public func removeRanks(ownerId: String) {
+        guard let url = ranksURL(ownerId) else { return }
+        lock.withLock { _ = try? FileManager.default.removeItem(at: url) }
     }
 
     // MARK: Disk (call with the lock held)

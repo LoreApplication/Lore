@@ -42,13 +42,56 @@ final class SomeonesPlaceTests: XCTestCase {
                                                                                   latitude: 40.7290, longitude: -74.0003)])
         let draft = AutoDraftModel(nightDate: "2026-12-12", readyStops: [review], sources: FixtureNightDraftSources())
         draft.makeSomeonesPlace("s1")
-        XCTAssertEqual(draft.stops[0].name, "House party")
+        XCTAssertEqual(draft.stops[0].name, DeepvisionConfig.defaultHousePartyLabel)
         XCTAssertTrue(draft.stops[0].isPrivatePlace)
-        XCTAssertTrue(draft.stops[0].alternatives.isEmpty)
+        XCTAssertEqual(draft.stops[0].alternatives.map(\.name), ["Bar Pisellino", "Dante"])
+        XCTAssertEqual(draft.stops[0].options.map(\.place.name), ["Bar Pisellino", "Dante"], "one tap back")
         let made = await draft.makeFlow()
         let flow = try XCTUnwrap(made)
         XCTAssertEqual(flow.stops.first?.subtype, PrivatePlace.subtype)
         XCTAssertNil(flow.stops.first?.latitude)
         XCTAssertNil(flow.stops.first?.longitude)
+    }
+
+    private func asking() -> AutoDraftModel {
+        let at = Date(timeIntervalSince1970: 1_797_000_000)
+        let review = AutoDraftModel.ReviewStop(id: "s1", name: "Bar Pisellino", category: .drinks, area: nil,
+                                               latitude: 40.7337, longitude: -74.0059, arrival: at,
+                                               departure: at.addingTimeInterval(7200), fromVisit: true,
+                                               photoIds: [], isSure: false)
+        return AutoDraftModel(nightDate: "2026-12-12", readyStops: [review], sources: FixtureNightDraftSources())
+    }
+
+    /// "Search another place" on the draft: the stop becomes the place that was found.
+    func testAPlaceSearchedOnTheDraftReplacesTheStop() {
+        let draft = asking()
+        draft.pickSearched("s1", ImportPlace(name: "Dante", category: .drinks, latitude: 40.7290, longitude: -74.0003))
+        XCTAssertEqual(draft.stops[0].name, "Dante")
+        XCTAssertEqual(draft.stops[0].latitude, 40.7290)
+        XCTAssertTrue(draft.stops[0].confirmed)
+        XCTAssertEqual(draft.stops[0].alternatives.map(\.name), ["Bar Pisellino"], "the guess can be picked again")
+    }
+
+    /// Someone's place added from the search keeps the name typed for it, and still no map spot.
+    func testSomeonesPlaceFromTheDraftsSearchHasNoSpot() async throws {
+        let draft = asking()
+        draft.pickSearched("s1", ImportPlace(name: "Sam's place", category: .other, subtype: PrivatePlace.subtype,
+                                             latitude: 40.7337, longitude: -74.0059))
+        XCTAssertEqual(draft.stops[0].name, "Sam's place")
+        XCTAssertTrue(draft.stops[0].isPrivatePlace)
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.stops.first?.subtype, PrivatePlace.subtype)
+        XCTAssertNil(flow.stops.first?.latitude)
+    }
+
+    /// A house party changed to a bar isn't offered back from the list, where it would come back as
+    /// a place with a map spot.
+    func testAHousePartyChangedToAPlaceLeavesNoSpotBehind() {
+        let draft = asking()
+        draft.makeSomeonesPlace("s1")
+        draft.pickSearched("s1", ImportPlace(name: "Dante", category: .drinks, latitude: 40.7290, longitude: -74.0003))
+        XCTAssertFalse(draft.stops[0].isPrivatePlace)
+        XCTAssertEqual(draft.stops[0].alternatives.map(\.name), ["Bar Pisellino"], "never someone's place")
     }
 }

@@ -6,6 +6,7 @@
 
 import { strict as assert } from "node:assert";
 import {
+  allPages,
   type ApnsRequest,
   base64url,
   buildApnsRequest,
@@ -24,12 +25,13 @@ import {
   pemToDer,
   ProviderTokenCache,
   readApnsError,
-  secretMatches,
   type SendResult,
   type Summary,
   tagAlert,
   type Target,
+  RETRY_DELAY_MS,
 } from "./lib.ts";
+import { secretMatches } from "../_shared/secret.ts";
 
 const SECRET = "test-secret-0123456789abcdef"; // fake, test-only
 const NIGHT_ID = "11111111-2222-4333-8444-555555555555";
@@ -756,4 +758,120 @@ Deno.test("buildApnsRequest: a nudge carries the mute category; others don't", (
     nowSeconds: 0,
   })!;
   assert.equal(JSON.parse(night.body).aps.category, undefined);
+});
+
+Deno.test("allPages: reads past the 1,000 rows one answer holds", async () => {
+  const all = Array.from({ length: 2300 }, (_, i) => `t${i}`);
+  const asked: number[] = [];
+  const page = (from: number, to: number) => {
+    asked.push(from);
+    return Promise.resolve(all.slice(from, to + 1));
+  };
+  assert.deepEqual(await allPages(page, (t) => t), all);
+  assert.deepEqual(asked, [0, 1000, 2000]);
+});
+
+Deno.test("allPages: one short page is one call, and none is none", async () => {
+  let calls = 0;
+  const page = (rows: string[]) => () => {
+    calls += 1;
+    return Promise.resolve(rows);
+  };
+  assert.deepEqual(await allPages(page(["a", "b", "a"]), (t) => t), ["a", "b"]);
+  assert.deepEqual(await allPages(page([]), (t) => t), []);
+  assert.equal(calls, 2);
+});
+
+Deno.test("allPages: a server that ignores the range doesn't loop", async () => {
+  assert.deepEqual(await allPages(() => Promise.resolve(["a", "b"]), (t) => t, 2), ["a", "b"]);
+});
+
+Deno.test("allPages: a first page that fails throws; a later one keeps what was read", async () => {
+  await assert.rejects(allPages(() => Promise.reject(new Error("down")), (t: string) => t), /down/);
+  const errors: unknown[] = [];
+  const page = (from: number) =>
+    from === 0 ? Promise.resolve(["a", "b"]) : Promise.reject(new Error("down"));
+  assert.deepEqual(await allPages(page, (t) => t, 2, (e) => errors.push(e)), ["a", "b"]);
+  assert.equal(errors.length, 1);
+});
+
+Deno.test("a night over its author's push cap: one read, nothing sent, no JWT minted", async () => {
+  // push_targets_for_night answers with no rows (20261222140000_rate_limits_and_scaling.sql).
+  let reads = 0;
+  const targets = await allPages<Target>(() => {
+    reads += 1;
+    return Promise.resolve([]);
+  }, (t) => t.token);
+  const never = () => Promise.reject(new Error("should not be called"));
+  const summary = await deliver(targets, "friend_night", nightAlert, {
+    jwt: never,
+    send: never,
+    removeDead: never,
+    dropJwt: () => {},
+    bundleId: "com.example",
+    now: () => 0,
+  });
+  assert.equal(reads, 1);
+  assert.deepEqual(summary, { devices: 0, sent: 0, failed: {}, removed: 0 });
+});
+
+// --- The one retry ---
+
+const status = (s: number, reason = ""): SendResult => ({ ok: false, status: s, reason });
+
+for (const s of [429, 500, 503]) {
+  Deno.test(`deliver: a ${s} is tried once more, after a wait`, async () => {
+    const waits: number[] = [];
+    let n = 0;
+    const f = fakeDeps(() => (n++ === 0 ? status(s, "Later") : OK), {
+      sleep: (ms) => (waits.push(ms), Promise.resolve()),
+    });
+    assert.deepEqual(await deliver([target()], "friend_night", nightAlert, f.deps), { ...EMPTY, devices: 1, sent: 1 });
+    assert.equal(f.sent.length, 2);
+    assert.deepEqual(f.sent[0], f.sent[1], "the same notification, with the same collapse id");
+    assert.deepEqual(waits, [RETRY_DELAY_MS]);
+  });
+}
+
+Deno.test("deliver: a second 503 is the end of it, and is counted once", async () => {
+  const f = fakeDeps(() => status(503, "Shutdown"), { sleep: () => Promise.resolve() });
+  assert.deepEqual(await deliver([target()], "friend_night", nightAlert, f.deps),
+    { ...EMPTY, devices: 1, failed: { "503 Shutdown": 1 } });
+  assert.equal(f.sent.length, 2);
+});
+
+Deno.test("deliver: only the devices turned away are tried again, in one round", async () => {
+  const waits: number[] = [];
+  const tries = new Map<string, number>();
+  const tokens = Array.from({ length: 50 }, (_, i) => i.toString(16).padStart(64, "0"));
+  const f = fakeDeps((req) => {
+    const token = req.url.split("/").pop()!;
+    tries.set(token, (tries.get(token) ?? 0) + 1);
+    return parseInt(token, 16) % 10 === 0 && tries.get(token) === 1 ? status(429, "TooManyRequests") : OK;
+  }, { sleep: (ms) => (waits.push(ms), Promise.resolve()) });
+  const s = await deliver(tokens.map((token) => target({ token })), "friend_night", nightAlert, f.deps);
+  assert.deepEqual(s, { ...EMPTY, devices: 50, sent: 50 });
+  assert.equal(f.sent.length, 55, "45 got it the first time and hear nothing more");
+  assert.equal(waits.length, 1, "one wait, not one per batch");
+});
+
+Deno.test("deliver: a sent push, a 4xx or a lost connection is never sent again", async () => {
+  for (const r of [OK, status(400, "BadDeviceToken"), status(403, "Forbidden"), status(410, "Unregistered"), status(413)]) {
+    const f = fakeDeps(() => r, { sleep: () => Promise.reject(new Error("waited")) });
+    await deliver([target()], "friend_night", nightAlert, f.deps);
+    assert.equal(f.sent.length, 1, `${r.status}`);
+  }
+  // It may have arrived.
+  const f = fakeDeps(() => Promise.reject(new DOMException("t", "TimeoutError")), { sleep: () => Promise.reject(new Error("waited")) });
+  await deliver([target()], "friend_night", nightAlert, f.deps);
+  assert.equal(f.sent.length, 1);
+});
+
+Deno.test("deliver: a token that turns out dead on the retry is removed", async () => {
+  let n = 0;
+  const f = fakeDeps(() => (n++ === 0 ? status(500) : { ok: false, status: 410, reason: "Unregistered", diedAt: 7 }),
+    { sleep: () => Promise.resolve() });
+  const s = await deliver([target()], "friend_night", nightAlert, f.deps);
+  assert.equal(s.removed, 1);
+  assert.equal(f.removed.length, 1);
 });

@@ -311,6 +311,9 @@ struct WhoSuggestionsView: View {
     let header: WhoNightHeader
     let usual: UsualPeopleSuggestion?
     @ObservedObject var overlap: WhoOverlapModel
+    /// Friends who joined the plan you sent for this evening. The add flow pre-picks them; each has
+    /// a row here, so any of them can be taken off before Done.
+    var planJoiners: [SBFriend] = []
     /// The night's card data, as the reveal had it (photos still on the phone).
     let card: ShareCardData
     @ObservedObject var sharer: NightSharer
@@ -338,7 +341,8 @@ struct WhoSuggestionsView: View {
     private var people: WhoPeople { WhoPeople(person: person, tagged: tagged) }
 
     private var layout: WhoSuggestionLayout {
-        WhoSuggestionLayout(hasUsual: usual != nil, overlapCount: overlap.suggestions.count)
+        WhoSuggestionLayout(hasUsual: usual != nil, overlapCount: overlap.suggestions.count,
+                            planJoinerCount: planJoiners.count)
     }
 
     /// Who the card names: "with Sam, Ava and Jake".
@@ -406,6 +410,7 @@ struct WhoSuggestionsView: View {
                         .background(Circle().fill(Facelift.Colors.fill))
                 }
                 .buttonStyle(.plain)
+                .disabled(matching)
                 .accessibilityLabel("Back to the reveal")
             } else {
                 Color.clear.frame(width: 44, height: 44)
@@ -467,9 +472,14 @@ struct WhoSuggestionsView: View {
                 if !picked.isEmpty { pickedCard.rise(index: 1, reduce: reduceMotion || !animatesIn) }
                 pickRow.rise(index: 2, reduce: reduceMotion || !animatesIn)
             } else {
+                if !planJoiners.isEmpty { planCard.rise(index: 0, reduce: reduceMotion || !animatesIn) }
                 if let usual { usualCard(usual).rise(index: 0, reduce: reduceMotion || !animatesIn) }
                 ForEach(Array(overlap.suggestions.enumerated()), id: \.element.id) { i, s in
                     overlapCard(s).rise(index: 1 + i, reduce: reduceMotion || !animatesIn)
+                }
+                // Contacts picked before a suggestion arrived keep their card, with Send and ✕.
+                if !picked.isEmpty {
+                    pickedCard.rise(index: 1 + overlap.suggestions.count, reduce: reduceMotion || !animatesIn)
                 }
                 shareCard.rise(index: 1 + overlap.suggestions.count, reduce: reduceMotion || !animatesIn)
             }
@@ -482,6 +492,7 @@ struct WhoSuggestionsView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(matching)
             .accessibilityIdentifier("who.search")
         }
     }
@@ -498,6 +509,27 @@ struct WhoSuggestionsView: View {
             if !waiting.isEmpty { sendRow(group: waiting) }
         }
     }
+
+    /// Who joined your plan, a row each: picked already, one tap to take off or put back.
+    private var planCard: some View {
+        WhoOptionCard(selected: planJoiners.allSatisfy { isTagged($0) }) {
+            ForEach(planJoiners) { f in
+                let added = isTagged(f)
+                WhoOptionRow(faces: [WhoFace(id: f.id, name: f.shownName, photo: f.avatarUrl)],
+                             title: f.shownName, detail: PlanCopy.joinedYourPlan, button: "Add", selected: added,
+                             label: PlanCopy.pickLabel(f.shownName, picked: added)) {
+                    FaceliftHaptics.play(added ? .chip : .faceLanded)
+                    withAnimation(toggleAnimation) {
+                        var p = people
+                        if added { p.untag(id: f.id) } else { _ = p.tag(f) }
+                        write(p)
+                    }
+                }
+            }
+        }
+    }
+
+    private func isTagged(_ f: SBFriend) -> Bool { tagged.contains { $0.id.lowercased() == f.id.lowercased() } }
 
     private func overlapCard(_ s: OverlapFriendSuggestion) -> some View {
         let added = tagged.contains { $0.id.lowercased() == s.friendId.lowercased() }
@@ -546,6 +578,17 @@ struct WhoSuggestionsView: View {
                 .padding(.top, 4)
             }
             shareButtons.padding(.top, 14 - 12)
+                // Making the link can take a few seconds: said, and no second tap meanwhile.
+                .disabled(sharer.busy)
+                .opacity(sharer.busy ? 0.6 : 1)
+            if sharer.busy {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Making the link…").font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
             if let note = sharer.note {
                 Text(note).font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -700,6 +743,9 @@ struct WhoSuggestionsView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(WhoPressStyle(scale: 0.97))
+            // The contacts just picked are still being looked up: leaving now would lose them.
+            .disabled(matching)
+            .opacity(matching ? 0.5 : 1)
             .accessibilityIdentifier("who.done")
         }
     }
@@ -766,7 +812,7 @@ struct WhoSuggestionsView: View {
     private func addPicked(_ picks: [PickedContact]) async {
         guard !picks.isEmpty else { return }
         matching = true
-        var p = people
+        var answers: [(name: String, phone: String?, account: SBFriend?)] = []
         for pick in picks {
             let name = pick.name.isEmpty ? pick.fullName : pick.name
             guard !name.isEmpty else { continue }
@@ -774,11 +820,16 @@ struct WhoSuggestionsView: View {
                                   allPhones: pick.phones)
             var found: [SBFriend] = []
             if !card.phone.isEmpty { found = await ContactsOnLore.accounts(for: [card], followed: friends) }
-            if let account = found.first {
+            answers.append((name: name, phone: pick.textPhone, account: found.first))
+        }
+        // Read once the lookups are back: anyone added or taken off while they were out stays so.
+        var p = people
+        for answer in answers {
+            if let account = answer.account {
                 _ = p.tag(account)
-            } else if p.addPending(name) {
-                picked.removeAll { $0.key == whoKey(name) }
-                picked.append(PendingPerson(name: name, phone: pick.textPhone))
+            } else if p.addPending(answer.name) {
+                picked.removeAll { $0.key == whoKey(answer.name) }
+                picked.append(PendingPerson(name: answer.name, phone: answer.phone))
             }
         }
         withAnimation(toggleAnimation) { write(p) }
@@ -1375,48 +1426,60 @@ struct WhoShareRow: Layout {
     var spacing: CGFloat = 8
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let height = subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
-        return CGSize(width: proposal.width ?? subviews.reduce(0) { $0 + $1.sizeThatFits(.unspecified).width }, height: height)
+        let gaps = spacing * CGFloat(max(0, subviews.count - 1))
+        let ideal = subviews.reduce(gaps) { $0 + $1.sizeThatFits(.unspecified).width }
+        let width = proposal.width ?? ideal
+        // As tall as the buttons are at the width each one gets, so a title that wraps isn't cut.
+        let height = zip(subviews, widths(in: width, subviews: subviews)).map { sub, w in
+            sub.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+        }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    /// Each button's share of `total`.
+    private func widths(in total: CGFloat, subviews: Subviews) -> [CGFloat] {
+        let fixed = subviews.filter { $0[WhoFlex.self] == 0 }.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(.unspecified).width }
+        let flex = subviews.reduce(CGFloat(0)) { $0 + $1[WhoFlex.self] }
+        let free = max(0, total - fixed - spacing * CGFloat(max(0, subviews.count - 1)))
+        return subviews.map { s in
+            s[WhoFlex.self] > 0 && flex > 0 ? free * s[WhoFlex.self] / flex : s.sizeThatFits(.unspecified).width
+        }
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let fixed = subviews.filter { $0[WhoFlex.self] == 0 }.reduce(CGFloat(0)) { $0 + $1.sizeThatFits(.unspecified).width }
-        let flex = subviews.reduce(CGFloat(0)) { $0 + $1[WhoFlex.self] }
-        let free = max(0, bounds.width - fixed - spacing * CGFloat(max(0, subviews.count - 1)))
         var x = bounds.minX
-        for s in subviews {
-            let w = s[WhoFlex.self] > 0 && flex > 0 ? free * s[WhoFlex.self] / flex : s.sizeThatFits(.unspecified).width
+        for (s, w) in zip(subviews, widths(in: bounds.width, subviews: subviews)) {
             s.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: w, height: bounds.height))
             x += w + spacing
         }
     }
 }
 
-/// Chips that wrap onto more lines (.chips2).
+/// Chips that wrap onto more lines (.chips2), as wide as their widest line. Measured and placed for
+/// the same width with the same maths (`chipRowLayout`): placing again for the narrower hugged
+/// width could wrap a chip the height had no room for (see `flowLayoutWidth`). A chip wider than
+/// the line is narrowed to it, so a long name can't run off the screen.
 struct FlowChips: Layout {
     var spacing: CGFloat = 8
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? .infinity
-        var x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > width { x = 0; y += row + spacing; row = 0 }
-            x += size.width + spacing
-            row = max(row, size.height)
-            widest = max(widest, x - spacing)
+    private func rows(width: CGFloat?, subviews: Subviews) -> ChipRowLayout {
+        let sizes = subviews.map { sub -> ChipSize in
+            let size = sub.sizeThatFits(.unspecified)
+            return ChipSize(width: Double(size.width), height: Double(size.height))
         }
-        return CGSize(width: min(widest, width), height: y + row)
+        return chipRowLayout(sizes, maxWidth: width.map { Double($0) } ?? .infinity, spacing: Double(spacing))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let result = rows(width: proposal.width, subviews: subviews)
+        return CGSize(width: CGFloat(result.width), height: CGFloat(result.height))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX, y = bounds.minY, row: CGFloat = 0
-        for s in subviews {
-            let size = s.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX { x = bounds.minX; y += row + spacing; row = 0 }
-            s.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            row = max(row, size.height)
+        let result = rows(width: proposal.width, subviews: subviews)
+        for (sub, frame) in zip(subviews, result.frames) {
+            sub.place(at: CGPoint(x: bounds.minX + CGFloat(frame.x), y: bounds.minY + CGFloat(frame.y)),
+                      proposal: ProposedViewSize(width: CGFloat(frame.width), height: CGFloat(frame.height)))
         }
     }
 }

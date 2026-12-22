@@ -114,6 +114,81 @@ final class MapsLinkTests: XCTestCase {
                        "Dante", "a short link keeps the name it came with")
     }
 
+    // MARK: What the share extension is handed
+
+    func testSharedAppleMapsURL() throws {
+        let maps = URL(string: "https://maps.apple.com/place?address=52+Grove+St&coordinate=40.7329,-74.0031&name=Bar+Pisellino")!
+        let save = try XCTUnwrap(MapsLink.saveLink(sharedURLs: [maps], texts: []))
+        XCTAssertEqual(save.scheme, "lore")
+        let place = try XCTUnwrap(MapsLink.incoming(save))
+        XCTAssertEqual(place.name, "Bar Pisellino")
+        XCTAssertEqual(place.address, "52 Grove St")
+    }
+
+    func testSaveLinkKeepsPlusAndPercentInTheMapsLink() throws {
+        let maps = URL(string: "https://www.google.com/maps/place/Katz%27s+Delicatessen/@40.7222,-73.9876,17z")!
+        let save = try XCTUnwrap(MapsLink.saveLink(for: maps))
+        XCTAssertFalse(save.absoluteString.contains("+"))
+        let place = try XCTUnwrap(MapsLink.incoming(save))
+        XCTAssertEqual(place.link, maps.absoluteString)
+        XCTAssertEqual(place.name, "Katz's Delicatessen")
+    }
+
+    func testSharedGoogleTextSendsTheNameWithAShortLink() throws {
+        let text = "Dante + Friends\n79-81 MacDougal St\nhttps://maps.app.goo.gl/AbCdEf123"
+        let save = try XCTUnwrap(MapsLink.saveLink(sharedURLs: [], texts: [text]))
+        let place = try XCTUnwrap(MapsLink.incoming(save))
+        XCTAssertEqual(place.name, "Dante + Friends")
+        XCTAssertEqual(place.link, "https://maps.app.goo.gl/AbCdEf123")
+        XCTAssertTrue(place.needsResolving)
+    }
+
+    func testSharedURLTakesItsNameFromTheTextBesideIt() throws {
+        let short = URL(string: "https://maps.apple/p/AbC.dEf")!
+        let save = try XCTUnwrap(MapsLink.saveLink(sharedURLs: [URL(string: "https://example.com")!, short],
+                                                   texts: ["Attaboy"]))
+        let place = try XCTUnwrap(MapsLink.incoming(save))
+        XCTAssertEqual(place.name, "Attaboy")
+        XCTAssertEqual(place.link, short.absoluteString)
+    }
+
+    func testSharedThingsThatAreNotMapsLinks() {
+        XCTAssertNil(MapsLink.saveLink(sharedURLs: [], texts: []))
+        XCTAssertNil(MapsLink.saveLink(sharedURLs: [URL(string: "https://example.com/bar")!], texts: ["see you at 9"]))
+        XCTAssertNil(MapsLink.saveLink(sharedURLs: [URL(string: "lore://invite/ABC123")!], texts: []))
+    }
+
+    func testAPlusOrASlashInAGooglePlaceNameStays() throws {
+        func name(_ path: String) throws -> String? {
+            MapsLink.parse(try XCTUnwrap(URL(string: "https://www.google.com/maps/place/\(path)/@40.7222,-73.9876,17z")))?.name
+        }
+        XCTAssertEqual(try name("Dante+%2B+Friends"), "Dante + Friends")
+        XCTAssertEqual(try name("Bar+1%2F2"), "Bar 1/2")
+        XCTAssertEqual(try name("Agave+100%25"), "Agave 100%")
+        XCTAssertEqual(try name("Caf%C3%A9+Mogador"), "Café Mogador")
+    }
+
+    func testTheFirstOfARepeatedQueryNameCountsHoweverItIsEncoded() throws {
+        let url = try XCTUnwrap(URL(string: "lore://save?name=Dante&n%61me=Other&ll=40.73,-74.0"))
+        XCTAssertEqual(MapsLink.incoming(url)?.name, "Dante")
+    }
+
+    func testAShareWithSeveralMapsLinksUsesTheOneThatNamesThePlace() throws {
+        let short = URL(string: "https://maps.app.goo.gl/AbC")!
+        let full = URL(string: "https://maps.apple.com/place?name=Attaboy&coordinate=40.72,-73.99")!
+        let save = try XCTUnwrap(MapsLink.saveLink(sharedURLs: [short, full], texts: []))
+        XCTAssertEqual(MapsLink.incoming(save)?.name, "Attaboy")
+        let only = try XCTUnwrap(MapsLink.saveLink(sharedURLs: [short], texts: []))
+        XCTAssertEqual(MapsLink.incoming(only)?.link, short.absoluteString)
+    }
+
+    func testALinkTypedWithoutHttpsIsNotThePlacesName() throws {
+        let save = try XCTUnwrap(MapsLink.saveLink(sharedURLs: [], texts: ["maps.app.goo.gl/AbC\nAttaboy"]))
+        XCTAssertEqual(MapsLink.incoming(save)?.name, "Attaboy")
+        let bare = try XCTUnwrap(MapsLink.saveLink(sharedURLs: [], texts: ["maps.app.goo.gl/AbC"]))
+        XCTAssertNil(MapsLink.incoming(bare)?.name)
+    }
+
     func testCoordinatePairRules() {
         XCTAssertNotNil(MapsLink.coordinatePair("40.7,-74.0,17z"))
         XCTAssertNil(MapsLink.coordinatePair("0,0"))

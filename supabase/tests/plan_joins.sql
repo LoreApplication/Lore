@@ -110,7 +110,9 @@ select throws_ok($$insert into public.night_plans (user_id, title, stops)
 select throws_ok($$insert into public.night_plans (user_id, title, stops)
                    values ('00000000-0000-4000-a000-000000000e62', 'As Finn', '[{"name":"X"}]')$$,
                  '42501', null, '1: o cannot make a plan as someone else');
-select is((select count(*)::int from public.night_plans), 2, '1: o sees their own two plans');
+-- One, not two: making the plan above swept last week's expired one
+-- (20261222120000_plan_expiry_cleanup.sql, tested in plan_expiry_cleanup.sql).
+select is((select count(*)::int from public.night_plans), 1, '1: o sees their own open plan');
 select is(public.join_plan((select share_token from public.night_plans
                             where id = current_setting('test.plan_id')::uuid)),
           'unavailable', '1: the owner cannot join their own plan');

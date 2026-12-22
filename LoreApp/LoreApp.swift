@@ -102,7 +102,7 @@ struct LoreApp: App {
             AppearancePreference(stored: raw).applyToWindows()
         }
         .onOpenURL { url in openIncoming(url) }
-        // Universal Links (the invite page and the reset page; IncomingLinks). SwiftUI can hand
+        // Universal Links (the invite, plan and reset pages; IncomingLinks). SwiftUI can hand
         // one to onOpenURL instead, so both go to `openIncoming`, which drops a repeat.
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
             if let url = activity.webpageURL { openIncoming(url) }
@@ -163,12 +163,16 @@ struct LoreApp: App {
         }
     }
 
-    /// Every link that opens the app: lore:// links, and Universal Links to the invite page and the
-    /// reset page.
+    /// Every link that opens the app: lore:// links, and Universal Links to the invite page, the
+    /// plan page and the reset page.
     private func openIncoming(_ url: URL) {
         guard IncomingLinks.isNew(url) else { return }
         if PasswordResetLink.isResetLink(url) {
             Task { await auth.handlePasswordResetLink(url) }
+        } else if PlanLink.isPlanLink(url) {
+            // A plan a friend sent: joined once signed in (`PlanJoinHost`). A link cut short on the
+            // way has no token, and is answered as a plan that isn't open.
+            auth.pendingPlanToken = PlanLink.parse(url)?.token ?? ""
         } else if let place = IncomingLinks.mapsPlace(url) {
             // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
             Task { @MainActor in MapsSaveRouter.shared.open(place) }
@@ -322,8 +326,10 @@ struct LoreApp: App {
 ///   places, one crowd route, two trend lines) and no one's nights: the peek, then the half sheet.
 /// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. Bar Pisellino, a guess from photos, shows
-///   its next two likeliest places (Via Carota, Buvette) as one-tap pills. `import-card-open`: the
-///   same with "Not here?" open on the second stop (all its other places, Search, Someone's place). A `-dark` ending takes either in Dark mode.
+///   its next two likeliest places (Via Carota, Buvette) as one-tap pills; every stop has the House
+///   party and "Search another place" pills. `import-card-open`: the same with "Not here?" open on
+///   the second stop (all its other places, Search, House party). A `-dark` ending takes either in
+///   Dark mode.
 /// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
 ///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
 /// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?", with "Via Carota" typed.

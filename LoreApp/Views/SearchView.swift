@@ -20,37 +20,22 @@ struct SearchView: View {
     @State private var recapId: String? = nil
     @State private var detailSpot: Venue? = nil
 
-    private var q: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
+    /// Your library's words, lowercased once per change to it, and the answer to what's typed now.
+    @State private var index = LastAnswer<Int, NightSearchIndex>()
+    @State private var answer = LastAnswer<Asked, NightSearchIndex.Results>()
 
-    private var nightResults: [Evening] {
-        guard !q.isEmpty else { return [] }
-        return model.db.eveningRank.compactMap { model.db.evenings[$0] }.filter { ev in
-            if ev.title.lowercased().contains(q) || ev.person.lowercased().contains(q) { return true }
-            return ev.stopIds.contains { sid in
-                guard let v = model.db.items[sid] else { return false }
-                return v.name.lowercased().contains(q) || (v.area?.lowercased().contains(q) ?? false)
-            }
-        }
+    private struct Asked: Equatable {
+        let dbRevision: Int
+        let query: String
     }
 
-    /// Unique places (deduped by name) matching the query, in category-rank order.
-    private var spotResults: [Venue] {
-        guard !q.isEmpty else { return [] }
-        var seen = Set<String>()
-        var out: [Venue] = []
-        for cat in Category.allCases {
-            for id in (model.db.catRanks[cat] ?? []) {
-                guard let v = model.db.items[id] else { continue }
-                let key = v.name.lowercased()
-                if seen.contains(key) { continue }
-                let hit = key.contains(q)
-                    || (v.area?.lowercased().contains(q) ?? false)
-                    || (v.subtype?.lowercased().contains(q) ?? false)
-                    || v.category.label.lowercased().contains(q)
-                if hit { seen.insert(key); out.append(v) }
-            }
+    /// Worked out once per letter typed, however often the screen redraws.
+    private var results: NightSearchIndex.Results {
+        let revision = model.dbRevision
+        let asked = Asked(dbRevision: revision, query: NightSearchIndex.query(query))
+        return answer.value(for: asked) {
+            index.value(for: revision) { NightSearchIndex(model.db) }.results(for: asked.query)
         }
-        return out
     }
 
     /// What a night result's card is given for its pill. Locked scores stay locked here as on
@@ -65,23 +50,20 @@ struct SearchView: View {
         (model.venueScores[v.id], model.stopScoresVisible)
     }
 
-    private func rank(of eveningId: String) -> Int {
-        (model.db.eveningRank.firstIndex(of: eveningId) ?? 0) + 1
-    }
-
     var body: some View {
+        let found = results
         NavigationStack {
             VStack(spacing: 0) {
                 searchField
                 ScrollView {
-                    if q.isEmpty {
+                    if NightSearchIndex.query(query).isEmpty {
                         hint
-                    } else if nightResults.isEmpty && spotResults.isEmpty {
+                    } else if found.isEmpty {
                         emptyState
                     } else {
                         VStack(alignment: .leading, spacing: 20) {
-                            if !nightResults.isEmpty { nightSection }
-                            if !spotResults.isEmpty { spotSection }
+                            if !found.nights.isEmpty { nightSection(found.nights) }
+                            if !found.spots.isEmpty { spotSection(found.spots) }
                         }
                         .padding(16)
                     }
@@ -122,13 +104,15 @@ struct SearchView: View {
 
     // MARK: Sections
 
-    private var nightSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("NIGHTS · \(nightResults.count)")
+    // Lazy: one letter can match every night you have, and only the cards on screen are built.
+    private func nightSection(_ hits: [NightSearchIndex.NightHit]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 10) {
+            Text("NIGHTS · \(hits.count)")
                 .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
-            ForEach(nightResults) { ev in
+            ForEach(hits) { hit in
+                let ev = hit.night
                 let pill = Self.nightPill(ev, model: model)
-                NightCard(ev: ev, rank: rank(of: ev.id), score: pill.score,
+                NightCard(ev: ev, rank: hit.rank, score: pill.score,
                           db: model.db, fresh: false, bucket: pill.bucket, showScore: pill.showScore)
                     .contentShape(Rectangle())
                     .onTapGesture { recapId = ev.id }
@@ -137,11 +121,11 @@ struct SearchView: View {
         }
     }
 
-    private var spotSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("PLACES · \(spotResults.count)")
+    private func spotSection(_ spots: [Venue]) -> some View {
+        LazyVStack(alignment: .leading, spacing: 8) {
+            Text("PLACES · \(spots.count)")
                 .font(Theme.caption.weight(.bold)).foregroundColor(Theme.textSecondary)
-            ForEach(Array(spotResults.enumerated()), id: \.element.id) { i, v in
+            ForEach(Array(spots.enumerated()), id: \.element.id) { i, v in
                 let pill = Self.spotPill(v, model: model)
                 SpotRow(index: i + 1, v: v, ev: model.db.evenings[v.eveningId],
                         score: pill.score, showScore: pill.showScore)
@@ -215,8 +199,11 @@ struct SearchField: View {
             if !query.isEmpty {
                 Button(action: { query = "" }) {
                     Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
+                        .minTapTarget()
                 }
                 .accessibilityLabel("Clear search")
+                // The box stays the size it is: the target reaches into its own padding.
+                .padding(-12)
             }
         }
         .padding(12)

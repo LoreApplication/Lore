@@ -16,8 +16,11 @@ struct NightPhotosSection: View {
     /// New night out's quiet stop card: one "Photos" link until a photo is picked, and no
     /// "0/6" count.
     var compact: Bool = false
+    @Environment(\.photosLoadingSink) private var photosLoadingSink
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var loading = false
+    /// Photos from the last pick that couldn't be loaded.
+    @State private var missed = 0
     /// 1 at the default text size. Tiles grow with the text, up to half again, so "Add" and its
     /// icon still fit inside the Add tile at the larger sizes.
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
@@ -35,10 +38,29 @@ struct NightPhotosSection: View {
 
     var body: some View {
         Group {
-            if linkOnly { photosLink } else { full }
+            if linkOnly {
+                VStack(alignment: .leading, spacing: 0) {
+                    photosLink
+                    missedLine
+                }
+            } else { full }
         }
         .onChange(of: pickerItems) { _, items in loadPicked(items) }
+        .onChange(of: missed) { _, count in
+            guard count > 0 else { return }
+            UIAccessibility.post(notification: .announcement, argument: PickedPhotoCopy.missed(count))
+        }
         .preference(key: PhotosLoadingKey.self, value: loading)
+    }
+
+    /// "2 photos couldn't be loaded." under the picker, until the next pick.
+    @ViewBuilder private var missedLine: some View {
+        if missed > 0 {
+            Text(PickedPhotoCopy.missed(missed))
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("photos.missed")
+        }
     }
 
     /// One "Photos" link that opens the picker.
@@ -117,6 +139,7 @@ struct NightPhotosSection: View {
                     }
                 }
             }
+            missedLine
         }
     }
 
@@ -125,37 +148,50 @@ struct NightPhotosSection: View {
         guard !items.isEmpty else { return }
         // Set before the task starts, so Rank / Save are disabled from the moment of the pick.
         loading = true
+        missed = 0
+        // Held by the load itself, so the screen behind hears the end even after this one closes.
+        let tell = photosLoadingSink
+        tell?(true)
         Task {
+            var failed = 0
             for item in items {
                 // Checked on every photo, so a second picker session can't go past the cap.
                 guard room > 0 else { break }
-                // A photo that won't load (e.g. iCloud original not downloaded) is skipped.
-                // No UI for it yet (needs a design decision), so at least report it.
+                // A photo that won't load (e.g. iCloud original not downloaded) is skipped, and
+                // counted for the line under the picker.
                 let data: Data
                 do {
                     guard let d = try await item.loadTransferable(type: Data.self) else {
                         ErrorReporter.shared.report(message: "picked photo loaded as nil",
                                                     source: "NightPhotosSection.loadTransferable")
+                        failed += 1
                         continue
                     }
                     data = d
                 } catch {
                     ErrorReporter.shared.report(error, source: "NightPhotosSection.loadTransferable")
+                    failed += 1
                     continue
                 }
                 // Decode and shrink off the main thread; picker data can be full resolution.
                 let shrunk = await Task.detached(priority: .userInitiated) {
-                    PickedImage(image: UIImage(data: data)?.preparedForUpload())
+                    let image = UIImage(data: data)?.preparedForUpload()
+                    // Its upload bytes too, so Save has nothing left to encode.
+                    if let image { UploadJPEGs.data(for: image) }
+                    return PickedImage(image: image)
                 }.value
                 if let img = shrunk.image, room > 0 {
                     images.append(img)
                 } else if shrunk.image == nil {
                     ErrorReporter.shared.report(message: "picked photo couldn't be decoded",
                                                 source: "NightPhotosSection.decode")
+                    failed += 1
                 }
             }
+            missed = failed
             pickerItems = []
             loading = false
+            tell?(false)
         }
     }
 }
@@ -165,6 +201,19 @@ struct NightPhotosSection: View {
 struct PhotosLoadingKey: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Told when a pick starts (true) and finishes (false) loading, for a picker inside a sheet: a
+/// closed sheet's `PhotosLoadingKey` never changes again. Nil where the preference is enough.
+private struct PhotosLoadingSinkKey: EnvironmentKey {
+    static let defaultValue: ((Bool) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var photosLoadingSink: ((Bool) -> Void)? {
+        get { self[PhotosLoadingSinkKey.self] }
+        set { self[PhotosLoadingSinkKey.self] = newValue }
+    }
 }
 
 /// Carries a finished UIImage out of the detached resize task. The image isn't mutated after it
@@ -195,8 +244,65 @@ extension UIImage {
         }
     }
 
-    /// JPEG bytes for the night-photos bucket.
-    func uploadJPEG() -> Data? { jpegData(compressionQuality: 0.8) }
+    /// JPEG bytes for the night-photos bucket. The ones made ahead of time when there are any
+    /// (`UploadJPEGs`), otherwise encoded here and kept.
+    func uploadJPEG() -> Data? { UploadJPEGs.data(for: self) }
+}
+
+/// Photos as JPEG for upload and for the draft on this phone, each encoded once.
+///
+/// Encoding takes tens of milliseconds a photo, and the draft, the stops' uploads and the night's
+/// own each did it again on the main thread, as pins dropped and the reveal opened. Screens now have
+/// it done ahead on a background queue (`encode`, `warm`); saving then only picks the bytes up.
+/// The bytes are kept on the photo itself, so they go when it does.
+enum UploadJPEGs {
+    /// What encoding gave, kept even when it gave nothing: such a photo isn't tried forever.
+    private final class Encoded: Sendable {
+        let data: Data?
+        init(_ data: Data?) { self.data = data }
+    }
+
+    /// Its address is the associated object's key.
+    private final class Key: Sendable {}
+    private static let key = Key()
+    /// One photo at a time: each is several megabytes decoded.
+    private static let queue = DispatchQueue(label: "lore.upload-jpegs", qos: .userInitiated)
+
+    // Associated objects are safe to read and write from any thread when atomic, as here.
+    private static func kept(_ image: UIImage) -> Encoded? {
+        objc_getAssociatedObject(image, Unmanaged.passUnretained(key).toOpaque()) as? Encoded
+    }
+
+    /// The photo's bytes, encoding it here and now if that hasn't been done.
+    @discardableResult
+    static func data(for image: UIImage) -> Data? {
+        if let done = kept(image) { return done.data }
+        let data = image.jpegData(compressionQuality: 0.8)
+        objc_setAssociatedObject(image, Unmanaged.passUnretained(key).toOpaque(), Encoded(data),
+                                 .OBJC_ASSOCIATION_RETAIN)
+        return data
+    }
+
+    /// The photos not encoded yet.
+    static func missing(_ images: [UIImage]) -> [UIImage] { images.filter { kept($0) == nil } }
+
+    /// Encodes the ones that need it in the background, and returns when they're done.
+    static func encode(_ images: [UIImage]) async {
+        let waiting = missing(images)
+        guard !waiting.isEmpty else { return }
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            queue.async {
+                for image in waiting { autoreleasepool { _ = data(for: image) } }
+                done.resume()
+            }
+        }
+    }
+
+    /// The same, for photos that will be needed soon.
+    static func warm(_ images: [UIImage]) {
+        guard !missing(images).isEmpty else { return }
+        Task { await encode(images) }
+    }
 }
 
 // MARK: - Showing photos
@@ -415,6 +521,7 @@ struct PhotoPagerView: View {
                         .font(.body.weight(.semibold))
                         .frame(width: closeSize, height: closeSize)
                         .background(.ultraThinMaterial, in: Circle())
+                        .minTapTarget()
                 }
                 .accessibilityLabel("Close")
             }
@@ -532,6 +639,9 @@ final class NightCoverStore: ObservableObject {
     private let userId: () -> String?
     /// The account whose kept covers are in `choices`, so a later sign-in reads its own.
     private var restoredFor: String?
+    /// The newest write of each night, by night id. The next one waits for it, so the photo tapped
+    /// last is the one the server ends up with.
+    private var writes: [String: Task<Bool, Never>] = [:]
 
     static let savedCoversKey = "lore.nightCovers.v1"
 
@@ -590,18 +700,29 @@ final class NightCoverStore: ObservableObject {
     }
 
     /// Makes `photoId` the night's cover. It shows at once; if the save fails the old cover comes
-    /// back with a notice. Returns whether it saved.
+    /// back with a notice. One write per night at a time; a tap with a newer one behind it isn't
+    /// sent. Returns whether it saved.
     @discardableResult
     func setCover(nightId: String, photoId: String) async -> Bool {
         guard let edit = choices.begin(nightId: nightId, photoId: photoId) else { return false }
         notice = nil
-        var saved = true
-        do {
-            try await save(nightId, photoId)
-        } catch {
-            // A failed request is already reported by `SupabaseAPI.send`.
-            saved = false
+        let earlier = writes[edit.nightId]
+        let me = signedInKey
+        let write = Task { @MainActor () -> Bool in
+            _ = await earlier?.value
+            // A newer tap, or a log out, while it waited.
+            guard self.choices.isLatest(edit), self.signedInKey == me else { return false }
+            do {
+                try await self.save(nightId, photoId)
+                return true
+            } catch {
+                // A failed request is already reported by `SupabaseAPI.send`.
+                return false
+            }
         }
+        writes[edit.nightId] = write
+        let saved = await write.value
+        if writes[edit.nightId] == write { writes[edit.nightId] = nil }
         available = !columnMissing()
         let rolledBack = choices.finish(edit, saved: saved)
         if saved { persist() }

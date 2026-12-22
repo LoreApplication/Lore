@@ -55,7 +55,8 @@ public struct PeopleWebDensity: Equatable, Sendable {
     public init(algoParams: [String: Double]) {
         let s = PeopleWebDensity.standard
         func int(_ key: String, _ fallback: Int) -> Int {
-            guard let v = algoParams[key], v.isFinite else { return fallback }
+            // `Int` of a huge number crashes.
+            guard let v = algoParams[key], v.isFinite, abs(v) < 1_000_000 else { return fallback }
             return Int(v.rounded())
         }
         let opacity = algoParams[PeopleWebDensity.fadedOpacityKey].flatMap { $0.isFinite ? $0 : nil } ?? s.fadedOpacity
@@ -587,6 +588,12 @@ public enum PeopleSharedCopy {
         let base = "you & \(friendFirstName.lowercased())"
         return nights > 0 ? base : base + " · no nights yet"
     }
+
+    /// The same line before the nights have loaded: it doesn't say there are none.
+    public static func waitingKicker(friendFirstName: String) -> String { kicker(friendFirstName: friendFirstName, nights: 1) }
+
+    public static let loading = "Finding your nights together."
+    public static let failed = "Couldn't load your nights together."
 
     /// "12 nights together", "1 night together".
     public static func title(nights: Int) -> String { PeopleListCopy.nightsTogether(nights) }

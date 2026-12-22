@@ -110,6 +110,7 @@ struct ShareCardEditor: View {
                                 Text(saving ? "Saving…" : "Save to this night")
                                     .font(.system(.subheadline, weight: .semibold))
                                     .foregroundColor(Theme.accent)
+                                    .minTapTarget()
                             }
                             .disabled(saving || importing || mainIsWaiting)
                         }
@@ -505,6 +506,8 @@ struct ShareCardEditor: View {
             .foregroundColor(Theme.accent)
             .padding(.horizontal, 6).padding(.vertical, 3)
             .background(Capsule().fill(Theme.surface.opacity(0.92)))
+            // The pill stays in its corner; the target is the 44 pt square there.
+            .minTapTarget(alignment: .bottomLeading)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Make main photo")
@@ -810,6 +813,9 @@ struct ShareCardEditor: View {
 
     // MARK: Photos
 
+    /// How many of the night's photos download at the same time.
+    private static let downloadsAtOnce = 4
+
     /// Downloads the night's photos, then starts the card with some of them unless the person has
     /// already changed the picks.
     @MainActor
@@ -818,14 +824,22 @@ struct ShareCardEditor: View {
         guard !urls.isEmpty else { loadingPhotos = false; return }
         // Photos already on the phone (the reveal's) need no download.
         var out: [String: UIImage] = data.localImages.filter { urls.contains($0.key) }
+        // A few at a time: every one at once piled up dozens of full downloads in memory.
+        let waiting = urls.filter { out[$0] == nil }
         await withTaskGroup(of: (String, UIImage?).self) { group in
-            for url in urls where out[url] == nil {
-                group.addTask {
-                    let image = await downloadCardPhoto(url)
-                    return (url, image)
-                }
+            var next = 0
+            while next < min(Self.downloadsAtOnce, waiting.count) {
+                let url = waiting[next]
+                next += 1
+                group.addTask { (url, await downloadCardPhoto(url)) }
             }
-            for await (url, img) in group { if let img = img { out[url] = img } }
+            while let (url, img) = await group.next() {
+                if let img { out[url] = img }
+                guard next < waiting.count else { continue }
+                let another = waiting[next]
+                next += 1
+                group.addTask { (another, await downloadCardPhoto(another)) }
+            }
         }
         // Merge rather than replace: library photos may have been added while these downloaded.
         images.merge(out) { _, downloaded in downloaded }
@@ -867,12 +881,14 @@ struct ShareCardEditor: View {
     private func keepLoadingCover() async {
         guard let cover = coverMissing else { return }
         var attempt = 0
-        if coverRetryTaps > 0, await loadCover(cover) { return }
+        if coverRetryTaps > 0, await loadCover(cover, freshLink: true) { return }
         while !Task.isCancelled, images[cover] == nil {
             let delay = ShareCardMain.coverRetryDelay(attempt: attempt)
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             if Task.isCancelled { return }
-            if await loadCover(cover) { return }
+            // Twice on its own link, then on a freshly signed one: a link that has expired never
+            // works again, however often it's tried.
+            if await loadCover(cover, freshLink: attempt >= 2) { return }
             attempt += 1
         }
     }
@@ -880,9 +896,12 @@ struct ShareCardEditor: View {
     /// One try at the cover. True once it's here; it then shows in slot 1 (unless the person has
     /// since moved it) and Share comes back on.
     @MainActor
-    private func loadCover(_ cover: String) async -> Bool {
+    private func loadCover(_ cover: String, freshLink: Bool) async -> Bool {
         retryingCover = true
-        let image = await downloadCardPhoto(cover)
+        var link = cover
+        if freshLink { link = await SupabaseAPI.shared.resolveNightPhotoURLs([cover])[cover] ?? cover }
+        // Kept under the link the card knows it by.
+        let image = await downloadCardPhoto(link)
         retryingCover = false
         guard let image else { return images[cover] != nil }
         images[cover] = image
@@ -986,8 +1005,12 @@ struct ShareCardEditor: View {
     }
 
     private func saveToNight() {
-        guard let nightId = nightId, let img = renderCard(),
-              let jpeg = img.jpegData(compressionQuality: 0.9) else { return }
+        guard !saving, let nightId = nightId else { return }
+        guard let jpeg = renderCard()?.jpegData(compressionQuality: 0.9) else {
+            ErrorReporter.shared.report(message: "Share card render returned no image", source: "share_card.save")
+            status = "Couldn't build the card. Try again."
+            return
+        }
         saving = true; status = nil
         Task {
             do {

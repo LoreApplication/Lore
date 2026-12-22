@@ -10,21 +10,31 @@ public enum PrivatePlace {
     /// The button that makes a stop someone's place.
     public static let actionTitle = "Someone's place"
     /// The stop's name when nothing was typed.
-    public static let defaultName = "House party"
+    public static let defaultName = DeepvisionConfig.defaultHousePartyLabel
     /// The button's icon.
     public static let icon = "party.popper"
 
     public static func isPrivate(subtype: String?) -> Bool { subtype == Self.subtype }
 
-    /// What was typed ("Sam's place"), on one line, else "House party".
+    /// What was typed ("Sam's place"), on one line, else `defaultName`.
     public static func name(typed: String?) -> String {
         let t = (typed ?? "").split(whereSeparator: \.isNewline).joined(separator: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? defaultName : String(t.prefix(60))
     }
 
-    /// The coordinates a stop keeps: none for someone's place, else as given.
+    /// The coordinates a stop keeps: none for someone's place, and none for a place that isn't on
+    /// the map (0,0, or half a spot). Else as given.
     public static func coordinates(subtype: String?, latitude: Double?, longitude: Double?) -> (latitude: Double?, longitude: Double?) {
-        isPrivate(subtype: subtype) ? (nil, nil) : (latitude, longitude)
+        guard !isPrivate(subtype: subtype), let latitude, let longitude,
+              ImportSpot(latitude: latitude, longitude: longitude).isReal else { return (nil, nil) }
+        return (latitude, longitude)
+    }
+
+    /// The names of a saved night's stops that are public places, for matching what was answered
+    /// about them (`DeepvisionFeedbackQueue.release`). Someone's place is left out: a party named
+    /// after the bar it replaced ("Dante's") would otherwise vouch for the old answer.
+    public static func publicNames(_ stops: [(name: String, subtype: String?)]) -> [String] {
+        stops.filter { !isPrivate(subtype: $0.subtype) }.map(\.name)
     }
 }

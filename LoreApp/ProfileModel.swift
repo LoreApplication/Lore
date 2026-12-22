@@ -51,16 +51,27 @@ final class ProfileModel: ObservableObject {
             return
         }
         #endif
+        let photoBefore = avatarUrl
         do {
-            if let p = try await SupabaseAPI.shared.fetchMyProfile() {
-                displayName = p.displayName ?? ""
-                bio = p.bio ?? ""
-                avatarUrl = p.avatarUrl
-                tasteTags = p.tasteTags ?? []
+            let row = try await SupabaseAPI.shared.fetchMyProfile()
+            // Profile and Edit profile both ask. The first answer counts: a second one landing later
+            // would put the server's words back over an edit.
+            guard !loaded else { return }
+            if let p = row {
+                let server = EditFields(displayName: p.displayName ?? "", bio: p.bio ?? "",
+                                        tasteTags: p.tasteTags ?? [], avatarUrl: p.avatarUrl)
+                // Edit profile may be open, with something typed already: that stays.
+                let start = editStart
+                displayName = LateLoad.field(shown: displayName, openedWith: start?.displayName,
+                                             loaded: server.displayName)
+                bio = LateLoad.field(shown: bio, openedWith: start?.bio, loaded: server.bio)
+                tasteTags = LateLoad.tags(shown: tasteTags, openedWith: start?.tasteTags, loaded: server.tasteTags)
+                // A photo changed while this was out (here or in the photo viewer) is newer.
+                if avatarUrl == photoBefore, editUploadedAvatar == nil { avatarUrl = server.avatarUrl }
+                // Cancel goes back to the loaded profile, not the blanks the sheet opened with.
+                if start != nil { editStart = server }
             }
             loaded = true
-            // Edit profile opened before the profile loaded: Cancel goes back to the loaded one.
-            if editStart != nil { editStart = currentEditFields }
         } catch {
             // Fields stay as they are; `loaded` stays false so Save refuses and the next load retries.
         }
@@ -147,8 +158,12 @@ final class ProfileModel: ObservableObject {
     private func uploadedAvatarURL(_ image: UIImage) async -> Result<String, AvatarProblem> {
         // Avatars show at 100 pt at most, so 1024 px is plenty. Full-size phone photos made
         // 5–12 MB uploads and downloads for a thumbnail.
-        guard let data = image.preparedForUpload(maxPixels: SupabaseAPI.avatarMaxPixels)
-            .jpegData(compressionQuality: 0.8) else {
+        // Off the main thread: a full-size photo takes long enough to freeze the sheet.
+        let maxPixels = SupabaseAPI.avatarMaxPixels
+        let encoded = await Task.detached(priority: .userInitiated) {
+            image.preparedForUpload(maxPixels: maxPixels).jpegData(compressionQuality: 0.8)
+        }.value
+        guard let data = encoded else {
             ErrorReporter.shared.report(message: "Avatar JPEG encoding returned no data", source: "profile.avatar_encode")
             return .failure(AvatarProblem(message: "Couldn't process image."))
         }
@@ -170,13 +185,13 @@ final class ProfileModel: ObservableObject {
     /// Change photo with the picker's choice: loads it, then `changeAvatar(_:)` with a light tap
     /// as the new photo appears.
     func changeAvatar(from item: PhotosPickerItem) async {
-        await trackAvatarChange {
+        await trackAvatarChange { earlier in
             guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
                 self.avatarChangeError = "Couldn't load that image."
                 return
             }
             FaceliftHaptics.play(RevealHaptic.light)
-            await self.applyAvatarChange(image)
+            await self.applyAvatarChange(image, after: earlier)
         }
     }
 
@@ -185,7 +200,7 @@ final class ProfileModel: ObservableObject {
     /// typed into a cancelled Edit profile aren't saved with it. If either step fails, the photo
     /// from before comes back and `avatarChangeError` says so.
     func changeAvatar(_ image: UIImage) async {
-        await trackAvatarChange { await self.applyAvatarChange(image) }
+        await trackAvatarChange { earlier in await self.applyAvatarChange(image, after: earlier) }
     }
 
     // MARK: A photo change still in flight
@@ -198,8 +213,10 @@ final class ProfileModel: ObservableObject {
     /// Save waits.
     var isChangingAvatar: Bool { avatarChangeTask != nil }
 
-    private func trackAvatarChange(_ work: @escaping @MainActor () async -> Void) async {
-        let task = Task { @MainActor in await work() }
+    /// `work` gets the change before it, if that one is still out.
+    private func trackAvatarChange(_ work: @escaping @MainActor (_ earlier: Task<Void, Never>?) async -> Void) async {
+        let earlier = avatarChangeTask
+        let task = Task { @MainActor in await work(earlier) }
         avatarChangeTask = task
         await task.value
         if avatarChangeTask == task { avatarChangeTask = nil }
@@ -213,11 +230,14 @@ final class ProfileModel: ObservableObject {
         }
     }
 
-    private func applyAvatarChange(_ image: UIImage) async {
+    /// Shows the photo at once, then saves it once the change before it (`after`) is done: two saves
+    /// at once could land in either order and leave the older photo on the server.
+    private func applyAvatarChange(_ image: UIImage, after earlier: Task<Void, Never>?) async {
         let token = avatarChanges.begin()
-        let previous = avatarUrl
         pendingAvatar = image
         avatarChangeError = nil
+        await earlier?.value
+        let previous = avatarUrl
         var uploaded: String? = nil
         var problem: String? = nil
         switch await uploadedAvatarURL(image) {
@@ -231,7 +251,8 @@ final class ProfileModel: ObservableObject {
         }
         switch avatarChanges.settle(token, previous: previous, uploadedURL: uploaded) {
         case .superseded:
-            return
+            // A newer photo is showing, but this one is what the server has if that one fails.
+            if let uploaded { avatarUrl = uploaded }
         case .saved(let url):
             avatarUrl = url
             pendingAvatar = nil

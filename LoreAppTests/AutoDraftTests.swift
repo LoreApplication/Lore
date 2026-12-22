@@ -92,14 +92,59 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.thumbnails.count, AutoDraftModel.stripCount + 1, "every square the strip can show is loaded")
     }
 
+    /// Launch audit #16: photos were allowed after answering, and the draft built from them asked
+    /// everything again and put back the stop taken off.
+    func testADraftBuiltAgainKeepsWhatWasAnswered() async throws {
+        let from = sources(photoAccess: .denied)
+        let draft = model(from)
+        await draft.build()
+        let dinner = try XCTUnwrap(draft.stops.first { $0.name == "The Standard Grill" })
+        draft.answer(dinner.id, wasThere: true)
+        let club = try XCTUnwrap(draft.stops.first { $0.name == "Pacha" })
+        draft.remove(club.id)
+
+        from.photoAccess = .allowed
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertEqual(draft.stops.map(\.name), ["The Standard Grill", "Le Bain"])
+        XCTAssertEqual(draft.stops.first?.confirmed, true)
+        XCTAssertFalse(draft.stops.contains { $0.asking })
+        XCTAssertFalse(draft.photoIds.isEmpty, "the new photos are on it")
+    }
+
+    func testAConfirmedStopTheNewDraftDoesntHaveStaysOn() {
+        func stop(_ id: String, _ name: String, _ hour: Int, confirmed: Bool = false) -> AutoDraftModel.ReviewStop {
+            AutoDraftModel.ReviewStop(id: id, name: name, category: .drinks, area: nil, latitude: leBain.lat, longitude: leBain.lon,
+                                      arrival: at(12, hour), departure: at(12, hour, 30), fromVisit: true, photoIds: [],
+                                      isSure: false, confirmed: confirmed)
+        }
+        let kept = AutoDraftModel.keepingAnswers([stop("draft-0", "Le Bain", 20, confirmed: true)], takenOff: [],
+                                                 in: [stop("draft-0", "Pacha", 23)], build: 2)
+        XCTAssertEqual(kept.map(\.name), ["Le Bain", "Pacha"])
+        XCTAssertEqual(kept.map(\.confirmed), [true, false])
+        XCTAssertEqual(Set(kept.map(\.id)).count, 2, "both were draft-0")
+    }
+
     func testOnlyShortOrUnmatchedStopsFallBackToThePlainPrompt() async {
         // Only the 18-minute dinner, and nowhere matched for anything else.
         let draft = model(sources(visits: [visit(grill, at(12, 22, 5), at(12, 22, 23))], photoAccess: .denied))
         await draft.build()
         XCTAssertEqual(draft.phase, .nothing)
-        let unmatched = model(sources(places: []))
-        await unmatched.build()
-        XCTAssertEqual(unmatched.phase, .nothing, "no place matched: nothing is sure enough to offer")
+    }
+
+    func testANightWithNoPlaceAtAnyStopDraftsAsSomeonesPlace() async throws {
+        let draft = model(sources(places: []))
+        await draft.build()
+        XCTAssertEqual(draft.phase, .ready)
+        XCTAssertFalse(draft.stops.isEmpty)
+        XCTAssertTrue(draft.stops.allSatisfy { $0.isPrivatePlace && $0.asking && $0.asked == nil })
+        XCTAssertEqual(Set(draft.stops.map(\.name)), [PrivatePlace.defaultName], "no name from the street")
+        draft.answer(draft.stops[0].id, wasThere: true)
+        let made = await draft.makeFlow()
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.stops.map(\.subtype), [PrivatePlace.subtype])
+        XCTAssertNil(flow.stops.first?.latitude)
+        XCTAssertNil(flow.stops.first?.longitude)
     }
 
     /// Location and photos off, but the calendar had Employees Only at 11: a "Were you here?"
@@ -229,6 +274,53 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(src.photoAsks, 1)
         XCTAssertEqual(draft.photoAccess, .allowed)
         XCTAssertEqual(draft.photoIds.count, 12, "6 at Le Bain and 6 of Pacha's 8")
+    }
+
+    /// One visit, whose first place lookup waits until the test lets it go.
+    private final class SlowFirstLookup: NightDraftSources {
+        let visit: DraftVisit
+        let old: DraftPlaceCandidate, new: DraftPlaceCandidate
+        var photoAccess: DraftPhotoAccess = .notAsked
+        private(set) var held: CheckedContinuation<Void, Never>?
+        private var lookups = 0
+
+        init(visit: DraftVisit, old: DraftPlaceCandidate, new: DraftPlaceCandidate) {
+            self.visit = visit
+            self.old = old
+            self.new = new
+        }
+
+        func visits() -> [DraftVisit] { [visit] }
+        func photos(in window: DateInterval) -> [DraftPhoto] { [] }
+        func requestPhotoAccess() async -> DraftPhotoAccess {
+            photoAccess = .allowed
+            return .allowed
+        }
+        func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+            lookups += 1
+            guard lookups == 1 else { return [new] }
+            await withCheckedContinuation { held = $0 }
+            return [old]
+        }
+        func streetName(near latitude: Double, _ longitude: Double) async -> String? { nil }
+        func thumbnail(for photoId: String) async -> UIImage? { nil }
+        func image(for photoId: String) async -> UIImage? { nil }
+    }
+
+    /// Photos turned on while the first draft was still looking places up: that older draft came in
+    /// last and put its stops over the newer one's, and over anything answered on it.
+    func testAnOlderBuildNeverReplacesANewerOne() async {
+        let src = SlowFirstLookup(visit: visit(leBain, at(12, 22, 58), at(13, 0, 55)),
+                                  old: place("Old Guess", .drinks, leBain), new: place("Le Bain", .club, leBain))
+        let draft = AutoDraftModel(nightDate: night, sources: src, calendar: calendar, now: { self.at(13, 10, 42) })
+        let first = Task { await draft.build() }
+        while src.held == nil { await Task.yield() }
+        await draft.allowPhotos()
+        XCTAssertEqual(draft.stops.map(\.name), ["Le Bain"])
+        src.held?.resume()
+        await first.value
+        XCTAssertEqual(draft.stops.map(\.name), ["Le Bain"])
+        XCTAssertEqual(draft.phase, .ready)
     }
 
     func testDeniedPhotosKeepTheVisitsDraft() async {

@@ -11,7 +11,9 @@ import LoreCore
 @MainActor
 final class ExploreModel: ObservableObject {
     /// Your people's public posted nights from the last month, newest first.
-    @Published private(set) var friendRoutes: [ExploreRoute] = []
+    @Published private(set) var friendRoutes: [ExploreRoute] = [] {
+        didSet { revision &+= 1 }
+    }
     @Published private(set) var loading = false
     @Published private(set) var loadFailed = false
     /// True once a load has landed: until then an empty map is "still loading", not "none of
@@ -19,7 +21,11 @@ final class ExploreModel: ObservableObject {
     @Published private(set) var hasLoaded = false
     @Published var window: ExploreTimeWindow = .tonight
     /// The server layers (v2) and the request they answer. Empty in v1.
-    @Published private var layers = ExploreModulesState()
+    @Published private var layers = ExploreModulesState() {
+        didSet { revision &+= 1 }
+    }
+    /// Goes up when your people's nights or the server layers change, for `ExploreListsCache`.
+    private(set) var revision = 0
 
     /// The server layers for the window on screen. An answer for another window is never drawn
     /// under this window's words: it reads as empty until this window's own answer lands.
@@ -43,6 +49,8 @@ final class ExploreModel: ObservableObject {
     private var didPickWindow = false
     /// The load that is out. Everyone who asks for one meanwhile waits for this one.
     private var loadTask: Task<Void, Never>?
+    /// People unfollowed while a load is out: its answer may still have their nights.
+    private var leftDuringLoad: Set<String> = []
     /// When the nights on the map landed, for coming back to Lore (`ExploreRefreshRule`).
     private var loadedAt: Date?
     /// Only the newest request for the layers lands (two for one window used to race).
@@ -91,6 +99,7 @@ final class ExploreModel: ObservableObject {
 
     private func performLoad() async {
         defer { loadTask = nil }
+        leftDuringLoad = []
         loading = true
         loadFailed = false
         let since = ExploreTimeWindow.month.earliestNightDate(now: now())
@@ -98,7 +107,7 @@ final class ExploreModel: ObservableObject {
             let page = try await nightsSource(since)
             // The server leaves blocked people out; a block made while this was out is applied here.
             friendRoutes = ExploreRouteFilter.visible(Self.routes(from: page),
-                                                      blocked: SupabaseAPI.shared.blockedIds)
+                                                      blocked: SupabaseAPI.shared.blockedIds.union(leftDuringLoad))
             hasLoaded = true
             loadedAt = now()
             let opening = ExploreWindowPick.opening(current: window, userPicked: didPickWindow,
@@ -152,8 +161,13 @@ final class ExploreModel: ObservableObject {
     /// you just followed comes onto it.
     func followChanged(userId: String?, state: String?) async {
         switch ExploreFollowChange.make(userId: userId, state: state) {
-        case .remove(let ownerId): removeBlocked([ownerId])
-        case .reload: await load()
+        case .remove(let ownerId):
+            if loadTask != nil { leftDuringLoad.insert(ownerId) }
+            removeBlocked([ownerId])
+        case .reload:
+            // A load already out was asked before the follow: it's let land, then one more goes.
+            if let loadTask { await loadTask.value }
+            await load()
         case .nothing: break
         }
     }
@@ -196,7 +210,8 @@ final class ExploreModel: ObservableObject {
 
     /// Your own nights as faint lines: every night you logged (imported ones too) with a place.
     static func ownRoutes(_ db: AppDatabase, scores: [String: Double]) -> [ExploreRoute] {
-        let order = db.eveningRank + db.evenings.keys.filter { !db.eveningRank.contains($0) }.sorted()
+        let ranked = Set(db.eveningRank)
+        let order = db.eveningRank + db.evenings.keys.filter { !ranked.contains($0) }.sorted()
         return order.compactMap { id in
             guard let ev = db.evenings[id] else { return nil }
             let stops = ev.stopIds.compactMap { db.items[$0] }.map {
@@ -208,6 +223,72 @@ final class ExploreModel: ObservableObject {
                                              score: scores[id], nightDate: ev.date, withLine: ev.person,
                                              stops: stops)
         }
+    }
+}
+
+/// Explore's lists, kept between redraws. Dragging the sheet redraws the screen on every tick and
+/// changes none of what these are made from, so nothing is rebuilt until something is.
+@MainActor
+final class ExploreListsCache {
+    /// Your own nights only depend on your library and the day (scores can move with the date).
+    struct OwnKey: Equatable {
+        let dbRevision: Int
+        let today: ExploreDay
+    }
+
+    struct Key: Equatable {
+        let own: OwnKey
+        let exploreRevision: Int
+        let window: ExploreTimeWindow
+        /// The windows move on with the night.
+        let night: ExploreDay
+        let center: ExploreCoordinate?
+        let near: ExploreCoordinate?
+    }
+
+    /// What an open area or night adds.
+    struct FocusKey: Equatable {
+        let lists: Key
+        let areaId: String?
+        let selectedId: String?
+    }
+
+    private let keptOwn = LastAnswer<OwnKey, [ExploreRoute]>()
+    private let keptLists = LastAnswer<Key, ExploreRouteLists>()
+    private let keptAreaRoutes = LastAnswer<FocusKey, [ExploreRoute]>()
+    private let keptMapFocus = LastAnswer<FocusKey, ExploreMapFocus?>()
+    private let keptFaces = LastAnswer<Key, [ExploreFaceSpot]>()
+
+    /// How many times the lists, and your own nights' routes, were built (tests).
+    var builds: (own: Int, lists: Int) { (keptOwn.builds, keptLists.builds) }
+
+    static func key(model: AppModel, explore: ExploreModel, center: ExploreCoordinate?,
+                    near: ExploreCoordinate?) -> Key {
+        Key(own: OwnKey(dbRevision: model.dbRevision, today: ExploreDay(Date())),
+            exploreRevision: explore.revision, window: explore.window,
+            night: ExploreDay(explore.now()), center: center, near: near)
+    }
+
+    func lists(_ key: Key, model: AppModel, explore: ExploreModel) -> ExploreRouteLists {
+        keptLists.value(for: key) {
+            let mine = keptOwn.value(for: key.own) { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
+            return ExploreRouteLists(allFriends: explore.friendRoutes, own: mine,
+                                     picks: explore.picks(near: key.center), modules: explore.modules,
+                                     layersAnswerWindow: explore.layersAnswerWindow, window: key.window,
+                                     now: explore.now(), near: key.near)
+        }
+    }
+
+    func areaRoutes(_ key: FocusKey, _ make: () -> [ExploreRoute]) -> [ExploreRoute] {
+        keptAreaRoutes.value(for: key, make)
+    }
+
+    func mapFocus(_ key: FocusKey, _ make: () -> ExploreMapFocus?) -> ExploreMapFocus? {
+        keptMapFocus.value(for: key, make)
+    }
+
+    func faces(_ key: Key, _ make: () -> [ExploreFaceSpot]) -> [ExploreFaceSpot] {
+        keptFaces.value(for: key, make)
     }
 }
 
@@ -288,7 +369,12 @@ final class ActivityModel: ObservableObject {
     @Published private(set) var hasUnread = false
     @Published private(set) var hasMore = false
 
-    var fetch: (Date?) async throws -> [ActivityEvent]? = { before in
+    /// Where the next page starts (`p_before`). Nil: that was all of it.
+    private var cursor: Date? {
+        didSet { hasMore = cursor != nil }
+    }
+
+    var fetch: (Date?) async throws -> ActivityPage? = { before in
         try await SupabaseAPI.shared.fetchMyActivity(before: before)
     }
 
@@ -315,41 +401,83 @@ final class ActivityModel: ObservableObject {
         await refresh()
     }
 
-    /// The first page.
+    /// The account's turn. `reset` moves it on, so an answer asked for by the account that just
+    /// left is dropped instead of filling the next account's inbox.
+    private var generation = 0
+    private var refreshTask: Task<Void, Never>?
+
+    /// Logged out, or another account signed in: nothing of the last account's inbox stays.
+    func reset() {
+        generation += 1
+        refreshTask?.cancel()
+        refreshTask = nil
+        events = []
+        loading = false
+        loadFailed = false
+        available = true
+        hasUnread = false
+        cursor = nil
+    }
+
+    /// The first page. Asked for again while it is out (the dot's check, then Activity opening),
+    /// it waits for the same answer, so opening Activity marks what that answer brought as seen.
     func refresh() async {
+        if let refreshTask { return await refreshTask.value }
+        let started = generation
+        let task = Task { await self.performRefresh(started: started) }
+        refreshTask = task
+        await task.value
+    }
+
+    private func performRefresh(started: Int) async {
+        guard started == generation else { return }
+        defer { if started == generation { refreshTask = nil } }
         guard !loading else { return }
         loading = true
-        defer { loading = false }
+        defer { if started == generation { loading = false } }
         do {
-            guard let page = try await fetch(nil) else {
+            let answer = try await fetch(nil)
+            guard started == generation else { return }
+            guard let page = answer else {
                 available = false
+                loadFailed = false
                 events = []
                 hasUnread = false
                 return
             }
             available = true
             loadFailed = false
-            events = page
-            hasMore = ActivityInbox.nextCursor(after: page) != nil
-            hasUnread = ActivityInbox.hasUnread(newest: page.first?.createdAt, lastSeen: lastSeen)
+            events = page.events
+            cursor = ActivityInbox.nextCursor(after: page)
+            hasUnread = ActivityInbox.hasUnread(newest: page.events.first?.createdAt, lastSeen: lastSeen)
         } catch {
+            guard started == generation else { return }
             loadFailed = events.isEmpty
         }
     }
 
     func loadMore() async {
-        guard hasMore, !loading, let cursor = ActivityInbox.nextCursor(after: events) else { return }
+        guard !loading, cursor != nil else { return }
+        let started = generation
         loading = true
-        defer { loading = false }
-        guard let page = try? await fetch(cursor) else { return }
-        let known = Set(events.map(\.id))
-        events += page.filter { !known.contains($0.id) }
-        hasMore = ActivityInbox.nextCursor(after: page) != nil
+        defer { if started == generation { loading = false } }
+        // A page with nothing to show (all of it from people you've blocked, say) goes straight on
+        // to the next: the list asks again only once it has grown.
+        while let before = cursor {
+            guard let page = try? await fetch(before), started == generation else { return }
+            let known = Set(events.map(\.id))
+            let fresh = page.events.filter { !known.contains($0.id) }
+            events += fresh
+            // Only ever further back, so this ends.
+            cursor = ActivityInbox.nextCursor(after: page).flatMap { $0 < before ? $0 : nil }
+            if !fresh.isEmpty { return }
+        }
     }
 
-    /// Opening Activity clears the dot.
+    /// Opening Activity clears the dot. With nothing loaded (a failed load) nothing was seen, so
+    /// what is waiting on the server still lights the dot next time.
     func markSeen() {
-        let newest = events.map(\.createdAt).max() ?? Date()
+        guard let newest = events.map(\.createdAt).max() else { return }
         UserDefaults.standard.set(max(newest, lastSeen ?? .distantPast).timeIntervalSinceReferenceDate, forKey: lastSeenKey)
         hasUnread = false
     }

@@ -58,6 +58,8 @@ struct EditProfileView: View {
                                         .background(Theme.accent)
                                         .clipShape(Circle())
                                         .overlay(Circle().stroke(Theme.background, lineWidth: 2))
+                                        // The badge stays in the photo's corner; the tap area grows inward.
+                                        .minTapTarget(alignment: .bottomTrailing)
                                 }
                                 .accessibilityLabel(status.cameraLabel)
                                 .disabled(status.pickerDisabled)
@@ -77,8 +79,10 @@ struct EditProfileView: View {
                         FieldLabel(label: "Display name")
                         AppTextField(placeholder: "Your name", text: $profile.displayName)
                     }
+                    .disabled(status.fieldsDisabled)
 
                     nameFontRow
+                        .disabled(status.fieldsDisabled)
 
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "Username")
@@ -99,6 +103,7 @@ struct EditProfileView: View {
                             .background(Theme.surface).cornerRadius(Theme.radiusMD)
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.fieldBorder, lineWidth: 1))
                     }
+                    .disabled(status.fieldsDisabled)
 
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         FieldLabel(label: "Taste tags")
@@ -118,18 +123,23 @@ struct EditProfileView: View {
                                         .background(on ? Theme.accent : Theme.surface)
                                         .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                                         .clipShape(Capsule())
+                                        .minTapTarget()
                                 }
+                                .accessibilityAddTraits(on ? .isSelected : [])
                             }
                         }
                     }
+                    .disabled(status.fieldsDisabled)
 
                     if let error = error {
                         Text(error).font(Theme.caption).foregroundColor(Theme.accent)
                     }
 
                     PrimaryButton(title: status.saveTitle, disabled: status.saveDisabled) {
+                        // Set before the task starts, so a second tap can't start another save.
+                        guard !saving else { return }
+                        saving = true
                         Task {
-                            saving = true
                             error = await profile.save()
                             saving = false
                             if error == nil {
@@ -546,6 +556,8 @@ struct AvatarPhotoViewer: View {
                 if AvatarViewerGesture.isFitted(Double(zoom)) {
                     pull = max(0, value.translation.height)
                 } else {
+                    // A second finger zoomed in mid-pull: the photo isn't being pulled down any more.
+                    if pull != 0 { pull = 0 }
                     pan = clamped(CGSize(width: panStart.width + value.translation.width,
                                          height: panStart.height + value.translation.height), size: size)
                 }
@@ -560,6 +572,7 @@ struct AvatarPhotoViewer: View {
                         withAnimation(settle) { pull = 0 }
                     }
                 } else {
+                    if pull != 0 { withAnimation(settle) { pull = 0 } }
                     panStart = pan
                 }
             }

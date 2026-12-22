@@ -45,6 +45,8 @@ expect "true true true" LoreApp/Info.plist
 # The App Clip: its own screenshots, and it's built with the app.
 expect "true true true" LoreClip/ClipScreens.swift
 expect "true true true" LoreClip/Info.plist
+# The share extension: built with the app, no screenshots of its own.
+expect "true false true" LoreShare/ShareViewController.swift
 expect "true false true" LoreAppTests/FeedPostTests.swift
 expect "true false true" Packages/LoreCore/Sources/LoreCore/Leaderboard.swift
 expect "true false true" Packages/LoreCore/Tests/LoreCoreTests/LeaderboardTests.swift

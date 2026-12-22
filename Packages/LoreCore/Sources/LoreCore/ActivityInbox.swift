@@ -97,11 +97,7 @@ public struct ActivityEvent: Decodable, Equatable, Identifiable {
 
     /// The rows of a `my_activity` answer. Rows this build can't read are skipped, not fatal.
     public static func decodeList(_ data: Data) throws -> [ActivityEvent] {
-        struct Lenient: Decodable {
-            let event: ActivityEvent?
-            init(from decoder: Decoder) throws { event = try? ActivityEvent(from: decoder) }
-        }
-        return try JSONDecoder().decode([Lenient].self, from: data).compactMap(\.event)
+        try ActivityPage.decode(data).events
     }
 
     /// The actor's first name, else their username.
@@ -317,12 +313,8 @@ public enum ActivityInbox {
         if seconds < 60 { return "now" }
         if seconds < 3600 { return "\(Int(seconds / 60))m" }
         if calendar.isDate(date, inSameDayAs: now) || seconds < recentSeconds { return "\(Int(seconds / 3600))h" }
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.dateFormat = seconds < 6 * 86_400 ? "EEE" : "MMM d"
-        return f.string(from: date)
+        return DateLabelFormatters.shared.string(date, seconds < 6 * 86_400 ? "EEE" : "MMM d",
+                                                 locale: Locale(identifier: "en_US_POSIX"), calendar: calendar)
     }
 
     /// Whether the bell shows its dot: something newer than when Activity was last opened.
@@ -333,9 +325,54 @@ public enum ActivityInbox {
         return newest > lastSeen
     }
 
+    /// `p_before` for the page after `page`, or nil when it was the last. Counted on what the server
+    /// sent, not on what can be shown: one row of a kind this build doesn't know, or one from
+    /// someone you've blocked, used to read as a short page and end the list for good.
+    public static func nextCursor(after page: ActivityPage, pageSize: Int = pageSize) -> Date? {
+        page.serverCount >= pageSize ? page.oldest : nil
+    }
+
     /// `p_before` for the page after `events`: the oldest row's time. Nil when the page was short.
     public static func nextCursor(after events: [ActivityEvent], pageSize: Int = pageSize) -> Date? {
         guard events.count >= pageSize else { return nil }
         return events.map(\.createdAt).min()
+    }
+}
+
+/// One answer from `my_activity`: the rows this build can show, and what it needs to ask for the
+/// page after it.
+public struct ActivityPage: Equatable, Sendable {
+    public let events: [ActivityEvent]
+    /// How many rows the server sent, the ones left out of `events` too.
+    public let serverCount: Int
+    /// The oldest row's time, whether or not it's in `events`.
+    public let oldest: Date?
+
+    public init(events: [ActivityEvent], serverCount: Int? = nil, oldest: Date? = nil) {
+        self.events = events
+        self.serverCount = serverCount ?? events.count
+        self.oldest = oldest ?? events.map(\.createdAt).min()
+    }
+
+    /// Rows this build can't read are left out, but still counted.
+    public static func decode(_ data: Data) throws -> ActivityPage {
+        struct Row: Decodable {
+            let event: ActivityEvent?
+            let createdAt: Date?
+            enum Key: String, CodingKey { case createdAt = "created_at" }
+            init(from decoder: Decoder) throws {
+                event = try? ActivityEvent(from: decoder)
+                let text = try? decoder.container(keyedBy: Key.self).decode(String.self, forKey: .createdAt)
+                createdAt = event?.createdAt ?? text.flatMap(ActivityEvent.parseTimestamp)
+            }
+        }
+        let rows = try JSONDecoder().decode([Row].self, from: data)
+        return ActivityPage(events: rows.compactMap(\.event), serverCount: rows.count,
+                            oldest: rows.compactMap(\.createdAt).min())
+    }
+
+    /// Without the events `hidden` says to leave out. The page is as long as it was.
+    public func leavingOut(_ hidden: (ActivityEvent) -> Bool) -> ActivityPage {
+        ActivityPage(events: events.filter { !hidden($0) }, serverCount: serverCount, oldest: oldest)
     }
 }

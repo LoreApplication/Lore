@@ -712,3 +712,10 @@ Deno.test("buildSearchRequest puts the key in a header only", () => {
   assert.ok(!request.body.includes(FAKE_KEY));
   assert.equal(request.headers["x-goog-api-key"], FAKE_KEY);
 });
+
+Deno.test("a body over the limit is refused before anything is looked up", async () => {
+  const w = world({});
+  const res = await handleRequest(post({ candidates: [cornerBar], pad: "x".repeat(20_000) }), w.deps);
+  assert.equal(res.status, 400);
+  assert.equal(w.searches.length, 0);
+});

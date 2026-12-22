@@ -177,6 +177,9 @@ public func whoInitials(_ name: String) -> String {
 // MARK: - Phone numbers typed on "Add by phone number"
 
 public enum PhoneNumber {
+    private static let numberCharacters = CharacterSet(
+        charactersIn: "0123456789+()-. \u{00A0}\u{2011}\u{2012}\u{2013}\u{200E}\u{200F}\u{202A}\u{202C}\u{2060}")
+
     /// The number in E.164 ("+15552010001"), or nil when it can't be one. Ten digits are a US
     /// number; eleven starting with 1 are too. Anything else needs its country code, typed with
     /// a leading "+". US area and exchange codes never start with 0 or 1.
@@ -184,8 +187,7 @@ public enum PhoneNumber {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         // Only digits and the usual punctuation; a letter means it isn't a number.
         // Contact cards can carry invisible direction marks and non-breaking hyphens around a number.
-        let allowed = CharacterSet(charactersIn: "0123456789+()-. \u{00A0}\u{2011}\u{2012}\u{2013}\u{200E}\u{200F}\u{202A}\u{202C}\u{2060}")
-        guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        guard !trimmed.isEmpty, trimmed.unicodeScalars.allSatisfy({ numberCharacters.contains($0) }) else { return nil }
         let digits = trimmed.filter { $0.isASCII && $0.isNumber }
         let plus = trimmed.hasPrefix("+")
         if plus && !digits.hasPrefix("1") {

@@ -176,6 +176,34 @@ export function parseCandidates(body: unknown): Parsed {
   return { ok: true, candidates };
 }
 
+/** The most a request body may be. The app's is a few hundred bytes. */
+export const MAX_BODY_BYTES = 16384;
+
+/** The body as JSON, or undefined when it isn't JSON or is over `max` bytes. Stops reading there,
+ *  whatever content-length says. */
+export async function readJson(req: Request, max = MAX_BODY_BYTES): Promise<unknown> {
+  if (!req.body) return undefined;
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        await reader.cancel().catch(() => undefined);
+        return undefined;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch {
+    return undefined;
+  }
+}
+
 // --- The cache key ---
 
 /** Lowercased, trimmed, one space between words. */
@@ -406,7 +434,7 @@ export async function handleRequest(req: Request, deps: Deps): Promise<Response>
   const userId = await deps.userId(req).catch(() => null);
   if (!userId) return json({ error: "Unauthorized" }, 401);
 
-  const parsed = parseCandidates(await req.json().catch(() => undefined));
+  const parsed = parseCandidates(await readJson(req));
   if (!parsed.ok) return json({ error: parsed.reason }, 400);
   const candidates = parsed.candidates;
   const keys = candidates.map(cacheKey);

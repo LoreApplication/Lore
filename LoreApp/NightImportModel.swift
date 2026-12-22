@@ -216,7 +216,17 @@ struct PlaceCorrectionStore {
 
     /// The stop at `latitude`, `longitude` was `place`.
     func remember(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double, now: Date = Date()) {
-        let next = PlaceHistory.remembering(place, atLatitude: latitude, longitude: longitude, in: all, now: now)
+        save(PlaceHistory.remembering(place, atLatitude: latitude, longitude: longitude, in: all, now: now))
+    }
+
+    /// The stop at `latitude`, `longitude` turned out to be someone's place, not `place`.
+    func forget(_ place: KnownPlace, atLatitude latitude: Double, longitude: Double) {
+        let before = all
+        let next = PlaceHistory.forgetting(place, atLatitude: latitude, longitude: longitude, in: before)
+        if next != before { save(next) }
+    }
+
+    private func save(_ next: [PlaceCorrection]) {
         guard let data = try? JSONEncoder().encode(next) else { return }
         defaults.set(data, forKey: key)
     }
@@ -338,6 +348,13 @@ struct ImportCard: Equatable, Identifiable {
         }
         return out
     }
+
+    /// How many of the photos to add `loadAddedPhotos` couldn't read (in iCloud only, with no
+    /// signal).
+    func missedPhotoCount(in loaded: [String: [UIImage]]) -> Int {
+        max(0, addedPhotoCount - loaded.values.reduce(0) { $0 + $1.count })
+    }
+
     var eventTitles: [String] {
         stops.compactMap(\.eventTitle).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
@@ -396,7 +413,7 @@ final class NightImportModel: ObservableObject {
     /// Nights already logged. Read each time, so a library that loads late still counts.
     var loggedDates: () -> Set<String> = { [] }
     /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
-    var loggedPlaces: () -> [KnownPlace] = { [] }
+    var loggedPlaces: () async -> [KnownPlace] = { [] }
     /// Where a stop's place changed by hand is remembered, so the next guess near there gets it
     /// right. Nil: nothing is remembered (tests that don't ask).
     var corrections: PlaceCorrectionStore?
@@ -575,7 +592,10 @@ final class NightImportModel: ObservableObject {
     // MARK: Editing the card
 
     func setTitle(_ title: String) { edit { $0.title = title } }
-    func removeStop(_ id: String) { edit { $0.removeStop(id) } }
+    func removeStop(_ id: String) {
+        edit { $0.removeStop(id) }
+        if let stop = asked[id] { feedback?.forget(stop) }
+    }
     func setTake(_ id: String, _ take: Bucket?) { edit { $0.setTake(id, take) } }
     func togglePhoto(_ id: String) { edit { $0.togglePhoto(id) } }
     /// To one of the stop's alternatives, or a place found with Search.
@@ -583,17 +603,29 @@ final class NightImportModel: ObservableObject {
     /// Either way it's the person's answer about the stop (the guess kept, the second or third
     /// choice, another place), held for Lore's crowd data until the night is kept (`feedback`).
     func change(_ id: String, to place: ImportPlace) {
-        var spot: ImportSpot?
+        var before: MatchedStop?
         var fromSearch = false
         edit { card in
             guard let i = card.stops.firstIndex(where: { $0.id == id }) else { return }
-            spot = card.stops[i].photoSpot
+            before = card.stops[i]
             fromSearch = place != card.stops[i].place && !card.stops[i].alternatives.contains(place)
                 && !card.stops[i].topOptions.contains { $0.place == place }
             card.stops[i].choose(place)
         }
-        feedback?.hold(asked[id]?.answer(picked: place, fromSearch: fromSearch))
-        if let spot, let corrections {
+        // The stop was taken off the card, or its night is being kept: nothing was answered.
+        guard let old = before else { return }
+        if let answer = asked[id]?.answer(picked: place, fromSearch: fromSearch, others: [old.place] + old.alternatives) {
+            feedback?.hold(answer)
+        } else if let stop = asked[id] {
+            // Someone's place, or a name with no pin: an earlier pick for this stop no longer
+            // stands either.
+            feedback?.forget(stop)
+        }
+        guard let spot = old.photoSpot, let corrections else { return }
+        if PrivatePlace.isPrivate(subtype: place.subtype) {
+            // The bar it was isn't remembered here either.
+            corrections.forget(KnownPlace(old.place), atLatitude: spot.latitude, longitude: spot.longitude)
+        } else {
             corrections.remember(KnownPlace(place, subtype: place.subtype, area: place.area),
                                  atLatitude: spot.latitude, longitude: spot.longitude, now: now())
         }
@@ -627,6 +659,9 @@ final class NightImportModel: ObservableObject {
                 if !stops.isEmpty {
                     turnedUp += 1
                     showedCard = true
+                    // The night starts over (the screen was closed, or its nights read again): an
+                    // answer from the time before may be about a stop that's grouped differently now.
+                    feedback?.discard(nightDate: night.date)
                     asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: accuracies)
                     phase = .card(ImportCard(date: night.date, stops: stops, clipIds: clipIds))
                     return
@@ -641,22 +676,20 @@ final class NightImportModel: ObservableObject {
     }
 
     /// What an answer about each of a card's stops is made from: where its photos were (the
-    /// stop's own spot, how high, how vague), when, and what Lore guessed and offered.
+    /// stop's own spot, how high, how vague), when, and what Lore guessed and offered. Nothing for
+    /// a stop Lore took for someone's place (`DeepvisionFeedbackContext.init(about:)`).
     static func asked(_ stops: [MatchedStop], nightDate: String, altitudes: [LocatedAltitude],
                       accuracies: [String: Double]) -> [String: DeepvisionFeedbackContext] {
         var out: [String: DeepvisionFeedbackContext] = [:]
         for stop in stops {
-            out[stop.id] = DeepvisionFeedbackContext(
-                nightDate: nightDate, pin: stop.photoSpot,
-                altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.photoIds, among: altitudes),
-                accuracy: accuracies[stop.id], arrival: stop.arrivedAt, timeZone: stop.timeZone,
-                guess: stop.place.name, options: stop.topOptions.map(\.place.name))
+            out[stop.id] = DeepvisionFeedbackContext(about: stop, nightDate: nightDate, altitudes: altitudes,
+                                                     accuracy: accuracies[stop.id])
         }
         return out
     }
 
     private func match(_ night: SuggestedNight) async throws -> [MatchedStop] {
-        let history = PlaceHistory(logged: loggedPlaces(), corrections: corrections?.all ?? [])
+        let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = photoText
         let looks = photoScenes
         let enricher = self.enricher
@@ -740,6 +773,12 @@ final class NightImportModel: ObservableObject {
             if let m = guess {
                 found.append(m)
                 earlier.append(StopStay.Earlier(m.place))
+            } else if var home = DeepvisionHouseParty.match(for: stop, transit: readings[stop.id] ?? .venue) {
+                // No bar or restaurant near the photos: someone's place. There's no guess for a closer
+                // look to settle, so nothing is asked of Google Places, and it says nothing about
+                // where the night went next.
+                home.friendTags = Deepvision.tagSuggestions(clues, place: nil)
+                found.append(home)
             }
         }
         return mergingSamePlace(found)

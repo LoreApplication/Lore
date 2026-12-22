@@ -15,24 +15,37 @@
 // Tests (offline, no secrets): deno test supabase/functions/clip-night/
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { answer, BUCKET, COVER_SECONDS, coverPath, parseRequest } from "./lib.ts";
+import { timeoutFetch } from "../_shared/timeout.ts";
+import {
+  answer,
+  BUCKET,
+  clientKey,
+  COVER_SECONDS,
+  coverPath,
+  isNightsFile,
+  parseRequest,
+  RateLimiter,
+  readJson,
+} from "./lib.ts";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const db = createClient(url, key, { auth: { persistSession: false } });
+const db = createClient(url, key, { auth: { persistSession: false }, global: { fetch: timeoutFetch() } });
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json", "cache-control": "no-store", ...extra },
+  });
+
+const limiter = new RateLimiter();
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return json({ night: null });
-  }
-  const ask = parseRequest(body);
+  // Before anything is read or looked up. The clip shows any refusal as "couldn't load, try again".
+  const wait = limiter.take(clientKey(req.headers), Date.now());
+  if (wait > 0) return json({ error: "Too many requests" }, 429, { "retry-after": String(wait) });
+  const ask = parseRequest(await readJson(req));
   if (!ask) return json({ night: null });
 
   const { data, error } = await db.rpc("clip_night", { p_night: ask.night, p_share: ask.share, p_claim: ask.claim });
@@ -45,7 +58,7 @@ Deno.serve(async (req) => {
 
   let cover: string | null = null;
   const path = coverPath(night.cover_path, url);
-  if (path) {
+  if (path && isNightsFile(path, night.id)) {
     const signed = await db.storage.from(BUCKET).createSignedUrl(path, COVER_SECONDS);
     cover = signed.data?.signedUrl ?? null;
   }

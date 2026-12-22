@@ -436,6 +436,147 @@ final class WeekRhythmTests: XCTestCase {
         XCTAssertFalse(PlanJoinRules.isToken("short"))
     }
 
+    // MARK: - The plan link
+
+    private static let token = "0123456789abcdef0123456789abcdef"
+    private static let planPage = "https://loreapplication.github.io/Lore/plan.html"
+
+    private func planToken(_ s: String, file: StaticString = #filePath, line: UInt = #line) throws -> String? {
+        PlanLink.parse(try XCTUnwrap(URL(string: s), s, file: file, line: line))?.token
+    }
+
+    func testTheWeeksRhythmIsOn() {
+        XCTAssertTrue(LaunchFlags.weekRhythm)
+    }
+
+    func testThePlanPageAndTheAppSchemeAreBothPlanLinks() throws {
+        let t = Self.token
+        for s in ["\(Self.planPage)?t=\(t)",
+                  "https://loreapplication.github.io/Lore/plan?t=\(t)",
+                  "https://loreapplication.github.io/Lore/plan/?t=\(t)",
+                  "HTTPS://LoreApplication.github.io/Lore/plan.html?t=\(t)",
+                  "\(Self.planPage)?utm=x&T=\(t)&t=second#top",
+                  "lore://plan?t=\(t)", "lore://plan/?t=\(t)", "LORE://PLAN?t=\(t)"] {
+            XCTAssertEqual(try planToken(s), t, s)
+        }
+    }
+
+    func testAPlanTokenIsTrimmedAndLowercased() throws {
+        let t = Self.token
+        XCTAssertEqual(try planToken("\(Self.planPage)?t=\(t.uppercased())"), t)
+        XCTAssertEqual(try planToken("lore://plan?t=%20\(t.uppercased())%0A"), t)
+        XCTAssertEqual(PlanLink(token: " \(t.uppercased())\n"), PlanLink(token: t))
+    }
+
+    func testAPlanLinkNeedsAWholeToken() throws {
+        let bad = ["", String(Self.token.dropLast()), Self.token + "0", "g" + Self.token.dropFirst(),
+                   "01234567-89ab-cdef-0123-456789abcdef"]
+        for t in bad {
+            XCTAssertNil(PlanLink(token: t), t)
+            XCTAssertNil(try planToken("\(Self.planPage)?t=\(t)"), t)
+            XCTAssertNil(try planToken("lore://plan?t=\(t)"), t)
+        }
+        XCTAssertNil(try planToken(Self.planPage))
+        XCTAssertNil(try planToken("\(Self.planPage)?t"))
+        XCTAssertNil(try planToken("\(Self.planPage)?code=\(Self.token)"))
+    }
+
+    func testOnlyLoresOwnPlanPageIsAPlanLink() throws {
+        let q = "?t=\(Self.token)"
+        for s in ["https://example.com/Lore/plan.html", "https://loreapplication.github.io.example.com/Lore/plan.html",
+                  "https://loreapplication.github.io/Lore/invite.html", "https://loreapplication.github.io/plan.html",
+                  "https://loreapplication.github.io/Lore/plan.html/more", "https://loreapplication.github.io/lore/plan.html",
+                  "http://loreapplication.github.io/Lore/plan.html", "ftp://loreapplication.github.io/Lore/plan.html",
+                  "https://loreapplication.github.io:443/Lore/plan.html", "https://me@loreapplication.github.io/Lore/plan.html",
+                  "https://me:pw@loreapplication.github.io/Lore/plan.html",
+                  "lore://invite", "lore://plan/more", "lore://plan:80", "lore://me@plan",
+                  "lore://loreapplication.github.io/Lore/plan.html", "https://plan"] {
+            XCTAssertNil(try planToken(s + q), s)
+        }
+        // And a plan link is never read as an invite.
+        XCTAssertNil(InviteLink.parse(try XCTUnwrap(URL(string: Self.planPage + q))))
+    }
+
+    func testAPlanLinkCutShortIsStillAPlanLink() throws {
+        for s in [Self.planPage, "\(Self.planPage)?t=0123", "lore://plan", "lore://plan?t="] {
+            let url = try XCTUnwrap(URL(string: s))
+            XCTAssertTrue(PlanLink.isPlanLink(url), s)
+            XCTAssertNil(PlanLink.parse(url), s)
+        }
+        XCTAssertFalse(PlanLink.isPlanLink(try XCTUnwrap(URL(string: "lore://invite/ABC123"))))
+        XCTAssertFalse(PlanLink.isPlanLink(try XCTUnwrap(URL(string: "https://example.com/Lore/plan.html"))))
+    }
+
+    func testARefusalWithThePlanUnreadIsAFailureNotAnAnswer() {
+        XCTAssertEqual(PlanJoinNotice.answer(status: "unavailable", planRead: false, planTitle: nil, ownerName: nil), .failed)
+        XCTAssertEqual(PlanJoinNotice.answer(status: "joined", planRead: false, planTitle: nil, ownerName: nil).title,
+                       "You're on the plan")
+        XCTAssertEqual(PlanJoinNotice.answer(status: "unavailable", planRead: true, planTitle: "T", ownerName: nil).title,
+                       "This is your plan")
+    }
+
+    func testAPlansTitleAndStopsFitTheServersLimits() {
+        XCTAssertEqual(PlanJoinRules.title("  Saturday at Dante\n"), "Saturday at Dante")
+        XCTAssertEqual(PlanJoinRules.title(" \n"), "A plan")
+        XCTAssertEqual(PlanJoinRules.title(String(repeating: "a", count: 90)).count, 80)
+        // One family emoji is 1 character on screen and 7 code points to Postgres.
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"
+        let title = PlanJoinRules.title(String(repeating: family, count: 40))
+        XCTAssertEqual(title, String(repeating: family, count: 11), "whole characters only")
+        XCTAssertLessThanOrEqual(title.unicodeScalars.count, 80)
+        XCTAssertEqual(PlanJoinRules.stopNames([" Dante ", " ", "Smalls"]), ["Dante", "Smalls"])
+        XCTAssertEqual(PlanJoinRules.stopNames(Array(repeating: "X", count: 20)).count, 12)
+    }
+
+    func testThePlansWebAddressCarriesOnlyTheToken() throws {
+        let link = try XCTUnwrap(PlanLink.parse(try XCTUnwrap(URL(string: "lore://plan?t=\(Self.token.uppercased())&title=x"))))
+        XCTAssertEqual(link.urlString, "\(Self.planPage)?t=\(Self.token)")
+        XCTAssertEqual(link.webURL.absoluteString, link.urlString)
+        XCTAssertEqual(PlanLink.parse(link.webURL), link)
+    }
+
+    func testTheShareTextEndsWithThePlanLink() throws {
+        let plan = NightPlan(start: WeekPlace(name: "Bar Pisellino"), next: [WeekPlace(name: "Smalls")])
+        let link = try XCTUnwrap(PlanLink(token: Self.token)).webURL.absoluteString
+        XCTAssertEqual(plan.shareText(title: "Saturday in the West Village", dateLabel: "Sat, Dec 19", hour: 21, link: link), """
+            Saturday in the West Village
+            Sat, Dec 19, from 9 PM
+            1. Bar Pisellino
+            2. Smalls
+            Join on Lore: https://loreapplication.github.io/Lore/plan.html?t=\(Self.token)
+            """)
+    }
+
+    func testOpeningAPlanLinkSaysWhatHappened() {
+        let joined = PlanJoinNotice(status: "joined", planTitle: "Saturday in the West Village", ownerName: "Sam")
+        XCTAssertEqual(joined.title, "You're on the plan")
+        XCTAssertEqual(joined.message, "Saturday in the West Village, from Sam. Whoever sent it confirms who came when they log the night.")
+        XCTAssertEqual(PlanJoinNotice(status: "joined", planTitle: nil, ownerName: nil).message,
+                       "Whoever sent it confirms who came when they log the night.")
+        XCTAssertEqual(PlanJoinNotice(status: "already", planTitle: "T", ownerName: nil).title, "You're already on this plan")
+        // The server shows a plan it won't let you join only to its owner.
+        XCTAssertEqual(PlanJoinNotice(status: "unavailable", planTitle: "T", ownerName: "Noah").title, "This is your plan")
+        XCTAssertEqual(PlanJoinNotice(status: "unavailable", planTitle: nil, ownerName: nil).title, "This plan isn't open to join")
+        // Leave plan is offered only when you're on it.
+        XCTAssertTrue(joined.canLeave)
+        XCTAssertTrue(PlanJoinNotice(status: "already", planTitle: "T", ownerName: nil).canLeave)
+        XCTAssertFalse(PlanJoinNotice(status: "unavailable", planTitle: "T", ownerName: "Noah").canLeave)
+        XCTAssertFalse(PlanJoinNotice.failed.canLeave)
+    }
+
+    /// The share extension links LoreCore, which uses UserDefaults, so it declares it as the app does.
+    func testTheShareExtensionHasAPrivacyManifest() throws {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let share = root.appendingPathComponent("LoreShare")
+        guard FileManager.default.fileExists(atPath: share.path) else { throw XCTSkip("LoreShare not reachable from this test run") }
+        let data = try Data(contentsOf: share.appendingPathComponent("PrivacyInfo.xcprivacy"))
+        let plist = try XCTUnwrap(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let apis = try XCTUnwrap(plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        XCTAssertEqual(apis.compactMap { $0["NSPrivacyAccessedAPIType"] as? String }, ["NSPrivacyAccessedAPICategoryUserDefaults"])
+        XCTAssertEqual(plist["NSPrivacyTracking"] as? Bool, false)
+    }
+
     // MARK: - Explore
 
     func testWherePeopleWentPutsYouAndYourFriendsFirstThenTheCrowd() {

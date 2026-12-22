@@ -241,14 +241,10 @@ public let wereYouOutLine = "Every kind of night counts."
 
 /// "Saturday morning" over the card: today's weekday and part of the day.
 public func promptDayLabel(now: Date, calendar: Calendar) -> String {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.dateFormat = "EEEE"
+    let day = DateLabelFormatters.shared.string(now, "EEEE", locale: Locale(identifier: "en_US_POSIX"), calendar: calendar)
     let hour = calendar.component(.hour, from: now)
     let part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"
-    return "\(f.string(from: now)) \(part)"
+    return "\(day) \(part)"
 }
 
 /// The words on a place card.

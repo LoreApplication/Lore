@@ -171,6 +171,10 @@ public struct DeepvisionGuess<P: GuessablePlace> {
     public let parts: [DeepvisionSignal: Double]
     /// 0 to 1: this place's share of belief, among the candidates and "none of these".
     public let probability: Double
+    /// Only you know this place: it's one of your own (logged, or picked here before), and neither
+    /// Apple Maps nor Lore's crowd has it nearby. It may be a name you typed, "Sam's apartment",
+    /// so it's never told to anyone (`DeepvisionOption.isOnlyYours`).
+    var isOnlyYours = false
 
     /// A hint beyond where it is backs this place: your own places, a sign, a plan, the crowd or
     /// friends.
@@ -257,8 +261,13 @@ public struct DeepvisionOption<P: GuessablePlace>: Equatable {
     public let score: Double?
     /// 0 to 1: its share of belief. Nil for a place only the calendar names.
     public let confidence: Double?
+    /// One of your own places that neither Apple Maps nor Lore's crowd has nearby. It may be a home
+    /// with a name you typed: offered on the phone, never sent anywhere.
+    public let isOnlyYours: Bool
 
-    public init(place: P, distance: Double? = nil, score: Double? = nil, confidence: Double? = nil) {
+    public init(place: P, distance: Double? = nil, score: Double? = nil, confidence: Double? = nil,
+                isOnlyYours: Bool = false) {
+        self.isOnlyYours = isOnlyYours
         self.place = place
         self.distance = distance
         self.score = score
@@ -269,8 +278,10 @@ public struct DeepvisionOption<P: GuessablePlace>: Equatable {
 extension DeepvisionOption: Sendable where P: Sendable {}
 
 extension DeepvisionOption {
-    /// "Hotel", "Landmark", or the place's category ("Dinner", "Drinks").
-    public var kindLabel: String { place.kind.label ?? place.category.label }
+    /// "Hotel", "Landmark", "Someone's place", or the place's category ("Dinner", "Drinks").
+    public var kindLabel: String {
+        PrivatePlace.isPrivate(subtype: place.subtype) ? PrivatePlace.subtype : place.kind.label ?? place.category.label
+    }
 
     /// "Drinks · 150 ft": what kind of place it is and how far from where the photos were, for
     /// the line under its name on a one-tap choice. Just the kind when there's no distance.
@@ -295,6 +306,9 @@ public struct DeepvisionRanking<P: GuessablePlace> {
     /// (`PlaceKind.isNotAPlaceToGo`). What a stop's place and its alternatives are taken from.
     public var offered: [DeepvisionGuess<P>] { guesses.filter(\.isOffered) }
 
+    /// The candidates only you know (`DeepvisionGuess.isOnlyYours`), by name.
+    var onlyYours: [String] { guesses.filter(\.isOnlyYours).map(\.place.name) }
+
     /// Nil when nothing nearby fits.
     public var verdict: DeepvisionVerdict? {
         guard let i = guesses.firstIndex(where: \.isOffered) else { return nil }
@@ -312,9 +326,9 @@ public struct DeepvisionRanking<P: GuessablePlace> {
         var seen = Set<String>()
         var out: [DeepvisionOption<P>] = []
         for guess in order where out.count < max(0, count) {
-            guard seen.insert(NightDraftRules.placeKey(guess.place.name)).inserted else { continue }
+            guard seen.insert(PlaceChoices.key(guess.place.name)).inserted else { continue }
             out.append(DeepvisionOption(place: guess.place, distance: guess.distance, score: guess.score,
-                                        confidence: guess.probability))
+                                        confidence: guess.probability, isOnlyYours: guess.isOnlyYours))
         }
         return out
     }
@@ -387,6 +401,11 @@ public enum Deepvision {
 
     /// "None of these" scores this: about a place one and a half accuracies away at a so-so hour.
     static let noneOfThese = -1.0
+    /// Belief is shared among this many of the best places (each name once) and "none of these".
+    public static let shortlistCount = 5
+    /// How sharply a better score takes belief from the rest of the shortlist. Set with
+    /// `DeepvisionEnrichmentGate.enrichmentConfidenceThreshold`: change one and re-run the sweep.
+    public static let shortlistSharpness = 1.5
     /// The share of doubt left by each further hint that names the same place.
     static let doubtLeft = 0.5
     /// Confidence from here is "confident", and from `likelyFrom` "likely". Below that, ask.
@@ -425,9 +444,29 @@ public enum Deepvision {
     /// How many options go with an unsure pick.
     public static let optionCount = 3
     /// Listings this close (meters) are on the very same pin: a building's directory, not
-    /// storefronts side by side. From `sharedPinCount` of them, they share one place's belief.
+    /// storefronts side by side. From `sharedPinCount` of them filed the same way, they share one
+    /// place's belief (`tenants`).
     static let samePinMeters = 1.5
     static let sharedPinCount = 3
+
+    /// How many places of one kind are at each candidate's pin, itself among them, in order.
+    /// A directory is a building's tenants that the map can't place, all filed alike: a dozen
+    /// restaurants on one point. So only listings filed the same way count. A shop or a cafe at a
+    /// bar's address is no rival of the bar's, and a bar over a restaurant is two places.
+    /// Every one of them has to be on the same pin as the rest: of three bars in a row, a step
+    /// apart, the middle one is near both others and is no more a tenant than they are.
+    /// A place listed again isn't another tenant.
+    static func tenants<P: GuessablePlace>(_ candidates: [P]) -> [Int] {
+        func filedAlike(_ a: P, _ b: P) -> Bool { a.category == b.category && (a.category != .other || a.kind == b.kind) }
+        let sharing = candidates.map { place in
+            candidates.indices.filter {
+                filedAlike(place, candidates[$0])
+                    && distanceMeters(place.latitude, place.longitude, candidates[$0].latitude, candidates[$0].longitude) <= samePinMeters
+            }
+        }
+        let counts = sharing.map { Set($0.map { PlaceChoices.key(candidates[$0].name) }).count }
+        return sharing.map { $0.map { counts[$0] }.min() ?? 1 }
+    }
 
     // MARK: The scorer
 
@@ -457,8 +496,11 @@ public enum Deepvision {
 
         // Your own places join what Apple found, once each. Then the crowd's.
         var pool = candidates
+        var fromHistory: [P] = []
         for known in corrections.map(\.place) + logged where !pool.contains(where: { PlaceGuess.same($0, known) }) {
-            pool.append(P(known: known))
+            let place = P(known: known)
+            pool.append(place)
+            fromHistory.append(place)
         }
         var fromCrowd: [P] = []
         for venue in crowd where !pool.contains(where: { venue.isSame(name: $0.name, latitude: $0.latitude, longitude: $0.longitude) }) {
@@ -467,6 +509,7 @@ public enum Deepvision {
             fromCrowd.append(place)
         }
 
+        let tenants = self.tenants(candidates)
         var seen: [P] = []
         var scored: [(place: P, distance: Double, score: Double, parts: [DeepvisionSignal: Double])] = []
         for place in pool where !seen.contains(place) {
@@ -498,9 +541,7 @@ public enum Deepvision {
             // on the very same pin is one tenant of a building, and they share one place's belief.
             // Never for a place of your own or the crowd's: someone really went there.
             if corrected == nil, known == nil, !crowdOnly {
-                let sharing = candidates.filter { other in
-                    other != place && distanceMeters(place.latitude, place.longitude, other.latitude, other.longitude) <= samePinMeters
-                }.count + 1
+                let sharing = candidates.firstIndex(of: place).map { tenants[$0] } ?? 1
                 parts[.kind] = kind.prior - (sharing >= sharedPinCount ? log(Double(sharing)) : 0)
             }
             var own = corrected != nil ? PlaceGuess.correctionBoost : 0
@@ -548,14 +589,29 @@ public enum Deepvision {
             let score = DeepvisionSignal.allCases.reduce(0.0) { $0 + (parts[$1] ?? 0) }
             scored.append((place, d, score, parts))
         }
-        scored.sort { $0.score != $1.score ? $0.score > $1.score : $0.place.name < $1.place.name }
+        // Every tie is broken the same way whatever order Apple Maps answered in: by name, then the
+        // nearer listing of that name, then where it is.
+        scored.sort { a, b in
+            if a.score != b.score { return a.score > b.score }
+            if a.place.name != b.place.name { return a.place.name < b.place.name }
+            return (a.distance, a.place.latitude, a.place.longitude) < (b.distance, b.place.latitude, b.place.longitude)
+        }
 
-        // Shares of belief: each place against the others and "none of these".
-        let top = max(scored.first?.score ?? noneOfThese, noneOfThese)
-        let total = scored.reduce(exp(noneOfThese - top)) { $0 + exp($1.score - top) }
+        // Shares of belief: each place against the shortlist (the best few, each name once) and
+        // "none of these". Not against every listing: on a dense block thirty places nobody would
+        // pick took most of the belief between them, and a clear winner looked like a close call.
+        var names = Set<String>()
+        var shortlist: [Double] = []
+        for one in scored where shortlist.count < shortlistCount {
+            if names.insert(PlaceChoices.key(one.place.name)).inserted { shortlist.append(one.score) }
+        }
+        let top = max(shortlist.first ?? noneOfThese, noneOfThese)
+        func weight(_ score: Double) -> Double { exp(shortlistSharpness * (score - top)) }
+        let total = shortlist.reduce(weight(noneOfThese)) { $0 + weight($1) }
         let guesses = scored.map {
             DeepvisionGuess(place: $0.place, distance: $0.distance, score: $0.score, parts: $0.parts,
-                            probability: exp($0.score - top) / total)
+                            probability: weight($0.score) / total,
+                            isOnlyYours: fromHistory.contains($0.place) && crowdVenue(for: $0.place) == nil)
         }
         return DeepvisionRanking(guesses: guesses, signals: signals)
     }

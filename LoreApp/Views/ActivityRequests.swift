@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// Follow requests at the top of Activity, answered right there: Accept or Decline on each row,
 /// no sheet to open first. More than `shown` waiting: the rest are one tap away ("See all").
@@ -19,6 +20,8 @@ struct ActivityRequestsSection: View {
     @State private var incoming: [FollowRequest] = []
     @State private var busy: Set<String> = []
     @State private var failure: String?
+    /// Loads of the list, and answers on their way: an older load never brings a request back.
+    @State private var freshLoads = FreshLoads()
 
     var body: some View {
         let requests = preview ?? incoming
@@ -73,7 +76,15 @@ struct ActivityRequestsSection: View {
     @MainActor
     private func load() async {
         // A failed refresh keeps what's on screen; the inbox row still leads to the full list.
-        if let fresh = try? await SupabaseAPI.shared.fetchFollowRequests() { incoming = fresh.incoming }
+        while true {
+            let ticket = freshLoads.startLoad()
+            guard let fresh = try? await SupabaseAPI.shared.fetchFollowRequests() else { return }
+            let answer = freshLoads.answer(ticket)
+            if answer == .askAgain { continue }
+            // Dropped: a newer load is on screen, or an answer is out and loads the list when it ends.
+            if answer == .apply { incoming = fresh.incoming }
+            return
+        }
     }
 
     private func answer(_ request: FollowRequest, _ work: @escaping () async throws -> Void) {
@@ -81,6 +92,7 @@ struct ActivityRequestsSection: View {
         guard !busy.contains(key) else { return }
         busy.insert(key)
         failure = nil
+        freshLoads.beginChange()
         Task { @MainActor in
             do {
                 try await work()
@@ -89,6 +101,7 @@ struct ActivityRequestsSection: View {
                 failure = followFailureMessage(error)
             }
             busy.remove(key)
+            if freshLoads.endChange() { await load() }
         }
     }
 }

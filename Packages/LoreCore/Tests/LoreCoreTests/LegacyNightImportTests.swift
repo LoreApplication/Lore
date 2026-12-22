@@ -115,6 +115,28 @@ final class LegacyNightImportTests: XCTestCase {
         XCTAssertFalse(exists("NightOutbox/\(LegacyNightImport.doneMarker)"))
     }
 
+    /// Launch audit #58: one unreadable record keeps the folder. The night beside it moved and was
+    /// sent, and came over again (a second copy on the server) at every launch after.
+    func testANightThatWasSentIsNotMovedAgainBecauseOfAnUnreadableNeighbour() throws {
+        try writeUnsent(n1, owner: a, photos: [Data([1, 2])])
+        let bad = "UnsentNights/\(a.lowercased())/broken.json"
+        try Data("not json".utf8).write(to: support.appendingPathComponent(bad))
+
+        let first = LegacyNightImport.runIfNeeded(applicationSupport: support, into: outbox)
+        XCTAssertEqual(first.imported, 1)
+        XCTAssertFalse(first.finished)
+        XCTAssertFalse(exists("UnsentNights/\(a.lowercased())/\(n1).json"))
+        XCTAssertFalse(exists("UnsentNights/\(a.lowercased())/\(n1)-0.jpg"))
+        XCTAssertTrue(exists(bad), "what can't be read is never thrown away")
+
+        // Sent, so the outbox lets go of it. Then the next launch.
+        outbox.remove(n1, ownerId: a)
+        let second = LegacyNightImport.runIfNeeded(applicationSupport: support, into: outbox)
+        XCTAssertEqual(second.imported, 0)
+        XCTAssertTrue(outbox.nights(for: a).isEmpty)
+        XCTAssertTrue(exists(bad))
+    }
+
     func testItRunsOnceAndARunAfterAnInterruptionAddsNothingTwice() throws {
         try writeUnsent(n1, owner: a)
         // An earlier run got the night across, then stopped before removing the old file.
@@ -269,6 +291,25 @@ final class LegacyNightImportTests: XCTestCase {
         XCTAssertTrue(outbox.nights(for: a).isEmpty)
         XCTAssertTrue(outbox.nights(for: b).isEmpty)
         XCTAssertTrue(exists("PendingWrites/pending-\(a).json"))
+    }
+
+    /// The same for #171's one file: the night that moved is taken out of it, and the one that
+    /// can't move stays.
+    func testANightThatWasSentIsTakenOutOfThePendingFile() throws {
+        func night(_ id: String, owner: String) -> PendingNight {
+            PendingNight(id: id, ownerId: owner, title: "Night", person: "", date: "2026-12-08", bucket: .fine, rankIndex: 0,
+                         stops: [], tags: [], createdAt: Date(timeIntervalSince1970: 500))
+        }
+        try writePending(owner: a, nights: [night(n1, owner: a), night(n2, owner: b)], held: [], photos: [], heldPhotos: [])
+        let first = LegacyNightImport.runIfNeeded(applicationSupport: support, into: outbox)
+        XCTAssertEqual(first.imported, 1)
+        XCTAssertFalse(first.finished)
+
+        outbox.remove(n1, ownerId: a)
+        let second = LegacyNightImport.runIfNeeded(applicationSupport: support, into: outbox)
+        XCTAssertEqual(second.imported, 0)
+        XCTAssertEqual(second.skipped, 1, "the other account's night is still there")
+        XCTAssertTrue(outbox.nights(for: a).isEmpty)
     }
 
     func testBothOldStoresAtOnce() throws {

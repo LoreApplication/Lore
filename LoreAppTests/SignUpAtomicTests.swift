@@ -74,6 +74,7 @@ final class FakeSignUpServer: @unchecked Sendable {
     private let lock = NSLock()
     var password = "hunter22"
     var loginExists = false
+    var usernameTaken = false
     var profileUsername: String?
     /// Replies that replace the normal answer: status 0 drops the connection.
     var redeemReply: (Int, String)? = nil
@@ -85,8 +86,10 @@ final class FakeSignUpServer: @unchecked Sendable {
     func handle(_ r: SignUpStub.Seen) -> (Int, String) {
         lock.lock(); defer { lock.unlock() }
         switch (r.method, r.path) {
-        case ("POST", "/rest/v1/rpc/code_is_valid"), ("POST", "/rest/v1/rpc/username_is_available"):
+        case ("POST", "/rest/v1/rpc/code_is_valid"):
             return (200, "true")
+        case ("POST", "/rest/v1/rpc/username_is_available"):
+            return (200, usernameTaken ? "false" : "true")
         case ("POST", "/auth/v1/signup"):
             if loginExists { return (422, Self.alreadyRegistered) }
             loginExists = true
@@ -223,6 +226,44 @@ final class SignUpAtomicTests: XCTestCase {
         XCTAssertEqual(auth.currentUsername, "dana")
     }
 
+    // MARK: The username is taken, by you
+
+    /// The bug: the first try made the whole account, every reply after it was lost, and trying again
+    /// said the person's own username was taken.
+    func testAUsernameTakenByYourOwnFinishedAccountSignsYouIn() async throws {
+        server.loginExists = true
+        server.profileUsername = "dana"
+        server.usernameTaken = true
+
+        try await signUp()
+
+        assertSignedInAsNewAccount()
+        XCTAssertTrue(requests("POST", "/auth/v1/signup").isEmpty, "no second login")
+        XCTAssertTrue(requests("POST", "/rest/v1/users").isEmpty, "no second profile")
+    }
+
+    func testAUsernameTakenBySomeoneElseStillSaysSo() async {
+        server.usernameTaken = true
+
+        let message = await signUpError()
+
+        XCTAssertEqual(message, usernameAvailabilityMessage(.taken, username: "dana"))
+        XCTAssertTrue(requests("POST", "/auth/v1/signup").isEmpty)
+        assertNothingStored()
+    }
+
+    /// Your login is there but its profile isn't, so the name belongs to someone else.
+    func testATakenUsernameWithAnUnfinishedLoginStoresNothing() async {
+        server.loginExists = true
+        server.usernameTaken = true
+
+        let message = await signUpError()
+
+        XCTAssertEqual(message, usernameAvailabilityMessage(.taken, username: "dana"))
+        assertNothingStored()
+        assertNewSessionSignedOut()
+    }
+
     // MARK: A failure after the login is created stores nothing
 
     func testDroppedConnectionAtRedeemStoresNothing() async {
@@ -348,6 +389,19 @@ final class SignUpAtomicTests: XCTestCase {
         XCTAssertEqual(message, signUpUnfinishedMessage)
         assertNothingStored()
         assertNewSessionSignedOut()
+    }
+
+    /// The profile was made and only the reply was lost: the account is whole, so it signs in. It
+    /// used to say "unfinished", and the next try said their own username was taken.
+    func testAProfileWhoseReplyWasLostSignsIn() async {
+        server.insertReply = (0, "")
+        server.profileUsername = "dana"
+
+        let message = await signUpError()
+
+        XCTAssertNil(message)
+        assertSignedInAsNewAccount()
+        XCTAssertTrue(requests("POST", "/auth/v1/logout").isEmpty)
     }
 
     func testAlreadyRegisteredIsRecognisedInEitherErrorShape() {

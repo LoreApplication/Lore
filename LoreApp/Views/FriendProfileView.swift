@@ -199,6 +199,8 @@ struct FriendProfileSheet: View {
 struct FollowPill: View {
     let state: FollowState
     var busy = false
+    /// Who it is for, in a list: VoiceOver says "Follow, Sam", not "Follow" on every row.
+    var name: String? = nil
     let action: () -> Void
 
     var body: some View {
@@ -211,8 +213,10 @@ struct FollowPill: View {
                 .background(state == .none ? Theme.accent : Theme.border)
                 .cornerRadius(Theme.radiusLG)
                 .fixedSize()
+                .minTapTarget()
         }
         .disabled(busy)
+        .accessibilityLabel(name.map { "\(title), \($0)" } ?? title)
         .accessibilityHint(hint)
     }
 
@@ -255,6 +259,7 @@ struct RequestPill: View {
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background { FaceliftAccentGround(shape: Capsule(), on: filled, off: Self.fill(filled: false)) }
                 .fixedSize()
+                .minTapTarget()
         }
         .disabled(disabled)
     }
@@ -438,7 +443,9 @@ final class FriendProfileModel: ObservableObject {
     func load() async {
         guard !didLoad else { return }
         didLoad = true
-        await reload()
+        // In a task of its own: pushing another profile cancels the page's `.task`, and a load cut
+        // off halfway read as a failure with nothing to run it again.
+        await Task { await self.reload() }.value
     }
 
     /// "You blocked @riley."
@@ -579,12 +586,15 @@ final class FriendProfileModel: ObservableObject {
     /// Like and comment counts for cards that just arrived. A failure leaves them at zero.
     private func loadSocial(for ids: [String]) async {
         let wanted = Set(ids)
+        // A reaction made while this is out is newer than the answer.
+        let stamps = ReactionWrites.shared.stamps(ids)
         guard !wanted.isEmpty,
               let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
         let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for i in posts.indices where wanted.contains(posts[i].id) {
             guard let social = byNight[posts[i].id.lowercased()] else { continue }
             posts[i].comments = social.commentCount
+            guard ReactionWrites.shared.isCurrent(stamps, for: posts[i].id) else { continue }
             posts[i].likes = social.likeCount
             posts[i].likedByMe = social.likedByMe
         }
@@ -620,7 +630,9 @@ final class FriendProfileModel: ObservableObject {
 
     func cancelRequest() async {
         await act {
-            self.state = try await SupabaseAPI.shared.cancelFollowRequest(to: self.userId)
+            // Nil: gone, but the check after it failed. The button stays as it is.
+            guard let state = try await SupabaseAPI.shared.cancelFollowRequest(to: self.userId) else { return }
+            self.state = state
             if self.state == .following { await self.loadNights() }
         }
     }

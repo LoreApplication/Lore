@@ -125,6 +125,14 @@ final class PendingTokenMaker {
     /// Tokens made, by person (`whoKey` of their name).
     private(set) var tokens: [String: String] = [:]
     private var inFlight: [String: Task<String?, Never>] = [:]
+    /// People whose last try got no answer: the row may be there, with only its reply lost.
+    private var unanswered: Set<String> = []
+    /// The token of a row already on the night for this name. Tests swap it.
+    var find: (_ nightId: String, _ name: String) async -> String? = { night, name in
+        await SupabaseAPI.shared.fetchPendingNightTags(nightId: night)
+            .last { whoKey($0.displayName) == whoKey(name) }
+            .flatMap { Invite.normalizedClaimToken($0.token) }
+    }
 
     init(nightId: String?,
          create: @escaping Create = { try await SupabaseAPI.shared.createPendingNightTag(nightId: $0, displayName: $1, phoneHash: $2) }) {
@@ -141,14 +149,24 @@ final class PendingTokenMaker {
         // Their own night when they have one, else the one this maker was made for.
         guard !unavailable, let nightId = person.nightId ?? self.nightId, SupabaseAPI.isUUID(nightId) else { return nil }
         let create = self.create
-        let task = Task<String?, Never> {
+        let find = self.find
+        let askFirst = unanswered.contains(person.key)
+        let task = Task<String?, Never> { @MainActor in
+            // Asked again after a lost reply: use the row it made instead of adding them twice.
+            if askFirst, let made = await find(nightId, person.name) {
+                self.unanswered.remove(person.key)
+                return made
+            }
             do {
-                return try await create(nightId, person.name, person.phoneHash)
+                let token = try await create(nightId, person.name, person.phoneHash)
+                self.unanswered.remove(person.key)
+                return token
             } catch let error as SupabaseAPI.Err {
                 if case .missingTable = error { self.unavailable = true }
                 if case .http(let status, _, _) = error, status == 404 { self.unavailable = true }
                 return nil
             } catch {
+                self.unanswered.insert(person.key)
                 return nil
             }
         }
@@ -236,7 +254,8 @@ enum NightClaimRunner {
         guard let token = store.current() else { return .nothing }
         do {
             let status = try await claim(token)
-            store.clear()
+            // A second invite link opened while this one was out waits its own turn.
+            if store.current() == token { store.clear() }
             if let notice = nightClaimNotice(status) {
                 guard case .claimed(_, let nightId) = status else { return .refused }
                 return .claimed(notice: notice, nightId: nightId)
@@ -334,6 +353,8 @@ final class NameOnlyLinkUndo {
     /// The card's number hash, for a contact link (its invites are remembered by it).
     var phoneHash: String?
     var writes: Task<Void, Never>?
+    /// Undo was tapped: a link still waiting for its night's first save isn't sent.
+    var undone = false
 
     init(changes: [NameOnlyLinkChange]) { self.changes = changes }
 }
@@ -345,7 +366,7 @@ struct NameOnlyLinkWriter {
     var tag: (_ nightId: String, _ friendId: String) async -> String?
     /// A waiting invite row for a contact (no text is sent). Returns its token.
     var invite: (_ nightId: String, _ name: String, _ phoneHash: String?) async -> String?
-    var untag: (_ nightId: String, _ friendId: String) async -> Void
+    var untag: (_ nightId: String, _ friendId: String) async -> String?
     var uninvite: (_ token: String) async -> Void
     /// Once they're tagged by account: the night's waiting invite rows for that name go.
     var clearInvites: (_ nightId: String, _ name: String) async -> Void
@@ -365,7 +386,15 @@ struct NameOnlyLinkWriter {
             guard SupabaseAPI.isUUID(night) else { return nil }
             return try? await SupabaseAPI.shared.createPendingNightTag(nightId: night, displayName: name, phoneHash: hash)
         },
-        untag: { night, friend in try? await SupabaseAPI.shared.removeNightTag(nightId: night, friendId: friend) },
+        untag: { night, friend in
+            do {
+                try await SupabaseAPI.shared.removeNightTag(nightId: night, friendId: friend)
+                return nil
+            } catch {
+                // They stay tagged on the server, and can see the night: never silent.
+                return "Undo didn't untag your friend. \(plainMessage(error, fallback: "Try again."))"
+            }
+        },
         uninvite: { token in await SupabaseAPI.shared.deletePendingNightTag(token: token) },
         clearInvites: { night, name in
             let key = nameOnlyKey(name)
@@ -376,7 +405,7 @@ struct NameOnlyLinkWriter {
 
     /// Writes nothing (tests and screenshots).
     static let none = NameOnlyLinkWriter(person: { _, _ in nil }, tag: { _, _ in nil }, invite: { _, _, _ in nil },
-                                         untag: { _, _ in }, uninvite: { _ in }, clearInvites: { _, _ in })
+                                         untag: { _, _ in nil }, uninvite: { _ in }, clearInvites: { _, _ in })
 }
 
 /// The "Is this the Theo…?" questions you answered (Link or Someone else), so none is asked twice.

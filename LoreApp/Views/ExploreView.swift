@@ -75,6 +75,9 @@ struct ExploreView: View {
     @State private var weekDraft: WeekDraft?
     @State private var weekToast: String?
     @State private var weekMessage: WeekMessage?
+    /// The plans you sent and joined, and the one that's open.
+    @ObservedObject private var weekPlans = WeekPlans.shared
+    @State private var weekOpenPlan: WeekOpenPlan?
     /// A block made while Explore is open: that person's nights leave the map.
     @ObservedObject private var blocks = BlockList.shared
     /// Whether your own nights are private, for "Try this night" on a night of yours.
@@ -85,6 +88,10 @@ struct ExploreView: View {
     @State private var atPlace = false
     /// Only the newest recommendation lookup may move the map.
     @State private var placeLookup = LatestRequest<String>()
+    /// The open night, when it's a Pick: Picks are made again as the map moves (`allRoutes`).
+    @State private var openPick: ExploreRoute?
+    /// The person has moved the map: a load that lands afterwards leaves it where it is.
+    @State private var movedByHand = false
     /// Only the newest toast's timer may hide it.
     @State private var toastTurn = LatestRequest<String>()
     /// The peek's floor at this text size, so large text never squeezes it before it's measured.
@@ -92,6 +99,8 @@ struct ExploreView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @GestureState private var drag: CGFloat = 0
+    /// The lists below, kept while the sheet is dragged (`ExploreListsCache`).
+    @State private var cache = ExploreListsCache()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.nightScoresVisible) private var friendScoresVisible
@@ -114,46 +123,44 @@ struct ExploreView: View {
 
     // MARK: What's on the map
 
-    private var friendRoutes: [ExploreRoute] { explore.routesInWindow }
-    private var ownRoutes: [ExploreRoute] { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
-    private var picks: [ExploreRoute] { explore.picks(near: center) }
-    private var ownInWindow: [ExploreRoute] { exploreRoutes(ownRoutes, in: explore.window, now: explore.now()) }
-    private var crowd: [ExploreRoute] { explore.crowdRoutes }
+    private var listsKey: ExploreListsCache.Key {
+        ExploreListsCache.key(model: model, explore: explore, center: center,
+                              near: scope == .nearMe ? userCoordinate : nil)
+    }
+    private var focusKey: ExploreListsCache.FocusKey {
+        ExploreListsCache.FocusKey(lists: listsKey, areaId: focusArea?.id, selectedId: selectedId)
+    }
+    /// Every list on the screen (`ExploreRouteLists`), rebuilt only when what it's made from changes.
+    private var lists: ExploreRouteLists { cache.lists(listsKey, model: model, explore: explore) }
+
+    private var friendRoutes: [ExploreRoute] { lists.friends }
+    private var picks: [ExploreRoute] { lists.picks }
+    private var crowd: [ExploreRoute] { lists.crowd }
     /// People you follow with a posted night: under `ExploreListOrder.friendsLeadAt`, Popular
     /// and Picks lead the list, and the New here shelves come up the list.
-    private var postingFriends: Int { ExploreListOrder.postingFriends(explore.friendRoutes) }
-    /// The city-wide layers have nothing for this window (below their privacy floors).
-    /// Not while another window's answer is still the one held: then they're unknown, and the
-    /// lists wait rather than fill in and un-fill.
-    private var cityLayersEmpty: Bool {
-        explore.layersAnswerWindow
-            && explore.modules.hotPlaces.isEmpty && crowd.isEmpty && explore.modules.trends.isEmpty
+    private var postingFriends: Int { lists.postingFriends }
+    /// "From your people" and "Your nights".
+    private var peopleListed: [ExploreRoute] { lists.peopleListed }
+    private var yoursListed: [ExploreRoute] { lists.yoursListed }
+    /// Every night on screen, and what the map can draw. The open night stays in it after the
+    /// lists move on without it: the server's layers landing used to close a night the list had
+    /// filled in from another window, and any Pick they covered.
+    private var allRoutes: [ExploreRoute] {
+        guard let selectedId, !lists.all.contains(where: { $0.id == selectedId }) else { return lists.all }
+        return ExploreBrowse.withSelected(lists.all, from: explore.friendRoutes + lists.own + (openPick.map { [$0] } ?? []),
+                                          selectedId: selectedId)
     }
-    /// "From your people" and "Your nights": the window's, filled from other windows while the
-    /// city layers are empty (`ExploreListOrder.filled`).
-    private var peopleListed: [ExploreRoute] {
-        ExploreListOrder.filled(inWindow: friendRoutes, all: explore.friendRoutes, cityLayersEmpty: cityLayersEmpty)
+    private var selected: ExploreRoute? {
+        guard let selectedId else { return nil }
+        return allRoutes.first { $0.id == selectedId }
     }
-    private var yoursListed: [ExploreRoute] {
-        Array(ExploreListOrder.filled(inWindow: ownInWindow, all: ownRoutes, cityLayersEmpty: cityLayersEmpty).prefix(10))
-    }
-    /// Every night on screen, and what the map can draw. `peopleListed` is in it, so a night the
-    /// list filled in from another window opens with its line and pins.
-    private var allRoutes: [ExploreRoute] { peopleListed + ownRoutes + picks + crowd }
-    private var selected: ExploreRoute? { allRoutes.first { $0.id == selectedId } }
     /// Every night, in the sheet's order, nearest first on Near me: the peek's row and the pager.
-    private var browseRoutes: [ExploreRoute] {
-        ExploreBrowse.order(ExploreListOrder.browseGroups(postingFriends: postingFriends, people: peopleListed,
-                                                          crowd: crowd, picks: picks, yours: yoursListed),
-                            near: scope == .nearMe ? userCoordinate : nil)
-    }
+    private var browseRoutes: [ExploreRoute] { lists.browse }
     private var locationAllowed: Bool { LocationManager.shared.hasPermission }
 
     /// The window's glowing areas: posted nights (your people's, yours, crowd routes) and the
     /// server's heat. Picks never light an area.
-    private var highlights: [ExploreHighlight] {
-        ExploreHighlights.make(routes: friendRoutes + ownInWindow + crowd, heat: explore.modules.heat)
-    }
+    private var highlights: [ExploreHighlight] { lists.highlights }
     private var focusedHighlight: ExploreHighlight? {
         guard let id = focusArea?.id else { return nil }
         return highlights.first { $0.id == id }
@@ -161,7 +168,7 @@ struct ExploreView: View {
     /// The open area's nights, in the sheet's order.
     private var areaRoutes: [ExploreRoute] {
         guard let h = focusedHighlight else { return [] }
-        return ExploreHighlights.routes(in: h, from: ExploreBrowse.order([browseRoutes, allRoutes]))
+        return cache.areaRoutes(focusKey) { ExploreHighlights.routes(in: h, from: lists.everyInOrder) }
     }
     /// What the pager swipes through.
     private var pagerRoutes: [ExploreRoute] { areaPaging ? areaRoutes : browseRoutes }
@@ -171,6 +178,10 @@ struct ExploreView: View {
     /// The map's focus: the open area's places (or the open night's), and how far it reaches.
     private var mapFocus: ExploreMapFocus? {
         guard focusOpen else { return nil }
+        return cache.mapFocus(focusKey) { makeMapFocus() }
+    }
+
+    private func makeMapFocus() -> ExploreMapFocus? {
         let h = focusedHighlight
         // The area's nights are this window's; the open night joins them when it came from another
         // window (`peopleListed`), so its places and its reach count too.
@@ -197,7 +208,7 @@ struct ExploreView: View {
 
     private var peekCopy: ExplorePeekCopy {
         ExplorePeekCopy.make(window: explore.window, friendRoutes: friendRoutes.count,
-                             ownRoutes: ownRoutes.count, picks: picks.count, phase: loadPhase)
+                             ownRoutes: lists.own.count, picks: picks.count, phase: loadPhase)
     }
 
     // The sheet's type (Facelift v2): Gelasio for the headline, the sections and the names, DM
@@ -224,16 +235,28 @@ struct ExploreView: View {
     /// this night").
     private func watched<Content: View>(_ content: Content) -> some View {
         content
-            .onChange(of: blocks.ids) { _, ids in explore.removeBlocked(ids) }
+            .onChange(of: blocks.ids) { _, ids in
+                explore.removeBlocked(ids)
+                refreshWeekPlans()
+            }
             .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
                 followChanged(note)
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, !skipsLoad else { return }
                 Task { await explore.refreshIfStale() }
+                // Someone may have joined, or a plan's 3 days run out, while Lore was away.
+                refreshWeekPlans()
             }
-            .onChange(of: allRoutes.map(\.id)) { _, _ in closeIfGone() }
+            .onChange(of: lists.allIds) { _, _ in closeIfGone() }
+            // The open night can be one the lists don't have (`allRoutes`).
+            .onChange(of: explore.revision) { _, _ in closeIfGone() }
             .onChange(of: selectedId) { _, _ in loadOwnVisibility() }
+    }
+
+    private func refreshWeekPlans() {
+        guard LaunchFlags.weekRhythm, !skipsLoad else { return }
+        Task { @MainActor in await weekPlans.refresh() }
     }
 
     private func followChanged(_ note: Notification) {
@@ -267,7 +290,7 @@ struct ExploreView: View {
             let pinsFit = Self.showsPins(total: total, sheet: sheetHeight, topBar: topBarHeight)
             let mapTop: CGFloat = pinsFit ? geo.safeAreaInsets.top + topBarHeight : 0
             let faces: [ExploreFaceSpot] = pinsFit
-                ? ExploreFaceSpot.make(highlights: highlights, order: browseRoutes) : []
+                ? cache.faces(listsKey) { ExploreFaceSpot.make(highlights: highlights, order: browseRoutes) } : []
             ZStack(alignment: .top) {
                 ExploreMapView(routes: allRoutes, highlights: highlights, focus: mapFocus,
                                faces: faces,
@@ -292,6 +315,7 @@ struct ExploreView: View {
                                    // they were asked for.
                                    if !skipsLoad { explore.mapMoved(to: c) }
                                },
+                               onMovedByHand: { if !movedByHand { movedByHand = true } },
                                onUserLocation: { c in
                                    // Only a real move (200 m) reorders the nights, so cards don't
                                    // shuffle while you swipe.
@@ -300,7 +324,7 @@ struct ExploreView: View {
                                    userCoordinate = c
                                    // The first fix, or one far from the cached fix the map opened on:
                                    // open on you, unless something is open.
-                                   if reframe && scope == .nearMe && !focusOpen && !atPlace { frameMap(animated: true) }
+                                   if reframe && scope == .nearMe && !focusOpen && !atPlace && !movedByHand { frameMap(animated: true) }
                                })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel("Map of nights")
@@ -359,7 +383,8 @@ struct ExploreView: View {
         .riseInScope("explore")
         // The week's rhythm: the draft night over Explore, its toast and Send the plan's sheets.
         .modifier(WeekExploreChrome(draft: $weekDraft, toast: weekToast, message: $weekMessage,
-                                    onBack: { closeWeekDraft() }))
+                                    openPlan: $weekOpenPlan, onBack: { closeWeekDraft() }))
+        .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekPlans.refresh() } }
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekSaved.refresh() } }
         .sheet(item: $share) { item in ShareSheet(items: [item.text]) }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
@@ -372,13 +397,23 @@ struct ExploreView: View {
             if locationAllowed, userCoordinate == nil {
                 userCoordinate = LocationManager.shared.lastKnownCoordinate
             }
-            if !skipsLoad { await explore.load() }
+            if !skipsLoad {
+                // Open where the map will stay: on you, or on the nights from last time. It used to
+                // sit on the whole city until the load landed, then jump.
+                if ExploreFirstFrame.framesBeforeLoad(
+                    knowsWhere: explore.hasLoaded || (scope == .nearMe && userCoordinate != nil),
+                    opensOnNight: initialArea != nil || initialSelection != nil,
+                    focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand) {
+                    frameMap(animated: false)
+                }
+                await explore.load()
+            }
             guard !Task.isCancelled else { return }
             if let initialArea {
                 openArea(initialArea, animate: false)
             } else if let initialSelection {
                 select(initialSelection, animate: false)
-            } else if ExploreFirstFrame.frames(focusOpen: focusOpen, atPlace: atPlace) {
+            } else if ExploreFirstFrame.frames(focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand) {
                 frameMap(animated: false)
             }
         }
@@ -433,6 +468,7 @@ struct ExploreView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(ExplorePeekCopy.searchPlaceholder)
         .accessibilityAddTraits(.isSearchField)
+        .accessibilityIdentifier("explore.search")
     }
 
     /// Near me (was a Near me / Friends' nights switch): frames the map around you.
@@ -720,14 +756,18 @@ struct ExploreView: View {
         }
     }
 
-    /// One row of pills; at the accessibility sizes they wrap onto more lines, never cut off.
+    /// One row of pills. They wrap onto more lines at the accessibility sizes, and wherever a
+    /// row of them is wider than the phone, never cut off.
     @ViewBuilder private var timeControl: some View {
         if Self.timeTabsWrap(typeSize) {
             WrapHStack(spacing: 6) { timeButtonItems }
         } else {
-            HStack(spacing: 6) {
-                timeButtonItems
-                Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    timeButtonItems
+                    Spacer(minLength: 0)
+                }
+                WrapHStack(spacing: 6) { timeButtonItems }
             }
         }
     }
@@ -754,6 +794,7 @@ struct ExploreView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("explore.window.\(w.rawValue)")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
@@ -982,11 +1023,15 @@ struct ExploreView: View {
 
     @ViewBuilder private var weekSections: some View {
         let data = weekData
+        let now = explore.now()
         WeekExploreSections(data: data, start: $weekStart, added: weekAdded, focusedArea: focusArea?.name,
                             onArea: { name in openWeekArea(name) },
                             onAdd: { plan in addWeekPlan(plan, data: data) },
                             onOpenPlace: { place in openWeekPlace(place) },
-                            onSave: { place in saveWeekPlace(place) })
+                            onSave: { place in saveWeekPlace(place) },
+                            sentPlans: skipsLoad ? [] : weekPlans.sent.filter { $0.isActive(at: now) },
+                            joinedPlans: skipsLoad ? [] : weekPlans.joined.filter { $0.isActive(at: now) },
+                            onOpenPlan: { weekOpenPlan = $0 })
     }
 
     /// A neighbourhood's row or pill: its glow when it has one, else the map around it. One that
@@ -1036,9 +1081,11 @@ struct ExploreView: View {
         let now = explore.now()
         let cal = Calendar.current
         let day = WeekRhythm.lensDay(now, calendar: cal)
+        let hour = NightPlan.startHour(weekday: cal.component(.weekday, from: day))
         let draft = WeekDraft(plan: plan, favorites: data.favorites, weekday: data.weekday,
                               dateLabel: WeekRhythm.format("EEE, MMM d", day, cal),
-                              hour: NightPlan.startHour(weekday: cal.component(.weekday, from: day)), photos: data.photos)
+                              hour: hour, photos: data.photos,
+                              startsAt: cal.date(bySettingHour: hour, minute: 0, second: 0, of: day))
         let again = weekAdded.contains(plan.start.key)
         if !again {
             let kept = LogDraftStore.shared.hasDraft
@@ -1056,6 +1103,8 @@ struct ExploreView: View {
 
     private func closeWeekDraft() {
         withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { weekDraft = nil }
+        // Sending it made it a plan: it joins Your plans.
+        refreshWeekPlans()
     }
 
     private func showWeekToast(_ text: String) {
@@ -1525,7 +1574,7 @@ struct ExploreView: View {
         areaPaging = true
         focusArea = ExploreArea(id: h.id, name: h.name)
         detent = .peek
-        let nights = ExploreHighlights.routes(in: h, from: ExploreBrowse.order([browseRoutes, allRoutes]))
+        let nights = ExploreHighlights.routes(in: h, from: lists.everyInOrder)
         if let first = nights.first(where: { $0.id == night }) ?? nights.first {
             select(first.id, animate: animate, area: h)
         } else {
@@ -1550,6 +1599,7 @@ struct ExploreView: View {
             areaPaging = false
             focusArea = ExploreNeighbourhoods.area(of: route)
         }
+        openPick = route.kind == .pick ? route : nil
         selectedId = id
         if pageId != id { pageId = id }
         let areaId = area?.id ?? focusArea?.id
@@ -1574,6 +1624,7 @@ struct ExploreView: View {
     private func closeFocus() {
         revealTask?.cancel()
         selectedId = nil
+        openPick = nil
         pageId = nil
         revealCount = 0
         focusArea = nil
@@ -1618,9 +1669,13 @@ struct ExploreView: View {
     private func openRecommendation(_ rec: NightRecommendation) {
         let ticket = placeLookup.begin("\(rec.id)")
         Task { @MainActor in
-            guard let item = await RecommendationPlaces.shared.mapItem(for: rec) else { return }
+            let item = await RecommendationPlaces.shared.mapItem(for: rec)
             guard placeLookup.isCurrent(ticket) else { return }
             placeLookup.finish(ticket)
+            guard let item else {
+                showWeekToast(ExplorePeekCopy.placeFailedToast)
+                return
+            }
             let c = item.placemark.coordinate
             openPlace(ExploreCoordinate(latitude: c.latitude, longitude: c.longitude))
         }
@@ -1650,6 +1705,7 @@ struct ExploreView: View {
     /// Near me: the map around you. Friends' nights (or no fix yet): this window's nights.
     private func frameMap(animated: Bool) {
         atPlace = false
+        movedByHand = false
         if scope == .nearMe, let c = userCoordinate, let region = ExploreBrowse.nearMe(c) {
             fly(to: region, animated: animated)
         } else {
@@ -1661,7 +1717,7 @@ struct ExploreView: View {
     private func fitWindow(animated: Bool) {
         var coords = highlights.map(\.center)
         if coords.isEmpty { coords = friendRoutes.flatMap { $0.stops.map(\.coordinate) } }
-        if coords.isEmpty { coords = (picks + ownInWindow).flatMap { $0.stops.map(\.coordinate) } }
+        if coords.isEmpty { coords = (picks + lists.ownInWindow).flatMap { $0.stops.map(\.coordinate) } }
         guard let fit = ExploreRegion.fitting(coords, padding: 1.6, minimumDelta: 0.03) else {
             fly(to: .newYork, animated: animated)
             return

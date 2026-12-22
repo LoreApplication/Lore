@@ -23,32 +23,75 @@ public func storedDayFormatter(timeZone: TimeZone = .current) -> DateFormatter {
 }
 
 /// `date`'s day as stored ("yyyy-MM-dd", Gregorian) in `timeZone`.
+///
+/// Worked out from the calendar, not with `storedDayFormatter`: making a formatter is slow, and
+/// Explore asks for a month of these several times in one screen update.
 public func storedDayString(_ date: Date, timeZone: TimeZone = .current) -> String {
-    storedDayFormatter(timeZone: timeZone).string(from: date)
+    let c = storedDayCalendar(timeZone: timeZone).dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
 }
 
 /// A stored "yyyy-MM-dd" as the start of that day in `timeZone`, or nil if it isn't one.
+///
+/// A day whose clocks go forward at midnight (Santiago, Cairo, Havana) starts at 1:00. A strict
+/// formatter returns nil for that day, which left its night with no date.
 public func storedDayDate(_ s: String, timeZone: TimeZone = .current) -> Date? {
-    storedDayFormatter(timeZone: timeZone).date(from: s)
+    guard let parts = storedDayParts(s) else { return storedDayFormatter(timeZone: timeZone).date(from: s) }
+    let calendar = storedDayCalendar(timeZone: timeZone)
+    guard let date = calendar.date(from: parts) else { return nil }
+    // "2026-02-30" is no day; the calendar would roll it on to March 2.
+    let back = calendar.dateComponents([.year, .month, .day], from: date)
+    return back.year == parts.year && back.month == parts.month && back.day == parts.day ? date : nil
+}
+
+/// The year, month and day of a string that is exactly "yyyy-MM-dd", or nil. Only the shape is
+/// checked, not whether the day exists.
+func storedDayParts(_ s: String) -> DateComponents? {
+    let bytes = Array(s.utf8)
+    guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-") else { return nil }
+    func number(_ range: Range<Int>) -> Int? {
+        var n = 0
+        for b in bytes[range] {
+            guard b >= UInt8(ascii: "0"), b <= UInt8(ascii: "9") else { return nil }
+            n = n * 10 + Int(b - UInt8(ascii: "0"))
+        }
+        return n
+    }
+    guard let year = number(0..<4), let month = number(5..<7), let day = number(8..<10) else { return nil }
+    return DateComponents(year: year, month: month, day: day)
+}
+
+/// The formatters behind the date labels, kept once made. Rows ask for their labels each time they
+/// are drawn, and making a `DateFormatter` costs far more than using one.
+final class DateLabelFormatters: @unchecked Sendable {
+    static let shared = DateLabelFormatters()
+    private let lock = NSLock()
+    private var kept: [String: DateFormatter] = [:]
+
+    /// `date` in `format` (or, with `template`, in the locale's own order for those fields).
+    func string(_ date: Date, _ format: String, template: Bool = false, locale: Locale, calendar: Calendar) -> String {
+        let key = [format, template ? "template" : "format", locale.identifier, "\(calendar.identifier)",
+                   calendar.timeZone.identifier].joined(separator: "|")
+        return lock.withLock {
+            if let f = kept[key] { return f.string(from: date) }
+            let f = DateFormatter()
+            f.locale = locale   // set before `calendar`: a new locale resets it
+            f.calendar = calendar
+            f.timeZone = calendar.timeZone
+            if template { f.setLocalizedDateFormatFromTemplate(format) } else { f.dateFormat = format }
+            kept[key] = f
+            return f.string(from: date)
+        }
+    }
 }
 
 /// A stored "yyyy-MM-dd" for display ("Dec 9"), in `locale`'s language. Anything else is
 /// returned unchanged. The day is read and shown in the Gregorian calendar, so it matches
 /// the stored date on any phone.
 public func formatDateLabel(_ s: String, locale: Locale = .current) -> String {
-    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
-    let parts = s.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 3 else { return s }
-    var comps = DateComponents()
-    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
     let calendar = storedDayCalendar()
-    guard let date = calendar.date(from: comps) else { return s }
-    let f = DateFormatter()
-    f.locale = locale
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.dateFormat = "MMM d"
-    return f.string(from: date)
+    guard let parts = storedDayParts(s), let date = calendar.date(from: parts) else { return s }
+    return DateLabelFormatters.shared.string(date, "MMM d", locale: locale, calendar: calendar)
 }
 
 /// The share card's date: "Dec 6, 2026", with the year (Ben's call, Dec 9), in `locale`'s
@@ -56,19 +99,9 @@ public func formatDateLabel(_ s: String, locale: Locale = .current) -> String {
 /// Gregorian calendar, like `formatDateLabel`: the phone's calendar (a Hijri locale, say) gave
 /// that calendar's month names and could move the day.
 public func formatShareCardDate(_ s: String, locale: Locale = .current) -> String {
-    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
-    let parts = s.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 3 else { return s }
-    var comps = DateComponents()
-    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
     let calendar = storedDayCalendar()
-    guard let date = calendar.date(from: comps) else { return s }
-    let f = DateFormatter()
-    f.locale = locale   // set before `calendar`: a new locale resets it
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.dateFormat = "MMM d, yyyy"
-    return f.string(from: date)
+    guard let parts = storedDayParts(s), let date = calendar.date(from: parts) else { return s }
+    return DateLabelFormatters.shared.string(date, "MMM d, yyyy", locale: locale, calendar: calendar)
 }
 
 /// A stored night date for your own nights: "Dec 9" this year, "Dec 9, 2025" for any other year.
@@ -144,19 +177,9 @@ public func statDay(_ s: String) -> Date? {
 /// "Dec 11, 1483" for 2026-12-11. `phoneCalendar` is the phone's calendar; only its time zone
 /// is used. Tests pass other calendars to check the label doesn't follow them.
 public func formatDateLabelLong(_ s: String, phoneCalendar: Calendar = .current) -> String {
-    if s.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) == nil { return s }
-    let parts = s.split(separator: "-").compactMap { Int($0) }
-    guard parts.count == 3 else { return s }
-    var comps = DateComponents()
-    comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
     let calendar = storedDayCalendar(timeZone: phoneCalendar.timeZone)
-    guard let date = calendar.date(from: comps) else { return s }
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")   // set before `calendar`: a new locale resets it
-    f.calendar = calendar
-    f.timeZone = calendar.timeZone
-    f.dateFormat = "MMM d, yyyy"
-    return f.string(from: date)
+    guard let parts = storedDayParts(s), let date = calendar.date(from: parts) else { return s }
+    return DateLabelFormatters.shared.string(date, "MMM d, yyyy", locale: Locale(identifier: "en_US_POSIX"), calendar: calendar)
 }
 
 /// The day before `now` as a stored night date (yyyy-MM-dd), in `calendar`'s time zone.

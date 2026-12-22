@@ -44,14 +44,14 @@ public enum LaunchFlags {
     /// The week's rhythm (Dec 19 mockup, "week = yes"): the Feed and Explore lead with last
     /// weekend early in the week, your saved places on Thursday and Friday and tonight at the
     /// weekend; the feed keeps going to "You're all caught up"; saved places are dots on the map;
-    /// "Send the plan". On in Debug builds (simulator runs, CI tests, PR screenshots) and off in
-    /// Release until Ben applies supabase/migrations/20261220120100_plan_joins.sql and the plan
-    /// link's page is up. No new push either way.
-    #if DEBUG
+    /// "Send the plan". On in every build, Debug and Release. No new push. "Send the plan" stores
+    /// plans and joins (a new data type), so before a build with it ships: apply
+    /// supabase/migrations/20261220120100_plan_joins.sql (until then the plan goes out as text
+    /// with no link) and 20261222120000_plan_expiry_cleanup.sql (deletes plans after 3 days and
+    /// lists the plans you joined), put up the plan link's page (/Lore/plan.html) and add `/Lore/plan*` to the
+    /// site file so the link opens Lore, and update the published privacy policy. Off would mean
+    /// the Feed and Explore as before, the same every day.
     public static let weekRhythm = true
-    #else
-    public static let weekRhythm = false
-    #endif
 
     /// Deepvision's crowd and friends hints: the app asks `deepvision_signals` what Lore's crowd
     /// and your friends logged around each stop of a night it's guessing, and the guess uses it

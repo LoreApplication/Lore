@@ -233,9 +233,10 @@ public func whoSearch(_ query: String, friends: [SBFriend], past: [WhoPastPerson
     let loreNames = Set(onLore.map { whoFold(whoName(of: $0)) })
 
     let found = contacts.compactMap { c -> (WhoContact, WhoMatch)? in
-        guard !onNight.contains(name: c.name), !loreNames.contains(whoFold(c.name)),
-              !c.allPhones.contains(where: { n in addedPhones.contains { PhoneNumber.same($0, n) } }),
-              let m = whoMatch(query, name: c.name) else { return nil }
+        // The name first: it rules out nearly every card, before its numbers are read.
+        guard let m = whoMatch(query, name: c.name),
+              !onNight.contains(name: c.name), !loreNames.contains(whoFold(c.name)),
+              !c.allPhones.contains(where: { n in addedPhones.contains { PhoneNumber.same($0, n) } }) else { return nil }
         return (c, m)
     }
     .sorted { a, b in a.1 != b.1 ? a.1 < b.1 : whoFold(a.0.name) < whoFold(b.0.name) }

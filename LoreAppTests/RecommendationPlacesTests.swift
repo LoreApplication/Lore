@@ -10,21 +10,24 @@ final class RecommendationPlacesTests: XCTestCase {
 
     private final class FakeLookup: RecommendationPlaceLooking {
         var found: Set<String> = []
+        /// Lookups that don't get an answer (offline, too slow).
+        var failing: Set<String> = []
         var itemCalls: [String] = []
         var sceneCalls = 0
 
-        func mapItem(for recommendation: NightRecommendation) async -> MKMapItem? {
+        func mapItem(for recommendation: NightRecommendation) async -> RecommendationLookup<MKMapItem> {
             itemCalls.append(recommendation.id)
-            guard found.contains(recommendation.id) else { return nil }
+            if failing.contains(recommendation.id) { return .failed }
+            guard found.contains(recommendation.id) else { return .notFound }
             let item = MKMapItem(placemark: MKPlacemark(
                 coordinate: CLLocationCoordinate2D(latitude: 40.7339, longitude: -74.0062)))
             item.name = recommendation.name
-            return item
+            return .found(item)
         }
 
-        func lookAroundScene(for item: MKMapItem) async -> MKLookAroundScene? {
+        func lookAroundScene(for item: MKMapItem) async -> RecommendationLookup<MKLookAroundScene> {
             sceneCalls += 1
-            return nil // No imagery: the card falls back.
+            return .notFound // No imagery: the card falls back.
         }
     }
 
@@ -53,6 +56,20 @@ final class RecommendationPlacesTests: XCTestCase {
         XCTAssertNil(second)
         XCTAssertEqual(fake.itemCalls, ["gone"])
         XCTAssertTrue(places.hasNoPhoto(rec("gone")))
+    }
+
+    /// Audit #17: offline isn't "this venue doesn't exist". The next tap asks again.
+    func testAFailedLookupIsAskedAgain() async {
+        let fake = FakeLookup()
+        fake.found = ["a"]
+        fake.failing = ["a"]
+        let places = RecommendationPlaces(lookup: fake)
+        let offline = await places.mapItem(for: rec("a"))
+        XCTAssertNil(offline)
+        fake.failing = []
+        let online = await places.mapItem(for: rec("a"))
+        XCTAssertEqual(online?.name, "Bar a")
+        XCTAssertEqual(fake.itemCalls, ["a", "a"])
     }
 
     func testEachVenueGetsItsOwnLookup() async {

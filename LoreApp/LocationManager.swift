@@ -228,6 +228,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     }
     /// Not private so tests can put a visit in place.
     func savePending(_ v: PendingVisit) {
+        guard visitMayReplace(savedArrival: savedVisit?.arrivedAt, with: v.arrivedAt) else { return }
         savedVisit = v
         if let data = try? JSONEncoder().encode(v) {
             UserDefaults.standard.set(data, forKey: key)
@@ -293,7 +294,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
     /// Core Location reported a visit. Saved only when it was long enough and someone is
     /// signed in; while signed out it is dropped before the place is looked up.
     func visitDetected(coord: CLLocationCoordinate2D, arrival: Date, dwell: TimeInterval) async {
-        guard isSignedIn(), dwell >= minDwell else { return }
+        // Core Location says distantPast when it doesn't know the arrival: no night to put it on.
+        guard isSignedIn(), dwell >= minDwell, arrival != Date.distantPast else { return }
         await recordVisit(coord: coord, arrival: arrival)
     }
 

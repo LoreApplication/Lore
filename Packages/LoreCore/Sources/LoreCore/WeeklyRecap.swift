@@ -119,7 +119,9 @@ public func weeklyRecap(db: AppDatabase, today: String, extraPeople: [String: [S
     var people: [String] = []
     var seenPeople = Set<String>()
     for ev in inWeek {
-        for name in [ev.person] + (extraPeople[ev.id] ?? []) {
+        // "Sam, Nia and 2 more" is several people, and the tagged names repeat them.
+        let typed = peopleNames(fromWithText: ev.person).filter(isPersonName)
+        for name in typed + (extraPeople[ev.id] ?? []) {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, seenPeople.insert(key(trimmed)).inserted else { continue }
             people.append(trimmed)

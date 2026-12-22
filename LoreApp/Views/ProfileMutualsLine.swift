@@ -38,7 +38,9 @@ final class MutualsModel: ObservableObject {
             mutuals = .empty
             return
         }
-        let result = (try? await fetch(owner)) ?? nil
+        let result: ProfileMutuals?
+        // Coming back offline keeps the people who had loaded.
+        do { result = try await fetch(owner) } catch { return }
         guard !Task.isCancelled else { return }
         mutuals = (result ?? .empty).shown(me: me, owner: owner)
     }

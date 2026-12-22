@@ -139,7 +139,7 @@ final class ExploreAppTests: XCTestCase {
         let event = ActivityEvent(id: "like:1", kind: .like, createdAt: Date(), actorId: "u-nia",
                                   actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
                                   nightId: "n1", nightTitle: "Birthday that ended on a ferry")
-        activity.fetch = { _ in [event] }
+        activity.fetch = { _ in ActivityPage(events: [event]) }
         await activity.refresh()
         XCTAssertTrue(activity.available)
         XCTAssertTrue(activity.hasUnread)
@@ -147,6 +147,59 @@ final class ExploreAppTests: XCTestCase {
         XCTAssertFalse(activity.hasUnread)
         await activity.refresh()
         XCTAssertFalse(activity.hasUnread, "nothing newer since it was opened")
+    }
+
+    private func like(_ id: String) -> ActivityEvent {
+        ActivityEvent(id: id, kind: .like, createdAt: Date(), actorId: "u-nia",
+                      actorUsername: "niabrooks", actorDisplayName: "Nia Brooks",
+                      nightId: "n1", nightTitle: "Birthday that ended on a ferry")
+    }
+
+    /// One phone, two accounts: the last account's inbox and dot don't wait for the next one.
+    func testActivityResetClearsTheLastAccountsInbox() async {
+        let activity = ActivityModel()
+        let event = like("like:1")
+        activity.fetch = { _ in ActivityPage(events: [event]) }
+        await activity.refresh()
+        XCTAssertEqual(activity.events.count, 1)
+        activity.reset()
+        XCTAssertTrue(activity.events.isEmpty)
+        XCTAssertFalse(activity.hasUnread)
+        XCTAssertFalse(activity.hasMore)
+        XCTAssertFalse(activity.loading)
+    }
+
+    /// An answer still on its way when the account logs out is dropped.
+    func testAnAnswerForTheLastAccountIsDropped() async {
+        let activity = ActivityModel()
+        let event = like("like:1")
+        activity.fetch = { [weak activity] _ in
+            await activity?.reset()
+            return ActivityPage(events: [event])
+        }
+        await activity.refresh()
+        XCTAssertTrue(activity.events.isEmpty)
+        XCTAssertFalse(activity.hasUnread)
+        // The next account's own load still works.
+        activity.fetch = { _ in ActivityPage(events: [event]) }
+        await activity.refresh()
+        XCTAssertEqual(activity.events.map(\.id), ["like:1"])
+    }
+
+    /// A failed load says so, and marks nothing as seen.
+    func testAFailedActivityLoadIsNotAnEmptyInbox() async {
+        let key = "activity.lastSeen.\(SupabaseAPI.shared.userId ?? "")"
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+        let activity = ActivityModel()
+        activity.fetch = { _ in throw URLError(.notConnectedToInternet) }
+        await activity.refresh()
+        activity.markSeen()
+        XCTAssertTrue(activity.loadFailed)
+        XCTAssertNil(activity.lastSeen)
     }
 
     // MARK: Tabs and search

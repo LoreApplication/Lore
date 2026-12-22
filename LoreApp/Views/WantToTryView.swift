@@ -3,6 +3,7 @@ import LoreCore
 
 /// The signed-in user's want-to-try list, presented as a sheet from Profile.
 /// Open items first, done items in a second group; the sort applies inside each.
+/// Each group is a photo grid: a saved night shows its first photo.
 struct WantToTryView: View {
     @Binding var isPresented: Bool
     /// Your own spots, so Maps import can match saved places to them.
@@ -14,8 +15,19 @@ struct WantToTryView: View {
     @State private var adding = false
     @State private var notice: String? = nil
     @State private var addError: String? = nil
+    /// Signed link of each source night's first photo, keyed by lowercased night id.
+    @State private var photoByNight: [String: String] = [:]
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var typedName: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private var sourceNightIds: [String] { WantToTryPhotos.nightIds(model.items.map(\.sourceNightId)) }
+
+    /// Two tiles a row; one at the accessibility text sizes, so names have room.
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: Theme.spaceMD, alignment: .top),
+              count: typeSize.isAccessibilitySize ? 1 : 2)
+    }
 
     var body: some View {
         NavigationStack {
@@ -32,8 +44,13 @@ struct WantToTryView: View {
                 .padding(18)
             }
             .background(Theme.background.ignoresSafeArea())
-            .refreshable { await model.refresh() }
+            .refreshable {
+                await model.refresh()
+                await loadPhotos()
+            }
             .task { await model.refresh() }
+            // Signed photo links: loads them, and reloads before they expire.
+            .signedPhotoReload(id: sourceNightIds) { await loadPhotos() }
             .navigationTitle("Want to try")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -127,7 +144,9 @@ struct WantToTryView: View {
                         .background(on ? Theme.accent : Theme.surface)
                         .overlay(Capsule().stroke(on ? Theme.accent : Theme.border, lineWidth: 1))
                         .clipShape(Capsule())
+                        .minTapTarget()
                 }
+                .accessibilityAddTraits(on ? .isSelected : [])
             }
             Spacer()
         }
@@ -161,17 +180,37 @@ struct WantToTryView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.vertical, 6)
             }
-            ForEach(open) { item in
-                WantToTryRow(item: item, model: model)
-            }
+            grid(open)
             if !done.isEmpty {
                 SectionLabel(n: done.count, unit: "done")
                     .padding(.top, 14)
-                ForEach(done) { item in
-                    WantToTryRow(item: item, model: model)
-                }
+                grid(done)
             }
         }
+    }
+
+    private func grid(_ items: [SBWantToTry]) -> some View {
+        LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.spaceLG) {
+            ForEach(items) { item in
+                WantToTryTile(item: item,
+                              photoURL: WantToTryPhotos.photo(forNight: item.sourceNightId, in: photoByNight),
+                              model: model)
+            }
+        }
+    }
+
+    /// One read for every source night on the list, then one signing pass for the photos shown.
+    /// A failed read keeps the photos already on screen.
+    private func loadPhotos() async {
+        let ids = sourceNightIds
+        guard !ids.isEmpty,
+              let rows = try? await SupabaseAPI.shared.fetchNightPhotoRows(nightIds: ids, withStops: false)
+        else { return }
+        let first = WantToTryPhotos.firstPhotos(rows.map { (nightId: $0.nightId, url: $0.url) })
+        let shown = await SupabaseAPI.shared.resolveNightPhotoURLs(Array(first.values))
+        guard !Task.isCancelled else { return }
+        // A stored value that isn't in our own bucket gets no link, so its tile has no photo.
+        photoByNight = first.compactMapValues { shown[$0] }
     }
 
     private var emptyState: some View {
@@ -186,10 +225,11 @@ struct WantToTryView: View {
         let name = typedName
         guard !name.isEmpty, !adding else { return }
         adding = true; notice = nil; addError = nil
+        let typed = query
         Task {
             let place = await classifyVenue(name)
             let result = await model.add(.place(place, name: name))
-            finish(result, name: name)
+            finish(result, name: name, typed: typed)
         }
     }
 
@@ -197,20 +237,23 @@ struct WantToTryView: View {
     private func addResult(_ r: PlaceResult) {
         guard !adding else { return }
         adding = true; notice = nil; addError = nil
+        let typed = query
         Task {
             let full = await searcher.resolve(r)
             let result = await model.add(.place(full, name: r.name))
-            finish(result, name: r.name)
+            finish(result, name: r.name, typed: typed)
         }
     }
 
-    private func finish(_ result: WantToTrySaveResult, name: String) {
+    /// `typed`: what was in the field when the add started. Anything typed since is the next
+    /// place, and stays.
+    private func finish(_ result: WantToTrySaveResult, name: String, typed: String) {
         adding = false
         switch result {
         case .added:
-            query = ""
+            if query == typed { query = "" }
         case .alreadyOpen:
-            query = ""
+            if query == typed { query = "" }
             notice = "\(name) is already on your list."
         case .failed(let message):
             addError = "\(name) wasn't saved. \(message)"
@@ -218,12 +261,13 @@ struct WantToTryView: View {
     }
 }
 
-// MARK: - Row
+// MARK: - Tile
 
-/// One saved place or night: the name, when it was added (or done), the user's
-/// note, and a menu to edit the note or remove the row.
-private struct WantToTryRow: View {
+/// One saved place or night: its photo (or an icon), the name, when it was added (or done),
+/// the user's note, and a menu to edit the note or remove it.
+private struct WantToTryTile: View {
     let item: SBWantToTry
+    let photoURL: String?
     @ObservedObject var model: WantToTryModel
     @State private var editing = false
     @State private var draft = ""
@@ -231,44 +275,29 @@ private struct WantToTryRow: View {
     @State private var error: String? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: icon)
-                    .font(Theme.caption.weight(.semibold))
-                    // Fixed-size clipped frame: cap so the glyph isn't cut off at large text sizes.
-                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                    .foregroundColor(item.isDone ? Theme.textSecondary : Theme.accent)
-                    .frame(width: 28, height: 28)
-                    .background(item.isDone ? Theme.border.opacity(0.5) : Theme.accentWash)
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item.placeName)
-                        .font(Theme.body.weight(.semibold))
-                        .foregroundColor(item.isDone ? Theme.textSecondary : Theme.text)
-                        .strikethrough(item.isDone, color: Theme.textSecondary)
-                    Text(meta).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                }
-                Spacer(minLength: 4)
-                if busy {
-                    ProgressView().scaleEffect(0.7).frame(width: Theme.minTarget, height: Theme.minTarget)
-                } else {
-                    Menu {
-                        Button(action: startEditing) {
-                            Label(hasNote ? "Edit note" : "Add note", systemImage: "pencil")
-                        }
-                        Button(role: .destructive, action: remove) {
-                            Label("Remove", systemImage: "trash")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .font(Theme.body.weight(.semibold))
-                            .foregroundColor(Theme.textSecondary)
-                            .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Options for \(item.placeName)")
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            picture
+                .overlay(alignment: .topTrailing) { options }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.placeName)
+                    .font(Theme.body.weight(.semibold))
+                    .foregroundColor(item.isDone ? Theme.textSecondary : Theme.text)
+                    .strikethrough(item.isDone, color: Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(meta).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !editing, hasNote {
+                    Text(item.note ?? "")
+                        .font(Theme.caption).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, Theme.spaceXS)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(WantToTryPhotos.accessibilityLabel(
+                name: item.placeName, meta: meta, note: editing ? nil : item.note))
 
             if editing {
                 TextField("What do you want to try there?", text: $draft, axis: .vertical)
@@ -277,30 +306,117 @@ private struct WantToTryRow: View {
                     .padding(10)
                     .background(Theme.surface).cornerRadius(10)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.fieldBorder, lineWidth: 1))
-                    .padding(.leading, 38)
-                HStack(spacing: 16) {
-                    Spacer()
-                    Button("Cancel") { editing = false; error = nil }
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
-                    Button("Save note") { saveNote() }
-                        .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
-                        .disabled(busy)
+                // Stacked when the two don't fit side by side in a half-width tile.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 16) {
+                        cancelButton
+                        saveButton
+                    }
+                    VStack(alignment: .trailing, spacing: Theme.spaceMD) {
+                        saveButton
+                        cancelButton
+                    }
                 }
-            } else if let note = item.note, !note.isEmpty {
-                Text(note)
-                    .font(Theme.caption).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 38)
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             if let error = error {
                 Text(error).font(Theme.caption).foregroundColor(Theme.accent)
-                    .padding(.leading, 38)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.vertical, 10)
-        .overlay(Rectangle().fill(Theme.border).frame(height: 1), alignment: .bottom)
-        .failureHaptic(error)
+    }
+
+    /// A square: the night's photo, or the icon on accent wash while there is none
+    /// (no source night, no photo, still loading, or a link that didn't load).
+    private var picture: some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let url = photoURL, let u = URL(string: url) {
+                    AsyncImage(url: u) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                                .overlay(alignment: .topLeading) { if item.isDone { doneBadge } }
+                        case .failure:
+                            // A link that ran out: the screen signs its photos again.
+                            fallback.onAppear { SignedPhotoFailure.report(url) }
+                        default:
+                            fallback
+                        }
+                    }
+                } else {
+                    fallback
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            .accessibilityHidden(true)
+    }
+
+    private var fallback: some View {
+        ZStack {
+            Theme.accentWash
+            Image(systemName: icon)
+                .font(Theme.score)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .foregroundColor(item.isDone ? Theme.textSecondary : Theme.accent)
+        }
+    }
+
+    /// Marks a done item whose photo covers the checkmark icon.
+    private var doneBadge: some View {
+        Image(systemName: "checkmark")
+            .font(Theme.caption.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .foregroundColor(Theme.textSecondary)
+            .frame(width: 28, height: 28)
+            .background(Theme.surface)
+            .clipShape(Circle())
+            .padding(Theme.spaceSM)
+    }
+
+    /// The options menu, in the picture's corner so the name gets the tile's full width.
+    @ViewBuilder
+    private var options: some View {
+        if busy {
+            ProgressView().scaleEffect(0.7)
+                .frame(width: 30, height: 30)
+                .background(Theme.surface)
+                .clipShape(Circle())
+                .frame(width: Theme.minTarget, height: Theme.minTarget)
+        } else {
+            Menu {
+                Button(action: startEditing) {
+                    Label(hasNote ? "Edit note" : "Add note", systemImage: "pencil")
+                }
+                Button(role: .destructive, action: remove) {
+                    Label("Remove", systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(Theme.body.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .foregroundColor(Theme.textSecondary)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.surface)
+                    .clipShape(Circle())
+                    .frame(width: Theme.minTarget, height: Theme.minTarget)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Options for \(item.placeName)")
+        }
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel") { editing = false; error = nil }
+            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.textSecondary)
+    }
+
+    private var saveButton: some View {
+        Button("Save note") { saveNote() }
+            .font(Theme.caption.weight(.semibold)).foregroundColor(Theme.accent)
+            .disabled(busy)
     }
 
     private var hasNote: Bool { !(item.note ?? "").isEmpty }
@@ -344,7 +460,7 @@ private struct WantToTryRow: View {
     private func remove() {
         busy = true; error = nil
         Task {
-            // On success the row leaves the list, so only a failure needs handling.
+            // On success the tile leaves the list, so only a failure needs handling.
             if let err = await model.delete(item) {
                 busy = false
                 error = "Couldn't remove it. \(err)"

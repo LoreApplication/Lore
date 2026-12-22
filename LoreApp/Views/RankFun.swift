@@ -525,6 +525,8 @@ struct RankGutView: View {
     /// The face's column (0 Loved it, 1 Good, 2 Meh), so it can fly to the ribbon.
     var onPickColumn: (Bucket, Int) -> Void = { _, _ in }
     @State private var picked: Bucket? = nil
+    /// Drops the tap that answered the question before this one, tapped twice.
+    @State private var tapGate = AnswerTapGate()
     @State private var choosingPlace = false
     @State private var entered = false
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -567,6 +569,7 @@ struct RankGutView: View {
         .scrollBounceBehavior(.basedOnSize)
         }
         .onAppear {
+            tapGate.shown(at: ProcessInfo.processInfo.systemUptime)
             if reduceMotion || MotionEnv.still { entered = true } else {
                 withAnimation(.timingCurve(0.2, 0.9, 0.3, 1, duration: 0.56)) { entered = true }
             }
@@ -660,7 +663,7 @@ struct RankGutView: View {
     private func gutButton(_ b: Bucket, column: Int) -> some View {
         let on = picked == b
         return Button {
-            guard picked == nil else { return }
+            guard picked == nil, tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
             LNHaptics.selection()
             picked = b
             onPickColumn(b, column)
@@ -946,7 +949,7 @@ struct RankCompareView: View {
                 if let chip = chip {
                     Label(chip, systemImage: "arrow.up")
                         .ln(11.5).foregroundColor(LN.text)
-                        .padding(.horizontal, 11).frame(height: 26)
+                        .padding(.horizontal, 11).padding(.vertical, 3).frame(minHeight: 26)
                         .background(Capsule().fill(LN.fill))
                 }
                 Text(question)
@@ -1061,6 +1064,8 @@ struct RankNightGutView: View {
     let canUndo: Bool
     let onUndo: () -> Void
     let onPick: (Bucket) -> Void
+    /// Drops the tap that answered the question before this one, tapped twice.
+    @State private var tapGate = AnswerTapGate()
 
     var body: some View {
         ScrollView {
@@ -1072,7 +1077,11 @@ struct RankNightGutView: View {
                 VStack(spacing: Theme.spaceMD) {
                     ForEach([Bucket.loved, .fine, .meh], id: \.self) { b in
                         // A gut take, as on a stop's: a selection tap.
-                        Button(action: { LNHaptics.selection(); onPick(b) }) {
+                        Button(action: {
+                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                            LNHaptics.selection()
+                            onPick(b)
+                        }) {
                             HStack(spacing: Theme.spaceMD) {
                                 ReactionFaceView(kind: b, size: 30)
                                 Text(RankFunCopy.nightBand(b)).ln(15.5, .semibold)
@@ -1094,6 +1103,7 @@ struct RankNightGutView: View {
                 RankQuietActions(showsPass: false, canUndo: canUndo, onUndo: onUndo)
             }
         }
+        .onAppear { tapGate.shown(at: ProcessInfo.processInfo.systemUptime) }
     }
 }
 

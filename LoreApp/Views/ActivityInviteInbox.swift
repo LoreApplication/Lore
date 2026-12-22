@@ -119,7 +119,7 @@ struct InviteInboxSection: View {
         return layout {
             VStack(alignment: .leading, spacing: 3) {
                 Text(InviteInbox.heading)
-                    .font(.system(size: 17, weight: .semibold)).foregroundColor(Facelift.Colors.text)
+                    .scaledFont(size: 17, weight: .semibold).foregroundColor(Facelift.Colors.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(InviteInbox.note)
@@ -180,7 +180,7 @@ struct InviteInboxRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.name)
-                    .font(.system(size: 15, weight: .semibold)).foregroundColor(Facelift.Colors.text)
+                    .scaledFont(size: 15, weight: .semibold).foregroundColor(Facelift.Colors.text)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(InviteInbox.detail(entry))
                     .font(Facelift.Fonts.mono(11.5, relativeTo: .caption)).foregroundColor(Facelift.Colors.textSecondary)

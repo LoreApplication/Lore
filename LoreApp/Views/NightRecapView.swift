@@ -53,6 +53,8 @@ struct NightRecapView: View {
     @State private var comments: [SBNightComment] = []
     /// The comments sheet works on a feed post; this one stands for this night.
     @State private var commentsPost: FeedPost
+    /// The comments couldn't be loaded, so none on screen doesn't mean there are none.
+    @State private var commentsFailed = false
     /// Redraws "who ranked what" when the copies cache changes (your nights finish loading).
     @ObservedObject private var rankedCopies = RankedCopiesObserver.shared
     /// The friend's night you left, if this one was your copy of it: offers the way back.
@@ -73,9 +75,10 @@ struct NightRecapView: View {
     private let sharedPreview: Bool
     /// "Share this night" from the profile's #1 card: the share card opens once the page is up.
     private let opensShareCard: Bool
-    /// The big title's frame on screen, for the top bar (`NightHeaderChrome`). Far below the bar
-    /// until it's measured, so the bar starts clear.
-    @State private var titleFrame = CGRect(x: 0, y: 10_000, width: 0, height: 0)
+    /// The top bar's chrome, worked out from the big title's frame (`NightHeaderChrome`). Only the
+    /// answer is kept, not the frame: the frame changes on every scrolled frame, and storing it
+    /// redrew the whole page each time. The bar starts clear, as if the title were far below it.
+    @State private var headerChrome = NightHeaderChrome.state(titleMinY: 10_000, titleMaxY: 10_000, barBottom: 0)
     @Environment(\.colorScheme) private var colorScheme
     /// Hall of Fame: your mark (the orb by the title), the friends who put their side of this
     /// night in theirs, "Send to Ben and Jake", and Make room when the year is full.
@@ -218,7 +221,11 @@ struct NightRecapView: View {
                     }
                     .coordinateSpace(name: Self.scrollSpace)
                     .ignoresSafeArea(edges: .top)
-                    .onPreferenceChange(NightTitleFrameKey.self) { titleFrame = $0 }
+                    .onPreferenceChange(NightTitleFrameKey.self) { frame in
+                        let next = NightHeaderChrome.state(titleMinY: Double(frame.minY), titleMaxY: Double(frame.maxY),
+                                                           barBottom: Double(barBottom))
+                        if next != headerChrome { headerChrome = next }
+                    }
                     .onAppear {
                         guard let anchor = fixture?.scrollTo else { return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { proxy.scrollTo(anchor, anchor: .top) }
@@ -457,8 +464,7 @@ struct NightRecapView: View {
     /// chrome fades in as the title comes up, and the title shows small in it once the big one
     /// is under it.
     private func topBar(barBottom: CGFloat, safeTop: CGFloat, width: CGFloat) -> some View {
-        let state = NightHeaderChrome.state(titleMinY: Double(titleFrame.minY), titleMaxY: Double(titleFrame.maxY),
-                                            barBottom: Double(barBottom))
+        let state = headerChrome
         return HStack(spacing: 10) {
             Button { isPresented = false } label: { FaceliftCircle(symbol: "chevron.left", glass: true) }
                 .buttonStyle(.plain)
@@ -706,6 +712,16 @@ struct NightRecapView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
+            if commentsFailed && comments.isEmpty {
+                // Not "add the first comment": there may be some, they just didn't load.
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Couldn't load the comments.")
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    TextLinkButton(title: "Try again") { Task { await loadComments() } }
+                        .accessibilityIdentifier("night.comments.retry")
+                }
+            } else {
             Button { showComments = true } label: {
                 Text(nightCommentsLink(total: comments.count, shown: shown.count))
                     .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
@@ -714,6 +730,7 @@ struct NightRecapView: View {
             }
             .buttonStyle(.plain)
             .padding(.top, -Theme.spaceSM)
+            }
         }
     }
 
@@ -911,8 +928,12 @@ struct NightRecapView: View {
 
     @MainActor
     private func loadComments() async {
-        guard fixture == nil, onServer,
-              let loaded = try? await SupabaseAPI.shared.fetchComments(nightId: eveningId) else { return }
+        guard fixture == nil, onServer else { return }
+        guard let loaded = try? await SupabaseAPI.shared.fetchComments(nightId: eveningId) else {
+            if !Task.isCancelled { commentsFailed = true }
+            return
+        }
+        commentsFailed = false
         comments = loaded
         commentsPost.comments = loaded.count
     }
@@ -1600,12 +1621,14 @@ struct ShareNudgeCard: View {
             Text(shareNudgeAction)
                 .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(Theme.text)
+                .minTapTarget(alignment: .leading)
         }
         .disabled(saving)
         Button(action: onDismiss) {
             Text(shareNudgeDismiss)
                 .font(Theme.body)
                 .foregroundColor(Theme.textSecondary)
+                .minTapTarget(alignment: .leading)
         }
         .disabled(saving)
     }

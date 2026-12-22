@@ -166,6 +166,8 @@
 		FACEA771000000000000B104 /* FaceliftScreens.swift in Sources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A104 /* FaceliftScreens.swift */; };
 		FACEA771000000000000B105 /* PlayfairDisplay-BoldItalic.ttf in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */; };
 		FACEA771000000000000B106 /* PlayfairDisplay-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */; };
+		5A4E00000000000000000008 /* LoreCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5A4E00000000000000000007 /* LoreCore */; };
+		5A4E0000000000000000000E /* LoreShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5A4E0000000000000000000C /* LoreShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -190,6 +192,13 @@
 			remoteGlobalIDString = C11C00000000000000000010;
 			remoteInfo = LoreClip;
 		};
+		5A4E00000000000000000010 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5FC968301A2B41678751E23C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A4E00000000000000000003;
+			remoteInfo = LoreShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -202,6 +211,17 @@
 				C11C00000000000000000031 /* LoreClip.app in Embed App Clips */,
 			);
 			name = "Embed App Clips";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A4E0000000000000000000D /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5A4E0000000000000000000E /* LoreShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -366,6 +386,7 @@
 		C11C00000000000000000003 /* LoreClip.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LoreClip.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FACEA771000000000000A105 /* PlayfairDisplay-BoldItalic.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = PlayfairDisplay-BoldItalic.ttf; sourceTree = "<group>"; };
 		FACEA771000000000000A106 /* PlayfairDisplay-OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = PlayfairDisplay-OFL.txt; sourceTree = "<group>"; };
+		5A4E0000000000000000000C /* LoreShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LoreShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -376,6 +397,13 @@
 				LoreClip.entitlements,
 			);
 			target = C11C00000000000000000010 /* LoreClip */;
+		};
+		5A4E00000000000000000002 /* Exceptions for "LoreShare" folder in "LoreShare" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 5A4E00000000000000000003 /* LoreShare */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -396,6 +424,14 @@
 				C11C00000000000000000002 /* Exceptions for "LoreClip" folder in "LoreClip" target */,
 			);
 			path = LoreClip;
+			sourceTree = "<group>";
+		};
+		5A4E00000000000000000001 /* LoreShare */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5A4E00000000000000000002 /* Exceptions for "LoreShare" folder in "LoreShare" target */,
+			);
+			path = LoreShare;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -433,6 +469,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A4E00000000000000000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A4E00000000000000000008 /* LoreCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -443,6 +487,7 @@
 				RKTST0022FF7600100395BE1 /* LoreAppTests.xctest */,
 				SIMUI0022FF7600100395BE1 /* LoreAppUITests.xctest */,
 				C11C00000000000000000003 /* LoreClip.app */,
+				5A4E0000000000000000000C /* LoreShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -559,6 +604,7 @@
 				A5C0DE5E1A0000000000A001 /* LoreAppTests */,
 				SIMUI00C2FF7600100395BE1 /* LoreAppUITests */,
 				C11C00000000000000000001 /* LoreClip */,
+				5A4E00000000000000000001 /* LoreShare */,
 				CD2E67E32FF1DA47004A59CE /* Frameworks */,
 				021987877650470B91343AE3 /* Products */,
 			);
@@ -683,11 +729,13 @@
 				BB80A540F2A14F61AA5691FC /* Frameworks */,
 				2959A680E3284159A7E336A3 /* Resources */,
 				C11C00000000000000000030 /* Embed App Clips */,
+				5A4E0000000000000000000D /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				C11C00000000000000000032 /* PBXTargetDependency */,
+				5A4E0000000000000000000F /* PBXTargetDependency */,
 			);
 			name = LoreApp;
 			packageProductDependencies = (
@@ -743,6 +791,29 @@
 			productReference = C11C00000000000000000003 /* LoreClip.app */;
 			productType = "com.apple.product-type.application.on-demand-install-capable";
 		};
+		5A4E00000000000000000003 /* LoreShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A4E00000000000000000009 /* Build configuration list for PBXNativeTarget "LoreShare" */;
+			buildPhases = (
+				5A4E00000000000000000004 /* Sources */,
+				5A4E00000000000000000005 /* Frameworks */,
+				5A4E00000000000000000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A4E00000000000000000001 /* LoreShare */,
+			);
+			name = LoreShare;
+			packageProductDependencies = (
+				5A4E00000000000000000007 /* LoreCore */,
+			);
+			productName = LoreShare;
+			productReference = 5A4E0000000000000000000C /* LoreShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -761,6 +832,9 @@
 						TestTargetID = DD55D023AD674FD1B944C5DC;
 					};
 					C11C00000000000000000010 = {
+						CreatedOnToolsVersion = 26.0;
+					};
+					5A4E00000000000000000003 = {
 						CreatedOnToolsVersion = 26.0;
 					};
 					SIMUI0012FF7600100395BE1 = {
@@ -789,6 +863,7 @@
 				RKTST0012FF7600100395BE1 /* LoreAppTests */,
 				SIMUI0012FF7600100395BE1 /* LoreAppUITests */,
 				C11C00000000000000000010 /* LoreClip */,
+				5A4E00000000000000000003 /* LoreShare */,
 			);
 		};
 /* End PBXProject section */
@@ -819,6 +894,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				C11C00000000000000000023 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A4E00000000000000000006 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -993,6 +1075,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A4E00000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1010,6 +1099,11 @@
 			isa = PBXTargetDependency;
 			target = C11C00000000000000000010 /* LoreClip */;
 			targetProxy = C11C00000000000000000033 /* PBXContainerItemProxy */;
+		};
+		5A4E0000000000000000000F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A4E00000000000000000003 /* LoreShare */;
+			targetProxy = 5A4E00000000000000000010 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1119,7 +1213,7 @@
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -1155,7 +1249,7 @@
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
-				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
+				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Lore looks for past afternoon and evening plans at bars, restaurants and shows, so it can suggest nights to add. Your calendar is never uploaded to Lore. A night you keep starts with its event's name, which you can change.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lore uses when and where your photos were taken, and any signs in them, to suggest nights and places. It also lets you attach photos to a night. Your phone reads them, and a photo is never uploaded unless you choose to add it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Lore saves your share cards to your photo library when you choose Save Image.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -1322,6 +1416,56 @@
 			};
 			name = Release;
 		};
+		5A4E0000000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LoreShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		5A4E0000000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = LoreShare/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Lore;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.noahbutler.LoreApp.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1370,6 +1514,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		5A4E00000000000000000009 /* Build configuration list for PBXNativeTarget "LoreShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A4E0000000000000000000A /* Debug */,
+				5A4E0000000000000000000B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -1389,6 +1542,10 @@
 			productName = LoreCore;
 		};
 		C11C00000000000000000014 /* LoreCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoreCore;
+		};
+		5A4E00000000000000000007 /* LoreCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LoreCore;
 		};

@@ -106,7 +106,7 @@ struct FindFriendsView: View {
         .unfollowConfirmation($confirmUnfollow) { prompt in
             runFollow(prompt.userId) {
                 try await SupabaseAPI.shared.unfollow(prompt.userId)
-                return .none
+                return FollowState.none
             }
         }
         .onAppear {
@@ -183,8 +183,9 @@ struct FindFriendsView: View {
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .background(Theme.accent).cornerRadius(Theme.radiusLG)
                 }
-                Text("Your contacts are matched privately and never posted.")
+                Text("Your contacts are matched privately and never posted. [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .tint(Theme.accent)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 30).padding(.horizontal, Theme.spaceXL)
 
@@ -368,7 +369,8 @@ struct FindFriendsView: View {
                 }
             }
             Spacer()
-            FollowPill(state: state(for: user.id), busy: followBusy.contains(user.id)) { toggleFollow(user) }
+            FollowPill(state: state(for: user.id), busy: followBusy.contains(user.id),
+                       name: user.displayName?.isEmpty == false ? user.displayName : user.username) { toggleFollow(user) }
             ModerationMenu(target: .user(id: user.id, name: user.username), circled: false)
         }
         .padding(.vertical, Theme.spaceMD).padding(.horizontal, Theme.spaceLG)
@@ -395,8 +397,9 @@ struct FindFriendsView: View {
             // never flashes up as someone to invite. Your own card is left out too.
             let mine = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone
             invitable = ContactSync.invitableContacts(contacts, matches: matches, myPhone: mine)
-            following = (try? await SupabaseAPI.shared.followingAmong(matches.map { $0.id })) ?? []
-            requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(matches.map { $0.id })) ?? [])
+            // A failed check says nothing: people you follow must not turn back to "Follow".
+            let states = await SupabaseAPI.shared.followStates(among: matches.map { $0.id })
+            states.apply(following: &following, requested: &requested)
         } catch {
             matchFailed = true
             invitable = contacts  // matching failed, but inviting still works
@@ -454,9 +457,8 @@ struct FindFriendsView: View {
                 let r = try await SupabaseAPI.shared.searchUsers(trimmed)
                 if !Task.isCancelled {
                     results = r
-                    let f = (try? await SupabaseAPI.shared.followingAmong(r.map { $0.id })) ?? []
-                    following.formUnion(f)
-                    requested.formUnion((try? await SupabaseAPI.shared.requestedAmong(r.map { $0.id })) ?? [])
+                    let states = await SupabaseAPI.shared.followStates(among: r.map { $0.id })
+                    states.apply(following: &following, requested: &requested)
                     loading = false
                 }
             } catch let e {
@@ -493,7 +495,7 @@ struct FindFriendsView: View {
                 } else if state(for: user.id) == .following {
                     runFollow(user.id) {
                         try await SupabaseAPI.shared.unfollow(user.id)
-                        return .none
+                        return FollowState.none
                     }
                 }
             }
@@ -505,12 +507,13 @@ struct FindFriendsView: View {
     }
 
     /// One follow change, with the same one-line failure a profile page shows.
-    private func runFollow(_ userId: String, _ work: @escaping () async throws -> FollowState) {
+    private func runFollow(_ userId: String, _ work: @escaping () async throws -> FollowState?) {
         guard !followBusy.contains(userId) else { return }
         followBusy.insert(userId)
         Task { @MainActor in
             do {
-                setState(try await work(), for: userId)
+                // Nil: a cancelled request whose check failed. The button stays as it is.
+                if let state = try await work() { setState(state, for: userId) }
                 error = nil
             } catch let e {
                 error = plainMessage(e, fallback: "Couldn't save that. Try again.")

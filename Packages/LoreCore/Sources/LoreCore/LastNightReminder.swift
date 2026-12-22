@@ -135,6 +135,14 @@ public func nightDay(of date: Date, calendar: Calendar) -> Date {
     return dayBefore
 }
 
+/// Whether a detected visit may be saved over the one already kept, by their arrival times. One
+/// with an unknown arrival (nil, or Core Location's `distantPast`) never takes the place of one
+/// whose arrival is known: it has no night to be asked about.
+public func visitMayReplace(savedArrival: Date?, with arrival: Date?) -> Bool {
+    func known(_ date: Date?) -> Bool { date != nil && date != Date.distantPast }
+    return known(arrival) || !known(savedArrival)
+}
+
 /// The night (yyyy-MM-dd, the evening) a detected visit belongs to. A visit that began
 /// before 7 AM is part of the night before (`nightAfterMidnightEndHour`, the timeline rule);
 /// otherwise it's the day it began.

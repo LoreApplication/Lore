@@ -85,3 +85,17 @@ public struct FeedPager<Night> {
         return shown
     }
 }
+
+/// The feed's bottom row, which asks for the next page while it's on screen.
+///
+/// Only the last card used to ask, once, as it appeared. Appearing while a page or a refresh was
+/// still out, it was turned away and nothing asked again, so the feed just ended.
+public enum FeedPaging {
+    /// The row is there whenever another page could be asked for right now. It leaves while a load
+    /// is out and comes back after it, and coming back on screen is what asks again. Never after a
+    /// failure: Try again does that, so a dead connection isn't asked over and over.
+    public static func showsNextPageRow(hasMore: Bool, isLoading: Bool, isRefreshing: Bool,
+                                        isLoadingMore: Bool, failed: Bool) -> Bool {
+        hasMore && !isLoading && !isRefreshing && !isLoadingMore && !failed
+    }
+}

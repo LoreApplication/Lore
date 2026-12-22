@@ -19,8 +19,10 @@ final class TopNightVisibilityStore: ObservableObject {
     private let defaults: UserDefaults
     /// The account `shown` belongs to.
     private var loadedFor: String?
-    /// Counts `set` calls, so a `load` that started before one doesn't undo it.
+    /// Counts `set` calls and saves that ended, so a `load` that started before one doesn't undo it.
     private var changes = 0
+    /// One save at a time, the latest choice last, and a failed one back to what the server has.
+    private var sync = LatestValueSync(true)
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -41,33 +43,46 @@ final class TopNightVisibilityStore: ObservableObject {
         // A hide or show tapped while this was out wins: the older answer would bring the card
         // back over a choice the server already saved.
         guard let fresh = try? await fetch(), currentUser() == uid, changes == changesBefore else { return }
-        shown = fresh
+        sync.loaded(fresh)
+        shown = sync.shown
         defaults.set(fresh, forKey: Self.cacheKey(uid))
     }
 
     /// Shows the change straight away and saves it. On a failure it goes back and the sentence to
-    /// show is returned.
+    /// show is returned. Tapped again while a save is out, that save sends the newer choice when it
+    /// ends: two at once could land in either order.
     @MainActor @discardableResult
     func set(_ value: Bool) async -> String? {
         guard let uid = currentUser() else { return ProfileShelf.saveFailed }
         switchTo(uid)
         guard value != shown else { return nil }
         changes += 1
-        shown = value
-        do {
-            _ = try await write(value)
-            defaults.set(value, forKey: Self.cacheKey(uid))
-            return nil
-        } catch {
-            if currentUser() == uid { shown = !value }
-            return ProfileShelf.saveFailed
+        let first = sync.want(value)
+        shown = sync.shown
+        guard var sending = first else { return nil }
+        while true {
+            var saved = false
+            do {
+                _ = try await write(sending)
+                saved = true
+                defaults.set(sending, forKey: Self.cacheKey(uid))
+            } catch { /* `finish` goes back to what the server has */ }
+            // Another account's choice is on screen now: this one's is done with.
+            guard currentUser() == uid, loadedFor == uid else { return saved ? nil : ProfileShelf.saveFailed }
+            changes += 1
+            let wanted = shown
+            let next = sync.finish(saved: saved)
+            shown = sync.shown
+            guard let next else { return shown == wanted ? nil : ProfileShelf.saveFailed }
+            sending = next
         }
     }
 
     @MainActor
     private func switchTo(_ uid: String) {
         guard loadedFor != uid else { return }
-        shown = (defaults.object(forKey: Self.cacheKey(uid)) as? Bool) ?? true
+        sync = LatestValueSync((defaults.object(forKey: Self.cacheKey(uid)) as? Bool) ?? true)
+        shown = sync.shown
         loadedFor = uid
     }
 
@@ -75,6 +90,7 @@ final class TopNightVisibilityStore: ObservableObject {
     /// Screenshot screens only: nothing loads or saves.
     @MainActor
     func setForScreenshots(_ value: Bool) {
+        sync = LatestValueSync(value)
         shown = value
         loadedFor = currentUser()
     }

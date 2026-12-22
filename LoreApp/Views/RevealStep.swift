@@ -49,6 +49,8 @@ struct RankStepView: View {
 
     /// The finished session's reveal, held until the last climb screen has moved on.
     @State private var pendingResult: RevealResult? = nil
+    /// Drops the second half of a double tap, which would answer the next question.
+    @State private var tapGate = AnswerTapGate()
 
     var body: some View {
         Group {
@@ -83,7 +85,10 @@ struct RankStepView: View {
                             seedLabel: session.mode == "eveningTriage" ? "suggested" : "your pick",
                             linkTitle: session.canRankEveryStop ? Self.rankEveryStopAction : nil,
                             onLink: { session.rankEveryStop() },
-                            onPick: { b in session.beginSearch(b) }
+                            onPick: { b in
+                                guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                session.beginSearch(b)
+                            }
                         )
                     }
 
@@ -93,6 +98,7 @@ struct RankStepView: View {
                                         onUndo: { session.undoCompare() },
                                         onSkip: { session.skipCompare() },
                                         onTooTough: { session.tooTough() }) { newWins in
+                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
                             session.answerCompare(newIsBetter: newWins)
                         }
                     }
@@ -100,22 +106,14 @@ struct RankStepView: View {
             }
         }
         // The session ranks a copy of model.db; a library load waits until this closes.
-        .onAppear { model.rankingSessionStarted() }
+        .onAppear {
+            model.rankingSessionStarted()
+            // Encoded while the night is ranked, so saving it at the end has only bytes to write.
+            UploadJPEGs.warm(uploadPhotos)
+        }
         .onDisappear { model.rankingSessionEnded() }
         .onChange(of: session.finished) { _, finished in
-            if finished, var result = session.result {
-                let matched = Self.matchedStops(session, drafts: flow.stops)
-                // Before commit: commit starts syncNight, which claims these once stop ids exist.
-                stageStopPhotos(matched)
-                model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
-                             taggedFromNightId: flow.taggedFromNightId)
-                // The share card on the reveal uses the photos on the phone: they upload a moment
-                // after the night saves, so the server doesn't have them yet (BB-40).
-                result.photos = revealPhotos(matched, nightPhotos: flow.photos)
-                result.spotImages = session.stopImages
-                pendingResult = result
-                revealWhenClimbsAreDone()
-            }
+            if finished { saveRankedNight() }
         }
         .onChange(of: session.climbs.count) { _, _ in revealWhenClimbsAreDone() }
         // Rating a best guess confirms it (`BestGuess.standing`).
@@ -153,6 +151,47 @@ struct RankStepView: View {
             flow.stops[i].bestGuess = false
         }
         session.revision += 1
+    }
+
+    /// Every photo that goes up with the night: its stops' and its own.
+    private var uploadPhotos: [UIImage] { flow.stops.flatMap(\.photos) + flow.photos }
+
+    /// Ranking finished: the night is saved, at once when its photos are encoded already and it
+    /// has none of its own. Otherwise the encoding, and writing the night's photos to disk, happen
+    /// off the main thread first. A library load is held back meanwhile (`rankingSessionStarted`),
+    /// so the night isn't saved over one.
+    @MainActor
+    private func saveRankedNight() {
+        guard session.result != nil else { return }
+        let photos = uploadPhotos
+        let nightPhotos = flow.photos
+        guard !nightPhotos.isEmpty || !UploadJPEGs.missing(photos).isEmpty else {
+            commitRankedNight()
+            return
+        }
+        model.rankingSessionStarted()
+        Task { @MainActor in
+            await UploadJPEGs.encode(photos)
+            let written = await model.writeNightPhotos(nightPhotos)
+            commitRankedNight(writtenPhotos: written)
+            model.rankingSessionEnded()
+        }
+    }
+
+    @MainActor
+    private func commitRankedNight(writtenPhotos: WrittenPhotos? = nil) {
+        guard var result = session.result else { return }
+        let matched = Self.matchedStops(session, drafts: flow.stops)
+        // Before commit: commit starts syncNight, which claims these once stop ids exist.
+        stageStopPhotos(matched)
+        model.commit(session.work, addedId: session.eveningId, pendingPhotos: flow.photos,
+                     writtenPhotos: writtenPhotos, taggedFromNightId: flow.taggedFromNightId)
+        // The share card on the reveal uses the photos on the phone: they upload a moment
+        // after the night saves, so the server doesn't have them yet (BB-40).
+        result.photos = revealPhotos(matched, nightPhotos: flow.photos)
+        result.spotImages = session.stopImages
+        pendingResult = result
+        revealWhenClimbsAreDone()
     }
 
     /// Saved first, then the reveal once the climb on screen (if any) has moved on.
@@ -789,6 +828,9 @@ struct RevealStepView: View {
                 revealContent
                     .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 20)
             }
+            .overlayPreferenceValue(ConfettiOriginKey.self) { origin in
+                confettiBurst(from: origin)
+            }
             .overlayPreferenceValue(HallOfFameFlightKey.self) { anchors in
                 orbOnPhoto(anchors)
             }
@@ -800,6 +842,24 @@ struct RevealStepView: View {
         .sheet(isPresented: $showShareCard) {
             // nightId nil: the night may not be on the server yet, so the card isn't saved to it here.
             ShareCardEditor(nightId: nil, data: shareData, isPresented: $showShareCard)
+        }
+    }
+
+    /// The confetti, centered on the rank number or the first log's title. Drawn over the whole page,
+    /// not the row: its box is wider than the number and hangs off the screen's edge, and anywhere
+    /// inside the "reveal.rank" view (even hidden from VoiceOver, even outside the row's combined
+    /// element) it stretched the row's VoiceOver frame off the screen too.
+    @ViewBuilder
+    private func confettiBurst(from origin: Anchor<CGRect>?) -> some View {
+        if let origin, !still, tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: result.isFirstLog) {
+            GeometryReader { geo in
+                let rect = geo[origin]
+                LNConfetti(progress: confetti)
+                    .frame(width: 260, height: result.isFirstLog ? 200 : 220)
+                    .position(x: rect.midX, y: rect.midY)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 
@@ -910,7 +970,7 @@ struct RevealStepView: View {
                 HStack(spacing: 10) {
                     Label(streak, systemImage: "flame")
                         .ln(13, .bold).foregroundColor(LN.text)
-                        .padding(.horizontal, 12).frame(height: 30)
+                        .padding(.horizontal, 12).padding(.vertical, 3).frame(minHeight: 30)
                         .background(Capsule().fill(LN.g1.opacity(0.22)))
                         .fixedSize()
                     Text(RankFunCopy.streakSub.lowercased()).lnMono(11.5).foregroundColor(LN.text2)
@@ -964,20 +1024,24 @@ struct RevealStepView: View {
 
     /// Great and good: the big "#1" in the gradient, "of your 15 nights", the band and score, and
     /// "New #1 night" for a new #1 (with the confetti).
+    /// At the accessibility sizes the words go under the number: beside it, the two ran off the
+    /// screen.
     private var rankRow: some View {
-        HStack(alignment: .center, spacing: 16) {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                             : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+        return layout {
             RankCountUpText(rank: result.position, total: result.total, progress: counted ? 1 : 0,
                             size: numberSize)
                 .foregroundStyle(LN.gradient)
+                .lineLimit(1)
+                // A three-digit rank is wider than a phone at the largest sizes: it shrinks to fit.
+                .minimumScaleFactor(stacked ? 0.3 : 1)
                 .padding(.trailing, 8).padding(.bottom, 8)
-                .fixedSize()
-                .scaleEffect(popped || still ? 1 : 0.3)
+                .fixedSize(horizontal: !stacked, vertical: true)
+                .scaleEffect(popped || still ? 1 : 0.3, anchor: stacked ? .leading : .center)
                 .opacity(popped || still ? 1 : 0)
-                .overlay {
-                    if tier.confetti(isNewNumberOne: isNewNumberOne, isFirstLog: false), !still {
-                        LNConfetti(progress: confetti).frame(width: 260, height: 220).allowsHitTesting(false)
-                    }
-                }
+                .anchorPreference(key: ConfettiOriginKey.self, value: .bounds) { $0 }
             VStack(alignment: .leading, spacing: 3) {
                 Text(ofLine).ln(15).foregroundColor(LN.text2)
                 if result.bucket != nil {
@@ -985,9 +1049,10 @@ struct RevealStepView: View {
                 }
                 if isNewNumberOne {
                     Text(RevealTier.newNumberOnePill).ln(12, .bold).foregroundColor(LN.ink)
-                        .padding(.horizontal, 10).frame(height: 26)
+                        .multilineTextAlignment(.leading)
+                        .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 26)
                         .background(Capsule().fill(LN.gradient))
-                        .fixedSize()
+                        .fixedSize(horizontal: !stacked, vertical: true)
                         .padding(.top, 6)
                 }
             }
@@ -1026,11 +1091,7 @@ struct RevealStepView: View {
                 .font(.system(size: numberSize * 0.5, weight: .semibold, design: .serif).italic())
                 .foregroundStyle(LN.gradient)
                 .fixedSize(horizontal: false, vertical: true)
-                .overlay {
-                    if tier.confetti(isNewNumberOne: false, isFirstLog: true), !still {
-                        LNConfetti(progress: confetti).frame(width: 260, height: 200).allowsHitTesting(false)
-                    }
-                }
+                .anchorPreference(key: ConfettiOriginKey.self, value: .bounds) { $0 }
             if let bucket = result.bucket {
                 Text(RankFunCopy.nightBand(bucket)).ln(17, .bold).foregroundColor(LN.text)
             }
@@ -1063,7 +1124,7 @@ struct RevealStepView: View {
             Spacer(minLength: Theme.spaceSM)
             if p.isNewNumberOne {
                 Text("New #1").ln(12, .bold).foregroundColor(LN.ink)
-                    .padding(.horizontal, 10).frame(height: 26)
+                    .padding(.horizontal, 10).padding(.vertical, 3).frame(minHeight: 26)
                     .background(Capsule().fill(LN.gradient))
                     .fixedSize()
             }
@@ -1238,6 +1299,14 @@ struct RevealClimbCard: View {
             }
         }
         .padding(Theme.spaceMD)
+    }
+}
+
+/// Where the reveal's confetti bursts from: the rank number, or the first log's title.
+private struct ConfettiOriginKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 

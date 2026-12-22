@@ -2,11 +2,11 @@ import XCTest
 @testable import LoreCore
 
 final class PrivatePlaceTests: XCTestCase {
-    func testNameIsWhatWasTypedElseHouseParty() {
+    func testNameIsWhatWasTypedElseSomeonesPlace() {
         XCTAssertEqual(PrivatePlace.name(typed: "  Sam's place "), "Sam's place")
         XCTAssertEqual(PrivatePlace.name(typed: "Sam's\nplace"), "Sam's place")
-        XCTAssertEqual(PrivatePlace.name(typed: ""), "House party")
-        XCTAssertEqual(PrivatePlace.name(typed: nil), "House party")
+        XCTAssertEqual(PrivatePlace.name(typed: ""), DeepvisionConfig.defaultHousePartyLabel)
+        XCTAssertEqual(PrivatePlace.name(typed: nil), DeepvisionConfig.defaultHousePartyLabel)
         XCTAssertEqual(PrivatePlace.name(typed: String(repeating: "a", count: 90)).count, 60)
     }
 
@@ -23,5 +23,11 @@ final class PrivatePlaceTests: XCTestCase {
         XCTAssertTrue(PrivatePlace.isPrivate(subtype: "Someone's place"))
         XCTAssertFalse(PrivatePlace.isPrivate(subtype: nil))
         XCTAssertFalse(PrivatePlace.isPrivate(subtype: "Bar"))
+    }
+
+    func testTheLabelSaysSomeonesPlace() {
+        XCTAssertEqual(PrivatePlace.defaultName, "Someone's place")
+        XCTAssertEqual(PrivatePlace.actionTitle, "Someone's place")
+        XCTAssertEqual(DeepvisionHouseParty.place().name, "Someone's place")
     }
 }

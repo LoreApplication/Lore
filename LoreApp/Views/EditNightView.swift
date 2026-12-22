@@ -272,6 +272,8 @@ struct EditNightView: View {
                 .padding(18)
             }
             .onAppear { openOnFocus(proxy) }
+            // Nothing changes under a save that is waiting for its photos.
+            .allowsHitTesting(!loading)
             }
             .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
             .background(Theme.background.ignoresSafeArea())
@@ -281,6 +283,7 @@ struct EditNightView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Cancel") { isPresented = false }
                         .foregroundColor(Theme.textSecondary)
+                        .disabled(loading)
                 }
             }
         }
@@ -291,7 +294,7 @@ struct EditNightView: View {
         }
         .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
         // While new stops are being ranked, Edit Night can't be swiped away underneath.
-        .interactiveDismissDisabled(newStops != nil)
+        .interactiveDismissDisabled(newStops != nil || loading)
         .sheet(item: $rerank, onDismiss: rankNextNewStop) { target in
             RerankView(target: target, model: model,
                        isPresented: Binding(
@@ -417,8 +420,23 @@ struct EditNightView: View {
     private func save() {
         // The sheet stays open after Save while new stops are ranked. A second Save would
         // stage the same photos again and start the ranking over, so it only runs once.
-        guard newStops == nil else { return }
+        guard newStops == nil, !loading else { return }
         loading = true
+        // Photos not encoded yet are encoded off the main thread first, with the sheet held as it
+        // is under "Saving…". Then everything saves in the same order as when none are waiting.
+        let photos = stops.flatMap(\.photos)
+        guard nightIsOnServer, !UploadJPEGs.missing(photos).isEmpty else { return finishSave() }
+        let userId = SupabaseAPI.shared.userId
+        Task { @MainActor in
+            await UploadJPEGs.encode(photos)
+            // Logged out meanwhile: nothing is saved or queued under the next account.
+            guard isStillSignedIn(as: userId) else { return }
+            finishSave()
+        }
+    }
+
+    @MainActor
+    private func finishSave() {
         // Only stops that were on the night when the sheet opened can have a server row.
         let picked = stops.filter { !$0.photos.isEmpty && openedStopIds.contains($0.tmpId) }
         // Stops this sheet added. `updateNight` saves everything else and holds these back:

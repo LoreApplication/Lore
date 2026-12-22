@@ -103,8 +103,9 @@ final class OwnPeopleModel: ObservableObject {
                 people = Self.fromCircle(.empty)
             }
         }
-        // Who you follow: they show up even before you log a night with them. Offline: nobody.
-        let followed = (try? await fetchFollows()) ?? []
+        // Who you follow: they show up even before you log a night with them. A failed request keeps
+        // the ones that had loaded.
+        let followed = (try? await fetchFollows()) ?? follows
         guard !Task.isCancelled else { return }
         lastPeople = people
         hiddenNow = hidden()

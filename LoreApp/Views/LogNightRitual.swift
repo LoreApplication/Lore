@@ -761,7 +761,7 @@ struct LNFaceOffCard: View {
                 .overlay(alignment: .topLeading) {
                     if let tag {
                         Text(tag).ln(11.5, .bold).foregroundColor(.white)
-                            .padding(.horizontal, 9).frame(height: 24)
+                            .padding(.horizontal, 9).padding(.vertical, 3).frame(minHeight: 24)
                             .background(Capsule().fill(Color(red: 20 / 255, green: 18 / 255, blue: 16 / 255).opacity(0.92)))
                             .padding(10)
                     }
@@ -970,7 +970,7 @@ struct LNStopRow: View {
                     ProgressView().scaleEffect(0.8)
                 } else if stop.bestGuess {
                     Text(BestGuess.check).ln(13, .bold).foregroundColor(LN.ink)
-                        .padding(.horizontal, 13).frame(height: 30)
+                        .padding(.horizontal, 13).padding(.vertical, 3).frame(minHeight: 30)
                         .background(Capsule().fill(LN.gradient))
                 } else {
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundColor(LN.text2)
@@ -1090,8 +1090,8 @@ struct LogStopsMap: View {
         let lats = coords.map(\.latitude), lons = coords.map(\.longitude)
         let center = CLLocationCoordinate2D(latitude: (lats.min()! + lats.max()!) / 2,
                                             longitude: (lons.min()! + lons.max()!) / 2)
-        let span = MKCoordinateSpan(latitudeDelta: max(0.004, (lats.max()! - lats.min()!) * 1.8),
-                                    longitudeDelta: max(0.004, (lons.max()! - lons.min()!) * 1.8))
+        let span = MKCoordinateSpan(latitudeDelta: min(180, max(0.004, (lats.max()! - lats.min()!) * 1.8)),
+                                    longitudeDelta: min(360, max(0.004, (lons.max()! - lons.min()!) * 1.8)))
         position = .region(MKCoordinateRegion(center: center, span: span))
     }
 }
@@ -1166,7 +1166,7 @@ struct LNPlaceCard: View {
                 Spacer(minLength: 4)
                 if best {
                     Text(BestGuess.bestGuessTag).ln(10.5, .regular, .mono).foregroundColor(LN.ink)
-                        .padding(.horizontal, 9).frame(height: 24)
+                        .padding(.horizontal, 9).padding(.vertical, 3).frame(minHeight: 24)
                         .background(Capsule().fill(LN.gradient))
                 }
             }
@@ -1191,8 +1191,12 @@ struct LNTileCard: View {
     var big = false
     var on = false
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        // At the accessibility sizes the whole name shows: two places with the same first word
+        // looked the same.
+        let lines: Int? = typeSize.isAccessibilitySize ? nil : 1
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2) {
                 PlaceArt(category: category)
@@ -1205,8 +1209,10 @@ struct LNTileCard: View {
                         }
                     }
                     .padding(.bottom, 7)
-                Text(name).lnSerif(18).foregroundColor(LN.text).lineLimit(1).padding(.horizontal, 5)
-                Text(meta).lnMono(11).foregroundColor(LN.text2).lineLimit(1).padding(.horizontal, 5)
+                Text(name).lnSerif(18).foregroundColor(LN.text).lineLimit(lines).padding(.horizontal, 5)
+                    .multilineTextAlignment(.leading)
+                Text(meta).lnMono(11).foregroundColor(LN.text2).lineLimit(lines).padding(.horizontal, 5)
+                    .multilineTextAlignment(.leading)
             }
             .padding(.horizontal, 7).padding(.top, 7).padding(.bottom, 11)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(big ? LN.card : LN.fill))
@@ -1302,6 +1308,7 @@ struct BestGuessSheet: View {
 /// "Anywhere else?": add a stop. Places near the first and the last stop as cards, and the search
 /// (the only place in the flow with typing).
 struct AddStopSheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var stops: [StopDraft]
     /// "Somewhere else" on a best guess: the new place takes that stop's time and photos.
     var replacing: String? = nil
@@ -1357,7 +1364,9 @@ struct AddStopSheet: View {
     private func group(_ title: String, _ places: [DraftPlaceCandidate], at minutes: Int) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).lnMono(11.5).foregroundColor(LN.text2).padding(.horizontal, 6).padding(.top, 14)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            // One per row at the accessibility sizes: half a phone can't hold a name that big.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 2),
+                      spacing: 8) {
                 ForEach(Array(places.enumerated()), id: \.offset) { _, p in
                     LNTileCard(name: p.name, meta: p.category.label.lowercased() + (p.area.map { " · \($0.lowercased())" } ?? ""),
                                category: p.category) { add(p, at: minutes) }
@@ -1390,7 +1399,8 @@ struct AddStopSheet: View {
 struct StopEditSheet: View {
     @Binding var stops: [StopDraft]
     let tmpId: String
-    @Binding var photosLoading: Bool
+    /// True as a pick starts loading, false once it is done, each once.
+    let onPhotosLoading: (Bool) -> Void
     let onDone: () -> Void
 
     private var one: Binding<[StopDraft]> {
@@ -1422,7 +1432,9 @@ struct StopEditSheet: View {
             }
             .padding(.horizontal, LN.edge).padding(.top, 8).padding(.bottom, 20)
         }
-        .onPreferenceChange(PhotosLoadingKey.self) { photosLoading = $0 }
+        // Not `PhotosLoadingKey`: this sheet can be closed while photos still load, and then its
+        // last word was "loading", which left Rank off for good.
+        .environment(\.photosLoadingSink, onPhotosLoading)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(34)

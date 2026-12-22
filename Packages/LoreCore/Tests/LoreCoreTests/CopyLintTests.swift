@@ -4,8 +4,8 @@ import LoreCore
 
 /// The copy side of docs/emotion-guardrails.md, enforced. Every string literal in the app's
 /// copy is checked against phrases that guilt, pressure, exclude or call someone out:
-/// - Swift under `LoreApp/`, `LoreClip/` (the App Clip) and `Packages/LoreCore/Sources/` (LoreCore
-///   holds a lot of copy)
+/// - Swift under `LoreApp/`, `LoreClip/` (the App Clip), `LoreShare/` (the share extension) and
+///   `Packages/LoreCore/Sources/` (LoreCore holds a lot of copy)
 /// - the push templates in `supabase/functions/push-notify/` (not `_test.ts`)
 /// - any Localizable files (`.strings`, `.xcstrings`, `.stringsdict`) under `LoreApp/`
 ///
@@ -347,6 +347,7 @@ final class CopyLintTests: XCTestCase {
     static let copyFiles: [CopyFile] = {
         var paths = CopyLintTests.files(under: "LoreApp", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
         paths += CopyLintTests.files(under: "LoreClip", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
+        paths += CopyLintTests.files(under: "LoreShare", extensions: ["swift", "strings", "xcstrings", "stringsdict"])
         paths += CopyLintTests.files(under: "Packages/LoreCore/Sources", extensions: ["swift"])
         paths += CopyLintTests.files(under: "supabase/functions/push-notify", extensions: ["ts"])
             .filter { !$0.hasSuffix("_test.ts") }

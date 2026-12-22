@@ -28,9 +28,11 @@ final class NightsListLazyTests: XCTestCase {
     private static func title(_ i: Int) -> String { String(format: "Outing %02d", i) }
 
     /// 60 ranked nights, best first, one stop each.
-    private func modelWith60Nights() -> AppModel {
+    private func modelWith60Nights() -> AppModel { model(nights: 60) }
+
+    private func model(nights: Int) -> AppModel {
         var db = emptyDatabase()
-        for i in 1...60 {
+        for i in 1...nights {
             let id = "night-\(i)"
             let stop = "stop-\(i)"
             db.items[stop] = Venue(id: stop, name: "Place \(i)", category: .drinks, eveningId: id,
@@ -82,11 +84,15 @@ final class NightsListLazyTests: XCTestCase {
 
     /// Hosts the Nights list in a scroll view on a phone-sized window and lets it lay out.
     private func show(_ list: NightsView) -> (host: UIHostingController<AnyView>, window: UIWindow) {
+        show(page: list, size: CGSize(width: XLLayoutProbe.phone.width, height: 852))
+    }
+
+    private func show<Page: View>(page: Page, size: CGSize) -> (host: UIHostingController<AnyView>, window: UIWindow) {
         let host = UIHostingController(rootView: AnyView(
-            NavigationStack { ScrollView { list } }))
+            NavigationStack { ScrollView { page } }))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
-        window.frame = CGRect(x: 0, y: 0, width: XLLayoutProbe.phone.width, height: 852)
+        window.frame = CGRect(origin: .zero, size: size)
         window.rootViewController = host
         window.isHidden = false
         host.view.frame = window.bounds
@@ -136,6 +142,36 @@ final class NightsListLazyTests: XCTestCase {
         let end = labels(in: host.view)
         XCTAssertTrue(titlesShown(end).contains(60), "the last night is built once scrolled to: \(end.suffix(40))")
         XCTAssertTrue(end.contains { $0.contains("#60") }, "with its rank")
+    }
+
+    /// Regression (InvitedFriendJourneyTests, iPhone 15 Pro Max): Profile froze for good with 3
+    /// nights. The list sits under the header, the shelf and the calendar, so on that phone it
+    /// starts just below the screen; as a lazy stack it kept building and dropping its cards, a
+    /// new layout each time. A short list is built whole now, wherever it starts: every card is
+    /// there before any scroll, and the page settles.
+    func testAShortListUnderATallHeaderIsBuiltWholeWhereverItStarts() throws {
+        try Self.enableAccessibility()
+        for header in stride(from: CGFloat(700), through: 1_150, by: 75) {
+            let list = NightsView(model: model(nights: 3), showsWeekRecap: false, timeline: true)
+            let page = VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: header)
+                list
+            }
+            let (host, window) = show(page: page, size: CGSize(width: 440, height: 956))
+            defer { close(window) }
+            let shown = titlesShown(labels(in: host.view))
+            XCTAssertEqual(shown, [1, 2, 3], "every card is built with \(header) pt above the list")
+        }
+    }
+
+    /// The Nights tab's own list (`timeline: true`) stays lazy for a long history.
+    func testALongTimelineBuildsOnlyTheCardsNearTheScreen() throws {
+        try Self.enableAccessibility()
+        let (host, window) = show(NightsView(model: modelWith60Nights(), showsWeekRecap: false, timeline: true))
+        defer { close(window) }
+        let shown = titlesShown(labels(in: host.view))
+        XCTAssertTrue(shown.contains(1), "the first card is on screen")
+        XCTAssertLessThan(shown.count, 20, "cards built at the top: \(shown.sorted())")
     }
 
     /// The round-3 list Profile shows while the tabs are hidden (`simple: true`, `SimpleNightRow`):

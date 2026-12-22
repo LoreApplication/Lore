@@ -181,6 +181,23 @@ public enum NightsTab {
         }
     }
 
+    // MARK: Building the list
+
+    /// The most nights a list of night cards builds all at once.
+    public static let builtWholeLimit = 12
+
+    /// Whether a list of `count` nights is built whole, or card by card as it scrolls in.
+    ///
+    /// A long history has to be lazy: 60 cards at once were 924 accessibility elements (#230). A
+    /// short one gains nothing from it and can hang. The list starts under the header, the shelf
+    /// and the calendar, so on a big phone (iPhone 15 Pro Max, 3 nights) all of it can sit just
+    /// past the bottom of the screen, where the lazy stack kept changing its mind about which
+    /// cards to build, each change asking for another layout. `count` is every night, not the
+    /// filtered ones, so picking a filter never swaps the list's container.
+    public static func buildsWholeList(count: Int) -> Bool {
+        count <= builtWholeLimit
+    }
+
     // MARK: Words
 
     /// "1 night", "24 nights".

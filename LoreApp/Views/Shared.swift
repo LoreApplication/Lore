@@ -843,6 +843,27 @@ struct WrapHStack: Layout {
     }
 }
 
+/// The stack a list of night cards sits in, on a page that scrolls: a plain stack for a short list,
+/// a lazy one for a long history (`NightsTab.buildsWholeList`). Both are as wide as the page.
+///
+/// For the lazy one, give every `ForEach` element exactly one view: a row that is sometimes one
+/// view and sometimes two changes the stack's count and length as it is built and dropped.
+struct NightListStack<Content: View>: View {
+    /// Every night in the list, whatever filter is on.
+    let count: Int
+    let spacing: CGFloat
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if NightsTab.buildsWholeList(count: count) {
+            VStack(alignment: .leading, spacing: spacing, content: content)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            LazyVStack(alignment: .leading, spacing: spacing, content: content)
+        }
+    }
+}
+
 /// The width a wrapping flow (ChoiceCardView.MetaFlow, SpotRow.MetaFlow,
 /// ItineraryLine.RouteFlow and the morning debrief's RouteFlow) lays its parts out for when it
 /// places them or reports their baselines.
@@ -851,11 +872,10 @@ struct WrapHStack: Layout {
 /// narrower: a parent that hugs its child hands it the width of its widest row, which is less
 /// than the proposal whenever the content doesn't fill the proposal. Laying out again for that
 /// narrower width can wrap a part or segment that fit at the proposed width, so the placed rows
-/// are taller than the height sizeThatFits reported. SwiftUI lays out again, gets the same
-/// disagreement, and on some widths never settles: the main thread stays in layout (the Pro Max
-/// profile freeze in InvitedFriendJourneyTests). Using the proposal's width here lays the parts
-/// out exactly as sizeThatFits did. With no finite proposal (an ideal-size query), the bounds
-/// are the width.
+/// are taller than the height sizeThatFits reported and run over what is below. Using the
+/// proposal's width here lays the parts out exactly as sizeThatFits did. (This was not the Pro
+/// Max profile freeze, which outlived it: see `NightListStack`.) With no finite proposal (an
+/// ideal-size query), the bounds are the width.
 func flowLayoutWidth(proposal: ProposedViewSize, bounds: CGRect) -> CGFloat {
     if let width = proposal.width, width.isFinite { return width }
     return bounds.width

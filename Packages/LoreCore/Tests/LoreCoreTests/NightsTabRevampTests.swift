@@ -235,6 +235,22 @@ final class NightsTabRevampTests: XCTestCase {
         XCTAssertEqual(NightsTab.extraNightsMark(nightsOnDay: 3), "+2")
     }
 
+    // MARK: Building the list
+
+    /// The Pro Max profile freeze was a lazy stack of 3 nights that never settled.
+    func testAShortListIsBuiltWhole() {
+        for count in [0, 1, 3, NightsTab.builtWholeLimit] {
+            XCTAssertTrue(NightsTab.buildsWholeList(count: count), "\(count) nights")
+        }
+    }
+
+    /// #230: 60 cards at once were 924 accessibility elements.
+    func testALongHistoryStaysLazy() {
+        for count in [NightsTab.builtWholeLimit + 1, 60, 1_000] {
+            XCTAssertFalse(NightsTab.buildsWholeList(count: count), "\(count) nights")
+        }
+    }
+
     // MARK: The card
 
     func testTheCardsLineIsWhoThenWhenThenWhere() {

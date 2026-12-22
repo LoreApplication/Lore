@@ -1076,7 +1076,8 @@ struct FriendProfileV2Page: View {
     private var friendTimeline: some View {
         let ranks = Dictionary(friendRankedPosts(model.posts).map { ($0.post.id, $0.rank) },
                                uniquingKeysWith: { first, _ in first })
-        return LazyVStack(alignment: .leading, spacing: Theme.spaceMD) {
+        // Under the calendar like your own list, so a short one is built whole too.
+        return NightListStack(count: model.posts.count, spacing: Theme.spaceMD) {
             if model.nightsLoading && model.posts.isEmpty {
                 ScreenLoading(screen: .nights, padding: Theme.spaceXL)
             }

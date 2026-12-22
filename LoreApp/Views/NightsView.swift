@@ -127,9 +127,11 @@ struct NightsView: View {
         let weekRecap = showsWeekRecap ? model.lastWeekRecap() : nil
         // The Nights tab's header, filters and sections read these; the other lists don't.
         let tabbed = timeline && !simple ? tabNights : []
-        // Lazy: a card is built only as it scrolls into view. With every card built at once, 60
-        // nights made 924 accessibility elements and a 20 s VoiceOver read (#230 sim tests).
-        LazyVStack(alignment: .leading, spacing: Theme.spaceMD) {
+        // A long history is lazy: a card is built only as it scrolls into view. With every card
+        // built at once, 60 nights made 924 accessibility elements and a 20 s VoiceOver read (#230
+        // sim tests). A few nights are built at once (`NightsTab.buildsWholeList`): lazy, they
+        // froze Profile on a Pro Max, where the list starts just below the screen.
+        NightListStack(count: rows.count, spacing: Theme.spaceMD) {
             if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
                 // One streak for the card, the sheet and its share image (nights out only, as on
                 // the reveal).
@@ -267,8 +269,8 @@ struct NightsView: View {
             .padding(.top, Theme.spaceXS)
     }
 
-    /// The Nights tab's cards, a month at a time when newest first. Lazy like the list under the
-    /// hero: the sections sit straight in the lazy stack.
+    /// The Nights tab's cards, a month at a time when newest first. The sections sit straight in
+    /// the list's stack, so a long history stays lazy.
     @ViewBuilder
     private func timelineCards(_ tabbed: [NightsTabNight], showScores: Bool, scores: [String: Double]) -> some View {
         ForEach(timelineSections(tabbed)) { section in
@@ -286,37 +288,40 @@ struct NightsView: View {
     /// One night's card, and the retry line for a stop photo of its that didn't upload. A tap
     /// opens the night's recap (a light tap, the mockup's "open"), the card dips under a finger,
     /// and the cards on screen when Nights opens rise in together. Its own function, so the
-    /// list's body stays quick to type-check.
-    @ViewBuilder
+    /// list's body stays quick to type-check. The card and the retry line are one view to the
+    /// list (`NightListStack`): the line is usually nothing.
     private func nightCard(_ item: Listed, showScores: Bool, scores: [String: Double]) -> some View {
         let ev = item.ev
         let counts = social[ev.id.lowercased()]
-        NightCard(ev: ev, rank: item.rank, score: scores[ev.id],
-                  db: model.db, fresh: model.justAdded == ev.id,
-                  bucket: model.db.eveningBucket[ev.id], showScore: showScores,
-                  photoURLs: photosByNight[ev.id] ?? [],
-                  cover: coverControls[ev.id],
-                  tagged: taggedFriends(ev),
-                  onShare: { prepareShare(ev) },
-                  onEdit: { editingId = ev.id },
-                  onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
-                  likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
-                  onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil,
-                  hallOfFame: hallOfFameIds.contains(ev.id.lowercased()))
-            // Layout spruce-up 2: 6 pt from the screen's edge.
-            .spruceCardBleed(containerEdge: Theme.spaceLG)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                FaceliftHaptics.play(.open)
-                recapId = ev.id
-            }
-            .pressDip()
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Opens the night's recap")
-            .id(ProfileScrollID.night(ev.id))
-            // The cards on screen when Nights opens rise in together.
-            .riseIn(0, scope: "nights")
-        StopPhotoRetryBanner(nightId: ev.id)
+        return VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            NightCard(ev: ev, rank: item.rank, score: scores[ev.id],
+                      db: model.db, fresh: model.justAdded == ev.id,
+                      bucket: model.db.eveningBucket[ev.id], showScore: showScores,
+                      photoURLs: photosByNight[ev.id] ?? [],
+                      cover: coverControls[ev.id],
+                      tagged: taggedFriends(ev),
+                      onShare: { prepareShare(ev) },
+                      onEdit: { editingId = ev.id },
+                      onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
+                      likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
+                      onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil,
+                      hallOfFame: hallOfFameIds.contains(ev.id.lowercased()))
+                // Layout spruce-up 2: 6 pt from the screen's edge.
+                .spruceCardBleed(containerEdge: Theme.spaceLG)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    FaceliftHaptics.play(.open)
+                    recapId = ev.id
+                }
+                .pressDip()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Opens the night's recap")
+                // The cards on screen when Nights opens rise in together.
+                .riseIn(0, scope: "nights")
+            StopPhotoRetryBanner(nightId: ev.id)
+        }
+        // On the whole row, so a scroll finds a night the lazy stack hasn't built yet.
+        .id(ProfileScrollID.night(ev.id))
     }
 
     @State private var shareNightId: String? = nil
@@ -324,48 +329,50 @@ struct NightsView: View {
     @State private var shareCover: NightCoverControl? = nil
     @State private var shareRequest = LatestRequest<String>()
 
-    /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy like the
-    /// card list: a plain VStack here built all 60 rows of a long history at once (#230).
+    /// The simplified list's rows, with Share, Edit and Re-rank on a long press. Lazy for a long
+    /// history, like the card list: a plain VStack here built all 60 rows at once (#230).
     @ViewBuilder
     private func simpleRows(showScores: Bool, scores: [String: Double]) -> some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
+        NightListStack(count: rows.count, spacing: 0) {
             ForEach(listed) { item in
                 let ev = item.ev
-                SimpleNightRow(rank: item.rank, coverURL: photosByNight[ev.id]?.first, title: ev.title,
-                               meta: nightRowMeta(person: ev.person, date: ev.date),
-                               score: simpleRowScore(scores[ev.id], scoresVisible: showScores,
-                                                     bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
-                               fresh: model.justAdded == ev.id,
-                               widestRank: model.db.eveningRank.count)
-                    .onTapGesture { recapId = ev.id }
-                    // Dips under a finger like the cards do (it never completes, so the tap and
-                    // the long-press menu below still win).
-                    .pressDip()
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("Opens the night's recap")
-                    .contextMenu {
-                        if let route = tryRouteIfOffered(ev) {
-                            Button { TryThisNightSharer.present(route) } label: {
-                                Label(TryThisNight.title, systemImage: "paperplane")
+                VStack(alignment: .leading, spacing: 0) {
+                    SimpleNightRow(rank: item.rank, coverURL: photosByNight[ev.id]?.first, title: ev.title,
+                                   meta: nightRowMeta(person: ev.person, date: ev.date),
+                                   score: simpleRowScore(scores[ev.id], scoresVisible: showScores,
+                                                         bandLabel: model.db.eveningBucket[ev.id].map { band(for: $0).label }),
+                                   fresh: model.justAdded == ev.id,
+                                   widestRank: model.db.eveningRank.count)
+                        .onTapGesture { recapId = ev.id }
+                        // Dips under a finger like the cards do (it never completes, so the tap and
+                        // the long-press menu below still win).
+                        .pressDip()
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Opens the night's recap")
+                        .contextMenu {
+                            if let route = tryRouteIfOffered(ev) {
+                                Button { TryThisNightSharer.present(route) } label: {
+                                    Label(TryThisNight.title, systemImage: "paperplane")
+                                }
+                            }
+                            Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                            Button { editingId = ev.id } label: { Label("Edit night", systemImage: "pencil") }
+                            if model.rerankEnabled {
+                                Button { rerankId = ev.id } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
                             }
                         }
-                        Button { prepareShare(ev) } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                        Button { editingId = ev.id } label: { Label("Edit night", systemImage: "pencil") }
-                        if model.rerankEnabled {
-                            Button { rerankId = ev.id } label: { Label("Re-rank", systemImage: "arrow.up.arrow.down") }
+                        .accessibilityActions {
+                            if let route = tryRouteIfOffered(ev) {
+                                Button(TryThisNight.title) { TryThisNightSharer.present(route) }
+                            }
                         }
-                    }
-                    .accessibilityActions {
-                        if let route = tryRouteIfOffered(ev) {
-                            Button(TryThisNight.title) { TryThisNightSharer.present(route) }
-                        }
-                    }
-                    .accessibilityAction(named: "Share") { prepareShare(ev) }
-                    .accessibilityAction(named: "Edit night") { editingId = ev.id }
-                    .id(ProfileScrollID.night(ev.id))
-                    // The rows on screen when Nights opens rise in together, like the cards.
-                    .riseIn(0, scope: "nights")
-                StopPhotoRetryBanner(nightId: ev.id)
+                        .accessibilityAction(named: "Share") { prepareShare(ev) }
+                        .accessibilityAction(named: "Edit night") { editingId = ev.id }
+                        // The rows on screen when Nights opens rise in together, like the cards.
+                        .riseIn(0, scope: "nights")
+                    StopPhotoRetryBanner(nightId: ev.id)
+                }
+                .id(ProfileScrollID.night(ev.id))
             }
         }
     }

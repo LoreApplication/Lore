@@ -427,7 +427,7 @@ public struct DeepvisionReport: Codable, Equatable {
         public let takenAt: Date?
         /// "Sun Dec 6, 12:15 PM", where it was taken.
         public let localTime: String?
-        /// Taken outside the night's hours (5 PM to 7 AM).
+        /// Taken outside the night's hours (2 PM to 7 AM).
         public let daytime: Bool
         /// "stop" (one of a stop's own), "merged" (went with a stop it didn't make) or "dropped".
         public let outcome: String
@@ -593,7 +593,8 @@ public struct DeepvisionReport: Codable, Equatable {
                      friendTags: r.friendTags.map { "@\($0.friend.username)" + ($0.isLikely ? " (likely)" : "") },
                      topOptions: r.topOptions.enumerated().map { rank, o in
                          OptionLine(rank: rank + 1, name: o.venue.name, category: o.venue.category,
-                                    kind: PlaceKind.read(name: o.venue.name,
+                                    kind: PrivatePlace.isPrivate(subtype: o.venue.kind) ? PrivatePlace.subtype
+                                        : PlaceKind.read(name: o.venue.name,
                                                          category: Category(rawValue: o.venue.category ?? "") ?? .other,
                                                          subtype: o.venue.kind).label,
                                     address: o.venue.address ?? o.venue.area,

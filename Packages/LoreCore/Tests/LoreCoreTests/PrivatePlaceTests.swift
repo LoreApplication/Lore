@@ -5,8 +5,8 @@ final class PrivatePlaceTests: XCTestCase {
     func testNameIsWhatWasTypedElseHouseParty() {
         XCTAssertEqual(PrivatePlace.name(typed: "  Sam's place "), "Sam's place")
         XCTAssertEqual(PrivatePlace.name(typed: "Sam's\nplace"), "Sam's place")
-        XCTAssertEqual(PrivatePlace.name(typed: ""), "House party")
-        XCTAssertEqual(PrivatePlace.name(typed: nil), "House party")
+        XCTAssertEqual(PrivatePlace.name(typed: ""), DeepvisionConfig.defaultHousePartyLabel)
+        XCTAssertEqual(PrivatePlace.name(typed: nil), DeepvisionConfig.defaultHousePartyLabel)
         XCTAssertEqual(PrivatePlace.name(typed: String(repeating: "a", count: 90)).count, 60)
     }
 

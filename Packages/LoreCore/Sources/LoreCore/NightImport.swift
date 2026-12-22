@@ -138,8 +138,11 @@ public struct NightImportConfig: Equatable, Sendable {
     public var maxNights = 30
     /// Most stops on one suggested night: the ones with the most photos (calendar stops first).
     public var maxStopsPerNight = 6
-    /// Nothing before 5 PM is part of a night.
-    public var eveningStartHour = 17
+    /// Nothing before 2 PM is part of a night: a matinee or an afternoon concert is a stop, a
+    /// morning errand isn't.
+    public var eveningStartHour = 14
+    /// What a stop at someone's home is called (`DeepvisionHouseParty`).
+    public var housePartyLabel = DeepvisionConfig.defaultHousePartyLabel
     /// An event that starts at or after this hour, after midnight, isn't a night out.
     public var lastEventStartHour = 4
     /// A longer event is a trip or a block of time, not a stop.
@@ -161,7 +164,8 @@ public struct NightImportConfig: Equatable, Sendable {
     /// The morning after. A photo taken the day after a night, before this hour, within
     /// `nextDayMaxGapHours` of the night's last photo, continues that night as a stop marked
     /// "next day" (brunch, the walk home). Any other daytime photo is no part of a night, and no
-    /// daytime photo makes a night by itself.
+    /// daytime photo makes a night by itself. From `eveningStartHour` a photo belongs to its own
+    /// day's night, so that hour is the real end when it's the earlier of the two.
     public var nextDayEndHour = 15
     public var nextDayMaxGapHours = 14.0
     /// Two places side by side: photos move at least this far, and twice how vague they are, after
@@ -302,7 +306,7 @@ public struct PhotoOutcome: Equatable, Codable, Sendable {
     public var reason: Reason?
     /// The stop it's part of (`SuggestedStop.id`). Nil when dropped.
     public var stopId: String?
-    /// Taken outside the night's hours (5 PM to 7 AM).
+    /// Taken outside the night's hours (2 PM to 7 AM).
     public var isDaytime: Bool
     /// More to say: "the morning after, kept as a next-day stop", "38 km/h".
     public var note: String?
@@ -551,7 +555,7 @@ func isPlaced(_ p: ImportPhoto, config: NightImportConfig) -> Bool {
     return p.spot.isReal
 }
 
-/// From 5 PM to 7 AM.
+/// From 2 PM to 7 AM.
 func isNightHour(_ date: Date, calendar: Calendar, config: NightImportConfig) -> Bool {
     let hour = calendar.component(.hour, from: date)
     return hour >= config.eveningStartHour || hour < nightAfterMidnightEndHour
@@ -559,7 +563,7 @@ func isNightHour(_ date: Date, calendar: Calendar, config: NightImportConfig) ->
 
 /// Where a moment falls: in a night, on the morning after one, or in plain daytime.
 enum NightPart: Equatable {
-    /// 5 PM to 7 AM: part of the night with this stored date.
+    /// 2 PM to 7 AM: part of the night with this stored date.
     case night(String)
     /// 7 AM up to `nextDayEndHour`: it can continue the night with this stored date (the day before).
     case morningAfter(String)
@@ -582,7 +586,7 @@ func localCalendar(at spot: ImportSpot) -> Calendar {
 }
 
 /// One night's photo stops with the morning after's joined on, in time order.
-/// - `night`: the night's own photos (5 PM to 7 AM).
+/// - `night`: the night's own photos (2 PM to 7 AM).
 /// - `morningAfter`: photos from the day after, before `nextDayEndHour`. Each continues the night
 ///   when it was taken within `nextDayMaxGapHours` of the night's last photo: at a spot the night
 ///   already stopped at it joins that stop (waking up where the night ended isn't another stop),

@@ -360,9 +360,15 @@ final class DeepvisionRealNightTests: XCTestCase {
         XCTAssertEqual(part(at(6, 7)), .morningAfter("2026-12-05"))
         XCTAssertEqual(part(at(6, 10)), .morningAfter("2026-12-05"))
         XCTAssertEqual(part(at(6, 12, 16)), .morningAfter("2026-12-05"))
-        XCTAssertEqual(part(at(6, 14, 59)), .morningAfter("2026-12-05"))
-        XCTAssertEqual(part(at(6, 15)), .day, "mid-afternoon belongs to no night")
-        XCTAssertEqual(part(at(6, 16, 59)), .day)
+        XCTAssertEqual(part(at(6, 13, 59)), .morningAfter("2026-12-05"))
+        XCTAssertEqual(part(at(6, 14)), .night("2026-12-06"), "a matinee is part of its own day's night")
+        XCTAssertEqual(part(at(6, 16, 59)), .night("2026-12-06"))
+        XCTAssertEqual(config.eveningStartHour, 14)
+        // With a night that starts later, mid-afternoon still belongs to none.
+        var late = config
+        late.eveningStartHour = 17
+        XCTAssertEqual(nightPart(of: at(6, 14, 59), calendar: calendar, config: late), .morningAfter("2026-12-05"))
+        XCTAssertEqual(nightPart(of: at(6, 15), calendar: calendar, config: late), .day)
         XCTAssertEqual(config.nextDayEndHour, 15)
     }
 
@@ -395,10 +401,10 @@ final class DeepvisionRealNightTests: XCTestCase {
     func testADaytimePhotoThatContinuesNoNightMakesNoNight() {
         // Lunch, on a day with no night before it: nothing.
         XCTAssertTrue(suggest([photo("lunch", at(6, 12, 30), door), photo("lunch2", at(6, 12, 40), door)]).isEmpty)
-        // An afternoon photo, and one too long after the night's last (a night that ended at 8 PM).
+        // A lunchtime photo, and an earlier one, both too long after the night's last (it ended at 7:30 PM).
         let early = [photo("a", at(5, 18), door), photo("b", at(5, 19, 30), east(1500))]
         let late = photo("late", at(6, 13), east(900, north: 900))
-        let afternoon = photo("afternoon", at(6, 16), east(900, north: 900))
+        let afternoon = photo("afternoon", at(6, 13, 50), east(900, north: 900))
         let nights = suggest(early + [late, afternoon])
         XCTAssertEqual(nights.first?.stops.map(\.photoIds), [["a"], ["b"]])
         XCTAssertEqual(nights.count, 1)

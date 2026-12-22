@@ -37,10 +37,14 @@ final class SignUpFirstTests: XCTestCase {
         XCTAssertEqual(AccountForm.switchTitle(.signIn), "Don't have an account? Sign up")
     }
 
-    func testTheCodeFromTheLinkIsChecked() {
-        XCTAssertTrue(AccountForm.codeIsFromLink(code: "AB12CD", fromLink: "AB12CD "))
-        XCTAssertFalse(AccountForm.codeIsFromLink(code: "AB12CE", fromLink: "AB12CD"))
-        XCTAssertFalse(AccountForm.codeIsFromLink(code: "", fromLink: ""))
+    /// Open sign-up: the link's code goes with the sign-up as it is (it credits the friend);
+    /// there is no code box to check it against.
+    func testTheCodeFromTheLinkGoesWithTheSignUp() throws {
+        let auth = AuthModel()
+        auth.holdLink(try XCTUnwrap(URL(string: "lore://invite/AB12CD")))
+        XCTAssertEqual(AccountForm.signUpCode(fromLink: auth.pendingInviteCode), "AB12CD")
+        XCTAssertNil(AccountForm.signUpCode(fromLink: AuthModel().pendingInviteCode),
+                     "a cold launch has no code")
     }
 
     /// Opened from lore://invite/CODE?t=TOKEN#…: the code, the night's preview and the token are

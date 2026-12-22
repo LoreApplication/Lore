@@ -4,7 +4,8 @@ import LoreCore
 // Sign-up first (growth canvas C2): a phone that has never had a Lore account opens on Sign up,
 // with "Already on Lore? Log in" under the button. Opened from an invite link that holds a spot
 // on a night, sign-up shows the night at the top ("Noah added you to WV Holiday Bar Crawl"), the
-// code is filled in and checked, and the button says "Sign up and get the night".
+// link's code is sent with the sign-up (it credits the friend; sign-up is open, so there is no
+// code box), and the button says "Sign up and get the night".
 
 /// Whether an account has been signed in on this phone. Set at sign-in, sign-up, a new password
 /// and at launch while signed in. Log out keeps it, so a phone that logged out opens on Log in;

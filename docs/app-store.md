@@ -138,7 +138,7 @@ Fill this into App Store Connect → App Privacy. Lore does **not** track users 
 - [x] Privacy manifest (`PrivacyInfo.xcprivacy`) in the app target.
 - [x] App icon: 1024×1024 PNG, no transparency (#44).
 - [x] Export compliance: `ITSAppUsesNonExemptEncryption = NO` in Info.plist (HTTPS only), so App Store Connect won't ask on every upload.
-- [ ] Demo account for the reviewer (signup is invite-only). Noah creates it and puts the login in App Review → Sign-in information. Sign it up with a real invite code (the server refuses a profile without a redeemed invite, `users_require_invite`). Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content.
+- [ ] Demo account for the reviewer. Noah creates it and puts the login in App Review → Sign-in information. Sign-up is open (20261220050000_open_signup.sql), so it needs no invite code: sign up in the app like anyone else. Have it follow two or three accounts that have nights, so the feed, a friend's profile and tagging all have content.
 - [x] **Decide: "Always" location.** Decided (BB-25, Ben): ask for Always. Visits only arrive in the background with Always. After While Using is allowed, a short sheet ("Let Lore notice your nights out") explains Always, and **Continue** shows iOS's prompt. "Not now" waits 7 days, then asks once more at most. Never shown when location is already Always or denied. Logic and tests: `AlwaysLocationAsk` in `LocationManager.swift`, `AlwaysLocationAskTests`.
 - [ ] Support page (gh-pages `index.html`, not in this repo's `main`) says "open Profile and tap Delete account under Log out". The real path is Profile → gear (Settings) → Delete account. Fix it on gh-pages.
 - [ ] Screenshots: iPhone (Dynamic Island) only; the app is iPhone-only since #64. See "Screenshots" below; Ben's #33 captures them.
@@ -194,7 +194,7 @@ Updated Dec 9 in the consultant audit. Every path below was checked against `Set
 
 If the "Decide: reporting gaps" item above adds Report to comments or profiles, add that here too.
 
-"Lore is an invite-only iPhone app for logging nights out with friends: you add each stop of a night, rank it against your earlier nights, and follow friends to see theirs. The demo account in Sign-in Information is already signed up, so no invite code is needed. It follows a few accounts and has nights logged, so every screen has content.
+"Lore is an iPhone app for logging nights out with friends: you add each stop of a night, rank it against your earlier nights, and follow friends to see theirs. Anyone can sign up; no invite code is needed. The demo account in Sign-in Information follows a few accounts and has nights logged, so every screen has content.
 Suggested path: tap + to log a night with two stops, rank it ('Which was better?'), see where it lands, then open the Feed and tap a friend's name to see their profile.
 • Location: Lore asks for 'While Using' after sign-in. Once that's allowed, a short screen explains 'Always' before iOS asks: with it, Lore can notice a place you stopped at even when the app is closed and offer to log it the next morning. It only looks for places you stop at (visit detection), never your route. Both are optional, and everything works with location off.
 • Contacts are read only in Feed → Find Friends: first when you tap Sync contacts and allow access, then each time Find Friends opens. Only phone numbers are sent; they're matched on the server and not stored.

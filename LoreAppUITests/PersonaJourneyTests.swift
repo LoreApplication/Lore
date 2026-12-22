@@ -221,24 +221,47 @@ extension SimTestCase {
 // MARK: - 1. A new user's first night
 
 final class NewUserFirstNightTests: SimTestCase {
-    /// Sign up with a friend's invite, skip ahead from the intro, log a night with two stops,
-    /// rank it, see it land at #1, and find it on Profile → Nights.
+    /// Open sign-up: someone who found Lore on their own signs up with no code (there is no
+    /// invite code box), skips ahead from the intro, logs a night with two stops, ranks it, sees
+    /// it land at #1, and finds it on Profile → Nights. Nobody brought them, so they follow nobody.
     func testNewUserSignsUpLogsRanksAndSeesTheReveal() {
         launch("new")
         // A new install opens on Sign up (growth canvas C2), with Log in a tap away.
         wait(button("Already on Lore? Log in"), "Sign up as the first screen")
-        type("casey@fake.lore", into: field("you@email.com"))
-        type(Seed.inviteCode, into: field("From a friend"))
-        type("casey", into: field("yourname"))
+        let codeBox = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "From a friend", "Invite code")).firstMatch
+        XCTAssertFalse(codeBox.waitForExistence(timeout: 2), "No invite code box: sign-up is open")
+        firstNightJourney(email: "casey@fake.lore", username: "casey", credited: false)
+    }
+
+    /// The same journey for someone who arrives through Maya's invite link (`lore://invite/CODE`,
+    /// what the invite page's "Open in Lore" opens). They type no code: the link's code goes with
+    /// the sign-up, so Maya is credited and the new account follows her.
+    func testNewUserFromAFriendsLinkIsCreditedToTheInviter() throws {
+        launch("new")
+        wait(button("Already on Lore? Log in"), "Sign up as the first screen")
+        let link = try XCTUnwrap(URL(string: "lore://invite/\(Seed.inviteCode)"))
+        app.open(link)
+        log("open \(link.absoluteString)")
+        handleSystemAlerts(force: true)
+        wait(button("Already on Lore? Log in"), "Sign up, after the link opened Lore")
+        firstNightJourney(email: "riley@fake.lore", username: "riley", credited: true)
+    }
+
+    /// Sign up (no code typed), 18+, the intro, a two-stop night, the rank and the reveal, Who was
+    /// there (Maya is on Lore for this account only when `credited`), the share card, and Nights.
+    private func firstNightJourney(email: String, username: String, credited: Bool) {
+        type(email, into: field("you@email.com"))
+        type(username, into: field("yourname"))
         type(Seed.password, into: field("Password"))
-        shot("sign-up-filled")
+        shot(credited ? "sign-up-filled-from-link" : "sign-up-filled")
         tap(button("Sign up"), "Sign up")
         // 18+ at sign up (#246): on the fake server the gate shows Lore's own card.
         tap(button("I'm 18 or older"), "I'm 18 or older")
 
         let logLastNight = button("Log last night →")
         wait(logLastNight, "the first-run intro", timeout: 40)
-        shot("onboarding")
+        shot(credited ? "onboarding-from-link" : "onboarding")
         tap(logLastNight)
 
         wait(text(containing: "New night out"), "New night out")
@@ -246,27 +269,32 @@ final class NewUserFirstNightTests: SimTestCase {
         dismissKeyboard()
         addStop("Taco Spot")
         addStop("Corner Bar")
-        shot("first-night-filled")
+        shot(credited ? "first-night-filled-from-link" : "first-night-filled")
 
         let rank = rankAndReveal()
         XCTAssertTrue(rank.contains("#1"), "A first night is #1, got \"\(rank)\"")
-        shot("reveal")
+        shot(credited ? "reveal-from-link" : "reveal")
 
         tap(button("reveal.done"), "Done")
         wait(text(containing: "Who was there?"), "Who was there?")
-        // Maya's invite made the new account follow her, so searching finds her on Lore.
+        // Who was there lists the people you follow. Maya's invite link made the new account
+        // follow her; a cold sign-up follows nobody.
         type("maya", into: field("Search people"))
         let inviter = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Maya Chen, on Lore")).firstMatch
-        XCTAssertTrue(exists(inviter, within: 10), "The inviter is found on Lore")
-        shot("who-was-there-search")
+        if credited {
+            XCTAssertTrue(exists(inviter, within: 10), "The inviter is found on Lore: the link credited her")
+        } else {
+            XCTAssertFalse(exists(inviter, within: 5), "A cold sign-up follows nobody, so no inviter is found")
+        }
+        shot(credited ? "who-was-there-search-from-link" : "who-was-there-search")
         tap(button("Skip"))
         // A1: the night's share card is the last screen.
         wait(button("share.notNow"), "the share card")
-        shot("share-the-night")
+        shot(credited ? "share-the-night-from-link" : "share-the-night")
         tap(button("share.notNow"), "Not now")
 
         wait(text(containing: "First night out"), "the new night on Profile → Nights")
-        shot("nights-after-first-night")
+        shot(credited ? "nights-after-first-night-from-link" : "nights-after-first-night")
     }
 }
 

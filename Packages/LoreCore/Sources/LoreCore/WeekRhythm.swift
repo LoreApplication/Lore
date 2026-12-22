@@ -80,19 +80,19 @@ public enum WeekRhythm {
     }
 
     /// `date` in `pattern` ("EEE, MMM d"), in English, in `calendar`'s time zone.
+    ///
+    /// Always the Gregorian calendar, like every stored night date: callers pass the phone's own,
+    /// and one set to the Buddhist or Japanese calendar gave years like 2569, which match no night.
     public static func format(_ pattern: String, _ date: Date, _ calendar: Calendar) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.dateFormat = pattern
-        return f.string(from: date)
+        DateLabelFormatters.shared.string(date, pattern, locale: Locale(identifier: "en_US_POSIX"),
+                                          calendar: storedDayCalendar(timeZone: calendar.timeZone))
     }
 
     /// A stored night date ("yyyy-MM-dd…") as a date at noon UTC, for weekday names.
     public static func parse(_ nightDate: String) -> Date? {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
         f.timeZone = TimeZone(identifier: "UTC")
         f.dateFormat = "yyyy-MM-dd HH"
         return f.date(from: String(nightDate.prefix(10)) + " 12")
@@ -393,8 +393,8 @@ public struct WeekendRecap: Equatable, Sendable {
                 let day = WeekRhythm.weekday(ofNightDate: best.nightDate)
                 first += day.isEmpty ? "." : ", on \(day)."
             }
-            let others = inWindow.count - 1
-            line = others > 0 ? first + " Your friends posted \(numberWord(others)) more." : first
+            // Only friends' nights: a second night of your own isn't one they posted.
+            line = friends.isEmpty ? first : first + " Your friends posted \(numberWord(friends.count)) more."
             // The footer leads with the latest night that isn't a tile, the last given on a tie:
             // "Jake's Sunday and 3 more".
             if let lead = rest.reversed().max(by: { $0.nightDate < $1.nightDate }) {

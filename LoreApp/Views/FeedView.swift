@@ -177,8 +177,14 @@ struct FeedView: View {
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                         } else if !(week.items.last == .caughtUp) {
                             // Past the friends' pages: the extras load, then the feed ends warmly.
+                            // Built again after a refresh, which turns a page away: appearing is
+                            // what asks for the next one.
                             ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8)
-                                .onAppear { syncWeekPaging() }
+                                .id(isRefreshing)
+                                .onAppear {
+                                    loadMore()
+                                    syncWeekPaging()
+                                }
                         }
                     } else {
                     if let top = layout.hintAtTop, top < inline.count {
@@ -209,6 +215,14 @@ struct FeedView: View {
                         Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                             .font(Theme.caption)
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    } else if FeedPaging.showsNextPageRow(hasMore: hasMore, isLoading: isLoading,
+                                                          isRefreshing: isRefreshing,
+                                                          isLoadingMore: isLoadingMore, failed: loadMoreFailed) {
+                        // Asks again whenever the end of the feed is on screen with more to come. The
+                        // last card asks too, once, and could be turned away.
+                        Color.clear.frame(height: 1)
+                            .onAppear { loadMore() }
+                            .accessibilityHidden(true)
                     }
                     }
                 }
@@ -675,8 +689,11 @@ struct FeedView: View {
             guard gen == generation, !Task.isCancelled else { return }
             loadMoreFailed = true
         }
-        if gen == generation { await loadSocial() }
+        // A newer first page has its own paging state: an old load must not clear its flag.
+        guard gen == generation else { return }
+        // Before the likes and comments: a card appearing while they load can ask for the next page.
         isLoadingMore = false
+        await loadSocial()
         if gen == generation { syncWeekPaging() }
     }
 }

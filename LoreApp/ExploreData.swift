@@ -11,7 +11,9 @@ import LoreCore
 @MainActor
 final class ExploreModel: ObservableObject {
     /// Your people's public posted nights from the last month, newest first.
-    @Published private(set) var friendRoutes: [ExploreRoute] = []
+    @Published private(set) var friendRoutes: [ExploreRoute] = [] {
+        didSet { revision &+= 1 }
+    }
     @Published private(set) var loading = false
     @Published private(set) var loadFailed = false
     /// True once a load has landed: until then an empty map is "still loading", not "none of
@@ -19,7 +21,11 @@ final class ExploreModel: ObservableObject {
     @Published private(set) var hasLoaded = false
     @Published var window: ExploreTimeWindow = .tonight
     /// The server layers (v2) and the request they answer. Empty in v1.
-    @Published private var layers = ExploreModulesState()
+    @Published private var layers = ExploreModulesState() {
+        didSet { revision &+= 1 }
+    }
+    /// Goes up when your people's nights or the server layers change, for `ExploreListsCache`.
+    private(set) var revision = 0
 
     /// The server layers for the window on screen. An answer for another window is never drawn
     /// under this window's words: it reads as empty until this window's own answer lands.
@@ -209,6 +215,72 @@ final class ExploreModel: ObservableObject {
                                              score: scores[id], nightDate: ev.date, withLine: ev.person,
                                              stops: stops)
         }
+    }
+}
+
+/// Explore's lists, kept between redraws. Dragging the sheet redraws the screen on every tick and
+/// changes none of what these are made from, so nothing is rebuilt until something is.
+@MainActor
+final class ExploreListsCache {
+    /// Your own nights only depend on your library and the day (scores can move with the date).
+    struct OwnKey: Equatable {
+        let dbRevision: Int
+        let today: ExploreDay
+    }
+
+    struct Key: Equatable {
+        let own: OwnKey
+        let exploreRevision: Int
+        let window: ExploreTimeWindow
+        /// The windows move on with the night.
+        let night: ExploreDay
+        let center: ExploreCoordinate?
+        let near: ExploreCoordinate?
+    }
+
+    /// What an open area or night adds.
+    struct FocusKey: Equatable {
+        let lists: Key
+        let areaId: String?
+        let selectedId: String?
+    }
+
+    private let keptOwn = LastAnswer<OwnKey, [ExploreRoute]>()
+    private let keptLists = LastAnswer<Key, ExploreRouteLists>()
+    private let keptAreaRoutes = LastAnswer<FocusKey, [ExploreRoute]>()
+    private let keptMapFocus = LastAnswer<FocusKey, ExploreMapFocus?>()
+    private let keptFaces = LastAnswer<Key, [ExploreFaceSpot]>()
+
+    /// How many times the lists, and your own nights' routes, were built (tests).
+    var builds: (own: Int, lists: Int) { (keptOwn.builds, keptLists.builds) }
+
+    static func key(model: AppModel, explore: ExploreModel, center: ExploreCoordinate?,
+                    near: ExploreCoordinate?) -> Key {
+        Key(own: OwnKey(dbRevision: model.dbRevision, today: ExploreDay(Date())),
+            exploreRevision: explore.revision, window: explore.window,
+            night: ExploreDay(explore.now()), center: center, near: near)
+    }
+
+    func lists(_ key: Key, model: AppModel, explore: ExploreModel) -> ExploreRouteLists {
+        keptLists.value(for: key) {
+            let mine = keptOwn.value(for: key.own) { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
+            return ExploreRouteLists(allFriends: explore.friendRoutes, own: mine,
+                                     picks: explore.picks(near: key.center), modules: explore.modules,
+                                     layersAnswerWindow: explore.layersAnswerWindow, window: key.window,
+                                     now: explore.now(), near: key.near)
+        }
+    }
+
+    func areaRoutes(_ key: FocusKey, _ make: () -> [ExploreRoute]) -> [ExploreRoute] {
+        keptAreaRoutes.value(for: key, make)
+    }
+
+    func mapFocus(_ key: FocusKey, _ make: () -> ExploreMapFocus?) -> ExploreMapFocus? {
+        keptMapFocus.value(for: key, make)
+    }
+
+    func faces(_ key: Key, _ make: () -> [ExploreFaceSpot]) -> [ExploreFaceSpot] {
+        keptFaces.value(for: key, make)
     }
 }
 

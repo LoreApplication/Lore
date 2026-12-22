@@ -90,7 +90,8 @@ struct AddFlowView: View {
         _hiddenUnderSun = State(initialValue: prefill == nil && sunFolded != nil
                                 && !UIAccessibility.isReduceMotionEnabled)
         let keepsDraft = LogDraftSession.keepsDraft(start)
-        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil))
+        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil,
+                                                             encodesInBackground: true))
     }
 
     var body: some View {
@@ -2174,9 +2175,10 @@ final class LogDraftStore {
 
     /// Writes the flow as the draft. New photos are written first, then the JSON, and only then
     /// are photos that left the draft deleted, so a crash part way never leaves the JSON naming a
-    /// missing file. False when the draft couldn't be written.
+    /// missing file. False when the draft couldn't be written. `leavingOut`: photos still being
+    /// encoded, which a later save adds.
     @discardableResult
-    func save(_ flow: FlowState) -> Bool {
+    func save(_ flow: FlowState, leavingOut: Set<ObjectIdentifier> = []) -> Bool {
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         } catch {
@@ -2188,7 +2190,8 @@ final class LogDraftStore {
             LogDraftStop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                          subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
                          latitude: s.latitude, longitude: s.longitude,
-                         photoFiles: s.photos.compactMap { file(for: $0, keep: &keep) })
+                         photoFiles: s.photos.filter { !leavingOut.contains(ObjectIdentifier($0)) }
+                             .compactMap { file(for: $0, keep: &keep) })
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
                              savedAt: now())
@@ -2296,9 +2299,17 @@ final class LogDraftSession: ObservableObject {
     /// changes the form, so the screen reports a change nobody made; this is how it's told apart
     /// from an edit.
     private var onDisk: LogDraftSignature? = nil
+    /// New photos are encoded off the main thread, and saved once they are (New night out). Off,
+    /// everything is on disk when `flowChanged` returns.
+    private let encodesInBackground: Bool
+    /// The form as it is now, while photos in it are being encoded. What's typed is saved meanwhile.
+    private var waiting: FlowState? = nil
+    /// The encoding that is out (tests wait for it).
+    private(set) var encoding: Task<Void, Never>? = nil
 
-    init(store: LogDraftStore?) {
+    init(store: LogDraftStore?, encodesInBackground: Bool = false) {
         self.store = store
+        self.encodesInBackground = encodesInBackground
     }
 
     /// Only a new night keeps a draft: not "Rank it too", not a suggested past night (it would
@@ -2342,12 +2353,39 @@ final class LogDraftSession: ObservableObject {
         if hasContent(flow) {
             let signature = LogDraftSignature(flow)
             guard signature != onDisk else { return }
+            let fresh = encodesInBackground ? UploadJPEGs.missing(flow.stops.flatMap(\.photos)) : []
+            guard fresh.isEmpty else {
+                store.save(flow, leavingOut: Set(fresh.map(ObjectIdentifier.init)))
+                // Not all of it: the save after the encoding must not be skipped.
+                onDisk = nil
+                waiting = flow
+                encodeThenSave()
+                return
+            }
+            waiting = nil
             // After a failed save, the next change is written whatever it is.
             onDisk = store.save(flow) ? signature : nil
         } else {
+            waiting = nil
             store.clear()
             onDisk = nil
             if restored { restored = false }
+        }
+    }
+
+    /// Encodes the waiting form's photos, then saves the form as it is by then. A photo added
+    /// meanwhile is encoded in the same go.
+    private func encodeThenSave() {
+        guard encoding == nil else { return }
+        encoding = Task { @MainActor [weak self] in
+            while let flow = self?.waiting {
+                await UploadJPEGs.encode(flow.stops.flatMap(\.photos))
+                guard let self, !self.ended, let latest = self.waiting else { break }
+                guard UploadJPEGs.missing(latest.stops.flatMap(\.photos)).isEmpty else { continue }
+                self.waiting = nil
+                self.flowChanged(latest)
+            }
+            self?.encoding = nil
         }
     }
 
@@ -2358,12 +2396,14 @@ final class LogDraftSession: ObservableObject {
     /// The X closed the screen (empty form, or Discard): the draft goes for good.
     func discard() {
         ended = true
+        waiting = nil
         store?.clear()
     }
 
     /// Ranking finished and the night is committed: the draft has done its job.
     func nightSaved() {
         ended = true
+        waiting = nil
         store?.clear()
     }
 }

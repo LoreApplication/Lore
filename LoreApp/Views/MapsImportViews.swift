@@ -20,7 +20,7 @@ struct WantToTryMapsImportSection: View {
 
     @State private var showsCard = MapsImportStore().showsCard
     @State private var justDismissed = false
-    @State private var waiting = MapsImportStore().review.count
+    @State private var waiting = MapsImportStore().reviewCount
     @State private var sheet: Sheet? = nil
 
     private enum Sheet: String, Identifiable {
@@ -86,7 +86,7 @@ struct WantToTryMapsImportSection: View {
     private func refresh() {
         let store = MapsImportStore()
         showsCard = store.showsCard
-        waiting = store.review.count
+        waiting = store.reviewCount
         onChange()
     }
 }
@@ -188,7 +188,7 @@ struct MapsImportSheet: View {
         .interactiveDismissDisabled(isMatching)
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: Self.fileTypes) { result in
             guard case .success(let url) = result else { return }
-            Task { await model.importFile(at: url) }
+            model.start(fileAt: url)
         }
         .sheet(item: $pasted) { request in
             SaveToWantToTrySheet(place: request.place)
@@ -216,9 +216,13 @@ struct MapsImportSheet: View {
         case .steps:
             stepsScreen
         case .matching(let done, let total):
-            MapsMatchingView(done: done, total: total)
+            MapsMatchingView(done: done, total: total, stopping: model.stopping, onStop: { model.stop() })
         case .result(let added, let unmatched):
-            resultScreen(added: added, unmatched: unmatched)
+            resultScreen(added: added, waiting: unmatched,
+                         detail: MapsImportCopy.resultDetail(added: added, unmatched: unmatched))
+        case .stopped(let added, let waiting):
+            resultScreen(added: added, waiting: waiting,
+                         detail: MapsImportCopy.stoppedDetail(added: added, waiting: waiting))
         }
     }
 
@@ -295,7 +299,7 @@ struct MapsImportSheet: View {
 
     // MARK: Result
 
-    private func resultScreen(added: Int, unmatched: Int) -> some View {
+    private func resultScreen(added: Int, waiting: Int, detail: String) -> some View {
         ScreenWithActions {
             VStack(alignment: .leading, spacing: Theme.spaceSM) {
                 Image(systemName: "bookmark.fill")
@@ -305,7 +309,7 @@ struct MapsImportSheet: View {
                     .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Text(MapsImportCopy.resultDetail(added: added, unmatched: unmatched))
+                Text(detail)
                     .font(Theme.body).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -313,8 +317,8 @@ struct MapsImportSheet: View {
             .padding(.top, Theme.spaceXL)
         } actions: {
             VStack(spacing: Theme.spaceSM) {
-                if unmatched > 0 {
-                    MapsOutlineButton(title: MapsImportCopy.reviewAction(unmatched)) { showsReview = true }
+                if waiting > 0 {
+                    MapsOutlineButton(title: MapsImportCopy.reviewAction(waiting)) { showsReview = true }
                 }
                 PrimaryButton(title: MapsImportCopy.done) { isPresented = false }
             }
@@ -352,12 +356,26 @@ private struct MapsStepRow: View {
     }
 }
 
-/// "Matching your spots", with how far it's got.
+/// "Matching your spots", with how far it's got, and Stop: a long list takes many minutes.
 private struct MapsMatchingView: View {
     let done: Int
     let total: Int
+    let stopping: Bool
+    let onStop: () -> Void
 
     var body: some View {
+        ScreenWithActions {
+            progress
+        } actions: {
+            MapsOutlineButton(title: stopping ? MapsImportCopy.stopping : MapsImportCopy.stop, action: onStop)
+                .disabled(stopping)
+                .accessibilityIdentifier("mapsImport.stop")
+        }
+        .padding(.horizontal, 18)
+        .padding(.bottom, Theme.spaceMD)
+    }
+
+    private var progress: some View {
         VStack(alignment: .leading, spacing: Theme.spaceMD) {
             Text(MapsImportCopy.matching)
                 .font(Theme.display).foregroundColor(Theme.text)
@@ -367,9 +385,10 @@ private struct MapsMatchingView: View {
                 .tint(Theme.accent)
             Text(MapsImportCopy.progress(done: done, total: total))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
-            Spacer()
+            Text(MapsImportCopy.matchingNote)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 18)
         .padding(.top, Theme.spaceXL)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)

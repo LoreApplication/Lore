@@ -41,7 +41,7 @@ public struct DraftVisit: Codable, Equatable {
 }
 
 /// A photo or a video clip from the photo library: when and (if the camera knew) where it was taken.
-public struct DraftPhoto: Equatable {
+public struct DraftPhoto: Equatable, Sendable {
     /// The library's id for it (PHAsset `localIdentifier`).
     public let id: String
     public let takenAt: Date

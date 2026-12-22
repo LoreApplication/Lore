@@ -430,7 +430,7 @@ struct PeopleTabView<ListContent: View>: View {
         } else if let id = selected, people.contains(where: { $0.id == id }) {
             // One card per person, side by side: swipe to the next one.
             PeopleCardOverlay(maxWidth: .infinity, sidePadding: 0, onFinish: finish) { close in
-                PeopleCardCarousel(ids: people.map(\.id), initialId: id,
+                PeopleCardCarousel(ids: people.map(\.id), initialId: id, sizerIds: tallestCardIds,
                                    onPage: { select($0) },
                                    onTapOutside: { close(nil) }) { pageId, near in
                     card(for: pageId, near: near, close: close)
@@ -440,6 +440,18 @@ struct PeopleTabView<ListContent: View>: View {
             // The person left the list while their card was opening: nothing to show.
             Color.clear.onAppear { select(nil) }
         }
+    }
+
+    /// The cards that set the carousel's height, since most cards aren't built.
+    private var tallestCardIds: [String] {
+        PeopleCarousel.sizers(people.map { row in
+            let photographed = (row.kind == .lore || row.kind == .you)
+                && PeopleFacePhoto.latestWithPhoto(nights(for: row))?.photoURL != nil
+            return PeopleCarousel.CardShape(
+                id: row.id, kind: row.kind, hasPhoto: photographed, hasNights: !row.hasNoNights,
+                nameLength: row.name.count,
+                lineLength: PeopleWebCopy.cardLine(row, isOwn: isOwn, ownerFirstName: owner.firstName).count)
+        })
     }
 
     /// One person's card in the carousel. `near`: on screen or about to be, so its photo and
@@ -1186,6 +1198,8 @@ struct PeopleCardOverlay<Card: View>: View {
 struct PeopleCardCarousel<Card: View>: View {
     let ids: [String]
     let initialId: String
+    /// Cards laid out unseen so the carousel is as tall as its tallest (`PeopleCarousel.sizers`).
+    let sizerIds: [String]
     /// The card now in view: the web behind highlights that face.
     let onPage: (String) -> Void
     let onTapOutside: () -> Void
@@ -1193,12 +1207,15 @@ struct PeopleCardCarousel<Card: View>: View {
     @ViewBuilder let card: (String, Bool) -> Card
 
     @State private var current: String?
+    /// The cards built so far. One stays built, so what it loaded is there on the way back.
+    @State private var built: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(ids: [String], initialId: String, onPage: @escaping (String) -> Void,
+    init(ids: [String], initialId: String, sizerIds: [String], onPage: @escaping (String) -> Void,
          onTapOutside: @escaping () -> Void, @ViewBuilder card: @escaping (String, Bool) -> Card) {
         self.ids = PeopleCarousel.pages(ids)
         self.initialId = initialId
+        self.sizerIds = sizerIds
         self.onPage = onPage
         self.onTapOutside = onTapOutside
         self.card = card
@@ -1225,15 +1242,27 @@ struct PeopleCardCarousel<Card: View>: View {
             let next = PeopleCarousel.landing(current: current, old: old, new: new)
             if next != current { current = next }
         }
+        .onChange(of: current, initial: true) { _, id in
+            built.formUnion(PeopleCarousel.building(around: id, in: ids))
+        }
     }
 
     private var cards: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            ForEach(Array(ids.enumerated()), id: \.element) { index, id in
-                page(index, id)
+        ZStack(alignment: .bottom) {
+            // Keyed by offset, so `scrollTo` and the scroll position never land on one of these.
+            ForEach(Array(sizerIds.enumerated()), id: \.offset) { _, id in
+                card(id, false)
+                    .containerRelativeFrame(.horizontal) { width, _ in min(width, 420) }
+                    .hidden()
+                    .accessibilityHidden(true)
             }
+            HStack(alignment: .bottom, spacing: 8) {
+                ForEach(Array(ids.enumerated()), id: \.element) { index, id in
+                    page(index, id)
+                }
+            }
+            .scrollTargetLayout()
         }
-        .scrollTargetLayout()
         .fixedSize(horizontal: false, vertical: true)
         .background {
             Color.clear.contentShape(Rectangle())
@@ -1245,7 +1274,15 @@ struct PeopleCardCarousel<Card: View>: View {
     private func page(_ index: Int, _ id: String) -> some View {
         // The cards either side sit a step back and come forward as you swipe to them.
         let steps = !reduceMotion && !MotionEnv.still
-        return card(id, PeopleCarousel.isNear(index, to: current, in: ids))
+        let isBuilt = built.contains(id) || PeopleCarousel.building(around: current, in: ids).contains(id)
+        return Group {
+            if isBuilt {
+                card(id, PeopleCarousel.isNear(index, to: current, in: ids))
+            } else {
+                // Holds the card's place until the swipe gets close.
+                Color.clear.frame(height: 1)
+            }
+        }
             .containerRelativeFrame(.horizontal) { width, _ in min(width, 420) }
             .scrollTransition(.interactive, axis: .horizontal) { content, phase in
                 content

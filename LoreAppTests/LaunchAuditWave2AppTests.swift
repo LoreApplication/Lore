@@ -286,7 +286,7 @@ final class LaunchAuditWave2AppTests: XCTestCase {
                 stops: [], person: "Sam", title: "WV Holiday Bar Crawl", bucket: .loved,
                 showNightScore: true, showStopScores: true, climb: nil, date: "2026-12-06")
             result.stopCount = 3
-            for size in [DynamicTypeSize.accessibility3, .accessibility5] {
+            for size in [DynamicTypeSize.large, .xxxLarge, .accessibility3, .accessibility5] {
                 try ScreenElements.read(RevealStepView(result: result, onDone: {}), size: size, height: 3_000) { elements in
                     let rank = try XCTUnwrap(elements.first { ($0.accessibilityLabel ?? "").contains("of your 240 nights") },
                                              "\(ScreenElements.labels(elements))")

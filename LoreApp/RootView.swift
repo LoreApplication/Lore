@@ -534,13 +534,23 @@ final class AppModel: ObservableObject {
         return resend
     }
 
+    /// Writes a new night's own photos to `outbox` off the main thread, ahead of `commit`, which
+    /// is then given what this returns. Call between `rankingSessionStarted` and `commit`: the
+    /// held load is what keeps these files, named by no record yet, from being cleared away.
+    @MainActor
+    func writeNightPhotos(_ photos: [UIImage]) async -> WrittenPhotos? {
+        guard let store = outbox, let owner = SupabaseAPI.shared.userId, !owner.isEmpty, !photos.isEmpty else { return nil }
+        return await store.writeNewPhotos(photos.compactMap { $0.uploadJPEG() }, ownerId: owner)
+    }
+
     /// Writes a new night to `outbox` before its first save is sent, with its photos and the
-    /// friends tagged in the add flow, so it survives a relaunch.
-    private func keepUnsent(_ first: FirstSave) {
+    /// friends tagged in the add flow, so it survives a relaunch. Photos in `written` are on
+    /// disk already.
+    private func keepUnsent(_ first: FirstSave, written: Set<String> = []) {
         guard let store = outbox, let owner = first.userId, !owner.isEmpty else { return }
         var photos: [OutboxPhoto] = []
         for (data, id) in zip(first.photoData, first.photoIds)
-        where store.writePhoto(data, photoId: id, ownerId: owner) {
+        where written.contains(id) || store.writePhoto(data, photoId: id, ownerId: owner) {
             photos.append(OutboxPhoto(id: id))
         }
         let stopIds = db.evenings[first.nightId]?.stopIds ?? []
@@ -1159,7 +1169,7 @@ final class AppModel: ObservableObject {
     /// not now, so a re-rank or another new night logged meanwhile isn't overwritten with older
     /// rank rows.
     func commit(_ next: AppDatabase, addedId: String, pendingPhotos: [UIImage] = [],
-                taggedFromNightId: String? = nil) {
+                writtenPhotos: WrittenPhotos? = nil, taggedFromNightId: String? = nil) {
         // `next` was copied from `db` when ranking started. Who was on your other nights can have
         // changed since (a name tidied to an account, a tag that landed): that stays as it is now.
         var next = next
@@ -1189,14 +1199,18 @@ final class AppModel: ObservableObject {
                     ? "1 photo couldn't be prepared for upload, so it wasn't saved."
                     : "\(unencodable) photos couldn't be prepared for upload, so they weren't saved.")
             }
+            // Written ahead (`writeNightPhotos`), unless the account changed in between.
+            let ahead = writtenPhotos.flatMap {
+                isStillSignedIn(as: $0.ownerId) && $0.ids.count == photoData.count ? $0 : nil
+            }
             let first = FirstSave(nightId: addedId, atCommit: atCommit, photoData: photoData,
-                                  photoIds: photoData.map { _ in UUID().uuidString.lowercased() },
+                                  photoIds: ahead?.ids ?? photoData.map { _ in UUID().uuidString.lowercased() },
                                   taggedFromNightId: taggedFromNightId,
                                   userId: SupabaseAPI.shared.userId)
             // On disk first: if the save fails, or the app is closed before it lands, the night
             // is sent again from here (on reconnect, foreground, the backoff timer, the next
             // launch, or Try again).
-            keepUnsent(first)
+            keepUnsent(first, written: ahead?.written ?? [])
             sendFirstSave(first, notes: notes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in

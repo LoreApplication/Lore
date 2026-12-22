@@ -986,7 +986,7 @@ struct ShareCardEditor: View {
     }
 
     private func saveToNight() {
-        guard let nightId = nightId, let img = renderCard(),
+        guard !saving, let nightId = nightId, let img = renderCard(),
               let jpeg = img.jpegData(compressionQuality: 0.9) else { return }
         saving = true; status = nil
         Task {

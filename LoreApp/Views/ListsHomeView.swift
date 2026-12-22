@@ -784,7 +784,13 @@ final class UserListsModel: ObservableObject {
                 return (row, nil)
             } catch {
                 // A list this phone didn't know about yet (the server's unique name index): reload.
-                if (error as? SupabaseAPI.Err)?.isUniqueViolation == true { await refresh() }
+                if (error as? SupabaseAPI.Err)?.isUniqueViolation == true {
+                    await refresh()
+                    // Usually this very list: an earlier try made it and only its reply was lost.
+                    if let made = lists.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+                        return (made, nil)
+                    }
+                }
                 return (nil, Self.message(for: error, savingTo: nil))
             }
         case let problem:

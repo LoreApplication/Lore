@@ -120,3 +120,33 @@ public enum EarlyRenewal {
         return .send(bearer: storedToken)
     }
 }
+
+/// What a request does when the server says its access token has run out (a 401).
+public enum ExpiredReplyStep: Equatable, Sendable {
+    /// Hand the caller the expired reply: nothing newer to send it with.
+    case giveUp
+    /// Another request already renewed the session while this one was out: send it again with the
+    /// new token. No refresh is spent.
+    case resend(bearer: String)
+    /// Its token is still the stored one: refresh (shared), then ask again.
+    case refresh
+    /// Its account signed out or another one signed in: it must not go out as someone else.
+    case stop
+}
+
+public enum ExpiredReply {
+    /// Several requests go out with one token and it runs out. The first 401 renews the session;
+    /// the others' 401s can come back after that is finished, when the stored token is already the
+    /// new one. They are sent again with it, as if they had waited for the refresh themselves.
+    ///
+    /// `sentToken` and `sentUser` are the request's own, taken before it went out. `mayRefresh` is
+    /// false once this request has had its one refresh try.
+    public static func step(sentToken: String, sentUser: String?, storedToken: String?, storedUser: String?,
+                            mayRefresh: Bool) -> ExpiredReplyStep {
+        // Signed out: nothing to renew. The caller gets the reply it got.
+        guard let storedToken, !storedToken.isEmpty else { return .giveUp }
+        guard sentUser?.lowercased() == storedUser?.lowercased() else { return .stop }
+        if storedToken != sentToken { return .resend(bearer: storedToken) }
+        return mayRefresh ? .refresh : .giveUp
+    }
+}

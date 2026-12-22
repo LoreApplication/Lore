@@ -120,6 +120,27 @@ final class NightCoverTests: XCTestCase {
         XCTAssertEqual(choices.chosen(for: "n1"), "p-c")
     }
 
+    /// Two quick taps, both lost: the first one's cover never saved either, so it can't come back.
+    func testTwoFailedTapsGoBackToTheSavedCover() throws {
+        var choices = CoverChoices(saved: ["n1": "p-a"])
+        let first = try XCTUnwrap(choices.begin(nightId: "n1", photoId: "p-b"))
+        let second = try XCTUnwrap(choices.begin(nightId: "n1", photoId: "p-c"))
+        XCTAssertFalse(choices.finish(first, saved: false))
+        XCTAssertTrue(choices.finish(second, saved: false))
+        XCTAssertEqual(choices.chosen(for: "n1"), "p-a")
+    }
+
+    /// The newer tap failed first, then the older one's save came back: that is the cover now.
+    func testAnOlderSaveAnsweredAfterTheNewerTapFailedShows() throws {
+        var choices = CoverChoices(saved: ["n1": "p-a"])
+        let first = try XCTUnwrap(choices.begin(nightId: "n1", photoId: "p-b"))
+        let second = try XCTUnwrap(choices.begin(nightId: "n1", photoId: "p-c"))
+        XCTAssertTrue(choices.finish(second, saved: false))
+        XCTAssertFalse(choices.finish(first, saved: true))
+        XCTAssertEqual(choices.chosen(for: "n1"), "p-b")
+        XCTAssertEqual(choices.confirmed["n1"], "p-b")
+    }
+
     func testALoadDoesNotOverwriteATapInFlight() throws {
         var choices = CoverChoices()
         let edit = try XCTUnwrap(choices.begin(nightId: "n1", photoId: "p-c"))

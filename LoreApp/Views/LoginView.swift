@@ -249,6 +249,8 @@ struct LoginView: View {
     }
 
     private func submit() {
+        // Checked here too: a second tap can come in before the button redraws as disabled.
+        guard !loading else { return }
         error = mode == .signIn
             ? AccountForm.logInProblem(email: email, password: password)
             : AccountForm.signUpProblem(email: email, username: username, password: password)
@@ -447,6 +449,7 @@ struct ForgotPasswordView: View {
     }
 
     private func send() {
+        guard !loading else { return }
         let e = SupabaseAPI.cleanEmail(email)
         guard e.contains("@") else { error = "Enter the email you signed up with."; return }
         error = nil; loading = true
@@ -559,6 +562,7 @@ struct SetNewPasswordView: View {
 
     /// The link's code got no answer (offline, server trouble): sends it again.
     private func retryLink() {
+        guard !loading else { return }
         loading = true
         Task {
             await auth.retryPasswordResetLink()
@@ -567,6 +571,7 @@ struct SetNewPasswordView: View {
     }
 
     private func save() {
+        guard !loading else { return }
         guard password.count >= 6 else { error = "Use at least 6 characters."; return }
         guard password == confirm else { error = "The two passwords don't match."; return }
         error = nil; loading = true

@@ -504,6 +504,9 @@ protocol NightExitServer {
     func deleteNight(id: String) async throws
     /// Removes the files of nights already deleted. Never throws: what is left is tried again.
     func removeDeletedNightFiles() async
+    /// A night deleted here that the server couldn't be asked about: `removeDeletedNightFiles`
+    /// deletes it, if it is there, on its next run.
+    func deleteNightLater(id: String)
     /// Takes the signed-in user off someone else's night: their tags go, and their own night there
     /// stays but is no longer linked. Nothing but `rejoinNight` puts them back.
     func leaveNight(id: String) async throws
@@ -516,6 +519,11 @@ protocol NightExitServer {
 }
 
 extension SupabaseAPI: NightExitServer {}
+
+extension NightExitServer {
+    /// Tests' stand-ins keep no list.
+    func deleteNightLater(id: String) {}
+}
 
 enum NightExit: String {
     case delete, leave, rejoin
@@ -654,6 +662,8 @@ struct NightSavedStopsFailedError: LocalizedError {
     /// ranked stop is its own call, so a dropped connection can leave some saved.
     var saved: Int = 0
     var total: Int = 0
+    /// Whether the stops that didn't save can work on their own later (`sendFailureKind`).
+    var kind: SendFailureKind = .refused
     var errorDescription: String? {
         ([nightSavedStopsMessage(saved: saved, total: total, reason: reason)] + alsoFailed)
             .joined(separator: " ")
@@ -680,6 +690,8 @@ func isStopAlreadySaved(_ error: Error) -> Bool {
 /// `reason` is a plain sentence (`plainMessage`); raw server text in it shows as "Try again."
 struct EditedStopsFailedError: LocalizedError {
     let reason: String
+    /// Whether the write can work on its own later (`sendFailureKind`).
+    var kind: SendFailureKind = .refused
     var errorDescription: String? { "Your stop changes didn't save. \(plainReason(reason))" }
 }
 
@@ -1200,6 +1212,21 @@ func plainMessage(_ error: Error, fallback: String) -> String {
     return fallback
 }
 
+/// Whether a failed write is worth sending again on its own (`SendFailureKind`): a dropped
+/// connection, a timeout or a busy server is; a write the server read and refused isn't. The
+/// night outbox only gives up on refusals.
+func sendFailureKind(_ error: Error) -> SendFailureKind {
+    switch error {
+    case is URLError, is CancellationError: return .connection
+    case let e as NightSavedStopsFailedError: return e.kind
+    case let e as EditedStopsFailedError: return e.kind
+    case let e as StorageUploadError: return .http(status: e.status)
+    default: break
+    }
+    if case .http(let status, let code, _)? = error as? SupabaseAPI.Err { return .http(status: status, code: code) }
+    return .refused
+}
+
 /// The reason shown after a save banner's first sentence: a plain sentence as it is, anything
 /// raw (an "HTTP 503", a Postgres or Storage reply) as "Try again."
 func plainReason(_ reason: String) -> String {
@@ -1487,6 +1514,11 @@ final class SupabaseAPI {
                 // before it gets here, so servers that send no code are still recognised.
                 || message.localizedCaseInsensitiveContains("already an account with that email")
         }
+        /// Auth refused a new password because it is the one the account already has.
+        var isSamePassword: Bool {
+            if case .http(_, let code, _) = self { return code == "same_password" }
+            return false
+        }
         /// A unique constraint said no (23505): on the users insert, the username was taken
         /// between the availability check and the insert.
         var isUniqueViolation: Bool {
@@ -1610,19 +1642,24 @@ final class SupabaseAPI {
     /// result or the thrown error and handles it as before. `label` is the
     /// method and path only, never a query string or an id.
     private func send(_ rq: URLRequest, upload: Data? = nil, label: String) async throws -> (Data, URLResponse) {
+        var rq = rq
+        // The account and token this request goes out with. Only a request sent with the user's own
+        // token is ever renewed or sent again, so the refresh call itself (sent with the anon key)
+        // can never loop. The token is noted here, not read back after the reply: by then another
+        // request may have renewed the session.
+        let sentUser = userId
+        guard var sentToken = accessToken,
+              rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)" else {
+            return try await sendOnce(rq, upload: upload, label: label)
+        }
         // Renew a token that is about to run out before using it, so the request doesn't have to
         // fail first. If the renewal fails, the request goes out as it was and the 401 path below
         // still gets its one refresh and retry, unless the renewal was already tried and failed:
         // one refresh try per request, so a refused token isn't sent twice.
-        var rq = rq
-        var triedRenewal = false
-        // The account this request is for: after any wait for a refresh it goes out (or again)
-        // only for that account.
-        let sentUser = userId
-        if let old = accessToken, rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(old)",
-           Self.isExpiringSoon(old) {
-            triedRenewal = true
-            _ = await refreshSessionShared(replacing: old)
+        var mayRefresh = true
+        if Self.isExpiringSoon(sentToken) {
+            mayRefresh = false
+            _ = await refreshSessionShared(replacing: sentToken)
             // A request cancelled while it waited (log out gave up on it), or whose account signed
             // out or switched while it waited, isn't sent. Neither is one whose renewal the server
             // refused: that took the session off the phone, so the revoked access token never
@@ -1633,31 +1670,44 @@ final class SupabaseAPI {
                 throw CancellationError()
             case .send(let bearer):
                 rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+                sentToken = bearer
             }
         }
-        let first = try await sendOnce(rq, upload: upload, label: label)
         // An access token lasts about an hour. When the server says it has expired, swap the
-        // refresh token for a new session and try once more with the new token. Only requests
-        // sent with the user's own token are retried, so the refresh call itself (sent with the
-        // anon key) can never loop.
-        guard let sentToken = accessToken,
-              rq.value(forHTTPHeaderField: "Authorization") == "Bearer \(sentToken)",
-              Self.isExpiredSession(first) else { return first }
-        guard !triedRenewal,
-              await refreshSessionShared(replacing: sentToken) == .renewed,
-              let fresh = accessToken, fresh != sentToken else { return first }
-        // A request cancelled while it waited for the refresh (log out gave up on it) isn't sent
-        // again: a push-token upload retried after log out's delete would put the row back (BB-38).
-        try Task.checkCancellation()
-        // Nor is one whose account was replaced by another while it waited: it would go out with
-        // the other account's token (#298 review, finding 15). The same check as early renewal.
-        guard EarlyRenewal.step(isCancelled: false, sentUser: sentUser,
-                                storedToken: fresh, storedUser: userId) == .send(bearer: fresh) else {
-            throw CancellationError()
+        // refresh token for a new session and try again with the new token. When another request
+        // renewed it while this one was out, there is nothing to swap: it goes again with that
+        // token (`ExpiredReply`). Twice at most, so a server that refuses every token ends it.
+        var resends = 0
+        while true {
+            let reply = try await sendOnce(rq, upload: upload, label: label)
+            guard Self.isExpiredSession(reply), resends < 2 else { return reply }
+            var step = ExpiredReply.step(sentToken: sentToken, sentUser: sentUser,
+                                         storedToken: accessToken, storedUser: userId, mayRefresh: mayRefresh)
+            // Another account signed in while it was out: its own reply is all it gets.
+            if step == .stop { return reply }
+            if step == .refresh {
+                mayRefresh = false
+                guard await refreshSessionShared(replacing: sentToken) == .renewed else { return reply }
+                step = ExpiredReply.step(sentToken: sentToken, sentUser: sentUser,
+                                         storedToken: accessToken, storedUser: userId, mayRefresh: false)
+            }
+            switch step {
+            case .giveUp, .refresh:
+                return reply
+            case .stop:
+                // Its account was replaced by another while it waited: it would go out with the
+                // other account's token (#298 review, finding 15).
+                throw CancellationError()
+            case .resend(let bearer):
+                // A request cancelled while it waited for the refresh (log out gave up on it) isn't
+                // sent again: a push-token upload retried after log out's delete would put the row
+                // back (BB-38).
+                try Task.checkCancellation()
+                rq.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+                sentToken = bearer
+                resends += 1
+            }
         }
-        var retry = rq
-        retry.setValue("Bearer \(fresh)", forHTTPHeaderField: "Authorization")
-        return try await sendOnce(retry, upload: upload, label: label)
     }
 
     /// When an access token (a JWT) stops working, read from its `exp` claim. Nil if it can't be read.
@@ -1897,6 +1947,7 @@ final class SupabaseAPI {
                               codeUsed: String) async throws {
         let token = auth.accessToken
         let created: Data
+        var insertSent = false
         do {
             // With a code, the server looks up the inviter, records who brought whom, and makes
             // us follow the inviter. It runs before the profile insert, as it always has, so the
@@ -1912,9 +1963,17 @@ final class SupabaseAPI {
             var profile: [String: Any] = ["id": auth.user.id, "username": username,
                                           "invite_code": generateInviteCode(username)]
             if let ph = phone, !ph.trimmingCharacters(in: .whitespaces).isEmpty { profile["phone"] = ph }
+            insertSent = true
             created = try await call("/rest/v1/users", method: "POST", params: ["select": "invite_code"],
                                      body: profile, prefer: "return=representation", bearer: token)
         } catch {
+            // The profile can be there with only the reply lost (or be there from an earlier try):
+            // the account is whole, so it signs in. Told "unfinished", the person tried again and
+            // was told their own username was taken.
+            if insertSent, let existing = try? await profileUsername(userId: auth.user.id, bearer: token) {
+                save(auth, username: existing)
+                return
+            }
             await revokeSession(token)
             if let e = error as? Err {
                 if case .api = e { throw e }
@@ -2120,6 +2179,9 @@ final class SupabaseAPI {
         return email?.isEmpty == false ? email : nil
     }
 
+    /// A new password sent with no answer back, so the server may have it already. In memory only.
+    private var unansweredPassword: String?
+
     /// Sets the new password with the reset session, then signs in with it, replacing any
     /// stored session. If the password can't be set, the stored session is left as it was.
     /// `willSignIn` runs once the password is set, with the reset account's id, while the stored
@@ -2130,7 +2192,15 @@ final class SupabaseAPI {
         guard let r = recovery else {
             throw Err.api("That reset link has expired. Ask for a new one.")
         }
-        _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password], bearer: r.access)
+        do {
+            _ = try await call("/auth/v1/user", method: "PUT", body: ["password": password], bearer: r.access)
+        } catch let error as Err where error.isSamePassword && unansweredPassword == password {
+            // The last try with this password did set it; only its reply was lost.
+        } catch {
+            if error is URLError { unansweredPassword = password }
+            throw error
+        }
+        unansweredPassword = nil
         recovery = nil
         await willSignIn(r.uid)
         try await finishSignIn(SBAuthResponse(accessToken: r.access, refreshToken: r.refresh,
@@ -2360,8 +2430,14 @@ final class SupabaseAPI {
         if !files.isEmpty, !nightsWithFilesLeft.contains(id) { nightsWithFilesLeft.append(id) }
     }
 
-    /// Only ids `deleteNight` has already deleted are in the list, so asking `delete_night` again
-    /// deletes nothing more: it lists what is left. A night comes off the list once that is empty.
+    func deleteNightLater(id: String) {
+        guard isServerUUID(id), !nightsWithFilesLeft.contains(id) else { return }
+        nightsWithFilesLeft.append(id)
+    }
+
+    /// Only nights you deleted are in the list, so asking `delete_night` again deletes nothing you
+    /// kept: it lists the files left, and deletes a night that couldn't be asked about at the time
+    /// (`deleteNightLater`). A night comes off the list once nothing is left.
     func removeDeletedNightFiles() async {
         let uid = userId
         for id in nightsWithFilesLeft {
@@ -2889,7 +2965,8 @@ final class SupabaseAPI {
                         // Re-sending a half-saved night: this stop made it last time.
                     } catch {
                         throw NightSavedStopsFailedError(reason: plainMessage(error, fallback: "Try again."), alsoFailed: warnings,
-                                                         saved: savedStops, total: stops.count)
+                                                         saved: savedStops, total: stops.count,
+                                                         kind: sendFailureKind(error))
                     }
                     savedStops += 1
                     if let sid = p.stopId { savedStopIds.insert(sid) }
@@ -2924,7 +3001,8 @@ final class SupabaseAPI {
                         }
                     } catch {
                         throw NightSavedStopsFailedError(reason: plainMessage(error, fallback: "Try again."), alsoFailed: warnings,
-                                                         saved: savedStops, total: stops.count)
+                                                         saved: savedStops, total: stops.count,
+                                                         kind: sendFailureKind(error))
                     }
                     savedStops += rows.count
                     savedStopIds.formUnion(rows.compactMap { $0["id"] as? String })
@@ -3718,7 +3796,8 @@ final class SupabaseAPI {
                                            prefer: "return=minimal")
                     }
                 } catch {
-                    throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."))
+                    throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."),
+                                                 kind: sendFailureKind(error))
                 }
             }
             let logged = plan.insert.map { (name: $0.stop.name, placeId: nil as String?) }
@@ -3732,7 +3811,8 @@ final class SupabaseAPI {
                                    params: ["id": "eq.\(write.stop.id)", "night_id": "eq.\(nightId)"],
                                    body: body, prefer: "return=minimal")
             } catch {
-                throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."))
+                throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."),
+                                                 kind: sendFailureKind(error))
             }
         }
 
@@ -3747,7 +3827,8 @@ final class SupabaseAPI {
                     "id": "in.(\(plan.deleteIds.joined(separator: ",")))"
                 ])
             } catch {
-                throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."))
+                throw EditedStopsFailedError(reason: plainMessage(error, fallback: "Try again."),
+                                                 kind: sendFailureKind(error))
             }
             await deleteFiles(ofRemovedStops: plan.deleteIds, urls: removedPhotos, nightId: nightId)
         }
@@ -5163,7 +5244,10 @@ extension SupabaseAPI {
         // Row level security turns a delete you aren't allowed to make into
         // "no rows deleted" rather than an error, so check something came back.
         let deleted = try decode([IdOnly].self, data)
-        if deleted.isEmpty { throw Err.api("Couldn't delete that comment.") }
+        guard deleted.isEmpty else { return }
+        // Or it was already gone: an earlier try deleted it and only its reply was lost.
+        let left = try await call("/rest/v1/night_comments", params: ["id": "eq.\(id)", "select": "id"])
+        if try !decode([IdOnly].self, left).isEmpty { throw Err.api("Couldn't delete that comment.") }
     }
 
     /// Usernames keyed by lowercased user id. Comments carry no embed of their author
@@ -5667,13 +5751,43 @@ final class StopPhotoUploads: ObservableObject {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         folder = base.appendingPathComponent("StopPhotoUploads", isDirectory: true)
-        let saved = (try? Data(contentsOf: folder.appendingPathComponent("queue.json")))
-            .flatMap { try? JSONDecoder().decode([PendingStopPhoto].self, from: $0) } ?? []
+        readQueue()
+    }
+
+    /// True while queue.json is there but couldn't be read (the phone hasn't been unlocked since it
+    /// restarted, a brief disk error). That isn't "no photos", so nothing is written over it.
+    private var queueUnread = false
+
+    /// Adds the photos an earlier run left in queue.json.
+    private func readQueue() {
+        let url = folder.appendingPathComponent("queue.json")
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            queueUnread = false
+            return
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            queueUnread = true
+            return
+        }
+        queueUnread = false
+        let saved = (try? JSONDecoder().decode([PendingStopPhoto].self, from: data)) ?? []
+        let here = Set(items.map { $0.id })
         // Nothing from an earlier run is still uploading.
-        items = saved.map { photo in
-            var photo = photo
-            if photo.problem == nil { photo.problem = "The upload was interrupted." }
-            return photo
+        var earlier = saved.filter { !here.contains($0.id) }
+        for i in earlier.indices where earlier[i].problem == nil {
+            earlier[i].problem = "The upload was interrupted."
+        }
+        items = earlier + items
+    }
+
+    /// Sends every photo that didn't upload again, on its own: on reconnect and on coming to the
+    /// foreground. Not for `waiting` nights, whose own save sends theirs.
+    func retryFailed(except waiting: Set<String>) {
+        if queueUnread { readQueue() }
+        let skip = Set(waiting.map { $0.lowercased() })
+        for id in Set(items.filter { $0.problem != nil }.map { $0.nightId })
+        where !skip.contains(id.lowercased()) && !busyNights.contains(id) {
+            retry(nightId: id)
         }
     }
 
@@ -5789,6 +5903,7 @@ final class StopPhotoUploads: ObservableObject {
         fresh = [:]
         busyNights = []
         again = []
+        queueUnread = false
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -5811,6 +5926,9 @@ final class StopPhotoUploads: ObservableObject {
     private func file(_ id: String) -> URL { folder.appendingPathComponent("\(id).jpg") }
 
     private func save() {
+        if queueUnread { readQueue() }
+        // Still can't be read: the photos stay in memory for this run, and the next change tries again.
+        guard !queueUnread else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let data = try JSONEncoder().encode(items)

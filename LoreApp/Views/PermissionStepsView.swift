@@ -446,7 +446,22 @@ struct PermissionStepsServices {
         (try? await SupabaseAPI.shared.followingAmong($0)) ?? []
     }
     var follow: (String) async -> FollowState? = { try? await SupabaseAPI.shared.follow($0) }
-    var unfollow: (String) async -> Void = { _ = try? await SupabaseAPI.shared.unfollow($0) }
+    /// False when it didn't reach the server.
+    var unfollow: (String) async -> Bool = { id in
+        do {
+            try await SupabaseAPI.shared.unfollow(id)
+            return true
+        } catch { return false }
+    }
+    /// Takes back a request to follow a private account; one accepted meanwhile is unfollowed.
+    var cancelRequest: (String) async -> Bool = { id in
+        do {
+            if try await SupabaseAPI.shared.cancelFollowRequest(to: id) == .following {
+                try await SupabaseAPI.shared.unfollow(id)
+            }
+            return true
+        } catch { return false }
+    }
     var inviteCode: () async -> String? = { await SupabaseAPI.shared.fetchMyInviteCode() }
 }
 
@@ -509,6 +524,8 @@ final class PermissionStepsModel: ObservableObject {
     var latestNightLink: () async -> String? = { nil }
     var userId: () -> String? = { SupabaseAPI.shared.userId }
     private var toastTask: Task<Void, Never>?
+    /// People with a follow or unfollow on its way: two at once could land in either order.
+    private var writing: Set<String> = []
 
     init(flow: PermissionStepsFlow, services: PermissionStepsServices = PermissionStepsServices()) {
         self.flow = flow
@@ -619,12 +636,22 @@ final class PermissionStepsModel: ObservableObject {
 
     /// Follow or Following on one row.
     func toggleFollow(_ person: PermPerson) async {
-        guard let id = person.userId else { return }
+        guard let id = person.userId, writing.insert(person.key).inserted else { return }
+        defer { writing.remove(person.key) }
         if found.isFollowed(person.key) {
+            let asked = requested.contains(person.key)
+            let wasLanded = landed.contains(person.key)
             found.markUnfollowed(person.key)
             requested.remove(person.key)
             landed.removeAll { $0 == person.key }
-            await services.unfollow(id)
+            let done: Bool
+            if asked { done = await services.cancelRequest(id) } else { done = await services.unfollow(id) }
+            guard !done else { return }
+            // Still followed (or asked) on the server: the row says so again.
+            found.markFollowed([person.key])
+            if asked { requested.insert(person.key) }
+            if wasLanded, !landed.contains(person.key) { landed.append(person.key) }
+            show("Couldn't undo that. Try again.")
             return
         }
         found.markFollowed([person.key])
@@ -656,8 +683,12 @@ final class PermissionStepsModel: ObservableObject {
             }
         }
         for key in targets {
-            guard let id = foundPeople.first(where: { $0.key == key })?.userId else { continue }
-            apply(await services.follow(id), to: key)
+            // Not someone tapped off again while the others were being followed.
+            guard let id = foundPeople.first(where: { $0.key == key })?.userId, found.isFollowed(key),
+                  writing.insert(key).inserted else { continue }
+            let state = await services.follow(id)
+            writing.remove(key)
+            apply(state, to: key)
         }
     }
 
@@ -2351,7 +2382,8 @@ struct PermissionStepsShot: View {
         }
         s.followingAmong = { _ in base == "perm-people-all" ? Set(shown.compactMap { $0.2 }) : [] }
         s.follow = { _ in .following }
-        s.unfollow = { _ in }
+        s.unfollow = { _ in true }
+        s.cancelRequest = { _ in true }
         s.inviteCode = { "MAYA2345" }
         let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
         let m = PermissionStepsModel(flow: flow, services: s)

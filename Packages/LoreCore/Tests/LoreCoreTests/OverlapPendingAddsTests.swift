@@ -172,6 +172,22 @@ final class OverlapPendingAddsTests: XCTestCase {
         XCTAssertEqual(store.adds(for: me).map(\.stopId), ["s-pisellino"])
     }
 
+    /// The file is there but can't be read now (the phone hasn't been unlocked since it restarted).
+    /// That isn't "no adds": keeping or removing one must not write over the others.
+    func testAFileThatCantBeReadNowIsNeverWrittenOver() throws {
+        let store = tempStore()
+        try store.keep(add("s-1"))
+        let real = store.readData
+        store.readData = { _ in throw CocoaError(.fileReadNoPermission) }
+        XCTAssertThrowsError(try store.keep(add("s-2")))
+        XCTAssertThrowsError(try store.remove(stopId: "s-1", ownerId: me))
+        XCTAssertTrue(store.adds(for: me).isEmpty)
+        store.readData = real
+        XCTAssertEqual(store.adds(for: me).map(\.id), ["s-1"])
+        try store.keep(add("s-2", at: 1))
+        XCTAssertEqual(store.adds(for: me).map(\.id), ["s-1", "s-2"])
+    }
+
     func testAKeepThatCantBeWrittenThrows() throws {
         // The account's folder is a file, so nothing can be written under it.
         let store = tempStore()

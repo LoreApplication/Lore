@@ -2,6 +2,32 @@ import SwiftUI
 import UIKit
 import LoreCore
 
+/// Every reaction and like on its way to the server, shared by every view of a night. The feed
+/// card, a friend's profile and an open page each have their own footer for the same night: one
+/// write at a time between them, and none of them applies counts read before a write that has
+/// since been made (`WriteLedger`).
+@MainActor
+final class ReactionWrites {
+    static let shared = ReactionWrites()
+    private var ledger = WriteLedger<String>()
+
+    /// False when this night already has a write out: the tap is ignored.
+    func begin(_ nightId: String) -> Bool { ledger.begin(nightId.lowercased()) }
+    func end(_ nightId: String) { ledger.end(nightId.lowercased()) }
+
+    /// Taken before asking the server about these nights, by lowercased id.
+    func stamps(_ nightIds: [String]) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for id in nightIds.map({ $0.lowercased() }) { out[id] = ledger.stamp(id) }
+        return out
+    }
+
+    /// Whether an answer asked for at `stamps` is still the newest word on this night.
+    func isCurrent(_ stamps: [String: Int], for nightId: String) -> Bool {
+        ledger.isCurrent(stamps[nightId.lowercased()], for: nightId.lowercased())
+    }
+}
+
 // MARK: - Feed card footer
 
 /// The footer of a feed card for a night that lives on the server: a like pill and
@@ -104,7 +130,7 @@ struct NightSocialRow: View {
     /// Shows the new word straight away, then tells the server. Tapping your word again takes it
     /// back. A tap while a request is out is ignored, so the server ends up where the card is.
     private func react(_ picked: ReactionKind) {
-        guard !liking, let me = SupabaseAPI.shared.userId else { return }
+        guard !liking, let me = SupabaseAPI.shared.userId, ReactionWrites.shared.begin(post.id) else { return }
         let before = (reactions: post.reactions, mine: post.myReaction, liked: post.likedByMe, likes: post.likes)
         let next = Reactions.toggled(current: post.myReaction, picked: picked)
         liking = true
@@ -121,12 +147,26 @@ struct NightSocialRow: View {
             do {
                 try await SupabaseAPI.shared.setReaction(nightId: nightId, next)
             } catch {
-                post.reactions = before.reactions
-                post.myReaction = before.mine
-                post.likedByMe = before.liked
-                post.likes = before.likes
-                likeFailed = true
+                // Changing a word takes the old one off first, so a failure can leave none on the
+                // server, or the new one with only its reply lost. Ask what is there. If that can't
+                // be asked either, the card goes back to how it was.
+                if let rows = await SupabaseAPI.shared.fetchReactions(nightIds: [nightId]) {
+                    let list = rows[nightId.lowercased()] ?? []
+                    let mine = list.first { $0.userId.lowercased() == me.lowercased() }?.kind
+                    post.reactions = list
+                    post.myReaction = mine
+                    post.likedByMe = mine != nil
+                    post.likes = max(0, before.likes + (mine != nil ? 1 : 0) - (before.liked ? 1 : 0))
+                    likeFailed = mine != next
+                } else {
+                    post.reactions = before.reactions
+                    post.myReaction = before.mine
+                    post.likedByMe = before.liked
+                    post.likes = before.likes
+                    likeFailed = true
+                }
             }
+            ReactionWrites.shared.end(nightId)
             liking = false
         }
     }
@@ -179,7 +219,7 @@ struct NightSocialRow: View {
     /// Flips the like straight away, then tells the server. A tap while a request
     /// is still out is ignored, so the server always ends up where the pill is.
     private func toggleLike() {
-        guard !liking else { return }
+        guard !liking, ReactionWrites.shared.begin(post.id) else { return }
         let wasLiked = post.likedByMe
         let nightId = post.id
         liking = true
@@ -199,6 +239,7 @@ struct NightSocialRow: View {
                 post.likes = max(0, post.likes + (wasLiked ? 1 : -1))
                 likeFailed = true
             }
+            ReactionWrites.shared.end(nightId)
             liking = false
         }
     }
@@ -285,6 +326,9 @@ struct NightCommentsView: View {
     @State private var sending = false
     /// A send or delete that didn't go through. Shown above the field.
     @State private var failure: String?
+    /// The comment whose send got no answer, and the comments there were before it: it may have
+    /// posted with only the reply lost, so Send looks for it before posting it again.
+    @State private var unanswered: (text: String, known: Set<String>)?
     @State private var pendingDelete: SBNightComment?
     /// Comments with a delete on its way. A second delete of the same comment
     /// would come back as a failure even though the first one worked.
@@ -559,9 +603,26 @@ struct NightCommentsView: View {
         let text = draft
         sending = true
         failure = nil
+        // Nil when the thread never loaded: nothing to tell an old comment from this one.
+        let known: Set<String>? = loadFailed ? nil : Set(comments.map { $0.id })
         Task { @MainActor in
             do {
+                if let last = unanswered, last.text == text, let me = SupabaseAPI.shared.userId {
+                    let thread = try await SupabaseAPI.shared.fetchComments(nightId: post.id)
+                    let posted = thread.map { PostedComment(id: $0.id, userId: $0.userId, body: $0.body) }
+                    if commentAlreadyPosted(SupabaseAPI.clampedComment(text), by: me, in: posted,
+                                            knownBefore: last.known) != nil {
+                        post.comments = thread.count < SupabaseAPI.commentPageSize ? thread.count : post.comments + 1
+                        comments = thread
+                        loadFailed = false
+                        unanswered = nil
+                        draft = ""
+                        sending = false
+                        return
+                    }
+                }
                 let comment = try await SupabaseAPI.shared.addComment(nightId: post.id, body: text)
+                unanswered = nil
                 post.comments += 1
                 draft = ""
                 if loadFailed {
@@ -572,6 +633,10 @@ struct NightCommentsView: View {
                     comments.append(comment)
                 }
             } catch {
+                // The same text keeps the first try's list: every later one was read after it.
+                if sendFailureKind(error) == .passing, unanswered?.text != text, let known {
+                    unanswered = (text: text, known: known)
+                }
                 failure = "Couldn't send your comment. Try again."
             }
             sending = false

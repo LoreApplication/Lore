@@ -427,7 +427,10 @@ struct FeedView: View {
         guard !merged.people.isEmpty else { return }
         suggested = merged.people
         suggestionReasons = merged.reasons
-        followingSuggested = (try? await SupabaseAPI.shared.followingAmong(merged.people.map { $0.id })) ?? []
+        // A failed check says nothing: people you follow must not turn back to "Follow".
+        if let following = try? await SupabaseAPI.shared.followingAmong(merged.people.map { $0.id }) {
+            followingSuggested = following
+        }
     }
 
     /// Drops what is already loaded from anyone on the block list. The queries leave the same
@@ -554,13 +557,15 @@ struct FeedView: View {
     private func loadSocial() async {
         let ids = posts.filter { $0.isServerNight }.map { $0.id }
         let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
+        // A reaction made while this is out, here or on another view of the night, is newer.
+        let stamps = ReactionWrites.shared.stamps(ids)
         defer { Task { await loadReactionsAndHallOfFame(ids) } }
         guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
         let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for i in posts.indices {
             guard let social = byNight[posts[i].id.lowercased()] else { continue }
             posts[i].comments = social.commentCount
-            if posts[i].likedByMe == likedBefore[posts[i].id] {
+            if posts[i].likedByMe == likedBefore[posts[i].id], ReactionWrites.shared.isCurrent(stamps, for: posts[i].id) {
                 posts[i].likes = social.likeCount
                 posts[i].likedByMe = social.likedByMe
             } else {
@@ -581,6 +586,7 @@ struct FeedView: View {
         guard !ids.isEmpty else { return }
         let api = SupabaseAPI.shared
         let mineBefore = Dictionary(posts.map { ($0.id, $0.myReaction) }, uniquingKeysWith: { first, _ in first })
+        let stamps = ReactionWrites.shared.stamps(ids)
         async let reactions = api.fetchReactions(nightIds: ids)
         async let flags = api.fetchHallOfFameFlags(nightIds: ids)
         async let people = api.fetchHallOfFamePeople(nightIds: ids)
@@ -589,7 +595,8 @@ struct FeedView: View {
         let asked = Set(ids.map { $0.lowercased() })
         for i in posts.indices where asked.contains(posts[i].id.lowercased()) {
             let key = posts[i].id.lowercased()
-            if let r, posts[i].myReaction == mineBefore[posts[i].id] ?? nil {
+            if let r, posts[i].myReaction == mineBefore[posts[i].id] ?? nil,
+               ReactionWrites.shared.isCurrent(stamps, for: key) {
                 posts[i].reactions = r[key] ?? []
                 posts[i].myReaction = posts[i].reactions.first { $0.userId.lowercased() == me }?.kind
             }

@@ -33,7 +33,7 @@ final class NameOnlyLinkTests: XCTestCase {
                 person: { night, person in self.persons[night] = person; return nil },
                 tag: { night, friend in self.tags.append("\(night)|\(friend)"); return nil },
                 invite: { night, name, hash in self.invites.append("\(night)|\(name)|\(hash ?? "-")"); return "tok-\(night)" },
-                untag: { night, friend in self.untags.append("\(night)|\(friend)") },
+                untag: { night, friend in self.untags.append("\(night)|\(friend)"); return nil },
                 uninvite: { token in self.uninvites.append(token) },
                 clearInvites: { night, name in self.cleared.append("\(night)|\(name)") })
         }
@@ -84,6 +84,19 @@ final class NameOnlyLinkTests: XCTestCase {
         await undoing?.value
         XCTAssertEqual(rec.persons["n1"], "Sam Okafor and théo")
         XCTAssertEqual(Set(rec.untags), ["n2|\(theoLam.id)", "n1|\(theoLam.id)"])
+    }
+
+    /// An Undo that didn't untag them on the server says so: they can still see the night.
+    func testAnUndoThatCouldNotUntagSaysSo() async {
+        let m = model()
+        let rec = Recorder()
+        let line = "Undo didn't untag your friend. No connection. Try again."
+        var writer = rec.writer
+        writer.untag = { _, _ in line }
+        let undo = m.linkNameOnly(theoPlan(m), to: .account(theoLam), writer: writer)
+        await undo.writes?.value
+        await m.undoLinkNameOnly(undo, writer: writer)?.value
+        XCTAssertEqual(m.syncMessage?.contains(line), true)
     }
 
     func testLinkingAContactLeavesTheTextAndMakesAnInviteRowPerNight() async {

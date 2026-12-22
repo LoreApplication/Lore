@@ -350,6 +350,19 @@ final class SignUpAtomicTests: XCTestCase {
         assertNewSessionSignedOut()
     }
 
+    /// The profile was made and only the reply was lost: the account is whole, so it signs in. It
+    /// used to say "unfinished", and the next try said their own username was taken.
+    func testAProfileWhoseReplyWasLostSignsIn() async {
+        server.insertReply = (0, "")
+        server.profileUsername = "dana"
+
+        let message = await signUpError()
+
+        XCTAssertNil(message)
+        assertSignedInAsNewAccount()
+        XCTAssertTrue(requests("POST", "/auth/v1/logout").isEmpty)
+    }
+
     func testAlreadyRegisteredIsRecognisedInEitherErrorShape() {
         typealias Err = SupabaseAPI.Err
         XCTAssertTrue(Err.http(status: 422, code: "user_already_exists", message: "Something went wrong.").isUserAlreadyRegistered)

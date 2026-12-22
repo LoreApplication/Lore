@@ -315,13 +315,31 @@ final class ActivityModel: ObservableObject {
         await refresh()
     }
 
+    /// Goes up when the account changes, so a page asked for before that is dropped.
+    private var generation = 0
+
+    /// Log out: the next account must not see this one's rows or dot, and its first load must not
+    /// be skipped because this one's is still out.
+    func removeAll() {
+        generation += 1
+        events = []
+        loading = false
+        loadFailed = false
+        available = true
+        hasUnread = false
+        hasMore = false
+    }
+
     /// The first page.
     func refresh() async {
         guard !loading else { return }
         loading = true
-        defer { loading = false }
+        let mine = generation
+        defer { if mine == generation { loading = false } }
         do {
-            guard let page = try await fetch(nil) else {
+            let answer = try await fetch(nil)
+            guard mine == generation else { return }
+            guard let page = answer else {
                 available = false
                 events = []
                 hasUnread = false
@@ -333,6 +351,7 @@ final class ActivityModel: ObservableObject {
             hasMore = ActivityInbox.nextCursor(after: page) != nil
             hasUnread = ActivityInbox.hasUnread(newest: page.first?.createdAt, lastSeen: lastSeen)
         } catch {
+            guard mine == generation else { return }
             loadFailed = events.isEmpty
         }
     }
@@ -340,8 +359,9 @@ final class ActivityModel: ObservableObject {
     func loadMore() async {
         guard hasMore, !loading, let cursor = ActivityInbox.nextCursor(after: events) else { return }
         loading = true
-        defer { loading = false }
-        guard let page = try? await fetch(cursor) else { return }
+        let mine = generation
+        defer { if mine == generation { loading = false } }
+        guard let page = try? await fetch(cursor), mine == generation else { return }
         let known = Set(events.map(\.id))
         events += page.filter { !known.contains($0.id) }
         hasMore = ActivityInbox.nextCursor(after: page) != nil

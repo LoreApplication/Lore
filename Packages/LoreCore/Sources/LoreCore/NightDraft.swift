@@ -301,10 +301,11 @@ public enum NightVisitLog {
 // MARK: - Rules
 
 public enum NightDraftRules {
-    /// The night starts at 6 PM (the "Out last night?" reminder's start)...
+    /// The night starts at 6 PM (the "Out last night?" reminder's start).
     public static let nightStartHour = lastNightReminderNightStartHour
-    /// ...and a visit may have begun up to an hour before that (dinner at 5:30).
-    public static let earlyStartGrace: TimeInterval = 60 * 60
+    /// Visits and photos are collected from 2 PM — matching "Add past nights".
+    /// Only nights with activity at or after `nightStartHour` (6 PM) produce a morning draft.
+    public static let draftWindowStartHour = 14
     /// The draft is offered until 7 PM the day after (12 hours after the night ends).
     public static let offerFor: TimeInterval = 12 * 60 * 60
     /// A visit shorter than this is noise (a red light, a pickup).
@@ -417,17 +418,20 @@ public enum NightDraftRules {
 
     // MARK: Stops
 
-    /// The night's visits as stops: those that overlap the night (and began no more than an hour
-    /// before it), at least `minVisitDwell` long, left before the night ended, and not where you
-    /// sleep; back-to-back visits at one place merged. Oldest first.
+    /// The night's visits as stops: those that began at or after 2 PM (`draftWindowStartHour`) and
+    /// extend past 6 PM (`nightStartHour`), at least `minVisitDwell` long, and not where you sleep;
+    /// back-to-back visits at one place merged. Oldest first.
     public static func nightVisits(_ log: [DraftVisit], nightDate: String, now: Date,
                                    calendar: Calendar) -> [DraftStop] {
-        guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
+        guard let window = window(nightDate: nightDate, calendar: calendar),
+              let day = storedDayDate(nightDate, timeZone: calendar.timeZone),
+              let draftStart = calendar.date(bySettingHour: draftWindowStartHour, minute: 0, second: 0, of: day)
+        else { return [] }
         let homes = sleepPlaces(in: log, now: now, calendar: calendar)
         let kept = log.filter { v in
             // Still there at the end of the night, or no departure yet: where you slept.
             guard let departure = v.departure, departure <= window.end else { return false }
-            guard v.arrival >= window.start.addingTimeInterval(-earlyStartGrace),
+            guard v.arrival >= draftStart,
                   v.arrival < window.end, departure > window.start,
                   departure.timeIntervalSince(v.arrival) >= minVisitDwell else { return false }
             return !homes.contains { h in
@@ -479,10 +483,13 @@ public enum NightDraftRules {
     /// Stops oldest first.
     public static func candidateStops(visits log: [DraftVisit], photos: [DraftPhoto], nightDate: String,
                                       now: Date, calendar: Calendar) -> [DraftStop] {
-        guard let window = window(nightDate: nightDate, calendar: calendar) else { return [] }
+        guard let window = window(nightDate: nightDate, calendar: calendar),
+              let day = storedDayDate(nightDate, timeZone: calendar.timeZone),
+              let draftStart = calendar.date(bySettingHour: draftWindowStartHour, minute: 0, second: 0, of: day)
+        else { return [] }
         var stops = nightVisits(log, nightDate: nightDate, now: now, calendar: calendar)
         let nightPhotos = photos
-            .filter { !$0.isScreenshot && $0.takenAt >= window.start && $0.takenAt < window.end }
+            .filter { !$0.isScreenshot && $0.takenAt >= draftStart && $0.takenAt < window.end }
             .sorted { $0.takenAt < $1.takenAt }
 
         let located = nightPhotos.filter(\.hasLocation)
@@ -501,6 +508,8 @@ public enum NightDraftRules {
         }
         stops += photoClusters(leftover)
         stops.sort { $0.arrival < $1.arrival }
+        // Afternoon-only activity (nothing at or past 6 PM): no morning draft.
+        guard stops.contains(where: { $0.departure >= window.start }) else { return [] }
 
         for photo in nightPhotos where !photo.hasLocation {
             if let i = stopInTime(for: photo.takenAt, in: stops) { add(photo, to: i) }

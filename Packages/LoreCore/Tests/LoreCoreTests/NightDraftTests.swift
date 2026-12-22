@@ -168,12 +168,37 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(stops.count, 1)
     }
 
-    func testBlipsAndAfternoonVisitsAreLeftOutButDinnerAtFiveThirtyCounts() {
-        let log = [visit(diner, at(12, 15), at(12, 18, 30)),          // began well before the night
-                   visit(leBain, at(12, 17, 30), at(12, 19)),         // dinner just before 6 PM
+    func testBlipsAreLeftOutAndAfternoonVisitsExtendingIntoEveningAreIncluded() {
+        let log = [visit(diner, at(12, 15), at(12, 18, 30)),          // 3 PM–6:30 PM: extends past 6 PM
+                   visit(leBain, at(12, 17, 30), at(12, 19)),         // 5:30 PM–7 PM: extends past 6 PM
                    visit(pacha, at(12, 21), at(12, 21, 3))]           // a three-minute blip
         let stops = NightDraftRules.nightVisits(log, nightDate: night, now: at(13, 10), calendar: calendar)
-        XCTAssertEqual(stops.map(\.arrival), [at(12, 17, 30)])
+        XCTAssertEqual(stops.map(\.arrival), [at(12, 15), at(12, 17, 30)],
+                       "afternoon visits that extend past 6 PM are included from their actual start")
+    }
+
+    func testAfternoonPlusEveningDraftStartsAtTwoPM() {
+        // A visit starting at 2 PM that runs into the evening should be included from 2 PM.
+        let log = [visit(diner, at(12, 14), at(12, 20))]
+        let stops = NightDraftRules.nightVisits(log, nightDate: night, now: at(13, 10), calendar: calendar)
+        XCTAssertEqual(stops.map(\.arrival), [at(12, 14)],
+                       "afternoon-into-evening: draft window starts at 2 PM")
+    }
+
+    func testAfternoonOnlyVisitExcluded() {
+        // A visit ending before 6 PM produces no draft (the person wasn't out that evening).
+        let log = [visit(diner, at(12, 14), at(12, 17, 30))]
+        let stops = NightDraftRules.nightVisits(log, nightDate: night, now: at(13, 10), calendar: calendar)
+        XCTAssertTrue(stops.isEmpty, "afternoon-only (departure before 6 PM): no morning draft")
+    }
+
+    func testAfternoonOnlyPhotosNoDraft() {
+        // Three photos at 3 PM form a cluster but nothing reaches 6 PM: candidateStops returns empty.
+        let photos = [photo("a", at(12, 15), diner), photo("b", at(12, 15, 5), diner),
+                      photo("c", at(12, 15, 10), diner)]
+        let stops = NightDraftRules.candidateStops(visits: [], photos: photos, nightDate: night,
+                                                   now: at(13, 10), calendar: calendar)
+        XCTAssertTrue(stops.isEmpty, "afternoon-only photos: no morning draft")
     }
 
     func testVisitsFromAnotherNightAreLeftOut() {

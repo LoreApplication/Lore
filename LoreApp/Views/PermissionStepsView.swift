@@ -314,10 +314,15 @@ private struct PermPrivacyLink: View {
     let font: Font
 
     var body: some View {
-        Text("[Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)")
-            .font(font)
-            .tint(Theme.accent)
-            .backdropScrim()
+        // A Link, not link text: the whole 44 pt row takes the tap, not just the letters.
+        Link(destination: SettingsInfo.privacyPolicyURL) {
+            Text("Privacy Policy")
+                .font(font)
+                .foregroundColor(Theme.accent)
+                .backdropScrim()
+                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
     }
 }
 
@@ -1470,7 +1475,7 @@ struct PermissionStepsView: View {
             PermTitle(plain: PermissionStepsCopy.peopleTitle + "\n", emphasis: PermissionStepsCopy.peopleTitleEmphasis).permAt(24, 108)
             PermSub(text: PermissionStepsCopy.peopleSubtitle).permAt(24, 192)
             primeOrbit.permAt(0, 222)
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 0) {
                 PermTrust(symbol: "lock", lead: PermissionStepsCopy.privacyLead, bold: PermissionStepsCopy.privacyBold,
                           tail: PermissionStepsCopy.privacyDetail)
                 // Its own element (PermTrust reads as one), so VoiceOver reads it as a link.

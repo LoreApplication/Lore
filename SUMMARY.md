@@ -1,0 +1,31 @@
+# Simulator test results
+
+All tests passed.
+
+### se3-dark-ax-xl
+```
+cell: se3-dark-ax-xl
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+result: 8 passed, 0 failed (TEST SUCCEEDED)
+```
+
+### se3-dark-default
+```
+cell: se3-dark-default
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+PASS MultiStopNightTests.testFourStopNightWithPhotosAndTags
+PASS NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal
+PASS OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers
+PASS PermissionsDeniedTests.testAppWorksWithLocationContactsAndPhotosDenied
+PASS PowerUserTests.testPowerUserBrowsesEditsAndReranks
+PASS PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic
+result: 8 passed, 0 failed (TEST SUCCEEDED)
+```

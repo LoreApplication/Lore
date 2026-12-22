@@ -7119,21 +7119,21 @@ struct SBLinkedPlan: Decodable, Equatable {
 }
 
 extension SupabaseAPI {
-    /// Saves a plan for 3 days and returns the share token the server made for its link.
+    /// Saves a plan for 3 days and returns its id and the share token the server made for its link.
     /// `user_id` always comes from this session. A short timeout: Messages waits for this.
-    func createNightPlan(title: String, startsAt: Date?, stopNames: [String]) async throws -> String {
+    func createNightPlan(title: String, startsAt: Date?, stopNames: [String]) async throws -> (id: String, token: String) {
         guard let uid = userId else { throw Err.api("Sign in to send a plan.") }
-        // The table's limits: a title of 1 to 80 characters.
-        var body: [String: Any] = ["user_id": uid, "title": String(title.prefix(80)),
-                                   "stops": stopNames.map { ["name": $0] }]
+        // The table's limits: a title of 1 to 80 characters, 1 to 12 stops.
+        var body: [String: Any] = ["user_id": uid, "title": PlanJoinRules.title(title),
+                                   "stops": PlanJoinRules.stopNames(stopNames).map { ["name": $0] }]
         if let startsAt { body["starts_at"] = ISO8601DateFormatter().string(from: startsAt) }
-        let data = try await call("/rest/v1/night_plans", method: "POST", params: ["select": "share_token"],
+        let data = try await call("/rest/v1/night_plans", method: "POST", params: ["select": "id,share_token"],
                                   body: body, prefer: "return=representation", timeout: 6)
-        struct Row: Decodable { let share_token: String }
-        guard let token = try decode([Row].self, data).first?.share_token, PlanJoinRules.isToken(token) else {
+        struct Row: Decodable { let id: String; let share_token: String }
+        guard let row = try decode([Row].self, data).first, PlanJoinRules.isToken(row.share_token) else {
             throw Err.api("The server didn't send the plan's link back.")
         }
-        return token
+        return (row.id, row.share_token)
     }
 
     /// Joins the plan behind a link: "joined", "already" or "unavailable" (`join_plan`).
@@ -7158,10 +7158,10 @@ extension SupabaseAPI {
         let data = try await call("/rest/v1/night_plans", params: [
             "user_id": "eq.\(uid)",
             "expires_at": "gt.\(ISO8601DateFormatter().string(from: Date()))",
-            "select": "id,user_id,title,starts_at,expires_at,stops,plan_joins(user_id,joined_at)",
+            "select": "id,user_id,title,starts_at,expires_at,stops,share_token,plan_joins(user_id,joined_at)",
             "order": "starts_at.asc.nullslast,created_at.asc"
         ])
-        let rows = try decode([SentPlanRow].self, data)
+        let rows = try SentPlanRow.decodeList(data)
         let profiles = try await fetchPlanJoiners(ids: rows.flatMap(\.joinerIds))
         return rows.map { SentPlan(row: $0, profiles: profiles) }
     }
@@ -7187,7 +7187,7 @@ extension SupabaseAPI {
     func fetchJoinedPlans() async throws -> [JoinedPlan] {
         guard isLoggedIn else { return [] }
         let data = try await call("/rest/v1/rpc/my_joined_plans", method: "POST", body: [String: String]())
-        return try decode([JoinedPlan].self, data)
+        return try JoinedPlan.decodeList(data)
     }
 
     /// Takes you off a plan you joined. Already off it (or the plan is gone) counts as done.

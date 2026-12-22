@@ -155,6 +155,8 @@ final class NightViewTests: XCTestCase {
         XCTAssertEqual(LoginView.subtitle(.signUp, nightHeld: true), "Sign up to see that night.")
         XCTAssertEqual(LoginView.subtitle(.signIn, nightHeld: false), "Welcome back.")
         XCTAssertEqual(LoginView.subtitle(.signUp, nightHeld: false), "Create your account.")
+        XCTAssertEqual(LoginView.subtitle(.signIn, nightHeld: false, planHeld: true), "Log in to open that plan.")
+        XCTAssertEqual(LoginView.subtitle(.signUp, nightHeld: false, planHeld: true), "Sign up to open that plan.")
     }
 
     // MARK: Loading

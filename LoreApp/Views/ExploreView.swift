@@ -227,16 +227,26 @@ struct ExploreView: View {
     /// this night").
     private func watched<Content: View>(_ content: Content) -> some View {
         content
-            .onChange(of: blocks.ids) { _, ids in explore.removeBlocked(ids) }
+            .onChange(of: blocks.ids) { _, ids in
+                explore.removeBlocked(ids)
+                refreshWeekPlans()
+            }
             .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
                 followChanged(note)
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, !skipsLoad else { return }
                 Task { await explore.refreshIfStale() }
+                // Someone may have joined, or a plan's 3 days run out, while Lore was away.
+                refreshWeekPlans()
             }
             .onChange(of: allRoutes.map(\.id)) { _, _ in closeIfGone() }
             .onChange(of: selectedId) { _, _ in loadOwnVisibility() }
+    }
+
+    private func refreshWeekPlans() {
+        guard LaunchFlags.weekRhythm, !skipsLoad else { return }
+        Task { @MainActor in await weekPlans.refresh() }
     }
 
     private func followChanged(_ note: Notification) {
@@ -986,12 +996,14 @@ struct ExploreView: View {
 
     @ViewBuilder private var weekSections: some View {
         let data = weekData
+        let now = explore.now()
         WeekExploreSections(data: data, start: $weekStart, added: weekAdded, focusedArea: focusArea?.name,
                             onArea: { name in openWeekArea(name) },
                             onAdd: { plan in addWeekPlan(plan, data: data) },
                             onOpenPlace: { place in openWeekPlace(place) },
                             onSave: { place in saveWeekPlace(place) },
-                            sentPlans: skipsLoad ? [] : weekPlans.sent, joinedPlans: skipsLoad ? [] : weekPlans.joined,
+                            sentPlans: skipsLoad ? [] : weekPlans.sent.filter { $0.isActive(at: now) },
+                            joinedPlans: skipsLoad ? [] : weekPlans.joined.filter { $0.isActive(at: now) },
                             onOpenPlan: { weekOpenPlan = $0 })
     }
 
@@ -1065,7 +1077,7 @@ struct ExploreView: View {
     private func closeWeekDraft() {
         withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { weekDraft = nil }
         // Sending it made it a plan: it joins Your plans.
-        Task { @MainActor in await weekPlans.refresh() }
+        refreshWeekPlans()
     }
 
     private func showWeekToast(_ text: String) {

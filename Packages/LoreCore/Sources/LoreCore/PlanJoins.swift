@@ -35,9 +35,11 @@ public struct SentPlan: Equatable, Identifiable {
     public let expiresAt: Date
     public let stops: [String]
     public var joiners: [PlanJoiner]
+    /// The code in its link. Only you can read it.
+    public let shareToken: String?
 
     public init(id: String, ownerId: String, title: String, startsAt: Date?, expiresAt: Date,
-                stops: [String], joiners: [PlanJoiner]) {
+                stops: [String], joiners: [PlanJoiner], shareToken: String? = nil) {
         self.id = id
         self.ownerId = ownerId
         self.title = title
@@ -45,6 +47,7 @@ public struct SentPlan: Equatable, Identifiable {
         self.expiresAt = expiresAt
         self.stops = stops
         self.joiners = joiners
+        self.shareToken = shareToken
     }
 
     /// From its row, with the joiners' profiles found in `profiles`. Joiners stay in the order
@@ -53,10 +56,28 @@ public struct SentPlan: Equatable, Identifiable {
         self.init(id: row.id, ownerId: row.userId, title: row.title, startsAt: row.startsAt, expiresAt: row.expiresAt,
                   stops: row.stops, joiners: row.joinerIds.map { id in
                       PlanJoiner(userId: id, friend: profiles.first { $0.id.lowercased() == id.lowercased() })
-                  })
+                  }, shareToken: row.shareToken)
     }
 
     public func isActive(at now: Date) -> Bool { now < expiresAt }
+
+    /// The link of an open plan that is this very one (title, start and stops), so sending the same
+    /// plan again doesn't split who joins between two. Nil when there isn't one.
+    public static func link(in plans: [SentPlan], title: String, startsAt: Date?, stopNames: [String],
+                            now: Date) -> PlanLink? {
+        let title = PlanJoinRules.title(title)
+        let stops = PlanJoinRules.stopNames(stopNames)
+        return plans.lazy
+            .filter { $0.isActive(at: now) && $0.title == title && $0.stops == stops && sameStart($0.startsAt, startsAt) }
+            .compactMap { $0.shareToken.flatMap(PlanLink.init(token:)) }
+            .first
+    }
+
+    /// To the second: that's how a start is sent.
+    private static func sameStart(_ a: Date?, _ b: Date?) -> Bool {
+        guard let a, let b else { return a == nil && b == nil }
+        return abs(a.timeIntervalSince(b)) < 1
+    }
 }
 
 /// A `night_plans` row with its `plan_joins`, as PostgREST sends it to the plan's owner.
@@ -69,9 +90,11 @@ public struct SentPlanRow: Decodable, Equatable {
     public let stops: [String]
     /// Who joined, first to join first.
     public let joinerIds: [String]
+    public let shareToken: String?
 
     private enum CodingKeys: String, CodingKey {
         case id, title, stops
+        case shareToken = "share_token"
         case userId = "user_id"
         case startsAt = "starts_at"
         case expiresAt = "expires_at"
@@ -90,12 +113,24 @@ public struct SentPlanRow: Decodable, Equatable {
         title = try c.decode(String.self, forKey: .title)
         startsAt = try c.decodeIfPresent(String.self, forKey: .startsAt).flatMap(ActivityEvent.parseTimestamp)
         expiresAt = try PlanStop.date(c, .expiresAt)
-        stops = try c.decode([PlanStop].self, forKey: .stops).map(\.name)
+        stops = try PlanStop.names(c, .stops)
         let joins = try c.decodeIfPresent([Join].self, forKey: .joins) ?? []
         joinerIds = joins.map { (id: $0.user_id, at: ActivityEvent.parseTimestamp($0.joined_at) ?? .distantFuture) }
             .sorted { $0.at < $1.at }
             .map(\.id)
+        shareToken = try c.decodeIfPresent(String.self, forKey: .shareToken)
     }
+
+    /// The rows of an answer. One this build can't read is skipped, not fatal.
+    public static func decodeList(_ data: Data) throws -> [SentPlanRow] {
+        try JSONDecoder().decode([ReadableRow<SentPlanRow>].self, from: data).compactMap(\.row)
+    }
+}
+
+/// A row, or nil when it can't be read.
+private struct ReadableRow<Row: Decodable>: Decodable {
+    let row: Row?
+    init(from decoder: Decoder) throws { row = try? Row(from: decoder) }
 }
 
 /// A plan someone sent you that you joined (`my_joined_plans`).
@@ -131,8 +166,14 @@ public struct JoinedPlan: Decodable, Equatable, Identifiable {
         title = try c.decode(String.self, forKey: .title)
         startsAt = try c.decodeIfPresent(String.self, forKey: .startsAt).flatMap(ActivityEvent.parseTimestamp)
         expiresAt = try PlanStop.date(c, .expiresAt)
-        stops = try c.decode([PlanStop].self, forKey: .stops).map(\.name)
+        stops = try PlanStop.names(c, .stops)
         ownerName = try c.decodeIfPresent(String.self, forKey: .ownerName)
+    }
+
+    /// The rows of a `my_joined_plans` answer. One this build can't read is skipped: a friend's odd
+    /// plan must not hide the others, or keep them from being left.
+    public static func decodeList(_ data: Data) throws -> [JoinedPlan] {
+        try JSONDecoder().decode([ReadableRow<JoinedPlan>].self, from: data).compactMap(\.row)
     }
 
     public func isActive(at now: Date) -> Bool { now < expiresAt }
@@ -142,12 +183,181 @@ public struct JoinedPlan: Decodable, Equatable, Identifiable {
 private struct PlanStop: Decodable {
     let name: String
 
+    /// The names in `stops`. The server only checks that it's a list, so a stop with no name in it
+    /// is left out and the plan still reads.
+    static func names<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) throws -> [String] {
+        PlanJoinRules.stopNames(try c.decode([ReadableRow<PlanStop>].self, forKey: key).compactMap(\.row?.name))
+    }
+
     /// A time the plan can't be read without.
     static func date<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) throws -> Date {
         guard let d = ActivityEvent.parseTimestamp(try c.decode(String.self, forKey: key)) else {
             throw DecodingError.dataCorruptedError(forKey: key, in: c, debugDescription: "Not a timestamp")
         }
         return d
+    }
+}
+
+// MARK: - Your plans, kept current
+
+/// The plans you sent and joined, as Explore holds them while reads and changes overlap. A read
+/// that started before a change is dropped, so it can't bring back someone just taken off, or
+/// another account's plans; `takeMissedRead` then says to read again.
+public struct PlanLists: Equatable {
+    public private(set) var sent: [SentPlan] = []
+    public private(set) var joined: [JoinedPlan] = []
+    private var turn = 0
+    private var reading = false
+    private var missed = false
+    /// People being taken off, until the server answers: a read meanwhile still has them.
+    private var leaving: Set<String> = []
+
+    public init() {}
+
+    /// Starts a read. Hand the turn back to `finishRead`.
+    public mutating func beginRead() -> Int {
+        turn += 1
+        reading = true
+        missed = false
+        return turn
+    }
+
+    /// A list that couldn't be read (nil) stays as it was. Expired plans go either way.
+    public mutating func finishRead(_ read: Int, sent freshSent: [SentPlan]?, joined freshJoined: [JoinedPlan]?, now: Date) {
+        guard read == turn else { return }
+        reading = false
+        sent = (freshSent ?? sent).filter { $0.isActive(at: now) }.map { plan in
+            var plan = plan
+            plan.joiners = plan.joiners.filter { [id = plan.id] in !leaving.contains(Self.key(id, $0.userId)) }
+            return plan
+        }
+        joined = (freshJoined ?? joined).filter { $0.isActive(at: now) }
+    }
+
+    /// Signed out: nothing here is the next account's.
+    public mutating func clear() {
+        self = PlanLists(turn: turn + 1)
+    }
+
+    /// Takes someone off at once. Returns where they were, or nil when they're off already.
+    public mutating func startRemoving(_ joiner: PlanJoiner, from planId: String) -> Int? {
+        guard let i = sent.firstIndex(where: { $0.id == planId }),
+              let at = sent[i].joiners.firstIndex(where: { $0.userId == joiner.userId }) else { return nil }
+        changed()
+        leaving.insert(Self.key(planId, joiner.userId))
+        sent[i].joiners.remove(at: at)
+        return at
+    }
+
+    public mutating func removed(_ joiner: PlanJoiner, from planId: String) {
+        changed()
+        leaving.remove(Self.key(planId, joiner.userId))
+    }
+
+    /// The server didn't take them off: back where they were.
+    public mutating func putBack(_ joiner: PlanJoiner, on planId: String, at: Int) {
+        leaving.remove(Self.key(planId, joiner.userId))
+        guard let i = sent.firstIndex(where: { $0.id == planId }),
+              !sent[i].joiners.contains(where: { $0.userId == joiner.userId }) else { return }
+        sent[i].joiners.insert(joiner, at: min(at, sent[i].joiners.count))
+    }
+
+    public mutating func cancelled(planId: String) {
+        changed()
+        sent.removeAll { $0.id == planId }
+    }
+
+    public mutating func left(planId: String) {
+        changed()
+        joined.removeAll { $0.id == planId }
+    }
+
+    /// True once after a change dropped a read that was under way.
+    public mutating func takeMissedRead() -> Bool {
+        defer { missed = false }
+        return missed
+    }
+
+    private init(turn: Int) { self.turn = turn }
+
+    private mutating func changed() {
+        turn += 1
+        if reading { missed = true }
+        reading = false
+    }
+
+    private static func key(_ planId: String, _ userId: String) -> String { (planId + "|" + userId).lowercased() }
+}
+
+/// "Send the plan", from the tap to the text going out. The plan is made on the server only when
+/// it's being sent, once, and one that was never handed on is taken back.
+public struct PlanSend: Equatable {
+    public enum Step: Equatable {
+        /// Ask the server for the link.
+        case make
+        /// Send the text, with its link when there is one.
+        case handOff(link: String?)
+        /// Nothing now.
+        case wait
+        /// Nobody will get this plan: delete it.
+        case discard(planId: String)
+    }
+
+    public private(set) var isMaking = false
+    private var link: String?
+    /// The plan this send made. Nil for one that was already there.
+    private var madePlanId: String?
+    private var wanted = false
+    private var handedOff = false
+    private var gone = false
+
+    public init(link: String? = nil) { self.link = link }
+
+    /// Send in Messages, or More.
+    public mutating func tapped() -> Step {
+        guard !isMaking else { return .wait }
+        if let link {
+            handedOff = true
+            return .handOff(link: link)
+        }
+        wanted = true
+        isMaking = true
+        return .make
+    }
+
+    /// The server answered: a nil link when it couldn't make one.
+    public mutating func made(link: String?, planId: String?) -> Step {
+        isMaking = false
+        self.link = link
+        madePlanId = planId
+        if wanted {
+            wanted = false
+            handedOff = true
+            return .handOff(link: link)
+        }
+        // Closed while waiting: they changed their mind. The link is kept for another try, unless
+        // the whole draft is closed too.
+        return gone ? takeBack() : .wait
+    }
+
+    /// The sheet was closed.
+    public mutating func sheetClosed() { wanted = false }
+
+    /// The draft is on screen (again: another tab was in front of it).
+    public mutating func draftOpened() { gone = false }
+
+    /// The draft was closed.
+    public mutating func draftClosed() -> Step {
+        wanted = false
+        gone = true
+        return isMaking ? .wait : takeBack()
+    }
+
+    private mutating func takeBack() -> Step {
+        guard !handedOff, let id = madePlanId else { return .wait }
+        madePlanId = nil
+        link = nil
+        return .discard(planId: id)
     }
 }
 

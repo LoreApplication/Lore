@@ -23,17 +23,23 @@ public struct PlanLink: Equatable, Sendable {
         token = t
     }
 
+    /// Whether a link is to the plan page at all, even with its token missing or cut short: those
+    /// are answered with "This plan isn't open to join", not ignored.
+    public static func isPlanLink(_ url: URL) -> Bool {
+        guard url.port == nil, url.user == nil, url.password == nil else { return false }
+        let linkHost = url.host?.lowercased()
+        switch url.scheme?.lowercased() {
+        case "https": return linkHost == host && pagePaths.contains(url.path)
+        case "lore": return linkHost == "plan" && (url.path.isEmpty || url.path == "/")
+        default: return false
+        }
+    }
+
     /// The plan a link carries, or nil when it isn't a plan link (another host, another path,
     /// http, a port, or a user name in it) or has no valid token. Unknown query items are
     /// ignored. When `t` is repeated, the first one counts, as in `InviteLink`.
     public static func parse(_ url: URL) -> PlanLink? {
-        guard url.port == nil, url.user == nil, url.password == nil else { return nil }
-        let linkHost = url.host?.lowercased()
-        switch url.scheme?.lowercased() {
-        case "https": guard linkHost == host, pagePaths.contains(url.path) else { return nil }
-        case "lore": guard linkHost == "plan", url.path.isEmpty || url.path == "/" else { return nil }
-        default: return nil
-        }
+        guard isPlanLink(url) else { return nil }
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         return items.first(where: { $0.name.lowercased() == "t" })?.value.flatMap(PlanLink.init(token:))
     }
@@ -72,6 +78,14 @@ public struct PlanJoinNotice: Equatable, Sendable {
                 self.init(title: "This plan isn't open to join", message: "It may have ended, or it was sent to someone else.")
             }
         }
+    }
+
+    /// `join_plan`'s answer when the plan itself couldn't be read (`planRead` false). A refusal then
+    /// says nothing certain: it could be your own plan. Anything else reads as `init` does.
+    public static func answer(status: String, planRead: Bool, planTitle: String?, ownerName: String?) -> PlanJoinNotice {
+        let onIt = status == "joined" || status == "already"
+        guard planRead || onIt else { return .failed }
+        return PlanJoinNotice(status: status, planTitle: planTitle, ownerName: ownerName)
     }
 
     private init(title: String, message: String, canLeave: Bool = false) {

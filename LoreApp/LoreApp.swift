@@ -158,9 +158,10 @@ struct LoreApp: App {
         guard IncomingLinks.isNew(url) else { return }
         if PasswordResetLink.isResetLink(url) {
             Task { await auth.handlePasswordResetLink(url) }
-        } else if let plan = PlanLink.parse(url) {
-            // A plan a friend sent: joined once signed in (`PlanJoinHost`).
-            auth.pendingPlanToken = plan.token
+        } else if PlanLink.isPlanLink(url) {
+            // A plan a friend sent: joined once signed in (`PlanJoinHost`). A link cut short on the
+            // way has no token, and is answered as a plan that isn't open.
+            auth.pendingPlanToken = PlanLink.parse(url)?.token ?? ""
         } else if let place = IncomingLinks.mapsPlace(url) {
             // A place shared from Maps (lore://save…): "Save to Want to try" once signed in.
             Task { @MainActor in MapsSaveRouter.shared.open(place) }

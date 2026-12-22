@@ -656,12 +656,12 @@ struct WeekDraftNightView: View {
     var link: String? = nil
     /// Asks the server for the plan link, the first time the plan is sent. Nil when it can't make
     /// one (offline, or plan_joins isn't applied): the plan then goes out as text with no link.
-    var makeLink: (() async -> String?)? = nil
+    var makeLink: (() async -> WeekMadePlan?)? = nil
+    /// Deletes a plan that was made but never handed on.
+    var onDiscard: (String) -> Void = { _ in }
 
     @State private var sending = false
-    /// The link `makeLink` made, so sending again doesn't make a second plan.
-    @State private var madeLink: String? = nil
-    @State private var makingLink = false
+    @StateObject private var sender = WeekPlanSender()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -688,7 +688,7 @@ struct WeekDraftNightView: View {
                     .onTapGesture { close() }
                     .accessibilityHidden(true)
                     .transition(.opacity)
-                WeekSendPlanSheet(draft: draft, preparing: makingLink, onClose: close,
+                WeekSendPlanSheet(draft: draft, preparing: sender.state.isMaking, onClose: close,
                                   onSendInMessages: { send(onSendInMessages) },
                                   onMore: { send(onMore) })
                     .padding(8)
@@ -696,7 +696,11 @@ struct WeekDraftNightView: View {
             }
         }
         .background(Facelift.Colors.background)
-        .onAppear { if startsSending { sending = true } }
+        .onAppear {
+            sender.state.draftOpened()
+            if startsSending { sending = true }
+        }
+        .onDisappear { act(sender.state.draftClosed()) { _ in } }
     }
 
     private func shareText(link: String?) -> String {
@@ -706,19 +710,26 @@ struct WeekDraftNightView: View {
     /// Hands the plan's text on, with its link when there is one. The plan is saved on the server
     /// only here, when it's really being sent, never by opening the sheet.
     private func send(_ handOff: @escaping (String) -> Void) {
-        guard !makingLink else { return }
-        guard let makeLink, link == nil, madeLink == nil else { return handOff(shareText(link: link ?? madeLink)) }
-        makingLink = true
+        guard let makeLink, link == nil else { return handOff(shareText(link: link)) }
+        let step = sender.state.tapped()
+        guard step == .make else { return act(step, handOff) }
+        let sender = self.sender
         Task { @MainActor in
             let made = await makeLink()
-            madeLink = made
-            makingLink = false
-            // Closed while waiting: they changed their mind.
-            if sending { handOff(shareText(link: made)) }
+            act(sender.state.made(link: made?.link, planId: made?.newPlanId), handOff)
+        }
+    }
+
+    private func act(_ step: PlanSend.Step, _ handOff: (String) -> Void) {
+        switch step {
+        case .handOff(let link): handOff(shareText(link: link))
+        case .discard(let planId): onDiscard(planId)
+        case .make, .wait: break
         }
     }
 
     private func close() {
+        sender.state.sheetClosed()
         withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { sending = false }
     }
 
@@ -962,18 +973,44 @@ enum WeekDraftWriter {
 
 // MARK: - The plan link
 
+/// Where sending a plan is up to. A class, so an answer that arrives after the draft has closed
+/// still finds it.
+@MainActor
+final class WeekPlanSender: ObservableObject {
+    @Published var state = PlanSend()
+}
+
+/// A plan with a link. `newPlanId` is nil when the plan was already there.
+struct WeekMadePlan: Equatable {
+    let link: String
+    let newPlanId: String?
+}
+
+@MainActor
 enum WeekPlanLink {
-    /// Saves the plan on the server and returns its link. Nil signed out, on the simulator's fake
-    /// server, or when the server can't be asked: the plan still goes out, as text.
-    static func make(for draft: WeekDraft) async -> String? {
+    /// Saves the plan on the server and returns its link, or the link of this same plan when it's
+    /// open already (sent before, or saved by a try whose answer never came back). Nil signed out,
+    /// on the simulator's fake server, or when the server can't be asked: the plan still goes out,
+    /// as text.
+    static func make(for draft: WeekDraft) async -> WeekMadePlan? {
         #if DEBUG
         if FakeServer.isActive { return nil }
         #endif
-        guard SupabaseAPI.shared.isLoggedIn,
-              let token = try? await SupabaseAPI.shared.createNightPlan(
-                  title: draft.title, startsAt: draft.startsAt, stopNames: draft.plan.stops.map(\.name))
-        else { return nil }
-        return PlanLink(token: token)?.webURL.absoluteString
+        guard SupabaseAPI.shared.isLoggedIn else { return nil }
+        let names = draft.plan.stops.map(\.name)
+        if let open = SentPlan.link(in: WeekPlans.shared.sent, title: draft.title, startsAt: draft.startsAt,
+                                    stopNames: names, now: Date()) {
+            return WeekMadePlan(link: open.urlString, newPlanId: nil)
+        }
+        do {
+            let made = try await SupabaseAPI.shared.createNightPlan(title: draft.title, startsAt: draft.startsAt,
+                                                                    stopNames: names)
+            return PlanLink(token: made.token).map { WeekMadePlan(link: $0.urlString, newPlanId: made.id) }
+        } catch {
+            // It may have been saved all the same: read the plans, so another try finds it.
+            Task { await WeekPlans.shared.refresh() }
+            return nil
+        }
     }
 }
 
@@ -1002,54 +1039,41 @@ struct WeekPlansSource {
 final class WeekPlans: ObservableObject {
     static let shared = WeekPlans()
 
-    @Published private(set) var sent: [SentPlan] = []
-    @Published private(set) var joined: [JoinedPlan] = []
+    @Published private var lists = PlanLists()
+    var sent: [SentPlan] { lists.sent }
+    var joined: [JoinedPlan] { lists.joined }
     private let source: WeekPlansSource
-    /// Goes up with every change and with `clear`, so a read that started before one can't bring
-    /// back someone just taken off, or another account's plans.
-    private var turn = 0
 
     init(source: WeekPlansSource = .live) { self.source = source }
 
     /// Reads both lists again. A list that can't be read stays as it was, minus what has expired.
     func refresh() async {
-        turn += 1
-        let mine = turn
+        let read = lists.beginRead()
         let source = self.source
         async let sentRead = try? await source.sent()
         async let joinedRead = try? await source.joined()
         let (freshSent, freshJoined) = await (sentRead, joinedRead)
-        guard turn == mine else { return }
-        let now = Date()
-        sent = (freshSent ?? sent).filter { $0.isActive(at: now) }
-        joined = (freshJoined ?? joined).filter { $0.isActive(at: now) }
+        lists.finishRead(read, sent: freshSent, joined: freshJoined, now: Date())
     }
 
-    func clear() {
-        turn += 1
-        sent = []
-        joined = []
+    func clear() { lists.clear() }
+
+    /// A change dropped a read that was under way: read again, so what it would have shown isn't lost.
+    private func readAgainIfMissed() {
+        guard lists.takeMissedRead() else { return }
+        Task { await refresh() }
     }
 
     /// Takes someone off a plan you sent. Returns the line to show when it didn't work.
     func remove(_ joiner: PlanJoiner, from planId: String) async -> String? {
-        guard let i = sent.firstIndex(where: { $0.id == planId }),
-              let at = sent[i].joiners.firstIndex(of: joiner) else { return nil }
-        turn += 1
-        sent[i].joiners.remove(at: at)
+        guard let at = lists.startRemoving(joiner, from: planId) else { return nil }
+        defer { readAgainIfMissed() }
         do {
             try await source.remove(planId, joiner.userId)
-            // A read that ran meanwhile may have brought them back.
-            turn += 1
-            if let j = sent.firstIndex(where: { $0.id == planId }) {
-                sent[j].joiners.removeAll { $0.userId == joiner.userId }
-            }
+            lists.removed(joiner, from: planId)
             return nil
         } catch {
-            // Still on it: back where they were.
-            if let j = sent.firstIndex(where: { $0.id == planId }), !sent[j].joiners.contains(joiner) {
-                sent[j].joiners.insert(joiner, at: min(at, sent[j].joiners.count))
-            }
+            lists.putBack(joiner, on: planId, at: at)
             return plainMessage(error, fallback: PlanCopy.removeFailed)
         }
     }
@@ -1058,8 +1082,8 @@ final class WeekPlans: ObservableObject {
     func cancel(planId: String) async -> String? {
         do {
             try await source.cancel(planId)
-            turn += 1
-            sent.removeAll { $0.id == planId }
+            lists.cancelled(planId: planId)
+            readAgainIfMissed()
             return nil
         } catch {
             return plainMessage(error, fallback: PlanCopy.cancelFailed)
@@ -1070,8 +1094,8 @@ final class WeekPlans: ObservableObject {
     func leave(planId: String) async -> String? {
         do {
             try await source.leave(planId)
-            turn += 1
-            joined.removeAll { $0.id == planId }
+            lists.left(planId: planId)
+            readAgainIfMissed()
             return nil
         } catch {
             return plainMessage(error, fallback: PlanCopy.leaveFailed)
@@ -1172,6 +1196,7 @@ struct WeekPlanSheet: View {
     @State private var working = false
     @State private var asksToCancel = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var sentPlan: SentPlan? {
         guard case .sent(let id) = open else { return nil }
@@ -1211,8 +1236,9 @@ struct WeekPlanSheet: View {
         .background(Facelift.Colors.background.ignoresSafeArea())
         // Who joined may have changed since Explore opened.
         .task { await plans.refresh() }
-        // Expired, or cancelled on another phone: there's nothing left to show.
-        .onChange(of: sentPlan == nil && joinedPlan == nil) { _, gone in if gone { onClose() } }
+        // Expired, or cancelled on another phone: there's nothing left to show. Asked as it opens too,
+        // or a plan that went just before would leave an empty sheet.
+        .onChange(of: sentPlan == nil && joinedPlan == nil, initial: true) { _, gone in if gone { onClose() } }
         .confirmationDialog(PlanCopy.cancelTitle, isPresented: $asksToCancel, titleVisibility: .visible) {
             Button(PlanCopy.cancelPlan, role: .destructive) { cancel() }
             Button(PlanCopy.keepPlan, role: .cancel) {}
@@ -1286,8 +1312,11 @@ struct WeekPlanSheet: View {
                 .padding(.horizontal, 8)
         } else {
             VStack(spacing: 0) {
+                // At accessibility sizes Remove goes under the name instead of squeezing it.
+                let row = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
                 ForEach(plan.joiners) { j in
-                    HStack(spacing: 12) {
+                    row {
                         MatteFace(id: j.userId, name: j.name, photoURL: j.friend?.avatarUrl.flatMap { URL(string: $0) },
                                   size: 36, ring: false)
                             .accessibilityHidden(true)
@@ -1362,15 +1391,17 @@ struct WeekPlanSheet: View {
         guard let line else { return }
         FaceliftHaptics.error()
         withAnimation(Facelift.Motion.resolved(Facelift.Motion.pop, reduceMotion: reduceMotion)) { problem = line }
+        UIAccessibility.post(notification: .announcement, argument: line)
     }
 }
 
 /// Who joined the plans you sent for an evening, for "Who was there?" (`PlanJoinPreselection`).
 enum PlanJoinersFetch {
-    /// Empty signed out, offline, or with no open plan for that evening: nobody is pre-picked.
-    static func load(nightDate: String) async -> [SBFriend] {
-        guard LaunchFlags.weekRhythm, let me = SupabaseAPI.shared.userId,
-              let plans = try? await SupabaseAPI.shared.fetchMyPlans() else { return [] }
+    /// Empty signed out, or with no open plan for that evening: nobody is pre-picked. Nil when the
+    /// plans couldn't be read.
+    static func load(nightDate: String) async -> [SBFriend]? {
+        guard LaunchFlags.weekRhythm, let me = SupabaseAPI.shared.userId else { return [] }
+        guard let plans = try? await SupabaseAPI.shared.fetchMyPlans() else { return nil }
         return PlanJoinPreselection.joiners(of: plans, nightDate: nightDate, ownerId: me,
                                             blockedIds: SupabaseAPI.shared.blockedIds, now: Date())
     }
@@ -1403,14 +1434,11 @@ struct PlanJoinHost: ViewModifier {
 
     @MainActor
     private func joinPendingPlan() async {
-        guard let token = auth.pendingPlanToken else { return }
-        repeat {
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            guard !Task.isCancelled else { return }
-        } while isBusy() || UIApplication.shared.applicationState != .active
+        guard let token = auth.pendingPlanToken, await screenIsFree() else { return }
         let result = await Self.join(token)
         // Cancelled: another plan link, or a log out. This answer isn't for what's on screen now.
-        guard !Task.isCancelled else { return }
+        // And a sheet opened while the server was answering would swallow the alert.
+        guard !Task.isCancelled, await screenIsFree() else { return }
         planId = result.planId
         notice = result.notice
         if result.notice.canLeave { Task { await WeekPlans.shared.refresh() } }
@@ -1418,11 +1446,25 @@ struct PlanJoinHost: ViewModifier {
         auth.pendingPlanToken = nil
     }
 
+    /// Waits until nothing else is on screen. False when cancelled.
+    @MainActor
+    private func screenIsFree() async -> Bool {
+        repeat {
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return false }
+        } while isBusy() || UIApplication.shared.applicationState != .active
+        return true
+    }
+
     private static func join(_ token: String) async -> (notice: PlanJoinNotice, planId: String?) {
         let api = SupabaseAPI.shared
         guard let status = try? await api.joinNightPlan(token: token) else { return (.failed, nil) }
-        let plan = try? await api.fetchPlanByToken(token: token)
-        return (PlanJoinNotice(status: status, planTitle: plan?.title, ownerName: plan?.ownerName), plan?.id)
+        do {
+            let plan = try await api.fetchPlanByToken(token: token)
+            return (.answer(status: status, planRead: true, planTitle: plan?.title, ownerName: plan?.ownerName), plan?.id)
+        } catch {
+            return (.answer(status: status, planRead: false, planTitle: nil, ownerName: nil), nil)
+        }
     }
 
     /// Leave plan, from the alert. Quiet when it worked; says so when it didn't.
@@ -1462,7 +1504,8 @@ struct WeekExploreChrome: ViewModifier {
                     WeekDraftNightView(draft: d, onBack: onBack,
                                        onSendInMessages: { message = WeekMessage(text: $0, viaMessages: true) },
                                        onMore: { message = WeekMessage(text: $0, viaMessages: false) },
-                                       makeLink: { await WeekPlanLink.make(for: d) })
+                                       makeLink: { await WeekPlanLink.make(for: d) },
+                                       onDiscard: { id in Task { _ = await WeekPlans.shared.cancel(planId: id) } })
                         .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
                         .zIndex(2)
                 }

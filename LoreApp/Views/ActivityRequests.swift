@@ -1,4 +1,5 @@
 import SwiftUI
+import LoreCore
 
 /// Follow requests at the top of Activity, answered right there: Accept or Decline on each row,
 /// no sheet to open first. More than `shown` waiting: the rest are one tap away ("See all").

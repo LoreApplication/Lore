@@ -879,9 +879,8 @@ final class AutoDraftModel: ObservableObject {
             if let place = match?.place { earlier.append(StopStay.Earlier(place)) }
             matches.append(match)
         }
-        guard thisBuild == latestBuild else { return }
-        let assessment = NightDraftRules.assess(candidates, matches: matches, transit: readings)
         guard build == builds else { return }
+        let assessment = NightDraftRules.assess(candidates, matches: matches, transit: readings)
         guard assessment.offers else {
             // Nothing new to offer, but the draft on the card was already answered: it stays.
             guard answered.isEmpty else {

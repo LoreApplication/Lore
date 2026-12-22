@@ -769,7 +769,8 @@ final class AutoDraftModel: ObservableObject {
     func build() async {
         builds += 1
         let build = builds
-        let answered = stops.filter(\.confirmed)        phase = .drafting
+        let answered = stops.filter(\.confirmed)
+        phase = .drafting
         // The draft starts over (photos were just turned on, or it was opened again): what was
         // answered on the one before no longer stands.
         feedback?.discard(nightDate: nightDate)
@@ -919,7 +920,8 @@ final class AutoDraftModel: ObservableObject {
                                                        timeZone: calendar.timeZone)))
         }
         guard build == builds else { return }
-        review = Self.keepingAnswers(answered, takenOff: takenOff, in: review, build: build)        stops = review
+        review = Self.keepingAnswers(answered, takenOff: takenOff, in: review, build: build)
+        stops = review
         fromVisits = review.contains { $0.fromVisit }
         fromPhotos = review.contains { !$0.photoIds.isEmpty || $0.clipCount > 0 }
         fromCalendar = assessment.stops.contains { $0.stop.eventName != nil }

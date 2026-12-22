@@ -68,6 +68,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").
 - On a shared night, another person's rank shows only when it flatters the night (their top 5). Otherwise it just says "Ranked" (#228).
 - Ask people to add their side ("You were there. Add yours"); never say "yours is missing".
+- The invite loop (Noah, Dec 19): people you tagged claim their spot at once. Anyone else who opened your share link can only "Ask Noah to add you", once per night. Nothing about them shows on the night, in anyone's takes or on the People web until you tap Add. You get one quiet Activity row (no push); Ignore is silent and the asker is never told; asks expire after 7 days. No counts of who's waiting ("everyone's waiting" is in copy lint).
 
 ### Activity / notifications
 - **Evoke:** being seen. **Avoid:** guilt and nagging.

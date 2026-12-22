@@ -185,6 +185,8 @@ public struct DraftVenueMatch: Equatable {
     /// The top places the stop could be, best first, `place` among them (`Deepvision.optionCount`
     /// of them at most). Shown as one-tap choices only while the pick is unsure (`unsureOptions`).
     public var topOptions: [DeepvisionOption<DraftPlaceCandidate>] = []
+    /// The places among these that only the person knows, by name (`DeepvisionOption.isOnlyYours`).
+    public var onlyYours: [String] = []
 
     public init(place: DraftPlaceCandidate, distance: Double, isStrong: Bool, alternatives: [DraftPlaceCandidate],
                 verdict: DeepvisionVerdict? = nil) {
@@ -677,17 +679,19 @@ public enum NightDraftRules {
         var scored = ranking.offered
         // The place the calendar named wins over anything nearer.
         var namedByCalendar = false
+        // The very name first: "The Standard" isn't "The Standard Grill" beside it.
         if let eventKey = stop.eventName.map(placeKey), !eventKey.isEmpty,
-           let i = scored.firstIndex(where: { samePlace(placeKey($0.place.name), eventKey) }) {
+           let i = scored.firstIndex(where: { placeKey($0.place.name) == eventKey })
+               ?? scored.firstIndex(where: { samePlace(placeKey($0.place.name), eventKey) }) {
             scored.insert(scored.remove(at: i), at: 0)
             namedByCalendar = true
         }
         guard let best = scored.first else { return nil }
         let verdict = ranking.verdict(picking: best.place, namedByCalendar: namedByCalendar)
-        var seen: Set<String> = [best.place.name.lowercased()]
+        var seen: Set<String> = [PlaceChoices.key(best.place.name)]
         var alternatives: [DraftPlaceCandidate] = []
         for s in scored.dropFirst() where alternatives.count < maxAlternatives {
-            guard seen.insert(s.place.name.lowercased()).inserted else { continue }
+            guard seen.insert(PlaceChoices.key(s.place.name)).inserted else { continue }
             alternatives.append(s.place)
         }
         let picked = history.corrections.contains {
@@ -704,6 +708,7 @@ public enum NightDraftRules {
                                     alternatives: alternatives, verdict: verdict)
         match.friendTags = Deepvision.tagSuggestions(signals, place: best.place.name)
         match.topOptions = ranking.options(leading: best.place)
+        match.onlyYours = ranking.onlyYours
         return match
     }
 

@@ -659,6 +659,9 @@ final class NightImportModel: ObservableObject {
                 if !stops.isEmpty {
                     turnedUp += 1
                     showedCard = true
+                    // The night starts over (the screen was closed, or its nights read again): an
+                    // answer from the time before may be about a stop that's grouped differently now.
+                    feedback?.discard(nightDate: night.date)
                     asked = Self.asked(stops, nightDate: night.date, altitudes: altitudes, accuracies: accuracies)
                     phase = .card(ImportCard(date: night.date, stops: stops, clipIds: clipIds))
                     return

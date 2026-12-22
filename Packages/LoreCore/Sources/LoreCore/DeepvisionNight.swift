@@ -304,6 +304,8 @@ public enum DeepvisionNight {
         public let score: Double?
         /// 0 to 1.
         public let confidence: Double?
+        /// Only the person knows it (`DeepvisionOption.isOnlyYours`): never sent anywhere.
+        public var isOnlyYours = false
     }
 
     /// The place for `stop` among `candidates` (what a lookup around it, and by its event's name,
@@ -363,7 +365,8 @@ public enum DeepvisionNight {
                         verdict: match.verdict ?? DeepvisionVerdict(confidence: 0, decision: .ask, fired: []),
                         signals: signals, friendTags: Deepvision.tagSuggestions(signals, place: match.place.name),
                         topOptions: options.map {
-                            Option(venue: venue($0.place), distance: $0.distance, score: $0.score, confidence: $0.confidence)
+                            Option(venue: venue($0.place), distance: $0.distance, score: $0.score, confidence: $0.confidence,
+                                   isOnlyYours: $0.isOnlyYours)
                         },
                         candidateCount: candidates.count, lookupRadius: radius, textMatches: named)
     }
@@ -410,7 +413,8 @@ public enum DeepvisionNight {
             stopKey: PlaceEnrichmentAsk.stopKey(latitude: stop.latitude, longitude: stop.longitude, arrival: stop.arrival),
             verdict: resolved.verdict,
             options: resolved.topOptions.map {
-                DeepvisionOption(place: $0.venue.place, distance: $0.distance, score: $0.score, confidence: $0.confidence)
+                DeepvisionOption(place: $0.venue.place, distance: $0.distance, score: $0.score, confidence: $0.confidence,
+                                 isOnlyYours: $0.isOnlyYours)
             },
             stay: DateInterval(start: stop.arrival, end: max(stop.arrival, stop.departure)),
             confidenceThreshold: confidenceThreshold)

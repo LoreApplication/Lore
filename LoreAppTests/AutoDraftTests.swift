@@ -264,6 +264,53 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.photoIds.count, 12, "6 at Le Bain and 6 of Pacha's 8")
     }
 
+    /// One visit, whose first place lookup waits until the test lets it go.
+    private final class SlowFirstLookup: NightDraftSources {
+        let visit: DraftVisit
+        let old: DraftPlaceCandidate, new: DraftPlaceCandidate
+        var photoAccess: DraftPhotoAccess = .notAsked
+        private(set) var held: CheckedContinuation<Void, Never>?
+        private var lookups = 0
+
+        init(visit: DraftVisit, old: DraftPlaceCandidate, new: DraftPlaceCandidate) {
+            self.visit = visit
+            self.old = old
+            self.new = new
+        }
+
+        func visits() -> [DraftVisit] { [visit] }
+        func photos(in window: DateInterval) -> [DraftPhoto] { [] }
+        func requestPhotoAccess() async -> DraftPhotoAccess {
+            photoAccess = .allowed
+            return .allowed
+        }
+        func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+            lookups += 1
+            guard lookups == 1 else { return [new] }
+            await withCheckedContinuation { held = $0 }
+            return [old]
+        }
+        func streetName(near latitude: Double, _ longitude: Double) async -> String? { nil }
+        func thumbnail(for photoId: String) async -> UIImage? { nil }
+        func image(for photoId: String) async -> UIImage? { nil }
+    }
+
+    /// Photos turned on while the first draft was still looking places up: that older draft came in
+    /// last and put its stops over the newer one's, and over anything answered on it.
+    func testAnOlderBuildNeverReplacesANewerOne() async {
+        let src = SlowFirstLookup(visit: visit(leBain, at(12, 22, 58), at(13, 0, 55)),
+                                  old: place("Old Guess", .drinks, leBain), new: place("Le Bain", .club, leBain))
+        let draft = AutoDraftModel(nightDate: night, sources: src, calendar: calendar, now: { self.at(13, 10, 42) })
+        let first = Task { await draft.build() }
+        while src.held == nil { await Task.yield() }
+        await draft.allowPhotos()
+        XCTAssertEqual(draft.stops.map(\.name), ["Le Bain"])
+        src.held?.resume()
+        await first.value
+        XCTAssertEqual(draft.stops.map(\.name), ["Le Bain"])
+        XCTAssertEqual(draft.phase, .ready)
+    }
+
     func testDeniedPhotosKeepTheVisitsDraft() async {
         let src = sources(photoAccess: .notAsked, grants: .denied)
         let draft = model(src)

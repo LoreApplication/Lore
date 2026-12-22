@@ -644,8 +644,7 @@ final class AutoDraftModel: ObservableObject {
     /// newest may land.
     private var builds = 0
     /// The stops taken off the card, so a rebuild doesn't put them back.
-    private var takenOff: [DraftRebuild.Spot] = []
-    /// Where "Not a night out" is kept (`notANightOut`).
+    private var takenOff: [DraftRebuild.Spot] = []    /// Where "Not a night out" is kept (`notANightOut`).
     private let dismissals: NightDraftDismissalStore
     /// The places on your logged nights (`PlaceHistory.loggedPlaces`), which a guess prefers.
     private let loggedPlaces: () async -> [KnownPlace]
@@ -769,8 +768,7 @@ final class AutoDraftModel: ObservableObject {
     func build() async {
         builds += 1
         let build = builds
-        let answered = stops.filter(\.confirmed)
-        phase = .drafting
+        let answered = stops.filter(\.confirmed)        phase = .drafting
         // The draft starts over (photos were just turned on, or it was opened again): what was
         // answered on the one before no longer stands.
         feedback?.discard(nightDate: nightDate)
@@ -881,6 +879,7 @@ final class AutoDraftModel: ObservableObject {
             if let place = match?.place { earlier.append(StopStay.Earlier(place)) }
             matches.append(match)
         }
+        guard thisBuild == latestBuild else { return }
         let assessment = NightDraftRules.assess(candidates, matches: matches)
         guard build == builds else { return }
         guard assessment.offers else {
@@ -916,8 +915,7 @@ final class AutoDraftModel: ObservableObject {
                                                        timeZone: calendar.timeZone)))
         }
         guard build == builds else { return }
-        review = Self.keepingAnswers(answered, takenOff: takenOff, in: review, build: build)
-        stops = review
+        review = Self.keepingAnswers(answered, takenOff: takenOff, in: review, build: build)        stops = review
         fromVisits = review.contains { $0.fromVisit }
         fromPhotos = review.contains { !$0.photoIds.isEmpty || $0.clipCount > 0 }
         fromCalendar = assessment.stops.contains { $0.stop.eventName != nil }
@@ -984,7 +982,7 @@ final class AutoDraftModel: ObservableObject {
             nightDate: nightDate, pin: pin,
             altitude: DeepvisionFeedback.pinAltitude(photoIds: stop.mediaIds, among: heights),
             accuracy: stop.accuracy, arrival: stop.arrival, timeZone: timeZone, guess: match.place.name,
-            options: match.topOptions.map(\.place.name))
+            options: match.topOptions.map(\.place.name), onlyYours: match.onlyYours)
     }
 
     /// A stop no place matched and no street name was found for.

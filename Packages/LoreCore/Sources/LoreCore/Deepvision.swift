@@ -171,6 +171,10 @@ public struct DeepvisionGuess<P: GuessablePlace> {
     public let parts: [DeepvisionSignal: Double]
     /// 0 to 1: this place's share of belief, among the candidates and "none of these".
     public let probability: Double
+    /// Only you know this place: it's one of your own (logged, or picked here before), and neither
+    /// Apple Maps nor Lore's crowd has it nearby. It may be a name you typed, "Sam's apartment",
+    /// so it's never told to anyone (`DeepvisionOption.isOnlyYours`).
+    var isOnlyYours = false
 
     /// A hint beyond where it is backs this place: your own places, a sign, a plan, the crowd or
     /// friends.
@@ -257,8 +261,13 @@ public struct DeepvisionOption<P: GuessablePlace>: Equatable {
     public let score: Double?
     /// 0 to 1: its share of belief. Nil for a place only the calendar names.
     public let confidence: Double?
+    /// One of your own places that neither Apple Maps nor Lore's crowd has nearby. It may be a home
+    /// with a name you typed: offered on the phone, never sent anywhere.
+    public let isOnlyYours: Bool
 
-    public init(place: P, distance: Double? = nil, score: Double? = nil, confidence: Double? = nil) {
+    public init(place: P, distance: Double? = nil, score: Double? = nil, confidence: Double? = nil,
+                isOnlyYours: Bool = false) {
+        self.isOnlyYours = isOnlyYours
         self.place = place
         self.distance = distance
         self.score = score
@@ -297,6 +306,9 @@ public struct DeepvisionRanking<P: GuessablePlace> {
     /// (`PlaceKind.isNotAPlaceToGo`). What a stop's place and its alternatives are taken from.
     public var offered: [DeepvisionGuess<P>] { guesses.filter(\.isOffered) }
 
+    /// The candidates only you know (`DeepvisionGuess.isOnlyYours`), by name.
+    var onlyYours: [String] { guesses.filter(\.isOnlyYours).map(\.place.name) }
+
     /// Nil when nothing nearby fits.
     public var verdict: DeepvisionVerdict? {
         guard let i = guesses.firstIndex(where: \.isOffered) else { return nil }
@@ -316,7 +328,7 @@ public struct DeepvisionRanking<P: GuessablePlace> {
         for guess in order where out.count < max(0, count) {
             guard seen.insert(PlaceChoices.key(guess.place.name)).inserted else { continue }
             out.append(DeepvisionOption(place: guess.place, distance: guess.distance, score: guess.score,
-                                        confidence: guess.probability))
+                                        confidence: guess.probability, isOnlyYours: guess.isOnlyYours))
         }
         return out
     }
@@ -432,9 +444,29 @@ public enum Deepvision {
     /// How many options go with an unsure pick.
     public static let optionCount = 3
     /// Listings this close (meters) are on the very same pin: a building's directory, not
-    /// storefronts side by side. From `sharedPinCount` of them, they share one place's belief.
+    /// storefronts side by side. From `sharedPinCount` of them filed the same way, they share one
+    /// place's belief (`tenants`).
     static let samePinMeters = 1.5
     static let sharedPinCount = 3
+
+    /// How many places of one kind are at each candidate's pin, itself among them, in order.
+    /// A directory is a building's tenants that the map can't place, all filed alike: a dozen
+    /// restaurants on one point. So only listings filed the same way count. A shop or a cafe at a
+    /// bar's address is no rival of the bar's, and a bar over a restaurant is two places.
+    /// Every one of them has to be on the same pin as the rest: of three bars in a row, a step
+    /// apart, the middle one is near both others and is no more a tenant than they are.
+    /// A place listed again isn't another tenant.
+    static func tenants<P: GuessablePlace>(_ candidates: [P]) -> [Int] {
+        func filedAlike(_ a: P, _ b: P) -> Bool { a.category == b.category && (a.category != .other || a.kind == b.kind) }
+        let sharing = candidates.map { place in
+            candidates.indices.filter {
+                filedAlike(place, candidates[$0])
+                    && distanceMeters(place.latitude, place.longitude, candidates[$0].latitude, candidates[$0].longitude) <= samePinMeters
+            }
+        }
+        let counts = sharing.map { Set($0.map { PlaceChoices.key(candidates[$0].name) }).count }
+        return sharing.map { $0.map { counts[$0] }.min() ?? 1 }
+    }
 
     // MARK: The scorer
 
@@ -464,8 +496,11 @@ public enum Deepvision {
 
         // Your own places join what Apple found, once each. Then the crowd's.
         var pool = candidates
+        var fromHistory: [P] = []
         for known in corrections.map(\.place) + logged where !pool.contains(where: { PlaceGuess.same($0, known) }) {
-            pool.append(P(known: known))
+            let place = P(known: known)
+            pool.append(place)
+            fromHistory.append(place)
         }
         var fromCrowd: [P] = []
         for venue in crowd where !pool.contains(where: { venue.isSame(name: $0.name, latitude: $0.latitude, longitude: $0.longitude) }) {
@@ -474,6 +509,7 @@ public enum Deepvision {
             fromCrowd.append(place)
         }
 
+        let tenants = self.tenants(candidates)
         var seen: [P] = []
         var scored: [(place: P, distance: Double, score: Double, parts: [DeepvisionSignal: Double])] = []
         for place in pool where !seen.contains(place) {
@@ -503,12 +539,9 @@ public enum Deepvision {
             ]
             // What the listing is: an office loses a lot, a counter a little. One of many listings
             // on the very same pin is one tenant of a building, and they share one place's belief.
-            // The same place listed again is no other tenant.
             // Never for a place of your own or the crowd's: someone really went there.
             if corrected == nil, known == nil, !crowdOnly {
-                let sharing = Set(candidates.filter { other in
-                    distanceMeters(place.latitude, place.longitude, other.latitude, other.longitude) <= samePinMeters
-                }.map { PlaceChoices.key($0.name) }).count
+                let sharing = candidates.firstIndex(of: place).map { tenants[$0] } ?? 1
                 parts[.kind] = kind.prior - (sharing >= sharedPinCount ? log(Double(sharing)) : 0)
             }
             var own = corrected != nil ? PlaceGuess.correctionBoost : 0
@@ -577,7 +610,8 @@ public enum Deepvision {
         let total = shortlist.reduce(weight(noneOfThese)) { $0 + weight($1) }
         let guesses = scored.map {
             DeepvisionGuess(place: $0.place, distance: $0.distance, score: $0.score, parts: $0.parts,
-                            probability: weight($0.score) / total)
+                            probability: weight($0.score) / total,
+                            isOnlyYours: fromHistory.contains($0.place) && crowdVenue(for: $0.place) == nil)
         }
         return DeepvisionRanking(guesses: guesses, signals: signals)
     }

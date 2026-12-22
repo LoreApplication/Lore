@@ -1,4 +1,4 @@
-"""Checks privacy.html says what the app does with the calendar, Explore location and your lists.
+"""Checks privacy.html says what the app does with the calendar, Explore location, your lists and plans.
 
 Run from the repo root:  python3 tests/test_privacy_page.py   (no installs needed)
 """
@@ -64,6 +64,36 @@ class PrivacyListsTests(unittest.TestCase):
         item = lists_item()
         self.assertIn("kept with your account", item)
         self.assertIn("deleted when you delete them or your account", item)
+
+
+def plans_item():
+    m = re.search(r"<li>Plans and plan joins:(.*?)</li>", PAGE, re.S)
+    assert m, "privacy.html has no 'Plans and plan joins' item"
+    return m.group(1)
+
+
+class PrivacyPlansTests(unittest.TestCase):
+    # Plan joins: tables night_plans and plan_joins, 3-day links, joiners the owner follows.
+    def test_plans_are_in_what_you_give_us_directly(self):
+        self.assertIn("<li>Plans and plan joins:", given_directly_section())
+
+    def test_says_what_a_plan_holds_and_for_how_long(self):
+        self.assertIn("we keep its title, its start time, the names of its places and a link code, for 3 days",
+                      plans_item())
+
+    def test_says_who_can_join_and_who_sees_it(self):
+        item = plans_item()
+        self.assertIn("we keep that they joined", item)
+        self.assertIn("Only you and the friend who joined can see a join", item)
+        self.assertIn("only people you follow can join", item)
+
+    def test_a_join_never_adds_anyone_to_a_night(self):
+        item = plans_item()
+        self.assertIn("never adds anyone to your night", item)
+        self.assertIn('Lore suggests who joined on "Who was there?" and you choose', item)
+
+    def test_a_join_can_be_undone_by_either_side(self):
+        self.assertIn("You can take anyone off a plan, and a friend can leave it, at any time", plans_item())
 
 
 class PrivacyCalendarTests(unittest.TestCase):

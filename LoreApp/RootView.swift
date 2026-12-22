@@ -87,6 +87,9 @@ final class AppModel: ObservableObject {
     /// True while the banner is about a night whose first save failed: it then has a Try again
     /// button, which runs `retryUnsavedNights`.
     @Published private(set) var bannerRetriesNights = false
+    /// Queued edits held because the night changed on another device (`EditConflict`), oldest
+    /// first. Kept on disk in the outbox; this is what the screen shows.
+    @Published private(set) var editConflicts: [HeldNightEdit] = []
 
     private var didStartLoad = false
     /// True once the signed-in user's nights have come back from the server. Until then (and
@@ -374,6 +377,7 @@ final class AppModel: ObservableObject {
                 ranksUnsent = true
             }
             db = library
+            refreshEditConflicts()
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true
         case .keepLocal:
@@ -672,6 +676,7 @@ final class AppModel: ObservableObject {
     func addPeople(nightId: String, person: String, friends: [SBFriend]) {
         let who = singleLineText(person)
         guard db.evenings[nightId] != nil, !who.isEmpty || !friends.isEmpty else { return }
+        let base = NightEditSnapshot(nightId: nightId, in: db)
         var next = db
         if !who.isEmpty { next.evenings[nightId]?.person = who }
         var tags = next.nightTags[nightId] ?? []
@@ -690,7 +695,15 @@ final class AppModel: ObservableObject {
         }
         let job: () async -> [String] = {
             var out: [String] = []
-            if !who.isEmpty {
+            // An earlier edit of the night isn't on the server: who you were with goes with it,
+            // after the check for a change made elsewhere.
+            let waits = await MainActor.run { () -> Bool in
+                guard !who.isEmpty, self.personWaits(nightId, counted: 0) else { return false }
+                _ = self.keepEdit(nightId, ownerId: owner, removed: [], base: base)
+                if let owner { self.finishSavedNight(nightId, owner: owner) }
+                return true
+            }
+            if !who.isEmpty && !waits {
                 // Only the person, read when the write runs: the job can wait behind photo uploads,
                 // and an Edit Night save made meanwhile must not be overwritten with older values.
                 let current = (await MainActor.run { self.db.evenings[nightId]?.person }) ?? who
@@ -702,7 +715,8 @@ final class AppModel: ObservableObject {
                     out.append(line)
                     // Kept as an edit of the night, and sent again on its own.
                     await MainActor.run {
-                        _ = self.editFailed(nightId, ownerId: owner, removed: [], counted: 0, reason: line, kind: kind)
+                        _ = self.editFailed(nightId, ownerId: owner, removed: [], counted: 0, base: base,
+                                            reason: line, kind: kind)
                     }
                 }
             }
@@ -828,6 +842,7 @@ final class AppModel: ObservableObject {
             next.evenings[c.nightId]?.person = c.newPerson
             if let f = c.tag { next.nightTags[c.nightId, default: []].append(NightTag(friend: f, stopId: nil)) }
         }
+        let before = db
         db = next
         localEditCount += 1
         let owner = SupabaseAPI.shared.userId
@@ -845,7 +860,9 @@ final class AppModel: ObservableObject {
                                                afterFirstSave: true, undo: undo, answers: answers, writer: writer)
                 }
             } else {
-                let kept = c.newPerson != c.oldPerson ? keepEdit(c.nightId, ownerId: owner, removed: []) : 0
+                let base = NightEditSnapshot(nightId: c.nightId, in: before)
+                let kept = c.newPerson != c.oldPerson
+                    ? keepEdit(c.nightId, ownerId: owner, removed: [], base: base) : 0
                 keepLinkTag(c, ownerId: owner)
                 toSend.append((c, kept))
             }
@@ -871,7 +888,10 @@ final class AppModel: ObservableObject {
                           answers: NameOnlyAnswerStore, writer: NameOnlyLinkWriter) async -> [String] {
         var out: [String] = []
         if c.newPerson != c.oldPerson {
-            if let w = await writer.person(c.nightId, c.newPerson) {
+            if personWaits(c.nightId, counted: kept) {
+                // Goes with the night's earlier edit, after the check for a change made elsewhere.
+                if let ownerId { finishSavedNight(c.nightId, owner: ownerId) }
+            } else if let w = await writer.person(c.nightId, c.newPerson) {
                 out.append(w)
                 keepPersonEdit(c.nightId, ownerId: ownerId, counted: kept, reason: w)
             } else {
@@ -940,6 +960,7 @@ final class AppModel: ObservableObject {
             next.evenings[c.nightId]?.person = c.oldPerson
             if let f = c.tag { next.nightTags[c.nightId]?.removeAll { $0.friend.id == f.id && $0.stopId == nil } }
         }
+        let before = db
         db = next
         localEditCount += 1
         let owner = SupabaseAPI.shared.userId
@@ -947,7 +968,10 @@ final class AppModel: ObservableObject {
         for c in undo.changes {
             // A tag still waiting to be sent is never sent now.
             dropLinkTag(c, ownerId: owner)
-            if c.newPerson != c.oldPerson { kept[c.nightId] = keepEdit(c.nightId, ownerId: owner, removed: []) }
+            if c.newPerson != c.oldPerson {
+                let base = NightEditSnapshot(nightId: c.nightId, in: before)
+                kept[c.nightId] = keepEdit(c.nightId, ownerId: owner, removed: [], base: base)
+            }
         }
         refreshUnsent(nightsNotYetSaved, ownerId: owner)
         return Task { @MainActor in
@@ -959,7 +983,9 @@ final class AppModel: ObservableObject {
                 // Not on the server yet, so neither was the link: the night goes as it is now.
                 guard !self.nightsNotYetSaved.contains(c.nightId) else { continue }
                 let counted = kept[c.nightId] ?? 0
-                if let w = await writer.person(c.nightId, c.oldPerson) {
+                if self.personWaits(c.nightId, counted: counted) {
+                    if let owner { self.finishSavedNight(c.nightId, owner: owner) }
+                } else if let w = await writer.person(c.nightId, c.oldPerson) {
                     out.append(w)
                     self.keepPersonEdit(c.nightId, ownerId: owner, counted: counted, reason: w)
                 } else {
@@ -998,14 +1024,19 @@ final class AppModel: ObservableObject {
             tidied.append((c.nightId, person))
         }
         if !tidied.isEmpty {
+            let before = db
             db = next
             localEditCount += 1
             var out: [String] = []
             let owner = SupabaseAPI.shared.userId
             for (night, person) in tidied {
-                if let w = await writer.person(night, person) {
+                let base = NightEditSnapshot(nightId: night, in: before)
+                if personWaits(night, counted: 0) {
+                    _ = keepEdit(night, ownerId: owner, removed: [], base: base)
+                    if let owner { finishSavedNight(night, owner: owner) }
+                } else if let w = await writer.person(night, person) {
                     out.append(w)
-                    keepPersonEdit(night, ownerId: owner, reason: w)
+                    keepPersonEdit(night, ownerId: owner, base: base, reason: w)
                 }
             }
             report(out)
@@ -1250,21 +1281,23 @@ final class AppModel: ObservableObject {
     /// The signed-in account's nights with an edit still to send.
     private var unsentEditNights: Set<String> {
         guard let store = outbox, let owner = SupabaseAPI.shared.userId else { return [] }
-        return Set(store.nights(for: owner).filter { $0.unsentEdits > 0 }.map(\.id))
+        // One held for a conflict waits for the person, not for Try again.
+        return Set(store.nights(for: owner).filter { $0.unsentEdits > 0 && !$0.isHeldForConflict }.map(\.id))
     }
 
     /// Keeps an edit of a night on the server before it is sent, so closing the app or losing the
     /// connection halfway doesn't lose it, and a load meanwhile doesn't put the old night back.
     /// Returns how many edits of the night are now unsent, this one included; 0 if none is kept.
     /// A night whose first save is still to land isn't: that save sends it as it stands.
-    private func keepEdit(_ id: String, ownerId: String?, removed: [String]) -> Int {
+    /// `base` is the night before this edit, to check the server against when it is sent later.
+    private func keepEdit(_ id: String, ownerId: String?, removed: [String], base: NightEditSnapshot?) -> Int {
         guard let store = outbox, let owner = ownerId, !owner.isEmpty, isServerUUID(id),
               !nightsNotYetSaved.contains(id) else { return 0 }
         let current = db
         let record = OutboxNight.forEdit(nightId: id, in: current, ownerId: owner, now: Date())
         return store.update(id, ownerId: owner, creating: record) { n in
             n = n.refreshed(from: current)
-            n.editFailed(removed: removed)
+            n.editFailed(removed: removed, base: base)
         }?.unsentEdits ?? 0
     }
 
@@ -1282,18 +1315,21 @@ final class AppModel: ObservableObject {
     /// only offers Try again when that will send it.
     @MainActor
     private func editFailed(_ id: String, ownerId: String?, removed: [String], counted: Int,
-                            reason: String, kind: SendFailureKind) -> Bool {
+                            base: NightEditSnapshot?, reason: String, kind: SendFailureKind) -> Bool {
         guard let store = outbox, let owner = ownerId, !owner.isEmpty, isServerUUID(id) else { return false }
         let current = db
         // A night whose first save hasn't landed has a record already, or nothing to add to.
         let record = nightsNotYetSaved.contains(id)
             ? nil : OutboxNight.forEdit(nightId: id, in: current, ownerId: owner, now: Date())
         let random = Double.random(in: 0..<1)
+        let tried = NightEditSnapshot(nightId: id, in: current)
         let kept = store.update(id, ownerId: owner, creating: record) { n in
             if counted == 0 || n.unsentEdits == 0 {
                 n = n.refreshed(from: current)
-                n.editFailed(removed: removed)
+                n.editFailed(removed: removed, base: base)
             }
+            // It may have landed with only the reply lost: that version on the server is ours.
+            if let tried { n.noteSentVersion(tried) }
             // The first save counts its own failures.
             if n.nightSaved { n.recordFailure(reason, at: Date(), kind: kind, random: random) }
         }
@@ -1305,8 +1341,124 @@ final class AppModel: ObservableObject {
     /// The "with" text of a night didn't save (`NameOnlyLinkWriter.person`, which only says so in
     /// words): the night is kept as an edit and sent again on its own.
     @MainActor
-    private func keepPersonEdit(_ id: String, ownerId: String?, counted: Int = 0, reason: String) {
-        _ = editFailed(id, ownerId: ownerId, removed: [], counted: counted, reason: reason, kind: .refused)
+    private func keepPersonEdit(_ id: String, ownerId: String?, counted: Int = 0, base: NightEditSnapshot? = nil,
+                                reason: String) {
+        _ = editFailed(id, ownerId: ownerId, removed: [], counted: counted, base: base, reason: reason,
+                       kind: .refused)
+    }
+
+    // MARK: Edits held for a change made on another device
+
+    /// What a queued edit does next, after looking at the server.
+    private enum QueuedEditCheck {
+        /// Send it. The server's night, when it was read, so stops added elsewhere are kept.
+        case send(NightEditSnapshot?)
+        /// Held for the person to choose: nothing of the edit is sent.
+        case held
+        /// The server couldn't be read: not sent this time.
+        case failed(Error)
+    }
+
+    /// Before an edit that waited is sent: has the night changed on another device since
+    /// (`EditConflict`)? If it has, the edit is held on disk and the screen asks.
+    @MainActor
+    private func checkQueuedEdit(_ id: String, ownerId: String?, mine: NightEditSnapshot?,
+                                 server: EditNightServer) async -> QueuedEditCheck {
+        guard let store = outbox, let owner = ownerId, let night = store.night(id, ownerId: owner),
+              night.unsentEdits > 0 else { return .send(nil) }
+        if night.isHeldForConflict {
+            refreshEditConflicts()
+            return .held
+        }
+        guard night.editBase != nil, let mine, isServerUUID(id) else { return .send(nil) }
+        let theirs: NightEditSnapshot?
+        do {
+            theirs = try await server.fetchEditedNight(nightId: id)
+        } catch {
+            return .failed(error)
+        }
+        // Signed out while reading: nothing goes.
+        guard isStillSignedIn(as: owner) else { return .held }
+        guard let theirs, let now = store.night(id, ownerId: owner) else { return .send(theirs) }
+        guard now.queuedEditDecision(mine: mine, server: theirs) == .hold else {
+            store.update(id, ownerId: owner) { $0.noteSentVersion(mine) }
+            return .send(theirs)
+        }
+        store.update(id, ownerId: owner) { $0.holdForConflict(theirs) }
+        refreshEditConflicts()
+        clearEditLines()
+        return .held
+    }
+
+    /// `ordered`, with the stops added elsewhere since kept in, so sending it doesn't delete them.
+    private func keepingAddedStops(_ ordered: [SyncStop], server: NightEditSnapshot?,
+                                   removed: Set<String>) -> [SyncStop] {
+        guard let server else { return ordered }
+        var byId: [String: SyncStop] = [:]
+        for s in server.stops {
+            byId[s.id] = SyncStop(id: s.id, name: s.name, category: Category(rawValue: s.category) ?? .other,
+                                  subtype: s.subtype, area: s.area, highlight: s.highlight, bucket: nil,
+                                  categoryRank: nil, timeMinutes: s.timeMinutes, latitude: nil, longitude: nil)
+        }
+        for s in ordered { byId[s.id.lowercased()] = s }
+        return EditConflict.stopOrder(mine: ordered.map(\.id), server: server.stops.map(\.id), removed: removed)
+            .compactMap { byId[$0.lowercased()] }
+    }
+
+    private func isHeldForConflict(_ id: String) -> Bool {
+        guard let store = outbox, let owner = SupabaseAPI.shared.userId else { return false }
+        return store.night(id, ownerId: owner)?.isHeldForConflict == true
+    }
+
+    /// Whether a new "with" text must wait for an earlier edit of the night: one held for a
+    /// conflict, or one that failed and hasn't been checked against the server yet. `counted` is
+    /// what `keepEdit` returned for this change (0: not counted).
+    private func personWaits(_ id: String, counted: Int) -> Bool {
+        guard let store = outbox, let owner = SupabaseAPI.shared.userId,
+              let night = store.night(id, ownerId: owner) else { return false }
+        return night.isHeldForConflict
+            || (night.nightSaved && night.lastError != nil && night.unsentEdits > min(counted, 1))
+    }
+
+    @MainActor
+    private func refreshEditConflicts() {
+        var held: [HeldNightEdit] = []
+        if let store = outbox, let owner = SupabaseAPI.shared.userId {
+            held = store.heldEdits(for: owner).map {
+                HeldNightEdit(nightId: $0.id, title: db.evenings[$0.id]?.title ?? $0.evening.title)
+            }
+        }
+        if held != editConflicts { editConflicts = held }
+    }
+
+    /// The person's answer to a held edit. Keep mine sends it; keep newer drops it and shows what
+    /// the server has.
+    @MainActor
+    func resolveEditConflict(_ nightId: String, _ choice: EditConflictChoice) {
+        guard let store = outbox, let owner = SupabaseAPI.shared.userId,
+              let theirs = store.night(nightId, ownerId: owner)?.editConflict else {
+            refreshEditConflicts()
+            return
+        }
+        switch choice {
+        case .keepMine:
+            store.update(nightId, ownerId: owner) { $0.resolveConflict(.keepMine) }
+        case .keepNewer:
+            var next = db
+            theirs.apply(nightId: nightId, to: &next)
+            db = next
+            localEditCount += 1
+            // What is left of the record (tags, photos) follows the version kept.
+            let current = db
+            let after = store.update(nightId, ownerId: owner) {
+                $0.resolveConflict(.keepNewer)
+                $0 = $0.refreshed(from: current)
+            }
+            if after?.isDone == true { store.remove(nightId, ownerId: owner) }
+        }
+        refreshEditConflicts()
+        finishSavedNight(nightId, owner: owner)
+        if choice == .keepNewer { reloadAfterServerAdd() }
     }
 
     /// Puts lines about a kept edit on the banner, with Try again.
@@ -1489,6 +1641,8 @@ final class AppModel: ObservableObject {
     private func finishSavedNight(_ id: String, owner: String) {
         let key = id.lowercased()
         guard let store = outbox, !finishingNights.contains(key), isStillSignedIn(as: owner) else { return }
+        // A held edit with nothing else to send waits for the person.
+        if let n = store.night(id, ownerId: owner), n.isHeldForConflict, n.tags.isEmpty, n.photos.isEmpty { return }
         finishingNights.insert(key)
         let server = editNightServer
         rankWrites.enqueue { @MainActor in
@@ -1508,9 +1662,28 @@ final class AppModel: ObservableObject {
             var failure: String? = nil
             var failureKind: SendFailureKind = .passing
             // Every edit so far is in `save`; one made from here on is counted on top.
-            let editsSent = kept.unsentEdits
+            var editsSent = kept.unsentEdits
+            // An edit that waited may be older than a change made elsewhere since.
+            var held = false
+            var unchecked = false
+            var theirs: NightEditSnapshot? = nil
+            if editsSent > 0 {
+                switch await self.checkQueuedEdit(id, ownerId: owner, mine: NightEditSnapshot(nightId: id, in: d),
+                                                  server: server) {
+                case .send(let night):
+                    theirs = night
+                case .held:
+                    held = true
+                    editsSent = 0
+                case .failed(let error):
+                    unchecked = true
+                    failure = saveFailureMessage(error, lead: Self.editSaveLead)
+                    failureKind = sendFailureKind(error)
+                }
+            }
             do {
-                if kept.goesAsEdit {
+                // Held or unchecked, nothing that writes the night or its stops goes: only tags.
+                if kept.goesAsEdit || held || unchecked {
                     // Never `syncNight`: a night deleted on another phone must not come back. A friend
                     // linked to it goes first, so a refused edit can't hold the tag back.
                     let tags = NightTagQueue.shared.take(nightId: id)
@@ -1518,7 +1691,7 @@ final class AppModel: ObservableObject {
                         let sent = await self.sendKeptTags(tags, id)
                         NightTagQueue.shared.keepLeft(sent.left, nightId: id)
                     }
-                    if editsSent > 0 {
+                    if editsSent > 0 && !unchecked {
                         try await server.updateNight(id: id, title: save.title, person: save.person, date: save.date)
                     }
                 } else {
@@ -1552,7 +1725,9 @@ final class AppModel: ObservableObject {
             if failure == nil && editsSent > 0 {
                 // `syncNight` adds stops but never changes or removes one already there.
                 do {
-                    try await server.saveEditedStops(nightId: id, ordered: save.stops)
+                    let removed = store.night(id, ownerId: owner)?.removedStopIds ?? kept.removedStopIds
+                    try await server.saveEditedStops(
+                        nightId: id, ordered: self.keepingAddedStops(save.stops, server: theirs, removed: removed))
                     self.editsLanded(id, ownerId: owner, count: editsSent)
                 } catch {
                     failure = saveFailureMessage(error, lead: Self.stopEditLead)
@@ -1566,6 +1741,7 @@ final class AppModel: ObservableObject {
             let sentTags = Set(kept.tags)
             let failed = failure
             let kind = failureKind
+            let editsTried = editsSent
             Task { @MainActor in
                 guard isStillSignedIn(as: owner) else {
                     self.finishingNights.remove(key)
@@ -1574,9 +1750,17 @@ final class AppModel: ObservableObject {
                 let photos = kept.nightPhotos.compactMap { p in store.photoData(p, ownerId: owner).map { (id: p.id, data: $0) } }
                 let photoLines = await self.uploadKeptNightPhotos(photos, nightId: id, userId: owner)
                 // An edit made while this try ran, and not sent yet, keeps the record.
-                let newerEdit = (store.night(id, ownerId: owner)?.unsentEdits ?? 0) > 0
+                let now = store.night(id, ownerId: owner)
+                let isHeld = now?.isHeldForConflict == true
+                let newerEdit = !isHeld && (now?.unsentEdits ?? 0) > 0
                 var goAgain = false
-                if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty && !newerEdit {
+                if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty && isHeld {
+                    // Everything but the held edit has gone. It stays, and nothing is retried.
+                    store.update(id, ownerId: owner) { n in
+                        n.tags.removeAll { sentTags.contains($0) }
+                        n.resetForRetry()
+                    }
+                } else if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty && !newerEdit {
                     store.remove(id, ownerId: owner)
                 } else if failed == nil && tagsLeft.isEmpty && photoLines.isEmpty {
                     store.update(id, ownerId: owner) { n in
@@ -1595,7 +1779,7 @@ final class AppModel: ObservableObject {
                         n.addTags(left + added)
                         n.recordFailure(reason, at: Date(), kind: kind, random: random)
                     }
-                    if editsSent > 0, let after {
+                    if editsTried > 0, let after {
                         let line = "\(Self.editSaveLead) \(plainReason(reason))"
                         if after.goesAsEdit, after.refusals >= OutboxRetryPolicy.standard.maxAttempts {
                             // The server won't take this edit however often it is sent, and while it
@@ -1905,6 +2089,7 @@ final class AppModel: ObservableObject {
     @discardableResult
     func updateNight(eveningId: String, title: String, person: String, date: String,
                      stops: [StopDraft]) -> [String] {
+        let base = NightEditSnapshot(nightId: eveningId, in: db)
         var next = db
         let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
         // Same timeline order a newly logged night uses, so sort_order matches the rail.
@@ -1971,32 +2156,54 @@ final class AppModel: ObservableObject {
         refreshUnsent(nightsNotYetSaved, ownerId: userId)
         let removed = Array(oldIds.subtracting(newIds))
         // On disk first, as a new night is: the edit is sent again if it fails or the app is closed.
-        let kept = keepEdit(eveningId, ownerId: userId, removed: removed)
+        let kept = keepEdit(eveningId, ownerId: userId, removed: removed, base: base)
+        let mine = NightEditSnapshot(nightId: eveningId, in: next)
         let version = keepRanks(ownerId: userId)
         rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
             var editError: Error? = nil
-            do {
-                try await server.updateNight(id: eveningId, title: title, person: person, date: date)
-            } catch {
-                editError = error
-                messages.append(saveFailureMessage(error, lead: AppModel.editSaveLead))
+            var held = false
+            var ordered = serverStops
+            // An earlier edit of this night didn't get through (or is held): look at the server
+            // before writing over it.
+            let record = userId.flatMap { self.outbox?.night(eveningId, ownerId: $0) }
+            if let record, record.isHeldForConflict || record.lastError != nil {
+                switch await self.checkQueuedEdit(eveningId, ownerId: userId, mine: mine, server: server) {
+                case .send(let theirs):
+                    let gone = userId.flatMap { self.outbox?.night(eveningId, ownerId: $0)?.removedStopIds }
+                    ordered = self.keepingAddedStops(serverStops, server: theirs, removed: gone ?? [])
+                case .held:
+                    held = true
+                case .failed(let error):
+                    editError = error
+                    messages.append(saveFailureMessage(error, lead: AppModel.editSaveLead))
+                }
+            } else if let userId, let mine {
+                self.outbox?.update(eveningId, ownerId: userId) { $0.noteSentVersion(mine) }
             }
-            if isServerUUID(eveningId) {
+            if !held && editError == nil {
                 do {
-                    try await server.saveEditedStops(nightId: eveningId, ordered: serverStops)
+                    try await server.updateNight(id: eveningId, title: title, person: person, date: date)
                 } catch {
-                    editError = editError ?? error
-                    messages.append(saveFailureMessage(error, lead: AppModel.stopEditLead))
+                    editError = error
+                    messages.append(saveFailureMessage(error, lead: AppModel.editSaveLead))
+                }
+                if isServerUUID(eveningId) {
+                    do {
+                        try await server.saveEditedStops(nightId: eveningId, ordered: ordered)
+                    } catch {
+                        editError = editError ?? error
+                        messages.append(saveFailureMessage(error, lead: AppModel.stopEditLead))
+                    }
                 }
             }
             var retries = false
             if let editError {
                 retries = self.editFailed(eveningId, ownerId: userId, removed: removed, counted: kept,
-                                          reason: messages.first ?? AppModel.editSaveLead,
+                                          base: base, reason: messages.first ?? AppModel.editSaveLead,
                                           kind: sendFailureKind(editError))
-            } else {
+            } else if !held {
                 self.editsLanded(eveningId, ownerId: userId, count: kept)
             }
             if retries {
@@ -2091,6 +2298,7 @@ final class AppModel: ObservableObject {
         failedFirstSaves.removeAll { $0.nightId == id }
         afterSync[id] = nil
         if let owner = SupabaseAPI.shared.userId { outbox?.remove(id, ownerId: owner) }
+        refreshEditConflicts()
         if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
         if loggedNightToShow == id { loggedNightToShow = nil }
@@ -2107,18 +2315,34 @@ final class AppModel: ObservableObject {
     /// again with its night (`editFailed`). The returned task finishes when the server writes are done.
     @discardableResult
     func saveRankedNewStop(_ next: AppDatabase, params: AddStopWithRankParams) -> Task<Void, Never> {
+        let base = NightEditSnapshot(nightId: params.nightId, in: db)
         db = next
         localEditCount += 1
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
-        let kept = keepEdit(params.nightId, ownerId: userId, removed: [])
+        let kept = keepEdit(params.nightId, ownerId: userId, removed: [], base: base)
+        let mine = NightEditSnapshot(nightId: params.nightId, in: next)
         let version = keepRanks(ownerId: userId)
         return rankWrites.enqueue { @MainActor in
             guard isStillSignedIn(as: userId) else { return }
             var messages: [String] = []
-            if isServerUUID(params.nightId) {
+            var held = false
+            var checkError: Error? = nil
+            let record = userId.flatMap { self.outbox?.night(params.nightId, ownerId: $0) }
+            if let record, record.isHeldForConflict || record.lastError != nil {
+                switch await self.checkQueuedEdit(params.nightId, ownerId: userId, mine: mine, server: server) {
+                case .send: break
+                // The stop is kept with the night, and goes if the person keeps their edit.
+                case .held: held = true
+                case .failed(let error): checkError = error
+                }
+            } else if let userId, let mine {
+                self.outbox?.update(params.nightId, ownerId: userId) { $0.noteSentVersion(mine) }
+            }
+            if isServerUUID(params.nightId) && !held {
                 do {
+                    if let checkError { throw checkError }
                     try await server.saveRankedNewStop(params)
                 } catch let error where isStopAlreadySaved(error) {
                     // Its id was made on this phone: an earlier try saved it and only its reply was lost.
@@ -2128,7 +2352,7 @@ final class AppModel: ObservableObject {
                     self.ranksUnsent = true
                     // Kept with the night, stop and rank together, and sent again with it.
                     if self.editFailed(params.nightId, ownerId: userId, removed: [], counted: kept,
-                                       reason: line, kind: sendFailureKind(error)) {
+                                       base: base, reason: line, kind: sendFailureKind(error)) {
                         self.reportKeptEdit([line])
                     } else {
                         self.report([line])
@@ -2331,6 +2555,9 @@ struct RootView: View {
                        onRetry: model.bannerRetriesNights ? { model.retryUnsavedNights() } : nil) {
                 model.syncMessage = nil
             }
+        }
+        if let held = model.editConflicts.first {
+            EditConflictBanner(title: held.title) { model.resolveEditConflict(held.nightId, $0) }
         }
         NavigationStack {
             // Each tab has its own scroll view, kept while the other is shown, so switching tabs
@@ -3377,6 +3604,47 @@ struct HeaderView: View {
 
 /// Blush, wine-colored row under the header for sync problems. Dismissible. With `onRetry` it has
 /// a Try again button.
+/// A queued edit held because its night changed on another device.
+struct HeldNightEdit: Equatable, Identifiable {
+    let nightId: String
+    let title: String
+    var id: String { nightId }
+}
+
+/// Asks which version of a night to keep. It stays until one is chosen: there is no dismiss, so a
+/// held edit can't be forgotten.
+struct EditConflictBanner: View {
+    let title: String
+    let onChoose: (EditConflictChoice) -> Void
+
+    static func message(_ title: String) -> String {
+        "\"\(title)\" was also changed on another device. Your offline edit hasn't been sent. Which should we keep?"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.spaceXS) {
+            Text(Self.message(title))
+                .font(Theme.caption).foregroundColor(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+            choice("Keep my offline edit", .keepMine)
+            choice("Keep the newer version", .keepNewer)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+    }
+
+    private func choice(_ label: String, _ value: EditConflictChoice) -> some View {
+        Button { onChoose(value) } label: {
+            Text(label)
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.onAccent)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                .background(Theme.accent).clipShape(Capsule())
+                .minTapTarget(alignment: .leading)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct SyncBanner: View {
     let message: String
     var onRetry: (() -> Void)? = nil

@@ -747,9 +747,15 @@ final class NightImportModel: ObservableObject {
             if let m = guess {
                 found.append(m)
                 earlier.append(StopStay.Earlier(m.place))
+            } else if var home = DeepvisionHouseParty.match(for: stop, transit: readings[stop.id] ?? .venue) {
+                // No bar or restaurant near the photos: someone's place. There's no guess for a closer
+                // look to settle, so nothing is asked of Google Places, and it says nothing about
+                // where the night went next.
+                home.friendTags = Deepvision.tagSuggestions(clues, place: nil)
+                found.append(home)
             }
         }
-        return mergingSamePlace(found)
+        return DeepvisionHouseParty.nightWorthShowing(mergingSamePlace(found))
     }
 
     /// What a stop's photos and clips show: what the first look found, or a look now.

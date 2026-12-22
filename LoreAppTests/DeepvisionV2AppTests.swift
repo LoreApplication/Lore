@@ -148,8 +148,9 @@ final class DeepvisionV2AppTests: XCTestCase {
 
     // MARK: A closer look at a stop the guess can't call
 
-    // Two bars the same few steps either side of where the photos were: nothing on the phone
-    // tells them apart.
+    // Four bars the same few steps from where the photos were: nothing on the phone tells them
+    // apart, and none holds enough of the belief to skip a closer look. (Two neck and neck do: the
+    // person's one tap settles those.)
     private var northBar: ImportPlace {
         ImportPlace(name: "North Bar", category: .drinks, subtype: "Bar", area: "New York, NY",
                     latitude: spot.lat + 0.00018, longitude: spot.lon)
@@ -157,6 +158,13 @@ final class DeepvisionV2AppTests: XCTestCase {
     private var southBar: ImportPlace {
         ImportPlace(name: "South Bar", category: .drinks, subtype: "Bar", area: "New York, NY",
                     latitude: spot.lat - 0.00018, longitude: spot.lon)
+    }
+    private var tiedBars: [ImportPlace] {
+        [northBar, southBar,
+         ImportPlace(name: "Upper Bar", category: .drinks, subtype: "Bar", area: "New York, NY",
+                     latitude: spot.lat + 0.00019, longitude: spot.lon),
+         ImportPlace(name: "West Bar", category: .drinks, subtype: "Bar", area: "New York, NY",
+                     latitude: spot.lat - 0.00020, longitude: spot.lon)]
     }
     /// What the listings say: North Bar shut at 8 PM, South Bar is open until 2 AM.
     private var listedHours: [PlaceEnrichment] {
@@ -193,16 +201,16 @@ final class DeepvisionV2AppTests: XCTestCase {
 
     func testAStopTheGuessCantCallGetsOneCloserLookOnTheCardAndListedHoursSettleIt() async throws {
         // With only the phone to go on it's a tie, and the first by name is shown.
-        let plain = importModel(barPhotos(), places: [northBar, southBar])
+        let plain = importModel(barPhotos(), places: tiedBars)
         await plain.scan()
         XCTAssertEqual(try card(plain).stops.first?.place.name, "North Bar")
 
         let lookups = Lookups(listedHours)
-        let model = importModel(barPhotos(), places: [northBar, southBar])
+        let model = importModel(barPhotos(), places: tiedBars)
         model.enricher = lookups
         await model.scan()
         XCTAssertEqual(lookups.asked.count, 1, "one closer look for the one unsure stop")
-        XCTAssertEqual(lookups.asked.first?.places.map(\.name), ["North Bar", "South Bar"], "its top places, three at most")
+        XCTAssertEqual(lookups.asked.first?.places.map(\.name), ["North Bar", "South Bar", "Upper Bar"], "its top places, three at most")
         XCTAssertEqual(try card(model).stops.first?.place.name, "South Bar", "the one that was open at 10 PM")
     }
 
@@ -215,10 +223,42 @@ final class DeepvisionV2AppTests: XCTestCase {
         XCTAssertEqual(lookups.asked.count, 0, "a confident stop makes no call")
     }
 
+    /// Two bars neck and neck are each surer than the gate's threshold: the card asks the person
+    /// instead, with both as one-tap choices.
+    func testTwoTiedBarsAreLeftToThePerson() async throws {
+        let lookups = Lookups(listedHours)
+        let model = importModel(barPhotos(), places: [northBar, southBar])
+        model.enricher = lookups
+        await model.scan()
+        XCTAssertEqual(lookups.asked.count, 0)
+        XCTAssertEqual(ImportCardView.unsureChoices(try card(model).stops[0]).map(\.place.name), ["North Bar", "South Bar"])
+    }
+
+    /// Photos with no bar or restaurant near them, between two stops that have one: someone's
+    /// place, and Google Places is never asked about it.
+    func testAStopWithNoPlaceNearItIsAHousePartyAndNothingIsAskedAboutIt() async throws {
+        let home = (0..<3).map { ImportPhoto(id: "home-\($0)", takenAt: at(5, 20, $0 * 5), latitude: 40.7200,
+                                             longitude: -74.0150, accuracy: 10) }
+        let lookups = Lookups(listedHours)
+        let model = importModel(home + barPhotos(), places: [cornerBar])
+        model.enricher = lookups
+        await model.scan()
+        let stops = try card(model).stops
+        XCTAssertEqual(stops.map(\.place.name), [DeepvisionConfig.defaultHousePartyLabel, "Corner Bar"])
+        XCTAssertEqual(stops.first?.place.subtype, PrivatePlace.subtype)
+        XCTAssertEqual(stops.first?.photoIds, ["home-0", "home-1", "home-2"])
+        XCTAssertEqual(lookups.asked.count, 0)
+
+        // Nothing but a home all evening isn't suggested as a night out.
+        let nightIn = importModel(home, places: [cornerBar])
+        await nightIn.scan()
+        XCTAssertEqual(nightIn.phase, .done)
+    }
+
     func testACloserLookThatComesToNothingLeavesTheCardsGuessAsItWas() async throws {
         // Capped, offline, no key on the server: nothing comes back.
         let lookups = Lookups()
-        let model = importModel(barPhotos(), places: [northBar, southBar])
+        let model = importModel(barPhotos(), places: tiedBars)
         model.enricher = lookups
         await model.scan()
         XCTAssertEqual(lookups.asked.count, 1)
@@ -231,17 +271,17 @@ final class DeepvisionV2AppTests: XCTestCase {
         }
         let now = at(6, 10)
 
-        // Two bars neck and neck: one closer look, and the listed hours settle it.
-        let unsure = FixtureNightDraftSources(photos: media, places: [candidate(northBar), candidate(southBar)])
+        // Four bars neck and neck: one closer look, and the listed hours settle it.
+        let unsure = FixtureNightDraftSources(photos: media, places: tiedBars.map(candidate))
         unsure.closerLooks = listedHours
         let draft = AutoDraftModel(nightDate: night, sources: unsure, calendar: calendar, now: { now })
         await draft.build()
         XCTAssertEqual(unsure.closerLookAsks.count, 1)
-        XCTAssertEqual(unsure.closerLookAsks.first?.places.map(\.name), ["North Bar", "South Bar"])
+        XCTAssertEqual(unsure.closerLookAsks.first?.places.map(\.name), ["North Bar", "South Bar", "Upper Bar"])
         XCTAssertEqual(draft.stops.first?.name, "South Bar", "the one that was open at 10 PM")
 
         // Nothing comes back: the phone's own guess stands.
-        let quiet = FixtureNightDraftSources(photos: media, places: [candidate(northBar), candidate(southBar)])
+        let quiet = FixtureNightDraftSources(photos: media, places: tiedBars.map(candidate))
         let plain = AutoDraftModel(nightDate: night, sources: quiet, calendar: calendar, now: { now })
         await plain.build()
         XCTAssertEqual(quiet.closerLookAsks.count, 1)

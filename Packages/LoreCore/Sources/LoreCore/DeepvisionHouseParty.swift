@@ -54,6 +54,13 @@ public enum DeepvisionHouseParty {
                                                          confidence: confidence)])
     }
 
+    /// `stops`, or none when every one of them is someone's place: photos at one home all evening
+    /// are as likely a night in, and it could be your own. Between other stops it was part of the
+    /// night.
+    public static func nightWorthShowing(_ stops: [MatchedStop]) -> [MatchedStop] {
+        stops.allSatisfy { PrivatePlace.isPrivate(subtype: $0.place.subtype) } ? [] : stops
+    }
+
     /// Whether a stop with these top `options` (best first) looks like someone's home: the pick is
     /// someone's place already, or the best business is far off (`farMeters`) and nothing but the
     /// map backs it. Google Places is never asked about one (`DeepvisionEnrichmentGate`).

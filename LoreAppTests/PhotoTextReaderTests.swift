@@ -182,8 +182,8 @@ final class PhotoTextReaderTests: XCTestCase {
     }
 
     private let nearest = ImportPlace(name: "Corner Tap", category: .drinks, latitude: 40.7288, longitude: -74.0018)
-    /// About 33 m north.
-    private let nextDoor = ImportPlace(name: "Dante", category: .drinks, latitude: 40.7291, longitude: -74.0018)
+    /// About 11 m north: too close for the phone to tell the two apart.
+    private let nextDoor = ImportPlace(name: "Dante", category: .drinks, latitude: 40.7289, longitude: -74.0018)
 
     private struct NoCard: Error {}
 
@@ -220,7 +220,7 @@ final class PhotoTextReaderTests: XCTestCase {
     func testACloserReadNamesThePlaceWhenTheFirstReadCouldNot() async throws {
         let plain = try await card(reading: nil)
         XCTAssertEqual(plain.stops.map(\.place.name), ["Corner Tap"])
-        // Two bars 33 m apart and no sign: the stop's photos are read once more, closer.
+        // Two bars 11 m apart and no sign: the stop's photos are read once more, closer.
         let words = CloserWords(closer: ["p1": ["DANTE"]])
         let read = try await card(reading: words)
         XCTAssertEqual(read.stops.map(\.place.name), ["Dante"])

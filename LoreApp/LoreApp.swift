@@ -322,8 +322,10 @@ struct LoreApp: App {
 ///   places, one crowd route, two trend lines) and no one's nights: the peek, then the half sheet.
 /// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. Bar Pisellino, a guess from photos, shows
-///   its next two likeliest places (Via Carota, Buvette) as one-tap pills. `import-card-open`: the
-///   same with "Not here?" open on the second stop (all its other places, Search, Someone's place). A `-dark` ending takes either in Dark mode.
+///   its next two likeliest places (Via Carota, Buvette) as one-tap pills; every stop has the House
+///   party and "Search another place" pills. `import-card-open`: the same with "Not here?" open on
+///   the second stop (all its other places, Search, House party). A `-dark` ending takes either in
+///   Dark mode.
 /// - `import-card-photos`: the same night with "Tap a photo" done: the pager on Dante's first
 ///   photo, "Added to the night". `import-card-photos-off`: that photo unchecked ("Not added").
 /// - `import-card-search`: "Search" on Bar Pisellino: "Where were you?", with "Via Carota" typed.

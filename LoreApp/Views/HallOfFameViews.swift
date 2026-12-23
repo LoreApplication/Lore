@@ -60,7 +60,8 @@ enum HallOfFameInk {
     static let markedGlow = pair(0xF9A8C9, 0xF9A8C9, 0.75, 0.60)
     /// The night card's warm corner (`#nCore::before`).
     static let cornerGlow = pair(0xF9A8C9, 0xFFCBA4, 0.22, 0.20)
-    /// The faces' matte tones (`FACE` in the mockup), picked by id so a person keeps theirs.
+    /// Matte tones (`FACE` in the mockup) picked by id, for a night's tile. People's faces use
+    /// `personFaceColor`, as their avatars do.
     static let faceTones = ["FFCBA4", "B5D3FF", "A7EBCB", "CDB4F6", "F9A8C9"].map { Color(hex: $0) }
     static func faceTone(_ id: String) -> Color {
         var h: UInt32 = 2166136261
@@ -102,7 +103,8 @@ struct HallOfFameFace: View {
 
     var body: some View {
         ZStack {
-            HallOfFameInk.faceTone(id)
+            // The same colour as this person's avatar beside it.
+            personFaceColor(id)
             Text(String(name.prefix(1)).uppercased())
                 .font(.system(size: (size * 0.4).rounded(), weight: .bold)).foregroundColor(HallOfFameInk.ink)
             if let photoURL, let url = URL(string: photoURL) {
@@ -504,7 +506,8 @@ struct HallOfFameAskCard: View {
                 .frame(minWidth: 38, minHeight: 44)
                 .fixedSize()
             }
-            .padding(.horizontal, 14)
+            // Vertical room too: a title that wraps (or large text) stays inside the card.
+            .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(HallOfFameInk.card))
             .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous)
@@ -512,7 +515,9 @@ struct HallOfFameAskCard: View {
             .overlay(RoundedRectangle(cornerRadius: 31, style: .continuous).inset(by: -1)
                 .stroke(HallOfFameInk.markedRing, lineWidth: 1).opacity(marked ? 1 : 0))
             .shadow(color: marked ? HallOfFameInk.markedGlow : .clear,
-                    radius: colorScheme == .dark ? 14 : 12, y: colorScheme == .dark ? 22 : 18)
+                    radius: CGFloat(colorScheme == .dark ? HallOfFameSeal.markedGlowRadiusDark
+                                    : HallOfFameSeal.markedGlowRadiusLight),
+                    y: CGFloat(colorScheme == .dark ? HallOfFameSeal.markedGlowYDark : HallOfFameSeal.markedGlowYLight))
             .contentShape(RoundedRectangle(cornerRadius: 30))
         }
         .buttonStyle(.plain)
@@ -722,16 +727,18 @@ struct HallOfFameFriendsLine: View {
             }
             .padding(EdgeInsets(top: 16, leading: 14, bottom: 16, trailing: 16))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(alignment: .topLeading) {
-                ZStack(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous).fill(HallOfFameInk.card)
-                    Ellipse()
-                        .fill(RadialGradient(colors: [HallOfFameInk.cornerGlow, .clear], center: .center,
-                                             startRadius: 0, endRadius: 75))
-                        .frame(width: 170, height: 150).offset(x: -16, y: -34)
-                        .allowsHitTesting(false)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background {
+                // The glow is an overlay, so it never sizes the card's fill: at 150 pt tall,
+                // beside the fill in a ZStack, it stretched the fill down behind the Send pill.
+                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(HallOfFameInk.card)
+                    .overlay(alignment: .topLeading) {
+                        Ellipse()
+                            .fill(RadialGradient(colors: [HallOfFameInk.cornerGlow, .clear], center: .center,
+                                                 startRadius: 0, endRadius: 75))
+                            .frame(width: 170, height: 150).offset(x: -16, y: -34)
+                            .allowsHitTesting(false)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
             }
             .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(HallOfFameInk.glassLine, lineWidth: 1))
             .accessibilityElement(children: .ignore)

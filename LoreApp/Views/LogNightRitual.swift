@@ -246,6 +246,8 @@ struct LNPressStyle: ButtonStyle {
 struct LNScreen<Content: View, Actions: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     var hidesActionsWithKeyboard = false
+    /// Room between the page and the pinned actions.
+    var actionsTop: CGFloat = 10
     /// Room under the bottom button (the reveal leaves more, as `.rvs` does).
     var actionsBottom: CGFloat = 8
     /// Told the height of the scrolling area above the pinned actions. Not called at the
@@ -271,7 +273,7 @@ struct LNScreen<Content: View, Actions: View>: View {
                 if !(hidesActionsWithKeyboard && keyboardUp) {
                     actions
                         .padding(.horizontal, LN.edge)
-                        .padding(.top, 10)
+                        .padding(.top, actionsTop)
                         .padding(.bottom, actionsBottom)
                 }
             }
@@ -628,6 +630,8 @@ struct StarField: View {
 /// sky seeded by the night, the same every time for the same night.
 struct NightSkyBackdrop: View {
     let seed: String
+    /// The moon's top, or nil for where it sits with no photo over the sky.
+    var moonTop: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var twinkle = false
 
@@ -653,8 +657,9 @@ struct NightSkyBackdrop: View {
                          with: .color(c.opacity(0.55 + 0.45 * Double(next()))))
             }
             // The moon, low on the right.
-            let m = CGRect(x: size.width - 46, y: size.height * 0.18, width: 18, height: 18)
-            ctx.fill(Path(ellipseIn: m.insetBy(dx: -8, dy: -8)),
+            let m = CGRect(x: size.width - 46, y: moonTop ?? size.height * 0.18, width: 18, height: 18)
+            let halo = CGFloat(RevealSky.moonHalo)
+            ctx.fill(Path(ellipseIn: m.insetBy(dx: -halo, dy: -halo)),
                      with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255).opacity(0.08)))
             ctx.fill(Path(ellipseIn: m), with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255)))
             ctx.fill(Path(ellipseIn: m.offsetBy(dx: 5, dy: -2)),

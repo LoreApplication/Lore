@@ -2069,9 +2069,8 @@ struct RankShotScreen: View {
                                   board: Self.demoBoard())
         case "reveal":
             if let result = Self.demoReveal(model: model) {
-                // As the add flow shows it: inside its edge padding.
+                // As the add flow shows it: edge to edge (the reveal sets its own edges).
                 RevealStepView(result: result, onDone: {})
-                    .padding(AddFlowView.edgePadding)
             }
         case "recap":
             if let recap = model.lastWeekRecap() {

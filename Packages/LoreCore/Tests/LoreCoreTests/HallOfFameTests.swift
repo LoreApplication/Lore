@@ -186,12 +186,26 @@ final class HallOfFameTests: XCTestCase {
         // A 6.3" phone: about 613 pt above the buttons, 385 from the photo's bottom to the card's.
         let height = HallOfFameSeal.revealPhotoHeight(viewport: 613, belowPhoto: 385)
         XCTAssertLessThanOrEqual(height + 385 + HallOfFameSeal.revealCardGap, 613)
-        XCTAssertEqual(height, 220)
+        XCTAssertEqual(height, 178)
         // Room to spare: the full photo. Not measured, or no card: the full photo.
         XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 800, belowPhoto: 385), 318)
         XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 0, belowPhoto: 385), 318)
         XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 613, belowPhoto: 0), 318)
         // A small phone: the photo stops shrinking, and the page scrolls the rest.
         XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 450, belowPhoto: 385), 120)
+    }
+
+    /// #396 audit: 8 pt under the card left the marked card's glow cut off in a flat line.
+    func testTheRevealLeavesRoomForTheWholeGlow() {
+        XCTAssertGreaterThanOrEqual(HallOfFameSeal.revealCardGap,
+                                    HallOfFameSeal.markedGlowYDark + 2 * HallOfFameSeal.markedGlowRadiusDark)
+        XCTAssertGreaterThanOrEqual(HallOfFameSeal.revealCardGap,
+                                    HallOfFameSeal.markedGlowYLight + 2 * HallOfFameSeal.markedGlowRadiusLight)
+    }
+
+    /// #396 audit: the moon peeked out under the reveal's photo, like a hidden button.
+    func testTheRevealMoonAndItsHaloStayBelowThePhoto() {
+        // The photo's bottom is `overlap` below the sky's top.
+        XCTAssertGreaterThan(RevealSky.moonTop - RevealSky.moonHalo, RevealSky.overlap)
     }
 }

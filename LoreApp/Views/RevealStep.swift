@@ -839,12 +839,15 @@ struct RevealStepView: View {
     }
 
     var body: some View {
-        LNScreen(actionsBottom: 20, onViewportHeight: { viewportHeight = $0 }) {
+        // No room of its own over the buttons: the space under the Hall of Fame card is that.
+        LNScreen(actionsTop: 0, actionsBottom: 20, onViewportHeight: { viewportHeight = $0 }) {
             VStack(alignment: .leading, spacing: 0) {
                 nightBlock
                 revealContent
                     .coordinateSpace(name: Self.contentSpace)
-                    .padding(.horizontal, 22).padding(.top, Self.contentTop).padding(.bottom, 20)
+                    .padding(.horizontal, 22).padding(.top, Self.contentTop)
+                    // Scrolled to its end, the Hall of Fame card can be last: room for its glow.
+                    .padding(.bottom, CGFloat(HallOfFameSeal.revealCardGap))
             }
             .overlayPreferenceValue(ConfettiOriginKey.self) { origin in
                 confettiBurst(from: origin)
@@ -923,7 +926,7 @@ struct RevealStepView: View {
 
     private var nightBlock: some View {
         let photo = result.photos.first?.image
-        let skyTop = photo == nil ? 0 : photoHeight - 58
+        let skyTop = photo == nil ? 0 : photoHeight - CGFloat(RevealSky.overlap)
         return ZStack(alignment: .topLeading) {
             if let photo {
                 Color.clear.frame(height: photoHeight)
@@ -937,7 +940,7 @@ struct RevealStepView: View {
                     .anchorPreference(key: HallOfFameFlightKey.self, value: .bounds) { ["photo": $0] }
                     .zIndex(1)
             }
-            header
+            header(besideMoon: photo != nil)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 }
                 .padding(.top, (photo == nil ? 36 : photoHeight) + Self.headerTop)
                 .padding(.horizontal, 22).padding(.bottom, Self.headerBottom)
@@ -947,7 +950,8 @@ struct RevealStepView: View {
                 .zIndex(2)
         }
         .background(alignment: .topLeading) {
-            NightSkyBackdrop(seed: result.title + result.date)
+            NightSkyBackdrop(seed: result.title + result.date,
+                             moonTop: photo == nil ? nil : CGFloat(RevealSky.moonTop))
                 .frame(height: 230)
                 .padding(.top, skyTop)
                 .opacity(settled || still ? 1 : 0)
@@ -956,9 +960,10 @@ struct RevealStepView: View {
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
     }
 
-    private var header: some View {
+    private func header(besideMoon: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
+                .padding(.trailing, besideMoon ? CGFloat(RevealSky.moonColumn) : 0)
             Text(result.title)
                 .lnSerif(31).tracking(-0.47).foregroundColor(LN.nightText)
                 .fixedSize(horizontal: false, vertical: true)

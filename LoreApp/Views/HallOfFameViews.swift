@@ -534,8 +534,7 @@ struct HallOfFameAskCard: View {
     private func full(year: Int, nights: [HallOfFameMark]) -> some View {
         Button { swapping = true } label: {
             HStack(spacing: 14) {
-                // Dimmed on purpose: this night isn't in.
-                HallOfFameOrb(size: 62, breathes: false).opacity(0.55)
+                HallOfFameOrb(size: 62, breathes: false)
                 // The pill goes under the words: beside them it left the title about 110 pt, and
                 // it wrapped onto four lines.
                 VStack(alignment: .leading, spacing: 3) {

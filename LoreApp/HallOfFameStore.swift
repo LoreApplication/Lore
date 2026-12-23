@@ -76,6 +76,16 @@ final class HallOfFameStore: ObservableObject {
         _ = await push(nightId, false)
     }
 
+    /// The night was deleted: its mark goes, and so does one waiting to be sent, so it doesn't use up
+    /// one of its year's spots. Nothing is sent: on the server the mark went with the night.
+    @MainActor func forget(nightId: String) {
+        switchToCurrentUser()
+        let key = nightId.lowercased()
+        guard pending[key] != nil || HallOfFame.isMarked(nightId, in: marks) else { return }
+        pending[key] = nil
+        apply(HallOfFame.removing(nightId, from: marks), pending: [])
+    }
+
     /// Takes `out` out and puts `nightId` in, in one go.
     @MainActor @discardableResult
     func swap(out: String, for nightId: String, day: String) async -> Bool {

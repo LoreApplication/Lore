@@ -2508,7 +2508,11 @@ final class AppModel: ObservableObject {
         if loggedNightToShow == id { loggedNightToShow = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
+        hallOfFame.forget(nightId: id)
     }
+
+    /// Where a deleted night's Hall of Fame mark is dropped. Tests swap it.
+    var hallOfFame = HallOfFameStore.shared
 
     /// Adds a stop Edit Night held back at Save, now that it is ranked. `next` is the database
     /// with the stop in it and ranked, and `params` the save-together call, both from

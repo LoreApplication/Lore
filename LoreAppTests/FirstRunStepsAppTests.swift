@@ -63,6 +63,23 @@ final class FirstRunStepsAppTests: XCTestCase {
         XCTAssertEqual(back.nights, [])
     }
 
+    /// The friend's night someone came for survives iOS closing Lore, for a day.
+    func testAFriendsNightIsKeptUntilItOpens() throws {
+        let suite = "held-night-tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var clock = Date(timeIntervalSince1970: 1_798_000_000)
+        let held = HeldNight(defaults: defaults, now: { clock })
+        XCTAssertNil(held.current())
+        held.keep("night-1")
+        XCTAssertEqual(held.current(), "night-1")
+        clock += HeldNight.lasts + 1
+        XCTAssertNil(held.current(), "a day later it's old news")
+        held.keep("night-2")
+        held.keep(nil)
+        XCTAssertNil(held.current())
+    }
+
     func testFoundNightsStayOnThePhoneUntilRanked() throws {
         let suite = "first-run-tests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

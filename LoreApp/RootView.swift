@@ -2856,6 +2856,8 @@ struct RootView: View {
     /// (`openPendingNight` opens it once this cover is gone). On New Year's Eve or Day, straight to
     /// logging it. Otherwise your profile, on People (the mockup's ending).
     private func firstRunFinished() {
+        // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
+        if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil {
             onboardingNewYearsEve = nil
         } else if onboardingNewYearsEve != nil {

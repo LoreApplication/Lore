@@ -81,12 +81,19 @@ final class InvitedFriendJourneyTests: SimTestCase {
         handleSystemAlerts(force: true)
         // Open sign-up: no code box. The link's code goes with the sign-up (Noah is credited), and
         // the spot it holds turns the button into "Sign up and get the night".
+        // Step 1 first: his name, and the username.
+        let name = field("firstRun.name")
+        wait(name, "the name page", timeout: 30)
+        type("Sam", into: name)
+        type(Self.samUsername, into: field("Username"), clearing: true)
+        wait(text(containing: "@\(Self.samUsername) is yours"), "the username is free")
+        dismissKeyboard()
+        tap(button("firstRun.next"), "Continue")
         wait(button("Sign up and get the night"), "sign-up holding Sam's spot from the link", timeout: 30)
         shot("sam-sign-up-from-link")
 
         // 3. Sign up, 18+, and the night is claimed.
         type(Self.samEmail, into: field("you@email.com"))
-        type(Self.samUsername, into: field("yourname"))
         type(Seed.password, into: field("Password"))
         dismissKeyboard()
         let signUp = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",

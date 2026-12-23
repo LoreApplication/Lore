@@ -41,7 +41,10 @@ final class AuthModel: ObservableObject {
     @Published var pendingInviteNight: InvitedNight? = nil
     /// The night a link asked for, until RootView can open it: after signing in when the link
     /// arrived signed out, or once whatever is on screen closes.
-    @Published var pendingNightId: String? = nil
+    /// Kept on the phone too (`HeldNight`): iOS can close Lore partway through first run.
+    @Published var pendingNightId: String? = nil {
+        didSet { HeldNight().keep(pendingNightId) }
+    }
     /// The plan a link asked to join (`PlanLink`), until RootView can join it: after signing in
     /// when the link arrived signed out, or once whatever is on screen closes.
     @Published var pendingPlanToken: String? = nil
@@ -147,6 +150,12 @@ final class AuthModel: ObservableObject {
         guard Self.isAccountSwitch(wasSignedIn: lastUserId != nil, previousUserId: lastUserId,
                                    newUserId: SupabaseAPI.shared.userId) else { return }
         clearThisPhonesAccountData()
+    }
+
+    /// At launch: the friend's night a link asked for before iOS closed Lore, if it never opened.
+    func restoreHeldNight(_ held: HeldNight = HeldNight()) {
+        guard pendingNightId == nil, let night = held.current() else { return }
+        pendingNightId = night
     }
 
     /// Keeps what an invite or night link carries until it can be used. A night link can carry an
@@ -266,6 +275,9 @@ final class AuthModel: ObservableObject {
             claimedNightNotice = notice
             claimedNightId = nightId
         }
+        // "Noah added you to a night" waits for first run to end, and iOS can close Lore before
+        // then: the night is kept, so the next launch still ends on it.
+        if let claimed = claimedNightId, !Onboarding.isDone { HeldNight().keep(claimed) }
     }
 
     @MainActor
@@ -787,5 +799,26 @@ enum PasswordResetLink: Equatable {
             out[kv[0]] = kv.count == 2 ? (kv[1].removingPercentEncoding ?? kv[1]) : ""
         }
         return out
+    }
+}
+
+/// The friend's night someone came to Lore for, until it has opened. On this phone, for a day.
+struct HeldNight {
+    static let key = "lore.heldNight"
+    static let lasts: TimeInterval = 24 * 60 * 60
+    var defaults: UserDefaults = .standard
+    var now: () -> Date = Date.init
+
+    /// Nil forgets it.
+    func keep(_ nightId: String?) {
+        guard let nightId else { return defaults.removeObject(forKey: Self.key) }
+        defaults.set(["id": nightId, "at": now().timeIntervalSince1970] as [String: Any], forKey: Self.key)
+    }
+
+    func current() -> String? {
+        guard let held = defaults.dictionary(forKey: Self.key), let id = held["id"] as? String,
+              let at = held["at"] as? Double else { return nil }
+        let age = now().timeIntervalSince1970 - at
+        return age >= 0 && age < Self.lasts ? id : nil
     }
 }

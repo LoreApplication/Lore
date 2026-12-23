@@ -529,8 +529,9 @@ final class RankSession: ObservableObject {
         change(&r)
         ranker = r
         if r.placements.count > before {
-            for p in r.placements[before...] where RankFunCopy.showsClimb(p, firstLog: r.isFirstLog) {
-                climbs.append(climbInfo(p, r))
+            let new = Array(r.placements[before...])
+            for (i, p) in new.enumerated() where RankFunCopy.showsClimb(p, firstLog: r.isFirstLog) {
+                climbs.append(climbInfo(p, r, notYetPlaced: Set(new[(i + 1)...].map(\.stopId))))
             }
         }
         syncStageFromLog(r.step)
@@ -549,8 +550,10 @@ final class RankSession: ObservableObject {
         }
     }
 
-    private func climbInfo(_ p: SpotPlacement, _ r: LogRanker) -> ClimbInfo {
-        let list = r.lists[p.category] ?? []
+    /// `notYetPlaced`: stops the same answer placed after this one. Their own climbs come next, so
+    /// they aren't in this one's list yet: `p.index` is from before they were.
+    private func climbInfo(_ p: SpotPlacement, _ r: LogRanker, notYetPlaced: Set<String> = []) -> ClimbInfo {
+        let list = (r.lists[p.category] ?? []).filter { !notYetPlaced.contains($0.id) }
         let tonight = Set(r.stops.map(\.id))
         let window = p.estimated ? 1 : 2
         var start = max(0, p.index - window)

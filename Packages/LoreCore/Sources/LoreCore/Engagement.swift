@@ -239,11 +239,12 @@ public func friendsOutHintSubtitle(friendCount: Int) -> String {
 public let wereYouOutTitle = "Were you out last night?"
 public let wereYouOutLine = "Every kind of night counts."
 
-/// "Saturday morning" over the card: today's weekday and part of the day.
+/// "Saturday morning" over the card: today's weekday and part of the day. Before 7 AM it's
+/// still "night", never "morning".
 public func promptDayLabel(now: Date, calendar: Calendar) -> String {
     let day = DateLabelFormatters.shared.string(now, "EEEE", locale: Locale(identifier: "en_US_POSIX"), calendar: calendar)
     let hour = calendar.component(.hour, from: now)
-    let part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"
+    let part = hour < morningPromptStartHour ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening"
     return "\(day) \(part)"
 }
 

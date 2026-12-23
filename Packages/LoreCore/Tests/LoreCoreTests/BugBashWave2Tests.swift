@@ -203,4 +203,20 @@ final class BugBashWave2Tests: XCTestCase {
             XCTAssertEqual(c.firstWeekday, 2)
         }
     }
+
+    // MARK: The once-a-day morning prompt on another calendar
+
+    /// The day saved for "one a day" was written in the phone's calendar ("2569-12-23").
+    func testMorningPromptDayIsGregorianWhateverThePhonesCalendar() throws {
+        let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Bangkok"))
+        func at(_ day: Int, _ hour: Int) throws -> Date {
+            try XCTUnwrap(storedDayCalendar(timeZone: zone).date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour)))
+        }
+        for id in [Calendar.Identifier.japanese, .buddhist, .hebrew, .islamicUmmAlQura] {
+            var phone = Calendar(identifier: id)
+            phone.timeZone = zone
+            XCTAssertEqual(morningPromptDay(now: try at(23, 9), calendar: phone), "2026-12-23", "\(id)")
+            XCTAssertEqual(morningPromptDay(now: try at(24, 1), calendar: phone), "2026-12-23", "\(id), after midnight")
+        }
+    }
 }

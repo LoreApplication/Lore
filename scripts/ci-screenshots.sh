@@ -166,6 +166,8 @@ wait_for() {
     log-*@*|explore*@*|import-*@*) echo 10 ;;
     rank-*@*) echo 8 ;;
     *@*) echo 7 ;;
+    # Scrolls to the Hall of Fame shelf, again and again for 5 s after it appears.
+    hof-profile|hof-profile-dark) echo 7 ;;
     # The form opens, fills in and closes again.
     log-*-close) echo 11 ;;
     log-*) echo 8 ;;

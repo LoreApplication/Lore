@@ -152,10 +152,14 @@ struct HallOfFameShotScreen: View {
             }
             // The shelf sits under your #1 and Lately, below the fold: scroll it into view.
             // An `@<page>` shot does its own scrolling.
+            // Again every half second for 5 s: one scroll can miss a slow start. Each is 300 pt
+            // from the top, so repeats don't add up. `wait_for` in ci-screenshots.sh allows 7 s.
             .task {
                 guard ScreenshotHarness.page == 1 else { return }
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                ShotPage.scroll(down: 300)
+                for _ in 0..<10 {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    ShotPage.scroll(down: 300)
+                }
             }
         case "hof-profile-friend":
             NavigationStack {

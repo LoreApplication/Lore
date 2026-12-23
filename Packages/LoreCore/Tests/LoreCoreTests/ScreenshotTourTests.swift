@@ -209,4 +209,15 @@ final class ScreenshotTourTests: XCTestCase {
         }
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("WeekShotScreen(name: name)"), "the harness doesn't route week- screens")
     }
+
+    /// #396: `hof-profile` scrolled once, 1.5 s after it appeared, and was captured 4 s after
+    /// launch, so a slow start was shot unscrolled, with no Hall of Fame shelf. It now keeps
+    /// scrolling, and the script waits longer than the other still screens get.
+    func testTheHallOfFameProfileShotHasTimeToScroll() throws {
+        let script = try text("scripts/ci-screenshots.sh")
+        XCTAssertTrue(script.contains("\n    hof-profile|hof-profile-dark) echo 7 ;;\n"),
+                      "hof-profile is captured before its scroll can land")
+        let shots = try text("LoreApp/Views/HallOfFameScreenshots.swift")
+        XCTAssertTrue(shots.contains("for _ in 0..<10 {"), "hof-profile scrolls only once")
+    }
 }

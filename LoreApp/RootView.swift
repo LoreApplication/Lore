@@ -2982,6 +2982,7 @@ struct RootView: View {
                     permissionStepsPending = true
                     showPastNights = true
                 } else {
+                    Onboarding.permissionStepsLeft = false
                     // Both endings open the profile.
                     tab = .profile
                 }
@@ -3047,11 +3048,17 @@ struct RootView: View {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()
                     permissionStepsPending = true
+                    Onboarding.permissionStepsLeft = true
                     onboardingNewYearsEve = NewYearsEveOnboarding.night(now: Date(), calendar: .current)
                     showOnboarding = true
                 } else if ImportResumeStore().take() {
                     // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
+                    permissionStepsPending = Onboarding.permissionStepsLeft
                     showPastNights = true
+                } else if Onboarding.permissionStepsLeft {
+                    // Closed during first run, before steps 4 to 6 were done: they are today's moment.
+                    markMorningDebriefShown()
+                    showPermissionSteps = true
                 } else {
                     presentMorningDebriefIfNeeded()
                 }

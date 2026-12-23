@@ -125,6 +125,8 @@ struct LoreApp: App {
             // themselves (AuthModel), so someone who signs in later is asked too.
             if auth.isLoggedIn {
                 location.sessionDidStart()
+                // A name typed at sign-up that couldn't be sent then.
+                Task { await FirstRunName.send() }
                 // An invite link's night that couldn't be claimed before (offline, or the
                 // server didn't have the function yet).
                 await auth.claimPendingNight()

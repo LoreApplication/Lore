@@ -4527,6 +4527,15 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(uid)"], body: body, prefer: "return=minimal")
     }
 
+    /// Sign-up's name, only when the account has none: a sign-up can end in an account that was
+    /// already there, whose own name, bio and tags stay as they are.
+    func setDisplayNameIfNone(_ name: String) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        _ = try await call("/rest/v1/users", method: "PATCH",
+                           params: ["id": "eq.\(uid)", "display_name": "is.null"],
+                           body: ["display_name": name], prefer: "return=minimal")
+    }
+
     /// Saves a new avatar URL and nothing else, for Change photo outside Edit profile.
     func updateAvatarUrl(_ url: String) async throws {
         guard let uid = userId else { throw Err.api("Not signed in.") }

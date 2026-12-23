@@ -314,11 +314,12 @@ struct LoginView: View {
                 let code = AccountForm.signUpCode(fromLink: auth.pendingInviteCode) ?? ""
                 error = await auth.signUp(email: email, password: password, username: u,
                                           phone: phone.isEmpty ? nil : phone, inviteCode: code)
-                // The name typed first is how friends see them. Best effort: Edit profile has it too.
+                // The name typed first is how friends see them. Never over an account that was
+                // already there (a sign-up with its email and password logs in to it).
                 let shown = firstName.trimmingCharacters(in: .whitespaces)
                 if error == nil, asksName, !shown.isEmpty {
                     FirstRunName.keep(shown)
-                    try? await SupabaseAPI.shared.updateProfile(displayName: shown, bio: nil, tasteTags: [], avatarUrl: nil)
+                    await FirstRunName.send()
                 }
             }
             loading = false

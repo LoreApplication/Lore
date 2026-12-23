@@ -23,8 +23,25 @@ enum FirstRunStage: String {
 /// The name typed at sign-up, for step 2's card before the profile has loaded.
 enum FirstRunName {
     private static var key: String { "lore.firstRunName.\(SupabaseAPI.shared.userId ?? "")" }
-    static func keep(_ name: String) { UserDefaults.standard.set(name, forKey: key) }
+    /// The typed name hasn't reached Lore yet.
+    private static var unsentKey: String { "lore.firstRunName.unsent.\(SupabaseAPI.shared.userId ?? "")" }
+    static func keep(_ name: String) {
+        UserDefaults.standard.set(name, forKey: key)
+        UserDefaults.standard.set(true, forKey: unsentKey)
+    }
     static var kept: String { UserDefaults.standard.string(forKey: key) ?? "" }
+
+    /// Sends the typed name until it gets there: at sign-up, on each step after, and at launch.
+    static func send(save: (String) async throws -> Void = { try await SupabaseAPI.shared.setDisplayNameIfNone($0) }) async {
+        let name = kept, unsent = unsentKey
+        guard !name.isEmpty, UserDefaults.standard.bool(forKey: unsent) else { return }
+        do {
+            try await save(name)
+            UserDefaults.standard.removeObject(forKey: unsent)
+        } catch {
+            // Offline, say: still unsent, so the next try has it.
+        }
+    }
 }
 
 /// Found nights waiting for a take, on this phone per account (`FoundNights`).
@@ -802,13 +819,15 @@ struct FirstRunFlowView<Permissions: View>: View {
     /// Steps 4 to 6, given what Back on the first of them does.
     @ViewBuilder let permissions: (_ onBack: @escaping () -> Void) -> Permissions
     @State private var stage = FirstRunStage.saved
+    /// The account's own name, for someone who logged in on a new phone and so typed none.
+    @State private var savedName = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             switch stage {
             case .style:
-                FirstRunStyleView(name: name, handle: handle) { go(.nights) }
+                FirstRunStyleView(name: name.isEmpty ? savedName : name, handle: handle) { go(.nights) }
             case .nights:
                 FirstRunNightsView(model: nightsModel(), onBack: { go(.style) }, onDone: { go(.permissions) })
             case .permissions:
@@ -817,6 +836,10 @@ struct FirstRunFlowView<Permissions: View>: View {
         }
         .transition(.opacity)
         .interactiveDismissDisabled()
+        .task {
+            guard name.isEmpty, let row = try? await SupabaseAPI.shared.fetchMyProfile() else { return }
+            savedName = row.displayName ?? ""
+        }
     }
 
     private func nightsModel() -> FirstRunNightsModel {
@@ -827,6 +850,7 @@ struct FirstRunFlowView<Permissions: View>: View {
 
     private func go(_ next: FirstRunStage) {
         next.save()
+        Task { await FirstRunName.send() }
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35)) { stage = next }
     }
 }

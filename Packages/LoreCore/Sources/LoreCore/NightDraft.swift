@@ -29,8 +29,13 @@ public struct DraftVisit: Codable, Equatable {
     /// Meters (`CLVisit.horizontalAccuracy`). Nil when Core Location didn't say (it gives a
     /// negative number), and for visits logged before this was kept.
     public fileprivate(set) var accuracy: Double?
+    /// The phone's time zone when the visit was logged ("America/New_York"), so a night keeps its own
+    /// clock after you travel. Nil for visits logged before this was kept.
+    public fileprivate(set) var timeZoneId: String?
 
-    public init(arrival: Date, departure: Date?, latitude: Double, longitude: Double, accuracy: Double? = nil) {
+    public init(arrival: Date, departure: Date?, latitude: Double, longitude: Double, accuracy: Double? = nil,
+                timeZoneId: String? = nil) {
+        self.timeZoneId = timeZoneId
         self.arrival = arrival
         self.departure = departure
         self.latitude = latitude
@@ -277,6 +282,8 @@ public enum NightVisitLog {
         if let i = result.firstIndex(where: { same($0, visit) }) {
             // The departure report wins; an arrival report never takes a known departure away.
             if let departure = visit.departure { result[i].departure = departure }
+            // Where the phone was on arrival, not where it is when the departure is reported.
+            if result[i].timeZoneId == nil { result[i].timeZoneId = visit.timeZoneId }
             // The better location of the two.
             if let accuracy = visit.accuracy, accuracy < result[i].accuracy ?? .infinity {
                 result[i].latitude = visit.latitude
@@ -352,6 +359,20 @@ public enum NightDraftRules {
 
     // MARK: The night
 
+    /// `calendar` in the time zone night `nightDate` happened in: that of the first visit logged in
+    /// its window. The phone may be in another zone by morning, where 11 PM would read 8 PM and fall
+    /// outside the night. `calendar` as it is when no visit says.
+    public static func nightCalendar(nightDate: String, visits: [DraftVisit], calendar: Calendar) -> Calendar {
+        for visit in visits.sorted(by: { $0.arrival < $1.arrival }) {
+            guard let zone = visit.timeZoneId.flatMap(TimeZone.init(identifier:)) else { continue }
+            var local = calendar
+            local.timeZone = zone
+            guard let night = window(nightDate: nightDate, calendar: local) else { continue }
+            if visit.arrival < night.end, visit.departure ?? .distantFuture > night.start { return local }
+        }
+        return calendar
+    }
+
     /// Night `nightDate` (yyyy-MM-dd, the evening): 6 PM that day to 7 AM the next, in
     /// `calendar`'s time zone. Nil for a date that isn't one.
     public static func window(nightDate: String, calendar: Calendar) -> DateInterval? {
@@ -417,6 +438,12 @@ public enum NightDraftRules {
     }
 
     // MARK: Stops
+
+    /// Whether the visit log has somewhere the phone was that night that the debrief would ask about:
+    /// a long enough stay (`sureDwell`) that isn't a place you sleep at. A visit home isn't a night out.
+    public static func visitedSomewhere(_ log: [DraftVisit], nightDate: String, now: Date, calendar: Calendar) -> Bool {
+        nightVisits(log, nightDate: nightDate, now: now, calendar: calendar).contains { $0.dwell >= sureDwell }
+    }
 
     /// The night's visits as stops: those that began at or after 2 PM (`draftWindowStartHour`) and
     /// extend past 6 PM (`nightStartHour`), at least `minVisitDwell` long, and not where you sleep;

@@ -216,7 +216,7 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         // Core Location gives distantPast when it doesn't know when the visit began.
         guard isSignedIn(), arrival != Date.distantPast else { return }
         let visit = DraftVisit(arrival: arrival, departure: departure, latitude: latitude, longitude: longitude,
-                               accuracy: accuracy)
+                               accuracy: accuracy, timeZoneId: TimeZone.current.identifier)
         visitLog = NightVisitLog.upsert(visit, into: visitLog, now: now())
         if let data = try? JSONEncoder().encode(visitLog) {
             UserDefaults.standard.set(data, forKey: visitLogKey)

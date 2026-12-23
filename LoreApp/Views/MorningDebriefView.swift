@@ -680,7 +680,7 @@ final class AutoDraftModel: ObservableObject {
          dismissals: NightDraftDismissalStore = .shared) {
         self.nightDate = nightDate
         self.sources = sources
-        self.calendar = calendar
+        self.calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         self.now = now
         self.dismissals = dismissals
         self.loggedPlaces = loggedPlaces
@@ -719,6 +719,7 @@ final class AutoDraftModel: ObservableObject {
     /// (`NightDraftDismissalStore`).
     static func hasMaterial(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                             now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
+        let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
               !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
         return material(events: sources.events(in: window), photos: sources.photos(in: window),
@@ -729,6 +730,7 @@ final class AutoDraftModel: ObservableObject {
     /// last night" and the check on opening Lore use, so neither waits on EventKit or PhotoKit.
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                                  now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
+        let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
         let photos = await sources.loadPhotos(in: window)
         guard !dismissals.all.isDismissed(nightDate: nightDate, photoIds: photos.map(\.id)) else { return false }

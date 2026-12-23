@@ -974,7 +974,9 @@ extension FeedView {
             debriefShownNight: answered, locationAuthorized: location.hasPermission)
         let state = MorningPromptState(
             nightDate: night, answeredNight: answered,
-            debriefVisitApplies: visit?.night == night, shownToday: MorningPromptLog.shownToday(today: today),
+            debriefVisitApplies: visit?.night == night && NightDraftRules.visitedSomewhere(
+                location.visitLog, nightDate: night, now: Date(), calendar: .current),
+            shownToday: MorningPromptLog.shownToday(today: today),
             reminderDelivered: await LastNightReminderScheduler.reminderDelivered(forNight: night),
             wereYouOutOffered: true)
         guard morningPrompt(state) == .wereYouOut else {

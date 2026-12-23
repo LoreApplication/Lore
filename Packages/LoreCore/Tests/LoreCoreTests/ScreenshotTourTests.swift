@@ -104,7 +104,8 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheOrbitNavIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/ProfileV2Screenshots.swift")
-        for name in ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark"] {
+        for name in ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark",
+                     "nav-orbit-flip-dark"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
@@ -181,14 +182,15 @@ final class ScreenshotTourTests: XCTestCase {
         let shots = try text("LoreApp/Views/LogNightRitual.swift")
         let harness = try text("LoreApp/LoreApp.swift")
         XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
-        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "gut", "gut-guess",
+        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "photos", "photos-added",
+                     "photos-empty", "photos-off", "gut", "gut-guess",
                      "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                      "end"]
         for step in steps {
             XCTAssertTrue(screens.contains("lognight-\(step)-dark"), "lognight-\(step)-dark isn't shot on PRs")
             XCTAssertTrue(shots.contains("\"\(step)\""), "\(step) isn't a LogNightShotScreen step")
         }
-        for light in ["stops", "gut", "reveal", "end"] {
+        for light in ["stops", "photos", "gut", "reveal", "end"] {
             XCTAssertTrue(screens.contains("lognight-\(light)"), "lognight-\(light) isn't shot on PRs")
         }
     }

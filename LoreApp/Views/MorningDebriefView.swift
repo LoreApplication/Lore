@@ -475,6 +475,9 @@ protocol NightDraftSources: AnyObject {
     /// The phone's recent visits (`LocationManager.visitLog`), or none without location.
     func visits() -> [DraftVisit]
     var photoAccess: DraftPhotoAccess { get }
+    /// Lore only sees the photos picked for it (iOS's Limited Access), so a day with none may have
+    /// some. A requirement, so a call through the protocol reaches the device's own answer.
+    var photosLimited: Bool { get }
     /// The photos and video clips taken in `window` (time and place only), or none without access.
     /// A clip says where the night went exactly as a photo does (`DraftPhoto.isVideo`); it's read,
     /// never carried into the log flow.
@@ -536,6 +539,7 @@ protocol NightDraftSources: AnyObject {
 extension NightDraftSources {
     func motion(in window: DateInterval) async -> [MotionSample] { [] }
     func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] { [:] }
+    var photosLimited: Bool { false }
     func text(inPhotos photoIds: [String]) async -> [[String]] { [] }
     func closerText(inPhotos photoIds: [String], alreadyRead: [[String]]) async -> [[String]] { [] }
     func scenes(ofMedia mediaIds: [String], alone: Bool) async -> [PhotoScene] { [] }
@@ -1299,6 +1303,8 @@ final class DeviceNightDraftSources: NightDraftSources {
 
     var photoAccess: DraftPhotoAccess { Self.access(PHPhotoLibrary.authorizationStatus(for: .readWrite)) }
 
+    var photosLimited: Bool { PHPhotoLibrary.authorizationStatus(for: .readWrite) == .limited }
+
     static func access(_ status: PHAuthorizationStatus) -> DraftPhotoAccess {
         switch status {
         case .notDetermined: return .notAsked
@@ -1880,6 +1886,7 @@ final class FixtureNightDraftSources: NightDraftSources {
     var visitList: [DraftVisit]
     var photoList: [DraftPhoto]
     var photoAccess: DraftPhotoAccess
+    var photosLimited = false
     /// What "Allow photos" grants.
     var grants: DraftPhotoAccess
     /// Places by the stop they're near (any place within 250 m of the stop counts).

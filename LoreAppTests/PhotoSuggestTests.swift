@@ -1,0 +1,273 @@
+import XCTest
+import SwiftUI
+import UIKit
+import LoreCore
+@testable import LoreApp
+
+/// Log a night's places from the day's photos (`PhotoSuggestModel`, `LNPhotoSuggestions`), its
+/// "Add a stop" and its date pill, on fixture photos and places. No PhotoKit or MapKit. Which photos
+/// are a day's and which are one place is tested in LoreCore (PhotoPlaceSuggestTests).
+@MainActor
+final class PhotoSuggestTests: XCTestCase {
+    private let saturday = "2026-12-19"
+    private let earlier = "2026-12-05"
+
+    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+        Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+
+    private typealias Spot = (lat: Double, lon: Double)
+    private let pisellino: Spot = (40.7330, -74.0033)
+    private let pacha: Spot = (40.7630, -73.9970)
+
+    private func photo(_ id: String, _ taken: Date, _ s: Spot?) -> DraftPhoto {
+        DraftPhoto(id: id, takenAt: taken, latitude: s?.lat, longitude: s?.lon, accuracy: 8)
+    }
+
+    private var places: [DraftPlaceCandidate] {
+        [DraftPlaceCandidate(name: "Bar Pisellino", category: .drinks, latitude: pisellino.lat, longitude: pisellino.lon),
+         DraftPlaceCandidate(name: "Pacha", category: .club, latitude: pacha.lat, longitude: pacha.lon)]
+    }
+
+    /// Dec 19: two photos at Pisellino at 9:10 PM and one at Pacha at 1 AM. Dec 5: Pacha at 11 PM.
+    private func sources(access: DraftPhotoAccess = .allowed) -> FixtureNightDraftSources {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        return FixtureNightDraftSources(photos: [photo("p1", at(19, 21, 10), pisellino), photo("p2", at(19, 21, 15), pisellino),
+                                                 photo("late", at(20, 1), pacha), photo("old", at(5, 23), pacha)],
+                                        photoAccess: access, places: places, images: ["p1": image, "p2": image, "old": image])
+    }
+
+    // MARK: The model
+
+    func testADaysPhotosBecomePlacesInOrder() async {
+        let model = PhotoSuggestModel()
+        await model.load(date: saturday, sources: sources())
+        XCTAssertEqual(model.phase, .found)
+        XCTAssertEqual(model.suggestions.map(\.place.name), ["Bar Pisellino", "Pacha"])
+        XCTAssertEqual(model.suggestions.map(\.photoIds), [["p1", "p2"], ["late"]])
+        XCTAssertEqual(Array(model.thumbnails.keys), ["p1"], "a photo that can't be drawn leaves the place art")
+    }
+
+    func testChangingTheDateStartsOver() async {
+        let model = PhotoSuggestModel()
+        let from = sources()
+        await model.load(date: saturday, sources: from)
+        await model.load(date: earlier, sources: from)
+        XCTAssertEqual(model.date, earlier)
+        XCTAssertEqual(model.suggestions.map(\.photoIds), [["old"]])
+        await model.load(date: "2026-12-12", sources: from)
+        XCTAssertEqual(model.phase, .nothing(.noPhotos))
+        XCTAssertEqual(model.suggestions, [])
+        XCTAssertEqual(model.thumbnails.count, 0)
+    }
+
+    /// Holds the first place lookup until it's told to go on.
+    private final class HeldLookup: NightDraftSources {
+        let inner: FixtureNightDraftSources
+        private var held: CheckedContinuation<Void, Never>?
+        private var holds = true
+        var isHolding: Bool { held != nil }
+        init(_ inner: FixtureNightDraftSources) { self.inner = inner }
+        func release() { held?.resume(); held = nil }
+
+        var photoAccess: DraftPhotoAccess { inner.photoAccess }
+        func visits() -> [DraftVisit] { inner.visits() }
+        func photos(in window: DateInterval) -> [DraftPhoto] { inner.photos(in: window) }
+        func requestPhotoAccess() async -> DraftPhotoAccess { await inner.requestPhotoAccess() }
+        func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] {
+            if holds {
+                holds = false
+                await withCheckedContinuation { held = $0 }
+            }
+            return await inner.places(near: latitude, longitude)
+        }
+        func streetName(near latitude: Double, _ longitude: Double) async -> String? { nil }
+        func motion(in window: DateInterval) async -> [MotionSample] { [] }
+        func thumbnail(for photoId: String) async -> UIImage? { nil }
+        func image(for photoId: String) async -> UIImage? { nil }
+    }
+
+    /// The date is changed while the first one's places are still being looked up, and that answer
+    /// comes in last: it's dropped.
+    func testALateAnswerForTheLastDateIsDropped() async {
+        let model = PhotoSuggestModel()
+        let slow = HeldLookup(sources())
+        let first = Task { await model.load(date: saturday, sources: slow) }
+        while !slow.isHolding { await Task.yield() }
+        await model.load(date: earlier, sources: slow)
+        XCTAssertEqual(model.suggestions.map(\.photoIds), [["old"]])
+        slow.release()
+        await first.value
+        XCTAssertEqual(model.date, earlier)
+        XCTAssertEqual(model.phase, .found)
+        XCTAssertEqual(model.suggestions.map(\.photoIds), [["old"]], "Saturday's places landed on Dec 5")
+    }
+
+    func testWithoutAccessNothingIsRead() async {
+        for access in [DraftPhotoAccess.denied, .notAsked] {
+            let model = PhotoSuggestModel()
+            let from = sources(access: access)
+            await model.load(date: saturday, sources: from)
+            XCTAssertEqual(model.phase, .idle)
+            XCTAssertEqual(model.suggestions, [])
+            XCTAssertEqual(from.backgroundPhotoReads, 0)
+        }
+    }
+
+    func testADayWithNothingToOfferSaysWhy() async {
+        let model = PhotoSuggestModel()
+        await model.load(date: saturday, sources: FixtureNightDraftSources(photos: [photo("a", at(19, 21), nil)]))
+        XCTAssertEqual(model.phase, .nothing(.noLocations))
+        // Offline, or nowhere near a place.
+        await model.load(date: saturday, sources: FixtureNightDraftSources(photos: [photo("a", at(19, 21), pisellino)]))
+        XCTAssertEqual(model.phase, .nothing(.noPlaces))
+        await model.load(date: "", sources: sources())
+        XCTAssertEqual(model.phase, .idle)
+    }
+
+    func testAStopOnTheNightIsNotLookedUpAgain() async {
+        let model = PhotoSuggestModel()
+        let there = PhotoSuggestStop(name: "Pisellino", minutes: 21 * 60 + 10, latitude: pisellino.lat, longitude: pisellino.lon)
+        await model.load(date: saturday, stops: [there], sources: sources())
+        XCTAssertEqual(model.suggestions.map(\.place.name), ["Pacha"])
+    }
+
+    // MARK: The screen
+
+    private final class Box { var flow = FlowState() }
+
+    private let past = [LogPastPlace(name: "Via Carota", category: .dinner, area: nil, latitude: nil, longitude: nil,
+                                     meta: "dinner · 2 nights")]
+
+    private func screen(_ box: Box, _ from: NightDraftSources?) -> some View {
+        XLLayoutProbe.flowPage(LogNightView(flow: Binding(get: { box.flow }, set: { box.flow = $0 }), auth: AuthModel(),
+                                            onClose: {}, photoSource: from, pastPlaces: past, animatesIn: false))
+    }
+
+    private func night(_ stops: [StopDraft] = []) -> Box {
+        let box = Box()
+        box.flow.date = saturday
+        box.flow.stops = stops
+        return box
+    }
+
+    /// "Add a stop" leads, then the day's places, labeled as that day's photos. The places you've
+    /// already been aren't on it.
+    func testAddAStopLeadsAndThePhotosPlacesFollow() throws {
+        try ScreenElements.read(screen(night(), sources())) { elements in
+            let labels = ScreenElements.labels(elements)
+            let add = try XCTUnwrap(ScreenElements.button("Add a stop", in: elements), "\(labels)")
+            let title = try XCTUnwrap(elements.first { $0.accessibilityLabel == "from your photos · sat, dec 19" }, "\(labels)")
+            let first = try XCTUnwrap(ScreenElements.button("Add Bar Pisellino, 9:10 PM, 2 photos", in: elements), "\(labels)")
+            let last = try XCTUnwrap(ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: elements), "\(labels)")
+            XCTAssertLessThan(add.accessibilityFrame.maxY, title.accessibilityFrame.minY + 1)
+            XCTAssertLessThan(title.accessibilityFrame.minY, first.accessibilityFrame.minY)
+            XCTAssertLessThan(first.accessibilityFrame.minY, last.accessibilityFrame.minY)
+            for e in [add, first, last] { XCTAssertGreaterThanOrEqual(e.accessibilityFrame.height, 44) }
+            XCTAssertFalse(labels.contains { $0.contains("Via Carota") }, "past places beside the photos': \(labels)")
+        }
+    }
+
+    /// One tap: the place, at the time of its photos, with its photos.
+    func testTappingAPlacePutsItOnTheNight() throws {
+        let box = night()
+        try ScreenElements.read(screen(box, sources())) { elements in
+            let row = try XCTUnwrap(ScreenElements.button("Add Bar Pisellino, 9:10 PM, 2 photos", in: elements))
+            XCTAssertTrue(row.accessibilityActivate())
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        }
+        let stop = try XCTUnwrap(box.flow.stops.first)
+        XCTAssertEqual(box.flow.stops.count, 1)
+        XCTAssertEqual(stop.name, "Bar Pisellino")
+        XCTAssertEqual(stop.timeMinutes, 21 * 60 + 10)
+        XCTAssertEqual(stop.latitude, pisellino.lat)
+        XCTAssertEqual(stop.photos.count, 2)
+        XCTAssertEqual(stop.photosInLibrary, 0)
+    }
+
+    /// With a stop on the night, the rest of that day's places are still there.
+    func testTheRestStayOfferedUnderTheStops() throws {
+        let stop = StopDraft(tmpId: "t1", name: "Bar Pisellino", category: .drinks, timeMinutes: 21 * 60 + 10,
+                             latitude: pisellino.lat, longitude: pisellino.lon)
+        try ScreenElements.read(screen(night([stop]), sources()), height: 2_400) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertNotNil(ScreenElements.button("Add a stop", in: elements), "\(labels)")
+            XCTAssertTrue(labels.contains("also from your photos · sat, dec 19"), "\(labels)")
+            XCTAssertNotNil(ScreenElements.button("Add Pacha, 1 AM, 1 photo", in: elements), "\(labels)")
+            XCTAssertFalse(labels.contains { $0.hasPrefix("Add Bar Pisellino") }, "\(labels)")
+        }
+    }
+
+    /// No photos that day, photos off, or not asked yet: it says so, offers your own places under
+    /// their own name, and "Add a stop" is there every time.
+    func testWithNothingFromThePhotosYouCanStillLog() throws {
+        let cases: [(NightDraftSources, String, String?)] = [
+            (FixtureNightDraftSources(), "No photos from Sat, Dec 19.", nil),
+            (sources(access: .denied), PhotoSuggestText.offTitle, PhotoSuggestText.settingsButton),
+            (sources(access: .notAsked), PhotoSuggestText.askTitle, PhotoSuggestText.askButton),
+        ]
+        for (from, line, button) in cases {
+            try ScreenElements.read(screen(night(), from)) { elements in
+                let labels = ScreenElements.labels(elements)
+                XCTAssertTrue(labels.contains { $0.contains(line) }, "\(line): \(labels)")
+                XCTAssertNotNil(ScreenElements.button("Add a stop", in: elements), "\(line): \(labels)")
+                XCTAssertTrue(labels.contains("places you've been"), "\(line): \(labels)")
+                XCTAssertNotNil(ScreenElements.button("Add Via Carota, dinner · 2 nights", in: elements), "\(line): \(labels)")
+                if let button { XCTAssertNotNil(ScreenElements.button(button, in: elements), "\(line): \(labels)") }
+            }
+        }
+    }
+
+    /// Limited access says so instead of "no photos".
+    func testLimitedAccessSaysWhichPhotosItMeans() throws {
+        let some = FixtureNightDraftSources()
+        some.photosLimited = true
+        try ScreenElements.read(screen(night(), some)) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains("None of the photos you've shared with Lore are from Sat, Dec 19."), "\(labels)")
+        }
+    }
+
+    /// "Allow photos" asks, then reads that day.
+    func testAllowingPhotosBringsTheDaysPlaces() throws {
+        let from = sources(access: .notAsked)
+        try ScreenElements.read(screen(night(), from)) { elements in
+            let ask = try XCTUnwrap(ScreenElements.button(PhotoSuggestText.askButton, in: elements))
+            XCTAssertEqual(from.photoAsks, 0, "it never asks by itself")
+            XCTAssertTrue(ask.accessibilityActivate())
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            XCTAssertEqual(from.photoAsks, 1)
+            XCTAssertGreaterThan(from.backgroundPhotoReads, 0)
+        }
+    }
+
+    // MARK: The date pill
+
+    /// The pill keeps beside the label at every standard size on the narrowest phone, 44 pt tall.
+    func testTheDatePillFitsItsBar() {
+        let bar = LNTopBar(label: "log a night", stacksRight: true) {
+            LNCircleButton(systemName: "xmark", label: "Close", action: {})
+        } right: {
+            LNDatePill(date: .constant("2026-12-19"))
+        }
+        for size in [DynamicTypeSize.large, .xLarge, .xxLarge, .xxxLarge] {
+            let pill = UIHostingController(rootView: LNDatePill(date: .constant("2026-12-19")).fixedSize()
+                .environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
+            XCTAssertEqual(pill.height, 44, accuracy: 0.5, "\(size)")
+            let whole = UIHostingController(rootView: bar.fixedSize(horizontal: true, vertical: false)
+                .environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
+            XCTAssertLessThanOrEqual(whole.width, 375, "\(size): the bar doesn't fit an iPhone SE")
+        }
+    }
+
+    /// Under the pill's own line, the ribbon's hour labels grow upward with the text: the bar keeps
+    /// enough room that they never reach the pill.
+    func testTheHourLabelsStayClearOfTheStackedPill() {
+        for size in DynamicTypeSize.allCases where size.isAccessibilitySize {
+            let label = UIHostingController(rootView: Text("11 PM").lnMono(10).fixedSize()
+                .environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
+            XCTAssertGreaterThan(label.height, 0)
+            XCTAssertLessThanOrEqual(label.height / 2 - NightRibbonView.labelY, NightRibbonView.labelOverhang, "\(size)")
+        }
+    }
+}

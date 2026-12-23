@@ -43,6 +43,28 @@ public struct OrbitRing: Equatable, Sendable {
     public let startOpacity: Double
 }
 
+/// The plus on the sun turning over once, like a coin, when tapped: one turn around its upright
+/// axis on a spring that goes a little past and settles.
+public struct OrbitFlip: Equatable, Sendable {
+    /// How far each tap turns it.
+    public let degrees: Double
+    /// The spring's (SwiftUI's `response` and `dampingFraction`).
+    public let response: Double
+    public let damping: Double
+
+    /// How far past `degrees` the spring goes before it settles.
+    public var overshootDegrees: Double {
+        guard damping > 0, damping < 1 else { return 0 }
+        return degrees * exp(-damping * .pi / (1 - damping * damping).squareRoot())
+    }
+
+    /// Seconds until it's furthest past: the turn is made by then.
+    public var peakTime: Double {
+        guard damping > 0, damping < 1 else { return response }
+        return response / 2 / (1 - damping * damping).squareRoot()
+    }
+}
+
 public enum OrbitNav {
     // MARK: Sizes (the mockup's)
 
@@ -235,6 +257,12 @@ public enum OrbitNav {
     public static func sunRings(reduceMotion: Bool) -> [OrbitRing] {
         guard !reduceMotion else { return [] }
         return [0.0, 0.18].map { OrbitRing(delay: $0, duration: 0.9, endScale: 2.3, startOpacity: 0.8) }
+    }
+
+    /// The plus's coin flip on a tap (Noah and Ben, Dec 22), over the rings and the sun's dip, which
+    /// stay as they are. Only the plus turns: the sun isn't a coin. Nil with Reduce Motion.
+    public static func plusFlip(reduceMotion: Bool) -> OrbitFlip? {
+        reduceMotion ? nil : OrbitFlip(degrees: 360, response: 0.55, damping: 0.68)
     }
 
     /// How far a planet dips when tapped (`pop2`), and the sun (`flare`). 1 with Reduce Motion.

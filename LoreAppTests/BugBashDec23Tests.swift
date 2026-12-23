@@ -45,7 +45,10 @@ final class BugBashDec23Tests: XCTestCase {
     }
 
     func testAPublicPlaceStillGoesThroughTheRPC() async throws {
-        StubNetwork.start { _ in (200, "[]") }
+        // What the real function answers: the saved stop as a one-row table. Anything else is
+        // "the server didn't confirm this stop was saved".
+        let saved = #"[{"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "night_id": "\#(night)", "bucket": "loved", "category_rank": 0, "sort_order": 2}]"#
+        StubNetwork.start { _ in (200, saved) }
         try await SupabaseAPI.shared.saveRankedNewStop(ranked(subtype: "Jazz bar"))
         XCTAssertEqual(StubNetwork.requests.map(\.path), ["/rest/v1/rpc/add_stop_with_rank"])
     }

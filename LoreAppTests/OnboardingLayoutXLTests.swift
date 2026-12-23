@@ -39,7 +39,7 @@ final class OnboardingLayoutXLTests: XCTestCase {
 
     private func permissionSteps() -> PermissionStepsView {
         let flow = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .notAsked)
-        return PermissionStepsView(model: PermissionStepsModel(flow: flow), myName: "maya", nightCount: 1,
+        return PermissionStepsView(model: PermissionStepsModel(flow: flow), myName: "maya",
                                    animates: false)
     }
 

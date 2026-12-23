@@ -293,22 +293,6 @@ public struct ContactHashRequest: Equatable, Sendable {
     }
 }
 
-// MARK: - Notifications: Not now means not now
-
-/// The feed's "Turn on notifications" card after first run. Someone who tapped Not now on step 6
-/// sees it again only after they log a night after that; everyone else as before. Never once iOS
-/// has an answer, and never after the card's own Not now.
-public enum NotificationReAsk {
-    /// - `nightsAtFirstRunNotNow`: how many nights they had when they tapped Not now on step 6,
-    ///   or nil when they didn't.
-    public static func feedCardShows(notDetermined: Bool, cardDismissed: Bool,
-                                     nightsAtFirstRunNotNow: Int?, nightCount: Int) -> Bool {
-        guard notDetermined, !cardDismissed else { return false }
-        guard let before = nightsAtFirstRunNotNow else { return true }
-        return nightCount > before
-    }
-}
-
 // MARK: - The backdrop behind the steps
 
 /// One star of the placeholder backdrop, in unit coordinates (0...1 across and down).

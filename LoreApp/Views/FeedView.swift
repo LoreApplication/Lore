@@ -83,13 +83,9 @@ struct FeedView: View {
     /// (`AppModel.joinedOffers`), and what to do with the answer.
     var joinedOffers: [JoinedLinkOffer] = []
     var onAnswerJoined: (JoinedLinkOffer, Bool) -> Void = { _, _ in }
-    /// Your own nights on this phone, for the notifications card's re-ask after first run's
-    /// Not now (`NotificationReAsk`).
-    var ownNightCount: Int = 0
 
     init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
-         ownNightCount: Int = 0,
          onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {},
          onToast: @escaping (String) -> Void = { _ in },
          onFollowing: @escaping (Int) -> Void = { _ in }) {
@@ -97,7 +93,6 @@ struct FeedView: View {
         self.visit = visit
         self.joinedOffers = joinedOffers
         self.onAnswerJoined = onAnswerJoined
-        self.ownNightCount = ownNightCount
         self.onOpenExplore = onOpenExplore
         self.onAddWeekend = onAddWeekend
         self.onToast = onToast
@@ -161,10 +156,6 @@ struct FeedView: View {
 
                 inviteAndFindFriends
 
-                // Offers push notifications; gone once iOS has an answer. Not while following
-                // nobody: Find friends offers it after the first follow. After first run's Not
-                // now, only once another night is logged.
-                if topCard == .notifications { NotificationPrompt(ownNightCount: ownNightCount) }
                 // "People you might know" lives in Find Friends now (round 3, #214), not in the
                 // feed. Only the flag-gated hint layout (`FeatureFlags.hintCards`, off) places it
                 // among the nights.
@@ -356,7 +347,7 @@ struct FeedView: View {
 
     /// The one card that may ask for something at the top of the feed now.
     private var topCard: FeedTopCard? {
-        var waiting: Set<FeedTopCard> = [.notifications]
+        var waiting: Set<FeedTopCard> = []
         if firstSteps.newYearsCard { waiting.insert(.newYears) }
         if !joinedOffers.isEmpty { waiting.insert(.joined) }
         if hasLead { waiting.insert(.lastNight) }

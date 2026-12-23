@@ -261,8 +261,6 @@ public enum FeedTopCard: CaseIterable, Sendable {
     /// "Were you out?" and the friends-went-out card.
     case lastNight
     case guide
-    /// The offer to turn on notifications.
-    case notifications
 
     public static func pick(_ waiting: Set<FeedTopCard>) -> FeedTopCard? {
         allCases.first { waiting.contains($0) }

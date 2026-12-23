@@ -72,6 +72,7 @@
 		CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */; };
 		CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */; };
 		CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */; };
+		CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */; };
 		CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */; };
 		E7A10F010000000000000002 /* ExploreMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000002 /* ExploreMapView.swift */; };
 		E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A30F020000000000000001 /* ExplorePhotos.swift */; };
@@ -297,6 +298,7 @@
 		CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunStepsView.swift; sourceTree = "<group>"; };
 		CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsViews.swift; sourceTree = "<group>"; };
 		CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstStepsStore.swift; sourceTree = "<group>"; };
+		CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionNudgeRow.swift; sourceTree = "<group>"; };
 		CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingBackdrop.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000002 /* ExploreMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreMapView.swift; sourceTree = "<group>"; };
 		E7A30F020000000000000001 /* ExplorePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePhotos.swift; sourceTree = "<group>"; };
@@ -552,6 +554,7 @@
 				CB2D20012FF7504400395BE1 /* FirstRunStepsView.swift */,
 				CB2D60212FF7504400395BE1 /* FirstStepsViews.swift */,
 				CB2D60112FF7504400395BE1 /* FirstStepsStore.swift */,
+				CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */,
 				CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */,
 				E7A10F020000000000000002 /* ExploreMapView.swift */,
 				E7A30F020000000000000001 /* ExplorePhotos.swift */,
@@ -994,6 +997,7 @@
 				CB2D20022FF7504400395BE1 /* FirstRunStepsView.swift in Sources */,
 				CB2D60222FF7504400395BE1 /* FirstStepsViews.swift in Sources */,
 				CB2D60122FF7504400395BE1 /* FirstStepsStore.swift in Sources */,
+				CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */,
 				CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */,
 				E7A10F010000000000000002 /* ExploreMapView.swift in Sources */,
 				E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */,

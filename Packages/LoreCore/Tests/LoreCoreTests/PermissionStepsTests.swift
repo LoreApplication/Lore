@@ -226,32 +226,6 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertTrue(ContactHashRequest(contacts: [], hash: { $0 }).batches.isEmpty)
     }
 
-    // MARK: The notification re-ask
-
-    func testFeedCardWaitsForANightLoggedAfterFirstRunNotNow() {
-        // Not now on step 6 with one night (logged in step 3): not yet.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: 1, nightCount: 1))
-        // The next night logged brings the card back.
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: 1, nightCount: 2))
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: 0, nightCount: 0))
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: 0, nightCount: 1))
-    }
-
-    func testFeedCardOtherwiseAsBefore() {
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: nil, nightCount: 0))
-        // Answered, either way: never.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: false, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: nil, nightCount: 9))
-        // The card's own Not now: never.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: true,
-                                                       nightsAtFirstRunNotNow: 0, nightCount: 9))
-    }
-
     // MARK: The backdrop
 
     func testStarFieldGrowsAsFacesLandWithoutMovingStars() {

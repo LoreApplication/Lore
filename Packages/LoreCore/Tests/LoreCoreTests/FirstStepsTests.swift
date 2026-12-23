@@ -214,9 +214,8 @@ final class FirstStepsTests: XCTestCase {
 
     func testOnlyOneTopCardShows() {
         XCTAssertEqual(FeedTopCard.pick(Set(FeedTopCard.allCases)), .newYears)
-        XCTAssertEqual(FeedTopCard.pick([.guide, .lastNight, .notifications]), .lastNight)
-        XCTAssertEqual(FeedTopCard.pick([.guide, .notifications]), .guide)
-        XCTAssertEqual(FeedTopCard.pick([.notifications]), .notifications)
+        XCTAssertEqual(FeedTopCard.pick([.guide, .lastNight]), .lastNight)
+        XCTAssertEqual(FeedTopCard.pick([.guide]), .guide)
         XCTAssertNil(FeedTopCard.pick([]))
     }
 

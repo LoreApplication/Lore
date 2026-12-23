@@ -77,6 +77,17 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The permission row in each of its places, light and dark.
+    func testThePermissionRowIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/PermissionNudgeRow.swift")
+        for name in ["nudge-location", "nudge-location-off", "nudge-motion", "nudge-notifications"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     func testTheAutoLinkSettingIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")

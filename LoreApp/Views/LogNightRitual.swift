@@ -1227,7 +1227,7 @@ final class PhotoSuggestModel: ObservableObject {
 }
 
 /// "from your photos · sat, dec 19": the places that day's photos were taken, one tap each, or the
-/// ask, the note or the quiet line when there are none. This view is only how they look: what's in
+/// quiet line when there are none. This view is only how they look: what's in
 /// it comes from `PhotoSuggestModel`, and adding a stop is `LogNightView.add`.
 struct LNPhotoSuggestions: View {
     let date: String
@@ -1242,26 +1242,13 @@ struct LNPhotoSuggestions: View {
     /// The night has stops, so these are the rest, and a day with nothing says nothing.
     var hasStops = false
     let onAdd: (PhotoPlaceSuggestion) -> Void
-    /// "Allow photos", or "Open Settings" when they're off.
-    let onAccess: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         switch access {
-        case nil:
+        // Photos off, or not asked yet: the screen's permission row says so (`PermissionNudgeSlot`).
+        case nil, .notAsked?, .denied?:
             EmptyView()
-        case .notAsked?:
-            if !hasStops {
-                LNPhotoAskCard(icon: "photo.on.rectangle", title: PhotoSuggestText.askTitle,
-                               detail: PhotoSuggestText.askBody(date: date), button: PhotoSuggestText.askButton,
-                               action: onAccess)
-            }
-        case .denied?:
-            if !hasStops {
-                LNPhotoAskCard(icon: "photo.on.rectangle", title: PhotoSuggestText.offTitle,
-                               detail: PhotoSuggestText.offBody(date: date), button: PhotoSuggestText.settingsButton,
-                               action: onAccess)
-            }
         case .allowed?:
             if !suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 7) {
@@ -1555,41 +1542,6 @@ struct LNTileCard: View {
         }
         .buttonStyle(LNPressStyle())
         .accessibilityLabel("\(name), \(meta)")
-    }
-}
-
-/// `.perm`: one line on why the photos help, and the button that asks (in context) or, with photos
-/// off, opens Settings. Quieter than "Add a stop": photos are never needed to log a night.
-struct LNPhotoAskCard: View {
-    let icon: String
-    let title: String
-    let detail: String
-    let button: String
-    let action: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon).font(.system(size: 18, weight: .regular)).foregroundColor(LN.text)
-                .frame(width: 40, height: 40).background(Circle().fill(LN.fill))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).ln(15.5, .semibold).foregroundColor(LN.text)
-                    Text(detail).ln(13).foregroundColor(LN.text2).fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-                Button(action: action) {
-                    Text(button).ln(14.5, .bold).foregroundColor(LN.pink)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(LNPressStyle())
-            }
-        }
-        .padding(.horizontal, 14).padding(.top, 13).padding(.bottom, 3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(LN.card))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
     }
 }
 

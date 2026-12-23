@@ -120,20 +120,6 @@ final class BugBashDec23Tests: XCTestCase {
         XCTAssertFalse(mapsURL("Death & Co + friends").absoluteString.contains("+"), "a + is read as a space")
     }
 
-    // MARK: First run's Not now on location
-
-    func testNotNowOnLocationStandsUntilANightIsLogged() throws {
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        XCTAssertFalse(LocationFirstRunNotNow.stands(userId: uid, defaults: defaults))
-        LocationFirstRunNotNow.record(userId: uid, defaults: defaults)
-        XCTAssertTrue(LocationFirstRunNotNow.stands(userId: uid, defaults: defaults))
-        XCTAssertFalse(LocationFirstRunNotNow.stands(userId: "someone-else", defaults: defaults))
-        LocationFirstRunNotNow.nightLogged(userId: uid, defaults: defaults)
-        XCTAssertFalse(LocationFirstRunNotNow.stands(userId: uid, defaults: defaults))
-        LocationFirstRunNotNow.record(userId: nil, defaults: defaults)
-        XCTAssertFalse(LocationFirstRunNotNow.stands(userId: nil, defaults: defaults))
-    }
-
     // MARK: Reads past the server's 1,000 rows
 
     func testFollowsPastOneThousandAreAllRead() async throws {

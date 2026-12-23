@@ -475,12 +475,21 @@ struct MorningDebriefView: View {
 
 /// Photo library access, as the morning draft sees it.
 enum DraftPhotoAccess: Equatable {
-    /// Never asked: the draft asks in context, the first time it would use photos.
+    /// Never asked: a row asks where they'd help (`PermissionNudgeRule`).
     case notAsked
     /// All photos or a limited selection.
     case allowed
-    /// Denied or restricted: the draft works from visits alone, and says photo access is off.
+    /// Denied or restricted: the draft works from visits alone, and the row opens Settings.
     case denied
+
+    /// The same, as the permission row reads it.
+    var answer: PermissionAnswer {
+        switch self {
+        case .notAsked: return .notAsked
+        case .allowed: return .allowed
+        case .denied: return .denied
+        }
+    }
 }
 
 /// Where the morning draft reads the phone: visits, photos and nearby places. The app uses
@@ -500,6 +509,9 @@ protocol NightDraftSources: AnyObject {
     func photos(in window: DateInterval) -> [DraftPhoto]
     /// Shows iOS's photo prompt (only ever from the draft, in context).
     func requestPhotoAccess() async -> DraftPhotoAccess
+    /// What the night's permission row reads and asks (`PermissionNudgeRule`). A requirement, so a
+    /// call through the protocol reaches the device's own location and motion.
+    var nudges: PermissionNudgeServices { get }
     /// Places around a stop (`nearbyPlaces`).
     func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate]
     /// The same within `radius` meters (`NightDraftRules.lookupRadius`: wider for a vague photo
@@ -553,6 +565,14 @@ protocol NightDraftSources: AnyObject {
 }
 
 extension NightDraftSources {
+    /// Photos alone: stand-ins have nothing to say about location or motion.
+    var nudges: PermissionNudgeServices {
+        PermissionNudgeServices(
+            answers: { PermissionNudgeAnswers(photos: self.photoAccess.answer) },
+            ask: { permission in
+                if permission == .photos { _ = await self.requestPhotoAccess() }
+            })
+    }
     func motion(in window: DateInterval) async -> [MotionSample] { [] }
     func crowd(for query: DeepvisionCrowdQuery) async -> [String: DeepvisionCrowd] { [:] }
     var photosLimited: Bool { false }
@@ -1230,6 +1250,27 @@ final class AutoDraftModel: ObservableObject {
         if photoAccess == .allowed { await build() }
     }
 
+    /// What the card's permission row reads and asks. Photos go through the draft, which reads the
+    /// night again with them.
+    var nudges: PermissionNudgeServices {
+        var services = sources.nudges
+        let ask = services.ask
+        services.ask = { permission in
+            if permission == .photos { await self.allowPhotos() } else { await ask(permission) }
+        }
+        return services
+    }
+
+    /// The row was answered, or something was turned on in Settings. Location is for the next night:
+    /// there's nothing new to read for this one.
+    func permissionAnswered(_ permission: NudgePermission) async {
+        switch permission {
+        case .photos: await refreshPhotoAccess()
+        case .motion: if sources.nudges.answers().motion.isYes { await build() }
+        case .location, .notifications: break
+        }
+    }
+
     /// Back from iOS Settings ("Open Settings" on the card): photos turned on there join the draft.
     func refreshPhotoAccess() async {
         guard photoAccess == .denied, sources.photoAccess != .denied else { return }
@@ -1473,6 +1514,22 @@ final class DeviceNightDraftSources: NightDraftSources {
         return await DeepvisionPlaces.shared.closerLook(ask)
     }
 
+    var nudges: PermissionNudgeServices {
+        PermissionNudgeServices(
+            answers: {
+                PermissionNudgeAnswers(photos: self.photoAccess.answer, location: LocationManager.shared.nudgeAccess,
+                                       motion: MotionActivityReader.permission())
+            },
+            ask: { permission in
+                switch permission {
+                case .photos: _ = await self.requestPhotoAccess()
+                case .location: LocationManager.shared.askFromNudge()
+                case .motion: _ = await MotionActivityReader.ask()
+                case .notifications: break
+                }
+            })
+    }
+
     func requestPhotoAccess() async -> DraftPhotoAccess {
         Self.access(await PHPhotoLibrary.requestAuthorization(for: .readWrite))
     }
@@ -1550,10 +1607,10 @@ final class ResumeOnce: @unchecked Sendable {
 }
 
 /// The morning draft in the debrief: drafting, then the route to check ("Change", "Were you
-/// here?"), the night's photos, the in-context photo ask (or, with photo access off, a note with
-/// "Open Settings"), then "Rank it →" (straight to ranking, so the rank is part of the post) or
+/// here?"), the night's photos, the permission row when one would help (`PermissionNudgeRule`),
+/// then "Rank it →" (straight to ranking, so the rank is part of the post) or
 /// "Edit details" (New night out, filled in). With nothing to offer it shows `fallback`, the plain
-/// "Log last night" prompt, with the same note under it when photo access is off.
+/// "Log last night" prompt, with the row under it when a permission is why.
 struct NightDraftCard<Fallback: View>: View {
     @ObservedObject var draft: AutoDraftModel
     /// Opens the add flow on the draft's night (`opened`).
@@ -1561,7 +1618,6 @@ struct NightDraftCard<Fallback: View>: View {
     let onNotANightOut: () -> Void
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     /// "Rank it" or "Edit details", while its photos load.
     @State private var openTask: Task<Void, Never>?
@@ -1569,11 +1625,6 @@ struct NightDraftCard<Fallback: View>: View {
     static var title: String { "Your night's ready ✨" }
     static var draftingTitle: String { "Drafting last night…" }
     static var privacyNote: String { "Drafted on your phone. Nothing is shared until you post." }
-    static var photoAskTitle: String { "Add last night's photos?" }
-    static var photoAskBody: String { "Lore matches them to these stops on your phone. Limited access works too." }
-    static var photosOffTitle: String { "Photo access is off" }
-    static var photosOffBody: String { "Turn it on in Settings so Lore can match last night's photos to your stops." }
-    static var photosOffAction: String { "Open Settings" }
     /// A non-breaking space, so at XL the arrow never wraps onto a line of its own.
     static var rankAction: String { "Rank it\u{00A0}→" }
     static var editAction: String { "Edit details" }
@@ -1588,7 +1639,7 @@ struct NightDraftCard<Fallback: View>: View {
             case .ready: ready
             case .nothing:
                 fallback()
-                if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
+                permissionRow(hasStops: false)
             }
         }
         // By draft: a second one put in this card's place has to be built too, or it says
@@ -1646,8 +1697,7 @@ struct NightDraftCard<Fallback: View>: View {
         .padding(.top, Theme.spaceLG)
 
         if !draft.photoIds.isEmpty { photoStrip.padding(.top, Theme.spaceLG) }
-        if draft.photoAccess == .notAsked { photoAsk.padding(.top, Theme.spaceLG) }
-        if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
+        permissionRow(hasStops: true)
 
         VStack(spacing: Theme.spaceXS) {
             PrimaryButton(title: draft.opening ? "Getting your photos…" : Self.rankAction,
@@ -1757,41 +1807,12 @@ struct NightDraftCard<Fallback: View>: View {
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
     }
 
-    /// Photos are asked for here, the first time the draft would use them.
-    private var photoAsk: some View {
-        photoNote(title: Self.photoAskTitle, message: Self.photoAskBody, action: "Allow photos") {
-            Task { await draft.allowPhotos() }
-        }
-    }
-
-    /// Photo access is off (denied or restricted): iOS won't ask again, so the way on is Settings.
-    private var photosOff: some View {
-        photoNote(title: Self.photosOffTitle, message: Self.photosOffBody, action: Self.photosOffAction) {
-            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-        }
-    }
-
-    private func photoNote(title: String, message: String, action: String,
-                           onTap: @escaping () -> Void) -> some View {
-        HStack(alignment: .top, spacing: Theme.spaceMD) {
-            // The circle grows with the text (capped) and the icon is sized from it: the icon
-            // grew with the text while its circle stayed 36 pt, and was clipped at XL.
-            IconInCircle(systemName: "photo.on.rectangle", base: 36, cap: 60, fill: Theme.accentWash,
-                         tint: Theme.accent)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.spaceXS) {
-                Text(title)
-                    .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(message)
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                TextLinkButton(title: action, action: onTap)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Theme.spaceLG)
-        .background(Theme.surface).cornerRadius(Theme.radiusLG)
+    /// The one permission that would have helped this draft, if any.
+    private func permissionRow(hasStops: Bool) -> some View {
+        PermissionNudgeSlot(moment: .morningDraft(hasStops: hasStops,
+                                                  unsureVisit: draft.stops.contains { $0.fromVisit && $0.asking }),
+                            services: draft.nudges, topSpacing: Theme.spaceLG,
+                            onAnswered: { permission in Task { await draft.permissionAnswered(permission) } })
     }
 }
 
@@ -1991,6 +2012,15 @@ final class FixtureNightDraftSources: NightDraftSources {
     var photosLimited = false
     /// What "Allow photos" grants.
     var grants: DraftPhotoAccess
+    /// Location and motion, as the permission row reads them. Asking for one turns it on.
+    var locationAccess: NudgeLocationAccess = .always
+    var motionAccess: PermissionAnswer = .allowed
+    /// What the row asked iOS for, and how often it opened Settings.
+    private(set) var nudgeAsks: [NudgePermission] = []
+    private(set) var settingsOpened = 0
+    /// Where the row's answers are kept (nowhere unless a test says), and its clock.
+    var nudgeStore = PermissionNudgeStore(userId: { nil })
+    var clock: Date?
     /// Places by the stop they're near (any place within 250 m of the stop counts).
     var placeList: [DraftPlaceCandidate]
     var images: [String: UIImage]
@@ -2056,6 +2086,26 @@ final class FixtureNightDraftSources: NightDraftSources {
     func loadEvents(in window: DateInterval) async -> [ImportEvent] {
         backgroundEventReads += 1
         return eventList.filter { window.contains($0.startsAt) }
+    }
+    var nudges: PermissionNudgeServices {
+        let clock = self.clock
+        return PermissionNudgeServices(
+            answers: {
+                PermissionNudgeAnswers(photos: self.photoAccess.answer, location: self.locationAccess,
+                                       motion: self.motionAccess)
+            },
+            ask: { permission in
+                self.nudgeAsks.append(permission)
+                switch permission {
+                case .photos: _ = await self.requestPhotoAccess()
+                case .location: self.locationAccess = .always
+                case .motion: self.motionAccess = .allowed
+                case .notifications: break
+                }
+            },
+            openSettings: { self.settingsOpened += 1 },
+            store: nudgeStore,
+            now: { clock ?? Date() })
     }
     func requestPhotoAccess() async -> DraftPhotoAccess {
         photoAsks += 1
@@ -2158,11 +2208,13 @@ enum AutoDraftShots {
     }
 
     /// The draft as the card shows it.
-    static func draft(photoAccess: DraftPhotoAccess = .allowed, withPhotos: Bool = true) -> AutoDraftModel {
+    static func draft(photoAccess: DraftPhotoAccess = .allowed, withPhotos: Bool = true,
+                      motion: PermissionAnswer = .allowed) -> AutoDraftModel {
         let pictures = withPhotos ? Self.images : [:]
+        let sources = FixtureNightDraftSources(photoAccess: photoAccess, images: pictures)
+        sources.motionAccess = motion
         return AutoDraftModel(nightDate: nightDate, readyStops: stops(withPhotos: withPhotos),
-                              sources: FixtureNightDraftSources(photoAccess: photoAccess, images: pictures),
-                              thumbnails: pictures)
+                              sources: sources, thumbnails: pictures)
     }
 
     /// After "Change" on Le Bain: the other place nearby picked.

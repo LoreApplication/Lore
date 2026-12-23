@@ -1,0 +1,142 @@
+import XCTest
+@testable import LoreCore
+
+/// The one row that asks for a permission after onboarding (Noah, Dec 23): only when it's what is
+/// holding the screen back, one at a time, and quiet once it's answered.
+final class PermissionNudgeTests: XCTestCase {
+    private let utc = TimeZone(identifier: "UTC")!
+    private let day: TimeInterval = 24 * 60 * 60
+    /// Dec 13 2026, 9 AM.
+    private var now: Date { storedDayDate("2026-12-13", timeZone: utc)!.addingTimeInterval(9 * 3600) }
+    private let night = PermissionNudgeMoment.emptyNight(date: "2026-12-12")
+    private let sam = PermissionNudgeMoment.addedPeople(["Sam"])
+
+    private func nudge(_ moment: PermissionNudgeMoment, _ answers: PermissionNudgeAnswers,
+                       _ log: PermissionNudgeLog = PermissionNudgeLog(), at date: Date? = nil) -> PermissionNudge? {
+        PermissionNudgeRule.nudge(for: moment, answers: answers, log: log, now: date ?? now, timeZone: utc)
+    }
+
+    // MARK: When
+
+    func testNothingWhenNothingIsMissing() {
+        for moment in [night, .morningDraft(hasStops: true, unsureVisit: true),
+                       .morningDraft(hasStops: false, unsureVisit: false), sam] {
+            XCTAssertNil(nudge(moment, PermissionNudgeAnswers()), "\(moment)")
+        }
+        XCTAssertNil(nudge(night, PermissionNudgeAnswers(photos: .limited)), "the photos they picked are a yes")
+    }
+
+    func testANightAsksForPhotosFirstThenLocation() {
+        let both = PermissionNudgeAnswers(photos: .notAsked, location: .notAsked)
+        XCTAssertEqual(nudge(night, both)?.permission, .photos)
+        XCTAssertEqual(nudge(night, PermissionNudgeAnswers(location: .notAsked))?.permission, .location)
+        XCTAssertEqual(nudge(.morningDraft(hasStops: false, unsureVisit: false),
+                             PermissionNudgeAnswers(location: .denied))?.permission, .location)
+    }
+
+    func testANightNeverAsksForWhatItCouldNotUse() {
+        let rest = PermissionNudgeAnswers(motion: .notAsked, notifications: .notAsked)
+        XCTAssertNil(nudge(night, rest))
+        XCTAssertNil(nudge(.morningDraft(hasStops: true, unsureVisit: false), rest))
+        // A draft with stops didn't need location.
+        XCTAssertNil(nudge(.morningDraft(hasStops: true, unsureVisit: false), PermissionNudgeAnswers(location: .denied)))
+    }
+
+    /// Lore keeps two weeks of stops: it wouldn't have known an older night with location on either.
+    func testAnOlderNightDoesNotAskForLocation() {
+        let off = PermissionNudgeAnswers(location: .denied)
+        XCTAssertNotNil(nudge(.emptyNight(date: "2026-11-29"), off))
+        XCTAssertNil(nudge(.emptyNight(date: "2026-11-28"), off))
+        XCTAssertEqual(nudge(.emptyNight(date: "2026-06-01"), PermissionNudgeAnswers(photos: .denied))?.permission, .photos)
+    }
+
+    /// Keeping While Using when iOS offered Always is an answer.
+    func testAlwaysIsOnlyAskedWhileIOSStillOffersIt() {
+        let ask = nudge(night, PermissionNudgeAnswers(location: .whileUsing(canAskAlways: true)))
+        XCTAssertEqual(ask?.button, PermissionNudgeCopy.alwaysButton)
+        XCTAssertEqual(ask?.asksIOS, true)
+        XCTAssertNil(nudge(night, PermissionNudgeAnswers(location: .whileUsing(canAskAlways: false))))
+    }
+
+    func testMotionOnlyForAnUnsureStopTheLocationFound() {
+        let unsure = PermissionNudgeMoment.morningDraft(hasStops: true, unsureVisit: true)
+        XCTAssertEqual(nudge(unsure, PermissionNudgeAnswers(motion: .notAsked))?.permission, .motion)
+        XCTAssertNil(nudge(unsure, PermissionNudgeAnswers(location: .denied, motion: .notAsked)))
+        XCTAssertNil(nudge(.morningDraft(hasStops: false, unsureVisit: false), PermissionNudgeAnswers(motion: .notAsked)))
+    }
+
+    func testNotificationsNeedSomeoneToHearFrom() {
+        let off = PermissionNudgeAnswers(notifications: .notAsked)
+        XCTAssertEqual(nudge(sam, off)?.title, "Want to know when Sam adds a take?")
+        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava"]), off)?.title, "Want to know when Sam or Ava adds a take?")
+        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava", "Jo"]), off)?.title, "Want to know when your friends add their takes?")
+        XCTAssertNil(nudge(.addedPeople([]), off))
+    }
+
+    func testAfterANoTheButtonOpensSettings() {
+        let off = PermissionNudgeAnswers(photos: .denied, location: .denied, motion: .denied, notifications: .denied)
+        let on = PermissionNudgeAnswers(photos: .notAsked, location: .notAsked, motion: .notAsked, notifications: .notAsked)
+        for moment in [night, sam] {
+            XCTAssertEqual(nudge(moment, off)?.asksIOS, false)
+            XCTAssertEqual(nudge(moment, off)?.button, "Open Settings")
+            XCTAssertEqual(nudge(moment, on)?.asksIOS, true)
+        }
+        XCTAssertEqual(nudge(.morningDraft(hasStops: true, unsureVisit: true),
+                             PermissionNudgeAnswers(motion: .denied))?.button, "Open Settings")
+    }
+
+    // MARK: Quiet
+
+    func testClosingIsQuietForAMonthThenOnceMore() {
+        let off = PermissionNudgeAnswers(location: .denied)
+        var log = PermissionNudgeLog()
+        log.close(.location, in: night, at: now)
+        XCTAssertNil(nudge(night, off, log))
+        let later = now.addingTimeInterval(30 * day)
+        let laterNight = PermissionNudgeMoment.emptyNight(date: storedDayString(later, timeZone: utc))
+        XCTAssertNil(nudge(laterNight, off, log, at: later.addingTimeInterval(-1)))
+        XCTAssertNotNil(nudge(laterNight, off, log, at: later))
+        log.close(.location, in: laterNight, at: later)
+        let year = later.addingTimeInterval(365 * day)
+        XCTAssertNil(nudge(.emptyNight(date: storedDayString(year, timeZone: utc)), off, log, at: year), "twice is for good")
+    }
+
+    /// Closing photos never brings location up in its place, or notifications at the end of the flow.
+    func testClosingOneQuietsTheRestUntilTomorrow() {
+        let off = PermissionNudgeAnswers(photos: .denied, location: .denied, notifications: .denied)
+        var log = PermissionNudgeLog()
+        log.close(.photos, in: night, at: now)
+        XCTAssertNil(nudge(night, off, log))
+        XCTAssertNil(nudge(sam, off, log))
+        XCTAssertEqual(nudge(night, off, log, at: now.addingTimeInterval(day))?.permission, .location)
+    }
+
+    /// Photos allowed from the row: the same night doesn't go on to ask for location. Adding Sam later is
+    /// another moment.
+    func testAnsweringIOSIsTheOnlyAskOfThatMoment() {
+        var log = PermissionNudgeLog()
+        log.ask(.photos, in: night, at: now)
+        let rest = PermissionNudgeAnswers(location: .denied, motion: .notAsked, notifications: .notAsked)
+        XCTAssertNil(nudge(night, rest, log))
+        XCTAssertNil(nudge(.morningDraft(hasStops: true, unsureVisit: true),
+                           PermissionNudgeAnswers(motion: .notAsked), log))
+        XCTAssertEqual(nudge(sam, rest, log)?.permission, .notifications)
+        // A no in iOS's prompt doesn't come straight back as "Open Settings".
+        XCTAssertNil(nudge(night, PermissionNudgeAnswers(photos: .denied), log, at: now.addingTimeInterval(2 * day)))
+    }
+
+    func testWhatOnboardingHeardRestsForADay() {
+        var log = PermissionNudgeLog()
+        log.finishOnboarding(at: now)
+        XCTAssertNil(nudge(night, PermissionNudgeAnswers(location: .denied), log))
+        XCTAssertNotNil(nudge(night, PermissionNudgeAnswers(location: .denied), log, at: now.addingTimeInterval(day)))
+        XCTAssertNotNil(nudge(night, PermissionNudgeAnswers(photos: .notAsked), log), "never asked, so nothing was refused")
+    }
+
+    func testTheLogSurvivesBeingSaved() throws {
+        var log = PermissionNudgeLog()
+        log.finishOnboarding(at: now)
+        log.close(.motion, in: night, at: now)
+        XCTAssertEqual(try JSONDecoder().decode(PermissionNudgeLog.self, from: JSONEncoder().encode(log)), log)
+    }
+}

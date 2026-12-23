@@ -265,7 +265,7 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(model.screen, .peoplePrime)
     }
 
-    // MARK: Notifications: Not now, and the re-ask
+    // MARK: Notifications
 
     /// Add more read who you follow from the server alone, which doesn't list a request: a private
     /// account you had asked went back to Follow.
@@ -303,24 +303,13 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(rec.unfollowed, [])
     }
 
-    func testRefusingNotificationsRemembersTheNightCount() {
-        let uid = "perm-steps-test-user"
-        defer { UserDefaults.standard.removeObject(forKey: NotificationFirstRunNotNow.key(userId: uid)) }
+    func testRefusingNotificationsSaysWhatYouGoWithout() {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
-        model.userId = { uid }
         model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)); model.send(.next)
         model.send(.locationAnswered(granted: true))
         XCTAssertEqual(model.screen, .notifyPrime)
-        model.notificationsRefused(nightCount: 1)
+        model.notificationsAnswered(granted: false)
         XCTAssertEqual(model.screen, .notifyDone(on: false))
-        XCTAssertEqual(NotificationFirstRunNotNow.nights(userId: uid), 1)
-        // The feed's card waits for a night logged after this.
-        XCTAssertFalse(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                       nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: uid),
-                                                       nightCount: 1))
-        XCTAssertTrue(NotificationReAsk.feedCardShows(notDetermined: true, cardDismissed: false,
-                                                      nightsAtFirstRunNotNow: NotificationFirstRunNotNow.nights(userId: uid),
-                                                      nightCount: 2))
     }
 
     func testNotificationStatusMapping() {
@@ -339,7 +328,6 @@ final class FirstRunLocationAskTests: XCTestCase {
     private var fake: FakeVisitMonitor!
     private var realVisits: VisitMonitoring!
     private var realIsSignedIn: (() -> Bool)!
-    private var realAsks: (() -> Bool)!
     private var realStore: AlwaysLocationAskStore!
     private var store: AlwaysLocationAskStore!
     private var location: LocationManager { LocationManager.shared }
@@ -349,7 +337,6 @@ final class FirstRunLocationAskTests: XCTestCase {
         store = AlwaysLocationAskStore(defaults: UserDefaults(suiteName: suiteName)!)
         realVisits = location.visits
         realIsSignedIn = location.isSignedIn
-        realAsks = location.asksAtSessionStart
         realStore = location.alwaysAskStore
         fake = FakeVisitMonitor()
         fake.authorizationStatus = .notDetermined
@@ -361,13 +348,11 @@ final class FirstRunLocationAskTests: XCTestCase {
     override func tearDown() async throws {
         location.visits = realVisits
         location.isSignedIn = realIsSignedIn
-        location.asksAtSessionStart = realAsks
         location.alwaysAskStore = realStore
         UserDefaults().removePersistentDomain(forName: suiteName)
     }
 
     func testFirstRunSignUpDoesNotAsk() {
-        location.asksAtSessionStart = { false }
         location.sessionDidStart()
         XCTAssertEqual(fake.permissionRequests, 0, "step 5 asks, after its own screen")
     }
@@ -381,7 +366,7 @@ final class FirstRunLocationAskTests: XCTestCase {
         fake.authorizationStatus = .authorizedWhenInUse
         location.authorizationChanged(.authorizedWhenInUse)
         XCTAssertEqual(fake.alwaysRequests, 1, "Always is asked straight after While Using")
-        XCTAssertTrue(store.systemPromptShown, "so the BB-25 sheet never asks again")
+        XCTAssertTrue(store.systemPromptShown, "so the row never offers it again")
         XCTAssertGreaterThan(location.authorizationAnswers, answers)
 
         // iOS's Always answer doesn't ask a third time.

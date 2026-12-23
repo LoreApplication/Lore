@@ -585,11 +585,10 @@ struct ScreenshotHarness: View {
                           outcome: .invite(name: "Maya")),
     ]
 
-    /// Someone who has used Lore before: no first-run intro, no notifications offer. A `static let`
+    /// Someone who has used Lore before: no first-run intro. A `static let`
     /// so it runs once, not on every redraw: writing a default can itself cause a redraw.
     private static let usedBefore: Void = {
         Onboarding.markDone()
-        UserDefaults.standard.register(defaults: ["push.promptDismissed": true])
     }()
 
     private var startsEmpty: Bool { screen == "log-reopen" || screen.hasPrefix("log-empty") }
@@ -763,6 +762,8 @@ struct ScreenshotHarness: View {
             case let name where FirstStepsShot.screens.contains(name):
                 // The guide and the unlit pieces (FirstStepsViews.swift).
                 FirstStepsShot(name: name)
+            // The permission row in its places (PermissionNudgeRow.swift).
+            case let name where PermissionNudgeShotScreen.screens.contains(name): PermissionNudgeShotScreen(name: name)
             case let name where PermissionStepsShot.screens.contains(name):
                 // First run's steps 4 to 6 (PermissionStepsView.swift).
                 PermissionStepsShot(name: name)

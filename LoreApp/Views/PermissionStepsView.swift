@@ -10,7 +10,7 @@ import LoreCore
 // The approved mockup: onboarding-perms (Dec 19 2026), drawn on a 393 x 852 phone. This file
 // draws it at the mockup's own coordinates, sizes, colors and timings on that canvas, scaled to
 // fit other phones. The decisions are LoreCore's (`PermissionStepsFlow`, `GoToPick`,
-// `FoundOnLore`, `ContactHashRequest`, `NotificationReAsk`); the copy is `PermissionStepsCopy`.
+// `FoundOnLore`, `ContactHashRequest`); the copy is `PermissionStepsCopy`.
 // The living backdrop behind it is pluggable (OnboardingBackdrop.swift).
 
 // MARK: - The mockup's tokens
@@ -918,12 +918,6 @@ final class PermissionStepsModel: ObservableObject {
             backdrop.pulses += 1
         }
     }
-
-    /// iOS's own no, from step 6: the feed's card waits for the next night logged.
-    func notificationsRefused(nightCount: Int) {
-        NotificationFirstRunNotNow.record(nightCount: nightCount, userId: userId())
-        notificationsAnswered(granted: false)
-    }
 }
 
 // MARK: - The web (.orbit)
@@ -1313,8 +1307,6 @@ struct PermissionStepsView: View {
     @ObservedObject private var location = LocationManager.shared
     /// Your first name or username, for the face in the middle of your web.
     let myName: String
-    /// Your own nights, for Not now on notifications.
-    let nightCount: Int
     /// People already known before contacts (the friend whose invite you used): on the web first.
     var knownFaces: [PermPerson] = []
     /// False for screenshots: every screen shows its final frame.
@@ -1343,11 +1335,10 @@ struct PermissionStepsView: View {
     @State private var searching = false
     @State private var addingMore = false
 
-    init(model: PermissionStepsModel, myName: String, nightCount: Int, knownFaces: [PermPerson] = [],
+    init(model: PermissionStepsModel, myName: String, knownFaces: [PermPerson] = [],
          animates: Bool = true, onBack: @escaping () -> Void = {}, onFinish: @escaping () -> Void = {}) {
         _model = StateObject(wrappedValue: model)
         self.myName = myName
-        self.nightCount = nightCount
         self.knownFaces = knownFaces
         self.animates = animates
         self.onBack = onBack
@@ -1933,12 +1924,7 @@ struct PermissionStepsView: View {
     private func allowNotifications() {
         Task {
             await PushManager.shared.requestPermission()
-            let s = PushManager.shared.status
-            if Self.allowed(s) {
-                model.notificationsAnswered(granted: true)
-            } else {
-                model.notificationsRefused(nightCount: nightCount)
-            }
+            model.notificationsAnswered(granted: Self.allowed(PushManager.shared.status))
         }
     }
 
@@ -2609,7 +2595,7 @@ struct PermissionStepsShot: View {
     }
 
     var body: some View {
-        PermissionStepsView(model: model, myName: "noah", nightCount: 1, animates: false)
+        PermissionStepsView(model: model, myName: "noah", animates: false)
             .preferredColorScheme(name.hasSuffix("-dark") ? .dark : .light)
             .task { await arrange() }
     }

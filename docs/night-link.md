@@ -79,15 +79,15 @@ A link is a copy. One already sent keeps what it carries if the night later chan
 - Over another sheet (a half-logged night, Settings), the night opens once that sheet is closed.
 - The https link opens the web page, not the app: there is no Universal Link set up. The page's "Open in Lore" button uses `lore://`.
 
-## The server function the public version needs (not written yet)
+## The server function behind the public version
 
-Row level security on `nights` only lets in the owner, followers and people tagged, so the public version needs one server function. **It isn't in the repo: this change has no SQL.** Until it exists, the app gets "no such function" and shows "not available", as it did before. What the app expects (`SupabaseAPI.fetchLinkedNight`, `SBPublicNight`):
+Row level security on `nights` only lets in the owner, followers and people tagged, so the public version comes from one server function, `public_night`. It is defined in `supabase/migrations/20261223130000_bug_bash_dec23.sql` (Ben's call, Dec 23: anyone with the link can open the night) and tested in `supabase/tests/bug_bash_dec23.sql`. Until that migration is applied, the app gets "no such function" and shows "not available". What the app expects (`SupabaseAPI.fetchLinkedNight`, `SBPublicNight`), and what the function does:
 
 - `public.public_night(p_night uuid) returns jsonb`, for signed-in users only (no `anon`).
-- It returns `null` unless the night exists, its visibility is `public`, there is no block either way between the caller and the owner, and the owner's account is public. A private account's nights stay hidden from people who don't follow it, as everywhere else in the app (that last check is Ben's call to keep or drop).
+- It returns `null` unless the night exists, its visibility is `public`, there is no block either way between the caller and the owner, and the owner's account is public. A private account's nights stay hidden from people who don't follow it, as everywhere else in the app.
 - Otherwise one object: `id`, `user_id`, `title`, `date`, and
-  - `stops`: `name`, `category`, `sort_order`, `time_minutes`, `place_kind`, for every stop. Nothing else: no area, coordinates, highlight, ratings, takes or photos. The app shows a `private` place as "A private place", whatever its name; the server can blank the name too.
-  - `people`: everyone who was there, the owner included (accepted tags only), each with `id`, `username`, `display_name` and `is_private`, minus anyone with a block either way with the caller. The app counts anyone without `is_private` as private; the server can also leave out a private person's names.
+  - `stops`: `name`, `category`, `sort_order`, `time_minutes`, `place_kind`, for every stop. Nothing else: no area, coordinates, highlight, ratings, takes or photos. The app shows a `private` place as "A private place", whatever its name; the server sends it with an empty name.
+  - `people`: everyone who was there, the owner first, each with `id`, `username`, `display_name` and `is_private`, minus anyone with a block either way with the caller or the owner. The app counts anyone without `is_private` as private. A private person is only there to be counted: the server sends no names, and a random `id` in place of theirs, because a real one leads to their name.
 
 ## Screenshots
 

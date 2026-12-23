@@ -18,6 +18,9 @@
 --    didn't fit on the page was never shown. A page now goes on to the end of its last millisecond,
 --    so it can be a few rows over p_limit. Same inputs, columns and grants; builds already on phones
 --    get the fix too.
+-- 6. public_night: a night link opens for anyone signed in, not only the owner's followers and the
+--    people tagged (docs/night-link.md; Ben's call, Dec 23). New function. The app already asks for
+--    it, and says "This night isn't available" until this is applied.
 --
 -- Test: supabase/tests/bug_bash_dec23.sql.
 
@@ -566,18 +569,108 @@ revoke all on function public.my_activity(integer, timestamptz) from public, ano
 grant execute on function public.my_activity(integer, timestamptz) to authenticated;
 
 
--- 6. Self-test (a failure undoes the whole file) ----------------------------------------------
+-- 6. A night link, for someone who doesn't follow the owner ------------------------------------
+-- What the link's web page shows, and nothing more: the title, the date, the stops with their times,
+-- and who was there. Never areas, coordinates, highlights, ratings, takes, photos or the typed "Who
+-- with?". The app reads it as SBPublicNight (SupabaseAPI.fetchLinkedNight).
+--
+-- Null, always the same, for a night that never existed, was deleted or is private, for a block
+-- either way with the owner, and for an owner whose account is private.
+--
+-- SECURITY DEFINER because the row level security on nights, stops, night_tags and users hides these
+-- rows from the people a link is for. Every rule is therefore here.
+create or replace function public.public_night(p_night uuid)
+returns jsonb
+language plpgsql
+volatile  -- a private person's id is a new random one each time
+security definer
+set search_path = public, pg_temp
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_night public.nights%rowtype;
+begin
+  if v_uid is null or p_night is null then
+    return null;
+  end if;
+
+  select n.* into v_night
+  from public.nights n
+  join public.users o on o.id = n.user_id
+  where n.id = p_night
+    and n.visibility = 'public'
+    and not o.is_private
+    and not lore_private.block_between(n.user_id, v_uid);
+  if not found then
+    return null;
+  end if;
+
+  return pg_catalog.jsonb_build_object(
+    'id', v_night.id,
+    'user_id', v_night.user_id,
+    -- As saved. The app takes the owner's username off the front (NightLink.publicTitle).
+    'title', v_night.title,
+    'date', pg_catalog.left(v_night.date, 10),
+    -- Someone's place has no name here. The subtype catches one saved as a venue by an old build.
+    'stops', coalesce((
+      select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+               'name', case when s.is_home then '' else s.name end,
+               'category', s.category,
+               'sort_order', s.sort_order,
+               'time_minutes', s.time_minutes,
+               'place_kind', case when s.is_home then 'private' else 'venue' end)
+             order by s.sort_order, s.time_minutes nulls last, s.id)
+      from (select st.id, st.name, st.category, st.sort_order, st.time_minutes,
+                   (st.place_kind <> 'venue' or coalesce(st.subtype = 'Someone''s place', false)) as is_home
+            from public.stops st
+            where st.night_id = v_night.id) s), '[]'::jsonb),
+    -- The owner, then everyone tagged in the order they were, less anyone with a block with the owner
+    -- (shared_night_role) or with the caller. Someone with a private account is only there to be
+    -- counted: no name, and not their real id, which would lead to their name in public_profiles.
+    'people', coalesce((
+      select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+               'id', case when u.is_private then pg_catalog.gen_random_uuid() else u.id end,
+               'username', case when u.is_private then null else u.username end,
+               'display_name', case when u.is_private then null else u.display_name end,
+               'is_private', u.is_private)
+             order by w.first_at nulls first, u.id)
+      from (select v_night.user_id as id, null::timestamptz as first_at
+            union all
+            select t.tagged_user_id, pg_catalog.min(t.created_at)
+            from public.night_tags t
+            where t.night_id = v_night.id
+              and lore_private.shared_night_role(v_night.id, t.tagged_user_id) = 'tagged'
+            group by t.tagged_user_id) w
+      join public.users u on u.id = w.id
+      where not lore_private.block_between(u.id, v_uid)), '[]'::jsonb)
+  );
+end
+$function$;
+
+comment on function public.public_night(uuid) is
+  'The public version of a night, for anyone signed in who has its link: title, date, stops and who was there. Null for a private, deleted or blocked night, and for a private account''s. See docs/night-link.md.';
+
+-- Signed-in people only: signed out, the link's web page shows the night and the app holds the link.
+revoke all on function public.public_night(uuid) from public, anon;
+grant execute on function public.public_night(uuid) to authenticated;
+
+
+-- 7. Self-test (a failure undoes the whole file) ----------------------------------------------
 do $$
 begin
   if has_function_privilege('anon', 'public.clip_night(uuid, text, text)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.clip_night(uuid, text, text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.clip_add_take(uuid, text, text, text, text, boolean)', 'EXECUTE')
      or has_function_privilege('anon', to_regproc('public.add_stop_with_rank')::oid, 'EXECUTE')
-     or has_function_privilege('anon', 'public.my_activity(integer, timestamptz)', 'EXECUTE') then
+     or has_function_privilege('anon', 'public.my_activity(integer, timestamptz)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.public_night(uuid)', 'EXECUTE') then
     raise exception 'Self-test: a function is open to a role it should be closed to';
   end if;
   if (select p.prosecdef from pg_proc p where p.oid = to_regproc('public.add_stop_with_rank')::oid) then
     raise exception 'Self-test: add_stop_with_rank must run as the caller';
+  end if;
+  if not has_function_privilege('authenticated', 'public.public_night(uuid)', 'EXECUTE') then
+    raise exception 'Self-test: public_night can''t be called by someone signed in';
   end if;
   if exists (select 1 from public.stops where subtype = 'Someone''s place' and place_kind = 'venue') then
     raise exception 'Self-test: someone''s place is still saved as a venue';

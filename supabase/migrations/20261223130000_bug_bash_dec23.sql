@@ -1,4 +1,4 @@
--- 20261223120000_bug_bash_dec23.sql
+-- 20261223130000_bug_bash_dec23.sql
 --
 -- NOT APPLIED. Ben applies this by hand in the Supabase SQL editor, as postgres. One transaction,
 -- safe to run again. The app works with or without it.

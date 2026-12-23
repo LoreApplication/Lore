@@ -1,6 +1,6 @@
 -- supabase/tests/bug_bash_dec23.sql
 --
--- pgTAP tests for supabase/migrations/20261223120000_bug_bash_dec23.sql: someone's place saved with
+-- pgTAP tests for supabase/migrations/20261223130000_bug_bash_dec23.sql: someone's place saved with
 -- its rank, the App Clip's own name on a big night, and its favorite stop.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in

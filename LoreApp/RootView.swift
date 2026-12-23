@@ -2668,13 +2668,6 @@ struct RootView: View {
     /// Explore v1: the map's nights and window survive switching tabs; Activity's dot.
     @StateObject private var explore = ExploreModel()
     @ObservedObject private var activity = ActivityModel.shared
-    /// BB-25: the "Let Lore notice your nights out" sheet before iOS's Always prompt.
-    @ObservedObject private var location = LocationManager.shared
-    @State private var showAlwaysAsk = false
-    /// True while that sheet is on screen (not just asked for), like `addFlowOnScreen`.
-    @State private var alwaysAskOnScreen = false
-    /// "Continue" was tapped: iOS's prompt comes up once the sheet has gone.
-    @State private var alwaysAskContinued = false
     /// The night a link opened (`lore://night/<id>`).
     @State private var openNight: IdentifiableStr? = nil
     /// What's New after a big update (docs/whats-new.md): asked for, and actually on screen. Only
@@ -2809,7 +2802,6 @@ struct RootView: View {
                 FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
                          joinedOffers: model.joinedOffers,
                          onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
-                         ownNightCount: model.db.evenings.count,
                          onOpenExplore: { tapTab(.explore) },
                          onAddWeekend: { logLastNight() },
                          onToast: { showFeedToast($0) },
@@ -2986,27 +2978,6 @@ struct RootView: View {
                                  onKept: { didKeepPastNight = true },
                                  startsLooking: !FoundNightsStore().waiting(logged: loggedNightDates).dates.isEmpty)
             }
-            .sheet(isPresented: $showAlwaysAsk, onDismiss: {
-                let wasOnScreen = alwaysAskOnScreen
-                alwaysAskOnScreen = false
-                guard wasOnScreen else { return }
-                if alwaysAskContinued {
-                    // iOS's prompt goes over the main screen, not over the closing sheet.
-                    alwaysAskContinued = false
-                    location.alwaysAskContinue()
-                } else {
-                    // "Not now", or swiped away.
-                    location.alwaysAskNotNow()
-                }
-            }) {
-                AlwaysLocationAskView(
-                    onContinue: {
-                        alwaysAskContinued = true
-                        showAlwaysAsk = false
-                    },
-                    onNotNow: { showAlwaysAsk = false })
-                    .onAppear { alwaysAskOnScreen = true }
-            }
             // What's New: once per big release, at a calm moment (`presentWhatsNewIfCalm`).
             // Continue or a swipe down both mark it seen.
             .sheet(item: $whatsNew, onDismiss: {
@@ -3014,9 +2985,8 @@ struct RootView: View {
                     WhatsNewEvaluator.live.dismissed(shown, userId: SupabaseAPI.shared.userId)
                 }
                 whatsNewOnScreen = nil
-                // What waited for it: the debrief (if Lore came forward while it was up), the Always ask.
+                // What waited for it: the debrief, if Lore came forward while it was up.
                 presentMorningDebriefIfNeeded()
-                scheduleAlwaysAsk()
             }) { shown in
                 WhatsNewView(release: shown.release) { whatsNew = nil }
                     .onAppear { whatsNewOnScreen = shown }
@@ -3057,11 +3027,6 @@ struct RootView: View {
                 // moment below.
                 WhatsNewEvaluator.live.recordVersion(userId: SupabaseAPI.shared.userId)
                 scheduleAlwaysAsk()
-            }
-            // BB-25: the Always ask comes up at a calm moment after it becomes due (a While Using
-            // grant, or a session start), and again on coming back to a tab.
-            .onChange(of: location.alwaysAskDue) { _, due in
-                if due { scheduleAlwaysAsk() }
             }
             .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
             // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
@@ -3213,10 +3178,6 @@ struct RootView: View {
         }
     }
 
-    /// BB-25: puts the Always ask up when it's due, after a second's wait so a closing sheet has
-    /// gone and anything that opens next (the add flow after onboarding, the morning debrief)
-    /// goes first. Then only at a calm moment (`AlwaysLocationAsk.isCalmMoment`); otherwise the
-    /// next trigger (a tab, coming back to Lore, a sheet closing) tries again.
     /// Explore and Activity: full-bleed, no header.
     @ViewBuilder private var fullBleedTab: some View {
         switch tab {
@@ -3300,22 +3261,21 @@ struct RootView: View {
         showAddFlow = true
     }
 
-    // What's New (after a big update) uses the same calm moments as the Always ask, and goes
-    // first: the Always ask then sees it up and waits for it to close.
+    /// What's New (after a big update) comes up at a calm moment: after a second's wait, so a
+    /// closing sheet has gone and anything that opens next goes first. The name is from when the
+    /// Always location sheet waited here too; that ask is a row now (`PermissionNudgeRule`).
     private func scheduleAlwaysAsk() {
-        let whatsNewDue = WhatsNewEvaluator.live.hasPending(userId: SupabaseAPI.shared.userId)
-        guard location.alwaysAskDue || whatsNewDue else { return }
+        guard WhatsNewEvaluator.live.hasPending(userId: SupabaseAPI.shared.userId) else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             presentWhatsNewIfCalm()
-            presentAlwaysAskIfCalm()
         }
     }
 
     /// Anything RootView knows is up, plus any sheet opened from deeper in the app.
     private var anythingPresented: Bool {
-        showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen || showAlwaysAsk
-            || alwaysAskOnScreen || compareSource != nil || debriefEditId != nil || openNight != nil
+        showOnboarding || showPastNights || showDebrief || showAddFlow || addFlowOnScreen
+            || compareSource != nil || debriefEditId != nil || openNight != nil
             || whatsNew != nil || whatsNewOnScreen != nil || auth.passwordRecoveryPending
             || Self.windowIsPresenting()
     }
@@ -3336,29 +3296,6 @@ struct RootView: View {
         }
     }
 
-    private func presentAlwaysAskIfCalm() {
-        // Re-checked now: permission or the account may have changed during the wait.
-        location.refreshAlwaysAsk()
-        guard location.alwaysAskDue, !showAlwaysAsk,
-              AlwaysLocationAsk.isCalmMoment(
-                appActive: scenePhase == .active,
-                onboardingDone: Onboarding.isDone,
-                somethingPresented: showOnboarding || showPastNights || showDebrief
-                    || showAddFlow || addFlowOnScreen || compareSource != nil || debriefEditId != nil || openNight != nil
-                    || whatsNew != nil || whatsNewOnScreen != nil
-                    || Self.windowIsPresenting(),
-                atTabRoot: !activityOverFeed)
-        else { return }
-        alwaysAskContinued = false
-        showAlwaysAsk = true
-        // If SwiftUI couldn't present it (a sheet opened from deeper in the app), let go of it
-        // so a later calm moment can try again.
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            if !alwaysAskOnScreen { showAlwaysAsk = false }
-        }
-    }
-
     /// True when any sheet or cover is up, including ones opened from deeper in the app
     /// (Settings, Edit night, Find friends) that RootView has no flag for.
     private static func windowIsPresenting() -> Bool {
@@ -3371,7 +3308,7 @@ struct RootView: View {
     /// Onboarding, the debrief, the add flow or any other sheet is up: a night link or "Noah added
     /// you to a night" waits for it to close.
     private var somethingOnScreen: Bool {
-        showOnboarding || showPastNights || showDebrief || showAddFlow || showAlwaysAsk
+        showOnboarding || showPastNights || showDebrief || showAddFlow
             || compareSource != nil || debriefEditId != nil || whatsNew != nil
             || Self.windowIsPresenting()
     }
@@ -3409,10 +3346,10 @@ struct RootView: View {
             return night.shareURL(viewerId: SupabaseAPI.shared.userId, blockedIds: SupabaseAPI.shared.blockedIds)?.absoluteString
         }
         return PermissionStepsView(model: steps, myName: auth.currentUsername,
-                                   nightCount: model.db.evenings.count,
                                    onBack: onBack,
                                    onFinish: {
                                        Onboarding.markDone()
+                                       PermissionNudgeStore().finishOnboarding()
                                        showOnboarding = false
                                    })
     }

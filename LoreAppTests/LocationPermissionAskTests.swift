@@ -2,27 +2,21 @@ import XCTest
 import CoreLocation
 @testable import LoreApp
 
-/// BB-24: the only When In Use ask was a launch task that ran while signed in, so someone who
-/// opened the app signed out and then signed up or signed in was never asked, and visit
-/// detection never started for them. Signing in, signing up and launching signed in now all ask
-/// (once, while the phone hasn't answered), and only for a signed-in session.
+/// Signing in, signing up and launching never put iOS's location prompt up by themselves (Noah,
+/// Dec 23: ask only when it's relevant): first run asks after its own screen, and later a row does
+/// (`PermissionNudgeRule`). What's already allowed still starts visit detection (BB-24).
 @MainActor
 final class LocationPermissionAskTests: XCTestCase {
 
     private var session: TestSession!
     private var realVisits: VisitMonitoring!
     private var realIsSignedIn: (() -> Bool)!
-    private var realAsksAtSessionStart: (() -> Bool)!
     private var fake: FakeVisitMonitor!
 
     override func setUp() async throws {
         session = .begin(also: ["push.deviceToken", "lore.rankedCopies", "lore.pendingVisit"])
         realVisits = LocationManager.shared.visits
         realIsSignedIn = LocationManager.shared.isSignedIn
-        realAsksAtSessionStart = LocationManager.shared.asksAtSessionStart
-        // These are accounts past first run on this phone. A first run asks in its own step 5
-        // instead (FirstRunLocationAskTests).
-        LocationManager.shared.asksAtSessionStart = { true }
         fake = FakeVisitMonitor()
         // A phone that has never been asked.
         fake.authorizationStatus = .notDetermined
@@ -34,7 +28,6 @@ final class LocationPermissionAskTests: XCTestCase {
         SignUpStub.stop()
         LocationManager.shared.visits = realVisits
         LocationManager.shared.isSignedIn = realIsSignedIn
-        LocationManager.shared.asksAtSessionStart = realAsksAtSessionStart
         LocationManager.shared.clearPending()
         session.end()
     }
@@ -47,7 +40,7 @@ final class LocationPermissionAskTests: XCTestCase {
         return server
     }
 
-    func testSignInAsksForLocation() async {
+    func testSignInDoesNotAskAndStartsOnceAllowed() async {
         _ = startServer(loginExists: true)
         let auth = AuthModel()
         XCTAssertFalse(auth.isLoggedIn)
@@ -56,7 +49,7 @@ final class LocationPermissionAskTests: XCTestCase {
 
         XCTAssertNil(message)
         XCTAssertTrue(auth.isLoggedIn)
-        XCTAssertEqual(fake.permissionRequests, 1, "Signing in asks for When In Use location.")
+        XCTAssertEqual(fake.permissionRequests, 0, "Signing in never asks by itself.")
         XCTAssertFalse(fake.monitoring, "Nothing starts until the person answers.")
 
         // They allow it: Core Location reports the change and visit detection starts.
@@ -65,7 +58,7 @@ final class LocationPermissionAskTests: XCTestCase {
         XCTAssertTrue(fake.monitoring)
     }
 
-    func testSignUpAsksForLocation() async {
+    func testSignUpDoesNotAsk() async {
         _ = startServer(loginExists: false)
         let auth = AuthModel()
 
@@ -74,7 +67,7 @@ final class LocationPermissionAskTests: XCTestCase {
 
         XCTAssertNil(message)
         XCTAssertTrue(auth.isLoggedIn)
-        XCTAssertEqual(fake.permissionRequests, 1, "Signing up asks for When In Use location.")
+        XCTAssertEqual(fake.permissionRequests, 0, "First run asks, after its own screen.")
     }
 
     func testFailedSignInDoesNotAsk() async {
@@ -106,16 +99,15 @@ final class LocationPermissionAskTests: XCTestCase {
         XCTAssertTrue(fake.monitoring)
     }
 
-    /// The launch task (LoreApp) for someone already signed in keeps asking.
-    func testSessionStartWhileSignedInAsks() {
+    func testLaunchWhileSignedInDoesNotAsk() {
         LocationManager.shared.isSignedIn = { true }
         LocationManager.shared.sessionDidStart()
-        XCTAssertEqual(fake.permissionRequests, 1)
+        XCTAssertEqual(fake.permissionRequests, 0)
     }
 
     func testSignedOutIsNeverAsked() {
         LocationManager.shared.isSignedIn = { false }
-        LocationManager.shared.requestPermission()
+        LocationManager.shared.askFromNudge()
         LocationManager.shared.sessionDidStart()
         XCTAssertEqual(fake.permissionRequests, 0, "The login screen doesn't ask for location.")
     }

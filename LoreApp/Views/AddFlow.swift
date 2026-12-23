@@ -242,7 +242,6 @@ struct AddFlowView: View {
         .onChange(of: flow.phase) { _, phase in
             if phase == "reveal" {
                 draft.nightSaved()
-                LocationFirstRunNotNow.nightLogged(userId: SupabaseAPI.shared.userId)
             }
             // Read during the reveal, so they're usually in when "Who was there?" opens.
             if phase == "reveal", flow.taggedFromNightId == nil, planJoinersRead == nil {
@@ -767,7 +766,7 @@ struct LogNightView: View {
         .id(Self.stopsSectionID)
     }
 
-    /// Nothing yet: "Add a stop" first, then that day's photos (or the in-context ask for them).
+    /// Nothing yet: "Add a stop" first, then that day's photos, or the permission that would have helped.
     /// Your own past places come last, and only when the photos have nothing.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -783,6 +782,7 @@ struct LogNightView: View {
             }
             LNAddStopButton { sheet = .add }.padding(.top, 3)
             photoSuggestions
+            permissionRow
             if showsPastPlaces { LNPastPlaces(places: pastPlaces, onAdd: addPastPlace) }
         }
         .id(Self.stopsSectionID)
@@ -795,7 +795,23 @@ struct LogNightView: View {
         LNPhotoSuggestions(date: flow.date, access: suggestsPhotos ? photoAccess : nil, limited: photosLimited,
                            phase: photoSuggest.date == flow.date ? photoSuggest.phase : .reading,
                            suggestions: openSuggestions, thumbnails: photoSuggest.thumbnails,
-                           hasStops: !flow.stops.isEmpty, onAdd: add, onAccess: usePhotos)
+                           hasStops: !flow.stops.isEmpty, onAdd: add)
+    }
+
+    /// The one permission that would have filled this night in, if any (`PermissionNudgeRule`).
+    @ViewBuilder private var permissionRow: some View {
+        if let photoSource, let nudgeMoment {
+            PermissionNudgeSlot(moment: nudgeMoment, services: photoSource.nudges, onAnswered: permissionAnswered)
+        }
+    }
+
+    /// Only once the photos Lore can read have had nothing to offer for the date on the pill.
+    private var nudgeMoment: PermissionNudgeMoment? {
+        guard suggestsPhotos, flow.stops.isEmpty, let photoAccess else { return nil }
+        if photoAccess == .allowed {
+            guard photoSuggest.date == flow.date, case .nothing = photoSuggest.phase else { return nil }
+        }
+        return .emptyNight(date: flow.date)
     }
 
     /// A new night of your own. A friend's night and an imported one have their stops.
@@ -939,19 +955,13 @@ struct LogNightView: View {
     /// Seconds an added place's photos may hold up Rank.
     static let photoLoadLimit: TimeInterval = 12
 
-    /// "Allow photos": the Photos prompt here, in context. Denied before: Settings.
-    private func usePhotos() {
-        guard let photoSource else { return }
-        if photoAccess == .denied {
-            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-            return
-        }
-        Task { @MainActor in
-            _ = await photoSource.requestPhotoAccess()
-            readPhotoAccess()
-            triedPhotos = false
-            await fillFromPhotos(photoSource)
-        }
+    /// The row was answered, or photos were turned on in Settings: that night's photos, now.
+    private func permissionAnswered(_ permission: NudgePermission) {
+        guard permission == .photos, let photoSource else { return }
+        readPhotoAccess()
+        guard photoAccess == .allowed else { return }
+        triedPhotos = false
+        Task { @MainActor in await fillFromPhotos(photoSource) }
     }
 
     /// Last night's photos as stops (`AutoDraftModel`, the morning draft's rules): every stop it

@@ -81,6 +81,7 @@ perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-d
 perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-places-dark
 perm-places-later-dark perm-motion-dark perm-motion-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
+nudge-location nudge-location-off nudge-motion nudge-notifications nudge-location-dark nudge-location-off-dark nudge-motion-dark nudge-notifications-dark
 lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
 lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark

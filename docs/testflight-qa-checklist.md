@@ -96,7 +96,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
     - deleting while a photo is uploading
   - Run the leftover checks in [delete-account.md](delete-account.md).
 - [ ] **15 Notifications** (only once the push triggers are live; see [push-notifications.md](push-notifications.md)).
-  - Expected: the Feed card asks only when **Turn on notifications** is tapped. B gets "{A} logged a night" about 10 seconds after A logs one, and tapping it opens the Feed. Nothing arrives about people B doesn't follow.
+  - Expected: after first run, a row under the finished night asks only when someone on Lore was added to it, and iOS's prompt comes only from **Turn on notifications**. B gets "{A} logged a night" about 10 seconds after A logs one, and tapping it opens the Feed. Nothing arrives about people B doesn't follow.
 - [ ] **16 Contacts and location.**
   - Expected: Find Friends → **Sync contacts** asks for access, and shows matches or "None of your contacts are on Lore yet." Denied access shows the Settings path.
   - Location asks for While Using after sign-in. Once allowed, back on a tab, the "Let Lore notice your nights out" sheet appears; **Continue** shows iOS's Always prompt, **Not now** hides it for 7 days (then it asks once more at most). It never appears over another sheet, during onboarding, or when location is Always or denied. With a visit detected, the next morning's screen ("Good morning, …") offers to log last night. Everything works with location denied.

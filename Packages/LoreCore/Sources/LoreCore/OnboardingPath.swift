@@ -10,7 +10,8 @@ public enum OnboardingPath {
     public enum Next: Equatable {
         /// Add past nights: connect calendar and photos.
         case pastNights
-        /// The usual: maybe ask for Always location.
+        /// The usual: back to the app, where What's New may be due. (The Always location sheet this
+        /// is named for is a row now, `PermissionNudgeRule`.)
         case alwaysAsk
         /// Nothing yet: another screen (the add flow) is opening, and its close decides.
         case wait

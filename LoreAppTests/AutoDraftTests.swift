@@ -355,8 +355,6 @@ final class AutoDraftTests: XCTestCase {
         let draft = model(src)
         await draft.build()
         XCTAssertEqual(draft.photoAccess, .denied, "the card shows the note")
-        XCTAssertEqual(NightDraftCard<EmptyView>.photosOffTitle, "Photo access is off")
-        XCTAssertEqual(NightDraftCard<EmptyView>.photosOffAction, "Open Settings")
 
         await draft.refreshPhotoAccess()
         XCTAssertEqual(draft.photoIds, [], "still off: nothing changes")

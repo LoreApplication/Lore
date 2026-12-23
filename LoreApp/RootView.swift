@@ -799,6 +799,14 @@ final class AppModel: ObservableObject {
         return save.saved
     }
 
+    /// The Lore accounts on one of your nights: the server's tags and this phone's, without anyone
+    /// taken off since the server's were read.
+    func friendsOn(_ nightId: String, fetch: NightTagFetch) -> [SBFriend] {
+        let local = db.nightTags[nightId] ?? []
+        let here = Set(local.map(\.friend.id))
+        return fetch.friends(on: nightId, local: local).filter { here.contains($0.id) || !isTakenOff($0.id, nightId: nightId) }
+    }
+
     /// Whether this friend was taken off the night this run and not added again.
     private func isTakenOff(_ friendId: String, nightId: String) -> Bool {
         takenOff[nightId]?.contains(friendId.lowercased()) ?? false

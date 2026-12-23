@@ -66,10 +66,8 @@ struct NightRecapView: View {
     /// The night's tags from the server. `model.db.nightTags` only has tags added on this
     /// phone since launch, so a tagged night loaded from the server needs these.
     @State private var tagFetch: NightTagFetch = .idle
-    /// The server's tags have been asked for, so E1's row doesn't flash while they load.
+    /// The server's tags have been asked for, so E1's row knows who is on the night.
     @State private var tagsChecked = false
-    /// E1: "Who was there?" opened from the night's quiet row.
-    @State private var addingPeople = false
     /// "Everyone else shared this night. Make yours public?" on your private copy.
     @StateObject private var nudge: ShareNudgeModel
     /// Overlapping nights (flag on): friends' linked copies of this night. Nil keeps the page as today.
@@ -172,7 +170,7 @@ struct NightRecapView: View {
     }
 
     private var tagged: [SBFriend] {
-        fixture?.tagged ?? tagFetch.friends(on: eveningId, local: model.db.nightTags[eveningId] ?? [])
+        fixture?.tagged ?? model.friendsOn(eveningId, fetch: tagFetch)
     }
 
     private var people: NightPeople {
@@ -321,9 +319,6 @@ struct NightRecapView: View {
                               isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
                               focus: opened.focus)
             }
-            .sheet(isPresented: $addingPeople) {
-                WhoWasThereSheet(model: model, nightId: eveningId, isPresented: $addingPeople)
-            }
             .sheet(isPresented: $showRerank) {
                 RerankView(target: .night(eveningId), model: model, isPresented: $showRerank)
             }
@@ -396,10 +391,9 @@ struct NightRecapView: View {
             if fixture == nil, onServer, RankedCopies.source(of: eveningId) == nil {
                 NightTakesPanel(nightId: eveningId, role: .owner, topPadding: Theme.spaceLG)
             }
-            // E1: nobody on this night yet. One quiet row; it goes once anyone is added.
-            if sharedDisplay == nil,
-               UntaggedNight.showsAddPeopleRow(ev, tagged: tagged, tagsKnown: tagsChecked || fixture != nil) {
-                WhoWasThereAskRow { addingPeople = true }
+            // E1: one quiet row, "Who was there?" or, with someone on the night, "Anyone else?".
+            if UntaggedNight.showsAddPeopleRow(ev, tagsKnown: tagsChecked || fixture != nil) {
+                AnyoneElseRow(model: model, nightId: eveningId, tagged: tagged)
                     .padding(.top, Theme.spaceLG)
             }
             // "You left this shared night · Undo", or "Couldn't leave yet."

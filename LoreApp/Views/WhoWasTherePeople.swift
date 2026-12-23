@@ -3,12 +3,11 @@ import UIKit
 import LoreCore
 
 // "Who was there?": one search field over people you follow, people from your past nights and
-// (only with Contacts access already on) your contacts; the system contact picker; and "+ Add"
-// for a name that matches nothing. Everyone added is an avatar circle with their first name under
+// (with Contacts access) your contacts; and "+ Add" for a name that matches nothing. Everyone added is an avatar circle with their first name under
 // it. Lore users are night tags; everyone else is a name in the night's typed person, as before
 // (`WhoPeople` in LoreCore). People who aren't on Lore yet get the night when they join, through
 // the claim token in their invite link (PendingNightTags.swift). The search and ranking are pure
-// (`whoSearch`, `whoFrequentFaces` in LoreCore).
+// (`whoSearch`, `whoOpeningFaces` in LoreCore).
 
 // MARK: - One circle
 
@@ -200,9 +199,9 @@ struct WhoIconRow: View {
     }
 }
 
-/// One-tap faces before you type: the people you go out with most. Tapping one adds them.
+/// One-tap faces before you type: the people most likely to have been there. Tapping one adds them.
 struct WhoFacesRow: View {
-    let people: [WhoPastPerson]
+    let faces: [WhoFaceSuggestion]
     let onAdd: (WhoPastPerson) -> Void
     @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 64
     @ScaledMetric(relativeTo: .body) private var scaledCircle: CGFloat = WhoIconMetrics.baseCircle
@@ -212,7 +211,8 @@ struct WhoFacesRow: View {
 
     var body: some View {
         WrapHStack(spacing: Theme.spaceSM) {
-            ForEach(people) { person in
+            ForEach(faces) { face in
+                let person = face.person
                 Button { onAdd(person) } label: {
                     VStack(alignment: .leading, spacing: Theme.spaceXS) {
                         PersonCircle(icon: person.icon, size: circleSize, showsBadge: false)
@@ -222,6 +222,11 @@ struct WhoFacesRow: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(minWidth: circleSize)
+                        if let caption = face.caption {
+                            Text(caption).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .padding(.top, 6)
                     .frame(width: columnWidth, alignment: .leading)
@@ -229,7 +234,7 @@ struct WhoFacesRow: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(WhoSearchRow.addLabel(name: person.name, detail: person.friend == nil ? "not on Lore yet" : "on Lore"))
+                .accessibilityLabel(face.label(added: false))
                 .accessibilityAddTraits(.isButton)
             }
         }
@@ -315,6 +320,9 @@ struct WhoSearchRow: View {
     var detailIsNumber = false
     /// What VoiceOver adds after the name ("on Lore", "in your contacts").
     let spoken: String
+    /// Not on Lore yet: the row ends in "Invite" instead of a plus. The same one tap adds them, with
+    /// their invite ready to send ("Not on Lore yet", and the step after Save).
+    var invites = false
     let action: () -> Void
     @ScaledMetric(relativeTo: .body) private var circle: CGFloat = 36
 
@@ -337,9 +345,16 @@ struct WhoSearchRow: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "plus.circle")
-                    .font(Theme.body)
-                    .foregroundColor(Theme.textSecondary)
+                if invites {
+                    Text("Invite").font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .fixedSize()
+                        .padding(.horizontal, Theme.spaceMD).padding(.vertical, Theme.spaceXS)
+                        .overlay(Capsule().stroke(Theme.fieldBorder, lineWidth: 1))
+                } else {
+                    Image(systemName: "plus.circle")
+                        .font(Theme.body)
+                        .foregroundColor(Theme.textSecondary)
+                }
             }
             .padding(.vertical, Theme.spaceXS)
             .frame(minHeight: 44)
@@ -352,7 +367,7 @@ struct WhoSearchRow: View {
     }
 }
 
-/// "+ Add 'Theo'" and "From Contacts": a symbol, then one line of text, on the same left edge as
+/// "Add to this group" and the contacts row: a symbol, then one line of text, on the same left edge as
 /// the results.
 struct WhoActionRow: View {
     let symbol: String

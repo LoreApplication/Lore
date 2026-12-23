@@ -87,10 +87,14 @@ public enum ShareEnding {
     public static func revealOffersShareLink(asksWhoWasThere: Bool) -> Bool { !asksWhoWasThere }
 }
 
-/// E1: the quiet "Who was there? · Add people" row on an untagged night.
+/// E1: the quiet row on every night of yours: "Who was there? · Add people" with nobody on it,
+/// "Anyone else? · Add people" once someone is (Dec 23: adding people is how friends find Lore).
 public enum UntaggedNight {
     public static let title = "Who was there?"
+    public static let moreTitle = "Anyone else?"
     public static let action = "Add people"
+
+    public static func title(hasPeople: Bool) -> String { hasPeople ? moreTitle : title }
 
     /// True when nobody is on the night: no tagged account (night or stop) and no "with" text.
     public static func isUntagged(taggedCount: Int, person: String) -> Bool {
@@ -101,9 +105,9 @@ public enum UntaggedNight {
     /// - isOwnNight: only the night's owner sees it.
     /// - isFriendsNightCopy: your copy of a friend's night (someone tagged you): never.
     /// - tagsKnown: the server's tags for the night have been asked for (or it has none to ask
-    ///   for), so a tagged night doesn't flash the row while its tags load.
-    public static func showsAddPeopleRow(isOwnNight: Bool, isFriendsNightCopy: Bool, tagsKnown: Bool,
-                                         taggedCount: Int, person: String) -> Bool {
-        isOwnNight && !isFriendsNightCopy && tagsKnown && isUntagged(taggedCount: taggedCount, person: person)
+    ///   for), so the row never asks "Who was there?" on a tagged night while its tags load, and
+    ///   its screen opens with everyone filled in.
+    public static func showsAddPeopleRow(isOwnNight: Bool, isFriendsNightCopy: Bool, tagsKnown: Bool) -> Bool {
+        isOwnNight && !isFriendsNightCopy && tagsKnown
     }
 }

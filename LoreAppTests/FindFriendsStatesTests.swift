@@ -26,7 +26,9 @@ final class FindFriendsStatesTests: XCTestCase {
                 request: { XCTFail("never asks"); return false },
                 fetch: { [DeviceContact(id: "c1", name: "Jenna Park", phone: "(555) 201-0011",
                                         allPhones: ["(555) 201-0011"])] })
-            return await WhoWasThereView.readableContacts(from: source).map(\.name)
+            let book = await WhoContactBook(source: source, match: { _ in [] }, owner: { nil })
+            await book.load()
+            return await book.index.contacts.map(\.name)
         }
         let granted = await found(.granted), limited = await found(.limited)
         let denied = await found(.denied), notAsked = await found(.notDetermined)

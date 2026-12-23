@@ -998,6 +998,8 @@ final class AutoDraftModel: ObservableObject {
                 out[i].alternatives = old.alternatives
                 out[i].options = []
                 out[i].isPrivatePlace = old.isPrivatePlace
+                // A street with no place on it, often a home, still keeps no map spot.
+                out[i].isUnplaced = old.isUnplaced
                 out[i].eventTitle = old.eventTitle ?? out[i].eventTitle
                 out[i].asked = old.asked
                 out[i].confirmed = true
@@ -1009,8 +1011,8 @@ final class AutoDraftModel: ObservableObject {
                                       arrival: old.arrival, departure: old.departure, fromVisit: old.fromVisit,
                                       photoIds: old.photoIds.filter { !elsewhere.contains($0) }, isSure: old.isSure,
                                       confirmed: true, alternatives: old.alternatives,
-                                      isPrivatePlace: old.isPrivatePlace, eventTitle: old.eventTitle,
-                                      stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked))
+                                      isPrivatePlace: old.isPrivatePlace, isUnplaced: old.isUnplaced,
+                                      eventTitle: old.eventTitle, stopSpot: old.stopSpot, clipCount: old.clipCount, asked: old.asked))
             }
         }
         return out.sorted { $0.arrival < $1.arrival }
@@ -1069,6 +1071,9 @@ final class AutoDraftModel: ObservableObject {
         f.dateFormat = "EEE, MMM d"
         return "\(f.string(from: day)) · \(source)"
     }
+
+    /// A stop's time on the timeline, on the night's own clock (`NightDraftRules.nightCalendar`).
+    func timelineMinutes(of stop: ReviewStop) -> Int { NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar) }
 
     /// "11 PM" for a stop.
     func time(of stop: ReviewStop) -> String { NightDraftText.time(stop.arrival, calendar: calendar) }

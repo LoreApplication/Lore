@@ -109,4 +109,37 @@ final class Sweep2AppTests: XCTestCase {
         XCTAssertTrue(s.finished)
         XCTAssertEqual(s.climbs.count, 1)
     }
+
+    // MARK: The morning draft
+
+    private func reviewStop(_ id: String, _ name: String, at arrival: Date = Date(timeIntervalSince1970: 1_797_130_800),
+                            photos: [String] = []) -> AutoDraftModel.ReviewStop {
+        AutoDraftModel.ReviewStop(id: id, name: name, category: .drinks, area: nil, latitude: 40.7337,
+                                  longitude: -74.0059, arrival: arrival, departure: arrival.addingTimeInterval(3600),
+                                  fromVisit: true, photoIds: photos, isSure: true)
+    }
+
+    /// "Yes" to a stop on a street with no place on it (often a friend's home), then Allow photos: the
+    /// draft made again gave the stop that street's map spot, and it was saved on the night.
+    func testAHomeKeepsNoMapSpotWhenTheDraftIsMadeAgain() throws {
+        var home = reviewStop("old", "W 13th St")
+        home.isUnplaced = true
+        home.confirmed = true
+        let bar = reviewStop("new", "Bar Pisellino")
+
+        let matched = try XCTUnwrap(AutoDraftModel.keepingAnswers([home], takenOff: [], in: [bar], build: 2).first)
+        XCTAssertEqual(matched.name, "W 13th St")
+        XCTAssertNil(matched.savedSpot.latitude)
+
+        let kept = try XCTUnwrap(AutoDraftModel.keepingAnswers([home], takenOff: [], in: [], build: 2).first)
+        XCTAssertNil(kept.savedSpot.latitude)
+
+        // The other way round: a place picked by hand keeps its spot.
+        var picked = reviewStop("old", "Dante")
+        picked.confirmed = true
+        var street = reviewStop("new", "W 13th St")
+        street.isUnplaced = true
+        let dante = try XCTUnwrap(AutoDraftModel.keepingAnswers([picked], takenOff: [], in: [street], build: 2).first)
+        XCTAssertEqual(dante.savedSpot.latitude, 40.7337)
+    }
 }

@@ -70,6 +70,18 @@ final class UserListsAppTests: XCTestCase {
         XCTAssertEqual(model.items.count, UserLists.maxItemsPerList)
     }
 
+    func testASaveInFlightBlocksOnlyThatPlaceOnThatList() async {
+        let model = UserListsModel()
+        let list = SBUserList(id: "l1", userId: "u1", name: "A", createdAt: "2026-12-17T10:00:00Z")
+        model.lists = [list]
+        model.saving = [UserListsModel.savingKey(listId: "l1", placeName: "Trick Dog", sourceNightId: nil)]
+        let line = await model.save(placeName: " trick  dog", to: list)
+        XCTAssertEqual(line, "Saving…")
+        XCTAssertNotEqual(UserListsModel.savingKey(listId: "l1", placeName: "Smalls", sourceNightId: nil),
+                          UserListsModel.savingKey(listId: "l1", placeName: "Trick Dog", sourceNightId: nil))
+        XCTAssertTrue(model.items.isEmpty)
+    }
+
     func testABadNameIsRefusedBeforeAnyRequest() async {
         let model = UserListsModel()
         let blank = await model.create("   ")

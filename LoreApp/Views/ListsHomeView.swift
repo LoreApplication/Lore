@@ -37,6 +37,8 @@ struct ListsHomeView: View {
     /// The shelf scrolled into view; the map strip follows it.
     @State private var shelfInView: ListShelfKind? = nil
     @State private var sheet: ListsSheet? = nil
+    /// A list just made in New list, opened once that sheet has gone.
+    @State private var madeListId: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private enum ListsSheet: Identifiable {
@@ -101,7 +103,7 @@ struct ListsHomeView: View {
         .onAppear {
             if let openOnAppear { sheet = .shelf(openOnAppear) }
         }
-        .sheet(item: $sheet, onDismiss: refreshAfterSheet) { shown in
+        .sheet(item: $sheet, onDismiss: afterSheet) { shown in
             sheetContent(shown)
         }
     }
@@ -239,9 +241,35 @@ struct ListsHomeView: View {
         case .wantToTry:
             WantToTryView(isPresented: sheetShown, knownSpots: Array(model.db.items.values))
         case .newList:
-            NewListSheet(model: userLists, isPresented: sheetShown)
+            NewListSheet(model: userLists, isPresented: sheetShown, onCreated: openWhenClosed)
         case .userList(let listId):
-            UserListDetailView(model: userLists, listId: listId, isPresented: sheetShown)
+            UserListDetailView(model: userLists, listId: listId, places: placesToAdd,
+                               isPresented: sheetShown)
+        }
+    }
+
+    /// What "+ Add places" offers inside a list.
+    private var placesToAdd: [ListPlaceSection] {
+        let want = saved.openItems(sortedBy: .added).map {
+            ListSavedPlace(name: $0.placeName, placeId: $0.placeId, latitude: $0.lat, longitude: $0.lng,
+                           sourceNightId: $0.sourceNightId)
+        }
+        return ListAddPlaces.sections(db: model.db, scores: model.venueScores, saved: want)
+    }
+
+    /// Closes New list and remembers the list it made. Not when the sheet was cancelled while
+    /// the list was still being made.
+    private func openWhenClosed(_ list: SBUserList) {
+        guard case .newList = sheet else { return }
+        madeListId = list.id
+        sheet = nil
+    }
+
+    private func afterSheet() {
+        refreshAfterSheet()
+        if let listId = madeListId {
+            madeListId = nil
+            sheet = .userList(listId)
         }
     }
 
@@ -740,7 +768,7 @@ final class UserListsModel: ObservableObject {
     @Published var items: [SBListItem] = []
     @Published var loaded = false
     @Published var loadError: String? = nil
-    /// Lists with a save on its way, so a second tap can't send the same place twice.
+    /// Saves on their way (`savingKey`), so a second tap can't send the same place twice.
     @Published var saving: Set<String> = []
     /// Only the newest refresh's answer is kept: an older, slower one can't hide a list made since.
     private var refreshGeneration = 0
@@ -829,9 +857,11 @@ final class UserListsModel: ObservableObject {
         guard UserLists.canAddItem(toListWith: items(in: list).count) else {
             return UserLists.fullLine
         }
-        // A second tap while the first save is out: the first one answers.
-        guard saving.insert(list.id).inserted else { return "Saving…" }
-        defer { saving.remove(list.id) }
+        // A second tap while the first save is out: the first one answers. Another place can go
+        // on the same list meanwhile.
+        let key = Self.savingKey(listId: list.id, placeName: placeName, sourceNightId: sourceNightId)
+        guard saving.insert(key).inserted else { return "Saving…" }
+        defer { saving.remove(key) }
         do {
             let row = try await SupabaseAPI.shared.addToUserList(
                 listId: list.id, placeName: placeName, placeId: placeId, lat: lat, lng: lng,
@@ -844,6 +874,10 @@ final class UserListsModel: ObservableObject {
             if (error as? SupabaseAPI.Err)?.isUniqueViolation == true { await refresh() }
             return Self.message(for: error, savingTo: list.name)
         }
+    }
+
+    static func savingKey(listId: String, placeName: String, sourceNightId: String?) -> String {
+        "\(listId)|\(UserLists.nightId(sourceNightId) ?? UserLists.key(placeName))"
     }
 
     /// A refusal from one of the lists rules says which rule (already on it, full, 50 lists, same
@@ -928,6 +962,8 @@ struct UserListsRows: View {
 struct NewListSheet: View {
     @ObservedObject var model: UserListsModel
     @Binding var isPresented: Bool
+    /// The list was made: the caller closes this sheet and opens it.
+    var onCreated: (SBUserList) -> Void
     @State private var name = ""
     @State private var message: String? = nil
     @State private var saving = false
@@ -992,16 +1028,19 @@ struct NewListSheet: View {
         Task {
             let result = await model.create(name)
             saving = false
-            if result.list != nil { isPresented = false } else { message = result.message }
+            if let list = result.list { onCreated(list) } else { message = result.message }
         }
     }
 }
 
-/// One list: its count, its places and nights (swipe to remove), and Delete list.
+/// One list: its count, "+ Add places", its places and nights (swipe to remove), and Delete list.
 struct UserListDetailView: View {
     @ObservedObject var model: UserListsModel
     let listId: String
+    /// The person's own places, for "+ Add places".
+    var places: [ListPlaceSection] = []
     @Binding var isPresented: Bool
+    @State private var adding = false
     @State private var message: String? = nil
     @State private var confirmDelete = false
 
@@ -1033,12 +1072,16 @@ struct UserListDetailView: View {
         let rows = model.items(in: list)
         return List {
             if rows.isEmpty { emptyRow } else { countRow(rows) }
+            addRow
             ForEach(rows) { item in itemRow(item) }
             messageRow
             Button("Delete list", role: .destructive) { confirmDelete = true }
                 .listRowBackground(Color.clear)
         }
         .scrollContentBackground(.hidden)
+        .sheet(isPresented: $adding) {
+            AddPlacesToListSheet(model: model, listId: listId, places: places, isPresented: $adding)
+        }
         .navigationTitle(list.name)
         .confirmationDialog("Delete \(list.name)?", isPresented: $confirmDelete,
                             titleVisibility: .visible) {
@@ -1057,6 +1100,14 @@ struct UserListDetailView: View {
         Text(ListItems.countLine(sourceNightIds: rows.map(\.sourceNightId)))
             .font(ListsType.count).foregroundColor(Theme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+
+    private var addRow: some View {
+        PrimaryButton(title: ListAddPlaces.buttonTitle) { adding = true }
+            .buttonStyle(.plain)
+            .accessibilityLabel(ListAddPlaces.title)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
     }
@@ -1125,6 +1176,123 @@ struct UserListDetailView: View {
     }
 }
 
+/// "+ Add places" on a list: the person's own places (`ListAddPlaces`), each with a one-tap
+/// add that turns into a tick (tap again to take it off), a search over them, and a typed name
+/// for a place they haven't logged or saved. Saves and removes go through `UserListsModel`.
+struct AddPlacesToListSheet: View {
+    @ObservedObject var model: UserListsModel
+    let listId: String
+    let places: [ListPlaceSection]
+    @Binding var isPresented: Bool
+    @State private var query = ""
+    @State private var message: String? = nil
+    /// Places with an add or remove on its way.
+    @State private var busy: Set<String> = []
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let message {
+                    Text(message)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .listRowBackground(Color.clear)
+                }
+                results
+            }
+            .scrollContentBackground(.hidden)
+            .background(Theme.background.ignoresSafeArea())
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: ListAddPlaces.searchPrompt)
+            .autocorrectionDisabled()
+            .navigationTitle(ListAddPlaces.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                }
+            }
+        }
+    }
+
+    private var offered: [ListPlaceSection] {
+        ListAddPlaces.includingOnList(places, listId: listId, entries: model.entries)
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        let shown = ListAddPlaces.filter(offered, query: query)
+        if let new = ListAddPlaces.typedPlace(query, in: offered) {
+            Section { row(new, title: ListAddPlaces.typedTitle(new.name)) }
+        } else if shown.isEmpty {
+            Text(ListAddPlaces.emptyLine)
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .listRowBackground(Color.clear)
+        }
+        ForEach(shown) { section in
+            Section {
+                ForEach(section.places) { place in row(place, title: place.name) }
+            } header: {
+                Text(section.title).foregroundColor(Theme.textSecondary)
+            }
+        }
+    }
+
+    private func row(_ place: ListPlaceCandidate, title: String) -> some View {
+        let added = ListAddPlaces.isAdded(place, to: listId, entries: model.entries)
+        return Button { toggle(place) } label: {
+            HStack(spacing: Theme.spaceMD) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(Theme.body).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let area = place.area {
+                        Text(area).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if busy.contains(place.id) {
+                    ProgressView()
+                } else {
+                    Image(systemName: added ? "checkmark.circle.fill" : "plus.circle")
+                        .font(.title3).foregroundColor(Theme.accent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(minHeight: Theme.minTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy.contains(place.id))
+        .accessibilityValue(added ? "On this list" : "")
+        .accessibilityHint(ListAddPlaces.hint(added: added))
+    }
+
+    private func toggle(_ place: ListPlaceCandidate) {
+        guard let list = model.lists.first(where: { $0.id == listId }) else {
+            message = ListsOverview.goneLine
+            return
+        }
+        guard busy.insert(place.id).inserted else { return }
+        message = nil
+        Task {
+            defer { busy.remove(place.id) }
+            let on = model.items(in: list).filter {
+                ListAddPlaces.isSamePlace(place, itemName: $0.placeName, sourceNightId: $0.sourceNightId)
+            }
+            if on.isEmpty {
+                let line = await model.save(placeName: place.name, placeId: place.placeId,
+                                            lat: place.latitude, lng: place.longitude, to: list)
+                // The tick says it saved; anything else gets its line.
+                if line != UserLists.savedLine(listName: list.name) { message = line }
+            } else {
+                for item in on {
+                    if let error = await model.remove(item) { message = error }
+                }
+            }
+        }
+    }
+}
+
 /// "Save to a list" for one place: tap a list to put the place on it, or make a new one. Reusable
 /// from any screen that shows a place (the Lists tab uses it now; feed, Explore and profile rows
 /// can open it the same way).
@@ -1183,7 +1351,8 @@ struct SaveToListSheet: View {
                         }
                         .frame(minHeight: Theme.minTarget)
                     }
-                    .disabled(model.saving.contains(list.id))
+                    .disabled(model.saving.contains(UserListsModel.savingKey(
+                        listId: list.id, placeName: placeName, sourceNightId: sourceNightId)))
                 }
                 HStack {
                     TextField("New list", text: $newName).font(Theme.body)
@@ -1237,8 +1406,29 @@ struct SaveToListSheet: View {
 /// - `lists-all`: Top bars' full list, open over it.
 /// - `lists-empty`: a new account: one warm empty shelf, no map, no count on Want to try.
 /// - `lists-bars-only`: only bars ranked so far: one shelf, then "No restaurants or clubs yet".
+/// - `lists-detail-empty-dark`: a new list's page, with "+ Add places".
+/// - `lists-detail-dark`: the same list with places on it.
+/// - `lists-add-places-dark`: the picker, with those places ticked.
 enum ListsShots {
     static let screens = ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only"]
+        + detailScreens
+    static let detailScreens = ["lists-detail-empty-dark", "lists-detail-dark", "lists-add-places-dark"]
+
+    static let listId = "shot-list"
+
+    /// One made-up list, holding `places` of the fixture's bars.
+    @MainActor
+    static func userLists(places: [String]) -> UserListsModel {
+        let model = UserListsModel()
+        model.lists = [SBUserList(id: listId, userId: "shot", name: "Next bar crawl",
+                                  createdAt: "2026-12-17T10:00:00Z")]
+        model.items = places.enumerated().map { i, name in
+            SBListItem(id: "shot-item-\(i)", listId: listId, userId: "shot", placeName: name, placeId: nil,
+                       lat: nil, lng: nil, sourceNightId: nil, createdAt: "2026-12-17T10:00:00Z")
+        }
+        model.loaded = true
+        return model
+    }
 
     /// Ten ranked stops (so stop scores show) on three nights.
     static var database: AppDatabase {
@@ -1285,6 +1475,14 @@ struct ListsShotScreen: View {
     private var isEmpty: Bool { name == "lists-empty" }
 
     var body: some View {
+        if ListsShots.detailScreens.contains(name) {
+            ListsDetailShot(name: name)
+        } else {
+            tab
+        }
+    }
+
+    private var tab: some View {
         VStack(spacing: 0) {
             ListsHomeView(model: model, wantToTryCountOverride: isEmpty ? 0 : 18,
                           openOnAppear: name == "lists-all" ? .bars : nil)
@@ -1301,6 +1499,35 @@ struct ListsShotScreen: View {
             }
             model.db = db
         }
+    }
+}
+
+/// A list's page or its picker, drawn on its own from made-up rows.
+private struct ListsDetailShot: View {
+    let name: String
+    @StateObject private var lists: UserListsModel
+
+    init(name: String) {
+        self.name = name
+        let places = name == "lists-detail-empty-dark" ? [] : ["Bar Pisellino", "Attaboy"]
+        _lists = StateObject(wrappedValue: ListsShots.userLists(places: places))
+    }
+
+    private var places: [ListPlaceSection] {
+        ListAddPlaces.sections(db: ListsShots.database, scores: [:], saved: [ListSavedPlace(name: "Smalls")])
+    }
+
+    var body: some View {
+        Group {
+            if name == "lists-add-places-dark" {
+                AddPlacesToListSheet(model: lists, listId: ListsShots.listId, places: places,
+                                     isPresented: .constant(true))
+            } else {
+                UserListDetailView(model: lists, listId: ListsShots.listId, places: places,
+                                   isPresented: .constant(true))
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 #endif

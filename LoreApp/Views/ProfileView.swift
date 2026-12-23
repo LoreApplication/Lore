@@ -378,7 +378,7 @@ struct ProfileView: View {
         var out: [ProfileTileStat] = []
         if nightTotal > 0 { out.append(ProfileTileStat(value: "\(nightTotal)", label: nightTotal == 1 ? "night" : "nights")) }
         let weeks = fixture?.currentStreak ?? st.currentStreak ?? 0
-        if weeks >= 2 { out.append(ProfileTileStat(value: "\(weeks)", label: "weeks in a row", streakWeeks: weeks)) }
+        if weeks >= 2 { out.append(ProfileTileStat(value: "\(weeks)", label: "weeks in a row")) }
         if let cityRank { out.append(ProfileTileStat(value: cityRank.label, label: "in NYC")) }
         return out
     }

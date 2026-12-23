@@ -46,12 +46,6 @@ final class HeaderLayoutTests: XCTestCase {
         XCTAssertGreaterThan(ProfileBannerSpec.bottom, ProfileBannerSpec.buttonHitOutset)
     }
 
-    func testTheChipFitsInTheGapsAroundTheStats() {
-        XCTAssertLessThan(ProfileBannerSpec.chipVertical, ProfileBannerSpec.statsGap)
-        // Clear of the buttons' tap area as well.
-        XCTAssertLessThan(ProfileBannerSpec.chipVertical + ProfileBannerSpec.buttonHitOutset, ProfileBannerSpec.buttonsGap)
-    }
-
     func testTheTextLinesUpWithTheBioUnderIt() {
         XCTAssertEqual(ProfileBannerSpec.outer + ProfileBannerSpec.inner, 24)
         XCTAssertGreaterThan(ProfileBannerSpec.topStrip, 0, "the banner keeps off the status bar")

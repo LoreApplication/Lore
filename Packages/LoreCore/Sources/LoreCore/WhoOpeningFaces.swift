@@ -165,6 +165,7 @@ public struct WhoContactIndex {
     }
 
     public var contacts: [WhoContact] { entries.map(\.contact) }
+    public var count: Int { entries.count }
 
     /// The cards whose name matches, as `whoMatch` decides it: first names, then last names, each
     /// by name.

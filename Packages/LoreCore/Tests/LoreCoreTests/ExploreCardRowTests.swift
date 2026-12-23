@@ -11,7 +11,8 @@ final class ExploreCardRowTests: XCTestCase {
         let r = row(4)
         XCTAssertEqual(r.offset(of: 0), 0, "the row opens as it always has")
         XCTAssertEqual(r.offset(of: 1), 263.5, accuracy: 0.001)
-        XCTAssertEqual(r.offset(of: 3), 16 * 2 + 4 * 288 + 3 * 12 - 393, accuracy: 0.001)
+        // Both edges, four cards and three gaps, less the screen: 32 + 1152 + 36 - 393.
+        XCTAssertEqual(r.offset(of: 3), 827.0, accuracy: 0.001)
     }
 
     func testEveryCardCanBeStoppedOnAtEveryPhoneWidth() {

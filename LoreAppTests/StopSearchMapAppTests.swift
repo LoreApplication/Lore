@@ -16,10 +16,12 @@ final class StopSearchMapAppTests: XCTestCase {
     /// Records every query it is asked for and answers with `places`.
     private final class RecordingFinder: PlaceSpotFinding {
         var queries: [String] = []
+        var scopes: [PlaceSearchScope] = []
         var places: [PlaceResult]
         init(places: [PlaceResult]) { self.places = places }
-        func spots(for query: String, nearLatitude: Double?, longitude: Double?, limit: Int) async -> [PlaceResult] {
+        func spots(for query: String, in scope: PlaceSearchScope, limit: Int) async -> [PlaceResult] {
             queries.append(query)
+            scopes.append(scope)
             return Array(places.prefix(limit))
         }
     }
@@ -129,6 +131,55 @@ final class StopSearchMapAppTests: XCTestCase {
         XCTAssertEqual(model.numbers, [1, 2, 3])
         XCTAssertEqual(Set(StopSearchMapShot.dantes.map(\.name)), ["Dante"])
         XCTAssertEqual(model.selectedSpot?.street, "551 Hudson St")
+    }
+
+    // MARK: Kept to the night's city
+
+    private let newYorkNight = PlaceSearchCity(area: "New York, NY", latitude: 40.7288, longitude: -74.0018)!
+
+    private func place(_ name: String, _ area: String, _ lat: Double, _ lng: Double) -> PlaceResult {
+        PlaceResult(name: name, category: .drinks, tag: "Bar", area: area, price: nil, completion: nil,
+                    latitude: lat, longitude: lng, lat: lat, lng: lng, resolved: true)
+    }
+
+    /// "Search another place" listed places in other cities.
+    func testResultsOutsideTheNightsCityNeverShow() async {
+        let finder = RecordingFinder(places: [place("Dante", "Los Angeles, CA", 34.07, -118.40),
+                                              dante("79 MacDougal St", lat: 40.73),
+                                              place("Dante", "Brooklyn, NY", 40.7170, -73.9560),
+                                              place("Dante", "Hoboken, NJ", 40.7440, -74.0290)])
+        let searcher = VenueSearcher(completer: FakeCompleter(), spotFinder: finder, spotDebounce: 0)
+        searcher.look(in: .night(newYorkNight))
+        searcher.update(query: "Dante")
+        var away = suggestion("Dante"), here = suggestion("Dante NYC")
+        away.street = "9500 Wilshire Blvd, Beverly Hills, CA 90212, United States"
+        here.street = "79 MacDougal St, New York, NY 10012, United States"
+        searcher.showSuggestions([away, here])
+        XCTAssertEqual(searcher.results.map(\.name), ["Dante NYC"], "suggestions are kept to the city too")
+        await settle { searcher.results.count == 2 }
+        XCTAssertEqual(searcher.results.map(\.area), ["New York, NY", "Brooklyn, NY"])
+        XCTAssertEqual(finder.scopes, [.night(newYorkNight)], "and the map search is asked about the city")
+    }
+
+    func testNothingInTheCitySaysSoOnceBothSearchesAnswered() {
+        let searcher = VenueSearcher(completer: FakeCompleter(), spotFinder: RecordingFinder(places: []))
+        searcher.look(in: .night(newYorkNight))
+        searcher.update(query: "Franklin")
+        searcher.showSuggestions([])
+        XCTAssertFalse(searcher.foundNothing, "the map search is still out")
+        searcher.showSpots([place("Franklin", "Austin, TX", 30.2701, -97.7313)])
+        XCTAssertTrue(searcher.results.isEmpty)
+        XCTAssertTrue(searcher.foundNothing)
+        XCTAssertFalse(searcher.hasError, "search worked")
+        searcher.update(query: "Franklins")
+        XCTAssertFalse(searcher.foundNothing)
+    }
+
+    func testWithNoCityEveryPlaceShows() {
+        let searcher = VenueSearcher(completer: FakeCompleter(), spotFinder: RecordingFinder(places: []))
+        searcher.update(query: "Franklin")
+        searcher.showSpots([place("Franklin", "Austin, TX", 30.2701, -97.7313), dante("79 MacDougal St", lat: 40.73)])
+        XCTAssertEqual(searcher.results.count, 2)
     }
 
     // MARK: The Rank bar and the keyboard

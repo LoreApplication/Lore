@@ -20,12 +20,18 @@ struct MorningDebriefView: View {
     /// "Rank it →" (the flow opens on ranking) or "Edit details" (New night out, filled in).
     var onOpenDraft: (FlowState) -> Void = { _ in }
 
-    /// Evening, when the greeting says so. A debrief can be opened, or left up, until then.
-    @State private var isEvening = MorningRecap.isEvening(now: Date(), calendar: .current)
+    /// The time now. Screenshots pass a morning, so they come out the same at any hour.
+    var now: () -> Date = { Date() }
+
+    /// Evening, when the greeting says so, as last checked on coming back to Lore. A debrief can be
+    /// opened, or left up, until then. Nil: not left since it opened.
+    @State private var eveningOnReturn: Bool?
     @Environment(\.scenePhase) private var scenePhase
 
+    var isEvening: Bool { eveningOnReturn ?? MorningRecap.isEvening(now: now(), calendar: .current) }
+
     private var recentNight: Evening? {
-        let last = MorningRecap.lastNight(now: Date(), calendar: .current)
+        let last = MorningRecap.lastNight(now: now(), calendar: .current)
         return model.db.eveningRank
             .compactMap { model.db.evenings[$0] }
             .first { $0.date == last }
@@ -69,7 +75,7 @@ struct MorningDebriefView: View {
             }
         }
         .onChange(of: scenePhase) { _, _ in
-            isEvening = MorningRecap.isEvening(now: Date(), calendar: .current)
+            eveningOnReturn = MorningRecap.isEvening(now: now(), calendar: .current)
         }
     }
 
@@ -2045,6 +2051,8 @@ enum AutoDraftShots {
                           "autodraft-changed", "autodraft-yes", "autodraft-no", "autodraft-photos-denied",
                           "autodraft-photos-limited"]
     static let nightDate = "2026-12-12"
+    /// When the draft is looked at: 9 AM the morning after.
+    static var morning: Date { at(13, 9) }
     /// The made-up account's name in the greeting ("Good morning, Riley").
     static let username = "Riley"
 
@@ -2207,8 +2215,15 @@ struct AutoDraftShotScreen: View {
     }
 
     private func debrief(_ draft: AutoDraftModel) -> some View {
+        Self.debrief(draft, auth: auth)
+    }
+
+    /// Always in the morning. By the real clock, a run after 5 PM said "Good evening" and every
+    /// screen here came out changed.
+    static func debrief(_ draft: AutoDraftModel, auth: AuthModel) -> MorningDebriefView {
         MorningDebriefView(model: AppModel(), auth: auth, isPresented: .constant(true),
-                           onEditNight: { _ in }, onStartNight: {}, draft: draft)
+                           onEditNight: { _ in }, onStartNight: {}, draft: draft,
+                           now: { AutoDraftShots.morning })
     }
 }
 #endif

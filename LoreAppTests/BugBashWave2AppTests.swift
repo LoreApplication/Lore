@@ -145,6 +145,16 @@ final class BugBashWave2AppTests: XCTestCase {
         XCTAssertEqual(MorningDebriefView.greetingLabel(name: ""), "Good morning")
     }
 
+    /// The screenshots of the draft said "Good evening" when the run was after 5 PM.
+    @MainActor
+    func testTheDraftScreenshotsAreAlwaysInTheMorning() {
+        XCTAssertFalse(AutoDraftShotScreen.debrief(AutoDraftShots.draft(), auth: AuthModel()).isEvening)
+        let evening = AutoDraftShots.morning.addingTimeInterval(9 * 3600)   // 6 PM
+        let debrief = MorningDebriefView(model: AppModel(), auth: AuthModel(), isPresented: .constant(true),
+                                         onEditNight: { _ in }, onStartNight: {}, now: { evening })
+        XCTAssertTrue(debrief.isEvening, "the app still goes by the hour")
+    }
+
     // MARK: Weekly streak where the clocks change at midnight
 
     func testTheStreakSurvivesAWeekThatStartsAtOneAM() {

@@ -952,7 +952,8 @@ final class AutoDraftModel: ObservableObject {
             var name = assessed.match?.place.name ?? stop.eventName
             // A night at someone's place takes no name from the street it was on.
             if assessed.isSomeonesPlace { name = PrivatePlace.defaultName }
-            if name == nil { name = await sources.streetName(near: stop.latitude, stop.longitude) }
+            // Nor does a late stop that could be home.
+            if name == nil, !stop.maybeHome { name = await sources.streetName(near: stop.latitude, stop.longitude) }
             review.append(ReviewStop(id: "draft-\(i)", name: name ?? Self.unnamedStop,
                                      category: assessed.match?.place.category ?? .other,
                                      area: assessed.match?.place.area,

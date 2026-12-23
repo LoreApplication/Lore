@@ -211,6 +211,56 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(places, [slept])
     }
 
+    // MARK: Out very late
+
+    private func lateNight(_ log: [DraftVisit]) -> [DraftStop] {
+        NightDraftRules.nightVisits(log, nightDate: night, now: at(13, 15), calendar: calendar)
+    }
+
+    /// New Year's: a party until 5:30 AM was taken for home, and left out.
+    func testAnAfterPartyPastFiveStaysWhenHomeIsKnown() {
+        let log = [visit(home, at(11, 0), at(11, 9)), visit(home, at(11, 23), at(12, 21)),
+                   visit(pacha, at(13, 1), at(13, 5, 30)), visit(home, at(13, 6), at(13, 13))]
+        XCTAssertEqual(lateNight(log).map(\.arrival), [at(13, 1)])
+        XCTAssertEqual(lateNight(log).map(\.maybeHome), [false])
+        // The whole night at one party: long enough to have slept there, so it's asked about.
+        let long = Array(log.prefix(2)) + [visit(pacha, at(12, 22), at(13, 5, 30)), visit(home, at(13, 6), nil)]
+        XCTAssertEqual(lateNight(long).map(\.maybeHome), [true])
+    }
+
+    /// Someone new to Lore: no other night to go by. The evening at home before it stays out too.
+    func testAnAfterPartyStaysOnAFirstNight() {
+        let log = [visit(home, at(12, 14), at(12, 21)), visit(pacha, at(12, 21, 40), at(13, 5, 30)),
+                   visit(home, at(13, 6), at(13, 14))]
+        XCTAssertEqual(lateNight(log).map(\.arrival), [at(12, 21, 40)])
+        XCTAssertEqual(lateNight(log).map(\.maybeHome), [true])
+    }
+
+    func testAnEarlyRiserIsStillHome() {
+        // In at 7 PM, off to work at 5:45.
+        let work = diner
+        let log = [visit(work, at(12, 9), at(12, 17)), visit(home, at(12, 19), at(13, 5, 45)),
+                   visit(work, at(13, 6, 30), at(13, 14))]
+        XCTAssertTrue(lateNight(log).filter { $0.latitude == home.lat }.isEmpty)
+        // Home at 1 AM and up at 5:30 for a flight, with other nights at home to go by.
+        let flight = [visit(home, at(11, 0), at(11, 9)), visit(home, at(13, 1), at(13, 5, 30)),
+                      visit(diner, at(13, 6), at(13, 9))]
+        XCTAssertTrue(lateNight(flight).isEmpty)
+        // Still there at 7: slept there, whatever the hour.
+        XCTAssertTrue(lateNight([visit(pacha, at(13, 1), at(13, 7, 30))]).isEmpty)
+        // Nothing after it to say it was a stop.
+        XCTAssertTrue(lateNight([visit(pacha, at(13, 1), at(13, 5, 30))]).isEmpty)
+    }
+
+    func testALateStopThatCouldBeHomeIsAskedAbout() {
+        var late = stop(visit(pacha, at(13, 1), at(13, 5, 30)))
+        let match = DraftVenueMatch(place: place("Pacha", .club, pacha), distance: 5, isStrong: true, alternatives: [])
+        XCTAssertTrue(NightDraftRules.isSure(late, match: match))
+        late.maybeHome = true
+        XCTAssertFalse(NightDraftRules.isSure(late, match: match))
+        XCTAssertFalse(NightDraftRules.assess([late], matches: [nil]).offers, "never a draft of a night at home")
+    }
+
     // MARK: The night's visits
 
     func testTheNightsVisitsLeaveOutHome() {

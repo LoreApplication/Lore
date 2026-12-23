@@ -215,7 +215,8 @@ final class ScreenshotTourTests: XCTestCase {
                      "week-thu-feed-dark", "week-thu-explore-dark", "week-thu-ideas-dark", "week-sat-feed-dark",
                      "week-sat-explore-dark", "week-sat-tonight-dark", "week-sat-plan-dark", "week-sat-send-dark",
                      "week-thu-send-dark", "week-sat-caught-up-dark", "week-mon-story-row-dark",
-                     "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory"]
+                     "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory",
+                     "week-sat-seen", "week-sat-seen-dark"]
         for name in names {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")

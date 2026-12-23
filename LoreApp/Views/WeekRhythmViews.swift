@@ -696,9 +696,9 @@ struct WeekCaughtUp: View {
 
 // MARK: - The seen nights
 
-/// The friends' nights you've scrolled past, on this phone only (no new server data): the feed's
-/// "earlier · you haven't seen these" band leaves out older nights already seen. Keeps the most
-/// recent 1500.
+/// The friends' nights you've scrolled past, on this phone only (no new server data): older ones
+/// leave the feed's "earlier · you haven't seen these" band for "nights you've seen" at its end
+/// (`SeenAgainStore`). Keeps the most recent 1500.
 final class WeekSeenStore {
     static let shared = WeekSeenStore(defaults: .standard)
     static let key = "week.seenNights"

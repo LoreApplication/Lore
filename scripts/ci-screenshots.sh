@@ -96,7 +96,7 @@ invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-aske
 week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
 week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
-week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory
+week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
 share-card-sky share-card-sky-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose

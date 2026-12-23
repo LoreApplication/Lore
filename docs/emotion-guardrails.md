@@ -70,6 +70,12 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Monday's recap names a rank only when it flatters the night (#5 or better). With nothing logged, it offers one warm row ("Out this weekend? Add it"), never a count paired with a question about you.
 - "Send the plan": only friends you send it to (and follow) can join, and a join only pre-picks them on "Who was there?". You confirm who came. Nobody can add themselves to your night, and leaving or being taken off a plan is silent. "Your plans" on Explore (open plans only) is where you take someone off, cancel a plan or leave one. It names who joined and never counts who hasn't.
 - The feed never ends on a dead end: it finishes with "You're all caught up" and a way into Explore.
+- **Nights you've seen come back** (Noah, Dec 23 2026, replacing "an older night you've seen leaves the feed": a new account with a friend or two ran out too fast, and it's nice to go through people's nights again). `SeenAgain` in LoreCore:
+  - Everything new comes first, exactly as before. Then the label "nights you've seen", so a repeat is never passed off as new.
+  - Each night shows at most once in the feed, 40 of these at most a day, then the usual end. Your own nights join only to bring a small feed up to 6.
+  - The mix is new each day and stays put all day, on a refresh too. It favors a night with something new, one you were on, one from this week last year, friends you go out with and nights with photos, and rests nights you saw this week. It never reads a score, a rank or a like total, and never says why a night is lower.
+  - A night with something new says so once, quietly and without a number ("new comment since you saw it"). No push, no badge, and nothing about how often you've looked.
+  - What you've seen stays on your phone. Nobody is told you looked again.
 
 ### Who was there / shared night
 - **Evoke:** togetherness. **Avoid:** exclusion and awkwardness.

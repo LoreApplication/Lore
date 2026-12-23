@@ -114,6 +114,18 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertTrue(LeftNightsStore.shared.nights.isEmpty)
     }
 
+    /// The nights this account has seen, and what was on them.
+    func testLogOutForgetsTheNightsYouSaw() async {
+        WeekSeenStore.shared.markSeen("night-1")
+        SeenAgainStore.shared.save()
+        XCTAssertNotNil(UserDefaults.standard.data(forKey: SeenAgainStore.key))
+
+        await AuthModel().logOut()
+
+        XCTAssertTrue(WeekSeenStore.shared.seen.isEmpty)
+        XCTAssertNil(UserDefaults.standard.data(forKey: SeenAgainStore.key))
+    }
+
     /// New night out's draft (a half-logged night, with its photos) is this account's too.
     func testLogOutDeletesTheNewNightDraft() async {
         var flow = FlowState()

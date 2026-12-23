@@ -15,6 +15,7 @@ enum WeekShots {
         "week-sat-explore-dark", "week-sat-tonight-dark", "week-sat-plan-dark", "week-sat-send-dark",
         "week-thu-send-dark", "week-sat-caught-up-dark", "week-mon-story-row-dark",
         "week-mon-feed", "week-mon-explore", "week-sat-explore", "week-sat-send", "week-sat-memory",
+        "week-sat-seen", "week-sat-seen-dark",
     ]
 
     static var ny: Calendar = {
@@ -217,6 +218,20 @@ enum WeekShots {
         }
     }
 
+    /// Nights you've seen (`SeenAgain`), on Saturday Dec 19: Ava's has a new comment, you were on
+    /// Ben's rooftop night, and the rest are in the day's mix.
+    static let seenAgain: (lineup: [String], lines: [String: String]) = {
+        let day = WeekRhythm.dayString(saturday, calendar: ny)
+        let nights = history.map { p in
+            SeenAgainNight(id: p.id, ownerId: p.ownerId ?? "", nightDate: p.nightDate ?? "",
+                           wasThere: p.title == "Rooftop", photos: 1,
+                           news: p.title == "Crawl" ? .comments(1) : nil, daysSinceSeen: 9)
+        }
+        var lines: [String: String] = [:]
+        for n in nights { lines[n.id] = SeenAgain.line(n, day: day) }
+        return (SeenAgain.lineup(nights, day: day), lines)
+    }()
+
     static let trend = WeekTrendRow(area: "Lower East Side", places: ["Attaboy", "Double Chicken Please"], bucket: "10+")
 }
 
@@ -244,7 +259,7 @@ struct WeekShotScreen: View {
                 WeekShotDraft(day: day, now: WeekShots.now(name), saved: saved, sending: base.hasSuffix("send"))
             default:
                 WeekShotFeed(day: day, now: WeekShots.now(name), quiet: base.contains("quiet"), saved: saved,
-                             scrollTo: base.hasSuffix("caught-up") ? "end" : base.hasSuffix("story-row") ? "day" : base.hasSuffix("memory") ? "memory" : nil)
+                             scrollTo: base.hasSuffix("-seen") ? "seen" : base.hasSuffix("caught-up") ? "end" : base.hasSuffix("story-row") ? "day" : base.hasSuffix("memory") ? "memory" : nil)
             }
         }
         .background(Facelift.Colors.background.ignoresSafeArea())
@@ -269,7 +284,10 @@ struct WeekShotFeed: View {
         let seen = Set(WeekShots.history.map { $0.id.lowercased() })
         let plan = WeekFeedPlan.make(nights: f.posts.map { $0.weekNight(me: WeekShots.me) }, mine: mine, saved: WeekShots.saved(day),
                                      seen: seen, publicNights: publics, catalog: WeekShots.catalog,
-                                     trend: quiet ? WeekShots.trend : nil, finished: true, now: now, calendar: WeekShots.ny)
+                                     trend: quiet ? WeekShots.trend : nil,
+                                     seenAgain: scrollTo == "seen" ? WeekShots.seenAgain.lineup : [],
+                                     seenLines: WeekShots.seenAgain.lines,
+                                     finished: true, now: now, calendar: WeekShots.ny)
         return (plan, all, mineRaw)
     }
 
@@ -288,7 +306,7 @@ struct WeekShotFeed: View {
                 .onAppear {
                     guard let scrollTo else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                        proxy.scrollTo(scrollTo, anchor: scrollTo == "end" ? .bottom : .center)
+                        proxy.scrollTo(scrollTo, anchor: scrollTo == "end" ? .bottom : scrollTo == "seen" ? .top : .center)
                     }
                 }
             }
@@ -301,7 +319,7 @@ struct WeekShotFeed: View {
         case .caughtUp: return "end"
         case .dayRow: return "day"
         case .onThisDay: return "memory"
-        case .label(let t): return "label-" + t
+        case .label(let t): return t == SeenAgainCopy.label ? "seen" : "label-" + t
         case .night(let id, _): return id
         case .picks: return "picks"
         }
@@ -339,7 +357,7 @@ struct WeekShotFeed: View {
         case .night(let id, let band):
             if let p = d.posts.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 10) {
-                    if band == .publicNights, let s = d.plan.sources[id] { WeekSourceLine(text: s) }
+                    if band == .publicNights || band == .seenAgain, let s = d.plan.sources[id] { WeekSourceLine(text: s) }
                     FeedPostCard(post: .constant(p), showScore: false)
                 }
             }

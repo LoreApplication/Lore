@@ -145,6 +145,7 @@
 		E1A6E0010000000000000002 /* EngagementViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000002 /* EngagementViews.swift */; };
 		E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A6E0020000000000000003 /* EngagementScreenshots.swift */; };
 		3EE4A0010000000000000001 /* WeekRhythmViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE4A0020000000000000001 /* WeekRhythmViews.swift */; };
+		5EE4A6A10000000000000001 /* SeenAgainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EE4A6A10000000000000002 /* SeenAgainStore.swift */; };
 		3EE4A0010000000000000002 /* WeekRhythmExplore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3EE4A0020000000000000002 /* WeekRhythmExplore.swift */; };
 		B2A7C0DE0000000000000102 /* ProfileHeaderDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A7C0DE0000000000000202 /* ProfileHeaderDrop.swift */; };
 		B2A7C0DE0000000000000101 /* ActivityInviteInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A7C0DE0000000000000201 /* ActivityInviteInbox.swift */; };
@@ -367,6 +368,7 @@
 		E1A6E0020000000000000002 /* EngagementViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementViews.swift; sourceTree = "<group>"; };
 		E1A6E0020000000000000003 /* EngagementScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngagementScreenshots.swift; sourceTree = "<group>"; };
 		3EE4A0020000000000000001 /* WeekRhythmViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekRhythmViews.swift; sourceTree = "<group>"; };
+		5EE4A6A10000000000000002 /* SeenAgainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeenAgainStore.swift; sourceTree = "<group>"; };
 		3EE4A0020000000000000002 /* WeekRhythmExplore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeekRhythmExplore.swift; sourceTree = "<group>"; };
 		B2A7C0DE0000000000000202 /* ProfileHeaderDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileHeaderDrop.swift; sourceTree = "<group>"; };
 		B2A7C0DE0000000000000201 /* ActivityInviteInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityInviteInbox.swift; sourceTree = "<group>"; };
@@ -594,6 +596,7 @@
 				E1A6E0020000000000000002 /* EngagementViews.swift */,
 				E1A6E0020000000000000003 /* EngagementScreenshots.swift */,
 				3EE4A0020000000000000001 /* WeekRhythmViews.swift */,
+				5EE4A6A10000000000000002 /* SeenAgainStore.swift */,
 				3EE4A0020000000000000002 /* WeekRhythmExplore.swift */,
 				B2A7C0DE0000000000000202 /* ProfileHeaderDrop.swift */,
 				B2A7C0DE0000000000000201 /* ActivityInviteInbox.swift */,
@@ -1060,6 +1063,7 @@
 				E1A6E0010000000000000002 /* EngagementViews.swift in Sources */,
 				E1A6E0010000000000000003 /* EngagementScreenshots.swift in Sources */,
 				3EE4A0010000000000000001 /* WeekRhythmViews.swift in Sources */,
+				5EE4A6A10000000000000001 /* SeenAgainStore.swift in Sources */,
 				3EE4A0010000000000000002 /* WeekRhythmExplore.swift in Sources */,
 				B2A7C0DE0000000000000102 /* ProfileHeaderDrop.swift in Sources */,
 				B2A7C0DE0000000000000101 /* ActivityInviteInbox.swift in Sources */,

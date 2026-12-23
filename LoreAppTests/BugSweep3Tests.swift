@@ -280,4 +280,29 @@ final class BugSweep3Tests: XCTestCase {
         XCTAssertEqual(sent["bio"] as? String, "Late sets")
         XCTAssertEqual(profile.displayName, "")
     }
+
+    // MARK: The Follow pill
+
+    /// Its ink sat on the crimson accent, about 3.3:1.
+    func testTheFollowPillsInkReadsOnItsFill() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            let renderer = ImageRenderer(content: FollowPill(state: .none, action: {}).environment(\.colorScheme, scheme))
+            let image = try XCTUnwrap(renderer.uiImage?.cgImage)
+            // Inside the capsule, left of the word: the pill has 14 pt of padding.
+            let context = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: -8, y: -CGFloat(image.height) / 2,
+                                           width: CGFloat(image.width), height: CGFloat(image.height)))
+            let data = try XCTUnwrap(context.data)
+            let pixel = (0..<4).map { data.load(fromByteOffset: $0, as: UInt8.self) }
+            XCTAssertEqual(pixel[3], 255, "on the pill")
+            let fill = (red: Double(pixel[0]) / 255, green: Double(pixel[1]) / 255, blue: Double(pixel[2]) / 255)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            UIColor(RequestPill.foreground(filled: true))
+                .resolvedColor(with: UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light))
+                .getRed(&r, green: &g, blue: &b, alpha: &a)
+            XCTAssertGreaterThanOrEqual(Contrast.ratio((red: Double(r), green: Double(g), blue: Double(b)), fill), 4.5)
+        }
+    }
 }

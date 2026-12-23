@@ -1221,10 +1221,22 @@ final class AutoDraftModel: ObservableObject {
     /// stop kept on the card with its place, time and up to 6 photos (and how many more stayed
     /// in the library, for "+2 more in your library"). Nil with no stops left.
     func makeFlow() async -> FlowState? {
-        let kept = includedStops
-        guard !kept.isEmpty else { return nil }
+        guard !includedStops.isEmpty else { return nil }
         opening = true
         defer { opening = false }
+        // The card can still be edited while photos load (iCloud), so this goes on until the photos
+        // of the stops as they are now are all read.
+        var images: [String: UIImage] = [:]
+        var tried = Set<String>()
+        while let id = includedStops.lazy.flatMap({ NightDraftRules.pickPhotos($0.photoIds) })
+            .first(where: { !tried.contains($0) }) {
+            // The debrief was closed while the photos loaded: nothing opens.
+            guard !Task.isCancelled else { return nil }
+            tried.insert(id)
+            images[id] = await sources.image(for: id)
+        }
+        let kept = includedStops
+        guard !Task.isCancelled, !kept.isEmpty else { return nil }
         var flow = FlowState()
         flow.date = nightDate
         // A calendar event names the night only through a stop that's kept (sure, or "Were you
@@ -1492,7 +1504,9 @@ struct NightDraftCard<Fallback: View>: View {
                 if draft.photoAccess == .denied { photosOff.padding(.top, Theme.spaceLG) }
             }
         }
-        .task { await draft.buildIfNeeded() }
+        // By draft: a second one put in this card's place has to be built too, or it says
+        // "Drafting last night…" for good.
+        .task(id: ObjectIdentifier(draft)) { await draft.buildIfNeeded() }
         // Back from iOS Settings, where photo access may have been turned on.
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }

@@ -153,7 +153,7 @@ final class AuthModel: ObservableObject {
     private func clearDataLeftBy(_ lastUserId: String?) {
         guard Self.isAccountSwitch(wasSignedIn: lastUserId != nil, previousUserId: lastUserId,
                                    newUserId: SupabaseAPI.shared.userId) else { return }
-        clearThisPhonesAccountData(keepsNewInvite: true)
+        clearThisPhonesAccountData(of: lastUserId, keepsNewInvite: true)
     }
 
     /// At launch: the friend's night or plan a link asked for before iOS closed Lore, if it never
@@ -480,7 +480,7 @@ final class AuthModel: ObservableObject {
                                            newUserId: resetUserId) else { return }
                 await PushManager.shared.sessionWillEnd()
                 if let uid = previousUserId { NightOutbox.shared.removeHeldEdits(ownerId: uid) }
-                self.clearThisPhonesAccountData()
+                self.clearThisPhonesAccountData(of: previousUserId)
                 // The last account's open links and claim notice go too, as at log out.
                 self.nightShareTokens = [:]
                 self.forgetOpenRequests()
@@ -516,7 +516,7 @@ final class AuthModel: ObservableObject {
                 // gone. Clean up as log out does and go back to the login screen rather than stay
                 // half signed in. Push gets the old token, since the stored one is gone.
                 await PushManager.shared.sessionWillEnd(bearer: previousToken)
-                clearThisPhonesAccountData()
+                clearThisPhonesAccountData(of: previousUserId)
                 nightShareTokens = [:]
                 forgetOpenRequests()
                 forgetInviteState(includingNightLink: true)
@@ -597,9 +597,9 @@ final class AuthModel: ObservableObject {
             // An edit held for a conflict doesn't wait past a log out.
             NightOutbox.shared.removeHeldEdits(ownerId: uid)
         }
-        // Unlike delete account, log out doesn't wait for photo uploads: unsent photos are
-        // dropped with the rest of this account's data, and a pass still running stops.
-        clearThisPhonesAccountData()
+        // Unlike delete account, log out doesn't wait for photo uploads: a pass still running stops,
+        // and unsent photos wait on the phone for this account to sign in again.
+        clearThisPhonesAccountData(of: ending?.userId)
         // A link opened while signed in is held here too (`holdLink`). Its claim token went with
         // the rest above; its code and night must not prefill the next person's sign-up with
         // "Sign up and get the night" for a night that was never theirs (delete account clears
@@ -631,13 +631,20 @@ final class AuthModel: ObservableObject {
 
     /// What this phone keeps for the signed-in account that the next person to sign in here must
     /// not get. Log out and delete account both run it, after the session is cleared, so the two
-    /// can't drift apart again. `keepsNewInvite`: it clears what an earlier account left, so an invite
+    /// can't drift apart again. `owner` is the account that is leaving; `forGood`: it was deleted, so
+    /// nothing waits for it. `keepsNewInvite`: it clears what an earlier account left, so an invite
     /// link opened since, signed out, stays for the person signing in.
     @MainActor
-    private func clearThisPhonesAccountData(keepsNewInvite: Bool = false) {
-        // Photos still waiting to upload, and their files on disk. An upload pass that is still
-        // running checks the queue before each request, so it sends nothing more.
-        StopPhotoUploads.shared.removeAll()
+    private func clearThisPhonesAccountData(of owner: String? = nil, forGood: Bool = false,
+                                            keepsNewInvite: Bool = false) {
+        // Photos still waiting to upload leave the queue. An upload pass that is still running
+        // checks the queue before each request, so it sends nothing more.
+        if forGood {
+            StopPhotoUploads.shared.removeAll()
+            if let owner { StopPhotoUploads.shared.forgetKept(ownerId: owner) }
+        } else {
+            StopPhotoUploads.shared.setAside(fallbackOwner: owner)
+        }
         // A half-logged night on New night out, and its photos.
         LogDraftStore.shared.clear()
         // Visit detection, and a detected visit waiting for the morning debrief (it names this
@@ -732,7 +739,8 @@ final class AuthModel: ObservableObject {
         // Nights this account logged that never reached the server: there is no account to
         // send them to now. (Log out keeps them for when the account signs in again.)
         // The same for friends' stops added to its nights (overlapping nights).
-        if let uid = SupabaseAPI.shared.userId {
+        let deletedId = SupabaseAPI.shared.userId
+        if let uid = deletedId {
             NightOutbox.shared.removeAll(ownerId: uid)
             OverlapAddOutbox.shared.store?.removeAll(ownerId: uid)
         }
@@ -742,7 +750,7 @@ final class AuthModel: ObservableObject {
         SupabaseAPI.shared.resetVerifiers.clear()
         // Unsent photos, the half-logged night, the pending visit, visit detection, the compare
         // cache, the last-night reminder, the image cache.
-        clearThisPhonesAccountData()
+        clearThisPhonesAccountData(of: deletedId, forGood: true)
         // Every preference Lore has saved on this phone (onboarding seen, prompts dismissed,
         // sort order, the last debrief date), including keys added after this was written.
         if let domain = Bundle.main.bundleIdentifier {

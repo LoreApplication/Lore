@@ -28,6 +28,7 @@ final class LogOutCleanupTests: XCTestCase {
     private var fake: FakeVisitMonitor!
     private let uid = "11111111-1111-4111-8111-111111111111"
     private let nightId = "55555555-5555-4555-8555-555555555555"
+    private let other = "99999999-9999-4999-8999-9999999999f1"
     private let stopId = "66666666-6666-4666-8666-666666666666"
 
     override func setUp() async throws {
@@ -44,7 +45,8 @@ final class LogOutCleanupTests: XCTestCase {
     override func tearDown() async throws {
         StubNetwork.stop()
         LocationManager.shared.visits = realVisits
-        StopPhotoUploads.shared.discard(nightId: nightId)
+        StopPhotoUploads.shared.removeAll()
+        for id in [uid, other] { StopPhotoUploads.shared.forgetKept(ownerId: id) }
         session.end()
     }
 
@@ -78,7 +80,7 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertEqual(fake.stops, 1)
     }
 
-    func testLogOutDropsUnsentPhotosEvenWhileUploading() async {
+    func testLogOutEmptiesTheQueueEvenWhileUploading() async {
         let staged = stagePhotos()
         XCTAssertEqual(staged.count, 2)
         // A pass has these photos: log out doesn't wait for it, unlike delete account.
@@ -92,6 +94,38 @@ final class LogOutCleanupTests: XCTestCase {
         XCTAssertTrue(StopPhotoUploads.shared.busyNights.isEmpty)
         for photo in staged { XCTAssertNil(StopPhotoUploads.shared.jpeg(for: photo.id), "file left on disk") }
         XCTAssertFalse(auth.isLoggedIn)
+    }
+
+    /// Signed out (often by the server, mid-upload), the photos were gone for good.
+    func testUnsentPhotosWaitForTheirOwnAccount() async {
+        let staged = stagePhotos()
+        await AuthModel().logOut()
+        XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
+
+        session.signIn(other)
+        XCTAssertFalse(StopPhotoUploads.shared.bringBack(ownerId: other), "never another account's")
+        XCTAssertTrue(StopPhotoUploads.shared.items.isEmpty)
+
+        session.signIn(uid)
+        XCTAssertTrue(StopPhotoUploads.shared.bringBack(ownerId: uid))
+        XCTAssertEqual(StopPhotoUploads.shared.pending(for: nightId).map(\.id), staged.map(\.id))
+        XCTAssertEqual(StopPhotoUploads.shared.pending(for: nightId).map(\.stopId), [stopId, stopId])
+        for photo in staged { XCTAssertNotNil(StopPhotoUploads.shared.jpeg(for: photo.id)) }
+        XCTAssertFalse(StopPhotoUploads.shared.bringBack(ownerId: uid), "once")
+    }
+
+    func testAPhotoIsNeverSentByAnotherAccount() async {
+        let batch = stagePhotos(1)
+        session.signIn(other)
+        await SupabaseAPI.shared.uploadPendingStopPhotos(batch, nightId: nightId)
+        XCTAssertTrue(StubNetwork.requests.filter { $0.path.hasPrefix("/storage/") || $0.path.hasSuffix("/night_photos") }.isEmpty)
+    }
+
+    func testDeletingTheAccountDeletesItsWaitingPhotos() {
+        _ = stagePhotos()
+        StopPhotoUploads.shared.setAside(fallbackOwner: uid)
+        StopPhotoUploads.shared.forgetKept(ownerId: uid)
+        XCTAssertFalse(StopPhotoUploads.shared.bringBack(ownerId: uid))
     }
 
     func testLogOutClearsRankedCopies() async {

@@ -43,7 +43,7 @@ whats-new whats-new-dark whats-new-end
 share-editor-mid share-editor-mid-dark share-card-reveal share-card-reveal-0 share-card-reveal-1
 share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage-were-you-out
 engage-suggested engage-suggested-all engage-last-night
-nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark lists lists-all lists-empty lists-bars-only
+nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark nav-orbit-flip-dark lists lists-all lists-empty lists-bars-only
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-one profile-v2-friend-zero
 shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
@@ -69,9 +69,10 @@ share-end share-end-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
 stop-search-map stop-search-map-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
+lists-detail-empty-dark lists-detail-dark lists-add-places-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
-hof-reveal-ask hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-swap hof-night hof-night-dark
-hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs
+hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
+hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs hof-orbs-dark
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
@@ -80,11 +81,11 @@ perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-d
 perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-places-dark
 perm-places-later-dark perm-motion-dark perm-motion-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
-lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-gut-dark lognight-gut-guess-dark
-lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-gut lognight-reveal lognight-end
+lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-photos-dark lognight-photos-added-dark lognight-photos-empty-dark lognight-photos-off-dark lognight-gut-dark lognight-gut-guess-dark
+lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
-rank-gut rank-showdown rank-compare rank-night
+rank-gut rank-showdown rank-compare rank-night rank-night-dark
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
@@ -101,7 +102,7 @@ share-card-sky share-card-sky-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
-rank-compare@2 rank-night@2
+rank-compare@2 rank-night@2 rank-night-dark@2
 log-draft@2 log-empty@2 stop-search-map@2 who-selected@2 who-contacts@2 who-contacts@3 who-faster@2
 who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft-photo-ask@3 autodraft-log@2
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3
@@ -169,6 +170,8 @@ wait_for() {
     log-*@*|explore*@*|import-*@*) echo 10 ;;
     rank-*@*) echo 8 ;;
     *@*) echo 7 ;;
+    # Scrolls to the Hall of Fame shelf, again and again for 5 s after it appears.
+    hof-profile|hof-profile-dark) echo 7 ;;
     # The form opens, fills in and closes again.
     log-*-close) echo 11 ;;
     log-*) echo 8 ;;

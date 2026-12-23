@@ -104,7 +104,8 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheOrbitNavIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/ProfileV2Screenshots.swift")
-        for name in ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark"] {
+        for name in ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark",
+                     "nav-orbit-flip-dark"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
@@ -142,8 +143,8 @@ final class ScreenshotTourTests: XCTestCase {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift") + text("LoreApp/Views/HallOfFameScreenshots.swift")
         XCTAssertTrue(harness.contains("HallOfFameShots.screens.contains(name)"), "the harness doesn't open them")
-        for name in ["hof-reveal-ask", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full", "hof-swap",
-                     "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
+        for name in ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark",
+                     "hof-reveal-full", "hof-reveal-full-dark", "hof-swap", "hof-swap-dark", "hof-orbs-dark", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
                      "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
@@ -192,14 +193,15 @@ final class ScreenshotTourTests: XCTestCase {
         let shots = try text("LoreApp/Views/LogNightRitual.swift")
         let harness = try text("LoreApp/LoreApp.swift")
         XCTAssertTrue(harness.contains("LogNightShotScreen.screens.contains(name)"), "not in the harness")
-        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "gut", "gut-guess",
+        let steps = ["sun", "stars", "stops", "named", "guess", "add", "nophotos", "photos", "photos-added",
+                     "photos-empty", "photos-off", "gut", "gut-guess",
                      "showdown", "faceoff", "reveal", "reveal-good", "reveal-meh", "reveal-reduce",
                      "end"]
         for step in steps {
             XCTAssertTrue(screens.contains("lognight-\(step)-dark"), "lognight-\(step)-dark isn't shot on PRs")
             XCTAssertTrue(shots.contains("\"\(step)\""), "\(step) isn't a LogNightShotScreen step")
         }
-        for light in ["stops", "gut", "reveal", "end"] {
+        for light in ["stops", "photos", "gut", "reveal", "end"] {
             XCTAssertTrue(screens.contains("lognight-\(light)"), "lognight-\(light) isn't shot on PRs")
         }
     }
@@ -219,5 +221,44 @@ final class ScreenshotTourTests: XCTestCase {
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("WeekShotScreen(name: name)"), "the harness doesn't route week- screens")
+    }
+
+    /// #396: `hof-profile` scrolled once, 1.5 s after it appeared, and was captured 4 s after
+    /// launch, so a slow start was shot unscrolled, with no Hall of Fame shelf. It now keeps
+    /// scrolling, and the script waits longer than the other still screens get.
+    func testTheHallOfFameProfileShotHasTimeToScroll() throws {
+        let script = try text("scripts/ci-screenshots.sh")
+        XCTAssertTrue(script.contains("\n    hof-profile|hof-profile-dark) echo 7 ;;\n"),
+                      "hof-profile is captured before its scroll can land")
+        let shots = try text("LoreApp/Views/HallOfFameScreenshots.swift")
+        XCTAssertTrue(shots.contains("for _ in 0..<10 {"), "hof-profile scrolls only once")
+    }
+
+    /// #396 audit: the reveal shots added the add flow's edge padding, which the add flow
+    /// doesn't give the reveal, so they didn't look like the app.
+    func testTheRevealShotsAreEdgeToEdge() throws {
+        let shots = try text("LoreApp/Views/HallOfFameScreenshots.swift")
+        XCTAssertFalse(shots.contains("edgePadding"), "a Hall of Fame shot pads the reveal")
+        let harness = try text("LoreApp/LoreApp.swift")
+        XCTAssertFalse(harness.contains("RevealStepView(result: result, onDone: {})\n                    .padding("),
+                       "the reveal demo pads the reveal")
+    }
+
+    /// #396 audit: the feed shot had no header or tab bar, and the Make room sheet sat over nothing.
+    func testTheHallOfFameShotsShowTheScreensAroundThem() throws {
+        let shots = try text("LoreApp/Views/HallOfFameScreenshots.swift")
+        XCTAssertTrue(shots.contains("FeedCardsShot(posts: HallOfFameShots.feedPosts"), "the feed has no header or tab bar")
+        XCTAssertTrue(shots.contains("reveal.sheet(isPresented:"), "Make room isn't over the reveal")
+        XCTAssertTrue(shots.contains("fixture.drawsMap = true"), "the night shot's map is blank offline")
+    }
+
+    /// #396 audit: the app fixes that only show on screen, held in the source.
+    func testTheHallOfFameViewsKeepTheirAuditFixes() throws {
+        let views = try text("LoreApp/Views/HallOfFameViews.swift")
+        XCTAssertTrue(views.contains("personFaceColor(id)\n"), "a face differs from the person's avatar")
+        XCTAssertTrue(views.contains(".padding(.horizontal, 14).padding(.vertical, 12)\n            .frame(maxWidth: .infinity, minHeight: 92"),
+                      "the ask's words can reach the card's edges")
+        XCTAssertTrue(views.contains(".overlay(alignment: .topLeading) {\n                        Ellipse()"),
+                      "the friends line's glow can stretch its card again")
     }
 }

@@ -47,6 +47,62 @@ public func stopSummaryLines(stopIds: [String], items: [String: Venue],
     }
 }
 
+/// The stops listed on a night's face-off card: the first few names in the order they happened,
+/// then how many are left ("+2 more"). Missing and unnamed stops are skipped. A night with none
+/// has no names and no "more" line, so the card draws nothing for it.
+public struct StopListPreview: Equatable {
+    public let names: [String]
+    public let hidden: Int
+
+    public var moreLine: String? { hidden > 0 ? "+\(hidden) more" : nil }
+
+    /// Every line, top to bottom.
+    public var lines: [String] { names + [moreLine].compactMap { $0 } }
+
+    public static let empty = StopListPreview(names: [], hidden: 0)
+
+    public init(names: [String], hidden: Int) {
+        self.names = names
+        self.hidden = hidden
+    }
+
+    public init(stopIds: [String], items: [String: Venue], limit: Int = 3) {
+        let all = stopSummaryLines(stopIds: stopIds, items: items, highlights: [])
+            .map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        let shown = max(0, limit)
+        self.init(names: Array(all.prefix(shown)), hidden: max(0, all.count - shown))
+    }
+
+    /// One row of the route drawn beside the names: a dot, joined to its neighbours by a line.
+    public struct RouteRow: Equatable {
+        public let text: String
+        /// The "+N more" row, which gets a hollow dot.
+        public let isMore: Bool
+        public let lineAbove: Bool
+        public let lineBelow: Bool
+    }
+
+    /// `lines` with their route. A single stop is a dot with no line.
+    public var route: [RouteRow] {
+        let all = lines
+        return all.enumerated().map { i, text in
+            RouteRow(text: text, isMore: i >= names.count, lineAbove: i > 0, lineBelow: i < all.count - 1)
+        }
+    }
+}
+
+/// The line under a face-off card's title. A night's card has none: its stops tell it apart.
+public func faceOffSubtitle(_ sub: String, isNight: Bool) -> String? {
+    isNight || sub.isEmpty ? nil : sub
+}
+
+/// What VoiceOver reads for a face-off card: the title, the line under it when one shows, the stops.
+public func faceOffSpokenLabel(title: String, sub: String, isNight: Bool, stops: StopListPreview) -> String {
+    ([title, faceOffSubtitle(sub, isNight: isNight) ?? ""] + stops.lines)
+        .filter { !$0.isEmpty }.joined(separator: ", ")
+}
+
 /// Words on the re-rank sheet (`RerankView`).
 /// `firstRank`: the item has no bucket yet, so it's being ranked, not re-ranked.
 /// `mustRank`: the sheet Edit Night opens after Save for a stop it just added. It has no close

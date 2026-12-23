@@ -3,7 +3,8 @@ import LoreCore
 
 // The bottom nav, "Orbit" (nav round 2, Dec 19 pick): the tabs are planets on one dashed arc,
 // the tab you're on fills in and gets a small moon that slowly goes around it, and Log a night
-// is a glowing pastel sun in the middle that sends out two soft rings when tapped. Sizes and
+// is a glowing pastel sun in the middle that sends out two soft rings when tapped, while its plus
+// flips over once like a coin (`OrbitFlippingPlus`). Sizes and
 // places come from LoreCore's `OrbitNav`, where they are tested.
 //
 // Accessibility: every planet and the sun are at least 44 pt; the labels grow with Dynamic Type
@@ -347,9 +348,42 @@ struct OrbitLabel: View {
     }
 }
 
+/// The sun's plus (the mockup's `ic("plus", 30, 2.7)`), which turns over once like a coin on each
+/// tap (`OrbitNav.plusFlip`). Only the plus turns: it's the one small layer SwiftUI has to spin,
+/// and the sun and its rings are left alone. With Reduce Motion it stays still.
+struct OrbitFlippingPlus: View {
+    /// Taps so far; each one flips it.
+    let taps: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.orbitStillFlip) private var stillFlip
+    @State private var turn: Double = 0
+
+    var body: some View {
+        OrbitIconView(icon: .plus, size: 30, lineWidth: 2.7)
+            .foregroundStyle(Facelift.Colors.ink)
+            .rotation3DEffect(.degrees(stillFlip ?? turn), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .onChange(of: taps) { _, _ in
+                guard let flip = OrbitNav.plusFlip(reduceMotion: reduceMotion) else { return }
+                withAnimation(.spring(response: flip.response, dampingFraction: flip.damping)) { turn += flip.degrees }
+            }
+    }
+}
+
+private struct OrbitStillFlipKey: EnvironmentKey {
+    static let defaultValue: Double? = nil
+}
+
+extension EnvironmentValues {
+    /// Screenshots: the plus held part way through its flip, in degrees.
+    var orbitStillFlip: Double? {
+        get { self[OrbitStillFlipKey.self] }
+        set { self[OrbitStillFlipKey.self] = newValue }
+    }
+}
+
 /// Log a night: the glowing pastel sun, with its rings.
 struct OrbitSun: View {
-    /// Taps so far; each one sends out the rings.
+    /// Taps so far; each one sends out the rings and flips the plus.
     let taps: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -385,11 +419,7 @@ struct OrbitSun: View {
                     // `.grain`: the overlay noise at 0.7.
                     .faceliftGrain()
                     .clipShape(Circle())
-                    .overlay {
-                        // The mockup's plus (`ic("plus", 30, 2.7)`).
-                        OrbitIconView(icon: .plus, size: 30, lineWidth: 2.7)
-                            .foregroundStyle(Facelift.Colors.ink)
-                    }
+                    .overlay { OrbitFlippingPlus(taps: taps) }
                     .brightness(bright ? 0.08 : 0)
                     .frame(width: d, height: d)
             }

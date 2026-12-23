@@ -318,14 +318,7 @@ struct ProfileV2TabBar: View {
 struct ProfileTileStat: Identifiable, Equatable {
     let value: String
     let label: String
-    /// The weeks behind "weeks in a row", for its heat. Nil for every other stat.
-    var streakWeeks: Int? = nil
     var id: String { label }
-    /// Drawn on the banner's ink chip, in this heat (from 2 weeks on).
-    var chipHeat: StreakHeatTier? {
-        streakWeeks.flatMap { StreakHeatBanner.showsChip(weeks: $0) ? StreakHeatTier(weeks: $0) : nil }
-    }
-    var showsChip: Bool { chipHeat != nil }
     /// What VoiceOver reads: "60 nights", "3 weeks in a row", "Top 5% in NYC" (one phrase, not
     /// "60, nights").
     var spoken: String { "\(value) \(label)" }
@@ -436,14 +429,9 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
         HStack(spacing: 0) {
             ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
                 if index > 0 {
-                    // The streak's chip has an edge of its own, so it needs no hairline by it.
-                    if stat.showsChip || stats[index - 1].showsChip {
-                        Color.clear.frame(width: 14, height: 1)
-                    } else {
-                        Rectangle().fill(Facelift.Colors.ink.opacity(0.14)).frame(width: 1)
-                            .padding(.horizontal, 16)
-                            .accessibilityHidden(true)
-                    }
+                    Rectangle().fill(Facelift.Colors.ink.opacity(0.14)).frame(width: 1)
+                        .padding(.horizontal, 16)
+                        .accessibilityHidden(true)
                 }
                 statCell(stat)
             }
@@ -451,68 +439,35 @@ struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
         .fixedSize()
     }
 
-    /// The number over its label. From 2 weeks on the streak's sits on the ink chip, in its heat.
-    @ViewBuilder private func statCell(_ stat: ProfileTileStat) -> some View {
-        let cell = VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                if let heat = stat.chipHeat {
-                    StreakFlame(heat: heat, font: .system(.footnote, weight: .bold), onInk: true)
-                }
-                valueText(stat).tracking(-0.2)
-            }
+    /// The number over its label.
+    private func statCell(_ stat: ProfileTileStat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            valueText(stat).tracking(-0.2)
             labelText(stat)
         }
         .fixedSize()
-        Group {
-            if stat.showsChip {
-                cell
-                    .padding(.horizontal, CGFloat(Spec.chipHorizontal)).padding(.vertical, CGFloat(Spec.chipVertical))
-                    .background { chip }
-                    // Drawn into the gaps around the row, so the chip adds no height.
-                    .padding(.vertical, -CGFloat(Spec.chipVertical))
-            } else {
-                cell
-            }
-        }
         .statSpoken(stat)
     }
 
     /// At accessibility sizes: "32 nights" on a line of its own, wrapping between words.
-    @ViewBuilder private func largeStat(_ stat: ProfileTileStat) -> some View {
-        let line = HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if let heat = stat.chipHeat {
-                StreakFlame(heat: heat, font: .system(.footnote, weight: .bold), onInk: true)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                valueText(stat)
-                labelText(stat).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        Group {
-            if stat.showsChip {
-                line.padding(.horizontal, CGFloat(Spec.chipHorizontal)).padding(.vertical, 6).background { chip }
-            } else {
-                line
-            }
+    private func largeStat(_ stat: ProfileTileStat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            valueText(stat)
+            labelText(stat).fixedSize(horizontal: false, vertical: true)
         }
         .statSpoken(stat)
     }
 
-    private var chip: some View {
-        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(faceliftRGB(StreakHeatBanner.chip))
-    }
-
     private func valueText(_ stat: ProfileTileStat) -> Text {
-        let text = Text(stat.value).font(Facelift.Fonts.serifUpright(20, relativeTo: .title3))
-        if let heat = stat.chipHeat { return text.foregroundStyle(heat.gradient(onInk: true)) }
-        return text.foregroundStyle(Facelift.Colors.ink)
+        Text(stat.value)
+            .font(Facelift.Fonts.serifUpright(20, relativeTo: .title3))
+            .foregroundColor(Facelift.Colors.ink)
     }
 
     private func labelText(_ stat: ProfileTileStat) -> some View {
         Text(stat.label)
             .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
-            .foregroundColor(stat.showsChip ? faceliftRGB(StreakHeatBanner.chipLabel)
-                                            : Facelift.Colors.ink.opacity(Spec.labelOpacity))
+            .foregroundColor(Facelift.Colors.ink.opacity(Spec.labelOpacity))
     }
 }
 

@@ -147,6 +147,9 @@ final class HallOfFameTests: XCTestCase {
     func testTheCopyIsAnHonourNotAChore() {
         XCTAssertEqual(HallOfFame.title, "Hall of Fame")
         XCTAssertEqual(HallOfFame.fullTitle(year: 2026), "Your 2026 Hall of Fame is full")
+        // On the card it may only wrap around "Hall of Fame", never inside it or "is full".
+        XCTAssertEqual(HallOfFame.fullTitleKeepingPhrases(year: 2026),
+                       "Your 2026 Hall\u{00A0}of\u{00A0}Fame is\u{00A0}full")
         XCTAssertEqual(HallOfFame.fullLine(limit: 5), "It keeps 5 nights a year. Swap one out to make room.")
         let all = [HallOfFame.askTitle, HallOfFame.askLine, HallOfFame.askYes, HallOfFame.markedTitle,
                    HallOfFame.markedLine, HallOfFame.undo, HallOfFame.fullLine(), HallOfFame.swapAction,
@@ -161,5 +164,51 @@ final class HallOfFameTests: XCTestCase {
                                                          locale: Locale(identifier: "en_US")),
                        "Hall of Fame, \(formatDateLabel("2026-10-31", locale: Locale(identifier: "en_US"))): Halloween")
         XCTAssertEqual(HallOfFame.tileAccessibilityLabel(title: "Halloween", day: ""), "Hall of Fame: Halloween")
+    }
+
+    /// The gold seal drops detail as it shrinks: lettering first, then ticks and laurels.
+    func testSealDetailBySize() {
+        for size in [18.0, 20, 22, 24, 26] { XCTAssertEqual(HallOfFameSeal.detail(size: size), .small, "\(size)") }
+        for size in [30.0, 36, 40, HallOfFameSeal.row, HallOfFameSeal.shelf, HallOfFameSeal.friends, HallOfFameSeal.photo,
+                     HallOfFameSeal.slot, 72] {
+            XCTAssertEqual(HallOfFameSeal.detail(size: size), .full, "\(size)")
+        }
+    }
+
+    func testEmptySlotRingClearsTheWholeGhostSeal() {
+        for size in [HallOfFameSeal.friends, 52, HallOfFameSeal.slot, 72] {
+            let inner = HallOfFameSeal.emptyRingDiameter(size: size) - 2 * HallOfFameSeal.emptyRingWidth
+            XCTAssertEqual((inner - size * HallOfFameSeal.outerEdge) / 2, HallOfFameSeal.emptyRingGap,
+                           accuracy: 0.0001, "\(size)")
+        }
+    }
+
+    /// The reveal's ask sat under a full-height photo, behind the pinned buttons, so nobody saw it
+    /// without scrolling. The photo gives up just enough height.
+    func testTheRevealPhotoMakesRoomForTheAsk() {
+        // A 6.3" phone: about 613 pt above the buttons, 385 from the photo's bottom to the card's.
+        let height = HallOfFameSeal.revealPhotoHeight(viewport: 613, belowPhoto: 385)
+        XCTAssertLessThanOrEqual(height + 385 + HallOfFameSeal.revealCardGap, 613)
+        XCTAssertEqual(height, 178)
+        // Room to spare: the full photo. Not measured, or no card: the full photo.
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 800, belowPhoto: 385), 318)
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 0, belowPhoto: 385), 318)
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 613, belowPhoto: 0), 318)
+        // A small phone: the photo stops shrinking, and the page scrolls the rest.
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 450, belowPhoto: 385), 120)
+    }
+
+    /// #396 audit: 8 pt under the card left the marked card's glow cut off in a flat line.
+    func testTheRevealLeavesRoomForTheWholeGlow() {
+        XCTAssertGreaterThanOrEqual(HallOfFameSeal.revealCardGap,
+                                    HallOfFameSeal.markedGlowYDark + 2 * HallOfFameSeal.markedGlowRadiusDark)
+        XCTAssertGreaterThanOrEqual(HallOfFameSeal.revealCardGap,
+                                    HallOfFameSeal.markedGlowYLight + 2 * HallOfFameSeal.markedGlowRadiusLight)
+    }
+
+    /// #396 audit: the moon peeked out under the reveal's photo, like a hidden button.
+    func testTheRevealMoonAndItsHaloStayBelowThePhoto() {
+        // The photo's bottom is `overlap` below the sky's top.
+        XCTAssertGreaterThan(RevealSky.moonTop - RevealSky.moonHalo, RevealSky.overlap)
     }
 }

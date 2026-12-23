@@ -40,13 +40,11 @@ public enum StreakHeatTier: Int, CaseIterable, Comparable, Sendable {
 }
 
 /// A tier's colors. Light values are deep, for a white page and its warm cards; dark values are
-/// bright, for the dark page and for the ink chip on the pastel banner (the banner is the same in
-/// both modes, so its chip is too).
+/// bright, for the dark page.
 public struct StreakHeatStyle: Equatable, Sendable {
     /// The number and words: 4.5:1 on the page, a card, a fill, and the tier's own wash on each.
     public let ink: ColorPair
-    /// The flame's gradient, top then bottom: 3:1 on the same grounds in light mode, 4.5:1 in dark
-    /// (the banner sets the number in it).
+    /// The flame's gradient, top then bottom: 3:1 on the same grounds.
     public let flameTop: ColorPair
     public let flameBottom: ColorPair
     /// The glow behind the flame. Clear while cold, stronger with each tier, quieter on white.
@@ -96,16 +94,4 @@ public struct StreakHeatStyle: Equatable, Sendable {
                                    bottom: ColorPair(light: 0x7C0A94, dark: 0xFF9AD2), glow: 0.75, radius: 8)
         }
     }
-}
-
-/// The streak on the pastel profile banner. Bright heat colors don't read on pink and peach, so
-/// from 2 weeks on it sits on a small ink chip, as your photo does, in the tier's dark colors.
-public enum StreakHeatBanner {
-    /// The chip's ground.
-    public static let chip: UInt32 = FaceliftPalette.ink
-    /// "weeks in a row" on the chip.
-    public static let chipLabel: UInt32 = 0xD9D2C8
-
-    /// Whether `weeks` gets the chip. A cold count stays plain ink on the banner.
-    public static func showsChip(weeks: Int) -> Bool { StreakHeatTier(weeks: weeks) > .cold }
 }

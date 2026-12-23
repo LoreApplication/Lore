@@ -178,13 +178,13 @@ public enum ListsOverview {
     }
 
     /// Under the New list field. Lists are private to their owner (the server enforces it).
-    public static let newListHelp = "Your lists are private. Save places to them from your top 10s."
+    public static let newListHelp = "Your lists are private. Add places once it's made."
 
     /// The New list button, and while the request is out.
     public static func createTitle(saving: Bool) -> String { saving ? "Creating…" : "Create list" }
 
     /// A list with nothing on it yet (the list's own page).
-    public static let emptyListLine = "Save places here from your top 10s."
+    public static let emptyListLine = "Nothing here yet. Add the places you want on it."
 
     /// A list that was deleted while its page was open.
     public static let goneLine = "This list is gone."

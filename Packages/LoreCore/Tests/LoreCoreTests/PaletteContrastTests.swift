@@ -66,6 +66,9 @@ final class PaletteContrastTests: XCTestCase {
     func testAccentTextPairs() {
         assertReadable(Palette.accent, on: Palette.surface, "accent on surface")
         assertReadable(Palette.accent, on: Palette.accentWash, "accent on accentWash")
+        // Log a night's date pill and its "Add a stop" field: pink words, and the quiet line.
+        assertReadable(Palette.text, on: Palette.accentWash, "text on accentWash")
+        assertReadable(Palette.textSecondary, on: Palette.accentWash, "textSecondary on accentWash")
     }
 
     /// BB-28: digits on an accent fill (the share card's order badge) use `onAccent`. White on

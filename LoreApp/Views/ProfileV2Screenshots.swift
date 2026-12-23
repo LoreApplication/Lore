@@ -235,9 +235,11 @@ struct ProfileV2ShotScreen: View {
 // MARK: - Orbit nav
 
 /// The Orbit nav's screenshots, as the mockup's sheet shows it (nav round 2): Feed with the
-/// lore. title, and you (Profile) with a follow request's dot, in light and dark.
+/// lore. title, and you (Profile) with a follow request's dot, in light and dark. `nav-orbit-flip-dark`
+/// holds the sun's plus part way through its flip.
 enum OrbitShots {
-    static let screens = ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark"]
+    static let screens = ["nav-orbit-feed", "nav-orbit-feed-dark", "nav-orbit-you", "nav-orbit-you-dark",
+                          "nav-orbit-flip-dark"]
 }
 
 // MARK: - Nav v2
@@ -303,6 +305,9 @@ struct NavV2ShotScreen: View {
                 if let auth { ProfileV2ShotScreen(name: "profile-v2-nights", auth: auth, orbit: true) }
             case "nav-orbit-feed", "nav-orbit-feed-dark":
                 FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true, initial: "R")
+            case "nav-orbit-flip-dark":
+                FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true, initial: "R")
+                    .environment(\.orbitStillFlip, 52)
             default:
                 FeedCardsShot(posts: ScreenshotHarness.demoFeedWithCovers, bellDot: true)
             }

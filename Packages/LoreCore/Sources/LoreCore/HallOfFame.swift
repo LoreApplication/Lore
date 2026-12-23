@@ -55,6 +55,56 @@ public enum HallOfFameSeal {
     /// In a row of text.
     public static let row = 44.0
 
+    /// How much of the gold seal is drawn at a size.
+    public enum Detail: Equatable, Sendable {
+        /// Beside a line of text: the bezel, its dark backing and a bigger north star.
+        case small
+        /// The whole seal: inner ring, ticks, laurels, "HALL OF FAME" and its two dots.
+        case full
+    }
+
+    /// Only the tiny sizes (about 18 to 26 pt) are simplified.
+    public static func detail(size: Double) -> Detail {
+        size < 30 ? .small : .full
+    }
+
+    /// The gold bezel's outer edge as a share of the seal's size: radius 45.5 plus half of its
+    /// 2.3 stroke, in the 100 box.
+    public static let outerEdge = (45.5 + 2.3 / 2) * 2 / 100
+    /// The empty slot's dashed ring, and the clear space between it and the ghost seal.
+    public static let emptyRingWidth = 1.5
+    public static let emptyRingGap = 2.0
+
+    /// The dashed ring's outer diameter: outside the whole ghost seal, so a little wider than
+    /// `size` at the ask's 62.
+    public static func emptyRingDiameter(size: Double) -> Double {
+        size * outerEdge + 2 * (emptyRingGap + emptyRingWidth)
+    }
+
+    /// The reveal's photo: its full height, and the least it gives up to for the ask.
+    public static let revealPhotoFull = 318.0
+    public static let revealPhotoMin = 120.0
+    /// The marked card's pink glow (`#cm.on`): its blur radius and how far down it's thrown.
+    public static let markedGlowRadiusDark = 14.0
+    public static let markedGlowYDark = 22.0
+    public static let markedGlowRadiusLight = 12.0
+    public static let markedGlowYLight = 18.0
+    /// Clear space under the ask's card, above the buttons: the whole glow. A blurred shadow
+    /// fades out about two radii past where it's thrown, and the scroll view cuts it off at its
+    /// bottom edge, so with less room than this the glow ended in a flat line.
+    public static let revealCardGap = markedGlowYDark + 2 * markedGlowRadiusDark
+
+    /// How tall the reveal's photo is, so the Hall of Fame card under the rank is on screen
+    /// without scrolling: the reveal's buttons are pinned, and under a full photo the card sat
+    /// hidden behind them. `viewport` is the scrolling area's height and `belowPhoto` everything
+    /// from the photo's bottom to the card's bottom. Zero for either (not measured, or no card):
+    /// the full photo.
+    public static func revealPhotoHeight(viewport: Double, belowPhoto: Double) -> Double {
+        guard viewport > 0, belowPhoto > 0 else { return revealPhotoFull }
+        let room = (viewport - belowPhoto - revealCardGap).rounded(.down)
+        return min(revealPhotoFull, max(revealPhotoMin, room))
+    }
+
     public static let flightDuration = 0.7
     /// The ask's orb fills first, then the second one lifts off.
     public static let flightDelay = 0.35
@@ -71,6 +121,19 @@ public enum HallOfFameSeal {
     public static func flies(markedOnArrival: Bool, animates: Bool, still: Bool) -> Bool {
         animates && !still && !markedOnArrival
     }
+}
+
+/// The reveal's night sky behind the night's name, under its photo.
+public enum RevealSky {
+    /// How far up behind the photo the sky starts.
+    public static let overlap = 58.0
+    /// The moon's halo, beyond the moon itself.
+    public static let moonHalo = 8.0
+    /// The moon's top, from the sky's top, under a photo: wholly below it, halo too. Higher up it
+    /// showed as a sliver under the photo's rounded corner, like a half-hidden button.
+    public static let moonTop = overlap + 14
+    /// Room the night's day line leaves on the right, beside the moon.
+    public static let moonColumn = 32.0
 }
 
 public enum HallOfFame {
@@ -195,6 +258,13 @@ public enum HallOfFame {
     public static let markedLine = "On your profile. Tap to undo."
     public static let undo = "Take it out"
     public static func fullTitle(year: Int) -> String { "Your \(year) Hall of Fame is full" }
+    /// `fullTitle` as the reveal's card draws it: "Hall of Fame" and "is full" each stay on one
+    /// line (non-breaking spaces), so the title never wraps inside either.
+    public static func fullTitleKeepingPhrases(year: Int) -> String {
+        fullTitle(year: year)
+            .replacingOccurrences(of: title, with: title.replacingOccurrences(of: " ", with: "\u{00A0}"))
+            .replacingOccurrences(of: "is full", with: "is\u{00A0}full")
+    }
     public static func fullLine(limit: Int = perYearLimit) -> String {
         "It keeps \(limit) nights a year. Swap one out to make room."
     }

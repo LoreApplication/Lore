@@ -407,7 +407,7 @@ struct NightRecapView: View {
             // stops too); otherwise the route as before.
             // `#nMap`: the route on a map card, when the stops have places.
             if NightRouteMapCard.hasPlaces(orderedStops) {
-                NightRouteMapCard(stops: orderedStops)
+                NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true)
                     .padding(.top, Theme.spaceMD)
             }
             Group {
@@ -1651,6 +1651,8 @@ struct NightPageFixture {
     var scrollTo: String? = nil
     /// Friends whose side of the night is in their Hall of Fame.
     var hallOfFamePeople: [HallOfFamePerson] = []
+    /// PR screenshots: the route card's map is drawn, for shots with no map tiles.
+    var drawsMap = false
     /// PR screenshots of the other sky layouts (V2, V3). Nil: `NightSkyVariant.current`.
     var skyVariant: NightSkyVariant? = nil
 }

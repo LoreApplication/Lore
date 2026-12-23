@@ -6,12 +6,12 @@ import LoreCore
 // (`-LoreShotScreen <name>`). Made-up nights and people (no "Priya", no "Tacos and a long walk"),
 // drawn photos (`ProfileShots.photos`), no network, nothing saves. A `-dark` name is dark mode.
 //
-// - `hof-reveal-ask`: the reveal with the quiet "Hall of Fame?" card under the rank (the
+// - `hof-reveal-ask`(-dark): the reveal with the quiet "Hall of Fame?" card under the rank (the
 //   mockup's dashed slot and Yes).
 // - `hof-reveal-marked`(-dark): the same once it's in: the orb filled, "Hall of Fame", "On your
 //   profile. Tap to undo.", the warm edge and glow.
-// - `hof-reveal-full`: 2026 already holds 5 nights: "Your 2026 Hall of Fame is full", Swap one out.
-// - `hof-swap`: the Make room sheet.
+// - `hof-reveal-full`(-dark): 2026 already holds 5 nights: "Your 2026 Hall of Fame is full", Swap one out.
+// - `hof-swap`(-dark): the Make room sheet over the reveal with a full year.
 // - `hof-night`(-dark): your night page: the orb over Sam's and Ben's faces, "Sam and Ben put
 //   this in their Hall of Fame", "You did too", and Send to Sam, Ben and Maya.
 // - `hof-profile`(-dark): your profile with the Hall of Fame shelf under your #1 and Lately.
@@ -21,12 +21,12 @@ import LoreCore
 // - `hof-feed`(-dark): friends' nights in the feed: the rank chip ("#4 · 8.9") on a top-10 night,
 //   in dark glass on the cover, the score alone on a #14, faces and words for reactions, and
 //   "maya and Jake put this in their Hall of Fame".
-// - `hof-orbs`: the orb at every size it's drawn, still and breathing, on dark and light.
+// - `hof-orbs`(-dark): the orb at every size it's drawn, still and breathing, on dark and light.
 
 enum HallOfFameShots {
-    static let screens = ["hof-reveal-ask", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full",
-                          "hof-swap", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark",
-                          "hof-profile-friend", "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs"]
+    static let screens = ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full", "hof-reveal-full-dark",
+                          "hof-swap", "hof-swap-dark", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark",
+                          "hof-profile-friend", "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs", "hof-orbs-dark"]
 
     static func base(_ name: String) -> String {
         name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
@@ -71,6 +71,8 @@ enum HallOfFameShots {
     static var nightFixture: NightPageFixture {
         var fixture = NightPageShots.screen("night-page").fixture
         fixture.hallOfFamePeople = [sam, ben]
+        // No map tiles offline: the route card was a blank grey box.
+        fixture.drawsMap = true
         return fixture
     }
 
@@ -117,7 +119,6 @@ struct HallOfFameShotScreen: View {
     @State private var tab: ProfileTab = .nights
     @State private var scroll: ProfileScrollRequest? = nil
     @State private var headerSheet: ProfileHeaderSheet? = nil
-    @State private var posts: [FeedPost] = HallOfFameShots.feedPosts
 
     private var base: String { HallOfFameShots.base(name) }
 
@@ -132,11 +133,10 @@ struct HallOfFameShotScreen: View {
     @ViewBuilder private var content: some View {
         switch base {
         case "hof-reveal-ask", "hof-reveal-marked", "hof-reveal-full":
-            RevealStepView(result: HallOfFameShots.revealResult(person: "Ben, Jake"), onDone: {},
-                           nightTitle: { HallOfFameShots.fullYearTitles[$0] }, animatesIn: false)
-                .padding(AddFlowView.edgePadding)
+            reveal
         case "hof-swap":
-            Color.clear.sheet(isPresented: .constant(true)) {
+            // Over the screen it opens from: the reveal with a full year.
+            reveal.sheet(isPresented: .constant(true)) {
                 HallOfFameSwapSheet(year: 2026, nights: HallOfFameShots.fullYear,
                                     titleFor: { HallOfFameShots.fullYearTitles[$0] }, onSwap: { _ in })
             }
@@ -147,8 +147,19 @@ struct HallOfFameShotScreen: View {
             VStack(spacing: 0) {
                 HeaderView(tab: .profile, followRequests: 0)
                 ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
-                            headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: .people))
+                            headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: .nights))
                 TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
+            }
+            // The shelf sits under your #1 and Lately, below the fold: scroll it into view.
+            // An `@<page>` shot does its own scrolling.
+            // Again every half second for 5 s: one scroll can miss a slow start. Each is 300 pt
+            // from the top, so repeats don't add up. `wait_for` in ci-screenshots.sh allows 7 s.
+            .task {
+                guard ScreenshotHarness.page == 1 else { return }
+                for _ in 0..<10 {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    ShotPage.scroll(down: 300)
+                }
             }
         case "hof-profile-friend":
             NavigationStack {
@@ -159,15 +170,17 @@ struct HallOfFameShotScreen: View {
         case "hof-card", "hof-card-plain":
             card(hallOfFame: base == "hof-card")
         case "hof-feed":
-            ScrollView {
-                VStack(alignment: .leading, spacing: Theme.spaceXXL) {
-                    ForEach($posts) { $post in FeedPostCard(post: $post, showScore: true) }
-                }
-                .padding(.horizontal, Theme.pageEdge).padding(.vertical, Theme.spaceLG)
-            }
+            // As RootView draws Feed: header, the cards, the tab bar.
+            FeedCardsShot(posts: HallOfFameShots.feedPosts, initial: "R")
         default:
             orbs
         }
+    }
+
+    /// The reveal edge to edge, as the add flow shows it.
+    private var reveal: some View {
+        RevealStepView(result: HallOfFameShots.revealResult(person: "Ben, Jake"), onDone: {},
+                       nightTitle: { HallOfFameShots.fullYearTitles[$0] }, animatesIn: false)
     }
 
     private var friendFixture: ProfileV2Fixture {
@@ -227,7 +240,7 @@ struct HallOfFameShotScreen: View {
             HallOfFameStore.shared.setForScreenshots([])
         case "hof-reveal-marked":
             HallOfFameStore.shared.setForScreenshots([HallOfFameMark(nightId: HallOfFameShots.revealNightId, day: "2026-12-12")])
-        case "hof-reveal-full":
+        case "hof-reveal-full", "hof-swap":
             HallOfFameStore.shared.setForScreenshots(HallOfFameShots.fullYear)
         case "hof-night":
             model.db = NightPageShots.database

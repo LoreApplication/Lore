@@ -74,14 +74,12 @@ struct MatteFace: View {
 struct StreakFlame: View {
     let heat: StreakHeatTier
     var font: Font = Theme.caption
-    /// On the profile banner's ink chip, which is dark in both modes.
-    var onInk = false
 
     var body: some View {
         Image(systemName: heat.symbol)
             .font(font)
-            .foregroundStyle(heat.gradient(onInk: onInk))
-            .shadow(color: heat.glowColor(onInk: onInk), radius: CGFloat(heat.style.glowRadius))
+            .foregroundStyle(heat.gradient)
+            .shadow(color: heat.glowColor, radius: CGFloat(heat.style.glowRadius))
             .accessibilityHidden(true)
     }
 }
@@ -92,16 +90,13 @@ extension StreakHeatTier {
     /// The tint behind a streak pill.
     var washColor: Color { faceliftAdaptive(style.wash) }
 
-    /// The flame's gradient. `onInk` is always the dark mode's bright pair.
-    func gradient(onInk: Bool = false) -> LinearGradient {
-        LinearGradient(colors: onInk ? [faceliftRGB(style.flameTop.dark), faceliftRGB(style.flameBottom.dark)]
-                                     : [faceliftAdaptive(style.flameTop), faceliftAdaptive(style.flameBottom)],
+    /// The flame's gradient.
+    var gradient: LinearGradient {
+        LinearGradient(colors: [faceliftAdaptive(style.flameTop), faceliftAdaptive(style.flameBottom)],
                        startPoint: .top, endPoint: .bottom)
     }
 
-    func glowColor(onInk: Bool = false) -> Color {
-        onInk ? faceliftRGB(style.glow.dark).opacity(style.glow.darkOpacity) : faceliftAdaptive(style.glow)
-    }
+    var glowColor: Color { faceliftAdaptive(style.glow) }
 }
 
 /// "5-week streak" with its flame, in its heat: the weekly recap's card, sheet and share image.

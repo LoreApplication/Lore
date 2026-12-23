@@ -42,6 +42,18 @@ public struct OutboxTag: Codable, Equatable, Hashable {
     }
 }
 
+/// Who was at one stop of a waiting night ("New group from here"): the stop's whole list of Lore
+/// accounts. Kept by the stop's id, so it stays on its stop when the night is reordered.
+public struct OutboxStopPeople: Codable, Equatable {
+    public var stopId: String
+    public var userIds: [String]
+
+    public init(stopId: String, userIds: [String]) {
+        self.stopId = stopId
+        self.userIds = userIds
+    }
+}
+
 /// One photo of a waiting night. Its bytes are in the account's `photos` folder, named by `id`.
 public struct OutboxPhoto: Codable, Equatable, Identifiable {
     /// Made on the phone. Names the file here and the object on the server, so uploading the same
@@ -148,7 +160,7 @@ public struct OutboxNight: Codable, Identifiable {
 
     /// True for a record that holds nothing but an edit (`forEdit`, `markOnlyEditsLeft`). It is sent as an
     /// edit, never as a new night: a night deleted on another phone must not come back.
-    public var isOnlyAnEdit: Bool { keptForEdit == true && tags.isEmpty && photos.isEmpty }
+    public var isOnlyAnEdit: Bool { keptForEdit == true && tags.isEmpty && photos.isEmpty && stopPeople.isEmpty }
 
     /// Like `isOnlyAnEdit`, but it may hold friend tags too (a name linked to a friend on a night
     /// that was saved long ago), or someone to take off (`keptForUntag`). Also never sent as a new
@@ -176,6 +188,31 @@ public struct OutboxNight: Codable, Identifiable {
     public private(set) var editConflict: NightEditSnapshot?
 
     public var isHeldForConflict: Bool { editConflict != nil && unsentEdits > 0 }
+
+    // MARK: Who was at each stop
+
+    /// Optional so older files still read (as none).
+    private var peopleAtStops: [OutboxStopPeople]?
+
+    /// Who was at each stop, still to send once the night's stops are on the server. A stop taken
+    /// off the night since is left out.
+    public var stopPeople: [OutboxStopPeople] {
+        let have = Set(stops.map { $0.id.lowercased() })
+        return (peopleAtStops ?? []).filter { have.contains($0.stopId.lowercased()) }
+    }
+
+    /// Keeps who was at these stops. Each replaces what was kept for its stop.
+    public mutating func setStopPeople(_ people: [OutboxStopPeople]) {
+        let ids = Set(people.map { $0.stopId.lowercased() })
+        let all = (peopleAtStops ?? []).filter { !ids.contains($0.stopId.lowercased()) } + people
+        peopleAtStops = all.isEmpty ? nil : all
+    }
+
+    /// These reached the server, or a newer write is on its way. A list changed since stays.
+    public mutating func stopPeopleLanded(_ sent: [OutboxStopPeople]) {
+        let left = (peopleAtStops ?? []).filter { !sent.contains($0) }
+        peopleAtStops = left.isEmpty ? nil : left
+    }
 
     // MARK: Untag tracking
 
@@ -257,6 +294,7 @@ public struct OutboxNight: Codable, Identifiable {
         fresh.editConflict = editConflict
         fresh.takenOff = takenOff
         fresh.keptForUntag = keptForUntag
+        fresh.peopleAtStops = peopleAtStops
         return fresh
     }
 
@@ -334,6 +372,9 @@ public struct OutboxNight: Codable, Identifiable {
     public mutating func takeOff(_ friendIds: [String]) {
         let gone = Set(friendIds.map { $0.lowercased() })
         tags.removeAll { gone.contains($0.taggedUserId.lowercased()) }
+        peopleAtStops = peopleAtStops?.map { p in
+            OutboxStopPeople(stopId: p.stopId, userIds: p.userIds.filter { !gone.contains($0.lowercased()) })
+        }
         setUntags(Set(untags.map { $0.lowercased() }).union(gone))
     }
 

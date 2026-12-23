@@ -96,6 +96,9 @@ protocol OverlapService {
     func fetchSharedNight(nightId: String) async throws -> OverlapNight?
     /// Who was at each stop of your night: each write is a stop's whole list of Lore users.
     func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws
+    /// The same for a night that waited on the phone, by stop id. `order` is the night's stops in
+    /// order. A stop the server no longer has is skipped.
+    func setStopPeople(nightId: String, people: [OutboxStopPeople], order: [String]) async throws
     /// After saving a night: links its stops to friends' stops at the same place and time.
     /// Returns how many linked (0 on any failure).
     @discardableResult
@@ -104,6 +107,20 @@ protocol OverlapService {
     /// never linked automatically again). Returns how many stops it unlinked.
     @discardableResult
     func leaveSharedNight(nightId: String) async throws -> Int
+}
+
+extension OverlapService {
+    func setStopPeople(nightId: String, people: [OutboxStopPeople], order: [String]) async throws {
+        try await setStopPeople(nightId: nightId, stops: stopPeopleWrites(people, order: order))
+    }
+}
+
+/// Kept people as writes by the stop's place in the night, in that order.
+func stopPeopleWrites(_ people: [OutboxStopPeople], order: [String]) -> [StopPeopleWrite] {
+    order.enumerated().compactMap { i, sid in
+        people.first { $0.stopId.caseInsensitiveCompare(sid) == .orderedSame }
+            .map { StopPeopleWrite(sortOrder: i, userIds: $0.userIds) }
+    }
 }
 
 enum OverlapServices {
@@ -216,6 +233,23 @@ struct LiveOverlapService: OverlapService {
                         throw OverlapServiceError.failed(problem)
                     }
                     return
+                }
+            }
+        } catch let error as OverlapServiceError {
+            throw error
+        } catch {
+            throw OverlapServiceError.failed(plainMessage(error, fallback: "Try again."))
+        }
+    }
+
+    func setStopPeople(nightId: String, people: [OutboxStopPeople], order: [String]) async throws {
+        guard !people.isEmpty else { return }
+        do {
+            let there = Set(try await SupabaseAPI.shared.fetchStopRefs(nightIds: [nightId]).map { $0.id.lowercased() })
+            for p in people where there.contains(p.stopId.lowercased()) {
+                if try await SupabaseAPI.shared.setStopPeople(stopId: p.stopId, people: p.userIds) == nil {
+                    // No set_stop_people yet: plain tags, as below.
+                    return try await setStopPeople(nightId: nightId, stops: stopPeopleWrites(people, order: order))
                 }
             }
         } catch let error as OverlapServiceError {

@@ -35,6 +35,7 @@ final class NightBriefTests: XCTestCase {
         XCTAssertEqual(night(stops: [dante, smalls]).tiles, [.map])
         XCTAssertEqual(night(stops: [unplaced]).tiles, [.sky])
         XCTAssertEqual(night(photos: [""]).tiles, [.sky])
+        XCTAssertEqual(night(date: nil).tiles, [], "no date, so no sky to leave room for")
     }
 
     func testTheCountShowsOnlyWhenThereAreMorePhotos() {

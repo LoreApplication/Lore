@@ -1178,9 +1178,9 @@ struct FeedPostCard: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
-    /// The night's photos full screen, from a tap on the cover (V4: on the photo count).
+    /// The night's photos full screen, from a tap on the photo count.
     @State private var showPhotos = false
-    /// V4: the card open as the full night.
+    /// The card open as the full night.
     @State private var expanded = false
     /// The card is where the full night grows from, and shrinks back to.
     @Namespace private var zoom
@@ -1197,24 +1197,21 @@ struct FeedPostCard: View {
         })
     }
 
-    /// The night's card: the one Explore shows too (`SharedNightCard`, Launch 1.1). V4 (Noah,
-    /// Launch 1.1): a night whose date is known carries the real sky over its last stop, the
-    /// photo on it as a print, the date, the name, the score and who on the sky; a tap on the
-    /// sky opens the full night (`FeedNightSkyPage`). A night with no date keeps the classic
-    /// card: the cover big with its chip, the title, who and when. Either way the route, then
-    /// the feed's own footer (`FeedNightFooter`): Hall of Fame, the tagged link, the heart,
-    /// comments and one •••. All of it in one rounded card; the feed lets the card reach 6 pt
-    /// from the screen's edge (`spruceCardBleed`).
+    /// The night page, abbreviated (`NightBriefCard`, Noah, Dec 23): the photo beside the route's
+    /// map on the night's sky, the name and score, who and when, the stops. A tap opens the full
+    /// night (`FeedNightSkyPage`), which grows out of the card; the photo count opens the photos.
+    /// Under it the feed's own footer (`FeedNightFooter`). A night whose date isn't known has no
+    /// sky, so no full page: its card has the photos and the footer.
     var body: some View {
         let photos = post.photosCoverFirst
-        SharedNightCard(content: Self.cardContent(post, showScore: showScore, photoCount: photos.count),
-                        cover: photos.first.map { NightCardCover.photo($0) } ?? .none,
-                        face: NightCardFace(key: post.ownerId ?? post.who, name: post.who, photoURL: post.avatarURL),
-                        // The face and the name open the author's profile.
-                        ownerRef: Self.authorRef(post),
-                        onCover: { showPhotos = true },
-                        sky: cardSky(photoCount: photos.count)) {
-            FeedNightFooter(post: $post, showScore: showScore)
+        let night = NightBrief(post: post, showScore: showScore)
+        NightBriefCard(night: night,
+                       face: NightCardFace(key: post.ownerId ?? post.who, name: post.who, photoURL: post.avatarURL),
+                       // The face and the name open the author's profile.
+                       ownerRef: Self.authorRef(post),
+                       onOpen: night.moment == nil ? nil : { setExpanded(true, haptic: true) },
+                       onPhotos: { showPhotos = true }) {
+            FeedNightFooter(post: $post, showScore: showScore, compact: true)
         }
         .modifier(NightSkyZoomSource(id: post.id, namespace: zoom))
         .fullScreenCover(isPresented: $showPhotos) {
@@ -1223,22 +1220,12 @@ struct FeedPostCard: View {
         .fullScreenCover(isPresented: $expanded) { expandedPage }
     }
 
-    // MARK: V4
+    // MARK: Opening the night
 
     /// How the card opens: it zooms, fades with Reduce Motion, and is simply there on a
     /// held-still screen.
     private var expandStyle: NightSkyV4Expand.Style {
         NightSkyV4Expand.style(reduceMotion: reduceOverride ?? systemReduceMotion, still: MotionEnv.still)
-    }
-
-    /// The card's sky, or nil for a night whose date isn't known (the classic card).
-    private func cardSky(photoCount: Int) -> SharedNightCardSky? {
-        guard let moment = Self.skyMoment(post) else { return nil }
-        let chip = Self.cardContent(post, showScore: showScore, photoCount: photoCount).chip
-        return SharedNightCardSky(moment: moment, dateLine: Self.skyDateLine(post),
-                            score: NightSkyV4Words.score(chip, isOwn: Self.isOwn(post)),
-                            driftKey: post.nightId ?? post.id,
-                            onOpen: { setExpanded(true, haptic: true) })
     }
 
     /// Opens or closes the full night. Only the zoom lets the system animate the cover.
@@ -1349,6 +1336,9 @@ struct FeedNightFooter: View {
     @Binding var post: FeedPost
     /// False until the signed-in user's night scores unlock.
     var showScore: Bool = true
+    /// On the feed's short card: Hall of Fame is one line, and the row sits closer. The full page
+    /// has the whole line with its faces.
+    var compact = false
     @State private var showShareCard = false
     @State private var showCompare = false
     /// "+ Add to my night" (overlapping nights, behind the flag).
@@ -1425,6 +1415,7 @@ struct FeedNightFooter: View {
     /// The heart and comments, and the ••• at the card's edge.
     private var socialRow: some View {
         let textInset = CGFloat(SpruceCard.textInset)
+        let top = compact ? Theme.spaceXS : Theme.spaceSM
         return HStack(alignment: .top, spacing: Theme.spaceSM) {
             if post.isServerNight {
                 NightSocialRow(post: $post, simple: true)
@@ -1438,7 +1429,7 @@ struct FeedNightFooter: View {
                 // already fill the area.
                 .padding(.trailing, typeSize.isAccessibilitySize ? 0 : -Self.menuInset)
         }
-        .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceLG : Theme.spaceSM)
+        .padding(.top, typeSize.isAccessibilitySize ? Theme.spaceLG : top)
         // The ••• sits nearer the card's edge than the text, as its 44 pt target is wide.
         .padding(.leading, textInset).padding(.trailing, textInset / 2)
     }
@@ -1455,7 +1446,16 @@ struct FeedNightFooter: View {
         let me = SupabaseAPI.shared.userId
         let friends = HallOfFame.friendsToName(post.hallOfFamePeople, ownerId: post.ownerId ?? "", viewerId: me,
                                                blockedIds: SupabaseAPI.shared.blockedIds)
-        if isOwnPost {
+        if compact {
+            if let words = HallOfFameShortLine.words(
+                people: friends, mine: isOwnPost && post.hallOfFame,
+                ownerName: !isOwnPost && post.hallOfFame ? post.who : nil,
+                youToo: !isOwnPost && HallOfFame.viewerMarked(post.hallOfFamePeople, viewerId: me)) {
+                HallOfFameShortLine(words: words)
+                    .padding(.top, Theme.spaceMD)
+                    .padding(.horizontal, CGFloat(SpruceCard.textInset))
+            }
+        } else if isOwnPost {
             if post.hallOfFame || !friends.isEmpty {
                 HallOfFameFriendsLine(people: friends, youToo: post.hallOfFame && !friends.isEmpty, mine: post.hallOfFame,
                                       me: (id: me ?? "me", initial: post.initials))
@@ -1497,9 +1497,9 @@ struct FeedNightFooter: View {
 
 /// A feed night open as the full V4 night view (Noah, Launch 1.1): the sky block with the photo
 /// on it as a print, the date, the name, the score and who; then everything the card's footer
-/// has (Hall of Fame, the tagged link, the heart, comments, the •••); then the stops on their
-/// timeline and the night's photos. It grows out of its card (`NightSkyV4Expand`): a fade with
-/// Reduce Motion, simply there on a held-still screen.
+/// has (Hall of Fame, the tagged link, the heart, comments, the •••); then the route's map, the
+/// stops on their timeline and the night's photos. It grows out of its card
+/// (`NightSkyV4Expand`): a fade with Reduce Motion, simply there on a held-still screen.
 struct FeedNightSkyPage: View {
     @Binding var post: FeedPost
     let showScore: Bool
@@ -1531,6 +1531,15 @@ struct FeedNightSkyPage: View {
     }
 
     private var photos: [String] { post.photosCoverFirst }
+
+    /// The stops for the map: someone's place never has a spot on it.
+    private var mapStops: [Venue] {
+        post.stops.enumerated().map { i, stop in
+            let spot = PrivatePlace.coordinates(subtype: stop.subtype, latitude: stop.latitude, longitude: stop.longitude)
+            return Venue(id: "\(i)", name: stop.name, category: stop.category, eveningId: post.id,
+                         latitude: spot.latitude, longitude: spot.longitude)
+        }
+    }
 
     private var stopRows: [NightSkyV4Stop] {
         NightSkyV4Stops.rows(post.stops.map { (name: $0.name, minutes: $0.timeMinutes, highlight: $0.highlight) })
@@ -1582,6 +1591,12 @@ struct FeedNightSkyPage: View {
             FeedNightFooter(post: $post, showScore: showScore)
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)
+            // The route on its map, as your own night's page has it.
+            if NightRouteMapCard.hasPlaces(mapStops) {
+                NightRouteMapCard(stops: mapStops, drawn: MotionEnv.still)
+                    .padding(.horizontal, Self.cardEdge)
+                    .padding(.top, Theme.spaceLG)
+            }
             FeedNightSkyStops(rows: stopRows)
                 .padding(.horizontal, Self.cardEdge)
                 .padding(.top, Theme.spaceXL)

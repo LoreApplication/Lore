@@ -1,20 +1,15 @@
 import SwiftUI
 import LoreCore
 
-// One night card for Feed and Explore (Noah, Launch 1.1: a night must look the same in both).
+// Explore's night card.
 //
 // Top to bottom: the cover (4:3, inset 6 pt, the score or Top 10 chip at its top left and the
 // photo count at its top right), the title in Gelasio, who it was and when, then the route in
 // mono. What it says comes from LoreCore's `NightCardContent`, built from a feed post or from an
 // Explore route, so the words, the chip and the hierarchy can't drift apart.
 //
-// Feed hands in a footer (Hall of Fame, the tagged link, reactions and the ••• menu) and a tap
-// on the cover that opens the photos. Explore makes the whole card one button.
-//
-// V4 on the Feed (Noah, Launch 1.1): handed a `SharedNightCardSky`, the card's top is the real sky over
-// the night's last stop with the photo on it as a print (`NightSkyCardFront`); the route and the
-// footer stay on the card under it. Without one (Explore, and a feed night whose date isn't
-// known) the card is the classic one, unchanged.
+// The feed drew its nights with it too until Dec 23 2026; it has its own short card now
+// (`NightBriefCard`), and this one is Explore's, unchanged.
 
 /// What the cover draws.
 enum NightCardCover {
@@ -39,20 +34,6 @@ struct NightCardFace {
     var photoURL: String? = nil
 }
 
-/// What makes a night card a V4 sky card: the sky's place and time and the words V4 sets on it.
-struct SharedNightCardSky {
-    /// Where and when the sky is: over the night's last stop, at its time.
-    let moment: NightSkyMoment
-    /// "Sat, Dec 19 · West Village · 10h", in the mono over the name.
-    let dateLine: String
-    /// The score as V4 sets it on the sky. Nil: none shown.
-    let score: NightSkyV4Score?
-    /// Starts this sky's drift at its own point of the path (the night's id). Nil: the sky is still.
-    var driftKey: String? = nil
-    /// A tap on the sky: opens the night.
-    var onOpen: (() -> Void)? = nil
-}
-
 struct SharedNightCard<Footer: View>: View {
     let content: NightCardContent
     let cover: NightCardCover
@@ -65,13 +46,11 @@ struct SharedNightCard<Footer: View>: View {
     let bottomRoom: CGFloat
     /// A tap on the cover (Feed: the night's photos full screen).
     let onCover: (() -> Void)?
-    /// V4: the sky the card's words sit on. Nil: the classic card.
-    let sky: SharedNightCardSky?
     let footer: () -> Footer
 
     init(content: NightCardContent, cover: NightCardCover = .none, face: NightCardFace? = nil,
          ownerRef: FriendRef? = nil, titleLines: Int? = nil, bottomRoom: CGFloat = 0,
-         onCover: (() -> Void)? = nil, sky: SharedNightCardSky? = nil, @ViewBuilder footer: @escaping () -> Footer) {
+         onCover: (() -> Void)? = nil, @ViewBuilder footer: @escaping () -> Footer) {
         self.content = content
         self.cover = cover
         self.face = face
@@ -79,7 +58,6 @@ struct SharedNightCard<Footer: View>: View {
         self.titleLines = titleLines
         self.bottomRoom = bottomRoom
         self.onCover = onCover
-        self.sky = sky
         self.footer = footer
     }
 
@@ -98,11 +76,7 @@ struct SharedNightCard<Footer: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let sky {
-                skyFront(sky)
-            } else {
-                classicFront
-            }
+            classicFront
             routeBlock
             footer()
         }
@@ -111,7 +85,7 @@ struct SharedNightCard<Footer: View>: View {
         .spruceNightCard()
     }
 
-    /// The classic card's top: the cover, the title, who and when.
+    /// The card's top: the cover, the title, who and when.
     @ViewBuilder private var classicFront: some View {
         coverBlock
         titleBlock
@@ -119,17 +93,6 @@ struct SharedNightCard<Footer: View>: View {
             .padding(.horizontal, textInset)
         whoBlock
             .padding(.horizontal, textInset)
-    }
-
-    /// V4's top: the sky with the print, the date, the name, the score and who. The route keeps
-    /// its place under it, on the card.
-    private func skyFront(_ sky: SharedNightCardSky) -> some View {
-        NightSkyCardFront(sky: sky, title: content.title, who: content.who, with: content.with,
-                          face: content.tone == .person ? face : nil, ownerRef: ownerRef,
-                          hasPhoto: cover.isShown, photoCount: content.photoCount, onCover: onCover) {
-            coverImage
-        }
-        .padding(.bottom, Theme.spaceSM)
     }
 
     // MARK: The cover
@@ -335,121 +298,5 @@ extension SharedNightCard where Footer == EmptyView {
          titleLines: Int? = nil, bottomRoom: CGFloat = 12) {
         self.init(content: content, cover: cover, face: face, ownerRef: nil, titleLines: titleLines,
                   bottomRoom: bottomRoom, onCover: nil, footer: { EmptyView() })
-    }
-}
-
-// MARK: - V4: the card's sky
-
-/// The top of a V4 night card: the real sky over the night's last stop in a dark inset, the moon
-/// hanging in it above the photo, the photo on it as a print, then the date, the name, the score
-/// and who. The sky is only behind the words, never on the photo. A tap on it opens the night.
-struct NightSkyCardFront<Photo: View>: View {
-    let sky: SharedNightCardSky
-    let title: String
-    let who: String
-    let with: String?
-    let face: NightCardFace?
-    let ownerRef: FriendRef?
-    let hasPhoto: Bool
-    let photoCount: Int
-    let onCover: (() -> Void)?
-    @ViewBuilder let photo: Photo
-
-    @Environment(\.colorScheme) private var scheme
-
-    private var shape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: CGFloat(NightSkyV4Layout.cardSkyRadius), style: .continuous)
-    }
-
-    var body: some View {
-        let snapshot = NightSkyCache.sky(sky.moment)
-        NightSkyPanel(sky: snapshot, slot: NightSkyV4Layout.cardSlot, drift: sky.driftKey) {
-            VStack(alignment: .leading, spacing: 0) {
-                moonRoom
-                printBlock
-                words(snapshot)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, Theme.spaceLG)
-        }
-        .clipShape(shape)
-        .contentShape(shape)
-        .shadow(color: NightSkyType.blockShadow(dark: scheme == .dark), radius: 9, x: 0, y: 6)
-        .modifier(NightSkyOpenTap(onOpen: sky.onOpen))
-    }
-
-    /// Sky above the print, where the moon hangs.
-    private var moonRoom: some View {
-        Color.clear
-            .frame(height: CGFloat(NightSkyV4Layout.cardMoonRoom))
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder private var printBlock: some View {
-        if hasPhoto {
-            NightSkyCardPrint(photoCount: photoCount, onCover: onCover) { photo }
-                .padding(.horizontal, CGFloat(NightSkyV4Layout.cardPrintInset))
-        }
-    }
-
-    private func words(_ snapshot: NightSkySnapshot) -> some View {
-        NightSkyV4WordsView(dateLine: sky.dateLine, title: title, score: sky.score, face: face, who: who,
-                            with: with, ownerRef: ownerRef,
-                            skySpoken: NightSkyV4Words.skySpoken(snapshot, moment: sky.moment),
-                            style: .card, onOpen: sky.onOpen)
-            .padding(.horizontal, CGFloat(NightSkyV4Layout.cardWordsInset))
-            .padding(.top, hasPhoto ? Theme.spaceLG : Theme.spaceXS)
-    }
-}
-
-/// The card's print. A tap on it opens the night with the rest of the sky; the photo count at
-/// its corner opens the photos full screen, as does VoiceOver's action on the photo.
-struct NightSkyCardPrint<Photo: View>: View {
-    let photoCount: Int
-    let onCover: (() -> Void)?
-    @ViewBuilder let photo: Photo
-
-    var body: some View {
-        NightSkyPrint(radius: CGFloat(NightSkyV4Layout.cardPrintRadius), shadowRadius: 14, shadowY: 10) { photo }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(photoCount == 1 ? "Photo" : "Photos, \(photoCount)")
-            .modifier(NightSkyPhotosAction(onCover: onCover))
-            .overlay(alignment: .topTrailing) { chip }
-    }
-
-    /// The photo count, in a 44 pt tap area of its own when it opens the photos.
-    @ViewBuilder private var chip: some View {
-        if let onCover {
-            Button(action: onCover) {
-                FeedPhotoCountChip(count: photoCount)
-                    .padding(Theme.spaceSM)
-                    .frame(minWidth: Theme.minTarget, minHeight: Theme.minTarget, alignment: .topTrailing)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // VoiceOver opens the photos from the photo itself.
-            .accessibilityHidden(true)
-        } else {
-            FeedPhotoCountChip(count: photoCount)
-                .padding(Theme.spaceSM)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-    }
-}
-
-/// VoiceOver on the print: "Photos, 3", and its action opens them.
-private struct NightSkyPhotosAction: ViewModifier {
-    let onCover: (() -> Void)?
-
-    func body(content: Content) -> some View {
-        if let onCover {
-            content
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Opens the photos")
-                .accessibilityAction { onCover() }
-        } else {
-            content.accessibilityAddTraits(.isImage)
-        }
     }
 }

@@ -68,6 +68,7 @@ empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark profile-v2-nights-untagged night-page-solo
 added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
 stop-search-map stop-search-map-dark
+night-card night-card-dark night-card-plain night-card-plain-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 lists-detail-empty-dark lists-detail-dark lists-add-places-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
@@ -98,8 +99,7 @@ week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-da
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory week-sat-seen week-sat-seen-dark
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
-share-card-sky share-card-sky-dark
-night-card night-card-dark night-card-plain night-card-plain-dark"
+share-card-sky share-card-sky-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
@@ -116,9 +116,9 @@ profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 pe
 people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people-list@4
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
-empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
+night-card@2 night-card-plain@2 empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
 invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2
-night-card@2 night-card-plain@2 hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-feed@2"
+hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-feed@2"
 if [[ -n "${SCREENS:-}" ]]; then
   XL_SCREENS=""
 else

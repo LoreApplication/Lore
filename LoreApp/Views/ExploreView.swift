@@ -15,7 +15,7 @@ import LoreCore
 //
 // Launch 1.1's revamp (Option A, Facelift v2): the sheet's headline and its sections are big,
 // lowercase Gelasio italic, the small lines DM Mono, the time control a rail of 44 pt pills, and
-// a night in the list is the feed's own card (`SharedNightCard`).
+// a night in the list is a `SharedNightCard`.
 //
 // docs/emotion-guardrails.md, Map / Tonight / explore: only posted nights, never anyone's
 // location or "out right now", no counts of people, and copy that invites.
@@ -1136,7 +1136,7 @@ struct ExploreView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// A section of nights: the feed's night card (`SharedNightCard`) in a row, 6 pt from the
+    /// A section of nights: Explore's night card (`SharedNightCard`) in a row, 6 pt from the
     /// screen's edge so its words line up with the section's name; plain rows at the
     /// accessibility sizes.
     @ViewBuilder private func nightSection(_ title: String, _ routes: [ExploreRoute]) -> some View {

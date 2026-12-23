@@ -481,7 +481,7 @@ struct PermissionStepsServices {
         } catch { return false }
     }
     var inviteCode: () async -> String? = { await SupabaseAPI.shared.fetchMyInviteCode() }
-    var locationStatus: () -> PermissionAnswer = {
+    var locationStatus: @MainActor () -> PermissionAnswer = {
         FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus)
     }
     var motionStatus: () -> PermissionAnswer = MotionActivityReader.permission

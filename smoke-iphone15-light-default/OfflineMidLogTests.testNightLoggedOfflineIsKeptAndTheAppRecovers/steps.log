@@ -1,0 +1,51 @@
+  481.3s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=smoke-iphone15-light-default
+  496.2s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+  502.2s tap + Log a night
+  512.1s tap Add a stop
+  517.4s tap field Search a place
+  519.5s type "Wine Bar"
+  529.9s tap add stop Wine Bar
+  535.4s tap field Name the night
+  537.3s type "Offline night"
+  540.0s network: OFFLINE
+  546.6s tap Add a stop
+  551.9s tap field Search a place
+  554.8s type "Slice Shop"
+  559.5s tap add stop Slice Shop
+  578.7s slow: 19.2 s found stop Slice Shop on the night
+  579.7s probe logging-offline: 60 elements, snapshot 0.9 s
+  581.0s screenshot 01-logging-offline
+  586.1s tap Rank this night
+  592.6s tap gut take rank.bucket.loved
+  598.2s tap gut take rank.bucket.loved
+  605.3s tap compare rank.compare.new
+  610.5s tap compare rank.compare.new
+  619.3s tap compare rank.compare.new
+  624.3s tap compare rank.compare.new
+  625.3s ranking done after 6 answers
+  626.8s reveal: #1, of your 9 nights, Great night, New #1 night
+  629.3s tap Done
+  633.8s tap Done on Who was there?
+  647.2s tap Done on the share card
+  654.1s probe offline-banner: 420 elements, snapshot 1.3 s
+  654.4s screenshot 02-offline-banner
+  654.4s network: online
+  656.7s tap dismiss the banner
+  659.0s tap tab feed
+  666.4s revealed "feed.react" Button after 1 swipes
+  668.6s tap React Legendary, back online
+  672.5s tap Legendary
+  676.7s probe back-online: 198 elements, snapshot 0.2 s
+  677.2s screenshot 03-back-online
+  679.4s tap tab profile
+  692.5s tap Profile's Nights tab
+  697.6s tap Offline night on the Nights calendar
+  703.6s tap •••
+  708.9s tap Edit details on Offline night
+  727.5s offline night reached the server after reconnecting
+  728.2s probe offline-night-after-reconnect: 119 elements, snapshot 0.6 s
+  728.6s screenshot 04-offline-night-after-reconnect
+  732.4s tap Cancel
+  732.5s app_errors reported by the app: 17
+  732.5s hangs: 2026-12-23T08:35:07.333Z main thread blocked 16.3 s
+

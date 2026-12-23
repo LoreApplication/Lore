@@ -147,4 +147,59 @@ final class BugSweep3Tests: XCTestCase {
         let none = await SupabaseAPI.shared.fetchHallOfFameFlags(nightIds: [id])
         XCTAssertEqual(none, [], "the server's \"none\" still counts")
     }
+
+    // MARK: Activity
+
+    private func event(_ id: String, _ at: TimeInterval) -> ActivityEvent {
+        ActivityEvent(id: id, kind: .like, createdAt: Date(timeIntervalSinceReferenceDate: at), actorId: nia,
+                      actorUsername: "nia", nightId: "n1", nightTitle: "Smalls")
+    }
+
+    /// A comment that finished sending after Done opened the comments again.
+    func testClosedCommentsStayClosed() {
+        let post = night("a", date: "2026-12-12").toFeedPost()
+        let open = Cell<FeedPost?>(post)
+        let shown = ActivityView.openPost(Binding(get: { open.value }, set: { open.value = $0 }), post)
+        shown.wrappedValue.comments = 3
+        XCTAssertEqual(open.value?.comments, 3)
+        open.value = nil
+        shown.wrappedValue.comments = 4
+        XCTAssertNil(open.value)
+    }
+
+    func testARefreshWhileActivityIsOpenIsSeen() async {
+        let key = "activity.lastSeen.\(me)"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        UserDefaults.standard.removeObject(forKey: key)
+        let model = ActivityModel()
+        let page = Cell(ActivityPage(events: [event("a", 900)], serverCount: 1))
+        model.fetch = { _ in page.value }
+        await model.refresh()
+        XCTAssertTrue(model.hasUnread, "not looked at yet")
+
+        model.isOnScreen = true
+        page.value = ActivityPage(events: [event("b", 950), event("a", 900)], serverCount: 2)
+        await model.refresh()
+        XCTAssertFalse(model.hasUnread, "it landed in front of you")
+    }
+
+    func testLoadingMoreWaitsForTheFirstPage() async {
+        let key = "activity.lastSeen.\(me)"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let model = ActivityModel()
+        let full = ActivityInbox.pageSize
+        let first = ActivityPage(events: [event("a", 900)], serverCount: full,
+                                 oldest: Date(timeIntervalSinceReferenceDate: 800))
+        let second = ActivityPage(events: [event("b", 600)], serverCount: 1)
+        model.fetch = { before in
+            if before == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+            return before == nil ? first : second
+        }
+        await model.refresh()
+        let again = Task { await model.refresh() }
+        await settle { model.loading }
+        await model.loadMore()
+        await again.value
+        XCTAssertEqual(model.events.map(\.id), ["a", "b"], "it was turned away while the first page was out")
+    }
 }

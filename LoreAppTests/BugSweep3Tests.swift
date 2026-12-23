@@ -327,4 +327,15 @@ final class BugSweep3Tests: XCTestCase {
         try check("Clear search", PeopleSearchFixture(query: "Dante"))
         try check("Clear", PeopleSearchFixture(recent: [.query("Dante")]))
     }
+
+    // MARK: A stop in Maps
+
+    func testAStopOpensMapsInItsOwnNeighborhood() {
+        func asked(_ url: URL) -> String? {
+            URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "query" }?.value
+        }
+        XCTAssertEqual(asked(mapsURL("Dante", area: "West Village")), "Dante, West Village")
+        XCTAssertEqual(asked(mapsURL("Dante", area: " ")), "Dante")
+        XCTAssertEqual(asked(mapsURL("Dante")), "Dante")
+    }
 }

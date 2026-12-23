@@ -74,7 +74,8 @@ signup-first-launch signup-invited signup-invited-dark
 stop-search-map stop-search-map-dark
 night-card night-card-dark night-card-plain night-card-plain-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
-lists-detail-empty-dark lists-detail-dark lists-add-places-dark
+lists-detail-empty-dark lists-detail-dark lists-add-places-dark lists-want-to-try lists-want-to-try-dark
+place-photos place-photos-dark place-map place-map-dark place-new place-new-dark place-unknown place-unknown-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
 hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs hof-orbs-dark
@@ -120,7 +121,7 @@ who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3
 signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sent@2 added-night@2
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
-lists-bars-only@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
+lists-bars-only@2 lists@2 place-photos@2 place-map@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
 explore-neighbourhood-focus@2
 profile-v2-people@3 profile-v2-people@4 profile-v2-people@5 profile-v2-nights@5 profile-v2-nights@6
 profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 people-web-8@5 people-web-40@4

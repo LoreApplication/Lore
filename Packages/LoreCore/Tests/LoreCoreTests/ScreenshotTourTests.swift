@@ -159,6 +159,24 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertFalse(harness.contains("import MapKit"), "a live map would go in every card of the feed")
     }
 
+    /// The place page (with photos, without, never been, only a name) and Want to try are shot on
+    /// PRs, light and dark, and each is a harness screen.
+    func testThePlacePageAndWantToTryAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let places = try text("LoreApp/Views/PlaceShots.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("PlaceShots.screens.contains(screen)"))
+        for name in ["place-photos", "place-map", "place-new", "place-unknown"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(places.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        let lists = try text("LoreApp/Views/ListsHomeView.swift")
+        for name in ["lists-want-to-try", "lists-want-to-try-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(lists.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// The new-user empty states (Dec 17) are shot on PRs at standard and XL text, and each is a
     /// harness screen.
     func testTheEmptyStatesAreInTheTour() throws {

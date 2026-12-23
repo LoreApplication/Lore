@@ -9,6 +9,8 @@ struct ExplorePlaceCard: View {
     let saved: Bool
     let onSave: () -> Void
     let onRetry: () -> Void
+    /// The place's own page.
+    let onOpen: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -58,6 +60,10 @@ struct ExplorePlaceCard: View {
             .accessibilityAddTraits(saved ? .isSelected : [])
         }
         .padding(Theme.spaceMD)
+        .contentShape(shape)
+        .onTapGesture(perform: onOpen)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: Text("Photos and nights here"), onOpen)
         .background(Theme.surface, in: shape)
         .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
         .padding(.horizontal, Theme.spaceLG)

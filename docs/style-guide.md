@@ -673,7 +673,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 These exist in the code at `65ed768`. Do not treat them as precedent, and do not fix them as a side effect of a feature job.
 
-- **Fixed point sizes.** `PlacesMapView`, `SearchView`, `SpotDetailView`, `WantToTryView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
+- **Fixed point sizes.** `PlacesMapView`, `SearchView`, `WantToTryView`, `NightRecapView`, `ShareCardEditor`, and parts of `TimelineSection` and `RevealStep` still call `.font(.system(size:))`. New text uses `display`, `score`, `title`, `body`, or `caption`. The share card is an image and is allowed to keep fixed sizes.
 - **Map pins ignore the score tokens.** `pinColor` returns `.red`, `.orange`, and `.gray`. The comment above it also describes the old band cutoffs. `bandForScore` is the rule (Loved from 6.8, Fine from 3.4). New score color uses `loved`, `fine`, and `meh`.
 - **Radius and spacing literals.** Strokes sometimes spell `12` or `16` instead of `radiusMD` and `radiusLG`. The debrief's secondary button uses `14`, which is not a radius token. Sheets and the header use `18`, and tab roots use a bottom padding of `90`. Neither number is a `Theme` constant.
 - **"Find Friends"** is Title Case, both as a button and as a nav title.

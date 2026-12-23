@@ -32,6 +32,7 @@
 		7E2D4B6A8C1F3E5092A4B6E1 /* DeepvisionDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E2D4B6A8C1F3E5092A4B6E2 /* DeepvisionDevice.swift */; };
 		1A9B7C3E5D2F4A6880C1E3A3 /* ImportNightsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A9B7C3E5D2F4A6880C1E3A4 /* ImportNightsView.swift */; };
 		B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */; };
+		CB2D30022FF7504400395BE1 /* PlaceNights.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D30012FF7504400395BE1 /* PlaceNights.swift */; };
 		C22B471D46084189B74FE545 /* RankSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 336E1E3AEABC4ECE8AA069B7 /* RankSession.swift */; };
 		CA95EBE50B784DB38FCC4CF3 /* AuthModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5C8D3C9F0D4C728B3208C3 /* AuthModel.swift */; };
 		CB2600012FF7600100395BE1 /* ErrorReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2600022FF7600100395BE1 /* ErrorReporter.swift */; };
@@ -104,7 +105,8 @@
 		C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0A7AC7700000000000000A1 /* UnsentNights.swift */; };
 		UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = UNVLNK0100000000000000A1 /* IncomingLinks.swift */; };
 		CDAA00010000000000000005 /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000005 /* SearchView.swift */; };
-		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
+		CDAA00010000000000000004 /* PlacePageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* PlacePageView.swift */; };
+		CB2D30042FF7504400395BE1 /* PlaceShots.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D30032FF7504400395BE1 /* PlaceShots.swift */; };
 		CB1070010000000000000001 /* NightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1070020000000000000001 /* NightView.swift */; };
 		AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5E0B1000000000000000B2 /* AddedNightSheet.swift */; };
 		5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4EDA1E00000000000000B2 /* NightTakeViews.swift */; };
@@ -261,6 +263,7 @@
 		683A4A5C7FDF4D049C2DFABE /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		6F2E97915C464578AB37DBC6 /* FeedData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedData.swift; sourceTree = "<group>"; };
 		7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WantToTryModel.swift; sourceTree = "<group>"; };
+		CB2D30012FF7504400395BE1 /* PlaceNights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceNights.swift; sourceTree = "<group>"; };
 		86C58B142B5B46AA9D954454 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		AF2177C63AEE4339BC5A0830 /* ContactSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactSync.swift; sourceTree = "<group>"; };
 		CB2600022FF7600100395BE1 /* ErrorReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorReporter.swift; sourceTree = "<group>"; };
@@ -342,7 +345,8 @@
 		C0A7AC7700000000000000A1 /* UnsentNights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnsentNights.swift; sourceTree = "<group>"; };
 		UNVLNK0100000000000000A1 /* IncomingLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingLinks.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000005 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
-		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
+		CDAA00020000000000000004 /* PlacePageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlacePageView.swift; sourceTree = "<group>"; };
+		CB2D30032FF7504400395BE1 /* PlaceShots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceShots.swift; sourceTree = "<group>"; };
 		CB1070020000000000000001 /* NightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightView.swift; sourceTree = "<group>"; };
 		AB5E0B1000000000000000B2 /* AddedNightSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddedNightSheet.swift; sourceTree = "<group>"; };
 		5A4EDA1E00000000000000B2 /* NightTakeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTakeViews.swift; sourceTree = "<group>"; };
@@ -606,7 +610,8 @@
 				C0A7AC7B00000000000000B1 /* SharedRouteView.swift */,
 				C0A7AC7900000000000000B1 /* OverlapViews.swift */,
 				CDAA00020000000000000005 /* SearchView.swift */,
-				CDAA00020000000000000004 /* SpotDetailView.swift */,
+				CDAA00020000000000000004 /* PlacePageView.swift */,
+				CB2D30032FF7504400395BE1 /* PlaceShots.swift */,
 				CB1070020000000000000001 /* NightView.swift */,
 				AB5E0B1000000000000000B2 /* AddedNightSheet.swift */,
 				5A4EDA1E00000000000000B2 /* NightTakeViews.swift */,
@@ -718,6 +723,7 @@
 				7E2D4B6A8C1F3E5092A4B6D2 /* PhotoTextReader.swift */,
 				7E2D4B6A8C1F3E5092A4B6E2 /* DeepvisionDevice.swift */,
 				7C3E58A1D94B4F2B8E61A0D5 /* WantToTryModel.swift */,
+				CB2D30012FF7504400395BE1 /* PlaceNights.swift */,
 				2C1D44F9780A45FDBEA9805B /* Views */,
 				FCD6F1ECB8E046A79C44F8BE /* Assets.xcassets */,
 			);
@@ -1065,7 +1071,8 @@
 				C0A7AC7800000000000000A1 /* UnsentNights.swift in Sources */,
 				UNVLNK0200000000000000A1 /* IncomingLinks.swift in Sources */,
 				CDAA00010000000000000005 /* SearchView.swift in Sources */,
-				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
+				CDAA00010000000000000004 /* PlacePageView.swift in Sources */,
+				CB2D30042FF7504400395BE1 /* PlaceShots.swift in Sources */,
 				CB1070010000000000000001 /* NightView.swift in Sources */,
 				AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */,
 				5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */,
@@ -1115,6 +1122,7 @@
 				CB2500010000000000000002 /* YearInReviewView.swift in Sources */,
 				RRANK0022FF7600100395BE1 /* RerankView.swift in Sources */,
 				B41F9D72E6A84C0D9A35C7E8 /* WantToTryModel.swift in Sources */,
+				CB2D30022FF7504400395BE1 /* PlaceNights.swift in Sources */,
 				3D8B71E0C5F24A69B07E2C46 /* WantToTryView.swift in Sources */,
 				CB3700010000000000000001 /* Leaderboard.swift in Sources */,
 				CB3700010000000000000002 /* FriendLeaderboardView.swift in Sources */,

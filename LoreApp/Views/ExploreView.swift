@@ -55,6 +55,8 @@ struct ExploreView: View {
     /// The cards moved the map. Until a hand does, the lists stay as they are: they follow the
     /// map's middle, and would change under the finger that's swiping them.
     @State private var cardsMovedMap = false
+    /// The open place's page (`PlacePageView`): its photos, nights and Apple Maps.
+    @State private var placePage: PlaceRef?
     /// The location button was tapped with no fix yet: the first one moves the map.
     @State private var awaitingFix = false
     /// The night the pager shows; follows `selectedId`.
@@ -452,6 +454,11 @@ struct ExploreView: View {
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekPlans.refresh() } }
         .task { if LaunchFlags.weekRhythm && !skipsLoad { await weekSaved.refresh() } }
         .sheet(item: $share) { item in ShareSheet(items: [item.text]) }
+        // Saving there changes the same Want to try as the bookmark here.
+        .sheet(item: $placePage, onDismiss: { if !skipsLoad { Task { await weekSaved.refresh() } } }) { place in
+            PlaceSheet(place: place, model: model,
+                       isPresented: Binding(get: { placePage != nil }, set: { if !$0 { placePage = nil } }))
+        }
         .sheet(item: Binding(get: { recapId.map { IdentifiableStr(value: $0) } }, set: { recapId = $0?.value })) { item in
             NightRecapView(eveningId: item.value, model: model,
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
@@ -1445,7 +1452,12 @@ struct ExploreView: View {
                              onSave: { savePlace(WeekPlace(name: openSpot.name, area: openSpot.area,
                                                            latitude: openSpot.coordinate?.latitude,
                                                            longitude: openSpot.coordinate?.longitude)) },
-                             onRetry: { openPlace(openSpot.place) })
+                             onRetry: { openPlace(openSpot.place) },
+                             onOpen: {
+                                 FaceliftHaptics.play(.open)
+                                 placePage = PlaceRef(name: openSpot.name, latitude: openSpot.coordinate?.latitude,
+                                                      longitude: openSpot.coordinate?.longitude, area: openSpot.area)
+                             })
         } else if let r {
             if ids.count > 1, ids.contains(r.id) {
                 ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in focusCard(route) }

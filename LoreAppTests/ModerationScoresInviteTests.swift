@@ -358,33 +358,21 @@ final class LockedScoreDisplayTests: XCTestCase {
         XCTAssertNotNil(NightRecapView.shareScore("e0", model: unlocked))
     }
 
-    func testSpotTilesShowOnlyTheVisitCountWhileLocked() {
-        let tiles = SpotDetailView.statTiles(visits: 3, best: 9.1, average: 7.4, scoresVisible: false)
-        XCTAssertEqual(tiles, [SpotDetailView.StatTile(value: "3", label: "visits")])
-        XCTAssertFalse(tiles.contains { $0.label == "best" || $0.label == "average" })
-    }
-
-    func testSpotTilesShowBestAndAverageOnceUnlocked() {
-        XCTAssertEqual(SpotDetailView.statTiles(visits: 3, best: 9.1, average: 7.4, scoresVisible: true), [
-            SpotDetailView.StatTile(value: "3", label: "visits"),
-            SpotDetailView.StatTile(value: "9.1", label: "best"),
-            SpotDetailView.StatTile(value: "7.4", label: "average"),
-        ])
-        // One visit: no average, as before.
-        XCTAssertEqual(SpotDetailView.statTiles(visits: 1, best: 9.1, average: 9.1, scoresVisible: true).map(\.label),
-                       ["visit", "best"])
-    }
-
-    func testSpotVisitPillsShowNoNumberWhileLocked() {
-        let m = model(nights: 3)
-        XCTAssertFalse(m.stopScoresVisible)
-        for v in m.db.items.values {
-            let content = SpotDetailView.visitPill(v, model: m)
-            XCTAssertNotNil(content.score)
-            XCTAssertTrue(content.hidden)
-            XCTAssertFalse(hasDigit(content.text), content.text)
-            XCTAssertEqual(content.text, band(for: v.bucket!).label)
+    /// The place page says nothing about where a place stands until stop scores unlock.
+    func testAPlaceShowsNoScoreOrRankWhileLocked() throws {
+        let locked = model(nights: 3)
+        XCTAssertFalse(locked.stopScoresVisible)
+        let index = PlaceIndex(nights: PlaceNight.own(locked.db))
+        for v in locked.db.items.values {
+            let visits = index.visits(to: v.placeRef)
+            XCTAssertFalse(visits.isEmpty)
+            XCTAssertNil(PlacePageView.standing(visits, model: locked))
         }
+        let unlocked = model(nights: RankingConfig.standard.minRankedBeforeScores)
+        XCTAssertTrue(unlocked.stopScoresVisible)
+        let v = try XCTUnwrap(unlocked.db.items.values.first)
+        let visits = PlaceIndex(nights: PlaceNight.own(unlocked.db)).visits(to: v.placeRef)
+        XCTAssertNotNil(PlacePageView.standing(visits, model: unlocked)?.score)
     }
 
     func testScorePillTextIsTheNumberOnlyWhenNotHidden() {

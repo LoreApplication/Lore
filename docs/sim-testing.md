@@ -90,6 +90,8 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
 9. **Explore's panel** (`ExplorePanelJourneyTests.swift`): swipe the night cards sideways, raise the
    panel to the whole screen, scroll its list, pull it back down with one finger, then the handle
    and the Map button. Nightly, or by name with Run workflow.
+10. **Saving a place** (`ListsPlaceJourneyTests.swift`): Lists → Want to try, saves a place, opens its
+   page (a friend's night there, Apple Maps, Saved), goes back, and opens it again from Lists.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 

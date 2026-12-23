@@ -955,10 +955,11 @@ struct LogNightView: View {
             for id in NightDraftRules.pickPhotos(s.photoIds) {
                 if let image = await source.image(for: id) { photos.append(image) }
             }
+            let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
                               timeMinutes: NightDraftRules.timelineMinutes(s.arrival, calendar: .current),
-                              latitude: s.latitude, longitude: s.longitude, photos: photos,
+                              latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                               photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count))
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives

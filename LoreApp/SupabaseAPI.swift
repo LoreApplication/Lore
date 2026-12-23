@@ -428,7 +428,7 @@ func stopDetailPatch(_ stop: SyncStop, sortOrder: Int) -> [String: Any] {
 }
 
 /// The `stops` row `SupabaseAPI.saveRankedNewStop` inserts when the server doesn't have
-/// `add_stop_with_rank` yet: the same columns `syncNight` posts, with the bucket and
+/// `add_stop_with_rank` yet, and always for someone's place: the same columns `syncNight` posts, with the bucket and
 /// category_rank in that one row, so the stop still can't land without its rank.
 /// Nil without a stop id (the app always has one; a row needs it to match the phone's).
 func rankedStopRow(_ p: AddStopWithRankParams) -> [String: Any]? {
@@ -4174,7 +4174,14 @@ final class SupabaseAPI {
     /// function is on the server (its migration not applied yet), one plain insert of the stop
     /// row with its bucket and category_rank in it instead. That is also a single write, and it
     /// is never retried without the rank columns, so neither path saves the stop unranked.
+    ///
+    /// Someone's place always goes as that plain row: the function has no `place_kind` input, so a
+    /// stop it saves is a public venue whatever its subtype says.
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {
+        if PrivatePlace.isPrivate(subtype: params.subtype), let row = rankedStopRow(params) {
+            _ = try await call("/rest/v1/stops", method: "POST", body: row, prefer: "return=minimal")
+            return
+        }
         do {
             try await addStopWithRank(params)
         } catch let err as Err where err.isMissingFunction {

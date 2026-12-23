@@ -621,6 +621,14 @@ final class AutoDraftModel: ObservableObject {
         /// Still asking "Were you here?".
         var asking: Bool { !isSure && !confirmed }
 
+        /// The map spot the stop keeps on a night. Someone's place, and a street with no place on it
+        /// (often a friend's home), keep none.
+        var savedSpot: (latitude: Double?, longitude: Double?) {
+            guard !isUnplaced else { return (nil, nil) }
+            return PrivatePlace.coordinates(subtype: isPrivatePlace ? PrivatePlace.subtype : nil,
+                                            latitude: latitude, longitude: longitude)
+        }
+
         /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
         var searchSpot: StopSearchMapModel.Spot {
             StopSearchMapModel.Spot(name: name, area: area, latitude: latitude, longitude: longitude)
@@ -1223,16 +1231,9 @@ final class AutoDraftModel: ObservableObject {
         // here?" answered Yes): a plan the person said No to doesn't title the night.
         flow.title = NightDraftText.title(names: kept.map(\.name), eventTitles: kept.map(\.eventTitle))
         for stop in kept {
-            // Someone's place, and a street with no place on it, keep no map spot.
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
-            let spot = PrivatePlace.coordinates(subtype: subtype, latitude: stop.isUnplaced ? nil : stop.latitude,
-                                                longitude: stop.isUnplaced ? nil : stop.longitude)
-            var photos: [UIImage] = []
-            for id in NightDraftRules.pickPhotos(stop.photoIds) {
-                // The debrief was closed while the photos loaded: nothing opens.
-                guard !Task.isCancelled else { return nil }
-                if let image = await sources.image(for: id) { photos.append(image) }
-            }
+            let spot = stop.savedSpot
+            let photos = NightDraftRules.pickPhotos(stop.photoIds).compactMap { images[$0] }
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                         subtype: subtype, area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),

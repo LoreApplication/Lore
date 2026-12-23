@@ -142,8 +142,8 @@ final class ScreenshotTourTests: XCTestCase {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift") + text("LoreApp/Views/HallOfFameScreenshots.swift")
         XCTAssertTrue(harness.contains("HallOfFameShots.screens.contains(name)"), "the harness doesn't open them")
-        for name in ["hof-reveal-ask", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full", "hof-swap",
-                     "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
+        for name in ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark",
+                     "hof-reveal-full", "hof-swap", "hof-swap-dark", "hof-orbs-dark", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark", "hof-profile-friend",
                      "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")

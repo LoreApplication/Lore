@@ -81,6 +81,23 @@ public enum HallOfFameSeal {
         size * outerEdge + 2 * (emptyRingGap + emptyRingWidth)
     }
 
+    /// The reveal's photo: its full height, and the least it gives up to for the ask.
+    public static let revealPhotoFull = 318.0
+    public static let revealPhotoMin = 120.0
+    /// Clear space under the ask's card, above the buttons.
+    public static let revealCardGap = 8.0
+
+    /// How tall the reveal's photo is, so the Hall of Fame card under the rank is on screen
+    /// without scrolling: the reveal's buttons are pinned, and under a full photo the card sat
+    /// hidden behind them. `viewport` is the scrolling area's height and `belowPhoto` everything
+    /// from the photo's bottom to the card's bottom. Zero for either (not measured, or no card):
+    /// the full photo.
+    public static func revealPhotoHeight(viewport: Double, belowPhoto: Double) -> Double {
+        guard viewport > 0, belowPhoto > 0 else { return revealPhotoFull }
+        let room = (viewport - belowPhoto - revealCardGap).rounded(.down)
+        return min(revealPhotoFull, max(revealPhotoMin, room))
+    }
+
     public static let flightDuration = 0.7
     /// The ask's orb fills first, then the second one lifts off.
     public static let flightDelay = 0.35

@@ -179,4 +179,19 @@ final class HallOfFameTests: XCTestCase {
                            accuracy: 0.0001, "\(size)")
         }
     }
+
+    /// The reveal's ask sat under a full-height photo, behind the pinned buttons, so nobody saw it
+    /// without scrolling. The photo gives up just enough height.
+    func testTheRevealPhotoMakesRoomForTheAsk() {
+        // A 6.3" phone: about 613 pt above the buttons, 385 from the photo's bottom to the card's.
+        let height = HallOfFameSeal.revealPhotoHeight(viewport: 613, belowPhoto: 385)
+        XCTAssertLessThanOrEqual(height + 385 + HallOfFameSeal.revealCardGap, 613)
+        XCTAssertEqual(height, 220)
+        // Room to spare: the full photo. Not measured, or no card: the full photo.
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 800, belowPhoto: 385), 318)
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 0, belowPhoto: 385), 318)
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 613, belowPhoto: 0), 318)
+        // A small phone: the photo stops shrinking, and the page scrolls the rest.
+        XCTAssertEqual(HallOfFameSeal.revealPhotoHeight(viewport: 450, belowPhoto: 385), 120)
+    }
 }

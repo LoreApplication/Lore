@@ -1166,8 +1166,29 @@ struct ShotPage: Equatable {
     /// at the end.
     @MainActor
     static func scroll(toPage page: Int) {
+        guard let s = mainScrollView() else { return }
+        let visible = s.bounds.height - s.adjustedContentInset.top - s.adjustedContentInset.bottom
+        scroll(s, down: CGFloat(page - 1) * max(100, visible - 80))
+    }
+
+    /// The same scroll view, `points` down from its top: for a shot of something just below the fold.
+    @MainActor
+    static func scroll(down points: CGFloat) {
+        guard let s = mainScrollView() else { return }
+        scroll(s, down: points)
+    }
+
+    @MainActor
+    private static func scroll(_ s: UIScrollView, down points: CGFloat) {
+        let first = -s.adjustedContentInset.top
+        let last = max(first, s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height)
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: min(first + points, last)), animated: false)
+    }
+
+    @MainActor
+    private static func mainScrollView() -> UIScrollView? {
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return }
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first else { return nil }
         var top = window.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         var best: UIScrollView?
@@ -1182,13 +1203,7 @@ struct ShotPage: Equatable {
             }
             queue.append(contentsOf: v.subviews)
         }
-        guard let s = best else { return }
-        let first = -s.adjustedContentInset.top
-        let last = max(first, s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height)
-        let visible = s.bounds.height - s.adjustedContentInset.top - s.adjustedContentInset.bottom
-        let step = max(100, visible - 80)
-        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: min(first + CGFloat(page - 1) * step, last)),
-                           animated: false)
+        return best
     }
 }
 

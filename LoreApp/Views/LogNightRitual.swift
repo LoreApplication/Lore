@@ -248,6 +248,9 @@ struct LNScreen<Content: View, Actions: View>: View {
     var hidesActionsWithKeyboard = false
     /// Room under the bottom button (the reveal leaves more, as `.rvs` does).
     var actionsBottom: CGFloat = 8
+    /// Told the height of the scrolling area above the pinned actions. Not called at the
+    /// accessibility sizes, where the actions scroll with the page.
+    var onViewportHeight: ((CGFloat) -> Void)? = nil
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
     @State private var keyboardUp = false
@@ -264,6 +267,7 @@ struct LNScreen<Content: View, Actions: View>: View {
         } else {
             VStack(spacing: 0) {
                 ScrollView { content }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { onViewportHeight?($0) }
                 if !(hidesActionsWithKeyboard && keyboardUp) {
                     actions
                         .padding(.horizontal, LN.edge)

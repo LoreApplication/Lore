@@ -85,13 +85,18 @@ final class ProfileModel: ObservableObject {
         await finishAvatarChange()
         if waited, let problem = avatarChangeError { return problem }
         guard loaded else { return Self.notLoadedMessage }
+        // A name of only spaces was saved as one, and showed as no name at all on every screen.
+        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let about = bio.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             try await SupabaseAPI.shared.updateProfile(
-                displayName: displayName.isEmpty ? nil : displayName,
-                bio: bio.isEmpty ? nil : bio,
+                displayName: name.isEmpty ? nil : name,
+                bio: about.isEmpty ? nil : about,
                 tasteTags: tasteTags,
                 avatarUrl: avatarUrl
             )
+            displayName = name
+            bio = about
             return nil
         } catch { return Self.saveErrorMessage(error) }
     }

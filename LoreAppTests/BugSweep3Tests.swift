@@ -257,4 +257,27 @@ final class BugSweep3Tests: XCTestCase {
         let other = try XCTUnwrap(NameFontChoice.allCases.first { $0 != .standard })
         XCTAssertNotEqual(plain, try drawn(other, .standard), "the name font")
     }
+
+    // MARK: Edit profile
+
+    func testANameOfOnlySpacesIsNoName() async throws {
+        let uid = me
+        StubNetwork.start { rq in
+            guard rq.url?.path == "/rest/v1/users" else { return (500, "") }
+            guard rq.httpMethod == "PATCH" else {
+                return (200, #"[{"id":"\#(uid)","username":"tester","display_name":"Maya","bio":null,"taste_tags":[]}]"#)
+            }
+            return (204, "")
+        }
+        let profile = ProfileModel()
+        await profile.load()
+        profile.displayName = "   "
+        profile.bio = " Late sets \n"
+        let problem = await profile.save()
+        XCTAssertNil(problem)
+        let sent = try XCTUnwrap(StubNetwork.requests.last { $0.method == "PATCH" }?.json as? [String: Any])
+        XCTAssertTrue(sent["display_name"] is NSNull, "your username shows instead")
+        XCTAssertEqual(sent["bio"] as? String, "Late sets")
+        XCTAssertEqual(profile.displayName, "")
+    }
 }

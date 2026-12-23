@@ -1349,6 +1349,8 @@ final class AppModel: ObservableObject {
     private var ranksUnsent = false
     /// Goes up with every order sent, so only the newest one landing clears what is kept on disk.
     private var rankVersion = 0
+    /// The newest order the server has taken.
+    private var landedRankVersion = 0
 
     /// Keeps your rankings on disk as they stand, before a write of them is sent: closed or offline
     /// before it lands, the app puts them back and sends them on the next launch (`finishLoad`).
@@ -1366,10 +1368,14 @@ final class AppModel: ObservableObject {
     }
 
     /// An order reached the server. A newer one is still on its way if `version` isn't the last.
+    /// Every write sends the whole order, so an earlier one that failed no longer matters: its line
+    /// leaves the banner.
     @MainActor
     private func ranksLanded(_ version: Int, ownerId: String?) {
         ranksUnsent = false
+        landedRankVersion = max(landedRankVersion, version)
         forgetRanks(version, ownerId: ownerId)
+        clearRankLines()
     }
 
     private func forgetRanks(_ version: Int, ownerId: String?) {
@@ -1389,14 +1395,16 @@ final class AppModel: ObservableObject {
     }
 
     /// Sends your rankings again as they stand, if the last write of them didn't get through.
+    /// Whether it did is only known once the writes already queued have run: one sent just before
+    /// the connection came back can still fail after this is called, and nothing else would send
+    /// your rankings again or take their line off the banner.
     private func resendRanks() {
-        // Only from your whole library: places read from part of it would be wrong.
-        guard ranksUnsent, serverLibraryApplied else { return }
-        ranksUnsent = false
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
         rankWrites.enqueue { @MainActor in
-            guard isStillSignedIn(as: userId) else { return }
+            // Only from your whole library: places read from part of it would be wrong.
+            guard self.ranksUnsent, self.serverLibraryApplied, isStillSignedIn(as: userId) else { return }
+            self.ranksUnsent = false
             let version = self.rankVersion
             let current = self.db
             let waiting = self.nightsAwaitingInsert
@@ -1406,7 +1414,6 @@ final class AppModel: ObservableObject {
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                 self.ranksLanded(version, ownerId: userId)
-                self.clearRankLines()
             } catch {
                 _ = self.rankFailureLine(error, version: version, ownerId: userId)
             }
@@ -2055,6 +2062,8 @@ final class AppModel: ObservableObject {
             var failureKind: SendFailureKind = .refused
             // A stop that didn't save with the night: it goes again with what is left.
             var stopsFailed: String? = nil
+            // Your rankings, sent after it, that didn't save.
+            var ranksFailed: (line: String, version: Int)? = nil
             // As the night stands now, after any re-rank queued ahead of this write.
             let save = self.newNightSave(self.db, nightId: addedId) ?? first.atCommit
             do {
@@ -2114,7 +2123,9 @@ final class AppModel: ObservableObject {
                     try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                     self.ranksLanded(version, ownerId: userId)
                 } catch {
-                    messages.append(self.rankFailureLine(error, version: version, ownerId: userId))
+                    let line = self.rankFailureLine(error, version: version, ownerId: userId)
+                    ranksFailed = (line, version)
+                    messages.append(line)
                 }
             }
             let sentStopIds = save.stops.map(\.id)
@@ -2124,6 +2135,7 @@ final class AppModel: ObservableObject {
             let failed = failure
             let kind = failureKind
             let stopsLeft = stopsFailed
+            let ranksLeft = ranksFailed
             Task { @MainActor in
                 guard isStillSignedIn(as: userId) else { return }
                 var messages = soFar
@@ -2227,6 +2239,10 @@ final class AppModel: ObservableObject {
                 // place and time, and show "You and Sam were both at …".
                 if self.nightsToLink.remove(addedId) != nil {
                     await self.linkAndCelebrate(nightId: addedId)
+                }
+                // Sent again on a reconnect, your rankings may have saved while the rest went out.
+                if let ranksLeft, self.landedRankVersion >= ranksLeft.version {
+                    messages.removeAll { $0 == ranksLeft.line }
                 }
                 self.report(messages)
             }

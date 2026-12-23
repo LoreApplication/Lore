@@ -401,6 +401,9 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 1, 7), calendar: calendar), 65)
         XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 1, 8), calendar: calendar), 70)
         XCTAssertEqual(NightDraftRules.timelineMinutes(at(12, 23, 58), calendar: calendar), 0, "wraps to midnight")
+        // The night's last minutes don't round into the next day, where they'd sort first.
+        XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 6, 58), calendar: calendar), 6 * 60 + 55)
+        XCTAssertEqual(NightDraftRules.timelineMinutes(at(13, 7, 1), calendar: calendar), 7 * 60)
     }
 
     func testPhotosAreSpreadAcrossTheStay() {

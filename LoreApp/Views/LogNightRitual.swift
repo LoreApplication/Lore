@@ -1189,8 +1189,13 @@ final class PhotoSuggestModel: ObservableObject {
             return
         }
         phase = .reading
-        let photos = PhotoSuggestRules.photosOfDay(await sources.loadPhotos(in: window), window: window)
-        guard isCurrent(ticket) else { return }
+        // The evening is read on its own: a read stops at its first few hundred photos, and on a day
+        // with more than that the night's were the ones left out.
+        var photos: [DraftPhoto] = []
+        for part in PhotoSuggestRules.reads(window, calendar: calendar) {
+            photos += PhotoSuggestRules.photosOfDay(await sources.loadPhotos(in: part), window: part)
+            guard isCurrent(ticket) else { return }
+        }
         let homes = NightDraftRules.sleepPlaces(in: sources.visits(), now: now, calendar: calendar)
         let clusters = PhotoSuggestRules.clusters(photos, window: window, homes: homes, calendar: calendar)
         let open = PhotoSuggestRules.uncovered(clusters, stops: stops, calendar: calendar)
@@ -1201,9 +1206,12 @@ final class PhotoSuggestModel: ObservableObject {
                                               hour: calendar.component(.hour, from: stop.arrival))
             guard isCurrent(ticket) else { return }
             guard let match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar) else { continue }
-            suggestions = PhotoSuggestRules.adding(PhotoPlaceSuggestion(cluster: cluster, match: match), to: suggestions)
+            suggestions = PhotoSuggestRules.adding(PhotoPlaceSuggestion(cluster: cluster, match: match), to: suggestions,
+                                                   window: window, calendar: calendar)
         }
-        phase = suggestions.isEmpty ? .nothing(.reason(photosOfDay: photos)) : .found
+        // Every place there was is a stop already: that's not a day with nothing in its photos.
+        let allOnTheNight = open.isEmpty && !clusters.isEmpty
+        phase = suggestions.isEmpty && !allOnTheNight ? .nothing(.reason(photosOfDay: photos)) : .found
         for s in suggestions {
             guard let id = s.photoIds.first, let image = await sources.thumbnail(for: id) else { continue }
             guard isCurrent(ticket) else { return }

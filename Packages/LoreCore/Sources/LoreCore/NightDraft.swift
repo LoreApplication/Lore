@@ -878,11 +878,14 @@ public enum NightDraftRules {
     // MARK: Into the log flow
 
     /// Minutes since midnight of `date` in `calendar`, rounded to the nearest 5 (a timeline time:
-    /// "11:00 PM", not "10:58 PM"). Wraps at midnight.
+    /// "11:00 PM", not "10:58 PM"). Wraps at midnight. The last minutes of a night round down: 7:00 AM
+    /// is the next day's (`nightTimelineKey`), so 6:58 AM rounded up jumped to the top of the route.
     public static func timelineMinutes(_ date: Date, calendar: Calendar) -> Int {
         let c = calendar.dateComponents([.hour, .minute], from: date)
         let minutes = (c.hour ?? 0) * 60 + (c.minute ?? 0)
         let rounded = Int((Double(minutes) / 5).rounded()) * 5
+        let nightEnd = nightAfterMidnightEndHour * 60
+        if minutes < nightEnd, rounded >= nightEnd { return nightEnd - 5 }
         return rounded % (24 * 60)
     }
 

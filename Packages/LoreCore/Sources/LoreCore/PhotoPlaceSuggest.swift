@@ -121,6 +121,16 @@ public enum PhotoSuggestRules {
             .sorted { ($0.takenAt, $0.id) < ($1.takenAt, $1.id) }
     }
 
+    /// `window` as it's read from the library: the daytime, then the evening (`isEvening`). One read
+    /// of the library is capped, oldest first, so a single read of a day with hundreds of photos
+    /// before dark never reached the night out.
+    public static func reads(_ window: DateInterval, calendar: Calendar) -> [DateInterval] {
+        guard let evening = calendar.date(bySettingHour: NightDraftRules.nightStartHour, minute: 0, second: 0,
+                                          of: window.start),
+              evening > window.start, evening < window.end else { return [window] }
+        return [DateInterval(start: window.start, end: evening), DateInterval(start: evening, end: window.end)]
+    }
+
     // MARK: Which photos are one place
 
     /// The day's located photos grouped by spot, in time order. A place you went back to is one
@@ -193,8 +203,11 @@ public enum PhotoSuggestRules {
     // MARK: What's offered
 
     /// `list` with `new` on it, in time order. Two clusters that turned out to be one place are one
-    /// suggestion, with both their photos and the earlier time.
-    public static func adding(_ new: PhotoPlaceSuggestion, to list: [PhotoPlaceSuggestion]) -> [PhotoPlaceSuggestion] {
+    /// suggestion, with both their photos and the earlier time; the evening's, when only one of them
+    /// was there in the evening, as within one cluster (lunch at one end of a food hall and drinks at
+    /// the other is a stop at night).
+    public static func adding(_ new: PhotoPlaceSuggestion, to list: [PhotoPlaceSuggestion],
+                              window: DateInterval? = nil, calendar: Calendar = .current) -> [PhotoPlaceSuggestion] {
         var out = list
         if let i = out.firstIndex(where: {
             isSameName($0.place.name, $0.place.latitude, $0.place.longitude,
@@ -202,7 +215,10 @@ public enum PhotoSuggestRules {
         }) {
             let old = out[i]
             out[i].photoIds = new.first < old.first ? new.photoIds + old.photoIds : old.photoIds + new.photoIds
-            out[i].at = min(old.at, new.at)
+            let evening = [old.at, new.at].filter { at in
+                window.map { isEvening(at, window: $0, calendar: calendar) } ?? false
+            }
+            out[i].at = evening.min() ?? min(old.at, new.at)
             out[i].first = min(old.first, new.first)
             out[i].last = max(old.last, new.last)
         } else {

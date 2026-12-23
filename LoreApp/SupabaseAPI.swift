@@ -1976,6 +1976,18 @@ final class SupabaseAPI {
     /// Open sign-up (20261220050000_open_signup.sql): anyone can make an account. `inviteCode` is
     /// the code a friend's invite link brought, or "" for someone who came on their own. It only
     /// credits that friend (`redeem_invite`); it is never a gate.
+    /// Whether `name` is free, for the username that fills itself in. Nil when it couldn't ask;
+    /// `signUp` asks again before anything is made.
+    func usernameIsFree(_ name: String) async -> Bool? {
+        guard let data = try? await call("/rest/v1/rpc/username_is_available", method: "POST",
+                                         body: ["name": name], authd: false) else { return nil }
+        switch usernameAvailability(fromRPCBody: data) {
+        case .available: return true
+        case .taken: return false
+        default: return nil
+        }
+    }
+
     func signUp(email: String, password: String, username: String, phone: String?,
                 inviteCode: String) async throws {
         let email = Self.cleanEmail(email)

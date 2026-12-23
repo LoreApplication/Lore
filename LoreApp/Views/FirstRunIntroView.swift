@@ -261,7 +261,7 @@ private struct IntroNightCard: View {
 }
 
 /// Out-of-focus lights standing in for a night's photo: drawn, so nothing is bundled.
-private struct IntroNightLights: View {
+struct IntroNightLights: View {
     let index: Int
 
     private static let palettes: [(back: [UInt32], lights: [UInt32])] = [

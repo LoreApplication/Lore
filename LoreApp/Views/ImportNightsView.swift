@@ -12,6 +12,8 @@ struct ImportNightsView: View {
     @Binding var isPresented: Bool
     /// Called each time a night is kept and ranked.
     var onKept: () -> Void = {}
+    /// From "Rank a few": photos are on already, so it goes straight to the first night.
+    var startsLooking = false
     @StateObject private var imports: NightImportModel
     /// The night's photos on the phone: shown on the card, and read at full size only after Keep.
     private let photoImages: ImportPhotoImages
@@ -37,12 +39,13 @@ struct ImportNightsView: View {
 
     /// `imports` is the phone's calendar and photos unless a test passes fakes.
     init(model: AppModel, auth: AuthModel, isPresented: Binding<Bool>, onKept: @escaping () -> Void = {},
-         imports: NightImportModel? = nil, photoImages: ImportPhotoImages = PhotoLibraryImages()) {
+         startsLooking: Bool = false, imports: NightImportModel? = nil, photoImages: ImportPhotoImages = PhotoLibraryImages()) {
         self.model = model
         self.photoImages = photoImages
         self.auth = auth
         _isPresented = isPresented
         self.onKept = onKept
+        self.startsLooking = startsLooking
         _imports = StateObject(wrappedValue: imports ?? NightImportModel())
     }
 
@@ -92,6 +95,9 @@ struct ImportNightsView: View {
             if LaunchFlags.deepvisionCrowd, imports.crowd == nil {
                 imports.crowd = { query in await SupabaseAPI.shared.fetchDeepvisionSignals(query) }
             }
+        }
+        .task {
+            if startsLooking, imports.phase == .sources, imports.canScan { await imports.scan() }
         }
         // Back from iOS Settings, where access may have been turned on.
         .onChange(of: scenePhase) { _, phase in

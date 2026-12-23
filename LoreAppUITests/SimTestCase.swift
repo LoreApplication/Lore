@@ -225,6 +225,26 @@ class SimTestCase: XCTestCase {
         return false
     }
 
+    // MARK: First run
+
+    /// Steps 2 to 6 for a new account: Make it yours, the photo scan, and each permission, however
+    /// iOS answers. There's no way to close or skip them, so this walks every one to the tabs.
+    func walkFirstRun(shots: String) {
+        wait(button("firstRun.next"), "Make it yours", timeout: 40)
+        shot(shots)
+        let end = Date().addingTimeInterval(180)
+        let steps = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
+        while Date() < end {
+            if handleSystemAlerts(force: true) { continue }
+            if button("tab.feed").exists, button("tab.feed").isHittable { return }
+            if let next = steps.map({ button($0) }).first(where: { $0.exists && $0.isEnabled }) {
+                tap(next, "a first-run step")
+            }
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        XCTFail("First run never reached the tabs")
+    }
+
     // MARK: Finding things
 
     /// An element of any type whose identifier or label is `text`. Prefer `button` (cheaper).

@@ -165,7 +165,8 @@ struct LoreApp: App {
                 .onAppear { PerfSignpost.endLaunch() }
         } else {
             // A new install opens on Sign up; a phone that has had an account, on Log in.
-            LoginView(auth: auth, startsOn: LoginView.firstMode(hasHadAccount: AccountOnThisPhone().hasHadAccount))
+            LoginView(auth: auth, startsOn: LoginView.firstMode(hasHadAccount: AccountOnThisPhone().hasHadAccount),
+                      asksName: true)
                 .onAppear { PerfSignpost.endLaunch() }
         }
     }

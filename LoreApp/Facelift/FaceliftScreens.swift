@@ -38,6 +38,11 @@ extension Facelift.Gradients {
     ]
 }
 
+/// The profile header's gradient in the color you picked (Make it yours); Dusk is `duskStops`.
+func profileAccentStops(_ accent: ProfileAccent) -> [Gradient.Stop] {
+    zip(accent.colors, [0, 0.28, 0.62, 1]).map { .init(color: faceliftRGB($0), location: $1) }
+}
+
 func faceliftRGB(_ hex: UInt32) -> Color {
     Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
           blue: Double(hex & 0xFF) / 255)

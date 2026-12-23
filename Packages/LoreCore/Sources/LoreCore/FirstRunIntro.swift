@@ -348,8 +348,10 @@ public enum FirstRunIntro {
     /// Every tap you feel, in order. With Reduce Motion only #1's, as nothing else lands.
     public static func beats(reduceMotion: Bool = false) -> [(ms: Double, beat: Beat)] {
         if reduceMotion { return [(900, .ranked)] }
-        return [(700, .cardLanded), (1100, .cardLanded), (1500, .cardLanded), (2300, .ranked)]
-            + friends.indices.map { (arrives($0).from + 325, .faceLanded) }
+        var all: [(ms: Double, beat: Beat)] = [(700, .cardLanded), (1100, .cardLanded), (1500, .cardLanded),
+                                               (2300, .ranked)]
+        for i in friends.indices { all.append((ms: arrives(i).from + 325, beat: .faceLanded)) }
+        return all
     }
 
     // MARK: Who sees it

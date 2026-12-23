@@ -333,6 +333,8 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
     let stats: [ProfileTileStat]
     /// Your name font (Make it yours, `NameFontChoice`); Glam, the mockups' Playfair, by default.
     var nameFont: Font = FaceliftProfileHeader.nameFont
+    /// Your header color (Make it yours).
+    var accent: ProfileAccent = .standard
     @ViewBuilder let avatar: () -> Avatar
     @ViewBuilder let actions: () -> Actions
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -369,7 +371,7 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
         }
         .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 30)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background { ProfileTileGround() }
+        .background { ProfileTileGround(accent: accent) }
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous))
     }
 
@@ -406,6 +408,8 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
 /// (`ProfileHeaderDrift`); the name, the photo and the stats don't move. With Reduce Motion and
 /// on held-still screens (`MotionEnv.still`) the lights rest exactly where they were drawn before.
 struct ProfileTileGround: View {
+    /// Yours on your own header (`ProfileAccentPicker`); Dusk everywhere else.
+    var accent: ProfileAccent = .standard
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.faceliftReduceMotion) private var reduceOverride
     @Environment(\.tabPageHidden) private var tabPageHidden
@@ -417,7 +421,7 @@ struct ProfileTileGround: View {
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
-                EllipticalGradient(stops: Facelift.Gradients.duskStops, center: UnitPoint(x: 0.16, y: 0.22),
+                EllipticalGradient(stops: profileAccentStops(accent), center: UnitPoint(x: 0.16, y: 0.22),
                                    startRadiusFraction: 0, endRadiusFraction: 1.25)
                 lights(in: g.size)
             }

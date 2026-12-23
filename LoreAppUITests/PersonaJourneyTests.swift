@@ -323,18 +323,21 @@ final class NewUserFirstNightTests: SimTestCase {
     /// Sign up (no code typed), 18+, the intro, a two-stop night, the rank and the reveal, Who was
     /// there (Maya is on Lore for this account only when `credited`), the share card, and Nights.
     private func firstNightJourney(email: String, username: String, credited: Bool) {
+        // Step 1: your name, and the username fills itself in with the first free one.
+        type(username.capitalized, into: field("firstRun.name"))
+        wait(text(containing: "@\(username) is yours"), "the username filled in from the name")
+        shot(credited ? "sign-up-name-from-link" : "sign-up-name")
+        tap(button("firstRun.next"), "Continue")
         type(email, into: field("you@email.com"))
-        type(username, into: field("yourname"))
         type(Seed.password, into: field("Password"))
         shot(credited ? "sign-up-filled-from-link" : "sign-up-filled")
         tap(button("Sign up"), "Sign up")
         // 18+ at sign up (#246): on the fake server the gate shows Lore's own card.
         tap(button("I'm 18 or older"), "I'm 18 or older")
 
-        let logLastNight = button("Log last night →")
-        wait(logLastNight, "the first-run intro", timeout: 40)
-        shot(credited ? "onboarding-from-link" : "onboarding")
-        tap(logLastNight)
+        walkFirstRun(shots: credited ? "onboarding-from-link" : "onboarding")
+        tap(button("tab.feed"), "Feed")
+        tap(button("tab.add"), "+")
 
         wait(text(containing: "New night out"), "New night out")
         addStop("Taco Spot")

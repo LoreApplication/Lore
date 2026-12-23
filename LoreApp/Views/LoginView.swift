@@ -25,6 +25,12 @@ struct LoginView: View {
     /// An invite link holding a spot on a night is waiting (`PendingClaimStore`): the night's
     /// preview shows, and the button says "Sign up and get the night".
     @State private var holdsNight = false
+    /// Sign up opens on "What do your friends call you?" (first run's step 1), then this form.
+    var asksName = false
+    @State private var firstName = ""
+    @State private var nameDone = false
+    @StateObject private var handleModel = FirstRunHandleModel { await SupabaseAPI.shared.usernameIsFree($0) }
+    private var showsName: Bool { asksName && mode == .signUp && !nameDone }
 
     enum Mode { case signIn, signUp }
 
@@ -88,7 +94,21 @@ struct LoginView: View {
         }
     }
 
-    private var screen: some View {
+    @ViewBuilder private var screen: some View {
+        if showsName {
+            FirstRunNameView(name: $firstName, model: handleModel,
+                             invited: holdsNight ? auth.pendingInviteNight : nil,
+                             onContinue: { username = handleModel.handle; nameDone = true },
+                             onLogIn: switchForm)
+                .onAppear { applyPendingInvite(); applySignUpNotice() }
+                .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
+                .onChange(of: auth.pendingInviteNight) { _, _ in applyPendingInvite() }
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         ZStack {
             Theme.background.ignoresSafeArea()
             ScrollView {
@@ -115,11 +135,27 @@ struct LoginView: View {
                     // Open sign-up: no invite code box. A friend's invite link still brings its code
                     // (`auth.pendingInviteCode`), which credits that friend; see `submit()`.
                     if mode == .signUp {
-                        VStack(alignment: .leading, spacing: 6) {
-                            FieldLabel(label: "Username")
-                            AppTextField(placeholder: "yourname", text: $username, singleLine: true,
-                                         input: LoginView.usernameInput)
-                        }.padding(.bottom, 14)
+                        if asksName {
+                            // Picked on the page before; a tap goes back to change it.
+                            Button { nameDone = false } label: {
+                                HStack {
+                                    Text("@\(username)").fontWeight(.semibold).foregroundColor(Theme.text)
+                                    Spacer(minLength: Theme.spaceSM)
+                                    Text("Change").fontWeight(.semibold).foregroundColor(Theme.accent)
+                                }
+                                .font(Theme.body)
+                                .minTapTarget()
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Username \(username). Change")
+                            .padding(.bottom, 14)
+                        } else {
+                            VStack(alignment: .leading, spacing: 6) {
+                                FieldLabel(label: "Username")
+                                AppTextField(placeholder: "yourname", text: $username, singleLine: true,
+                                             input: LoginView.usernameInput)
+                            }.padding(.bottom, 14)
+                        }
 
                         VStack(alignment: .leading, spacing: 6) {
                             FieldLabel(label: "Phone (optional)")
@@ -274,6 +310,12 @@ struct LoginView: View {
                 let code = AccountForm.signUpCode(fromLink: auth.pendingInviteCode) ?? ""
                 error = await auth.signUp(email: email, password: password, username: u,
                                           phone: phone.isEmpty ? nil : phone, inviteCode: code)
+                // The name typed first is how friends see them. Best effort: Edit profile has it too.
+                let shown = firstName.trimmingCharacters(in: .whitespaces)
+                if error == nil, asksName, !shown.isEmpty {
+                    FirstRunName.keep(shown)
+                    try? await SupabaseAPI.shared.updateProfile(displayName: shown, bio: nil, tasteTags: [], avatarUrl: nil)
+                }
             }
             loading = false
         }

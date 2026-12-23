@@ -42,6 +42,7 @@ struct ProfileView: View {
     /// Your name font (Make it yours), kept on this phone for this account. Edit profile's Name font
     /// writes the same key, so the header changes as soon as one is picked.
     @AppStorage(NameFontPicker.storageKey) private var nameFontRaw = NameFontChoice.standard.rawValue
+    @AppStorage(ProfileAccentPicker.storageKey) private var accentRaw = ProfileAccent.standard.rawValue
     @State private var showEdit = false
     /// The profile photo, full screen (a tap on the avatar when there is one).
     @State private var showAvatarViewer = false
@@ -305,7 +306,7 @@ struct ProfileView: View {
     /// The colored tile: your photo, name and @handle, with your nights and weeks in a row inside it.
     private func v2Tile(_ st: NightStats) -> some View {
         FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st),
-                                 nameFont: ownNameFont) {
+                                 nameFont: ownNameFont, accent: ownAccent) {
             Button(action: tapAvatar) {
                 Group {
                     if let pending = profile.pendingAvatar {
@@ -343,6 +344,9 @@ struct ProfileView: View {
                 Text(message)
                     .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if foundNightsWaiting > 0, let onAddPastNights {
+                FoundNightsRow(count: foundNightsWaiting, action: onAddPastNights)
             }
             if !bio.isEmpty {
                 Text(bio)
@@ -685,6 +689,15 @@ struct ProfileView: View {
     private var handle: String { fixture?.username ?? auth.currentUsername }
 
     /// Your name on the header, in the name font you picked (Glam unless you picked another).
+    /// Screenshots and fixtures keep Dusk, whatever this phone picked.
+    private var ownAccent: ProfileAccent { fixture == nil ? ProfileAccent.decode(accentRaw) : .standard }
+
+    /// Nights the photo scan found that still need a take (first run's step 3).
+    private var foundNightsWaiting: Int {
+        guard fixture == nil, onAddPastNights != nil else { return 0 }
+        return FoundNightsStore().waiting(logged: Set(model.db.evenings.values.map(\.date))).dates.count
+    }
+
     private var ownNameFont: Font {
         Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: 50, relativeTo: .largeTitle)
     }

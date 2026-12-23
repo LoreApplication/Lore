@@ -1972,8 +1972,8 @@ struct PermissionStepsView: View {
         }
     }
 
-    static func bullets(_ symbols: [String], _ rows: [(title: String, detail: String)]) -> [(String, String, String)] {
-        zip(symbols, rows).map { ($0, $1.title, $1.detail) }
+    static func bullets(_ symbols: [String], _ rows: [(title: String, detail: String)]) -> [(symbol: String, title: String, detail: String)] {
+        zip(symbols, rows).map { (symbol: $0, title: $1.title, detail: $1.detail) }
     }
 
     static let placesLaterSymbols = ["moon", "mappin"]

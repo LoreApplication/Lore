@@ -313,23 +313,12 @@ final class InvitedFriendJourneyTests: SimTestCase {
                 tap(later, "Later")
                 continue
             }
-            // The first-run intro (a full-screen cover), known by its own rows.
-            let logLastNight = button("Log last night →")
-            if text(containing: "Rank it, don't rate it").exists && logLastNight.exists {
-                shot("sam-first-run")
-                tap(logLastNight, "the intro's Log last night")
-                continue
-            }
-            // First run's permission steps (4 to 6): Not now on each, then Next and Open my profile.
-            // `exists`, not `isUsable`: at large text on a small phone these end the scrolling
-            // page, below the fold, and `tap` scrolls to them.
-            let permNotNow = button("perm.notNow"), permNext = button("perm.next")
-            if permNotNow.exists {
-                tap(permNotNow, "Not now on a first-run permission step")
-                continue
-            }
-            if permNext.exists {
-                tap(permNext, "Next on a first-run permission step")
+            // First run (a full-screen cover with no way out but through): the quiet way on after
+            // a no, else the step's main button. `exists`, not `isUsable`: at large text on a small
+            // phone these end the scrolling page, below the fold, and `tap` scrolls to them.
+            if let step = ["firstRun.quiet", "perm.notNow", "perm.next", "perm.cta", "firstRun.next"]
+                .map({ button($0) }).first(where: { $0.exists && $0.isEnabled }) {
+                tap(step, "a first-run step")
                 continue
             }
             let close = button("Close")

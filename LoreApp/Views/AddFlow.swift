@@ -978,7 +978,7 @@ struct LogNightView: View {
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
-                              timeMinutes: NightDraftRules.timelineMinutes(s.arrival, calendar: .current),
+                              timeMinutes: model.timelineMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                               photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count))
             d.bestGuess = s.asking

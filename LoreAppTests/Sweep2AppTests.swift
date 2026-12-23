@@ -142,4 +142,19 @@ final class Sweep2AppTests: XCTestCase {
         let dante = try XCTUnwrap(AutoDraftModel.keepingAnswers([picked], takenOff: [], in: [street], build: 2).first)
         XCTAssertEqual(dante.savedSpot.latitude, 40.7337)
     }
+
+    /// New night out filled itself in on the phone's clock: a night in Los Angeles read as three hours
+    /// later in New York, and 4 AM became 7 AM, the start of the night.
+    func testTheStopsReadOnTheNightsOwnClock() {
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        var newYork = la
+        newYork.timeZone = TimeZone(identifier: "America/New_York")!
+        let late = la.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 4))!
+        let visit = DraftVisit(arrival: late, departure: late.addingTimeInterval(3600), latitude: 34.05, longitude: -118.24,
+                               timeZoneId: "America/Los_Angeles")
+        let model = AutoDraftModel(nightDate: "2026-12-12", sources: FixtureNightDraftSources(visits: [visit]),
+                                   calendar: newYork)
+        XCTAssertEqual(model.timelineMinutes(of: reviewStop("a", "Dante", at: late)), 4 * 60)
+    }
 }

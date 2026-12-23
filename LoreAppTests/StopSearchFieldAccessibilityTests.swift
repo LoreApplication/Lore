@@ -50,7 +50,7 @@ final class StopSearchFieldAccessibilityTests: XCTestCase {
     /// every accessibility element whose centre is over it.
     private func textFieldNames() throws -> [[String]] {
         try Self.enableAccessibility()
-        let view = StopSearchField(stops: .constant([])).padding().background(Theme.background)
+        let view = StopSearchField(stops: .constant([]), city: nil).padding().background(Theme.background)
         let host = UIHostingController(rootView: AnyView(view))
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()

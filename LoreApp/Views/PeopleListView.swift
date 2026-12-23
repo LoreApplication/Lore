@@ -275,7 +275,7 @@ struct PeopleSectionHeading: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 titleText
-                noteText
+                noteText.zIndex(-1)
             }
         }
         .padding(.horizontal, 6).padding(.top, 22)
@@ -300,6 +300,7 @@ struct PeopleSectionHeading: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundColor(Facelift.Colors.textSecondary)
+            .tabSkyScrim()
         }
     }
 }
@@ -463,6 +464,7 @@ struct PeopleEmptyState: View {
                 .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
             Button(PeopleListCopy.emptyAction, action: onLogNight)
                 .buttonStyle(.gradientPill)
                 .padding(.top, Facelift.Space.xs)

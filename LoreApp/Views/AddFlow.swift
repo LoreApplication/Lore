@@ -1754,6 +1754,8 @@ struct StopSearchField: View {
     /// The map over the results.
     static let mapHeight: CGFloat = 150
     @Binding var stops: [StopDraft]
+    /// The night's city: results stay in it, and the map sits on it. Nil when no stop says where.
+    let city: PlaceSearchCity?
     /// Called when the search gets text or results, so the form can scroll the box up to the top
     /// (above the keyboard, with the map and results under it).
     var onSearchActive: () -> Void = {}
@@ -1766,6 +1768,8 @@ struct StopSearchField: View {
     @FocusState private var searchFocused: Bool
     /// The pins, their numbers and the picked one (`StopSearchMapModel`, LoreCore).
     @State private var mapModel = StopSearchMapModel()
+    /// Where the map looks. Typing never moves it (`StopSearchCamera`, LoreCore).
+    @State private var camera = StopSearchCamera()
     @State private var mapPosition: MapCameraPosition = .automatic
     /// Where you are, only if Location is already allowed. This screen never asks.
     @State private var user: CLLocationCoordinate2D?
@@ -1779,16 +1783,17 @@ struct StopSearchField: View {
     private var controlSide: CGFloat { min(max(46, scaledControl), 56) }
     private var controlGlyph: CGFloat { controlSide * 0.4 }
 
-    init(stops: Binding<[StopDraft]>, onSearchActive: @escaping () -> Void = {}) {
-        self.init(stops: stops, onSearchActive: onSearchActive, query: "",
+    init(stops: Binding<[StopDraft]>, city: PlaceSearchCity?, onSearchActive: @escaping () -> Void = {}) {
+        self.init(stops: stops, city: city, onSearchActive: onSearchActive, query: "",
                   searcher: VenueSearcher(findsSpots: true), user: nil, pickedPin: nil)
     }
 
     /// Screenshots and tests: text already typed, a searcher with made-up places, where you are,
     /// and a pin already picked.
-    init(stops: Binding<[StopDraft]>, onSearchActive: @escaping () -> Void = {}, query: String,
+    init(stops: Binding<[StopDraft]>, city: PlaceSearchCity? = nil, onSearchActive: @escaping () -> Void = {}, query: String,
          searcher: @autoclosure @escaping () -> VenueSearcher, user: CLLocationCoordinate2D?, pickedPin: Int?) {
         _stops = stops
+        self.city = city
         self.onSearchActive = onSearchActive
         _name = State(initialValue: query)
         _searcher = StateObject(wrappedValue: searcher())
@@ -1808,8 +1813,17 @@ struct StopSearchField: View {
         }
     }
 
+    /// There's enough text to search for.
+    private var isSearching: Bool { VenueSearcher.searches(name) }
+
     private var showsMap: Bool {
-        mapModel.showsMap(accessibilitySize: typeSize.isAccessibilitySize, voiceOver: voiceOver)
+        camera.showsMap(mapModel, isSearching: isSearching, accessibilitySize: typeSize.isAccessibilitySize,
+                        voiceOver: voiceOver)
+    }
+
+    /// The night's city, else around you.
+    private var scope: PlaceSearchScope {
+        PlaceSearchScope(night: city, userLatitude: user?.latitude, userLongitude: user?.longitude)
     }
 
     var body: some View {
@@ -1881,8 +1895,8 @@ struct StopSearchField: View {
                                 : "Add \(name) as someone's place")
             .accessibilityHint("Saved without an address or map spot")
 
+            if showsMap { resultsMap }
             if !searcher.results.isEmpty {
-                if showsMap { resultsMap }
                 VStack(spacing: 0) {
                     ForEach(Array(searcher.results.enumerated()), id: \.offset) { index, r in
                         resultRow(r, index: index)
@@ -1893,11 +1907,16 @@ struct StopSearchField: View {
             } else if searcher.hasError {
                 Text("Couldn't reach search. Type the name and tap +.")
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            } else if searcher.foundNothing {
+                Text(scope.nothingFoundLine)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .onAppear {
             if user == nil { user = Self.knownLocation() }
-            searcher.near = user.map { (latitude: $0.latitude, longitude: $0.longitude) }
+            searcher.look(in: scope)
+            look(at: camera.start(at: scope.city?.mapRegion))
             // Screenshots start with text typed (the app starts empty, so this does nothing there).
             if !name.isEmpty { searcher.update(query: name) }
             resultsChanged()
@@ -1905,6 +1924,14 @@ struct StopSearchField: View {
         .onChange(of: searcher.results.map(\.mapSpot)) { _, _ in
             resultsChanged()
             if !searcher.results.isEmpty { onSearchActive() }
+        }
+        .onChange(of: scope) { _, new in
+            searcher.look(in: new)
+            // Mid-search the map stays where it is.
+            if !isSearching { look(at: camera.start(at: new.city?.mapRegion)) }
+        }
+        .onChange(of: isSearching) { _, searching in
+            if !searching { look(at: camera.start(at: scope.city?.mapRegion)) }
         }
         .alert("Couldn't save", isPresented: Binding(
             get: { bookmarkError != nil },
@@ -1916,15 +1943,20 @@ struct StopSearchField: View {
         }
     }
 
-    /// New results: new pins, the map framed on them (and you, when you're near), no pick.
+    /// New results: new pins and no pick. The map stays where it is.
     private func resultsChanged() {
         mapModel.update(searcher.results.map(\.mapSpot))
         if let pin = pendingPin, !mapModel.pins.isEmpty {
             mapModel.tapPin(pin)
             pendingPin = nil
+            look(at: camera.pinTapped(mapModel))
         }
-        guard let r = mapModel.region(userLatitude: user?.latitude, userLongitude: user?.longitude,
-                                      topInset: StopSearchMapModel.calloutInset) else { return }
+        look(at: camera.resultsChanged(mapModel))
+    }
+
+    /// Points the map somewhere. The only thing that does; nil leaves it alone.
+    private func look(at region: ListsMapRegion?) {
+        guard let r = region else { return }
         mapPosition = .region(MKCoordinateRegion(
             center: CLLocationCoordinate2D(latitude: r.centerLatitude, longitude: r.centerLongitude),
             span: MKCoordinateSpan(latitudeDelta: r.latitudeDelta, longitudeDelta: r.longitudeDelta)))
@@ -1945,6 +1977,7 @@ struct StopSearchField: View {
                     Button {
                         searchFocused = false
                         withAnimation(.easeOut(duration: 0.15)) { mapModel.tapPin(pin.index) }
+                        withAnimation(.easeOut(duration: 0.3)) { look(at: camera.pinTapped(mapModel)) }
                     } label: {
                         StopSearchPin(number: pin.number, selected: mapModel.isHighlighted(pin.index))
                             .frame(width: Theme.minTarget, height: Theme.minTarget)
@@ -1956,6 +1989,11 @@ struct StopSearchField: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+        .onMapCameraChange(frequency: .onEnd) { change in
+            let r = change.region
+            camera.settled(at: ListsMapRegion(centerLatitude: r.center.latitude, centerLongitude: r.center.longitude,
+                                              latitudeDelta: r.span.latitudeDelta, longitudeDelta: r.span.longitudeDelta))
+        }
         // A tap anywhere on the map puts the keyboard away, so the whole map can be used.
         .simultaneousGesture(TapGesture().onEnded { searchFocused = false })
         .frame(height: Self.mapHeight)
@@ -1967,10 +2005,28 @@ struct StopSearchField: View {
                 callout(searcher.results[index], spot: mapModel.spots[index])
                     .padding(Theme.spaceSM)
                     .transition(.opacity)
+            } else if camera.missesEveryPin(mapModel) {
+                showResultsButton.padding(Theme.spaceSM)
             }
         }
         // The list under it reads the same places with their addresses; VoiceOver hides the map.
         .accessibilityHidden(true)
+    }
+
+    /// Every pin is off the map, which doesn't go looking for them on its own.
+    private var showResultsButton: some View {
+        Button {
+            searchFocused = false
+            withAnimation(.easeOut(duration: 0.3)) { look(at: camera.showResults(mapModel)) }
+        } label: {
+            Text("Show results")
+                .font(Theme.caption).fontWeight(.semibold).foregroundColor(Theme.accent)
+                .padding(.horizontal, Theme.spaceMD).padding(.vertical, 6)
+                .background(Capsule().fill(Theme.surface))
+                .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("log.stopSearch.showResults")
     }
 
     private func callout(_ r: PlaceResult, spot: StopSearchMapModel.Spot) -> some View {
@@ -2063,13 +2119,14 @@ struct StopSearchField: View {
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
         let chosen = cat
+        let scope = self.scope
         stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, pending: true,
                                timeMinutes: defaultStopTime(stops.count)))
         name = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
             // picked category stays when it can't.
-            let r = await classifyVenue(nm)
+            let r = await classifyVenue(nm, in: scope)
             if let idx = stops.firstIndex(where: { $0.tmpId == tmpId }) {
                 stops[idx].apply(r, chosen: chosen, chosenSubtype: nil, typed: true)
             }

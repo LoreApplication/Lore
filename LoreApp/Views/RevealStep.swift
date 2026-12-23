@@ -967,11 +967,12 @@ struct RevealStepView: View {
             // Simulator tests read the rank from this (LoreAppUITests).
             .accessibilityIdentifier("reveal.rank")
             if tier != .meh, let streak = RankFunCopy.streak(weeks: result.streakWeeks) {
+                let heat = StreakHeatTier(weeks: result.streakWeeks)
                 HStack(spacing: 10) {
-                    Label(streak, systemImage: "flame")
-                        .ln(13, .bold).foregroundColor(LN.text)
+                    Label { Text(streak) } icon: { StreakFlame(heat: heat, font: .system(.footnote, weight: .bold)) }
+                        .ln(13, .bold).foregroundColor(heat.inkColor)
                         .padding(.horizontal, 12).padding(.vertical, 3).frame(minHeight: 30)
-                        .background(Capsule().fill(LN.g1.opacity(0.22)))
+                        .background(Capsule().fill(heat.washColor))
                         .fixedSize()
                     Text(RankFunCopy.streakSub.lowercased()).lnMono(11.5).foregroundColor(LN.text2)
                         .fixedSize(horizontal: false, vertical: true)

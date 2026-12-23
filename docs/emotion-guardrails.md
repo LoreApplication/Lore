@@ -114,6 +114,7 @@ Every Lore feature should make people feel the right thing and never the wrong o
   - the **weekly recap**: the card on Nights, the recap sheet and its share image, as an "N-week streak" line from 2 weeks on (none below 2);
   - **Year in Review**: the Longest weekly streak tile.
 - Only nights out count, on the reveal and the weekly recap alike. There is no "Stayed in" (Noah, Dec 19 2026: Lore is about nights out), so a week without a night out ends the streak, silently.
+- The flame warms with the streak: grey, gold from 2 weeks, orange from 4, coral from 8, magenta from 12, white-hot from 26 (Ben, Dec 22 2026; `StreakHeatTier`). It's color and a soft glow only. No copy names a tier or says what the next one takes, and a shorter streak simply shows its own color.
 - A miss resets silently. There's no "streak lost", no "your streak is safe", no countdown and no "keep it alive".
 - No streak pushes, and no streak on the feed. The weekly recap's share image is the only share card with a streak.
 

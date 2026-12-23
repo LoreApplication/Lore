@@ -252,3 +252,77 @@ public struct StopSearchMapModel: Equatable {
         }
     }
 }
+
+// MARK: - The camera
+
+/// Where stop search's map looks. It sits on the night's city from the first letter typed, and new
+/// results only change the pins on it: it used to refit itself to every answer, so each pause in
+/// typing threw it somewhere else. It moves when the person asks: a pin tapped, or "Show results".
+///
+/// Each step returns where the map should go, or nil to leave it where it is.
+public struct StopSearchCamera: Equatable {
+    /// Where a search starts: the night's city, or around you. Nil when nothing says where.
+    public private(set) var home: ListsMapRegion?
+    /// What the map shows now. Nil until there's somewhere to look.
+    public private(set) var region: ListsMapRegion?
+
+    public init() {}
+
+    /// The height of the map around a tapped pin, in degrees (about 2 km).
+    public static let pinSpan = 0.02
+
+    /// A new search, or the field was cleared: back to the start.
+    public mutating func start(at home: ListsMapRegion?) -> ListsMapRegion? {
+        self.home = home
+        region = home
+        return home
+    }
+
+    /// New results leave the map alone. Only a search with nowhere to start has to be told where to
+    /// look, once, by the first places found.
+    public mutating func resultsChanged(_ model: StopSearchMapModel) -> ListsMapRegion? {
+        guard region == nil else { return nil }
+        region = model.region(topInset: StopSearchMapModel.calloutInset)
+        return region
+    }
+
+    /// A tapped pin comes to the middle of the map, clear of its callout. Putting it down again
+    /// leaves the map there.
+    public mutating func pinTapped(_ model: StopSearchMapModel) -> ListsMapRegion? {
+        guard let spot = model.selectedSpot, let lat = spot.latitude, let lng = spot.longitude else { return nil }
+        let span = min(Self.pinSpan, region?.latitudeDelta ?? Self.pinSpan)
+        region = ListsMapRegion(centerLatitude: min(90, lat + span * StopSearchMapModel.calloutInset / 2),
+                                centerLongitude: lng, latitudeDelta: span, longitudeDelta: span)
+        return region
+    }
+
+    /// "Show results": every pin in view.
+    public mutating func showResults(_ model: StopSearchMapModel) -> ListsMapRegion? {
+        guard let all = model.region(topInset: StopSearchMapModel.calloutInset) else { return nil }
+        region = all
+        return all
+    }
+
+    /// The map settled here, by hand or because it was sent. Never moves it.
+    public mutating func settled(at region: ListsMapRegion) {
+        guard self.region != nil else { return }
+        self.region = region
+    }
+
+    /// The map is up as soon as there's text and somewhere to look, and stays up while answers come
+    /// and go: taking it down and putting it back is a jump too.
+    public func showsMap(_ model: StopSearchMapModel, isSearching: Bool, accessibilitySize: Bool, voiceOver: Bool) -> Bool {
+        if model.showsMap(accessibilitySize: accessibilitySize, voiceOver: voiceOver) { return true }
+        return isSearching && region != nil
+            && !StopSearchMapModel.mapHidden(accessibilitySize: accessibilitySize, voiceOver: voiceOver)
+    }
+
+    /// There are pins and not one is in view, so the map offers "Show results".
+    public func missesEveryPin(_ model: StopSearchMapModel) -> Bool {
+        guard let region, !model.pins.isEmpty else { return false }
+        return !model.pins.contains {
+            abs($0.latitude - region.centerLatitude) <= region.latitudeDelta / 2
+                && abs($0.longitude - region.centerLongitude) <= region.longitudeDelta / 2
+        }
+    }
+}

@@ -88,6 +88,7 @@ struct ProfileGalleryView: View {
         return Text(ProfileV2Copy.galleryLine(photos: shown.count, nights: nights))
             .font(FaceliftSectionLabel.font).foregroundColor(Facelift.Colors.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
+            .tabSkyScrim()
             .padding(.horizontal, GalleryMetrics.labelEdge)
             // Leaving the Gallery lets its tiles rise in again next time.
             .riseInScope("gallery")
@@ -154,7 +155,7 @@ private struct GalleryMonth: View {
     }
 
     private var label: some View {
-        FaceliftSectionLabel(title: section.title, trailing: section.countLabel)
+        FaceliftSectionLabel(title: section.title, trailing: section.countLabel, onSky: true)
             .padding(.horizontal, GalleryMetrics.labelEdge)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(section.spoken)

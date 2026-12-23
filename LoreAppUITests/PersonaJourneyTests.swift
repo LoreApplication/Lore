@@ -228,7 +228,14 @@ extension SimTestCase {
             let endDone = button("share.done")
             if endDone.exists {
                 tap(endDone, "Done on the end page")
-                Thread.sleep(forTimeInterval: 1.5)
+                // One tap closes it. The share card once lay over Done on nights with photos, and
+                // this loop tapped it until time ran out, then found the title on the card itself.
+                let closes = Date().addingTimeInterval(10)
+                while endDone.exists && Date() < closes { Thread.sleep(forTimeInterval: 0.5) }
+                if endDone.exists {
+                    XCTFail("Done on the end page didn't close the add flow")
+                    return
+                }
                 continue
             }
             if text(containing: title).exists && !whoScreen.exists { return }

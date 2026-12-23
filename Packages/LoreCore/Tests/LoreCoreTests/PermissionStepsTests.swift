@@ -321,6 +321,6 @@ private enum PermissionStepsCopyStrings {
         PermissionStepsCopy.notifyTitle, PermissionStepsCopy.notifySubtitle, PermissionStepsCopy.pushTitle,
         PermissionStepsCopy.pushBody, PermissionStepsCopy.lateMorningDetail, PermissionStepsCopy.friendsDetail,
         PermissionStepsCopy.notifyOnTitle, PermissionStepsCopy.notifyOffTitle, PermissionStepsCopy.notifyOffSubtitle,
-        PermissionStepsCopy.settingsDetail, PermissionStepsCopy.openProfile, PermissionStepsCopy.notNow,
+        PermissionStepsCopy.settingsDetail, PermissionStepsCopy.openProfile, PermissionStepsCopy.goOnWithout,
     ]
 }

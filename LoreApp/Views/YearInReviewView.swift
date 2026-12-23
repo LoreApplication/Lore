@@ -127,7 +127,8 @@ struct YearReviewContent: View {
                 StatCard(icon: "chart.line.uptrend.xyaxis", label: "Avg night",
                          value: showScores ? scoreText(st.avg) : "—", accent: true)
                 StatCard(icon: "flame", label: Self.streakTileLabel,
-                         value: Self.streakTileValue(st.longestStreak))
+                         value: Self.streakTileValue(st.longestStreak),
+                         heat: StreakHeatTier(weeks: st.longestStreak ?? 0))
             }
         }
 

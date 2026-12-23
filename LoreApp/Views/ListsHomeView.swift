@@ -93,7 +93,7 @@ struct ListsHomeView: View {
             }
             .padding(.bottom, 90)
         }
-        .background(Theme.background)
+        .background { TabSkyGround(tab: .lists) }
         .task {
             if wantToTryCountOverride == nil { await saved.refresh() }
             if LaunchFlags.listsV2 { await userLists.refresh() }
@@ -141,7 +141,7 @@ struct ListsHomeView: View {
     /// The facelift's section label (`.sec .lbl`): DM Mono 13, lowercase, `text2`, with an
     /// optional count at the trailing edge. It lines up with the big title.
     private func sectionTitle(_ text: String, trailing: String? = nil) -> some View {
-        FaceliftSectionLabel(title: text, trailing: trailing)
+        FaceliftSectionLabel(title: text, trailing: trailing, onSky: true)
             .padding(.horizontal, Theme.pageEdge)
     }
 
@@ -161,6 +161,7 @@ struct ListsHomeView: View {
             Text(folded)
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
                 .padding(.horizontal, Theme.pageEdge)
         }
     }
@@ -1289,6 +1290,7 @@ struct ListsShotScreen: View {
                           openOnAppear: name == "lists-all" ? .bars : nil)
             TabBarView(tab: .lists, onTab: { _ in }, onAdd: {}, profileV2: true)
         }
+        .modifier(TabSkyHost(following: 5))
         .background(Theme.background.ignoresSafeArea())
         .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
         .onAppear {

@@ -621,7 +621,8 @@ struct ImportCardView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .sheet(item: $searching) { s in
-            ImportPlaceSearchSheet(stop: s.stop, searchField: searchField, onPick: { place in pick(place, for: s.stop) })
+            ImportPlaceSearchSheet(stop: s.stop, night: card.stops, searchField: searchField,
+                                   onPick: { place in pick(place, for: s.stop) })
         }
         .fullScreenCover(item: $pager) { shown in
             PhotoPagerView(count: shown.ids.count, startIndex: 0) { i in
@@ -1243,6 +1244,8 @@ struct ImportPlaceSearchSheet: View {
     let longitude: Double
     /// The stop is someone's place now: a typed name search can't place gets no spot from it.
     let isPrivate: Bool
+    /// The city the stop was in: the search stays there.
+    let city: PlaceSearchCity?
     /// Screenshots: the search with text typed and made-up results. Nil is the real one.
     let searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)?
     let onPick: (ImportPlace) -> Void
@@ -1250,6 +1253,7 @@ struct ImportPlaceSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     init(placeName: String, time: String, latitude: Double, longitude: Double, isPrivate: Bool,
+         city: PlaceSearchCity?,
          searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil,
          onPick: @escaping (ImportPlace) -> Void) {
         self.placeName = placeName
@@ -1257,15 +1261,27 @@ struct ImportPlaceSearchSheet: View {
         self.latitude = latitude
         self.longitude = longitude
         self.isPrivate = isPrivate
+        self.city = city
         self.searchField = searchField
         self.onPick = onPick
     }
 
-    init(stop: MatchedStop, searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil,
+    /// `night`: all the night's stops, for the city when this one has no spot (someone's place).
+    init(stop: MatchedStop, night: [MatchedStop], searchField: (@MainActor (Binding<[StopDraft]>) -> StopSearchField)? = nil,
          onPick: @escaping (ImportPlace) -> Void) {
         self.init(placeName: stop.place.name, time: shortTime(stop.clockMinutes()), latitude: stop.place.latitude,
                   longitude: stop.place.longitude, isPrivate: PrivatePlace.isPrivate(subtype: stop.place.subtype),
+                  city: PlaceSearchCity.ofNight(night.map(Self.searchSpot), replacing: Self.searchSpot(stop)),
                   searchField: searchField, onPick: onPick)
+    }
+
+    /// Where a stop is. Its photos' own spot stands in when the place has none.
+    private static func searchSpot(_ stop: MatchedStop) -> StopSearchMapModel.Spot {
+        let place = StopSearchMapModel.Spot(name: stop.place.name, area: stop.place.area,
+                                            latitude: stop.place.latitude, longitude: stop.place.longitude)
+        guard !place.isPinned, let photos = stop.photoSpot else { return place }
+        return StopSearchMapModel.Spot(name: stop.place.name, area: stop.place.area,
+                                       latitude: photos.latitude, longitude: photos.longitude)
     }
 
     var body: some View {
@@ -1275,7 +1291,7 @@ struct ImportPlaceSearchSheet: View {
                     Text("Instead of \(placeName), at \(time).")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let searchField { searchField($found) } else { StopSearchField(stops: $found) }
+                    if let searchField { searchField($found) } else { StopSearchField(stops: $found, city: city) }
                     if found.contains(where: \.pending) {
                         ProgressView().frame(maxWidth: .infinity)
                             .accessibilityLabel("Looking up the place")

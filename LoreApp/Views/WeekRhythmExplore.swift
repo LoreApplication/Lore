@@ -219,6 +219,7 @@ struct WeekSectionHeader: View {
                     .padding(.top, 6)
             }
         }
+        .tabSkyScrim()
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 22).padding(.horizontal, 24).padding(.bottom, 14)
     }
@@ -438,6 +439,7 @@ struct WeekHoodPills: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(caption).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
+                .tabSkyScrim()
                 .padding(.top, 18).padding(.horizontal, 24).padding(.bottom, 10)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -502,6 +504,7 @@ struct WeekExploreSections: View {
                 .foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
                 .frame(maxWidth: .infinity)
                 .padding(.top, 30).padding(.horizontal, 40)
         }

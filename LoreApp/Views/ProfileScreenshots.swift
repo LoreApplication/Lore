@@ -400,7 +400,9 @@ struct FeedCardsShot: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             TabBarView(tab: .feed, onTab: { _ in }, onAdd: {}, initial: initial)
         }
-        .background(Theme.background.ignoresSafeArea())
+        // As RootView draws Feed: the star trails behind the header and the cards.
+        .background { TabSkyGround(tab: .feed) }
+        .modifier(TabSkyHost(following: 5))
     }
 }
 

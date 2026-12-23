@@ -275,7 +275,7 @@ struct NightsView: View {
     private func timelineCards(_ tabbed: [NightsTabNight], showScores: Bool, scores: [String: Double]) -> some View {
         ForEach(timelineSections(tabbed)) { section in
             if let title = section.title {
-                FaceliftSectionLabel(title: title, trailing: section.countLabel)
+                FaceliftSectionLabel(title: title, trailing: section.countLabel, onSky: true)
                     .padding(.horizontal, Theme.spaceXS)
                     .padding(.top, Theme.spaceSM)
             }
@@ -818,6 +818,7 @@ struct NightsTimelineHeader: View {
                 .foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .tabSkyScrim()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(heading), \(countLabel)")
         .accessibilityAddTraits(.isHeader)

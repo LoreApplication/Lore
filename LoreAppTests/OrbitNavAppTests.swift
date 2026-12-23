@@ -167,14 +167,14 @@ final class OrbitNavAppTests: XCTestCase {
     func testFeedTitleIsTheBigWordmark() {
         XCTAssertEqual(HeaderView.wordmarkSize(for: .feed), .feedTitle)
         XCTAssertEqual(HeaderView.wordmarkSize(for: .profile), .header)
-        XCTAssertEqual(LoreWordmark.Size.feedTitle.baseHeight, 58)
+        XCTAssertEqual(LoreWordmark.Size.feedTitle.baseHeight, 44)
         XCTAssertEqual(LoreWordmark.Size.header.baseHeight, LoreWordmark.baseHeight)
         XCTAssertEqual(LoreWordmark.Size.feedTitle.height(scaled: 500), LoreWordmark.feedTitleMaxHeight)
     }
 
-    /// Feed's header spacing is the mockup's; Profile's is unchanged.
-    func testFeedHeaderSpacingIsTheMockups() {
-        XCTAssertEqual(HeaderView.edges(for: .feed), EdgeInsets(top: 8, leading: 20, bottom: 12, trailing: 16))
+    /// Feed's header is tight above and below (Ben, Dec 22), with the mockup's sides.
+    func testFeedHeaderSpacing() {
+        XCTAssertEqual(HeaderView.edges(for: .feed), EdgeInsets(top: 4, leading: 20, bottom: 5, trailing: 16))
         XCTAssertEqual(HeaderView.edges(for: .profile),
                        EdgeInsets(top: Theme.spaceLG, leading: Theme.pageEdge, bottom: Theme.spaceSM, trailing: Theme.pageEdge))
     }
@@ -190,11 +190,21 @@ final class OrbitNavAppTests: XCTestCase {
         }
     }
 
-    func testFeedTitleDrawsAt58Points() throws {
+    /// About 30% shorter than it was (95.6 pt), bell and date line included.
+    func testFeedHeaderDrawsAtItsNewHeight() throws {
+        let renderer = ImageRenderer(content: HeaderView(tab: .feed, activityBell: true).frame(width: 393)
+            .environment(\.dynamicTypeSize, .large))
+        let image = try XCTUnwrap(renderer.uiImage)
+        XCTAssertEqual(image.size.height, CGFloat(FeedHeaderSpec.height), accuracy: 2)
+    }
+
+    /// 44 pt tall and as wide as the drawing makes it: smaller, not squeezed.
+    func testFeedTitleKeepsItsShape() throws {
         let renderer = ImageRenderer(content: LoreWordmark(isHeader: true, size: .feedTitle)
             .environment(\.dynamicTypeSize, .large))
         let image = try XCTUnwrap(renderer.uiImage)
-        XCTAssertEqual(image.size.height, 58, accuracy: 1)
+        XCTAssertEqual(image.size.height, 44, accuracy: 1)
+        XCTAssertEqual(image.size.width / image.size.height, 780.13 / 330.96, accuracy: 0.05)
     }
 
     /// The header on Feed reads "Lore, heading" (the wordmark), not "Feed".

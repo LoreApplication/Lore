@@ -136,6 +136,7 @@ private struct StarFieldView: View {
 struct StarTrailsBackdrop: OnboardingBackdropDesign {
     func makeBody(state: OnboardingBackdropState, reduceMotion: Bool) -> some View {
         StarTrailsView(landedFaces: state.landedFaces, pulses: state.pulses, still: reduceMotion)
+            .ignoresSafeArea()
     }
 }
 
@@ -143,6 +144,9 @@ private struct StarTrailsView: View {
     let landedFaces: Int
     let pulses: Int
     let still: Bool
+    /// Set behind the main tabs: this view is a window onto the one sky they share. Nil in first
+    /// run, where it is the whole sky.
+    var pane: TabSkyPane? = nil
     @Environment(\.colorScheme) private var scheme
     /// When the page opened, when each face's trail was born, and the last success moment: seconds
     /// on the timeline's clock.
@@ -162,7 +166,7 @@ private struct StarTrailsView: View {
     }
 
     private func shot(at now: Double) -> Shot {
-        let elapsed = max(0, now - (opened ?? now))
+        let elapsed = pane?.clock.elapsed(at: Date(timeIntervalSinceReferenceDate: now)) ?? max(0, now - (opened ?? now))
         let from = StarTrailsSpec.arc(elapsed: elapsed, pulses: max(0, drawnPulses - 1), still: still)
         let to = StarTrailsSpec.arc(elapsed: elapsed, pulses: drawnPulses, still: still)
         let ease = StarTrailsSpec.faceDraw(life: now - pulsed, still: still)
@@ -174,10 +178,12 @@ private struct StarTrailsView: View {
     var body: some View {
         let dark = scheme == .dark
         let count = StarTrailsSpec.faceTrailCount(landedFaces: landedFaces)
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { timeline in
+        let pane = self.pane
+        let interval: Double = pane == nil ? 1.0 / 30.0 : 1.0 / TabSkySpec.framesPerSecond
+        TimelineView(.animation(minimumInterval: interval, paused: still || pane?.resting == true)) { timeline in
             let shown = shot(at: timeline.date.timeIntervalSinceReferenceDate)
             Canvas { ctx, size in
-                Self.draw(ctx, size: size, shot: shown, dark: dark)
+                Self.draw(ctx, size: size, shot: shown, dark: dark, pane: pane)
             }
         }
         .onAppear {
@@ -190,7 +196,6 @@ private struct StarTrailsView: View {
             pulsed = Date().timeIntervalSinceReferenceDate
             drawnPulses = n
         }
-        .ignoresSafeArea()
     }
 
     /// One birth time per face's trail. Those already there when the page opens are old, so
@@ -202,8 +207,10 @@ private struct StarTrailsView: View {
     }
 
     /// Every trail in one layer at `maxOpacity`: however many cross, nothing is brighter than the
-    /// brightest star the text contrast rule allows for.
-    private static func draw(_ ctx: GraphicsContext, size: CGSize, shot: Shot, dark: Bool) {
+    /// brightest star the text contrast rule allows for. In a `pane` the sky is laid out on the whole
+    /// screen, moved so this view shows its own part of it.
+    private static func draw(_ ctx: GraphicsContext, size canvas: CGSize, shot: Shot, dark: Bool, pane: TabSkyPane?) {
+        let size = pane?.screen ?? canvas
         let ink: Color = dark ? PermStyle.hexColor(0xF3EEE6) : PermStyle.hexColor(0x1A1614)
         let tints: [Color] = dark
             ? [PermStyle.hexColor(0xF9A8C9), PermStyle.hexColor(0xFFCBA4), PermStyle.hexColor(0xCDB4F6)]
@@ -211,7 +218,8 @@ private struct StarTrailsView: View {
         let pole = CGPoint(x: size.width * CGFloat(StarTrailsSpec.poleX), y: size.height * CGFloat(StarTrailsSpec.poleY))
         let reach = StarTrailsSpec.reach(width: Double(size.width), height: Double(size.height))
         var group = ctx
-        group.opacity = StarTrailsSpec.maxOpacity
+        if let pane { group.translateBy(x: -pane.origin.x, y: -pane.origin.y) }
+        group.opacity = pane?.opacity ?? StarTrailsSpec.maxOpacity
         group.drawLayer { layer in
             for trail in sky {
                 drawTrail(layer, trail, pole: pole, reach: reach, arc: shot.arc, turn: shot.turn, color: ink)
@@ -220,7 +228,19 @@ private struct StarTrailsView: View {
                 drawTrail(layer, StarTrailsSpec.faceTrail(i), pole: pole, reach: reach,
                           arc: shot.arc * drawn, turn: shot.turn, color: tints[i % tints.count])
             }
+            if let pane { fade(layer, pane: pane, canvas: canvas) }
         }
+    }
+
+    /// Fades the layer's trails out above the Orbit nav (`TabSkySpec.strength`).
+    private static func fade(_ layer: GraphicsContext, pane: TabSkyPane, canvas: CGSize) {
+        var mask = layer
+        mask.blendMode = .destinationIn
+        let gradient = Gradient(colors: [.black, .clear])
+        let from = CGPoint(x: 0, y: pane.screen.height * CGFloat(TabSkySpec.fadeStart))
+        let to = CGPoint(x: 0, y: pane.screen.height * CGFloat(TabSkySpec.fadeEnd))
+        mask.fill(Path(CGRect(origin: pane.origin, size: canvas)),
+                  with: .linearGradient(gradient, startPoint: from, endPoint: to))
     }
 
     /// One arc, and the star at its leading end.
@@ -238,6 +258,163 @@ private struct StarTrailsView: View {
         let x = Double(pole.x) + radius * cos(angle), y = Double(pole.y) + radius * sin(angle)
         let r = trail.width * 0.95
         ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)), with: .color(ink))
+    }
+}
+
+// MARK: - Star trails behind the main tabs
+
+/// The sky Feed, Explore's sheet, Lists and Profile share (`TabSkySpec`). RootView's `TabSkyHost`
+/// puts it in the environment; without one (a sheet's own page, a test) grounds are plain.
+struct TabSky: Equatable {
+    var faces: Int
+    var pulses: Int
+    /// Runs only while the sky moves, so it picks up where it stopped.
+    var clock: PeopleOrbitClock
+    /// The whole screen, safe areas included.
+    var screen: CGSize
+    var still: Bool
+    /// Something covers the tabs: nothing is redrawn.
+    var resting: Bool
+}
+
+/// One view's window onto the shared sky: where it is on the screen.
+struct TabSkyPane: Equatable {
+    var origin: CGPoint
+    var screen: CGSize
+    var opacity: Double
+    var clock: PeopleOrbitClock
+    var resting: Bool
+}
+
+private struct TabSkyKey: EnvironmentKey {
+    static let defaultValue: TabSky? = nil
+}
+
+extension EnvironmentValues {
+    var tabSky: TabSky? {
+        get { self[TabSkyKey.self] }
+        set { self[TabSkyKey.self] = newValue }
+    }
+}
+
+/// Holds the shared sky's clock and size, and hands it to the tabs inside.
+struct TabSkyHost: ViewModifier {
+    /// How many people you follow; nil until it has loaded.
+    let following: Int?
+    /// Goes up when a night is logged: every trail draws a little longer.
+    var pulses = 0
+    /// Something covers the tabs.
+    var covered = false
+
+    @State private var clock = PeopleOrbitClock()
+    @State private var screen = CGSize.zero
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var still: Bool {
+        MotionEnv.still || TabSkySpec.isStill(reduceMotion: reduceMotion, lowPower: lowPower)
+    }
+    private var resting: Bool { covered || scenePhase == .background }
+
+    private var sky: TabSky? {
+        guard TabSkySpec.isShown(increasedContrast: contrast == .increased), screen.width > 0 else { return nil }
+        return TabSky(faces: TabSkySpec.landedFaces(following: following), pulses: pulses, clock: clock,
+                      screen: screen, still: still, resting: resting)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.tabSky, sky)
+            .background {
+                GeometryReader { g in
+                    Color.clear
+                        .onAppear { screen = g.size }
+                        .onChange(of: g.size) { _, size in screen = size }
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .onChange(of: still || resting, initial: true) { _, stopped in clock.set(running: !stopped) }
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+                .receive(on: DispatchQueue.main)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
+    }
+}
+
+/// A main tab's ground: the page color with its part of the sky on it. Solid, so whatever is behind
+/// it (Explore's map, a navigation stack's own white or black) never shows through. The color still
+/// takes touches, as a plain background does; the sky never does, and VoiceOver skips it.
+struct TabSkyGround: View {
+    let tab: AppTab
+    var edges: Edge.Set = .all
+    @Environment(\.tabSky) private var sky
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack {
+            Theme.background
+            if let sky {
+                GeometryReader { g in
+                    StarTrailsView(landedFaces: sky.faces, pulses: sky.pulses, still: sky.still,
+                                   pane: TabSkyPane(origin: g.frame(in: .global).origin, screen: sky.screen,
+                                                    opacity: TabSkySpec.opacity(on: tab, dark: scheme == .dark),
+                                                    clock: sky.clock, resting: sky.resting))
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
+        .ignoresSafeArea(edges: edges)
+    }
+}
+
+/// A page's own fill, left out where a `TabSkyGround` is already behind it.
+private struct TabPageGround: ViewModifier {
+    let color: Color
+    @Environment(\.tabSky) private var sky
+    /// A sheet opened from a tab inherits its sky, but has a page of its own.
+    @Environment(\.isPresented) private var isPresented
+
+    func body(content: Content) -> some View {
+        content.background { if sky == nil || isPresented { color.ignoresSafeArea() } }
+    }
+}
+
+/// First run's scrim under text that sits straight on a tab's page, only where there's a sky.
+private struct TabSkyScrim: ViewModifier {
+    let on: Bool
+    let soft: CGFloat
+    @Environment(\.tabSky) private var sky
+    /// Not in a sheet opened from a tab: its page has no trails (`TabPageGround`).
+    @Environment(\.isPresented) private var isPresented
+
+    func body(content: Content) -> some View {
+        content.background {
+            if on && sky != nil && !isPresented {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Theme.background.opacity(OnboardingBackdropSpec.scrimOpacity))
+                    .padding(-soft)
+                    .blur(radius: soft)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension View {
+    func tabPageGround(_ color: Color) -> some View { modifier(TabPageGround(color: color)) }
+
+    /// For secondary and accent text on a main tab's page. Not for text on a card: cards are solid.
+    /// It reaches past the content, so give it the whole block when lines sit close together (or
+    /// put it behind its neighbours with `zIndex`).
+    /// `soft` is how far its edge fades.
+    func tabSkyScrim(_ on: Bool = true, soft: CGFloat = 6) -> some View {
+        modifier(TabSkyScrim(on: on, soft: soft))
     }
 }
 

@@ -33,7 +33,7 @@ All defined in `LoreApp/Theme.swift` as `Theme.<name>`. Each adaptive color reso
 | `textSecondary` | `#6F675F` | `#A69C92` | Secondary text | Captions, metadata, timestamps, overline labels, inactive tabs, neutral icons, "Cancel", help under a field. |
 | `border` | `#DCDCE0` | `#322C28` | Hairline | 1 pt strokes and dividers. Also disabled button fill, the "Following" fill, unstarred stars, empty-state icons, and the third-place trophy. |
 | `fieldBorder` | `#8F8882` | `#6A645F` | Field outline | The 1 pt outline of text fields. Darker than `border` so a field's edge is at least 3:1 against `surface` and `background` (WCAG 1.4.11). Cards and dividers keep `border`. |
-| `accent` | `#BE3753` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, streak flames, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
+| `accent` | `#BE3753` | `#F2A8B4` | The action hue | Primary buttons, selected chips, the active tab, text links, leading row icons, inline errors, the starred stop, the first-place trophy. Also the app-wide `.tint`. Not a score color. |
 | `onAccent` | `#FFFFFF` | `#1A1614` | Content on `accent` | Labels and glyphs on an `accent` fill, including avatar initials. |
 | `accentWash` | `#FBEEF1` | `#3C242A` | Accent wash | Background behind accent content: tinted pills, soft-selected chips, the highlighted `Chip`, icon tiles in search results, `ScoreUnlockHint`. |
 | `surface` | `#F5F5F7` | `#1C1916` | Card and chrome | Cards, the header, the tab bar, text fields, the debrief card. |
@@ -380,7 +380,9 @@ The highlight is the star, not a second hue. A starred stop and an ordinary stop
 
 Both are custom views in `RootView.swift`. The app does not use `TabView`.
 
-**Header** (`HeaderView`). The wordmark (`LoreWordmark`) over a `caption` subtitle in `textSecondary`. The subtitle changes per tab. `surface` background, bottom hairline, 18 pt horizontal padding.
+**Header** (`HeaderView`). Feed only: the wordmark (`LoreWordmark`, 44 pt) over the date line in DM Mono 11, with the 44 pt Activity bell at the right. `background` ground, no hairline, sizes in LoreCore's `FeedHeaderSpec`. Profile has no app name over it: the banner (`FaceliftProfileTile`) is the top of the page, 4 pt under the status bar.
+
+**Profile banner** (`FaceliftProfileTile`, sizes in `ProfileBannerSpec`). A pastel card, the same in light and dark mode, so everything on it uses fixed colors: `ink` text (labels at 0.70), Share and Settings top right, the stats, and Following and Edit profile (`FaceliftTilePill`: white at 0.55, an ink hairline, 36 pt tall with a 44 pt tap area).
 
 **Wordmark** (`LoreWordmark`, in `Shared.swift`). "lore." from the app icon, as a vector template image (`LoreWordmark` in `Assets.xcassets`) tinted `text`, so it follows light and dark mode. 26 pt tall at the default text size (the "l" about the cap height of `display`), growing with `largeTitle` up to 36 pt. VoiceOver reads "Lore"; `isHeader: true` where it is the screen's title (the header and login). Use it, not `Text("Lore")`, wherever the app shows its name as a logo. The share card, weekly recap and compare card still set "Lore" in type; moving them to the wordmark is a follow-up.
 
@@ -507,7 +509,7 @@ One symbol, one meaning is the aim. Reuse these before choosing a new one.
 | `square.and.arrow.up` | Share |
 | `star` / `star.fill` | The highlight of a night. `accent` when on, `border` when off. |
 | `sparkles` | Rank context; "the whole night" |
-| `flame` / `flame.fill` | Streaks and frequency. `accent`. |
+| `flame` / `flame.fill` | Streaks, drawn by `StreakFlame` in the streak's heat (`StreakHeatTier`): grey under 2 weeks, gold from 2, orange from 4, coral from 8, magenta from 12, white-hot from 26. On the pastel banner the streak sits on an ink chip in the dark-mode colors. |
 | `trophy` / `trophy.fill` | Best and top three. First is `accent`, second is `text`, third is `textSecondary`, so each clears 3:1 on the page in both modes. |
 | `heart` | Nights |
 | `mappin` | Spots and stops |

@@ -112,10 +112,8 @@ struct WeeklyRecapBanner: View {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) {
                     Text(recap.headline).font(Theme.title).foregroundColor(Theme.text)
                         .multilineTextAlignment(.leading)
-                    if let line = WeeklyRecapCard.streakLine(streak) {
-                        Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
+                    if let streak, let line = WeeklyRecapCard.streakLine(streak) {
+                        StreakLine(line: line, weeks: streak)
                     }
                     WeeklyRecapBanner.openLabel
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.accent)
@@ -192,11 +190,9 @@ struct WeeklyRecapCard: View {
     @ViewBuilder
     private var footer: some View {
         let wordmark = Text("Lore").font(Theme.title).foregroundColor(Theme.text)
-        if let line = Self.streakLine(streak) {
+        if let streak, let line = Self.streakLine(streak) {
             let stacked = typeSize.isAccessibilitySize
-            let streakText = Text(line).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                .multilineTextAlignment(stacked ? .leading : .trailing)
-                .fixedSize(horizontal: false, vertical: true)
+            let streakText = StreakLine(line: line, weeks: streak, alignment: stacked ? .leading : .trailing)
             if stacked {
                 VStack(alignment: .leading, spacing: Theme.spaceXS) { wordmark; streakText }
             } else {

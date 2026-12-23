@@ -1,0 +1,40 @@
+    1.0s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   46.6s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   48.8s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   54.6s slow: 5.7 s found Sign up as the first screen
+   66.8s open lore://invite/LOREFAKE
+   78.0s tap field 
+  139.6s type "Riley"
+  154.4s slow: 14.9 s found the username filled in from the name
+  154.5s probe sign-up-name-from-link: 24 elements, snapshot 0.1 s
+  155.0s screenshot 01-sign-up-name-from-link
+  156.7s tap Continue
+  193.9s FAIL: Timed out after 30 s waiting for field "you@email.com"
+  194.0s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  1 id= "Step 1 of 6" @155,82
+  48 id= "What do your friends call you?" @24,122
+  49 id=firstRun.name "" @24,147
+  49 id= "Username" @62,253
+  43 id=checkmark "Free" @336,254
+  48 id= "@riley is yours. It's how friends find you." @24,304
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  9 id=firstRun.next "Continue" @24,722
+  9 id=firstRun.logIn "Already on Lore? Log in" @24,784
+  194.9s screenshot failure
+  194.9s screen (at failure):
+  2 id= "Lore" @0,0
+  1 id= "Step 1 of 6" @155,82
+  48 id= "What do your friends call you?" @24,122
+  49 id=firstRun.name "" @24,147
+  49 id= "Username" @62,253
+  43 id=checkmark "Free" @336,254
+  48 id= "@riley is yours. It's how friends find you." @24,304
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  1 id= "Vertical scroll bar, 1 page" @369,110
+  9 id=firstRun.next "Continue" @24,722
+  9 id=firstRun.logIn "Already on Lore? Log in" @24,784
+  194.9s FAILED
+  194.9s hangs: 2026-12-23T06:29:05.715Z main thread blocked 61.9 s
+

@@ -39,12 +39,6 @@ final class ExploreV3Tests: XCTestCase {
                        ["A", "Rooftops are up this week"], "at most two trends, no repeats")
     }
 
-    func testPopularIsNamedForTheWindow() {
-        XCTAssertEqual(ExploreListOrder.popularTitle(.tonight), "Popular tonight")
-        XCTAssertEqual(ExploreListOrder.popularTitle(.weekend), "Popular this weekend")
-        XCTAssertEqual(ExploreListOrder.popularTitle(.month), "Popular this month")
-    }
-
     // MARK: The city map
 
     func testFacesSitAtPostedNightsOnePerAreaAtMostFour() {

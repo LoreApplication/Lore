@@ -102,39 +102,30 @@ public enum ExploreBrowse {
     }
 }
 
-/// The sections of Explore's list.
+/// Explore's list: four sections, always in this order (Noah, Dec 23). An empty one isn't shown.
 public enum ExploreSection: Equatable, Hashable, CaseIterable {
-    /// "From your people": your people's nights.
+    /// What the area has been up to: its neighborhoods, its popular places and crowd favorites.
+    case nearby
+    /// Your people's nights.
     case people
-    case trends
-    /// "Popular near you" (`popular_spots`).
-    case popular
-    case crowd
-    case picks
-    /// "Your nights".
+    /// A plan from your saved places, Lore's picks and the curated shelves.
+    case places
+    /// Your own nights.
     case yours
+
+    /// The first is named for the time tab that's picked, so it's always true.
+    public func title(_ window: ExploreTimeWindow) -> String {
+        switch self {
+        case .nearby: return window.label + " near you"
+        case .people: return "Your people"
+        case .places: return "Places to try"
+        case .yours: return "Your nights"
+        }
+    }
 }
 
-/// What Explore's list leads with, and what fills it, so it is always about you, friends or no
-/// friends. It never says there isn't enough data: what's empty just isn't shown.
+/// What fills Explore's list. It never says there isn't enough data: what's empty just isn't shown.
 public enum ExploreListOrder {
-    /// Your people lead once this many people you follow have posted nights. Before that, what's
-    /// popular near you and Picks do, and your people's nights come after them.
-    public static let friendsLeadAt = 3
-    /// Was "Hot right now".
-    public static let popularTitle = "Popular near you"
-
-    public static func sections(postingFriends: Int) -> [ExploreSection] {
-        postingFriends >= friendsLeadAt
-            ? [.people, .trends, .popular, .crowd, .picks, .yours]
-            : [.popular, .picks, .people, .trends, .crowd, .yours]
-    }
-
-    /// People you follow with a posted night: the different owners of their nights.
-    public static func postingFriends(_ friendRoutes: [ExploreRoute]) -> Int {
-        Set(friendRoutes.compactMap { $0.ownerId?.lowercased() }).count
-    }
-
     /// The nights a list section shows: the window's, or, while the city layers have nothing
     /// for this window (they answer only above their privacy floors) and the window has none of
     /// these, the first `limit` from any window, so the list is never empty.
@@ -144,15 +135,14 @@ public enum ExploreListOrder {
     }
 
     /// The card's swipe order, in the list's order (`ExploreBrowse.order` takes it from here).
-    public static func browseGroups(postingFriends: Int, people: [ExploreRoute], crowd: [ExploreRoute],
-                                    picks: [ExploreRoute], yours: [ExploreRoute]) -> [[ExploreRoute]] {
-        sections(postingFriends: postingFriends).compactMap { section in
+    public static func browseGroups(people: [ExploreRoute], crowd: [ExploreRoute], picks: [ExploreRoute],
+                                    yours: [ExploreRoute]) -> [[ExploreRoute]] {
+        ExploreSection.allCases.map { section in
             switch section {
+            case .nearby: return crowd
             case .people: return people
-            case .crowd: return crowd
-            case .picks: return picks
+            case .places: return picks
             case .yours: return yours
-            case .trends, .popular: return nil
             }
         }
     }

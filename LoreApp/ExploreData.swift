@@ -321,10 +321,10 @@ final class ExploreListsCache {
         let reach: ExploreReach
     }
 
-    /// The feed's nights as the week's sections read them: friends' in the area, and your own.
+    /// The feed's nights as the week's sections read them: only the ones in the area.
     func weekNights(_ nights: [WeekNight], in reach: ExploreReach) -> [WeekNight] {
         keptWeek.value(for: WeekKey(nights: nights, reach: reach)) {
-            nights.filter { $0.isMine || reach.includes($0) }
+            nights.filter { reach.includes($0) }
         }
     }
 

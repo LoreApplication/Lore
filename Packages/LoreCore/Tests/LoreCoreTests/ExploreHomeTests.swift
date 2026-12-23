@@ -125,7 +125,6 @@ final class ExploreHomeTests: XCTestCase {
         XCTAssertTrue(l.peopleListed.isEmpty)
         XCTAssertTrue(l.all.isEmpty)
         XCTAssertTrue(l.highlights.isEmpty)
-        XCTAssertEqual(l.postingFriends, 0)
         // Your own trip stays yours, on the map and in Your nights.
         let own = lists([], own: [night("trip", .mine, "2026-12-15", miami)], reach: ExploreHome.manhattan.reach)
         XCTAssertEqual(own.yoursListed.map(\.id), ["trip"])

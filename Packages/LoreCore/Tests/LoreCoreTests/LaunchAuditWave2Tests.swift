@@ -91,11 +91,10 @@ final class LaunchAuditWave2Tests: XCTestCase {
         let l = lists(friends: friends, own: own)
         XCTAssertEqual(l.friends.map(\.id), ["f1"])
         XCTAssertEqual(l.ownInWindow.map(\.id), ["m1"])
-        XCTAssertEqual(l.postingFriends, 2, "from every window")
         XCTAssertEqual(l.allIds, ["f1", "m1", "m2", "pick"], "every night of yours is on the map")
         XCTAssertEqual(l.all.map(\.id), l.allIds)
-        XCTAssertEqual(l.browse.map(\.id), ["pick", "f1", "m1"], "under three posting friends, Picks lead")
-        XCTAssertEqual(l.everyInOrder.map(\.id), ["pick", "f1", "m1", "m2"])
+        XCTAssertEqual(l.browse.map(\.id), ["f1", "pick", "m1"], "your people, places to try, your nights")
+        XCTAssertEqual(l.everyInOrder.map(\.id), ["f1", "pick", "m1", "m2"])
         XCTAssertEqual(l.highlights.flatMap(\.routeIds), ["f1", "m1"], "a Pick never lights an area")
     }
 

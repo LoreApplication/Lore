@@ -31,7 +31,6 @@ final class ExploreHomeAppTests: XCTestCase {
         explore.look(at: ExploreScope.opening.reach(home: home, you: boston))
         XCTAssertEqual(lists(explore, cache, model).peopleListed.map(\.id), ["village"])
         XCTAssertFalse(lists(explore, cache, model).all.contains { $0.id == "boston" })
-        XCTAssertEqual(lists(explore, cache, model).postingFriends, 1, "nearby people only")
 
         // The location button, in Boston.
         explore.look(at: ExploreScope.nearMe.reach(home: home, you: boston))

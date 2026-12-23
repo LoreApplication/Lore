@@ -14,9 +14,7 @@ public struct ExploreRouteLists {
     public let ownInWindow: [ExploreRoute]
     public let picks: [ExploreRoute]
     public let crowd: [ExploreRoute]
-    /// People you follow with a posted night.
-    public let postingFriends: Int
-    /// "From your people" and "Your nights", filled from other windows while the city layers have
+    /// "Your people" and "Your nights", filled from other windows while the city layers have
     /// nothing (`ExploreListOrder.filled`).
     public let peopleListed: [ExploreRoute]
     public let yoursListed: [ExploreRoute]
@@ -52,17 +50,14 @@ public struct ExploreRouteLists {
         let people = ExploreListOrder.filled(inWindow: friends, all: led(allFriends), cityLayersEmpty: cityLayersEmpty)
         let yours = Array(ExploreListOrder.filled(inWindow: ownInWindow, all: own,
                                                   cityLayersEmpty: cityLayersEmpty).prefix(10))
-        let posting = ExploreListOrder.postingFriends(allFriends)
         let all = people + own + ledPicks + crowd
         let browse = ExploreBrowse.order(
-            ExploreListOrder.browseGroups(postingFriends: posting, people: people, crowd: crowd,
-                                          picks: ledPicks, yours: yours), near: near)
+            ExploreListOrder.browseGroups(people: people, crowd: crowd, picks: ledPicks, yours: yours), near: near)
         self.friends = friends
         self.own = own
         self.ownInWindow = ownInWindow
         self.picks = ledPicks
         self.crowd = crowd
-        self.postingFriends = posting
         self.peopleListed = people
         self.yoursListed = yours
         self.all = all

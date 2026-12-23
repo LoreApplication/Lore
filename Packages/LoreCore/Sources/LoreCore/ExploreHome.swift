@@ -34,6 +34,11 @@ public enum ExploreBorough: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+extension ExploreCoordinate {
+    /// The neighborhood it's in, by name. Nil past the ones Lore knows.
+    public var nearestNeighborhood: String? { ExploreNeighbourhoods.area(for: self).name }
+}
+
 /// What Explore is about: whose nights are near enough to show, on the map and in the list.
 public struct ExploreReach: Equatable {
     public let center: ExploreCoordinate

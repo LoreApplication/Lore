@@ -227,6 +227,20 @@ struct WeekSectionHeader: View {
     }
 }
 
+/// A name over one row inside a section of Explore's list: smaller than the section's own.
+struct ExploreSubhead: View {
+    let text: String
+    var body: some View {
+        Text(SpruceTitle.text(text))
+            .font(ExploreView.nameFont).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .tabSkyScrim()
+            .padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceLG).padding(.bottom, Theme.spaceSM)
+            .accessibilityLabel(text)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// The small glow beside a neighbourhood (`.hg`).
 struct WeekHoodGlow: View {
     let strength: Double
@@ -471,8 +485,21 @@ struct WeekHoodPills: View {
     }
 }
 
-/// The day's sections at the top of Explore's sheet.
+/// The week's pieces on Explore. The app puts each one (`only`) inside the list's four sections;
+/// without it they're stacked whole, as in the week's mockups.
 struct WeekExploreSections: View {
+    enum Part {
+        /// Your open plans.
+        case plans
+        /// Where people went last weekend.
+        case went
+        /// The night built from a saved place.
+        case build
+        /// The day's ideas.
+        case ideas
+    }
+
+    var only: Part? = nil
     let data: WeekExploreData
     var meName: String = "you"
     /// The start picked on Thursday (a place key).
@@ -492,6 +519,52 @@ struct WeekExploreSections: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        if let only { piece(only) } else { everything }
+    }
+
+    @ViewBuilder private func piece(_ part: Part) -> some View {
+        switch part {
+        case .plans:
+            if !sentPlans.isEmpty || !joinedPlans.isEmpty {
+                WeekPlansSection(sent: sentPlans, joined: joinedPlans, titled: false, onOpen: onOpenPlan)
+                    .padding(.top, 12)
+            }
+        case .went:
+            if !data.hoods.isEmpty {
+                WeekHoodList(rows: data.hoods, meName: meName, focused: focusedArea, onTap: onArea)
+            }
+        case .build:
+            if data.lens != .yourWeekend, let plan = currentPlan {
+                VStack(alignment: .leading, spacing: 0) {
+                    ExploreSubhead(text: data.lens == .savedPlaces ? WeekCopy.buildTitle : WeekCopy.ideaTitle)
+                    if data.lens == .savedPlaces { startChips(plan) }
+                    planBox(plan, lead: data.lens == .tonight)
+                }
+            }
+        case .ideas:
+            if !data.ideas.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ExploreSubhead(text: WeekCopy.ideasTitle(weekday: data.weekday))
+                    WeekPlaceShelf(places: data.ideas, saved: data.saved, onOpen: onOpenPlace, onSave: onSave)
+                }
+            }
+        }
+    }
+
+    private func startChips(_ plan: NightPlan) -> some View {
+        WeekStartChips(starts: data.starts, photos: data.photos, selected: plan.start.key) { p in
+            withAnimation(Facelift.Motion.resolved(Facelift.Motion.bouncy, reduceMotion: reduceMotion)) { start = p.key }
+        }
+    }
+
+    private func planBox(_ plan: NightPlan, lead: Bool) -> some View {
+        WeekPlanBox(plan: plan, favorites: data.favorites, photos: data.photos, showsLead: lead,
+                    added: added.contains(plan.start.key), onAdd: { onAdd(plan) })
+            .id(plan.start.key)
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
+    }
+
+    private var everything: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !sentPlans.isEmpty || !joinedPlans.isEmpty {
                 WeekPlansSection(sent: sentPlans, joined: joinedPlans, onOpen: onOpenPlan)
@@ -535,13 +608,8 @@ struct WeekExploreSections: View {
     @ViewBuilder private var thursday: some View {
         if let plan = currentPlan {
             WeekSectionHeader(kicker: WeekCopy.fromSaved(count: data.savedCount), title: WeekCopy.buildTitle, line: WeekCopy.buildLine)
-            WeekStartChips(starts: data.starts, photos: data.photos, selected: plan.start.key) { p in
-                withAnimation(Facelift.Motion.resolved(Facelift.Motion.bouncy, reduceMotion: reduceMotion)) { start = p.key }
-            }
-            WeekPlanBox(plan: plan, favorites: data.favorites, photos: data.photos, added: added.contains(plan.start.key),
-                        onAdd: { onAdd(plan) })
-                .id(plan.start.key)
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
+            startChips(plan)
+            planBox(plan, lead: false)
             Color.clear.frame(height: 18)
         }
         ideas(title: WeekCopy.ideasTitle(weekday: data.weekday))
@@ -550,8 +618,7 @@ struct WeekExploreSections: View {
     @ViewBuilder private var tonight: some View {
         if let plan = currentPlan {
             WeekSectionHeader(kicker: WeekCopy.fromSaved, title: WeekCopy.ideaTitle)
-            WeekPlanBox(plan: plan, favorites: data.favorites, photos: data.photos, showsLead: true,
-                        added: added.contains(plan.start.key), onAdd: { onAdd(plan) })
+            planBox(plan, lead: true)
             Color.clear.frame(height: 18)
         }
         ideas(title: WeekCopy.tonightTitle)
@@ -1141,11 +1208,12 @@ enum WeekOpenPlan: Identifiable, Equatable {
 struct WeekPlansSection: View {
     let sent: [SentPlan]
     let joined: [JoinedPlan]
+    var titled = true
     let onOpen: (WeekOpenPlan) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            WeekSectionHeader(kicker: PlanCopy.sectionKicker, title: PlanCopy.sectionTitle)
+            if titled { WeekSectionHeader(kicker: PlanCopy.sectionKicker, title: PlanCopy.sectionTitle) }
             VStack(spacing: 10) {
                 ForEach(sent) { p in
                     WeekPlanRow(title: p.title, when: PlanCopy.when(p.startsAt, calendar: .current),

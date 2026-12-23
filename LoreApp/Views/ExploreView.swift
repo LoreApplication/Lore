@@ -147,10 +147,7 @@ struct ExploreView: View {
     private var friendRoutes: [ExploreRoute] { lists.friends }
     private var picks: [ExploreRoute] { lists.picks }
     private var crowd: [ExploreRoute] { lists.crowd }
-    /// People you follow with a posted night: under `ExploreListOrder.friendsLeadAt`, Popular
-    /// and Picks lead the list, and the New here shelves come up the list.
-    private var postingFriends: Int { lists.postingFriends }
-    /// "From your people" and "Your nights".
+    /// "Your people" and "Your nights".
     private var peopleListed: [ExploreRoute] { lists.peopleListed }
     private var yoursListed: [ExploreRoute] { lists.yoursListed }
     /// Every night on screen, and what the map can draw. The open night stays in it after the
@@ -235,7 +232,10 @@ struct ExploreView: View {
     static let nameFont = Facelift.Fonts.card(17, relativeTo: .body)
     static let smallFont = Facelift.Fonts.label
     /// A night card's width in the sheet's rows: the feed's card, narrower.
-    static let nightCardWidth: CGFloat = 280
+    static let nightCardWidth: CGFloat = 320
+
+    /// A place's square picture in the sheet's rows.
+    static let placeTileWidth: CGFloat = 200
 
     /// The live line's turns: the peek's line, then each trend ("Rooftops are up this week").
     private var liveLines: [String] { ExploreLiveLine.lines(peek: peekCopy.title, trends: explore.modules.trends) }
@@ -935,29 +935,26 @@ struct ExploreView: View {
 
     // MARK: Half and full
 
-    /// The first-run line, Tag your people, then the sections in `ExploreListOrder`'s order as
-    /// rows of cards, and the New here shelves (they come up the list for someone new).
+    /// Your open plans and the first-run line, then the four sections (`ExploreSection`).
     @ViewBuilder private var list: some View {
+        let week: WeekExploreData? = LaunchFlags.weekRhythm ? weekData : nil
         VStack(alignment: .leading, spacing: 0) {
-            if LaunchFlags.weekRhythm { weekSections }
+            if let week { weekPiece(.plans, week) }
             if firstRunNote && !notePinned {
                 firstRunNoteRow.tabSkyScrim().padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceSM)
             }
-            // Not while the first load is out or failed: an empty map then isn't "none of your
-            // people posted".
-            if ExplorePeekCopy.showsTagRow(friendRoutes: friendRoutes.count, phase: loadPhase) { tagRow }
             if loadPhase == .loading { ScreenLoading(screen: .explore, padding: Theme.spaceXL) }
-            listSections
+            ForEach(ExploreSection.allCases, id: \.self) { listSection($0, week) }
+            if week != nil {
+                Text(WeekCopy.exploreFoot)
+                    .font(Self.smallFont).foregroundColor(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .tabSkyScrim()
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 30).padding(.horizontal, 40)
+            }
         }
-    }
-
-    @ViewBuilder private var listSections: some View {
-        let newHere = postingFriends < ExploreListOrder.friendsLeadAt
-        ForEach(ExploreListOrder.sections(postingFriends: postingFriends), id: \.self) { s in
-            listSection(s)
-            if newHere && s == .picks { shelves }
-        }
-        if !newHere { shelves }
     }
 
     private var tagRow: some View {
@@ -986,52 +983,91 @@ struct ExploreView: View {
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceLG)
     }
 
-    @ViewBuilder private func listSection(_ which: ExploreSection) -> some View {
+    @ViewBuilder private func listSection(_ which: ExploreSection, _ week: WeekExploreData?) -> some View {
         switch which {
+        case .nearby:
+            nearbySection(week)
         case .people:
-            if !peopleListed.isEmpty { nightSection("From your people", peopleListed) }
-        case .trends:
-            trendsSection
-        case .popular:
-            popularSection
-        case .crowd:
-            if !crowd.isEmpty { nightSection("Crowd favorites", crowd) }
-        case .picks:
-            if !picks.isEmpty { nightSection("Picks", picks) }
+            if !peopleListed.isEmpty {
+                section(which.title(explore.window))
+                nightTiles(peopleListed)
+            } else if ExplorePeekCopy.showsTagRow(friendRoutes: friendRoutes.count, phase: loadPhase) {
+                // Not while the first load is out or failed: an empty map then isn't "none of your
+                // people posted".
+                tagRow
+            }
+        case .places:
+            placesSection(week)
         case .yours:
-            if !yoursListed.isEmpty { nightSection("Your nights", yoursListed) }
-        }
-    }
-
-    /// The trends rotate in the live line; with Reduce Motion they stay put here.
-    @ViewBuilder private var trendsSection: some View {
-        if reduceMotion && !explore.modules.trends.isEmpty {
-            section("Trends")
-            ForEach(Array(explore.modules.trends.prefix(2)), id: \.self) { line in
-                Text(line).font(Theme.body).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, Theme.spaceXL).padding(.vertical, 6)
+            if !yoursListed.isEmpty {
+                section(which.title(explore.window))
+                nightTiles(yoursListed)
             }
         }
     }
 
-    /// Busiest first in buckets, nearest within one: the order isn't a ranking, so no numbers.
-    /// Only places with a spot on the map (a tile that opened nothing isn't shown), each once,
-    /// keyed by the place: keyed by position, a new window's tile kept the last one's picture.
-    @ViewBuilder private var popularSection: some View {
+    /// What the area has been up to: where people went (the weekend's), the popular places and the
+    /// crowd's favorite nights. Places are busiest first in buckets, nearest within one: the order
+    /// isn't a ranking, so no numbers. Only places with a spot on the map, each once, keyed by the
+    /// place: keyed by position, a new window's tile kept the last one's picture.
+    @ViewBuilder private func nearbySection(_ week: WeekExploreData?) -> some View {
         let places = explore.modules.listedHotPlaces()
-        if !places.isEmpty {
-            section(ExploreListOrder.popularTitle(explore.window))
-            photoRow(places, id: \.id) { place in
-                placeTile(name: place.name, line: place.area, type: place.placeType) {
-                    ExplorePlacePhoto(coordinate: place.coordinate, type: place.placeType)
-                } action: {
-                    openPlace(WeekPlace(name: place.name, area: place.area, latitude: place.coordinate?.latitude,
-                                        longitude: place.coordinate?.longitude))
+        let went = explore.window == .weekend && !(week?.hoods.isEmpty ?? true)
+        // The trends rotate in the live line; with Reduce Motion they stay put here.
+        let trends = reduceMotion ? Array(explore.modules.trends.prefix(2)) : []
+        if went || !places.isEmpty || !crowd.isEmpty || !trends.isEmpty {
+            section(ExploreSection.nearby.title(explore.window))
+            ForEach(trends, id: \.self) { line in
+                Text(line).font(Theme.body).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, Theme.spaceXL).padding(.bottom, Theme.spaceMD)
+            }
+            if went, let week { weekPiece(.went, week).padding(.bottom, Theme.spaceLG) }
+            if !places.isEmpty {
+                photoRow(places, id: \.id) { place in
+                    placeTile(name: place.name, line: place.area, type: place.placeType) {
+                        ExplorePlacePhoto(coordinate: place.coordinate, type: place.placeType)
+                    } action: {
+                        openPlace(WeekPlace(name: place.name, area: place.area, latitude: place.coordinate?.latitude,
+                                            longitude: place.coordinate?.longitude))
+                    }
+                }
+            }
+            if !crowd.isEmpty { nightTiles(crowd).padding(.top, places.isEmpty ? 0 : Theme.spaceLG) }
+        }
+    }
+
+    /// A night built from your saved places and the day's ideas, Lore's picks, and the first of the
+    /// curated shelves, led by the open neighbourhood's (or the one the map is over).
+    @ViewBuilder private func placesSection(_ week: WeekExploreData?) -> some View {
+        let area = focusArea?.name ?? (center ?? home.center).nearestNeighborhood
+        let shelves = ExploreShelves.make(catalog: explore.nearbyRecommendations, area: area).prefix(Self.shelfLimit)
+        section(ExploreSection.places.title(explore.window))
+        if let week {
+            weekPiece(.build, week)
+            weekPiece(.ideas, week)
+        }
+        if !picks.isEmpty {
+            ExploreSubhead(text: "Nights to try")
+            nightTiles(picks)
+        }
+        ForEach(shelves) { shelf in
+            ExploreSubhead(text: shelf.title)
+            if typeSize.isAccessibilitySize {
+                ForEach(shelf.places.prefix(6)) { rec in recRow(rec) }
+            } else {
+                photoRow(shelf.places, id: \.id) { rec in
+                    placeTile(name: rec.name, line: "\(rec.neighborhood) · \(rec.category.label)",
+                              type: ExplorePlaceType(rec.category)) {
+                        ExploreRecPhoto(rec: rec)
+                    } action: { openPlace(WeekPlace(name: rec.name, area: rec.neighborhood)) }
                 }
             }
         }
     }
+
+    /// Enough to browse without burying your own nights under them.
+    static let shelfLimit = 3
 
     // MARK: The week's rhythm
 
@@ -1040,7 +1076,6 @@ struct ExploreView: View {
     private var weekData: WeekExploreData {
         let now = explore.now()
         let cal = Calendar.current
-        // Friends' nights in the area; your own wherever they were.
         let indexed = cache.weekNights(WeekNightIndex.shared.nights, in: reach)
         let ids = Set(indexed.map { $0.id.lowercased() })
         let routes = explore.nearbyFriendRoutes.map(\.weekNight).filter { !ids.contains($0.id.lowercased()) }
@@ -1056,10 +1091,9 @@ struct ExploreView: View {
                                     photos: WeekNightIndex.shared.placePhotos)
     }
 
-    @ViewBuilder private var weekSections: some View {
-        let data = weekData
+    private func weekPiece(_ part: WeekExploreSections.Part, _ data: WeekExploreData) -> some View {
         let now = explore.now()
-        WeekExploreSections(data: data, start: $weekStart, added: weekAddedNow, focusedArea: focusArea?.name,
+        return WeekExploreSections(only: part, data: data, start: $weekStart, added: weekAddedNow, focusedArea: focusArea?.name,
                             onArea: { name in openWeekArea(name) },
                             onAdd: { plan in addWeekPlan(plan, data: data) },
                             onOpenPlace: { openPlace($0.place) },
@@ -1156,11 +1190,10 @@ struct ExploreView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    /// A section of nights: the feed's night card (`SharedNightCard`) in a row, 6 pt from the
+    /// A row of nights: the feed's night card (`SharedNightCard`) in a row, 6 pt from the
     /// screen's edge so its words line up with the section's name; plain rows at the
     /// accessibility sizes.
-    @ViewBuilder private func nightSection(_ title: String, _ routes: [ExploreRoute]) -> some View {
-        section(title)
+    @ViewBuilder private func nightTiles(_ routes: [ExploreRoute]) -> some View {
         if typeSize.isAccessibilitySize {
             ForEach(routes) { routeRow($0) }
         } else {
@@ -1240,7 +1273,7 @@ struct ExploreView: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: Theme.spaceXS) {
                 photo()
-                    .frame(width: 160, height: 120)
+                    .frame(width: Self.placeTileWidth, height: Self.placeTileWidth)
                     .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
                     .overlay(alignment: .topTrailing) {
                         if type != .other { ExplorePlaceGlyph(type: type, size: 28).padding(Theme.spaceSM) }
@@ -1253,32 +1286,13 @@ struct ExploreView: View {
                     Text(line).font(Self.smallFont).foregroundColor(Theme.textSecondary).lineLimit(1)
                 }
             }
-            .frame(width: 160, alignment: .leading)
+            .frame(width: Self.placeTileWidth, alignment: .leading)
             .tabSkyScrim()
             .contentShape(Rectangle())
         }
         // A tile dips under a finger.
         .buttonStyle(.pressResponse)
         .accessibilityElement(children: .combine)
-    }
-
-    /// New here: shelves of recommended places (NightRecommendations.swift), led by the open
-    /// neighbourhood's (or the one the map is over).
-    @ViewBuilder private var shelves: some View {
-        let area = focusArea?.name ?? center.flatMap { ExploreNeighbourhoods.area(for: $0).name }
-        ForEach(ExploreShelves.make(catalog: explore.nearbyRecommendations, area: area)) { shelf in
-            section(shelf.title)
-            if typeSize.isAccessibilitySize {
-                ForEach(shelf.places.prefix(6)) { rec in recRow(rec) }
-            } else {
-                photoRow(shelf.places, id: \.id) { rec in
-                    placeTile(name: rec.name, line: "\(rec.neighborhood) · \(rec.category.label)",
-                              type: ExplorePlaceType(rec.category)) {
-                        ExploreRecPhoto(rec: rec)
-                    } action: { openPlace(WeekPlace(name: rec.name, area: rec.neighborhood)) }
-                }
-            }
-        }
     }
 
     private func recRow(_ rec: NightRecommendation) -> some View {
@@ -1806,17 +1820,5 @@ enum ExploreLiveLine {
     static func lines(peek: String, trends: [String]) -> [String] {
         var seen = Set<String>()
         return ([peek] + trends.prefix(2)).filter { !$0.isEmpty && seen.insert($0).inserted }
-    }
-}
-
-extension ExploreListOrder {
-    /// The `popular_spots` section, named for the window ("Popular tonight"). It's the server's
-    /// aggregate of real posted nights, above its privacy floor, so it may say "Popular".
-    static func popularTitle(_ window: ExploreTimeWindow) -> String {
-        switch window {
-        case .tonight: return "Popular tonight"
-        case .weekend: return "Popular this weekend"
-        case .month: return "Popular this month"
-        }
     }
 }

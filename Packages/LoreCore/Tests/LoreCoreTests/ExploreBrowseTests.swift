@@ -83,34 +83,20 @@ final class ExploreBrowseTests: XCTestCase {
     }
 }
 
-/// Explore always leads with something about you (effortless-logging proposal, D): under 3
-/// people with posted nights, Popular near you and Picks lead; from 3, your people do. Empty
-/// city layers are filled with your nights and your people's latest, never a "not enough" line.
+/// Explore's list is four sections in one order, whoever you follow (Noah, Dec 23). Empty city
+/// layers are filled with your nights and your people's latest, never a "not enough" line.
 final class ExploreListOrderTests: XCTestCase {
     private func friend(_ id: String, owner: String, date: String = "2026-12-12") -> ExploreRoute {
         ExploreRoute(id: id, kind: .friend, ownerId: owner, title: id, nightDate: date,
                      stops: [ExploreStop(name: "Dante", coordinate: ExploreCoordinate(latitude: 40.73, longitude: -74.0))])
     }
 
-    func testPopularAndPicksLeadUnderThreeFriends() {
-        for n in 0..<3 {
-            XCTAssertEqual(ExploreListOrder.sections(postingFriends: n),
-                           [.popular, .picks, .people, .trends, .crowd, .yours], "\(n) friends")
-        }
-        XCTAssertEqual(ExploreListOrder.sections(postingFriends: 3), [.people, .trends, .popular, .crowd, .picks, .yours])
-        XCTAssertEqual(ExploreListOrder.sections(postingFriends: 40).first, .people)
-        XCTAssertEqual(ExploreListOrder.popularTitle, "Popular near you")
-        for n in [0, 2, 3, 9] {
-            XCTAssertEqual(Set(ExploreListOrder.sections(postingFriends: n)), Set(ExploreSection.allCases),
-                           "every section still shows when it has something")
-        }
-    }
-
-    func testPostingFriendsCountsPeopleNotNights() {
-        let routes = [friend("a", owner: "Ben"), friend("b", owner: "ben"), friend("c", owner: "Maya"),
-                      ExploreRoute(id: "p", kind: .pick, title: "Pick", stops: [])]
-        XCTAssertEqual(ExploreListOrder.postingFriends(routes), 2)
-        XCTAssertEqual(ExploreListOrder.postingFriends([]), 0)
+    func testFourSectionsAlwaysInTheSameOrder() {
+        XCTAssertEqual(ExploreSection.allCases, [.nearby, .people, .places, .yours])
+        XCTAssertEqual(ExploreSection.allCases.map { $0.title(.weekend) },
+                       ["This weekend near you", "Your people", "Places to try", "Your nights"])
+        XCTAssertEqual(ExploreSection.nearby.title(.tonight), "Tonight near you", "it follows the time tab")
+        XCTAssertEqual(ExploreSection.nearby.title(.month), "This month near you")
     }
 
     func testEmptyCityLayersFillWithTheLatestNights() {
@@ -131,16 +117,12 @@ final class ExploreListOrderTests: XCTestCase {
         let c = ExploreRoute(id: "c", kind: .crowd, title: "c", stops: [])
         let k = ExploreRoute(id: "k", kind: .pick, title: "k", stops: [])
         let y = ExploreRoute(id: "y", kind: .mine, title: "y", stops: [])
-        func order(_ friends: Int) -> [String] {
-            ExploreBrowse.order(ExploreListOrder.browseGroups(postingFriends: friends, people: [p], crowd: [c],
-                                                              picks: [k], yours: [y])).map(\.id)
-        }
-        XCTAssertEqual(order(1), ["k", "p", "c", "y"])
-        XCTAssertEqual(order(3), ["p", "c", "k", "y"])
+        XCTAssertEqual(ExploreBrowse.order(ExploreListOrder.browseGroups(people: [p], crowd: [c], picks: [k], yours: [y]))
+            .map(\.id), ["c", "p", "k", "y"])
     }
 
     func testNoNotEnoughDataCopy() {
-        var lines: [String] = [ExploreListOrder.popularTitle, ExplorePeekCopy.tagRow, ExplorePeekCopy.firstRunNote]
+        var lines: [String] = ExploreSection.allCases.map { $0.title(.tonight) } + [ExplorePeekCopy.tagRow, ExplorePeekCopy.firstRunNote]
         for window in ExploreTimeWindow.allCases {
             for friends in 0...1 {
                 for own in 0...1 {

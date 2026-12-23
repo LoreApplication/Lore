@@ -71,6 +71,8 @@ struct AddFlowView: View {
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
+    /// The end page has been shown, so it doesn't celebrate again after "Anyone else?".
+    @State private var endSeen = false
     /// Your own past places, for the stops screen when the photos have nothing to offer. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
 
@@ -203,12 +205,19 @@ struct AddFlowView: View {
                                                             date: flow.result?.date ?? flow.date,
                                                             drafts: flow.stops))
             case "share":
-                // #366's end page: one page, one Done: the card, the web moment ("Ava moved
-                // closer") and anything earned tonight. It follows #357's "Who was there?".
+                // The night's own page: its rank and what moved, its card, and one big Done.
+                // "Anyone else?" goes back to #357's "Who was there?", whose Done comes back here.
                 if let result = flow.result {
                     ShareEndView(data: shareEndData(result),
-                                 savedLine: ShareEnding.savedLine(position: result.position, total: result.total),
-                                 onClose: finish, moments: endMoments, showsTitle: false)
+                                 headline: ShareEnding.headline(position: result.position, total: result.total,
+                                                                bucket: result.bucket, passed: result.climb?.title,
+                                                                moment: endMoment),
+                                 onClose: finish,
+                                 onWho: {
+                                     endSeen = true
+                                     flow.phase = "who"
+                                 },
+                                 animatesIn: !endSeen)
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
             case "moment":
@@ -337,19 +346,11 @@ struct AddFlowView: View {
         }
     }
 
-    /// "Ava moved closer" and anything earned tonight, for the end page.
-    private var endMoments: [LogEndMoment] {
-        var out: [LogEndMoment] = []
+    /// "Ava moved closer", else a badge earned tonight, for the end page.
+    private var endMoment: String? {
         let after = whoPastPeople(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags)
-        if let m = LogEnd.webMoment(before: webBefore, after: after) {
-            let names = WhoPeople(person: flow.person, tagged: tagged).icons().map(\.shortName)
-            out.append(LogEndMoment(kind: .web(names: names), title: m.title, sub: m.sub))
-        }
-        for r in rewards.prefix(2) {
-            out.append(LogEndMoment(kind: .badge, title: LogEnd.rewardTitle(r, name: r.kind.displayName),
-                                    sub: r.nextThreshold.map { "next tier at \($0)" } ?? "earned tonight"))
-        }
-        return out
+        if let moved = LogEnd.webMoment(before: webBefore, after: after) { return moved.title }
+        return rewards.first.map { ShareEnding.earned(LogEnd.rewardTitle($0, name: $0.kind.displayName)) }
     }
 
     /// Makes the rank step's session once the flow is on ranking and your nights have loaded.
@@ -481,7 +482,8 @@ struct AddFlowView: View {
         data.venuePlaces = InviteCardScene.places(
             venues: data.venues.map { $0.name },
             stops: flow.stops.map { (name: $0.name, latitude: $0.latitude, longitude: $0.longitude) })
-        data.area = InviteCardScene.area(areas: flow.stops.map(\.area), places: data.venuePlaces)
+        data.area = InviteCardScene.area(areas: flow.stops.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.area),
+                                         places: data.venuePlaces)
         return data
     }
 

@@ -367,7 +367,8 @@ struct NightsView: View {
             NightCardActions(rank: nil, likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
                              onShare: { prepareShare(ev) }, onEdit: { editingId = ev.id },
                              onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
-                             onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil)
+                             onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil,
+                             hasPeople: !UntaggedNight.isUntagged(taggedCount: taggedFriends(ev).count, person: ev.person))
         }
     }
 
@@ -587,13 +588,14 @@ struct NightCard: View {
             area: Self.area(of: stops.map { $0.venue }), hallOfFame: hallOfFame
         ) {
             NightCardActions(rank: rank, likes: likes, comments: comments, onShare: onShare, onEdit: onEdit,
-                             onRerank: onRerank, onAddPeople: onAddPeople)
+                             onRerank: onRerank, onAddPeople: onAddPeople,
+                             hasPeople: !UntaggedNight.isUntagged(taggedCount: tagged.count, person: ev.person))
         }
     }
 }
 
-/// Under one of your nights' cards: the quiet "Who was there? · Add people" row (E1) while nobody
-/// is on it, then likes, comments, share and a ⋯ menu. Nothing with nothing set.
+/// Under one of your nights' cards: the quiet "Who was there?" row (E1), or "Anyone else?" once
+/// someone is on it, then likes, comments, share and a ⋯ menu. Nothing with nothing set.
 struct NightCardActions: View {
     /// Set on a card with a rank column, to line up with its title.
     let rank: Int?
@@ -603,6 +605,8 @@ struct NightCardActions: View {
     var onEdit: (() -> Void)? = nil
     var onRerank: (() -> Void)? = nil
     var onAddPeople: (() -> Void)? = nil
+    /// Someone is on the night: the row says "Anyone else?".
+    var hasPeople = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -611,8 +615,8 @@ struct NightCardActions: View {
                 VStack(spacing: 0) {
                     Rectangle().fill(Theme.border).frame(height: 1)
                         .padding(.horizontal, -nightCardPadding)
-                    WhoWasThereAskRow(hasPeople: !UntaggedNight.isUntagged(taggedCount: tagged.count, person: ev.person),
-                                      action: onAddPeople).padding(.vertical, Theme.spaceXS)
+                    WhoWasThereAskRow(hasPeople: hasPeople, action: onAddPeople)
+                        .padding(.vertical, Theme.spaceXS)
                 }
                 .padding(.top, Theme.spaceMD)
             }

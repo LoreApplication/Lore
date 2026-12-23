@@ -41,6 +41,12 @@ final class ExploreOpenPlaceTests: XCTestCase {
         XCTAssertNil(WeekPlace(name: "Smalls", latitude: 40.7).coordinate)
     }
 
+    func testAnotherBranchIsNotThePlace() {
+        let williamsburg = ExploreCoordinate(latitude: 40.7143, longitude: -73.9614)
+        XCTAssertEqual(ExploreOpenPlace(place: WeekPlace(name: "Joe's Pizza", area: "West Village"), known: williamsburg).spot,
+                       .looking)
+    }
+
     func testOnlyThePlaceItselfCounts() {
         let open = ExploreOpenPlace(place: WeekPlace(name: "Dante", area: "West Village"), known: nil)
         func found(_ name: String) -> ImportPlace {

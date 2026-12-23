@@ -15,11 +15,17 @@ public struct ExploreOpenPlace: Equatable {
     public var spot: Spot
     public var name: String { place.name }
 
-    /// `known`: where the place is, when the phone already knows.
+    /// `known`: where the place is, when the phone already knows. One far from the neighborhood it
+    /// came with is another branch with the same name, so it's looked up instead.
     public init(place: WeekPlace, known: ExploreCoordinate?) {
         self.place = place
-        if let known, known.isValid { spot = .found(known) } else { spot = .looking }
+        spot = .looking
+        guard let known, known.isValid else { return }
+        if let hood, hood.center.distance(to: known) > Self.branchMeters { return }
+        spot = .found(known)
     }
+
+    static let branchMeters = 2_500.0
 
     public var coordinate: ExploreCoordinate? {
         if case .found(let c) = spot { return c }

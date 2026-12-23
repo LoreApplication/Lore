@@ -86,6 +86,18 @@ final class HallOfFameStore: ObservableObject {
         apply(HallOfFame.removing(nightId, from: marks), pending: [])
     }
 
+    /// The night's date was changed: its mark counts for the new date's year, here at once as on the
+    /// server. Without this, New Year's Eve logged as January 1 and put right stayed out of its own
+    /// year's pack, and still used up one of the new year's spots.
+    @MainActor func dateChanged(nightId: String, day: String) {
+        switchToCurrentUser()
+        guard let i = marks.firstIndex(where: { $0.nightId.lowercased() == nightId.lowercased() }),
+              marks[i].day != day else { return }
+        var next = marks
+        next[i] = HallOfFameMark(nightId: marks[i].nightId, day: day)
+        apply(next, pending: [])
+    }
+
     /// Takes `out` out and puts `nightId` in, in one go.
     @MainActor @discardableResult
     func swap(out: String, for nightId: String, day: String) async -> Bool {

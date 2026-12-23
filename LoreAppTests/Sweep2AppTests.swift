@@ -208,4 +208,22 @@ final class Sweep2AppTests: XCTestCase {
         try? await SupabaseAPI.shared.syncRankPositions(nights: nights, stops: stops)
         XCTAssertEqual(StubNetwork.requests.filter { ["/rest/v1/nights", "/rest/v1/stops"].contains($0.path) }.count, 4)
     }
+
+    // MARK: Hall of Fame
+
+    func testAMarkFollowsItsNightsDate() async {
+        let suite = "Sweep2AppTests"
+        UserDefaults().removePersistentDomain(forName: suite)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = HallOfFameStore(defaults: UserDefaults(suiteName: suite)!)
+        store.currentUser = { "0de00000-0000-4000-8000-0000000000d4" }
+        store.write = { _, _ in .notOnServer }
+        let id = "0de00000-0000-4000-8000-0000000000e4"
+        _ = await store.mark(nightId: id, day: "2027-01-01")
+        store.dateChanged(nightId: id.uppercased(), day: "2026-12-31")
+        XCTAssertEqual(HallOfFame.marks(store.marks, in: 2026).map(\.nightId), [id])
+        XCTAssertTrue(HallOfFame.marks(store.marks, in: 2027).isEmpty)
+        store.dateChanged(nightId: "0de00000-0000-4000-8000-0000000000e5", day: "2026-12-31")
+        XCTAssertEqual(store.marks.count, 1, "a night that isn't marked stays unmarked")
+    }
 }

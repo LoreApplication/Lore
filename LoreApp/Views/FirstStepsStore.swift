@@ -261,7 +261,8 @@ struct FirstStepsHost: ViewModifier {
                 case .people:
                     PeopleSearchSheet(startWithContacts: ContactSync.permissionStatus().canRead)
                 case .place:
-                    WantToTryView(isPresented: Binding(get: { store.sheet != nil },
+                    WantToTryView(library: model,
+                                  isPresented: Binding(get: { store.sheet != nil },
                                                        set: { if !$0 { store.sheet = nil } }))
                 }
             }

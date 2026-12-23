@@ -95,6 +95,60 @@ struct NightPhotoCard: View {
     }
 }
 
+/// The short night card (NightBriefCard.swift) in a ranking: its place in a chip on the photo, the
+/// pastel edge when it was just logged, and under it what a profile's cards have always had there.
+struct RankedNightCard<Footer: View>: View {
+    let night: NightBrief
+    let rank: Int
+    var fresh = false
+    let onOpen: () -> Void
+    /// Laid out as in a night card (`nightCardPadding` in from the card's edges).
+    @ViewBuilder let footer: () -> Footer
+
+    var body: some View {
+        NightBriefCard(night: night, onOpen: onOpen) {
+            VStack(alignment: .leading, spacing: 0) { footer() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding([.horizontal, .bottom], nightCardPadding - CGFloat(SpruceCard.inset))
+        }
+        .overlay(alignment: .topLeading) {
+            if rank > 0 {
+                PhotoChip { Text("#\(rank)").monospacedDigit() }
+                    // The chip covers part of the card, so it opens the night too.
+                    .onTapGesture(perform: onOpen)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Rank \(rank)")
+                    .padding(CGFloat(SpruceCard.inset + NightSkyV4Layout.cardPrintInset) + Theme.spaceSM)
+            }
+        }
+        .overlay {
+            if fresh {
+                RoundedRectangle(cornerRadius: CGFloat(SpruceCard.radius), style: .continuous)
+                    .strokeBorder(Facelift.Gradients.pastel, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+extension NightBrief {
+    /// One of a friend's nights on their own profile: no name on it, since every night there is
+    /// theirs, and no "their #4", since the card has its rank chip.
+    init(onProfileOf post: FeedPost, showScore: Bool) {
+        var unranked = post
+        unranked.rankPosition = nil
+        let chip = FeedPostCard.cardContent(unranked, showScore: showScore, photoCount: 0).chip
+        self.init(id: post.id, title: post.title, person: post.person, nightDate: post.nightDate,
+                  dateLabel: post.dateLabel, posted: post.when,
+                  stops: post.stops.map {
+                      NightBriefStop(name: $0.name, subtype: $0.subtype, minutes: $0.timeMinutes, area: $0.area,
+                                     latitude: $0.latitude, longitude: $0.longitude)
+                  },
+                  photos: post.photosCoverFirst,
+                  score: NightSkyV4Words.score(chip, isOwn: FeedPostCard.isOwn(post)))
+    }
+}
+
 /// A night's cover filling its space, over a small night sky: what you see while the photo loads,
 /// if it can't, and on a night with no photos. Never a grey box.
 struct NightCoverArt: View {

@@ -335,34 +335,67 @@ struct NightsView: View {
         let ev = item.ev
         let counts = social[ev.id.lowercased()]
         return VStack(alignment: .leading, spacing: Theme.spaceMD) {
-            NightCard(ev: ev, rank: item.rank, score: scores[ev.id],
-                      db: model.db, fresh: model.justAdded == ev.id,
-                      bucket: model.db.eveningBucket[ev.id], showScore: showScores,
-                      photoURLs: photosByNight[ev.id] ?? [],
-                      cover: coverControls[ev.id],
-                      tagged: taggedFriends(ev),
-                      onShare: { prepareShare(ev) },
-                      onEdit: { editingId = ev.id },
-                      onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
-                      likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
-                      onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil,
-                      hallOfFame: hallOfFameIds.contains(ev.id.lowercased()))
-                // Layout spruce-up 2: 6 pt from the screen's edge.
-                .spruceCardBleed(containerEdge: Theme.spaceLG)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    FaceliftHaptics.play(.open)
-                    recapId = ev.id
-                }
-                .pressDip()
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Opens the night's recap")
-                // The cards on screen when Nights opens rise in together.
-                .riseIn(0, scope: "nights")
+            if timeline {
+                shortCard(item, score: scores[ev.id], showScores: showScores, counts: counts)
+                    .spruceCardBleed(containerEdge: Theme.spaceLG)
+                    // The cards on screen when Nights opens rise in together.
+                    .riseIn(0, scope: "nights")
+            } else {
+                fullCard(item, score: scores[ev.id], showScores: showScores, counts: counts)
+            }
             StopPhotoRetryBanner(nightId: ev.id)
         }
         // On the whole row, so a scroll finds a night the lazy stack hasn't built yet.
         .id(ProfileScrollID.night(ev.id))
+    }
+
+    /// Profile v2: the short night card, with the night's Hall of Fame mark, "Who was there?",
+    /// likes, comments, share and ⋯ under it.
+    private func shortCard(_ item: Listed, score: Double?, showScores: Bool, counts: NightSocialCounts?) -> some View {
+        let ev = item.ev
+        let pill = ScorePillContent.night(score: score, bucket: model.db.eveningBucket[ev.id], scoresVisible: showScores)
+        let brief = NightBrief(own: ev, stops: ev.stopIds.compactMap { model.db.items[$0] },
+                               photos: photosByNight[ev.id] ?? [], pill: pill)
+        return RankedNightCard(night: brief, rank: item.rank, fresh: model.justAdded == ev.id, onOpen: {
+            FaceliftHaptics.play(.open)
+            recapId = ev.id
+        }) {
+            if hallOfFameIds.contains(ev.id.lowercased()) {
+                NightsHallOfFameMark().padding(.top, Theme.spaceSM)
+            }
+            NightCardActions(rank: nil, likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
+                             onShare: { prepareShare(ev) }, onEdit: { editingId = ev.id },
+                             onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
+                             onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil)
+        }
+    }
+
+    private func fullCard(_ item: Listed, score: Double?, showScores: Bool, counts: NightSocialCounts?) -> some View {
+        let ev = item.ev
+        return NightCard(ev: ev, rank: item.rank, score: score,
+                         db: model.db, fresh: model.justAdded == ev.id,
+                         bucket: model.db.eveningBucket[ev.id], showScore: showScores,
+                         photoURLs: photosByNight[ev.id] ?? [],
+                         cover: coverControls[ev.id],
+                         tagged: taggedFriends(ev),
+                         onShare: { prepareShare(ev) },
+                         onEdit: { editingId = ev.id },
+                         onRerank: model.rerankEnabled ? { rerankId = ev.id } : nil,
+                         likes: counts?.likes ?? 0, comments: counts?.comments ?? 0,
+                         onAddPeople: asksWhoWasThere(ev) ? { addPeopleId = ev.id } : nil,
+                         hallOfFame: hallOfFameIds.contains(ev.id.lowercased()))
+            // Layout spruce-up 2: 6 pt from the screen's edge.
+            .spruceCardBleed(containerEdge: Theme.spaceLG)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                FaceliftHaptics.play(.open)
+                recapId = ev.id
+            }
+            .pressDip()
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens the night's recap")
+            // The cards on screen when Nights opens rise in together.
+            .riseIn(0, scope: "nights")
     }
 
     @State private var shareNightId: String? = nil
@@ -553,6 +586,26 @@ struct NightCard: View {
             photoURLs: photoURLs, cover: cover, fresh: fresh,
             area: Self.area(of: stops.map { $0.venue }), hallOfFame: hallOfFame
         ) {
+            NightCardActions(rank: rank, likes: likes, comments: comments, onShare: onShare, onEdit: onEdit,
+                             onRerank: onRerank, onAddPeople: onAddPeople)
+        }
+    }
+}
+
+/// Under one of your nights' cards: the quiet "Who was there? · Add people" row (E1) while nobody
+/// is on it, then likes, comments, share and a ⋯ menu. Nothing with nothing set.
+struct NightCardActions: View {
+    /// Set on a card with a rank column, to line up with its title.
+    let rank: Int?
+    let likes: Int
+    let comments: Int
+    var onShare: (() -> Void)? = nil
+    var onEdit: (() -> Void)? = nil
+    var onRerank: (() -> Void)? = nil
+    var onAddPeople: (() -> Void)? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let onAddPeople {
                 // Under the night, across the card like the footer's line.
                 VStack(spacing: 0) {

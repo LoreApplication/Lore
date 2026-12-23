@@ -102,6 +102,17 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The short night card (Dec 23) is shot on PRs with photos and without, light and dark.
+    func testTheShortNightCardIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/NightBriefCard.swift")
+        for name in ["night-card", "night-card-dark", "night-card-plain", "night-card-plain-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertFalse(harness.contains("import MapKit"), "a live map would go in every card of the feed")
+    }
+
     /// The new-user empty states (Dec 17) are shot on PRs at standard and XL text, and each is a
     /// harness screen.
     func testTheEmptyStatesAreInTheTour() throws {

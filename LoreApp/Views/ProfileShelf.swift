@@ -9,7 +9,7 @@ import LoreCore
 //    "Your #1 night is hidden · Show it" (that's the Undo too). Friends see nothing at all.
 // 2. Lately: your last 3 nights as photo cards you swipe, newest first, without the #1 and never
 //    a private night. One alone is as wide as the page; at accessibility sizes they stack.
-// 3. The next few of your ranked nights (NightsView's own cards), then one "All nights" row that
+// 3. The next few of your ranked nights (the short night card, drawn by NightsView), then one "All nights" row that
 //    opens the whole list, with its sort, search and filters, in a sheet. So the page stays short
 //    however many nights there are, and the calendar is always just under it.
 // 4. Your Hall of Fame, and the calendar last.

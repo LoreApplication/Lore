@@ -3144,6 +3144,8 @@ struct RootView: View {
                 await EveningNudgeScheduler.refresh(nights: nights)
                 await OnThisDayScheduler.refresh(nights: hallOfFameNights)
             }
+            // A debrief left up since the morning doesn't greet you at night.
+            if showDebrief, !isMorningPromptTime(now: Date(), calendar: .current) { showDebrief = false }
             presentMorningDebriefIfNeeded()
             newYearsEvePromptSeen()
             scheduleAlwaysAsk()
@@ -3559,19 +3561,9 @@ struct RootView: View {
         MorningPromptLog.debriefKey(userId: SupabaseAPI.shared.userId)
     }
 
-    /// Calendar day in the device timezone, so "today" matches the user's local midnight.
-    private func localDayStamp(_ date: Date = Date()) -> String {
-        let f = DateFormatter()
-        f.calendar = storedDayCalendar(timeZone: .current)
-        f.timeZone = .current
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
-    }
-
     private var morningDebriefShownToday: Bool {
         guard let key = morningDebriefKey else { return false }
-        return UserDefaults.standard.string(forKey: key) == localDayStamp()
+        return UserDefaults.standard.string(forKey: key) == morningPromptDay(now: Date(), calendar: .current)
     }
 
     /// At most once per user per day, never over onboarding or the add flow, and only when
@@ -3589,14 +3581,18 @@ struct RootView: View {
         debriefCheck = Task { @MainActor in
             let draftNight = await autoDraftNight()
             guard !Task.isCancelled, isStillSignedIn(as: account), canPresentDebrief,
-                  draftNight != nil || hasRecentNight else { return }
+                  morningDebriefHasReason(now: Date(), calendar: .current,
+                                          hasDraftNight: draftNight != nil,
+                                          hasRecentNight: hasRecentNight) else { return }
             presentDebrief(drafting: draftNight)
         }
     }
 
-    /// Nothing else is up, and the day's one morning prompt hasn't been used.
+    /// It's morning-prompt time (never at night), nothing else is up, and the day's one morning
+    /// prompt hasn't been used.
     private var canPresentDebrief: Bool {
-        !showDebrief && !showOnboarding && !showPastNights && !showAddFlow && openNight == nil
+        isMorningPromptTime(now: Date(), calendar: .current)
+            && !showDebrief && !showOnboarding && !showPastNights && !showAddFlow && openNight == nil
             && whatsNew == nil && whatsNewOnScreen == nil
             && JanFirstPackPresenter.shared.open == nil && !JanFirstPackPresenter.shared.onScreen
             && !morningDebriefShownToday && unloggedNewYearsEve == nil
@@ -3695,7 +3691,7 @@ struct RootView: View {
 
     private func markMorningDebriefShown() {
         guard let key = morningDebriefKey else { return }
-        UserDefaults.standard.set(localDayStamp(), forKey: key)
+        UserDefaults.standard.set(morningPromptDay(now: Date(), calendar: .current), forKey: key)
     }
 
     /// Last night is logged, and it isn't evening. The morning debrief only comes up for this, or for

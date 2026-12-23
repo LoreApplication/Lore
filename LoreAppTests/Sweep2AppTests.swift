@@ -1,0 +1,84 @@
+import XCTest
+import UIKit
+import LoreCore
+@testable import LoreApp
+
+/// The second bug sweep of December 23: logging, ranking and the morning draft. Offline: fakes and
+/// `StubNetwork` only.
+@MainActor
+final class Sweep2AppTests: XCTestCase {
+    private var session: TestSession!
+    private var folder: URL!
+    private let uid = "77777777-7777-4777-8777-7777777777e1"
+
+    override func setUp() async throws {
+        session = .signedIn(uid, access: "access", refresh: "refresh")
+        StubNetwork.start { _ in (200, "[]") }
+        folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Sweep2AppTests-\(UUID().uuidString)", isDirectory: true)
+    }
+
+    override func tearDown() async throws {
+        StubNetwork.stop()
+        try? FileManager.default.removeItem(at: folder)
+        session.end()
+    }
+
+    private func waitUntil(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = Date().addingTimeInterval(5)
+        while !condition() && Date() < deadline { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(condition(), "timed out", file: file, line: line)
+    }
+
+    // MARK: Two nights logged offline
+
+    /// No connection, ever.
+    private final class OfflineServer: EditNightServer, @unchecked Sendable {
+        func syncNight(id: String, title: String, person: String, date: String, score: Double?,
+                       bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
+                       taggedFromNightId: String?) async throws -> [String] { throw URLError(.notConnectedToInternet) }
+        func updateNight(id: String, title: String, person: String, date: String) async throws {}
+        func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {}
+        func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {
+            throw URLError(.notConnectedToInternet)
+        }
+        func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {}
+        func markWantToTryDone(matching stops: [(name: String, placeId: String?)]) async throws {}
+    }
+
+    /// The second one beat the first. After Lore was closed and opened again, the first was under a
+    /// night it had been ranked above, and that order went to the server.
+    func testNightsLoggedOfflineKeepTheirOrderAfterARelaunch() async {
+        let old = "11111111-1111-4111-8111-1111111111e1"
+        let first = "33333333-3333-4333-8333-3333333333e1", second = "33333333-3333-4333-8333-3333333333e2"
+        var db = emptyDatabase()
+        db.evenings[old] = Evening(id: old, title: "Older night", person: "", date: "2026-12-01", stopIds: [])
+        db.eveningRank = [old]
+        db.eveningBucket = [old: .loved]
+        let library = MyLibrary(db: db, rankingColumnsAvailable: true)
+        let store = NightOutbox(root: folder)
+
+        func launch() -> AppModel {
+            let m = AppModel(outbox: store)
+            m.editNightServer = OfflineServer()
+            m.finishLoad(library, editsAtStart: 0)
+            return m
+        }
+        func log(_ id: String, on m: AppModel) {
+            var next = m.db
+            next.evenings[id] = Evening(id: id, title: "Night", person: "", date: "2026-12-12", stopIds: [])
+            next.eveningRank.insert(id, at: 0)
+            next.eveningBucket[id] = .loved
+            m.commit(next, addedId: id)
+        }
+
+        let m = launch()
+        log(first, on: m)
+        log(second, on: m)
+        XCTAssertEqual(store.night(first, ownerId: uid)?.rankIndex, 1, "the night above it moved it down")
+        await waitUntil { store.nights(for: uid).allSatisfy { $0.attempts > 0 } }
+        XCTAssertEqual(m.db.eveningRank, [second, first, old])
+
+        XCTAssertEqual(launch().db.eveningRank, [second, first, old])
+    }
+}

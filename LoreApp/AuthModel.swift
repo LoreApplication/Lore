@@ -698,6 +698,15 @@ final class AuthModel: ObservableObject {
         OnThisDayRouter.shared.nightId = nil
     }
 
+    /// After delete account wiped every preference: what a new install gets once isn't due again.
+    /// Without the first, the next signed-out launch looked at the pasteboard and brought up iOS's
+    /// paste prompt over a web address that has nothing to do with Lore. Without the second, the
+    /// 7-second intro played the moment the account was gone.
+    static func markNotANewInstall(defaults: UserDefaults = .standard) {
+        defaults.set(true, forKey: DeferredInvite.checkedKey)
+        defaults.set(true, forKey: FirstRunIntroStore.key)
+    }
+
     /// Deletes the account for good, then clears this phone and returns to the login screen.
     /// `failed` carries a sentence to show: nothing on this phone has changed and the person is
     /// still logged in. `stopped` means a request before the final delete was cancelled (a log
@@ -738,10 +747,7 @@ final class AuthModel: ObservableObject {
         if let domain = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: domain)
         }
-        // Except the once-per-install pasteboard check: wiping it made the next signed-out launch
-        // look at the pasteboard again, and bring up iOS's paste prompt over a web address that
-        // has nothing to do with Lore. This isn't a new install.
-        UserDefaults.standard.set(true, forKey: DeferredInvite.checkedKey)
+        Self.markNotANewInstall()
         pendingInviteCode = ""
         pendingInviteNight = nil
         pendingNightId = nil

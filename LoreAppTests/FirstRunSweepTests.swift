@@ -106,6 +106,18 @@ final class FirstRunSweepTests: XCTestCase {
         XCTAssertNil(HeldNight(slot: HeldNight.planSlot).current())
     }
 
+    // MARK: Delete account
+
+    func testDeletingAnAccountDoesNotPlayTheIntro() throws {
+        let suite = "FirstRunSweepTests.delete"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        AuthModel.markNotANewInstall(defaults: defaults)
+        XCTAssertFalse(FirstRunIntro.shows(hasHadAccount: AccountOnThisPhone(defaults: defaults).hasHadAccount,
+                                           watched: defaults.bool(forKey: FirstRunIntroStore.key)))
+        XCTAssertFalse(DeferredInvite(defaults: defaults).pasteboardCheckDue(signedIn: false))
+    }
+
     // MARK: An invite link for someone who has an account
 
     func testAnInviteLetsYouGoToLogIn() {

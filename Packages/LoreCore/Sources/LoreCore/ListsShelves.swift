@@ -37,7 +37,7 @@ public enum ListShelfKind: String, CaseIterable, Identifiable, Hashable, Sendabl
 public struct ListShelfSpot: Equatable, Identifiable, Sendable {
     /// 1 for the best. Ranks are 1, 2, 3... in the list's order, even when two scores are equal.
     public let rank: Int
-    /// The local venue id of the best-ranked visit (opens Spot detail).
+    /// The local venue id of the best-ranked visit (opens the place page).
     public let venueId: String
     public let name: String
     public let area: String?

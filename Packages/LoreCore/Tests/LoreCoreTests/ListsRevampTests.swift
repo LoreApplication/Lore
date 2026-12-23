@@ -141,7 +141,7 @@ final class ListsRevampTests: XCTestCase {
     func testTheCopyInvitesAndNeverCompares() {
         let lines = [ListsOverview.newListHelp, ListsOverview.emptyListLine, ListsOverview.goneLine,
                      ListsSavedState.loading.subtitle, ListsSavedState.failed.subtitle,
-                     ListItemKind.night.caption ?? ""]
+                     ListItemKind.night.caption ?? "", ListAddPlaces.emptyLine, ListAddPlaces.searchPrompt]
         for line in lines {
             let lower = line.lowercased()
             XCTAssertFalse(lower.contains("only you"), line)

@@ -180,7 +180,11 @@ struct ProfileView: View {
         }
         .task(id: visit) { if fixture == nil { await profile.load() } }
         .task(id: visit) { if fixture == nil { await history.load() } }
-        .task(id: visit) { if fixture == nil { await privacy.load() } }
+        .task(id: visit) {
+            guard fixture == nil else { return }
+            privacy.watchRequests()
+            await privacy.load()
+        }
         // The gear's dot: the same count the Settings row shows, loaded with the privacy model
         // (here and again when Settings' follow requests close). Gone as soon as it's 0.
         .onChange(of: fixture?.followRequests ?? privacy.incomingCount, initial: true) { _, count in
@@ -192,7 +196,7 @@ struct ProfileView: View {
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
         .task(id: serverNightIds) {
             guard fixture == nil, !serverNightIds.isEmpty else { return }
-            peopleTags = await NightTagFetch.load(nightIds: serverNightIds)
+            peopleTags = await NightTagFetch.load(nightIds: serverNightIds).keeping(peopleTags)
         }
         // Unhide in Settings (or a hide anywhere) shows here straight away.
         .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in
@@ -281,7 +285,8 @@ struct ProfileView: View {
                          social: fixture?.social ?? social, scrollRequest: $scrollRequest,
                          fixture: fixture?.v2, visit: visit, onLogNight: onLogLastNight,
                          pinned: ProfileHeaderPinInfo(name: shownName, initial: avatarInitial,
-                                                      photoURL: shownAvatarURL, stats: tileStats(st)))
+                                                      photoURL: shownAvatarURL, stats: tileStats(st),
+                                                      nameFont: ownNameChoice, accent: ownAccent))
             .sheet(isPresented: $showFollowing) {
                 FollowingListSheet(isPresented: $showFollowing)
             }
@@ -677,8 +682,9 @@ struct ProfileView: View {
         return FoundNightsStore().waiting(logged: Set(model.db.evenings.values.map(\.date))).dates.count
     }
 
+    private var ownNameChoice: NameFontChoice { NameFontChoice.decode(nameFontRaw) }
     private var ownNameFont: Font {
-        Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
+        Facelift.Fonts.name(ownNameChoice, size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     }
     private var bio: String { fixture?.bio ?? profile.bio }
     private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }
@@ -941,7 +947,7 @@ struct ProfileView: View {
         let now = Date()
         let year = YearReview.defaultYear(for: nights, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
-        let isCurrent = year == calendar.component(.year, from: now)
+        let isCurrent = YearReview.isCurrent(year, now: now, calendar: calendar)
         let summary = review.stats.nightCount == 0
             ? "No nights logged yet this year."
             : "\(countLabel(review.stats.nightCount, "night")) · \(countLabel(review.stats.spotCount, "spot"))"

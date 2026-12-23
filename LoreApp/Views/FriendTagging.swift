@@ -35,6 +35,13 @@ enum NightTagFetch {
         }
     }
 
+    /// This answer, or `last` when it's no answer: offline, a reload took everyone's tags off nights
+    /// that were showing them.
+    func keeping(_ last: NightTagFetch) -> NightTagFetch {
+        if case .idle = self { return last }
+        return self
+    }
+
     /// Who a night's tag row shows. A night whose id isn't a uuid only has
     /// local tags. A server-backed night shows the server's tags once they've
     /// loaded, plus local ones whose insert may still be in flight. Local tags

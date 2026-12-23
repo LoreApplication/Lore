@@ -127,6 +127,9 @@ struct ProfileHeaderPinInfo {
     let initial: String
     let photoURL: String?
     let stats: [ProfileTileStat]
+    /// The name font and the header color you picked (Make it yours), as on the tile.
+    var nameFont: NameFontChoice = .standard
+    var accent: ProfileAccent = .standard
 
     var line: String {
         ProfileHeaderPin.statsLine(stats.map { (value: $0.value, label: $0.label) })
@@ -134,7 +137,7 @@ struct ProfileHeaderPinInfo {
 }
 
 /// The slim card over the top of the page: material (a live blur of whatever is scrolling under
-/// it) under a tint of the dusk gradient. Tapping it goes back to the top.
+/// it) under a tint of the header's gradient. Tapping it goes back to the top.
 struct ProfileHeaderPinned: View {
     let info: ProfileHeaderPinInfo
     /// 0 to 1, from the page's scroll position (`ProfileHeaderPin.progress`).
@@ -180,7 +183,7 @@ struct ProfileHeaderPinned: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(info.name)
-                .font(Facelift.Fonts.name(20, relativeTo: .title3))
+                .font(Facelift.Fonts.name(info.nameFont, size: 20, relativeTo: .title3))
                 .foregroundColor(Facelift.Colors.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -197,13 +200,13 @@ struct ProfileHeaderPinned: View {
         }
     }
 
-    /// A live blur under a dusk tint: what is scrolling beneath shows through, softened.
+    /// A live blur under a tint of your header color: what is scrolling beneath shows through, softened.
     private var cardGround: some View {
         let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
         return shape
             .fill(.ultraThinMaterial)
             .overlay {
-                EllipticalGradient(stops: Facelift.Gradients.duskStops, center: UnitPoint(x: 0.16, y: 0.22),
+                EllipticalGradient(stops: profileAccentStops(info.accent), center: UnitPoint(x: 0.16, y: 0.22),
                                    startRadiusFraction: 0, endRadiusFraction: 1.25)
                     .opacity(0.7)
                     .clipShape(shape)

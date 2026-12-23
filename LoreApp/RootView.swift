@@ -3097,6 +3097,7 @@ struct RootView: View {
                 model.connectionCameBack()
             }
             .onReceive(PushManager.shared.$pendingRoute) { route in openPushRoute(route) }
+            .modifier(FollowRequestRecount(count: $followRequests))
             // Hall of Fame moments: the Jan 1 pack (once, at a calm moment), the "A year ago
             // tonight" memory screen, and that push kept in step with your marks.
             .hallOfFameMoments(model: model, auth: auth, busy: anythingPresented || newYearsEveToOpen != nil)

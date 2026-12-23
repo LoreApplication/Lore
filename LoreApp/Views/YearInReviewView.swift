@@ -17,7 +17,7 @@ struct YearInReviewView: View {
         let years = YearReview.years(for: nights, now: now, calendar: calendar)
         let year = pickedYear ?? YearReview.defaultYear(for: nights, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
-        let isCurrent = year == calendar.component(.year, from: now)
+        let isCurrent = YearReview.isCurrent(year, now: now, calendar: calendar)
         let hasNights = review.stats.nightCount > 0
 
         NavigationStack {

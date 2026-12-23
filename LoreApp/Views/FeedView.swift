@@ -60,7 +60,7 @@ struct FeedView: View {
     /// (`WeekFeedPaging`), your own nights (ranked, for the recap and On this day), your saved
     /// places (the plans), the nights already seen when the feed loaded, and the card being shared.
     @State private var weekPaging = WeekFeedPaging()
-    @State private var weekMine: [FeedPost] = []
+    @StateObject private var weekOwn = WeekOwnNights()
     @State private var weekSeen: Set<String> = WeekSeenStore.shared.seen
     /// The nights already seen, shown again after everything new (`SeenAgainStore`), and whether the
     /// cards' counts are still on their way: the day's order waits for them.
@@ -665,8 +665,8 @@ struct FeedView: View {
                 posts[i].reactions = r[key] ?? []
                 posts[i].myReaction = posts[i].reactions.first { $0.userId.lowercased() == me }?.kind
             }
-            posts[i].hallOfFame = f.contains(key)
-            posts[i].hallOfFamePeople = p[key] ?? []
+            if let f { posts[i].hallOfFame = f.contains(key) }
+            if let p { posts[i].hallOfFamePeople = p[key] ?? [] }
         }
     }
 
@@ -748,6 +748,9 @@ struct FeedView: View {
 // MARK: - The week's rhythm
 
 extension FeedView {
+    /// Your own nights, for the recap's rank and On this day.
+    fileprivate var weekMine: [FeedPost] { weekOwn.posts }
+
     /// Your account id: the session's, or the made-up account's on PR screenshots.
     fileprivate var weekMeId: String? {
         #if DEBUG
@@ -898,7 +901,8 @@ extension FeedView {
         if weekPaging.next == .publicNights { weekPaging.failed(from: .publicNights) }
         if weekPaging.next == .extras {
             Task { @MainActor in
-                await loadWeekMine()
+                // Loaded with the first page; asked for again only if that didn't get an answer.
+                if !weekOwn.loaded { await loadWeekMine() }
                 weekPaging.received(from: .extras, hasMore: false)
             }
         }
@@ -911,12 +915,11 @@ extension FeedView {
         seenAgain.build(seen: weekPlan.seenBefore, posts: posts, mine: weekMine, me: weekMeId)
     }
 
-    /// Your own nights, once per load (for the recap's rank and On this day). None on any error.
+    /// Your own nights, again on each load of the feed: a night logged or deleted since counts.
     @MainActor
     fileprivate func loadWeekMine() async {
-        guard LaunchFlags.weekRhythm, weekMine.isEmpty, SupabaseAPI.shared.isLoggedIn,
-              let rows = try? await SupabaseAPI.shared.fetchMyNights() else { return }
-        weekMine = rows.map { $0.toFeedPost() }
+        guard LaunchFlags.weekRhythm, SupabaseAPI.shared.isLoggedIn else { return }
+        await weekOwn.refresh()
     }
 }
 

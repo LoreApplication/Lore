@@ -90,7 +90,7 @@ struct SpotDetailView: View {
             if spot.area != nil || spot.price != nil {
                 PlaceMeta(area: spot.area, price: spot.price)
             }
-            Link(destination: mapsURL(spot.name)) {
+            Link(destination: mapsURL(spot.name, area: spot.area)) {
                 HStack(spacing: 5) {
                     Image(systemName: "mappin.and.ellipse")
                     Text("Open in Maps")

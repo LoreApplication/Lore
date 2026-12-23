@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import LoreCore
 
@@ -24,6 +25,18 @@ final class AccountPrivacyModel: ObservableObject {
     var save: (Bool) async throws -> Bool = { try await SupabaseAPI.shared.setAccountPrivate($0) }
     var fetchIncomingCount: () async throws -> Int = {
         try await SupabaseAPI.shared.fetchFollowRequests().incoming.count
+    }
+
+    private var requestsWatch: AnyCancellable?
+
+    /// Counts the waiting requests again whenever they change, so the dots on your profile's gear and
+    /// on the tab bar go once you've answered from Activity.
+    func watchRequests() {
+        guard requestsWatch == nil else { return }
+        requestsWatch = NotificationCenter.default.publisher(for: SupabaseAPI.followRequestsChanged)
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in await self?.refreshRequests() }
+            }
     }
 
     static let loadFailed = "Couldn't load this setting. Open Profile again to retry."
@@ -103,6 +116,23 @@ final class AccountPrivacyModel: ObservableObject {
         generation += 1
         // Going public accepts whoever was waiting, so the count drops with it.
         await refreshRequests()
+    }
+}
+
+/// Keeps the dot on your planet right when a request is answered from Activity: Profile, which counts
+/// them, may not be built then, and the dot stayed until you opened it.
+struct FollowRequestRecount: ViewModifier {
+    @Binding var count: Int
+    /// Tests swap it.
+    var fetch: () async throws -> Int = { try await SupabaseAPI.shared.fetchFollowRequests().incoming.count }
+
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followRequestsChanged)) { _ in
+            guard count > 0 else { return }
+            Task { @MainActor in
+                if let waiting = try? await fetch() { count = waiting }
+            }
+        }
     }
 }
 

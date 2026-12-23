@@ -44,6 +44,8 @@ final class BlockList: ObservableObject {
     func block(_ userId: String) async throws {
         try await SupabaseAPI.shared.blockUser(userId)
         sync()
+        // The server drops their follow request with the block: whoever lists requests reads them again.
+        NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
     }
 
     func unblock(_ userId: String) async throws {

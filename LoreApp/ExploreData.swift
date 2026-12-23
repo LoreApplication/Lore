@@ -382,6 +382,10 @@ final class ActivityModel: ObservableObject {
         self.events = events
     }
 
+    /// Activity is on screen, so what a refresh brings (a pull down, coming back to Lore) is seen as it
+    /// lands. The bell's dot used to stay on for rows you were looking at.
+    var isOnScreen = false
+
     private var lastSeenKey: String { "activity.lastSeen.\(SupabaseAPI.shared.userId ?? "")" }
 
     var lastSeen: Date? {
@@ -450,6 +454,7 @@ final class ActivityModel: ObservableObject {
             events = page.events
             cursor = ActivityInbox.nextCursor(after: page)
             hasUnread = ActivityInbox.hasUnread(newest: page.events.first?.createdAt, lastSeen: lastSeen)
+            if isOnScreen { markSeen() }
         } catch {
             guard started == generation else { return }
             loadFailed = events.isEmpty
@@ -457,6 +462,9 @@ final class ActivityModel: ObservableObject {
     }
 
     func loadMore() async {
+        // The first page is being read again: its end is where the next one starts. Turned away here,
+        // the end of the list never asked again while the page came back the same length.
+        if let refreshTask { await refreshTask.value }
         guard !loading, cursor != nil else { return }
         let started = generation
         loading = true

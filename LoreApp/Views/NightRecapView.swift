@@ -283,8 +283,9 @@ struct NightRecapView: View {
             .task {
                 guard fixture == nil, onServer else { return }
                 await hallOfFame.load()
-                let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId])
-                hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                if let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId]) {
+                    hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                }
             }
             .hallOfFameSend($hallOfFameSend)
             .sheet(item: $hallOfFameSwap) { swap in
@@ -1424,7 +1425,7 @@ struct NightPageStopRow: View {
     static let metaFont = Facelift.Fonts.mono(12, relativeTo: .caption)
 
     var body: some View {
-        Link(destination: mapsURL(venue.name)) {
+        Link(destination: mapsURL(venue.name, area: venue.area)) {
             // The facelift's stop card (`.srow`): a 58 x 62 photo, the number, the name in
             // Gelasio with the gradient star on the highlight, and the meta in mono.
             HStack(spacing: 12) {

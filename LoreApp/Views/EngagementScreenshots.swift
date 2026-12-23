@@ -185,7 +185,7 @@ struct EngagementShotScreen: View {
         case "engage-last-night":
             LastNightSheet(nightDate: EngagementShots.lastNight,
                            posts: EngagementShots.posts.filter { $0.nightDate == EngagementShots.lastNight },
-                           showScores: true, onClose: {})
+                           showScores: true, onClose: {}, now: Self.sundayMorning)
         default:
             EmptyView()
         }

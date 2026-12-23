@@ -129,8 +129,8 @@ struct ActivityView: View {
             guard loads else { return }
             await activity.refresh()
             activity.markSeen()
-            await loadFollowing()
         }
+        .background { presence }
         .onChange(of: blocks.ids) { _, _ in activity.removeBlocked() }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
             guard let change = followStateChange(note) else { return }
@@ -142,7 +142,7 @@ struct ActivityView: View {
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
         .sheet(item: $comments) { post in
-            NightCommentsView(post: Binding(get: { comments ?? post }, set: { comments = $0 }),
+            NightCommentsView(post: Self.openPost($comments, post),
                               isPresented: Binding(get: { comments != nil }, set: { if !$0 { comments = nil } }))
         }
         .sheet(item: $profile) { ref in FriendProfileSheet(root: ref) }
@@ -152,6 +152,29 @@ struct ActivityView: View {
                               fixture: searchFixture)
         }
         .failureHaptic(failure)
+    }
+
+    /// The open comments' post. Once the sheet has closed nothing is written back: a comment still
+    /// sending ended after Done, and its new count brought the sheet up again by itself.
+    static func openPost(_ open: Binding<FeedPost?>, _ post: FeedPost) -> Binding<FeedPost> {
+        Binding(get: { open.wrappedValue ?? post },
+                set: { if open.wrappedValue != nil { open.wrappedValue = $0 } })
+    }
+
+    /// Tells the inbox it's being looked at, and looks up who you follow among the followers listed:
+    /// also the ones a later page or a pull down brings. Only the first page was asked about, so
+    /// people you follow already were offered Follow back.
+    private var presence: some View {
+        Color.clear
+            .task(id: followerIds) { if loads { await loadFollowing() } }
+            .onAppear { if loads { activity.isOnScreen = true } }
+            .onDisappear { activity.isOnScreen = false }
+            .accessibilityHidden(true)
+    }
+
+    /// The people whose "started following you" is loaded, for each one's Follow back.
+    private var followerIds: [String] {
+        activity.events.filter { $0.kind == .follower }.map(\.actorId)
     }
 
     /// Your nights, for the night each invite is about (the same read the People tab's Invite uses).
@@ -189,7 +212,6 @@ struct ActivityView: View {
                 Task {
                     await activity.refresh()
                     activity.markSeen()
-                    await loadFollowing()
                 }
             }
             .accessibilityIdentifier("activity.retry")
@@ -298,9 +320,10 @@ struct ActivityView: View {
     // MARK: Following back
 
     private func loadFollowing() async {
-        let ids = activity.events.filter { $0.kind == .follower }.map(\.actorId)
+        let ids = followerIds
         guard !ids.isEmpty else { return }
         let states = await SupabaseAPI.shared.followStates(among: ids)
+        guard !Task.isCancelled else { return }
         states.apply(following: &following, requested: &requested)
     }
 

@@ -170,7 +170,10 @@ struct PeopleSearchView: View {
                 if !query.isEmpty {
                     Button(action: { query = "" }) {
                         Image(systemName: "xmark.circle.fill").foregroundColor(Theme.textSecondary)
+                            .minTapTarget()
                     }
+                    // 44 pt to tap, reaching into the field's own padding so the field keeps its size.
+                    .padding(.vertical, -11).padding(.trailing, -14)
                     .accessibilityLabel("Clear search")
                 }
             }
@@ -550,7 +553,12 @@ struct PeopleSearchView: View {
             Text(title).font(Theme.caption).foregroundColor(Theme.textSecondary)
             Spacer()
             if let trailing, let action {
-                Button(trailing, action: action).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                Button(action: action) {
+                    Text(trailing).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .minTapTarget(alignment: .trailing)
+                }
+                // The tap area reaches past the row, which keeps its height.
+                .padding(.vertical, -14)
             }
         }
         .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)

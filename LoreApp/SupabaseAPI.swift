@@ -3866,6 +3866,22 @@ final class SupabaseAPI {
         return try decode([SBNight].self, data)
     }
 
+    /// A few of your own nights (`fetchMyNights`) with what a feed card shows too: your name, the
+    /// photos, signed, and the cover. A part that can't be read is left out.
+    func withCardDetails(_ nights: [SBNight]) async -> [SBNight] {
+        guard !nights.isEmpty else { return [] }
+        var out = nights
+        if let rows = try? await fetchNightPhotoRows(nightIds: out.map(\.id), withStops: true) {
+            for i in out.indices {
+                let id = out[i].id.lowercased()
+                out[i].nightPhotos = rows.filter { $0.nightId.lowercased() == id }
+                    .map { SBPhotoRow(url: $0.url, stopId: $0.stopId, id: $0.id) }
+            }
+        }
+        await enrichFeed(&out)
+        return out
+    }
+
     // MARK: Follows
 
     /// Follows a public account straight away, or asks a private one, and returns which
@@ -7481,9 +7497,9 @@ extension SupabaseAPI {
         return try? decode([SBHallOfFameNight].self, data)
     }
 
-    /// Which of these nights their owners put in their Hall of Fame (lowercased ids). Empty
-    /// while the column isn't on the server.
-    func fetchHallOfFameFlags(nightIds: [String]) async -> Set<String> {
+    /// Which of these nights their owners put in their Hall of Fame (lowercased ids). Nil when it
+    /// couldn't be read (offline, or the column isn't on the server yet).
+    func fetchHallOfFameFlags(nightIds: [String]) async -> Set<String>? {
         let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
         guard isLoggedIn, !ids.isEmpty else { return [] }
         struct Row: Decodable { let id: String }
@@ -7492,15 +7508,15 @@ extension SupabaseAPI {
             let chunk = ids[start..<min(start + 60, ids.count)]
             guard let data = try? await call("/rest/v1/nights", params: [
                 "id": "in.(\(chunk.joined(separator: ",")))", "hall_of_fame_at": "not.is.null", "select": "id",
-            ]), let rows = try? decode([Row].self, data) else { return out }
+            ]), let rows = try? decode([Row].self, data) else { return nil }
             for row in rows { out.insert(row.id.lowercased()) }
         }
         return out
     }
 
     /// Who put their side of each night in their Hall of Fame (`night_hall_of_fame`), keyed by
-    /// lowercased night id. Empty while the function isn't on the server.
-    func fetchHallOfFamePeople(nightIds: [String]) async -> [String: [HallOfFamePerson]] {
+    /// lowercased night id. Nil when it couldn't be read (offline, or not on the server yet).
+    func fetchHallOfFamePeople(nightIds: [String]) async -> [String: [HallOfFamePerson]]? {
         let ids = Array(Set(nightIds.filter { SupabaseAPI.isServerNightId($0) }.map { $0.lowercased() })).sorted()
         guard isLoggedIn, !ids.isEmpty else { return [:] }
         var out: [String: [HallOfFamePerson]] = [:]
@@ -7508,7 +7524,7 @@ extension SupabaseAPI {
             let chunk = Array(ids[start..<min(start + 60, ids.count)])
             guard let data = try? await call("/rest/v1/rpc/night_hall_of_fame", method: "POST",
                                              body: ["p_night_ids": chunk]),
-                  let rows = try? decode([SBHallOfFameRow].self, data) else { return out }
+                  let rows = try? decode([SBHallOfFameRow].self, data) else { return nil }
             for row in rows where !isBlocked(row.userId) {
                 out[row.nightId.lowercased(), default: []].append(
                     HallOfFamePerson(userId: row.userId, name: row.shownName, avatarURL: row.avatarUrl))

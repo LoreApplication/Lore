@@ -210,8 +210,8 @@ struct FollowPill: View {
                 // "Following" and "Requested" use `text` for the reason RequestPill gives below.
                 .foregroundColor(RequestPill.foreground(filled: state == .none))
                 .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(state == .none ? Theme.accent : Theme.border)
-                .cornerRadius(Theme.radiusLG)
+                // Ink on the pastel gradient, as RequestPill: on the accent it was about 3.3:1.
+                .background { FaceliftAccentGround(shape: Capsule(), on: state == .none, off: RequestPill.fill(filled: false)) }
                 .fixedSize()
                 .minTapTarget()
         }

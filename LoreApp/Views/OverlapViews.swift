@@ -97,14 +97,15 @@ struct StopPeopleDraft: Identifiable, Equatable {
 }
 
 extension StopPeopleDraft {
-    /// The flow's stops in night order (their saved order is the flow's).
+    /// The flow's stops in night order, which is the order the night is saved in (`RankSession`
+    /// sorts them by time), however they were added.
     static func from(_ stops: [StopDraft]) -> [StopPeopleDraft] {
-        let drafts = stops.enumerated().map { i, s in
-            StopPeopleDraft(id: i, name: s.name, timeMinutes: s.timeMinutes)
+        let timed = stops.enumerated().sorted { a, b in
+            let ka = nightTimelineKey(a.element.timeMinutes), kb = nightTimelineKey(b.element.timeMinutes)
+            return ka == kb ? a.offset < b.offset : ka < kb
         }
-        return drafts.sorted { a, b in
-            let ka = nightTimelineKey(a.timeMinutes ?? 20 * 60), kb = nightTimelineKey(b.timeMinutes ?? 20 * 60)
-            return ka == kb ? a.id < b.id : ka < kb
+        return timed.enumerated().map { i, s in
+            StopPeopleDraft(id: i, name: s.element.name, timeMinutes: s.element.timeMinutes)
         }
     }
 }

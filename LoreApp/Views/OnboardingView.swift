@@ -6,6 +6,18 @@ enum Onboarding {
     private static var key: String { "onboardingDone.\(SupabaseAPI.shared.userId ?? "")" }
     static var isDone: Bool { UserDefaults.standard.bool(forKey: key) }
     static func markDone() { UserDefaults.standard.set(true, forKey: key) }
+
+    /// First run's steps 4 to 6 (People, Places, One a day) are still to come for this account.
+    /// Kept on the phone: `markDone` comes before them, so Lore closed in between would never show
+    /// them again.
+    private static var stepsKey: String { "onboardingPermissionStepsLeft.\(SupabaseAPI.shared.userId ?? "")" }
+    static var permissionStepsLeft: Bool {
+        get { UserDefaults.standard.bool(forKey: stepsKey) }
+        set {
+            if newValue { UserDefaults.standard.set(true, forKey: stepsKey) }
+            else { UserDefaults.standard.removeObject(forKey: stepsKey) }
+        }
+    }
 }
 
 struct OnboardingView: View {

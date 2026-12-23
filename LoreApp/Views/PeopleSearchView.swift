@@ -94,7 +94,11 @@ struct PeopleSearchView: View {
                 ShareSheet(items: [draft.message])
             }
         }
-        .onChange(of: query) { _, q in runSearch(q) }
+        .onChange(of: query) { _, q in
+            // Typing is a search: its results take the contacts list's place.
+            if fixture == nil, !PeopleSearch.cleaned(q).isEmpty { contactsOpen = false }
+            runSearch(q)
+        }
         .onChange(of: blocks.ids) { _, _ in
             results.removeAll { blocks.contains($0.id) }
             suggestions.removeAll { blocks.contains($0.id) }

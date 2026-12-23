@@ -19,6 +19,10 @@ struct AddFlowView: View {
     @State private var whoSaved: WhoSaved?
     /// Who was on the night when "Search for someone" opened: Skip goes back to them.
     @State private var whoBeforeSearch: (person: String, tagged: [SBFriend])?
+    /// Contacts picked on "Who was there?" and who has been sent the night. Kept here so they're
+    /// still there after "Search for someone" or a look back at the reveal.
+    @State private var whoPicked: [PendingPerson] = []
+    @StateObject private var whoSender = PersonalInviteSender()
     /// Claim tokens for people added on "Who was there?" who aren't on Lore yet. Made for the
     /// night once it has an id (the reveal), shared with the invite step after it.
     @State private var tokenMaker = PendingTokenMaker(nightId: nil)
@@ -147,6 +151,7 @@ struct AddFlowView: View {
                                        preview: InviteNightPreview(title: result.title,
                                                                    date: result.date.isEmpty ? flow.date : result.date,
                                                                    drafts: flow.stops),
+                                       picked: $whoPicked, sender: whoSender,
                                        onBack: { flow.phase = "reveal" },
                                        onSearch: {
                                            whoBeforeSearch = (flow.person, tagged)
@@ -235,7 +240,10 @@ struct AddFlowView: View {
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
-            if phase == "reveal" { draft.nightSaved() }
+            if phase == "reveal" {
+                draft.nightSaved()
+                LocationFirstRunNotNow.nightLogged(userId: SupabaseAPI.shared.userId)
+            }
             // Read during the reveal, so they're usually in when "Who was there?" opens.
             if phase == "reveal", flow.taggedFromNightId == nil, planJoinersRead == nil {
                 let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date
@@ -525,8 +533,9 @@ struct LogNightView: View {
     @State private var photosLimited = false
     /// The places in the photos of the date on the pill.
     @StateObject private var photoSuggest = PhotoSuggestModel()
-    /// Best guesses you said weren't a stop: not offered again from the same photos.
-    @State private var notStops: [PhotoSuggestStop] = []
+    /// Best guesses you said weren't a stop, or changed to another place, by night: not offered again
+    /// from the same photos. Another night's photos of that place still are.
+    @State private var notStops: [String: [PhotoSuggestStop]] = [:]
     /// How many photos the stops came from ("from 14 photos"), and whose night they are.
     @State private var photoCount = 0
     @State private var photoNight = ""
@@ -795,7 +804,8 @@ struct LogNightView: View {
     /// That day's places that aren't on the night yet.
     private var openSuggestions: [PhotoPlaceSuggestion] {
         guard photoSuggest.date == flow.date else { return [] }
-        return PhotoSuggestRules.remaining(photoSuggest.suggestions, stops: flow.stops.map(\.photoSuggestStop) + notStops,
+        return PhotoSuggestRules.remaining(photoSuggest.suggestions,
+                                           stops: flow.stops.map(\.photoSuggestStop) + (notStops[flow.date] ?? []),
                                            calendar: .current)
     }
 
@@ -807,13 +817,17 @@ struct LogNightView: View {
         return PhotoSuggestAsk(date: flow.date)
     }
 
-    /// Only when that day's photos have nothing: never beside the photos' own places, and not while
-    /// they're being read.
+    /// Only when that day's photos have nothing (left) to offer: never beside the photos' own places,
+    /// and not while they're being read.
     private var showsPastPlaces: Bool {
         guard !pastPlaces.isEmpty else { return false }
         guard suggestsPhotos, photoAccess == .allowed else { return true }
-        guard photoSuggest.date == flow.date, case .nothing = photoSuggest.phase else { return false }
-        return true
+        guard photoSuggest.date == flow.date else { return false }
+        switch photoSuggest.phase {
+        case .nothing: return true
+        case .found: return openSuggestions.isEmpty
+        case .idle, .reading: return false
+        }
     }
 
     private func readPhotoAccess() {
@@ -829,11 +843,15 @@ struct LogNightView: View {
             if let stop = flow.stops.first(where: { $0.tmpId == id }) {
                 BestGuessSheet(stop: stop, onPick: { place in confirm(id, as: place) },
                                onSomewhereElse: {
+                                   // The place it's changed to can be anywhere, so the guess itself is
+                                   // what says not to offer it again. While it's still on the night,
+                                   // it isn't offered anyway.
+                                   notStops[flow.date, default: []].append(stop.photoSuggestStop)
                                    sheet = nil
                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .replace(id) }
                                },
                                onNotAStop: {
-                                   notStops.append(stop.photoSuggestStop)
+                                   notStops[flow.date, default: []].append(stop.photoSuggestStop)
                                    flow.stops.removeAll { $0.tmpId == id }
                                    sheet = nil
                                })
@@ -862,6 +880,8 @@ struct LogNightView: View {
         LNHaptics.play(.soft)
         guard let i = flow.stops.firstIndex(where: { $0.tmpId == id }) else { return }
         if let place {
+            // An alternative can be too far from the photos to cover them by itself.
+            notStops[flow.date, default: []].append(flow.stops[i].photoSuggestStop)
             flow.stops[i].guessAlternatives = [DraftPlaceCandidate(
                 name: flow.stops[i].name, category: flow.stops[i].category,
                 latitude: flow.stops[i].latitude ?? place.latitude, longitude: flow.stops[i].longitude ?? place.longitude,
@@ -955,10 +975,11 @@ struct LogNightView: View {
             for id in NightDraftRules.pickPhotos(s.photoIds) {
                 if let image = await source.image(for: id) { photos.append(image) }
             }
+            let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
                               timeMinutes: NightDraftRules.timelineMinutes(s.arrival, calendar: .current),
-                              latitude: s.latitude, longitude: s.longitude, photos: photos,
+                              latitude: spot.latitude, longitude: spot.longitude, photos: photos,
                               photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count))
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
@@ -2401,7 +2422,9 @@ final class LogDraftStore {
                          subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
                          latitude: s.latitude, longitude: s.longitude,
                          photoFiles: s.photos.filter { !leavingOut.contains(ObjectIdentifier($0)) }
-                             .compactMap { file(for: $0, keep: &keep) })
+                             .compactMap { file(for: $0, keep: &keep) },
+                         bestGuess: s.bestGuess ? true : nil,
+                         photosInLibrary: s.photosInLibrary > 0 ? s.photosInLibrary : nil)
         }
         let draft = LogDraft(ownerId: ownerId(), title: flow.title, date: flow.date, stops: stops,
                              savedAt: now())
@@ -2445,7 +2468,10 @@ final class LogDraftStore {
         flow.stops = draft.stops.map { s in
             var stop = StopDraft(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                                  subtype: s.subtype, area: s.area, price: s.price, pending: false,
-                                 timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude)
+                                 timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude,
+                                 photosInLibrary: max(0, s.photosInLibrary ?? 0))
+            // Still a guess: put back as a sure stop, "Smalls?" would never be asked about again.
+            stop.bestGuess = s.bestGuess ?? false
             for name in s.photoFiles {
                 let file = (name as NSString).lastPathComponent
                 if let image = UIImage(contentsOfFile: folder.appendingPathComponent(file).path) {
@@ -2632,6 +2658,7 @@ struct LogDraftSignature: Equatable {
         let latitude: Double?
         let longitude: Double?
         let photos: [ObjectIdentifier]
+        let bestGuess: Bool
     }
     let title: String
     let date: String
@@ -2643,7 +2670,8 @@ struct LogDraftSignature: Equatable {
         stops = flow.stops.map { s in
             Stop(tmpId: s.tmpId, name: s.name, category: s.category, highlight: s.highlight,
                  subtype: s.subtype, area: s.area, price: s.price, timeMinutes: s.timeMinutes,
-                 latitude: s.latitude, longitude: s.longitude, photos: s.photos.map(ObjectIdentifier.init))
+                 latitude: s.latitude, longitude: s.longitude, photos: s.photos.map(ObjectIdentifier.init),
+                 bestGuess: s.bestGuess)
         }
     }
 }

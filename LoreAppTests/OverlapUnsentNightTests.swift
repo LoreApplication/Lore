@@ -167,4 +167,45 @@ final class OverlapUnsentNightTests: XCTestCase {
         XCTAssertEqual(server.saved, [night])
         XCTAssertEqual(service.stopPeople[night], writes, "written once the night is there")
     }
+
+    /// Bug bash Dec 23 (wave 2): they were only in memory, so closing the app before the night saved
+    /// lost who was at each stop.
+    func testStopPeopleOutliveARelaunchBeforeTheNightSaves() async {
+        let server = OfflineServer()
+        server.offline = true
+        let first = launch(server, service: FakeOverlapService())
+        logNight(first)
+        await waitUntil { first.unsavedNights.contains(night) }
+        let writes = [StopPeopleWrite(sortOrder: 0, userIds: [OverlapDemo.sam]),
+                      StopPeopleWrite(sortOrder: 1, userIds: [OverlapDemo.maya])]
+        first.setStopPeople(nightId: night, writes: writes)
+        XCTAssertEqual(store.night(night, ownerId: account)?.stopPeople.map(\.stopId), [stop1, stop2], "on disk")
+
+        // The app is closed. Next launch, back online.
+        server.offline = false
+        let service = FakeOverlapService()
+        let second = launch(server, service: service)
+        await second.serverWritesDone()
+        await waitUntil { second.unsavedNights.isEmpty && service.stopPeople[night] != nil }
+        XCTAssertEqual(service.stopPeople[night], writes)
+        await waitUntil { store.night(night, ownerId: account) == nil }
+    }
+
+    /// The write itself failing keeps them too, with the night saved: they go again on their own.
+    func testStopPeopleThatFailAreKeptWithTheSavedNight() async {
+        let server = OfflineServer()
+        server.offline = true
+        let service = FakeOverlapService()
+        service.missingFunctions = true
+        let m = launch(server, service: service)
+        logNight(m)
+        await waitUntil { m.unsavedNights.contains(night) }
+        m.setStopPeople(nightId: night, writes: [StopPeopleWrite(sortOrder: 1, userIds: [OverlapDemo.maya])])
+
+        server.offline = false
+        m.retryUnsavedNights()
+        await waitUntil { store.night(night, ownerId: account)?.nightSaved == true }
+        XCTAssertEqual(store.night(night, ownerId: account)?.stopPeople,
+                       [OutboxStopPeople(stopId: stop2, userIds: [OverlapDemo.maya])])
+    }
 }

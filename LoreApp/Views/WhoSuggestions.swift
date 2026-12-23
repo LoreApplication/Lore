@@ -321,8 +321,12 @@ struct WhoSuggestionsView: View {
     var preview: InviteNightPreview? = nil
     /// People you follow, so a friend from the overlap is tagged with their full record.
     var friends: [SBFriend] = []
-    /// Contacts picked on this screen (new user), with the number their Send texts.
-    @State var picked: [PendingPerson] = []
+    /// Contacts picked on this screen (new user), with the number their Send texts. Held by the
+    /// flow, as `sender` is: this view goes away for "Search for someone" and the reveal, and the
+    /// people picked are still on the night when it comes back.
+    @Binding var picked: [PendingPerson]
+    /// Who has been sent the night, so nobody is offered Send twice.
+    @ObservedObject var sender: PersonalInviteSender
     /// The back circle: to the reveal (the night is saved either way).
     var onBack: (() -> Void)? = nil
     let onSearch: () -> Void
@@ -330,7 +334,6 @@ struct WhoSuggestionsView: View {
     /// False draws everything in place at once (screenshots).
     var animatesIn = true
 
-    @StateObject private var sender = PersonalInviteSender()
     @State private var pickingContacts = false
     @State private var matching = false
     /// 04-share: the card full size, from a tap on the mini card.
@@ -1546,9 +1549,14 @@ struct InviteWhoShotScreen: View {
     @State private var tagged: [SBFriend] = []
     @StateObject private var overlap: WhoOverlapModel
     @StateObject private var sharer: NightSharer
+    @StateObject private var sender = PersonalInviteSender()
+    @State private var picked: [PendingPerson]
 
     init(name: String) {
         self.name = name
+        _picked = State(initialValue: name == "invite-who-new-picked"
+            ? [PendingPerson(name: "Sam", phone: "(555) 201-0102"), PendingPerson(name: "Ava", phone: "(555) 201-0103")]
+            : [])
         let isNew = name.hasPrefix("invite-who-new")
         _overlap = StateObject(wrappedValue: WhoOverlapModel(service: FakeOverlapService(),
                                                              preloaded: isNew ? [] : [InviteWhoShots.jake]))
@@ -1575,8 +1583,7 @@ struct InviteWhoShotScreen: View {
             usual: isNew ? nil : UsualPeopleSuggestion(people: [InviteWhoShots.sam, InviteWhoShots.ava], nightsInARow: 3),
             overlap: overlap, card: InviteWhoShots.card, sharer: sharer,
             tokenMaker: PendingTokenMaker(nightId: nil),
-            picked: name == "invite-who-new-picked" ? [PendingPerson(name: "Sam", phone: "(555) 201-0102"),
-                                                       PendingPerson(name: "Ava", phone: "(555) 201-0103")] : [],
+            picked: $picked, sender: sender,
             onBack: {}, onSearch: {}, onDone: {}, animatesIn: false)
             .preferredColorScheme(name.hasSuffix("-light") ? .light : .dark)
             .onAppear {

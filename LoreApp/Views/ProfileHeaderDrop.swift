@@ -189,7 +189,8 @@ struct ProfileHeaderPinned: View {
             if !info.line.isEmpty {
                 Text(info.line)
                     .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
-                    .foregroundColor(Facelift.Colors.ink.opacity(0.7))
+                    // Full ink: at 70% this small line was about 3.4:1 on the card in dark mode.
+                    .foregroundColor(Facelift.Colors.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }

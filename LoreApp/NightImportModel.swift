@@ -318,6 +318,9 @@ struct ImportCard: Equatable, Identifiable {
         NightDraftRules.pickPhotos(stop.photoIds.filter(isChecked))
     }
 
+    /// Every photo that goes up with the night, stop by stop.
+    var allAddedPhotoIds: [String] { stops.flatMap { addedPhotoIds($0) } }
+
     /// Checked photos over a stop's cap, which stay in the library.
     func photosLeftInLibrary(_ stop: MatchedStop) -> Int {
         stop.photoIds.filter(isChecked).count - addedPhotoIds(stop).count

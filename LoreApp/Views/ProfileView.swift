@@ -878,7 +878,7 @@ struct ProfileView: View {
     /// the entry (the only way into Year in review) as soon as January's first night was
     /// logged, taking last year's review away with it.
     private func nightsInReviewYear(_ nights: [StatNight]) -> Int {
-        let calendar = Calendar.current
+        let calendar = gregorianCalendar()
         return yearInReviewUnlockNights(nightYears: nights.compactMap { n in
             n.day.map { calendar.component(.year, from: $0) }
         })
@@ -924,7 +924,7 @@ struct ProfileView: View {
     // MARK: Year in review entry
 
     private func yearCard(_ nights: [StatNight]) -> some View {
-        let calendar = Calendar.current
+        let calendar = gregorianCalendar()
         let now = Date()
         let year = YearReview.defaultYear(for: nights, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)

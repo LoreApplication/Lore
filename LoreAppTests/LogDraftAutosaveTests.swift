@@ -238,6 +238,26 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(reopened.stops.first?.category, .drinks)
     }
 
+    /// "Smalls?" put back is still a guess, with its Check, not a place Lore is sure of; and
+    /// checking it is a change worth saving.
+    func testABestGuessComesBackAsAGuess() {
+        let first = LogDraftSession(store: store())
+        var flow = open(first)
+        var guess = stop("Smalls", .drinks, minutes: 80)
+        guess.bestGuess = true
+        guess.photosInLibrary = 2
+        flow.stops = [guess, stop("Wine Bar", .drinks)]
+        first.flowChanged(flow)
+
+        let second = LogDraftSession(store: store())
+        var reopened = open(second)
+        XCTAssertEqual(reopened.stops.map(\.bestGuess), [true, false])
+        XCTAssertEqual(reopened.stops.map(\.photosInLibrary), [2, 0])
+        reopened.stops[0].bestGuess = false
+        second.flowChanged(reopened)
+        XCTAssertEqual(open(LogDraftSession(store: store())).stops.map(\.bestGuess), [false, false])
+    }
+
     /// Restored photos are known to the store, so the next save doesn't copy them again.
     func testRestoredPhotosAreNotWrittenAgain() throws {
         let first = LogDraftSession(store: store())

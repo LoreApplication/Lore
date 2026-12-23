@@ -819,6 +819,8 @@ final class UserListsModel: ObservableObject {
             do {
                 let row = try await SupabaseAPI.shared.createUserList(name: name)
                 changes += 1
+                // A refresh that was out meanwhile may have brought it already.
+                lists.removeAll { $0.id == row.id }
                 lists.append(row)
                 return (row, nil)
             } catch {
@@ -867,6 +869,8 @@ final class UserListsModel: ObservableObject {
                 listId: list.id, placeName: placeName, placeId: placeId, lat: lat, lng: lng,
                 sourceNightId: sourceNightId)
             changes += 1
+            // A refresh that was out meanwhile may have brought it already: once, not twice.
+            items.removeAll { $0.id == row.id }
             items.insert(row, at: 0)
             return UserLists.savedLine(listName: list.name)
         } catch {

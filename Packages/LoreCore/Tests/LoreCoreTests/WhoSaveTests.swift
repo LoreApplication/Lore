@@ -119,6 +119,25 @@ final class WhoSaveTests: XCTestCase {
         XCTAssertTrue(back.refreshed(from: db).isOnlyUntags)
     }
 
+    /// A record kept to take someone off, then an edit of the same night that didn't save: taking them
+    /// off doesn't finish it, or the edit would be lost with the record. And it stays an edit, so a
+    /// night deleted on another phone never comes back.
+    func testAnEditOnARecordKeptForARemovalOutlivesTheRemoval() throws {
+        var db = emptyDatabase()
+        db.evenings["n1"] = Evening(id: "n1", title: "Friday", person: "", date: "2026-12-18", stopIds: [])
+        var n = try XCTUnwrap(OutboxNight.forUntag(nightId: "n1", in: db, ownerId: "me", now: Date()))
+        n.takeOff([sam.id])
+        XCTAssertTrue(n.isOnlyUntags)
+        XCTAssertTrue(n.goesAsEdit, "the library's night is the newer one")
+        n.editFailed()
+        n.untagsLanded([sam.id])
+        XCTAssertFalse(n.isOnlyUntags)
+        XCTAssertFalse(n.isDone, "the edit is still to send")
+        XCTAssertTrue(n.goesAsEdit)
+        n.editsLanded(1)
+        XCTAssertTrue(n.isDone)
+    }
+
     /// An edit and a removal waiting in one record: the edit landing doesn't finish it, or the
     /// removal would be lost with the record.
     func testARecordWithSomeoneToTakeOffIsNotDoneWhenItsEditLands() throws {

@@ -54,7 +54,9 @@ struct ClipRoot: View {
                                                                    removal: .opacity))
         }
         .animation(.easeOut(duration: 0.3), value: model.step)
-        .alert(alertTitle, isPresented: Binding(get: { model.ageDialog != nil }, set: { if !$0 { model.answerAge(.cancel) } })) {
+        // Only the buttons answer (Cancel is one). SwiftUI also writes `false` here as the alert
+        // closes, and a cancel from that could beat the tap, or land on the next question.
+        .alert(alertTitle, isPresented: Binding(get: { model.ageDialog != nil }, set: { _ in })) {
             if model.ageDialog == .askAgain {
                 Button(AgeGate.shareAction) { model.answerAge(.shareAgeRange) }
             }
@@ -88,6 +90,8 @@ struct ClipRoot: View {
             ProgressView().tint(ClipStyle.text2)
         case .unavailable:
             ClipMessageScreen(title: "Lore", detail: ClipCopy.unavailable)
+        case .offline:
+            ClipMessageScreen(title: "Lore", detail: ClipCopy.loadFailed) { Task { await model.retry() } }
         case .night:
             if let night = model.night, let link = model.link {
                 ClipNightScreen(model: model, night: night, kind: link.kind)

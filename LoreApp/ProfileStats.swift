@@ -156,13 +156,16 @@ struct NightStats {
         struct PersonAcc { var name: String; var nights = 0; var sum = 0.0; var scored = 0 }
         var peopleAcc: [String: PersonAcc] = [:]
         for n in nights {
-            let key = statKey(n.person)
-            guard !key.isEmpty else { continue }
-            var acc = peopleAcc[key]
-                ?? PersonAcc(name: n.person.trimmingCharacters(in: .whitespacesAndNewlines))
-            acc.nights += 1
-            if let s = n.score { acc.sum += s; acc.scored += 1 }
-            peopleAcc[key] = acc
+            // "Sam and Nia" is a night out with each of them, not with one person of that name.
+            var counted = Set<String>()
+            for name in namedPeople(fromWithText: n.person) {
+                let key = statKey(name)
+                guard !key.isEmpty, counted.insert(key).inserted else { continue }
+                var acc = peopleAcc[key] ?? PersonAcc(name: name)
+                acc.nights += 1
+                if let s = n.score { acc.sum += s; acc.scored += 1 }
+                peopleAcc[key] = acc
+            }
         }
         people = peopleAcc.map { key, acc in
             PersonStat(id: key, name: acc.name, nights: acc.nights,
@@ -222,29 +225,8 @@ struct NightStats {
     /// "This week" is the week of the night it is at `now` (`nightDay`): until 7 AM on the first
     /// day of a week, the night still going belongs to the week before.
     static func weekStreaks(days: [Date], now: Date, calendar: Calendar) -> (current: Int, longest: Int)? {
-        let weeks = Set(days.compactMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start })
-        guard !weeks.isEmpty else { return nil }
-
-        let sorted = weeks.sorted()
-        var longest = 1, run = 1
-        for i in 1..<sorted.count {
-            let follows = calendar.date(byAdding: .weekOfYear, value: 1, to: sorted[i - 1]) == sorted[i]
-            run = follows ? run + 1 : 1
-            longest = max(longest, run)
-        }
-
-        var current = 0
-        if let thisWeek = calendar.dateInterval(of: .weekOfYear, for: nightDay(of: now, calendar: calendar))?.start {
-            // This week isn't over, so a streak that reached last week is still alive.
-            var cursor = weeks.contains(thisWeek)
-                ? thisWeek
-                : calendar.date(byAdding: .weekOfYear, value: -1, to: thisWeek)
-            while let week = cursor, weeks.contains(week) {
-                current += 1
-                cursor = calendar.date(byAdding: .weekOfYear, value: -1, to: week)
-            }
-        }
-        return (current, longest)
+        LoreCore.weekStreaks(weeks: Set(days.map { weekIndex(of: $0, calendar: calendar) }),
+                             thisWeek: weekIndex(of: nightDay(of: now, calendar: calendar), calendar: calendar))
     }
 }
 

@@ -96,6 +96,7 @@ empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-o
 invite-who invite-who-dark invite-who-light invite-who-added invite-who-new invite-who-new-picked invite-who-new-dark invite-who-story-hint invite-card
 motion-trails motion-trails-dark motion-strings motion-strings-dark motion-count-mid
 invite-activity-ask invite-activity-ask-light invite-night-ask invite-night-asked invite-night-ask-light
+prompts-activity prompts-activity-dark prompts-activity-more prompts-activity-more-dark
 week-mon-feed-dark week-mon-feed-quiet-dark week-mon-explore-dark week-mon-trending-dark week-thu-feed-dark
 week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-dark week-sat-tonight-dark
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
@@ -125,7 +126,8 @@ people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profil
 shelf-own@2 shelf-own-dark@2 shelf-own-card@2 shelf-own-hidden@3 shelf-friend@2 shelf-friend-dark@2
 empty-profile-nights@2 empty-profile-gallery@2 empty-profile-gallery-solo@3 empty-profile-gallery-solo@4 night-page-solo@2 night-page-solo@3
 invite-who@2 invite-who-added@2 invite-who-new@2 invite-who-new-picked@2
-hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-feed@2"
+hof-reveal-marked@2 hof-night@2 hof-profile@2 hof-feed@2
+prompts-activity@2"
 if [[ -n "${SCREENS:-}" ]]; then
   XL_SCREENS=""
 else

@@ -248,6 +248,8 @@ struct LoreApp: App {
 ///   invite mockup (the invite loop, WhoSuggestions.swift). Dark unless `-light`.
 /// - `invite-activity-ask` (`-light`), `invite-night-ask` (`-light`), `invite-night-asked`:
 ///   "Jules asked to be added" with Add and Ignore, and the asker's side (NightAsks.swift).
+/// - `prompts-activity`, `prompts-activity-more` (each `-dark`): Activity with the rows Lore works
+///   out itself (ActivityPromptRows.swift).
 /// - `signup-first-launch`: a new install's first screen, Sign up. `signup-invited` (`-dark`):
 ///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
@@ -610,6 +612,8 @@ struct ScreenshotHarness: View {
             // New Year's: the look, the card and first run's photos step (NewYearsLookViews.swift).
             case let name where NewYearsShot.screens.contains(name): NewYearsShot(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
+            // Activity's own rows: "Were you there?", a friend's new nights, a year ago tonight.
+            case let name where ActivityPromptShots.screens.contains(name): ActivityPromptShotScreen(name: name)
             // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)

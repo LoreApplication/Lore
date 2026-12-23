@@ -197,6 +197,16 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("StoryCardShotScreen(name: name)"), "not in the harness")
     }
 
+    /// Activity's own rows (Dec 23) are shot on PRs, light and dark, and each is a harness screen.
+    func testActivitysOwnRowsAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/ActivityPromptRows.swift")
+        for name in ["prompts-activity", "prompts-activity-dark", "prompts-activity-more", "prompts-activity-more-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// First run's intro is shot on PRs at each of its moments, light and dark.
     func testTheFirstRunIntroIsInTheTour() throws {
         let screens = try defaultScreens()

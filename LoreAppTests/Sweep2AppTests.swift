@@ -157,4 +157,32 @@ final class Sweep2AppTests: XCTestCase {
                                    calendar: newYork)
         XCTAssertEqual(model.timelineMinutes(of: reviewStop("a", "Dante", at: late)), 4 * 60)
     }
+
+    /// Photos only in iCloud, on a connection that doesn't bring them.
+    private final class StuckPhotos: NightDraftSources {
+        var photoAccess: DraftPhotoAccess { .allowed }
+        func visits() -> [DraftVisit] { [] }
+        func photos(in window: DateInterval) -> [DraftPhoto] { [] }
+        func requestPhotoAccess() async -> DraftPhotoAccess { .allowed }
+        func places(near latitude: Double, _ longitude: Double) async -> [DraftPlaceCandidate] { [] }
+        func streetName(near latitude: Double, _ longitude: Double) async -> String? { nil }
+        func thumbnail(for photoId: String) async -> UIImage? { nil }
+        func image(for photoId: String) async -> UIImage? {
+            guard photoId != "here" else { return UIImage() }
+            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            return nil
+        }
+    }
+
+    /// "Rank it" waited for every photo, however long iCloud took.
+    func testPhotosThatDontArriveNeverHoldUpTheNight() async throws {
+        let draft = AutoDraftModel(nightDate: "2026-12-12",
+                                   readyStops: [reviewStop("a", "Dante", photos: ["here", "away1", "away2"]),
+                                                reviewStop("b", "Smalls", photos: ["away3"])],
+                                   sources: StuckPhotos())
+        let made = await draft.makeFlow(photosWithin: 0.2)
+        let flow = try XCTUnwrap(made)
+        XCTAssertEqual(flow.stops.map(\.photos.count), [1, 0])
+        XCTAssertEqual(flow.stops.map(\.photosInLibrary), [2, 1], "still in the library")
+    }
 }

@@ -969,18 +969,22 @@ struct LogNightView: View {
         let model = AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { draftingNight = nil; return }
+        // Rank waits for these, so never for long: one only in iCloud can take minutes.
+        let loader = DraftPhotoLoader(source)
         var drafts: [StopDraft] = []
         for s in model.stops.sorted(by: { $0.arrival < $1.arrival }) {
             var photos: [UIImage] = []
-            for id in NightDraftRules.pickPhotos(s.photoIds) {
-                if let image = await source.image(for: id) { photos.append(image) }
+            let picked = NightDraftRules.pickPhotos(s.photoIds)
+            for id in picked {
+                if let image = await loader.image(id) { photos.append(image) }
             }
+            let late = picked.filter(loader.late.contains).count
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
                               timeMinutes: model.timelineMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count))
+                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + late)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
             drafts.append(d)

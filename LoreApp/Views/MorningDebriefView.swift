@@ -1257,12 +1257,16 @@ final class AutoDraftModel: ObservableObject {
     /// New night out, filled in: the night's date, a name ("Le Bain, then Pacha"), and each
     /// stop kept on the card with its place, time and up to 6 photos (and how many more stayed
     /// in the library, for "+2 more in your library"). Nil with no stops left.
-    func makeFlow() async -> FlowState? {
+    ///
+    /// `photosWithin`: seconds the photos may take in all. One only in iCloud can take minutes on a
+    /// bad connection, and the night waited for it; those left stay in the library, as if over the cap.
+    func makeFlow(photosWithin: TimeInterval = DraftPhotoLoader.limit) async -> FlowState? {
         guard !includedStops.isEmpty else { return nil }
         opening = true
         defer { opening = false }
         // The card can still be edited while photos load (iCloud), so this goes on until the photos
         // of the stops as they are now are all read.
+        let loader = DraftPhotoLoader(sources, within: photosWithin)
         var images: [String: UIImage] = [:]
         var tried = Set<String>()
         while let id = includedStops.lazy.flatMap({ NightDraftRules.pickPhotos($0.photoIds) })
@@ -1270,7 +1274,7 @@ final class AutoDraftModel: ObservableObject {
             // The debrief was closed while the photos loaded: nothing opens.
             guard !Task.isCancelled else { return nil }
             tried.insert(id)
-            images[id] = await sources.image(for: id)
+            images[id] = await loader.image(id)
         }
         let kept = includedStops
         guard !Task.isCancelled, !kept.isEmpty else { return nil }
@@ -1282,14 +1286,50 @@ final class AutoDraftModel: ObservableObject {
         for stop in kept {
             let subtype = stop.isPrivatePlace ? PrivatePlace.subtype : nil
             let spot = stop.savedSpot
-            let photos = NightDraftRules.pickPhotos(stop.photoIds).compactMap { images[$0] }
+            let picked = NightDraftRules.pickPhotos(stop.photoIds)
+            let photos = picked.compactMap { images[$0] }
+            let late = picked.filter(loader.late.contains).count
             flow.stops.append(StopDraft(tmpId: IDGen.next(), name: stop.name, category: stop.category,
                                         subtype: subtype, area: stop.area, pending: false,
                                         timeMinutes: NightDraftRules.timelineMinutes(stop.arrival, calendar: calendar),
                                         latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count)))
+                                        photosInLibrary: NightDraftRules.photosLeftInLibrary(stop.photoIds.count) + late))
         }
         return flow
+    }
+}
+
+/// Reads a draft's photos for the log flow, one after another, for at most `limit` seconds in all.
+@MainActor
+final class DraftPhotoLoader {
+    static let limit: TimeInterval = 20
+
+    /// Photos that weren't in when time ran out. They stay in the library.
+    private(set) var late = Set<String>()
+    private let sources: NightDraftSources
+    private let end: TimeInterval
+
+    init(_ sources: NightDraftSources, within seconds: TimeInterval = DraftPhotoLoader.limit) {
+        self.sources = sources
+        end = ProcessInfo.processInfo.systemUptime + seconds
+    }
+
+    private final class Answer { var image: UIImage? }
+
+    func image(_ id: String) async -> UIImage? {
+        let left = end - ProcessInfo.processInfo.systemUptime
+        guard left > 0 else {
+            late.insert(id)
+            return nil
+        }
+        let sources = self.sources
+        let answer = Answer()
+        let read = Task { @MainActor in answer.image = await sources.image(for: id) }
+        guard await awaitTask(read, within: left) else {
+            late.insert(id)
+            return nil
+        }
+        return answer.image
     }
 }
 

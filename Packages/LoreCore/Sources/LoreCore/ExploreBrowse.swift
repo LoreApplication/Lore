@@ -1,22 +1,40 @@
 import Foundation
 
-/// What Explore's map frames: where you are, or every night from your people.
+/// What Explore is showing: the neighborhoods you go out in, or around you.
 public enum ExploreScope: String, CaseIterable, Identifiable {
+    case home
+    /// Only after a tap on the location button.
     case nearMe
-    case friends
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
+        case .home: return "Your neighborhoods"
         case .nearMe: return "Near me"
-        case .friends: return "Friends' nights"
         }
     }
 
-    /// Explore opens on where you are when location is allowed, else on your people's nights.
-    public static func start(locationAllowed: Bool) -> ExploreScope {
-        locationAllowed ? .nearMe : .friends
+    /// Explore always opens on your home area, whether or not location is allowed (Noah, Dec 23).
+    public static let opening = ExploreScope.home
+
+    /// Whose nights show: around you once you've asked and there's a fix, else your home area's.
+    public func reach(home: ExploreHome, you: ExploreCoordinate?) -> ExploreReach {
+        guard self == .nearMe, let you, you.isValid else { return home.reach }
+        return home.reach.around(you)
+    }
+
+    /// What the map frames.
+    public func region(home: ExploreHome, you: ExploreCoordinate?) -> ExploreRegion {
+        guard self == .nearMe, let you, let around = ExploreBrowse.nearMe(you) else { return home.region }
+        return around
+    }
+
+    /// Whether a fix from the blue dot may move the map: only the one the location button is
+    /// waiting for (`awaited`), and not once you've opened something or moved the map (`inUse`).
+    /// Never on open, and never because you've gone somewhere.
+    public func followsFix(awaited: Bool, inUse: Bool) -> Bool {
+        self == .nearMe && awaited && !inUse
     }
 }
 
@@ -42,12 +60,11 @@ public enum ExploreBrowse {
         }.map(\.element)
     }
 
-    /// How far a new fix must be from the one Near me framed to frame the map again, in meters.
-    /// The first fix is often iOS's cached one, from wherever the phone last was.
+    /// How far your home area must have moved to frame the map again, in meters: your nights
+    /// finished loading after Explore opened, and they're somewhere else.
     public static let reframeMeters = 5_000.0
 
-    /// True when a fix from the blue dot should move the map: the first one, or one far from the
-    /// last (a cached fix from another city, then the real one). A small move only reorders.
+    /// True when the home area moved far enough to frame it again. One more night only nudges it.
     public static func shouldReframe(previous: ExploreCoordinate?, new: ExploreCoordinate) -> Bool {
         guard let previous else { return true }
         return previous.distance(to: new) > reframeMeters

@@ -17,6 +17,9 @@ import LoreCore
 // lowercase Gelasio italic, the small lines DM Mono, the time control a rail of 44 pt pills, and
 // a night in the list is the feed's own card (`SharedNightCard`).
 //
+// It opens on the neighborhoods you go out in and shows nights from there (`ExploreHome`); only the
+// location button goes to where you are (Noah, Dec 23).
+//
 // docs/emotion-guardrails.md, Map / Tonight / explore: only posted nights, never anyone's
 // location or "out right now", no counts of people, and copy that invites.
 
@@ -41,10 +44,13 @@ struct ExploreView: View {
     /// The pager swipes through the open area's nights (opened from the map), rather than every
     /// night (opened from the sheet's row or list).
     @State private var areaPaging = false
-    /// What the map frames at rest: where you are, or your people's nights.
-    @State private var scope: ExploreScope = .friends
+    /// What Explore is about: always your home area on opening, around you once the location button
+    /// is tapped.
+    @State private var scope = ExploreScope.opening
     /// Your blue dot's latest fix, for Near me. Kept on the phone, never sent anywhere.
     @State private var userCoordinate: ExploreCoordinate?
+    /// The location button was tapped with no fix yet: the first one moves the map.
+    @State private var awaitingFix = false
     /// The night the pager shows; follows `selectedId`.
     @State private var pageId: String?
     @State private var revealCount = 0
@@ -116,15 +122,18 @@ struct ExploreView: View {
         self.initialDetent = detent
         self.initialSearch = search
         self.skipsLoad = !loads
-        // Opens on where you are when location is allowed (Near me), else on your people's nights.
-        self._scope = State(initialValue: ExploreScope.start(locationAllowed: LocationManager.shared.hasPermission))
         if let firstRunNote { self._firstRunNote = State(initialValue: firstRunNote) }
     }
 
     // MARK: What's on the map
 
+    /// The neighborhoods you go out in, Manhattan until you've logged a night (`ExploreHome`).
+    private var home: ExploreHome { cache.home(model: model, now: explore.now()) }
+    /// Whose nights show, on the map and in the list.
+    private var reach: ExploreReach { scope.reach(home: home, you: userCoordinate) }
+
     private var listsKey: ExploreListsCache.Key {
-        ExploreListsCache.key(model: model, explore: explore, center: center,
+        ExploreListsCache.key(model: model, explore: explore, center: reach.center,
                               near: scope == .nearMe ? userCoordinate : nil)
     }
     private var focusKey: ExploreListsCache.FocusKey {
@@ -235,6 +244,13 @@ struct ExploreView: View {
     /// this night").
     private func watched<Content: View>(_ content: Content) -> some View {
         content
+            .onChange(of: reach, initial: true) { _, area in explore.look(at: area) }
+            // Your nights finished loading and they're somewhere else: open there after all.
+            .onChange(of: home.center) { old, new in
+                guard scope == .home, ExploreBrowse.shouldReframe(previous: old, new: new),
+                      ExploreFirstFrame.frames(focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand) else { return }
+                frameMap(animated: true)
+            }
             .onChange(of: blocks.ids) { _, ids in
                 explore.removeBlocked(ids)
                 refreshWeekPlans()
@@ -311,20 +327,17 @@ struct ExploreView: View {
                                onTapOutside: { backToCity() },
                                onCenterChange: { c in
                                    if center == nil || center!.distance(to: c) > 2000 { center = c }
-                                   // The server layers follow the map once it's far from where
-                                   // they were asked for.
-                                   if !skipsLoad { explore.mapMoved(to: c) }
                                },
                                onMovedByHand: { if !movedByHand { movedByHand = true } },
                                onUserLocation: { c in
                                    // Only a real move (200 m) reorders the nights, so cards don't
                                    // shuffle while you swipe.
                                    if let old = userCoordinate, old.distance(to: c) < 200 { return }
-                                   let reframe = ExploreBrowse.shouldReframe(previous: userCoordinate, new: c)
                                    userCoordinate = c
-                                   // The first fix, or one far from the cached fix the map opened on:
-                                   // open on you, unless something is open.
-                                   if reframe && scope == .nearMe && !focusOpen && !atPlace && !movedByHand { frameMap(animated: true) }
+                                   // Only the fix the location button is waiting for moves the map.
+                                   let inUse = !ExploreFirstFrame.frames(focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand)
+                                   if scope.followsFix(awaited: awaitingFix, inUse: inUse) { frameMap(animated: true) }
+                                   awaitingFix = false
                                })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel("Map of nights")
@@ -394,14 +407,11 @@ struct ExploreView: View {
         .task {
             detent = initialDetent
             if initialSearch != nil { searchOpen = true }
-            if locationAllowed, userCoordinate == nil {
-                userCoordinate = LocationManager.shared.lastKnownCoordinate
-            }
+            explore.look(at: reach)
             if !skipsLoad {
-                // Open where the map will stay: on you, or on the nights from last time. It used to
-                // sit on the whole city until the load landed, then jump.
+                // Open where the map will stay: your home area is known before anything loads.
                 if ExploreFirstFrame.framesBeforeLoad(
-                    knowsWhere: explore.hasLoaded || (scope == .nearMe && userCoordinate != nil),
+                    knowsWhere: true,
                     opensOnNight: initialArea != nil || initialSelection != nil,
                     focusOpen: focusOpen, atPlace: atPlace, movedByHand: movedByHand) {
                     frameMap(animated: false)
@@ -442,7 +452,7 @@ struct ExploreView: View {
             // The glows cross-fade to the new window's (ExploreMapView).
             closeFocus()
             frameMap(animated: true)
-            if !skipsLoad { Task { await explore.reloadModules(near: center) } }
+            if !skipsLoad { Task { await explore.reloadModules() } }
         }
     }
 
@@ -471,9 +481,12 @@ struct ExploreView: View {
         .accessibilityIdentifier("explore.search")
     }
 
-    /// Near me (was a Near me / Friends' nights switch): frames the map around you.
+    /// The one thing that takes you to where you are, and shows the nights near you there. Opening
+    /// Explore again is back in your home area.
     private var locateButton: some View {
         Button(action: {
+            userCoordinate = LocationManager.shared.lastKnownCoordinate ?? userCoordinate
+            awaitingFix = userCoordinate == nil
             if scope == .nearMe { frameMap(animated: true) } else { scope = .nearMe }
         }) {
             Image(systemName: scope == .nearMe ? "location.fill" : "location")
@@ -1008,13 +1021,14 @@ struct ExploreView: View {
     private var weekData: WeekExploreData {
         let now = explore.now()
         let cal = Calendar.current
-        let indexed = WeekNightIndex.shared.nights
+        // Friends' nights in the area; your own wherever they were.
+        let indexed = cache.weekNights(WeekNightIndex.shared.nights, in: reach)
         let ids = Set(indexed.map { $0.id.lowercased() })
-        let routes = explore.friendRoutes.map(\.weekNight).filter { !ids.contains($0.id.lowercased()) }
+        let routes = explore.nearbyFriendRoutes.map(\.weekNight).filter { !ids.contains($0.id.lowercased()) }
         let crowd = explore.modules.hotPlaces.map {
             WeekPlace(name: $0.name, area: $0.area, latitude: $0.coordinate?.latitude, longitude: $0.coordinate?.longitude)
         }
-        let picks = explore.recommendations.all.filter { $0.collections.contains(.popularTonight) }
+        let picks = explore.nearbyRecommendations.all.filter { $0.collections.contains(.popularTonight) }
             .map { WeekPlace(name: $0.name, area: $0.neighborhood) }
         return WeekExploreData.make(lens: WeekRhythm.lens(at: now, calendar: cal),
                                     weekday: WeekRhythm.weekdayName(at: now, calendar: cal),
@@ -1246,7 +1260,7 @@ struct ExploreView: View {
     /// neighbourhood's (or the one the map is over).
     @ViewBuilder private var shelves: some View {
         let area = focusArea?.name ?? center.flatMap { ExploreNeighbourhoods.area(for: $0).name }
-        ForEach(ExploreShelves.make(catalog: explore.recommendations, area: area)) { shelf in
+        ForEach(ExploreShelves.make(catalog: explore.nearbyRecommendations, area: area)) { shelf in
             section(shelf.title)
             if typeSize.isAccessibilitySize {
                 ForEach(shelf.places.prefix(6)) { rec in recRow(rec) }
@@ -1643,11 +1657,11 @@ struct ExploreView: View {
         atPlace = false
     }
 
-    /// ✕, a tap outside the area, or a drag down: back to the whole city.
+    /// ✕, a tap outside the area, or a drag down: back to the area Explore is about.
     private func backToCity() {
         dropPlaceLookup()
         closeFocus()
-        if scope == .friends { fitWindow(animated: true) } else { scope = .friends }
+        frameMap(animated: true)
     }
 
     /// A place from search, a tile or a shelf: its glow when it's in one, else the map around
@@ -1713,30 +1727,11 @@ struct ExploreView: View {
         camera = ExploreCameraRequest(id: cameraCounter, region: region.clamped, animated: animated && !still)
     }
 
-    /// Near me: the map around you. Friends' nights (or no fix yet): this window's nights.
+    /// Your home area, or around you once you've asked: the same view whatever nights there are.
     private func frameMap(animated: Bool) {
         atPlace = false
         movedByHand = false
-        if scope == .nearMe, let c = userCoordinate, let region = ExploreBrowse.nearMe(c) {
-            fly(to: region, animated: animated)
-        } else {
-            fitWindow(animated: animated)
-        }
-    }
-
-    /// Frames this window's glows and nights; with none, your own nights and the Picks; else New York.
-    private func fitWindow(animated: Bool) {
-        var coords = highlights.map(\.center)
-        if coords.isEmpty { coords = friendRoutes.flatMap { $0.stops.map(\.coordinate) } }
-        if coords.isEmpty { coords = (picks + lists.ownInWindow).flatMap { $0.stops.map(\.coordinate) } }
-        guard let fit = ExploreRegion.fitting(coords, padding: 1.6, minimumDelta: 0.03) else {
-            fly(to: .newYork, animated: animated)
-            return
-        }
-        // The map's insets keep it between the search bar and the sheet (`ExploreMapView.topInset`).
-        let region = ExploreRegion(center: fit.center, latitudeDelta: fit.latitudeDelta * 1.25,
-                                   longitudeDelta: fit.longitudeDelta)
-        fly(to: region, animated: animated)
+        fly(to: scope.region(home: home, you: userCoordinate), animated: animated)
     }
 }
 

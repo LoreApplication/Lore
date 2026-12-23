@@ -11,11 +11,9 @@ final class ExploreBrowseTests: XCTestCase {
                      stops: c.map { [ExploreStop(name: "Dante", coordinate: $0)] } ?? [])
     }
 
-    func testOpensNearYouOnlyWhenLocationIsAllowed() {
-        XCTAssertEqual(ExploreScope.start(locationAllowed: true), .nearMe)
-        XCTAssertEqual(ExploreScope.start(locationAllowed: false), .friends)
+    func testAlwaysOpensOnYourNeighborhoods() {
+        XCTAssertEqual(ExploreScope.opening, .home)
         XCTAssertEqual(ExploreScope.nearMe.label, "Near me")
-        XCTAssertEqual(ExploreScope.friends.label, "Friends' nights")
     }
 
     func testOrderKeepsListOrderAndDropsRepeats() {
@@ -47,12 +45,12 @@ final class ExploreBrowseTests: XCTestCase {
         XCTAssertNil(ExploreBrowse.neighbor(of: nil, in: ids, step: 1))
     }
 
-    func testTheMapMovesOnTheFirstFixAndOnABigJumpOnly() {
-        XCTAssertTrue(ExploreBrowse.shouldReframe(previous: nil, new: soho), "first fix")
-        // A cached fix from another city, then the real one here.
+    /// Your nights landing after Explore opened: only a home area somewhere else moves the map.
+    func testTheMapFollowsYourHomeAreaOnABigJumpOnly() {
+        XCTAssertTrue(ExploreBrowse.shouldReframe(previous: nil, new: soho))
         let la = ExploreCoordinate(latitude: 34.0522, longitude: -118.2437)
         XCTAssertTrue(ExploreBrowse.shouldReframe(previous: la, new: soho))
-        // Walking around the neighborhood only reorders the nights.
+        // One more night only nudges it.
         XCTAssertFalse(ExploreBrowse.shouldReframe(previous: soho, new: ExploreCoordinate(latitude: 40.7260, longitude: -74.0010)))
         XCTAssertFalse(ExploreBrowse.shouldReframe(previous: soho, new: wburg), "about 4 km")
         XCTAssertTrue(ExploreBrowse.shouldReframe(previous: soho, new: ues), "about 6 km")

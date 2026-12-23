@@ -37,26 +37,30 @@ public struct ExploreRouteLists {
     ///   - layersAnswerWindow: false while another window's server layers are still the ones held.
     ///     Then they're unknown, not empty, so the lists wait rather than fill in and un-fill.
     ///   - near: where you are, on Near me.
+    ///   - reach: the area Explore is about: nights in your own neighborhoods lead each list.
     public init(allFriends: [ExploreRoute], own: [ExploreRoute], picks: [ExploreRoute],
                 modules: ExploreServerModules, layersAnswerWindow: Bool, window: ExploreTimeWindow,
-                now: Date, near: ExploreCoordinate? = nil, calendar: Calendar = .current) {
-        let friends = exploreRoutes(allFriends, in: window, now: now, calendar: calendar)
+                now: Date, near: ExploreCoordinate? = nil, reach: ExploreReach? = nil,
+                calendar: Calendar = .current) {
+        func led(_ routes: [ExploreRoute]) -> [ExploreRoute] { reach?.leading(routes) ?? routes }
+        let friends = led(exploreRoutes(allFriends, in: window, now: now, calendar: calendar))
         let ownInWindow = exploreRoutes(own, in: window, now: now, calendar: calendar)
-        let crowd = modules.crowdMapRoutes(window: window)
+        let crowd = led(modules.crowdMapRoutes(window: window))
+        let ledPicks = led(picks)
         let cityLayersEmpty = layersAnswerWindow
             && modules.hotPlaces.isEmpty && crowd.isEmpty && modules.trends.isEmpty
-        let people = ExploreListOrder.filled(inWindow: friends, all: allFriends, cityLayersEmpty: cityLayersEmpty)
+        let people = ExploreListOrder.filled(inWindow: friends, all: led(allFriends), cityLayersEmpty: cityLayersEmpty)
         let yours = Array(ExploreListOrder.filled(inWindow: ownInWindow, all: own,
                                                   cityLayersEmpty: cityLayersEmpty).prefix(10))
         let posting = ExploreListOrder.postingFriends(allFriends)
-        let all = people + own + picks + crowd
+        let all = people + own + ledPicks + crowd
         let browse = ExploreBrowse.order(
             ExploreListOrder.browseGroups(postingFriends: posting, people: people, crowd: crowd,
-                                          picks: picks, yours: yours), near: near)
+                                          picks: ledPicks, yours: yours), near: near)
         self.friends = friends
         self.own = own
         self.ownInWindow = ownInWindow
-        self.picks = picks
+        self.picks = ledPicks
         self.crowd = crowd
         self.postingFriends = posting
         self.peopleListed = people

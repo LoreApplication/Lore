@@ -680,7 +680,7 @@ private struct NightSkyV4ScoreView: View {
 }
 
 /// The name is a header; on the Feed card it is also how VoiceOver opens the night.
-private struct NightSkyOpenTraits: ViewModifier {
+struct NightSkyOpenTraits: ViewModifier {
     let onOpen: (() -> Void)?
 
     func body(content: Content) -> some View {

@@ -271,6 +271,8 @@ struct LoreApp: App {
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
 /// - `feed-cards`: the round 3 feed cards (cover photo, title and score, route, heart, comments
 ///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
+/// - `night-card`, `night-card-plain` (and `-dark`): the short night card on its own, with photos and
+///   without, each with a route, one stop and no places (`NightBriefShot`).
 /// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
 ///   scrolled to the route and to the comments, a tagged night with no verdict, and a solo night.
 ///   `night-page-sky…` (`NightPageShots.skyScreens`): the sky over your night, the crawl under
@@ -755,6 +757,9 @@ struct ScreenshotHarness: View {
                 ShareEndShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
+            case let name where NightBriefShot.screens.contains(name):
+                // The night page, abbreviated: the feed's and the profile's card (NightBriefCard.swift).
+                NightBriefShot(name: name)
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
             case let name where PermissionStepsShot.screens.contains(name):

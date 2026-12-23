@@ -1,0 +1,112 @@
+import XCTest
+import SwiftUI
+import UIKit
+import LoreCore
+@testable import LoreApp
+
+/// The short night card, drawn: about two fit on a phone, nothing on it moves when a photo loads,
+/// it fits its width at every text size, and VoiceOver can open the night and its photos. Offline.
+@MainActor
+final class NightBriefCardTests: XCTestCase {
+    /// The feed's card on a 393 pt phone, and on a 375 pt one.
+    private let widths: [CGFloat] = [381, 363]
+
+    private let dante = NightBriefStop(name: "Dante", minutes: 20 * 60, area: "Greenwich Village",
+                                       latitude: 40.7290, longitude: -74.0006)
+    private let smalls = NightBriefStop(name: "Smalls", minutes: 80, area: "West Village",
+                                        latitude: 40.7344, longitude: -74.0027)
+
+    private func night(title: String = "Last call at Smalls", date: String? = "2026-12-19", stops: [NightBriefStop]? = nil,
+                       photos: [String] = ["file:///nonexistent.png"]) -> NightBrief {
+        NightBrief(id: "n", title: title, who: "maya", person: "Sam and Ava", nightDate: date, stops: stops ?? [dante, smalls],
+                   photos: photos, score: NightSkyV4Score(text: "9.1", caption: "score", isNumber: true, spoken: "Score 9.1"))
+    }
+
+    private func fit(_ night: NightBrief, width: CGFloat = 381, _ text: DynamicTypeSize = .large) -> CGSize {
+        XLLayoutProbe.fittingSize(NightBriefCard(night: night, face: NightCardFace(key: "maya", name: "maya")),
+                                  width: width, size: text)
+    }
+
+    func testAboutTwoFitOnAPhone() {
+        for width in widths {
+            XCTAssertLessThan(fit(night(), width: width).height, 310, "\(width)")
+            XCTAssertLessThan(fit(night(photos: []), width: width).height, 280, "\(width)")
+        }
+    }
+
+    /// A tile is as tall before its photo arrives as after, and a second photo in the map's place
+    /// changes nothing either.
+    func testTheHeightDoesNotDependOnWhatLoads() {
+        let base = fit(night()).height
+        XCTAssertEqual(fit(night(photos: ["file:///a.png", "file:///b.png"])).height, base, accuracy: 1)
+        XCTAssertEqual(fit(night(stops: [NightBriefStop(name: "Dante")], photos: ["file:///a.png", "file:///b.png"])).height,
+                       base, accuracy: 1)
+    }
+
+    func testItFitsItsWidthAtEveryTextSize() {
+        let long = night(title: "The longest holiday bar crawl the West Village has ever seen")
+        for width in widths {
+            for text in [DynamicTypeSize.large, .xxxLarge, .accessibility1, .accessibility3, .accessibility5] {
+                XCTAssertLessThanOrEqual(fit(night(), width: width, text).width, width + 1, "\(width) \(text)")
+                XCTAssertLessThanOrEqual(fit(long, width: width, text).width, width + 1, "\(width) \(text)")
+            }
+        }
+        XCTAssertGreaterThan(fit(night(), .accessibility3).height, fit(night()).height, "the words grow")
+    }
+
+    func testEveryKindOfNightDraws() {
+        let nowhere = [NightBriefStop(name: "Sam's place", subtype: PrivatePlace.subtype)]
+        let nights = [night(), night(photos: []), night(stops: [smalls]), night(stops: nowhere, photos: []),
+                      night(stops: [], photos: []), night(date: nil), night(date: nil, stops: nowhere, photos: [])]
+        for scheme in [ColorScheme.light, .dark] {
+            for (i, night) in nights.enumerated() {
+                let card = NightBriefCard(night: night).environment(\.colorScheme, scheme).frame(width: 381)
+                XCTAssertNotNil(ImageRenderer(content: card).uiImage, "\(i) \(scheme)")
+            }
+        }
+    }
+
+    func testVoiceOverOpensTheNightAndThePhotos() throws {
+        let card = NightBriefCard(night: night(photos: ["file:///a.png", "file:///b.png"]), onOpen: {}, onPhotos: {})
+        try ScreenElements.read(card) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertNotNil(ScreenElements.button("Last call at Smalls", in: elements), "\(labels)")
+            XCTAssertNotNil(ScreenElements.button("Photos, 2", in: elements), "\(labels)")
+            XCTAssertTrue(labels.contains("Score 9.1"), "\(labels)")
+            XCTAssertTrue(labels.contains("Dante, then Smalls"), "\(labels)")
+        }
+    }
+
+    // MARK: From the app's nights
+
+    func testAFeedPostKeepsItsRankBadgeAndItsCover() {
+        var post = FeedPost(id: "p", who: "maya", initials: "M", when: "10h", title: "Dante", person: "Sam", score: 8.9,
+                            stops: [FeedStop(name: "Dante", category: .drinks, subtype: nil, highlight: false, repeatCount: 0,
+                                             latitude: 40.729, longitude: -74.0006),
+                                    FeedStop(name: "Sam's place", category: .other, subtype: PrivatePlace.subtype,
+                                             highlight: false, repeatCount: 0, latitude: 40.7, longitude: -73.9)],
+                            photoURLs: ["a", "b"], rankContext: "", comments: 0, ownerId: "maya-id", nightDate: "2026-12-19")
+        post.coverURL = "b"
+        post.rankPosition = 4
+        let brief = NightBrief(post: post, showScore: true)
+        XCTAssertEqual(brief.photos, ["b", "a"])
+        XCTAssertEqual(brief.score?.caption, "their #4")
+        XCTAssertEqual(brief.pins.map(\.number), [1])
+        post.rankPosition = 14
+        XCTAssertEqual(NightBrief(post: post, showScore: true).score?.caption, "score", "only a top 10 place shows")
+    }
+
+    func testYourOwnNightIsInThePagesOrder() {
+        func stop(_ name: String, _ minutes: Int) -> Venue {
+            Venue(id: name, name: name, category: .drinks, eveningId: "n", timeMinutes: minutes)
+        }
+        let ev = Evening(id: "n", title: "Last call", person: "Sam", date: "2026-12-19", stopIds: ["Smalls", "Dante"])
+        let brief = NightBrief(own: ev, stops: [stop("Smalls", 80), stop("Dante", 20 * 60)], photos: [],
+                               pill: ScorePillContent.night(score: 9.1, bucket: .loved, scoresVisible: true))
+        XCTAssertEqual(brief.stops.map(\.name), ["Dante", "Smalls"], "1:20 AM is after 8 PM")
+        XCTAssertEqual(brief.company, "With Sam")
+        XCTAssertEqual(brief.score?.text, "9.1")
+        XCTAssertNil(NightBrief(own: ev, stops: [], photos: [],
+                                pill: ScorePillContent.night(score: nil, bucket: nil, scoresVisible: true)).score)
+    }
+}

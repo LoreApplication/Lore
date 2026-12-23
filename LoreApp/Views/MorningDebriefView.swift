@@ -1523,8 +1523,8 @@ final class DeviceNightDraftSources: NightDraftSources {
     }
 
     func image(for photoId: String) async -> UIImage? {
-        let full = await image(photoId, size: CGSize(width: 1600, height: 1600), mode: .aspectFit)
-        return full?.preparedForUpload()
+        guard let full = await image(photoId, size: CGSize(width: 1600, height: 1600), mode: .aspectFit) else { return nil }
+        return await UploadJPEGs.screenCopyInBackground(of: full)
     }
 
     private func image(_ id: String, size: CGSize, mode: PHImageContentMode) async -> UIImage? {

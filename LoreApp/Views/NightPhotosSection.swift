@@ -175,10 +175,8 @@ struct NightPhotosSection: View {
                 }
                 // Decode and shrink off the main thread; picker data can be full resolution.
                 let shrunk = await Task.detached(priority: .userInitiated) {
-                    let image = UIImage(data: data)?.preparedForUpload()
-                    // Its upload bytes too, so Save has nothing left to encode.
-                    if let image { UploadJPEGs.data(for: image) }
-                    return PickedImage(image: image)
+                    // With its upload bytes, so Save has nothing left to encode.
+                    PickedImage(image: UIImage(data: data).map { UploadJPEGs.screenCopy(of: $0) })
                 }.value
                 if let img = shrunk.image, room > 0 {
                     images.append(img)
@@ -247,6 +245,10 @@ extension UIImage {
     /// JPEG bytes for the night-photos bucket. The ones made ahead of time when there are any
     /// (`UploadJPEGs`), otherwise encoded here and kept.
     func uploadJPEG() -> Data? { UploadJPEGs.data(for: self) }
+
+    /// The photo at upload size, for the share card: read from its upload bytes when this is a
+    /// `screenCopy`, and only decoded once it's drawn. Any other photo is itself.
+    var uploadSized: UIImage { UploadJPEGs.uploadSized(self) }
 }
 
 /// Photos as JPEG for upload and for the draft on this phone, each encoded once.
@@ -259,7 +261,12 @@ enum UploadJPEGs {
     /// What encoding gave, kept even when it gave nothing: such a photo isn't tried forever.
     private final class Encoded: Sendable {
         let data: Data?
-        init(_ data: Data?) { self.data = data }
+        /// The bytes are bigger than the photo they're on (`screenCopy`).
+        let isLarger: Bool
+        init(_ data: Data?, isLarger: Bool = false) {
+            self.data = data
+            self.isLarger = isLarger
+        }
     }
 
     /// Its address is the associated object's key.
@@ -281,6 +288,43 @@ enum UploadJPEGs {
         objc_setAssociatedObject(image, Unmanaged.passUnretained(key).toOpaque(), Encoded(data),
                                  .OBJC_ASSOCIATION_RETAIN)
         return data
+    }
+
+    /// The longest side of a photo kept while a night is logged, in pixels. The biggest card shows it
+    /// under 300 pt tall.
+    static let screenPixels: CGFloat = 800
+
+    /// What a night being logged keeps of a photo: small enough for the screen, with the full
+    /// upload-size JPEG on it. Decoded at upload size a photo is about 8 MB, and a night can have
+    /// dozens. Any thread; better not the main one.
+    static func screenCopy(of image: UIImage) -> UIImage {
+        autoreleasepool {
+            let full = image.preparedForUpload()
+            guard let jpeg = full.jpegData(compressionQuality: 0.8) else { return full }
+            let small = full.preparedForUpload(maxPixels: screenPixels)
+            keep(jpeg, on: small, isLarger: true)
+            return small
+        }
+    }
+
+    /// `screenCopy`, made off the main thread.
+    static func screenCopyInBackground(of image: UIImage) async -> UIImage {
+        let input = PickedImage(image: image)
+        let made = await Task.detached(priority: .userInitiated) {
+            PickedImage(image: input.image.map { screenCopy(of: $0) })
+        }.value
+        return made.image ?? image
+    }
+
+    /// `image`'s upload bytes are known already (a draft's file).
+    static func keep(_ jpeg: Data, on image: UIImage, isLarger: Bool = false) {
+        objc_setAssociatedObject(image, Unmanaged.passUnretained(key).toOpaque(), Encoded(jpeg, isLarger: isLarger),
+                                 .OBJC_ASSOCIATION_RETAIN)
+    }
+
+    static func uploadSized(_ image: UIImage) -> UIImage {
+        guard let done = kept(image), done.isLarger, let data = done.data else { return image }
+        return UIImage(data: data) ?? image
     }
 
     /// The photos not encoded yet.

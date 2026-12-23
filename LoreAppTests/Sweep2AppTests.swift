@@ -248,4 +248,32 @@ final class Sweep2AppTests: XCTestCase {
         let unnamed = model.stops.filter { !$0.name.hasPrefix("Bar ") }
         XCTAssertTrue(unnamed.allSatisfy { $0.asking && $0.savedSpot.latitude == nil }, "asked about, with no map spot")
     }
+
+    // MARK: Photos in memory
+
+    /// Every photo of the night was held at upload size: up to 48 of them, about 8 MB each.
+    func testANightKeepsSmallPhotosAndUploadsTheFullOnes() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let camera = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 1800), format: format).image { ctx in
+            UIColor.orange.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2400, height: 1800))
+        }
+        let kept = await UploadJPEGs.screenCopyInBackground(of: camera)
+        XCTAssertEqual(kept.size, CGSize(width: 800, height: 600))
+        XCTAssertTrue(UploadJPEGs.missing([kept]).isEmpty, "nothing left to encode")
+        let sent = try XCTUnwrap(kept.uploadJPEG().flatMap(UIImage.init(data:)))
+        XCTAssertEqual(sent.size, CGSize(width: 1600, height: 1200))
+        XCTAssertEqual(kept.uploadSized.size, CGSize(width: 1600, height: 1200), "the share card's")
+        XCTAssertTrue(camera.uploadSized === camera, "a photo that isn't a copy is itself")
+
+        // Closed and opened again, the draft sends the same bytes.
+        let store = LogDraftStore(folder: folder, ownerId: { "a" })
+        var flow = FlowState()
+        flow.title = "Smalls"
+        flow.stops = [StopDraft(tmpId: "t1", name: "Smalls", category: .drinks, photos: [kept])]
+        XCTAssertTrue(store.save(flow))
+        let back = try XCTUnwrap(LogDraftStore(folder: folder, ownerId: { "a" }).load()?.stops.first?.photos.first)
+        XCTAssertEqual(back.uploadJPEG(), kept.uploadJPEG())
+    }
 }

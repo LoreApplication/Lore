@@ -345,7 +345,7 @@ struct ImportCard: Equatable, Identifiable {
         for stop in stops {
             var found: [UIImage] = []
             for id in addedPhotoIds(stop) {
-                if let image = await images.image(id) { found.append(image.preparedForUpload()) }
+                if let image = await images.image(id) { found.append(await UploadJPEGs.screenCopyInBackground(of: image)) }
             }
             if !found.isEmpty { out[stop.id] = found }
         }

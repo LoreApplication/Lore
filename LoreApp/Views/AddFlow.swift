@@ -2489,7 +2489,9 @@ final class LogDraftStore {
             stop.bestGuess = s.bestGuess ?? false
             for name in s.photoFiles {
                 let file = (name as NSString).lastPathComponent
-                if let image = UIImage(contentsOfFile: folder.appendingPathComponent(file).path) {
+                if let jpeg = try? Data(contentsOf: folder.appendingPathComponent(file)), let image = UIImage(data: jpeg) {
+                    // The file is its upload: encoding it again would lose a little more each time.
+                    UploadJPEGs.keep(jpeg, on: image)
                     stop.photos.append(image)
                     loaded.append((image, file))
                 }

@@ -42,6 +42,10 @@ struct NightRecapView: View {
     /// Lowercased `stops.id` → this phone's venue id, so the share card knows each photo's stop.
     @State private var venueForStop: [String: String] = [:]
     @State private var showShareCard = false
+    /// The night's photos have been asked for once, so the share card has the ones there are.
+    @State private var photosTried = false
+    /// Share is waiting for them.
+    @State private var openingShareCard = false
     @State private var showCompare = false
     @State private var showRerank = false
     @State private var showComments = false
@@ -298,7 +302,7 @@ struct NightRecapView: View {
                 // Let the page finish appearing (and its photos start loading) first.
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard !Task.isCancelled else { return }
-                showShareCard = true
+                await openShareCard()
             }
             .sheet(isPresented: $showShareCard) {
                 ShareCardEditor(nightId: eveningId, data: shareData, isPresented: $showShareCard,
@@ -407,7 +411,7 @@ struct NightRecapView: View {
             // stops too); otherwise the route as before.
             // `#nMap`: the route on a map card, when the stops have places.
             if NightRouteMapCard.hasPlaces(orderedStops) {
-                NightRouteMapCard(stops: orderedStops)
+                NightRouteMapCard(stops: orderedStops, drawn: fixture?.drawsMap == true)
                     .padding(.top, Theme.spaceMD)
             }
             Group {
@@ -472,7 +476,7 @@ struct NightRecapView: View {
                 .disabled(deleting)
             Spacer(minLength: 0)
             if ev != nil {
-                Button { showShareCard = true } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
+                Button { Task { await openShareCard() } } label: { FaceliftCircle(symbol: "square.and.arrow.up", glass: true) }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Share this night")
                 moreMenu
@@ -875,12 +879,31 @@ struct NightRecapView: View {
 
     // MARK: Loading
 
+    /// How long Share waits for the night's photos before it opens without them.
+    static let shareCardPhotoWait: TimeInterval = 8
+
+    /// Opens the share card once the night's photos are in: the editor copies its card as it opens,
+    /// so photos that arrive after never get on it.
+    @MainActor
+    private func openShareCard() async {
+        guard !openingShareCard else { return }
+        openingShareCard = true
+        defer { openingShareCard = false }
+        let until = Date().addingTimeInterval(Self.shareCardPhotoWait)
+        while !photosTried, fixture == nil, onServer, Date() < until {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard !Task.isCancelled else { return }
+        }
+        showShareCard = true
+    }
+
     /// The night's photos with their ids and stops, ready to show, then its chosen cover. Also
     /// the share card's photos (#216), spread across the stops like the Nights tab's card, with
     /// the cover first so the card opens with it as Main.
     @MainActor
     private func loadPhotos() async {
         guard fixture == nil, onServer, let ev = model.db.evenings[eveningId] else { return }
+        defer { if !Task.isCancelled { photosTried = true } }
         let api = SupabaseAPI.shared
         // `photoIndex` signs every photo, so each ref's url is already a signed link (or the
         // public URL for one that couldn't be signed). `fetchNightPhotos` signs too. Per stop,
@@ -1651,6 +1674,8 @@ struct NightPageFixture {
     var scrollTo: String? = nil
     /// Friends whose side of the night is in their Hall of Fame.
     var hallOfFamePeople: [HallOfFamePerson] = []
+    /// PR screenshots: the route card's map is drawn, for shots with no map tiles.
+    var drawsMap = false
     /// PR screenshots of the other sky layouts (V2, V3). Nil: `NightSkyVariant.current`.
     var skyVariant: NightSkyVariant? = nil
 }

@@ -111,6 +111,25 @@ final class RankFunSessionTests: XCTestCase {
         XCTAssertTrue(s.finished)
     }
 
+    /// The last answer placed Lucien and then Carbone (no other Meh dinners). Lucien's climb already
+    /// had Carbone on it, before Carbone's own screen came up.
+    func testAClimbLeavesOutAStopTheSameAnswerPlacedAfterIt() throws {
+        var f = FlowState()
+        f.title = "Two dinners"
+        f.date = "2026-12-12"
+        f.stops = [StopDraft(tmpId: "t1", name: "Lucien", category: .dinner, timeMinutes: 19 * 60),
+                   StopDraft(tmpId: "t2", name: "Carbone", category: .dinner, timeMinutes: 21 * 60)]
+        let s = RankSession(flow: f, db: library())
+        s.beginSearch(.loved)
+        s.beginSearch(.meh)
+        XCTAssertEqual(s.ranker?.step, .compare(stop: 0, opponentId: "d1"))
+        s.answerCompare(newIsBetter: false)
+        XCTAssertEqual(s.climbs.prefix(2).map(\.name), ["Lucien", "Carbone"])
+        XCTAssertEqual(s.climbs.first?.rows.map(\.name), ["Los Tacos No. 1", "Lucien", "Joe's Pizza"])
+        XCTAssertEqual(s.climbs.dropFirst().first?.rows.map(\.name),
+                       ["Los Tacos No. 1", "Lucien", "Joe's Pizza", "Carbone"])
+    }
+
     func testNightFaceOffStartsFromTheStopsBand() throws {
         var db = library()
         db.evenings["n2"] = Evening(id: "n2", title: "Rooftop Fridays", person: "", date: "2026-11-21", stopIds: [])

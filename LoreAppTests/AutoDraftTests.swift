@@ -92,6 +92,21 @@ final class AutoDraftTests: XCTestCase {
         XCTAssertEqual(draft.thumbnails.count, AutoDraftModel.stripCount + 1, "every square the strip can show is loaded")
     }
 
+    /// BUG-DEC23-46: the library was only read from 6 PM, so the afternoon's photos never made a stop.
+    func testTheAfternoonsPhotosAreOnTheDraftFromTwoPM() async {
+        func taken(_ hour: Int, _ minute: Int) -> DraftPhoto {
+            DraftPhoto(id: "\(hour):\(minute)", takenAt: at(12, hour, minute), latitude: 40.7300, longitude: -73.9800)
+        }
+        let from = sources(places: places + [place("Veselka", .dinner, (lat: 40.7300, lon: -73.9800))])
+        from.photoList += [taken(13, 59), taken(14, 0), taken(14, 10), taken(14, 20)]
+        let draft = model(from)
+        await draft.build()
+        XCTAssertEqual(draft.stops.map(\.name), ["Veselka", "The Standard Grill", "Le Bain", "Pacha"])
+        XCTAssertEqual(draft.stops.first?.photoIds, ["14:0", "14:10", "14:20"], "from 2 PM on the dot")
+        XCTAssertEqual(NightDraftDismissalStore.windowPhotoIds(nightDate: night, sources: from, calendar: calendar).count,
+                       photos.count + 3, "and Not a night out remembers the same photos")
+    }
+
     /// Launch audit #16: photos were allowed after answering, and the draft built from them asked
     /// everything again and put back the stop taken off.
     func testADraftBuiltAgainKeepsWhatWasAnswered() async throws {

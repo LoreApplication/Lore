@@ -147,6 +147,11 @@ func isPersonName(_ s: String) -> Bool {
     return true
 }
 
+/// The people a night's "with" line names, each once: "Sam, Nia and 2 more" is Sam and Nia.
+public func namedPeople(fromWithText text: String) -> [String] {
+    peopleNames(fromWithText: text).filter(isPersonName)
+}
+
 /// The faces shown before you type: the people you go out with most who aren't on this night
 /// yet. A name that is also a tagged account's name shows once, as the account.
 public func whoFrequentFaces(_ past: [WhoPastPerson], onNight: WhoPeople, limit: Int = 6) -> [WhoPastPerson] {

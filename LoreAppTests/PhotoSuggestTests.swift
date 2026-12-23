@@ -132,6 +132,17 @@ final class PhotoSuggestTests: XCTestCase {
         XCTAssertEqual(model.suggestions.map(\.place.name), ["Pacha"])
     }
 
+    /// Every place that day is a stop already: that isn't a day with no places in its photos, which
+    /// is what the screen said once those stops were taken off.
+    func testADayWhosePlacesAreAllOnTheNightIsNotEmpty() async {
+        let model = PhotoSuggestModel()
+        let stops = [PhotoSuggestStop(name: "A", minutes: 21 * 60 + 10, latitude: pisellino.lat, longitude: pisellino.lon),
+                     PhotoSuggestStop(name: "B", minutes: 60, latitude: pacha.lat, longitude: pacha.lon)]
+        await model.load(date: saturday, stops: stops, sources: sources())
+        XCTAssertEqual(model.phase, .found)
+        XCTAssertEqual(model.suggestions, [])
+    }
+
     // MARK: The screen
 
     private final class Box { var flow = FlowState() }

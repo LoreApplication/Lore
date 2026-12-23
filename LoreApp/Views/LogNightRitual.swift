@@ -250,8 +250,13 @@ struct LNPressStyle: ButtonStyle {
 struct LNScreen<Content: View, Actions: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     var hidesActionsWithKeyboard = false
+    /// Room between the page and the pinned actions.
+    var actionsTop: CGFloat = 10
     /// Room under the bottom button (the reveal leaves more, as `.rvs` does).
     var actionsBottom: CGFloat = 8
+    /// Told the height of the scrolling area above the pinned actions. Not called at the
+    /// accessibility sizes, where the actions scroll with the page.
+    var onViewportHeight: ((CGFloat) -> Void)? = nil
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
     @State private var keyboardUp = false
@@ -268,10 +273,11 @@ struct LNScreen<Content: View, Actions: View>: View {
         } else {
             VStack(spacing: 0) {
                 ScrollView { content }
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { onViewportHeight?($0) }
                 if !(hidesActionsWithKeyboard && keyboardUp) {
                     actions
                         .padding(.horizontal, LN.edge)
-                        .padding(.top, 10)
+                        .padding(.top, actionsTop)
                         .padding(.bottom, actionsBottom)
                 }
             }
@@ -650,6 +656,8 @@ struct StarField: View {
 /// sky seeded by the night, the same every time for the same night.
 struct NightSkyBackdrop: View {
     let seed: String
+    /// The moon's top, or nil for where it sits with no photo over the sky.
+    var moonTop: CGFloat? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var twinkle = false
 
@@ -675,8 +683,9 @@ struct NightSkyBackdrop: View {
                          with: .color(c.opacity(0.55 + 0.45 * Double(next()))))
             }
             // The moon, low on the right.
-            let m = CGRect(x: size.width - 46, y: size.height * 0.18, width: 18, height: 18)
-            ctx.fill(Path(ellipseIn: m.insetBy(dx: -8, dy: -8)),
+            let m = CGRect(x: size.width - 46, y: moonTop ?? size.height * 0.18, width: 18, height: 18)
+            let halo = CGFloat(RevealSky.moonHalo)
+            ctx.fill(Path(ellipseIn: m.insetBy(dx: -halo, dy: -halo)),
                      with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255).opacity(0.08)))
             ctx.fill(Path(ellipseIn: m), with: .color(Color(red: 0xFC / 255, green: 0xEB / 255, blue: 0xDC / 255)))
             ctx.fill(Path(ellipseIn: m.offsetBy(dx: 5, dy: -2)),
@@ -767,8 +776,9 @@ struct FlyingFace: View {
 
 // MARK: - Face-off cards (`.fo`)
 
-/// A this-or-that card: the photo (222 pt), then the name in italic serif and a mono line under
-/// it, never over the photo. The winner gets the gradient ring and a check; the other goes grey.
+/// A this-or-that card: the photo (222 pt), then the name in italic serif and, under it, a mono
+/// line (a spot) or the route of stops (a night), never over the photo. The winner gets the gradient
+/// ring and a check; the other goes grey.
 struct LNFaceOffCard: View {
     let card: RankCardModel
     var tag: String? = nil
@@ -776,6 +786,9 @@ struct LNFaceOffCard: View {
     var lost = false
     /// Accessibility sizes: a shorter photo, so both cards and the actions fit.
     var compact = false
+    /// Stretches to the height it's offered, so two cards side by side match.
+    var fillsHeight = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static let photoHeight: CGFloat = 222
 
@@ -794,15 +807,20 @@ struct LNFaceOffCard: View {
                 }
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title).lnSerif(19).foregroundColor(LN.text)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                if !card.sub.isEmpty {
-                    Text(card.sub.replacingOccurrences(of: "\u{00A0}", with: " "))
+                    // Night cards side by side keep two lines for the title, so both stop
+                    // lists start level.
+                    .lineLimit((card.isNight && !compact ? 2 : 1)...3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let sub = faceOffSubtitle(card.sub, isNight: card.isNight) {
+                    Text(sub.replacingOccurrences(of: "\u{00A0}", with: " "))
                         .lnMono(11).foregroundColor(LN.text2).lineLimit(2)
                 }
+                if !card.stops.lines.isEmpty { stopList }
             }
             .padding(.horizontal, 13).padding(.top, 11).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .background(LN.card)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -819,7 +837,55 @@ struct LNFaceOffCard: View {
         .shadow(color: won ? LN.g1.opacity(0.25) : .black.opacity(0.35), radius: won ? 20 : 16, y: won ? 18 : 14)
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([card.title, card.sub].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(card.spokenLabel)
+    }
+
+    /// One stop per line, cut off with "…" rather than wrapped (larger text gets a second line),
+    /// each beside a dot on a thin line to the next.
+    private var stopList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(card.stops.route.enumerated()), id: \.offset) { _, row in
+                Text(row.text).ln(12.5).foregroundColor(row.isMore ? LN.text2 : LN.text)
+                    .lineLimit(typeSize > .large ? 2 : 1).truncationMode(.tail)
+                    .padding(.vertical, 2)
+                    .padding(.leading, 11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .topLeading) { routeMarker(row) }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.top, 4)
+        // Gives the names back some of the width the dots take.
+        .padding(.trailing, -5)
+    }
+
+    /// The dot level with the name's first line, and the line in and out of it.
+    private func routeMarker(_ row: StopListPreview.RouteRow) -> some View {
+        let line = LN.text2.opacity(0.45)
+        return VStack(spacing: 0) {
+            // As tall as one line of the name, whatever the text size.
+            Text(" ").ln(12.5).hidden()
+                .frame(width: 5)
+                .padding(.vertical, 2)
+                .overlay {
+                    VStack(spacing: 0) {
+                        Rectangle().fill(row.lineAbove ? line : .clear)
+                        Rectangle().fill(row.lineBelow ? line : .clear)
+                    }
+                    .frame(width: 1)
+                }
+                .overlay {
+                    if row.isMore {
+                        Circle().fill(LN.card).overlay(Circle().strokeBorder(LN.text2, lineWidth: 1))
+                            .frame(width: 5, height: 5)
+                    } else {
+                        Circle().fill(LN.text2).frame(width: 5, height: 5)
+                    }
+                }
+            // Down past a wrapped second line.
+            Rectangle().fill(row.lineBelow ? line : .clear).frame(width: 1)
+        }
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -1123,8 +1189,13 @@ final class PhotoSuggestModel: ObservableObject {
             return
         }
         phase = .reading
-        let photos = PhotoSuggestRules.photosOfDay(await sources.loadPhotos(in: window), window: window)
-        guard isCurrent(ticket) else { return }
+        // The evening is read on its own: a read stops at its first few hundred photos, and on a day
+        // with more than that the night's were the ones left out.
+        var photos: [DraftPhoto] = []
+        for part in PhotoSuggestRules.reads(window, calendar: calendar) {
+            photos += PhotoSuggestRules.photosOfDay(await sources.loadPhotos(in: part), window: part)
+            guard isCurrent(ticket) else { return }
+        }
         let homes = NightDraftRules.sleepPlaces(in: sources.visits(), now: now, calendar: calendar)
         let clusters = PhotoSuggestRules.clusters(photos, window: window, homes: homes, calendar: calendar)
         let open = PhotoSuggestRules.uncovered(clusters, stops: stops, calendar: calendar)
@@ -1135,9 +1206,12 @@ final class PhotoSuggestModel: ObservableObject {
                                               hour: calendar.component(.hour, from: stop.arrival))
             guard isCurrent(ticket) else { return }
             guard let match = NightDraftRules.pickVenue(for: stop, candidates: places, calendar: calendar) else { continue }
-            suggestions = PhotoSuggestRules.adding(PhotoPlaceSuggestion(cluster: cluster, match: match), to: suggestions)
+            suggestions = PhotoSuggestRules.adding(PhotoPlaceSuggestion(cluster: cluster, match: match), to: suggestions,
+                                                   window: window, calendar: calendar)
         }
-        phase = suggestions.isEmpty ? .nothing(.reason(photosOfDay: photos)) : .found
+        // Every place there was is a stop already: that's not a day with nothing in its photos.
+        let allOnTheNight = open.isEmpty && !clusters.isEmpty
+        phase = suggestions.isEmpty && !allOnTheNight ? .nothing(.reason(photosOfDay: photos)) : .found
         for s in suggestions {
             guard let id = s.photoIds.first, let image = await sources.thumbnail(for: id) else { continue }
             guard isCurrent(ticket) else { return }

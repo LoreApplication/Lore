@@ -96,8 +96,14 @@ struct RankStepView: View {
                         CompareCardView(newCard: cards.newCard, oppCard: cards.oppCard,
                                         canUndo: session.canUndo,
                                         onUndo: { session.undoCompare() },
-                                        onSkip: { session.skipCompare() },
-                                        onTooTough: { session.tooTough() }) { newWins in
+                                        onSkip: {
+                                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                            session.skipCompare()
+                                        },
+                                        onTooTough: {
+                                            guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
+                                            session.tooTough()
+                                        }) { newWins in
                             guard tapGate.accept(at: ProcessInfo.processInfo.systemUptime) else { return }
                             session.answerCompare(newIsBetter: newWins)
                         }
@@ -819,14 +825,35 @@ struct RevealStepView: View {
     /// How much the entrance moves: 1 for a great night, 0.5 good, 0.15 meh (the mockup's `k`).
     private var k: Double { tier == .great ? 1 : (tier == .good ? 0.5 : 0.15) }
 
-    static let photoHeight: CGFloat = 318
+    /// Measured so the photo can make room for the Hall of Fame card
+    /// (`HallOfFameSeal.revealPhotoHeight`): the area above the buttons, the night's words under
+    /// the photo, and the card's bottom within what's under the night block.
+    @State private var viewportHeight: CGFloat = 0
+    @State private var headerHeight: CGFloat = 0
+    @State private var cardBottom: CGFloat = 0
+
+    /// The night block's room above and below its words, and the rank's above it.
+    private static let headerTop: CGFloat = 15
+    private static let headerBottom: CGFloat = 22
+    private static let contentTop: CGFloat = 18
+    private static let contentSpace = "reveal.content"
+
+    private var photoHeight: CGFloat {
+        let below = cardBottom > 0 && !typeSize.isAccessibilitySize
+            ? Self.headerTop + headerHeight + Self.headerBottom + Self.contentTop + cardBottom : 0
+        return CGFloat(HallOfFameSeal.revealPhotoHeight(viewport: Double(viewportHeight), belowPhoto: Double(below)))
+    }
 
     var body: some View {
-        LNScreen(actionsBottom: 20) {
+        // No room of its own over the buttons: the space under the Hall of Fame card is that.
+        LNScreen(actionsTop: 0, actionsBottom: 20, onViewportHeight: { viewportHeight = $0 }) {
             VStack(alignment: .leading, spacing: 0) {
                 nightBlock
                 revealContent
-                    .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 20)
+                    .coordinateSpace(name: Self.contentSpace)
+                    .padding(.horizontal, 22).padding(.top, Self.contentTop)
+                    // Scrolled to its end, the Hall of Fame card can be last: room for its glow.
+                    .padding(.bottom, CGFloat(HallOfFameSeal.revealCardGap))
             }
             .overlayPreferenceValue(ConfettiOriginKey.self) { origin in
                 confettiBurst(from: origin)
@@ -905,10 +932,10 @@ struct RevealStepView: View {
 
     private var nightBlock: some View {
         let photo = result.photos.first?.image
-        let skyTop = photo == nil ? 0 : Self.photoHeight - 58
+        let skyTop = photo == nil ? 0 : photoHeight - CGFloat(RevealSky.overlap)
         return ZStack(alignment: .topLeading) {
             if let photo {
-                Color.clear.frame(height: Self.photoHeight)
+                Color.clear.frame(height: photoHeight)
                     .overlay(Image(uiImage: photo).resizable().scaledToFill()
                         .scaleEffect(settled || still ? 1 : 1 + 0.1 * k)
                         .brightness(settled || still ? 0 : -0.25))
@@ -919,16 +946,18 @@ struct RevealStepView: View {
                     .anchorPreference(key: HallOfFameFlightKey.self, value: .bounds) { ["photo": $0] }
                     .zIndex(1)
             }
-            header
-                .padding(.top, (photo == nil ? 36 : Self.photoHeight) + 15)
-                .padding(.horizontal, 22).padding(.bottom, 22)
+            header(besideMoon: photo != nil)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { headerHeight = $0 }
+                .padding(.top, (photo == nil ? 36 : photoHeight) + Self.headerTop)
+                .padding(.horizontal, 22).padding(.bottom, Self.headerBottom)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .opacity(settled || still ? 1 : 0)
                 .offset(y: settled || still ? 0 : 14)
                 .zIndex(2)
         }
         .background(alignment: .topLeading) {
-            NightSkyBackdrop(seed: result.title + result.date)
+            NightSkyBackdrop(seed: result.title + result.date,
+                             moonTop: photo == nil ? nil : CGFloat(RevealSky.moonTop))
                 .frame(height: 230)
                 .padding(.top, skyTop)
                 .opacity(settled || still ? 1 : 0)
@@ -937,9 +966,10 @@ struct RevealStepView: View {
         .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 34, bottomTrailingRadius: 34, style: .continuous))
     }
 
-    private var header: some View {
+    private func header(besideMoon: Bool) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(dayLine).lnMono(12).foregroundColor(LN.nightText2)
+                .padding(.trailing, besideMoon ? CGFloat(RevealSky.moonColumn) : 0)
             Text(result.title)
                 .lnSerif(31).tracking(-0.47).foregroundColor(LN.nightText)
                 .fixedSize(horizontal: false, vertical: true)
@@ -985,6 +1015,8 @@ struct RevealStepView: View {
             if !result.nightId.isEmpty {
                 HallOfFameAskCard(nightId: result.nightId, day: result.date, titleFor: nightTitle,
                                   animates: animatesIn && !still)
+                    .onGeometryChange(for: CGFloat.self,
+                                      of: { $0.frame(in: .named(Self.contentSpace)).maxY }) { cardBottom = $0 }
                     .padding(.top, 16)
             }
             if !result.spots.isEmpty {

@@ -195,6 +195,8 @@ struct EditProfileView: View {
             .task { await profile.load() }
             .onChange(of: photoItem) { _, item in
                 guard let item = item else { return }
+                // So picking the same photo again (after one that failed) counts as a pick.
+                photoItem = nil
                 ownUpload = Task {
                     uploading = true; error = nil
                     if let data = try? await item.loadTransferable(type: Data.self),

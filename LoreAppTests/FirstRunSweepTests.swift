@@ -36,4 +36,14 @@ final class FirstRunSweepTests: XCTestCase {
         await FirstRunName.send { sent.append($0) }
         XCTAssertEqual(sent, ["Maya"], "sent once it can be, and only once")
     }
+
+    // MARK: An invite link for someone who has an account
+
+    func testAnInviteLetsYouGoToLogIn() {
+        XCTAssertTrue(AccountForm.inviteOpensSignUp(code: "AB12CD", appeared: true, opened: false), "opened from the link")
+        XCTAssertFalse(AccountForm.inviteOpensSignUp(code: "AB12CD", appeared: true, opened: true),
+                       "Log in was tapped: its form coming up doesn't go back to Sign up")
+        XCTAssertTrue(AccountForm.inviteOpensSignUp(code: "AB12CD", appeared: false, opened: true), "a link tapped since")
+        XCTAssertFalse(AccountForm.inviteOpensSignUp(code: " ", appeared: true, opened: false))
+    }
 }

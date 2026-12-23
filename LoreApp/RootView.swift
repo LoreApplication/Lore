@@ -2625,7 +2625,7 @@ struct RootView: View {
     @State private var addFlowOnScreen = false
     /// Set while the add flow was opened by the nav's sun: whether the nav was folded then.
     @State private var addFlowSunFolded: Bool? = nil
-    /// Set by the Jan 1 prompt: the next add flow says "Log your New Year's Eve".
+    /// Set by `openNewYearsEve`: the next add flow says "Log your New Year's Eve".
     @State private var addFlowIsNewYearsEve = false
     /// The New Year's Eve whose prompt was closed while this screen is up. Kept here as well as
     /// in `NewYearsEvePromptStore` so closing it redraws the feed.
@@ -2640,9 +2640,6 @@ struct RootView: View {
     /// The check for something to debrief that is out now. A newer one replaces it.
     @State private var debriefCheck: Task<Void, Never>? = nil
     @State private var showOnboarding = false
-    /// A first run on December 31 or January 1: the New Year's Eve onboarding leads with
-    /// ("yyyy-12-31", `NewYearsEveOnboarding`). Its first step logs that night, not last night.
-    @State private var onboardingNewYearsEve: String? = nil
     /// Onboarding's "Log last night" was picked: once that night is logged or skipped, the
     /// past-nights step (connect calendar and photos) comes next, whatever happened (OnboardingPath).
     @State private var pastNightsAfterFirstNight = false
@@ -2957,16 +2954,18 @@ struct RootView: View {
     }
 
     /// First run is over. Someone who came from a friend's night goes to that night
-    /// (`openPendingNight` opens it once this cover is gone). On New Year's Eve or Day, straight to
-    /// logging it. Otherwise your profile, on People (the mockup's ending).
+    /// (`openPendingNight` opens it once this cover is gone; a claimed one has its own sheet).
+    /// January 1 to 7, straight to building New Year's Eve. Otherwise your profile, on People (the
+    /// mockup's ending).
     private func firstRunFinished() {
+        let cameForANight = auth.pendingNightId != nil || HeldNight().current() != nil
         // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
-        if auth.pendingNightId != nil {
-            onboardingNewYearsEve = nil
-        } else if onboardingNewYearsEve != nil {
-            newYearsEvePromptSeen()
-            openOnboardingFirstNight()
+        if auth.pendingNightId != nil { return }
+        // Read now, not when first run began: it may have crossed midnight.
+        if !cameForANight, let night = NewYearsEveOnboarding.night(now: NewYearsClock.now(), calendar: .current,
+                                                                   loggedNightDates: loggedNightDates) {
+            openNewYearsEve(night)
         } else {
             tab = .profile
             OwnProfileRouter.shared.request = .init()
@@ -3044,7 +3043,6 @@ struct RootView: View {
                 if !Onboarding.isDone {
                     // First run: onboarding is today's full-screen moment, so the debrief starts tomorrow.
                     markMorningDebriefShown()
-                    onboardingNewYearsEve = NewYearsEveOnboarding.night(now: Date(), calendar: .current)
                     showOnboarding = true
                 } else if ImportResumeStore().take() {
                     // iOS closed Lore when calendar or photo access changed in Settings. Pick up there.
@@ -3108,7 +3106,7 @@ struct RootView: View {
             .onReceive(PushManager.shared.$pendingRoute) { route in openPushRoute(route) }
             // Hall of Fame moments: the Jan 1 pack (once, at a calm moment), the "A year ago
             // tonight" memory screen, and that push kept in step with your marks.
-            .hallOfFameMoments(model: model, auth: auth, busy: anythingPresented)
+            .hallOfFameMoments(model: model, auth: auth, busy: anythingPresented || newYearsEveToOpen != nil)
     }
 
     // Kept out of `body`: with every sheet and handler inline, the modifier chain was too long
@@ -3418,23 +3416,6 @@ struct RootView: View {
     }
 
     /// "Log last night": the add flow with yesterday's date filled in.
-    /// Onboarding's first step: New Year's Eve on a first run on December 31 or January 1 (dated
-    /// Dec 31 and named "New Year's Eve", as the Jan 1 prompt opens it), otherwise last night.
-    /// Add past nights follows either way (`pastNightsAfterFirstNight`).
-    private func openOnboardingFirstNight() {
-        // The night the welcome named, unless it turned out to be logged already (an account
-        // that had Lore on another phone; its nights may have loaded by now).
-        let night = onboardingNewYearsEve.flatMap { loggedNightDates.contains($0) ? nil : $0 }
-        onboardingNewYearsEve = nil
-        guard let night else {
-            openAddFlowForLastNight()
-            return
-        }
-        auth.prefillNightDate = night
-        addFlowIsNewYearsEve = true
-        showAddFlow = true
-    }
-
     private func openAddFlowForLastNight() {
         Task { @MainActor in
             if await openLastNightDraft() { return }
@@ -3488,34 +3469,75 @@ struct RootView: View {
         return true
     }
 
-    // MARK: New Year's Eve (the Jan 1 prompt; the rules are in LoreCore's NewYearsEve.swift)
+    // MARK: New Year's Eve (the rules are in LoreCore's NewYearsEve.swift)
 
-    /// Last night, when it was New Year's Eve and it isn't logged.
+    /// Last night, when it was New Year's Eve and it isn't logged. January 1 only.
     private var unloggedNewYearsEve: String? {
-        let now = Date()
+        let now = NewYearsClock.now()
         guard newYearsEveOwnsTheMorning(now: now, calendar: .current, loggedNightDates: loggedNightDates)
         else { return nil }
-        return newYearsEveToAskAbout(now: now, calendar: .current)
+        return newYearsEveLastNight(now: now, calendar: .current)
     }
 
-    /// The night "Log your New Year's Eve" asks about now, or nil for no prompt.
+    /// The night Lore should open on now, or nil: January 1 from 7 AM, once (`newYearsEveToOpenOn`).
+    private var newYearsEveToOpen: String? {
+        let now = NewYearsClock.now()
+        // Every other day, nothing below is read.
+        guard newYearsEveLastNight(now: now, calendar: .current) != nil else { return nil }
+        let store = NewYearsEvePromptStore(), me = SupabaseAPI.shared.userId
+        return newYearsEveToOpenOn(now: now, calendar: .current, libraryLoaded: model.libraryLoaded,
+                                   loggedNightDates: loggedNightDates,
+                                   dismissedNight: dismissedNewYearsEve ?? store.dismissedNight(userId: me),
+                                   openedNight: store.openedNight(userId: me),
+                                   draftNight: LogDraftStore.shared.savedNight())
+    }
+
+    /// New night out on that New Year's Eve: named for it, and filled in from its photos and places
+    /// (`LogNightView.fillFromPhotos`). The card, January 1 and first run all open this one screen.
+    private func openNewYearsEve(_ night: String) {
+        if nightIsOver(night, now: NewYearsClock.now(), calendar: .current) {
+            NewYearsEvePromptStore().markOpened(night: night, userId: SupabaseAPI.shared.userId)
+            newYearsEveAsked(night)
+        }
+        auth.prefillNightDate = night
+        addFlowIsNewYearsEve = true
+        showAddFlow = true
+    }
+
+    /// On January 1 Lore opens on New Year's Eve, unless something else is up or a friend's night is
+    /// on its way. True when it did.
+    private func openNewYearsEveIfDue() -> Bool {
+        guard let night = newYearsEveToOpen, Onboarding.isDone, !somethingOnScreen, !addFlowOnScreen,
+              openNight == nil, auth.pendingNightId == nil, addedNight.shown == nil,
+              JanFirstPackPresenter.shared.open == nil, !JanFirstPackPresenter.shared.onScreen,
+              UIApplication.shared.applicationState != .background else { return false }
+        openNewYearsEve(night)
+        // As for the reminder: if SwiftUI couldn't present it, let go, so the next moment tries again.
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard showAddFlow, !addFlowOnScreen else { return }
+            NewYearsEvePromptStore().forgetOpened(userId: SupabaseAPI.shared.userId)
+            auth.prefillNightDate = nil
+            addFlowIsNewYearsEve = false
+            showAddFlow = false
+        }
+        return true
+    }
+
+    /// The night the card asks about now, or nil for no card.
     private var newYearsEvePromptDate: String? {
         newYearsEvePromptNight(
-            now: Date(), calendar: .current, libraryLoaded: model.libraryLoaded,
+            now: NewYearsClock.now(), calendar: .current, libraryLoaded: model.libraryLoaded,
             loggedNightDates: loggedNightDates,
             dismissedNight: dismissedNewYearsEve
                 ?? NewYearsEvePromptStore().dismissedNight(userId: SupabaseAPI.shared.userId))
     }
 
-    /// At the top of the feed on January 1, until that night is logged or the card is closed.
+    /// At the top of the feed January 1 to 7, until that night is logged or the card is closed.
     @ViewBuilder private var newYearsEvePrompt: some View {
         if let night = newYearsEvePromptDate {
             NewYearsEvePromptCard(
-                onLog: {
-                    auth.prefillNightDate = night
-                    addFlowIsNewYearsEve = true
-                    showAddFlow = true
-                },
+                onLog: { openNewYearsEve(night) },
                 onRegularNight: { showAddFlow = true },
                 onDismiss: {
                     NewYearsEvePromptStore().dismiss(night: night, userId: SupabaseAPI.shared.userId)
@@ -3533,11 +3555,13 @@ struct RootView: View {
     /// dropped. Not before 7 AM, while the night is still going: then the reminder stays set.
     private func newYearsEvePromptSeen() {
         guard let night = newYearsEvePromptDate, tab == .feed, !showOnboarding,
-              nightIsOver(night, now: Date(), calendar: .current) else { return }
+              nightIsOver(night, now: NewYearsClock.now(), calendar: .current) else { return }
         newYearsEveAsked(night)
     }
 
+    /// Only on January 1: later in the week the morning is about last night, not this one.
     private func newYearsEveAsked(_ night: String) {
+        guard newYearsEveLastNight(now: NewYearsClock.now(), calendar: .current) == night else { return }
         markMorningDebriefShown()
         LastNightReminderScheduler.debriefAsked(nightDate: night)
     }
@@ -3563,6 +3587,7 @@ struct RootView: View {
     private func presentMorningDebriefIfNeeded() {
         debriefCheck?.cancel()
         debriefCheck = nil
+        if openNewYearsEveIfDue() { return }
         guard canPresentDebrief else { return }
         let account = SupabaseAPI.shared.userId
         debriefCheck = Task { @MainActor in
@@ -3821,6 +3846,8 @@ struct HeaderView: View {
     var onActivity: () -> Void = {}
     /// The week's kicker's moment: now, or a fixed one on PR screenshots.
     var kickerNow: Date? = nil
+    /// December 31 and January 1: the date line names the day (`NewYearsLook`).
+    @Environment(\.newYears) private var newYears
 
     /// The empty space between a header glyph and the edge of its 44 pt tap area. The button moves
     /// this far into the margin so the glyph, not the tap area, lines up with the page's edge.
@@ -3855,7 +3882,8 @@ struct HeaderView: View {
                     .padding(.vertical, tab == .feed ? 0 : 7)
                 // The week's rhythm: "monday · dec 14" under the wordmark on Feed.
                 if tab == .feed && LaunchFlags.weekRhythm {
-                    WeekKicker(text: WeekRhythm.kicker(at: kickerNow ?? Date(), calendar: .current))
+                    WeekKicker(text: newYears?.kicker ?? WeekRhythm.kicker(at: kickerNow ?? Date(), calendar: .current),
+                               spoken: newYears?.spokenKicker)
                         .zIndex(-1)
                 }
             }

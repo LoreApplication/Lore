@@ -16,10 +16,6 @@ struct OnboardingView: View {
     /// Runs when Find friends closes, to go on to the past-nights step (`ImportNightsView`). The
     /// presenter opens it once this cover is gone.
     var onAddPastNights: () -> Void = {}
-    /// A first run on December 31 or January 1 (`NewYearsEveOnboarding.night`): the New Year's
-    /// Eve it leads with, "yyyy-12-31". The welcome names it, and the primary logs it
-    /// (`onLogLastNight` still runs; the presenter opens that night). Nil the rest of the year.
-    var newYearsEve: String? = nil
     @State private var showFindFriends = false
 
     static let headline = "Your nights out, ranked"
@@ -27,23 +23,18 @@ struct OnboardingView: View {
     static let primaryAction = "Log last night →"
     static let friendsAction = "Find friends first"
 
-    private var shownHeadline: String { newYearsEve == nil ? Self.headline : NewYearsEveOnboarding.headline }
-    private var shownSubhead: String { newYearsEve == nil ? Self.subhead : NewYearsEveOnboarding.subhead }
-    private var shownPrimaryAction: String { newYearsEve == nil ? Self.primaryAction : NewYearsEveOnboarding.primaryAction }
-
     var body: some View {
         // Standard sizes: the buttons sit in a bar under the scrolling content. Accessibility sizes:
         // they come after the content inside the scroll view, so a pinned bar never covers the
         // example night (Ben's XL rule: a button never covers content).
         ScreenWithActions {
             VStack(alignment: .leading, spacing: 0) {
-                newYearsEveOverline
-                Text(shownHeadline)
+                Text(Self.headline)
                     .font(Theme.display).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
                     .backdropScrim()
-                    .padding(.top, newYearsEve == nil ? Theme.spaceXL : Theme.spaceXS)
-                Text(shownSubhead)
+                    .padding(.top, Theme.spaceXL)
+                Text(Self.subhead)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceSM)
@@ -71,7 +62,7 @@ struct OnboardingView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } actions: {
             VStack(spacing: Theme.spaceSM) {
-                PrimaryButton(title: shownPrimaryAction) {
+                PrimaryButton(title: Self.primaryAction) {
                     Onboarding.markDone()
                     onLogLastNight()
                     isPresented = false
@@ -119,17 +110,6 @@ struct OnboardingView: View {
             OnboardingBackdrop(state: OnboardingBackdropState())
         }
         .ignoresSafeArea()
-    }
-
-    /// "NEW YEAR'S EVE" over the headline, as the Jan 1 prompt's overline; nothing the rest of the year.
-    @ViewBuilder private var newYearsEveOverline: some View {
-        if newYearsEve != nil {
-            Text(NewYearsEveOnboarding.overline)
-                .font(Theme.caption).bold().foregroundColor(Theme.accent)
-                .fixedSize(horizontal: false, vertical: true)
-                .backdropScrim()
-                .padding(.top, Theme.spaceXL)
-        }
     }
 
     private func link(_ title: String, action: @escaping () -> Void) -> some View {

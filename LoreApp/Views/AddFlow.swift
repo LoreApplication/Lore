@@ -49,7 +49,8 @@ struct AddFlowView: View {
     @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
     @StateObject private var draft: LogDraftSession
-    /// Opened from the Jan 1 prompt: the logging screen says "Log your New Year's Eve".
+    /// Opened on New Year's Eve (the feed's card, January 1, first run): the logging screen says
+    /// "Log your New Year's Eve".
     private let newYearsEve: Bool
     /// A drafted night opened straight on ranking ("Rank it →"): ranking's X goes back to the
     /// night's details, filled in, rather than closing.
@@ -601,8 +602,8 @@ struct LogNightView: View {
     private var kicker: String {
         let area = NightNameChips.mainArea(flow.stops.map(\.area))?.lowercased()
         if draft.restored { return LogDraftSession.restoredNote.lowercased() }
-        if isNYE { return Self.newYearsEveNote.lowercased() }
         if photoCount > 0, photoNight == flow.date { return ["from \(photoCount) photos", area].compactMap { $0 }.joined(separator: " · ") }
+        if isNYE { return Self.newYearsEveNote.lowercased() }
         let day = PhotoSuggestText.day(flow.date)
         if flow.stops.isEmpty { return "\(day) · tap where you went" }
         return [day, area].compactMap { $0 }.joined(separator: " · ")
@@ -961,7 +962,8 @@ struct LogNightView: View {
         guard !triedPhotos else { return }
         triedPhotos = true
         readPhotoAccess()
-        guard photoAccess == .allowed else { return }
+        // New Year's Eve fills in from the places Lore noticed too, with photos off.
+        guard photoAccess == .allowed || isNYE else { return }
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
         let night = flow.date
@@ -2392,6 +2394,14 @@ final class LogDraftStore {
     private var draftURL: URL { folder.appendingPathComponent("draft.json") }
 
     var hasDraft: Bool { FileManager.default.fileExists(atPath: draftURL.path) }
+
+    /// The night of the draft `load` would put back, without reading its photos. Nil with none.
+    func savedNight() -> String? {
+        guard let data = try? Data(contentsOf: draftURL),
+              let draft = try? JSONDecoder().decode(LogDraft.self, from: data),
+              LogDraftRules.canRestore(draft, ownerId: ownerId(), now: now()) else { return nil }
+        return draft.date
+    }
 
     /// The draft as it is on disk.
     func savedDraft() -> LogDraft? {

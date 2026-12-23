@@ -1,38 +1,82 @@
 import Foundation
 
-// New Year's Eve: when the Jan 1 prompt shows, and what the "Our NYE, ranked" card says.
+// New Year's Eve: when Lore asks about it (the feed's card for a week, the add flow Lore opens on
+// January 1, and the end of first run), and what the "Our NYE, ranked" card says.
 
-// MARK: - The Jan 1 prompt
+// MARK: - When it asks
 
 /// True for a stored night date ("yyyy-MM-dd") that is a December 31.
 public func isNewYearsEve(_ date: String) -> Bool {
     date.range(of: #"^\d{4}-12-31$"#, options: .regularExpression) != nil
 }
 
-/// The New Year's Eve (yyyy-MM-dd) to ask about at `now`: the day before, all of January 1 on
-/// the clock in `calendar`'s time zone, and nil on every other day. Always the Gregorian
-/// January 1, as nights are stored, whatever calendar the phone is set to.
-public func newYearsEveToAskAbout(now: Date, calendar: Calendar) -> String? {
+/// The card asks for a week: January 1 to 7.
+public let newYearsEveAsksThroughDay = 7
+
+/// The year when `now` is in January, up to `lastDay`, on the clock in `calendar`'s time zone.
+/// Always the Gregorian January, as nights are stored, whatever calendar the phone is set to.
+private func earlyJanuaryYear(now: Date, calendar: Calendar, through lastDay: Int) -> Int? {
     let parts = storedDayCalendar(timeZone: calendar.timeZone).dateComponents([.year, .month, .day], from: now)
-    guard let year = parts.year, parts.month == 1, parts.day == 1 else { return nil }
-    return String(format: "%04d-12-31", year - 1)
+    guard let year = parts.year, parts.month == 1, let day = parts.day, day <= lastDay else { return nil }
+    return year
+}
+
+/// The New Year's Eve ("yyyy-12-31") to ask about at `now`: the one just gone, from January 1
+/// through January 7. Nil every other day.
+public func newYearsEveToAskAbout(now: Date, calendar: Calendar) -> String? {
+    earlyJanuaryYear(now: now, calendar: calendar, through: newYearsEveAsksThroughDay)
+        .map { String(format: "%04d-12-31", $0 - 1) }
+}
+
+/// Last night, all of January 1. Nil every other day, so nothing that hangs on it (holding back the
+/// morning draft, opening Lore on that night) outlasts the day.
+public func newYearsEveLastNight(now: Date, calendar: Calendar) -> String? {
+    earlyJanuaryYear(now: now, calendar: calendar, through: 1).map { String(format: "%04d-12-31", $0 - 1) }
 }
 
 /// Whether January 1's one morning prompt belongs to New Year's Eve: it's January 1 and that
 /// night isn't in `loggedNightDates` (evenings, from `nightOfDate`). Then the morning debrief
-/// stays away for the day, even before your nights load or after the prompt is dismissed.
+/// stays away for the day, even before your nights load or after the prompt is dismissed. From
+/// January 2 the mornings are the draft's again, card or no card.
 public func newYearsEveOwnsTheMorning(now: Date, calendar: Calendar, loggedNightDates: Set<String>) -> Bool {
-    newYearsEveToAskAbout(now: now, calendar: calendar).map { !loggedNightDates.contains($0) } ?? false
+    newYearsEveLastNight(now: now, calendar: calendar).map { !loggedNightDates.contains($0) } ?? false
 }
 
-/// The night the "Log your New Year's Eve" prompt asks about at `now`, or nil for no prompt.
-/// It shows on January 1 only, once your nights have loaded (before that, a logged night would
-/// look unlogged), while that night isn't logged and the prompt for it wasn't dismissed.
+/// The night the feed's card asks about at `now`, or nil for no card. It shows January 1 to 7,
+/// once your nights have loaded (before that, a logged night would look unlogged), while that
+/// night isn't logged and the card for it wasn't closed.
 public func newYearsEvePromptNight(now: Date, calendar: Calendar, libraryLoaded: Bool,
                                    loggedNightDates: Set<String>, dismissedNight: String?) -> String? {
     guard libraryLoaded, let night = newYearsEveToAskAbout(now: now, calendar: calendar),
           !loggedNightDates.contains(night), dismissedNight != night else { return nil }
     return night
+}
+
+/// The night Lore opens on by itself, or nil: on January 1 once the night is over (7 AM), the first
+/// time only (`openedNight`), and only while the card would ask about it too. `draftNight` is the
+/// night of a half-logged draft kept on this phone: New night out would put that back, so another
+/// night's draft keeps Lore from opening.
+public func newYearsEveToOpenOn(now: Date, calendar: Calendar, libraryLoaded: Bool, loggedNightDates: Set<String>,
+                                dismissedNight: String?, openedNight: String?, draftNight: String?) -> String? {
+    guard let night = newYearsEveLastNight(now: now, calendar: calendar),
+          nightIsOver(night, now: now, calendar: calendar), openedNight != night,
+          draftNight == nil || draftNight == night else { return nil }
+    return newYearsEvePromptNight(now: now, calendar: calendar, libraryLoaded: libraryLoaded,
+                                  loggedNightDates: loggedNightDates, dismissedNight: dismissedNight)
+}
+
+/// The card's words. January 1 it's last night; later in the week it's a question about it.
+public enum NewYearsEvePromptCopy {
+    public static let overline = "DEC 31"
+    public static let title = "Log your New Year's Eve"
+    public static let laterTitle = "What did you do on New Year's?"
+    public static let message = "Big night or a quiet one, it's a story."
+    public static let logAction = "Log it"
+    public static let regularAction = "Log a regular night instead"
+
+    public static func title(now: Date, calendar: Calendar) -> String {
+        newYearsEveLastNight(now: now, calendar: calendar) == nil ? laterTitle : title
+    }
 }
 
 // MARK: - "Our NYE, ranked"
@@ -142,31 +186,39 @@ public func ourNYEVerdict(_ sides: [CompareSide]) -> String? {
     }.joined(separator: " ")
 }
 
-// MARK: - New Year's Eve onboarding
+// MARK: - First run
 
-/// A first run on New Year's Eve or New Year's Day leads with that night: the welcome names it and
-/// its first step logs it (dated Dec 31, named "New Year's Eve", as the Jan 1 prompt does), then
-/// the usual Add past nights and permission steps follow. Every other day, onboarding is as it was.
+/// First run around New Year's. The photos step says a little about the night, and from January 1 to
+/// 7 first run ends on logging it (dated December 31, named "New Year's Eve", as the card does)
+/// instead of on your profile. On December 31 the night hasn't happened yet, so first run ends as
+/// usual and Lore opens on the night in the morning (`newYearsEveToOpenOn`). No step is added.
 public enum NewYearsEveOnboarding {
+    /// The night first run ends on at `now`, or nil for the usual ending: also nil when that night is
+    /// already in `loggedNightDates` (an account that had Lore on another phone).
+    public static func night(now: Date, calendar: Calendar, loggedNightDates: Set<String> = []) -> String? {
+        newYearsEveToAskAbout(now: now, calendar: calendar).flatMap { loggedNightDates.contains($0) ? nil : $0 }
+    }
+
+    /// What the photos step says while it asks. The line about photos staying on the phone is under
+    /// it, as always.
+    public struct Words: Equatable, Sendable {
+        public let overline: String
+        public let title: String
+        public let line: String
+    }
+
+    /// December 31 to January 7. Nil the rest of the year.
+    public static func photosStep(now: Date, calendar: Calendar) -> Words? {
+        if NewYearsLook.at(now, calendar: calendar)?.moment == .eve {
+            return Words(overline: overline, title: FirstRunCopy.nightsTitle, line: eveLine)
+        }
+        guard newYearsEveToAskAbout(now: now, calendar: calendar) != nil else { return nil }
+        return Words(overline: overline, title: headline, line: NewYearsEvePromptCopy.message)
+    }
+
     public static let overline = "NEW YEAR'S EVE"
     public static let headline = "Start with New Year's Eve"
-    public static let subhead = "Big night or a quiet one, it's a story. Log it, then rank the nights that come after."
-    /// The first step, in the onboarding's arrow style ("Log last night →").
-    public static let primaryAction = "Log your New Year's Eve →"
-
-    /// The New Year's Eve ("yyyy-12-31") a first run at `now` leads with: tonight on December 31,
-    /// last night all of January 1, on the clock in `calendar`'s time zone. Nil on every other
-    /// day, and nil when that night is already in `loggedNightDates` (an account that had Lore on
-    /// another phone), so onboarding stays as it is. Always the Gregorian date, as nights are stored.
-    public static func night(now: Date, calendar: Calendar, loggedNightDates: Set<String> = []) -> String? {
-        let parts = storedDayCalendar(timeZone: calendar.timeZone).dateComponents([.year, .month, .day], from: now)
-        guard let year = parts.year, let month = parts.month, let day = parts.day else { return nil }
-        let night: String
-        switch (month, day) {
-        case (12, 31): night = String(format: "%04d-12-31", year)
-        case (1, 1): night = String(format: "%04d-12-31", year - 1)
-        default: return nil
-        }
-        return loggedNightDates.contains(night) ? nil : night
-    }
+    public static let eveLine = "Tonight can wait until morning. Start with the nights before it."
+    /// The night's name on the photos step's list, in place of "Thursday night".
+    public static let nightName = "New Year's Eve"
 }

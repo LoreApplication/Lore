@@ -70,10 +70,10 @@ struct LoreApp: App {
             if let screen = ScreenshotHarness.screen {
                 ScreenshotHarness(screen: screen, auth: auth)
             } else {
-                signedInOrOut
+                signedInOrOut.modifier(NewYearsHost())
             }
             #else
-            signedInOrOut
+            signedInOrOut.modifier(NewYearsHost())
             #endif
         }
         .overlay {
@@ -604,6 +604,8 @@ struct ScreenshotHarness: View {
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             // The motion pass: first run's backdrop with its strings hung, and the rank mid count.
             case let name where MotionShots.screens.contains(name): MotionShotScreen(name: name)
+            // New Year's: the look, the card and first run's photos step (NewYearsLookViews.swift).
+            case let name where NewYearsShot.screens.contains(name): NewYearsShot(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
             // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)

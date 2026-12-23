@@ -1,8 +1,8 @@
 import XCTest
 @testable import LoreCore
 
-/// A first run on December 31 or January 1 leads with New Year's Eve; every other day onboarding
-/// stays as it is.
+/// First run ends on New Year's Eve from January 1 to 7, and its photos step says a little about it
+/// from December 31; the rest of the year it stays as it is.
 final class NewYearsEveOnboardingTests: XCTestCase {
 
     private func calendar(_ zone: String, _ id: Calendar.Identifier = .gregorian) -> Calendar {
@@ -21,41 +21,39 @@ final class NewYearsEveOnboardingTests: XCTestCase {
         NewYearsEveOnboarding.night(now: now, calendar: calendar(zone), loggedNightDates: logged)
     }
 
-    // MARK: The two days
+    // MARK: Where first run ends
 
-    func testAllOfDecember31LeadsWithTonight() {
-        for now in [at(2026, 12, 31, 0), at(2026, 12, 31, 9), at(2026, 12, 31, 18), at(2026, 12, 31, 23, 59, 59)] {
+    /// Before midnight there's no night yet.
+    func testDecember31EndsAsUsual() {
+        for now in [at(2026, 12, 31, 0), at(2026, 12, 31, 18), at(2026, 12, 31, 23, 59, 59)] {
+            XCTAssertNil(night(now), "\(now)")
+        }
+    }
+
+    func testJanuary1To7EndsOnTheNight() {
+        for now in [at(2027, 1, 1, 0), at(2027, 1, 1, 12), at(2027, 1, 2, 0), at(2027, 1, 7, 23, 59, 59)] {
             XCTAssertEqual(night(now), "2026-12-31", "\(now)")
         }
     }
 
-    func testAllOfJanuary1LeadsWithLastNight() {
-        for now in [at(2027, 1, 1, 0), at(2027, 1, 1, 3), at(2027, 1, 1, 12), at(2027, 1, 1, 23, 59, 59)] {
-            XCTAssertEqual(night(now), "2026-12-31", "\(now)")
-        }
-    }
-
-    func testEveryOtherDayKeepsTheUsualOnboarding() {
-        for now in [at(2026, 12, 30, 23, 59, 59), at(2027, 1, 2, 0), at(2026, 12, 20, 12),
-                    at(2027, 6, 15, 12), at(2027, 1, 31, 12), at(2027, 12, 1, 12)] {
+    func testEveryOtherDayEndsAsUsual() {
+        for now in [at(2026, 12, 20, 12), at(2027, 1, 8, 0), at(2027, 6, 15, 12), at(2027, 12, 1, 12)] {
             XCTAssertNil(night(now), "\(now)")
         }
     }
 
     func testFollowsTheYear() {
-        XCTAssertEqual(night(at(2027, 12, 31, 20)), "2027-12-31")
         XCTAssertEqual(night(at(2028, 1, 1, 10)), "2027-12-31")
     }
 
     // MARK: Time zones and calendars
 
-    /// 10 PM on Dec 30 in New York is already Dec 31 in Tokyo; 10 PM on Jan 1 in New York is
-    /// already Jan 2 in London.
+    /// 10 PM on Dec 31 in New York is already Jan 1 in Tokyo.
     func testFollowsThePhonesTimeZone() {
-        XCTAssertNil(night(at(2026, 12, 30, 22)))
-        XCTAssertEqual(night(at(2026, 12, 30, 22), zone: "Asia/Tokyo"), "2026-12-31")
-        XCTAssertEqual(night(at(2027, 1, 1, 22)), "2026-12-31")
-        XCTAssertNil(night(at(2027, 1, 1, 22), zone: "Europe/London"))
+        XCTAssertNil(night(at(2026, 12, 31, 22)))
+        XCTAssertEqual(night(at(2026, 12, 31, 22), zone: "Asia/Tokyo"), "2026-12-31")
+        XCTAssertEqual(night(at(2027, 1, 7, 22)), "2026-12-31")
+        XCTAssertNil(night(at(2027, 1, 7, 22), zone: "Europe/London"))
     }
 
     /// A phone set to another calendar still gets the Gregorian New Year's Eve, as nights are stored.
@@ -79,15 +77,19 @@ final class NewYearsEveOnboardingTests: XCTestCase {
 
     // MARK: Copy
 
-    func testCopyNamesNewYearsEveAndReusesThePromptWording() {
-        XCTAssertEqual(NewYearsEveOnboarding.headline, "Start with New Year's Eve")
-        XCTAssertTrue(NewYearsEveOnboarding.primaryAction.hasPrefix("Log your New Year's Eve"),
-                      "the same words as the Jan 1 prompt")
-        XCTAssertTrue(NewYearsEveOnboarding.primaryAction.hasSuffix("→"), "moves into a flow, like Log last night →")
-        XCTAssertTrue(NewYearsEveOnboarding.subhead.hasPrefix("Big night or a quiet one, it's a story."))
-        XCTAssertEqual(NewYearsEveOnboarding.overline, NewYearsEveOnboarding.overline.uppercased())
-        for line in [NewYearsEveOnboarding.headline, NewYearsEveOnboarding.subhead, NewYearsEveOnboarding.primaryAction] {
-            XCTAssertFalse(line.contains("!"), line)
+    func testThePhotosStepSaysALittleAboutTheNight() throws {
+        let cal = calendar("America/New_York")
+        let eve = try XCTUnwrap(NewYearsEveOnboarding.photosStep(now: at(2026, 12, 31, 20), calendar: cal))
+        XCTAssertEqual(eve.title, FirstRunCopy.nightsTitle, "the night isn't there to start with yet")
+        let after = try XCTUnwrap(NewYearsEveOnboarding.photosStep(now: at(2027, 1, 2, 11), calendar: cal))
+        XCTAssertEqual(after.title, "Start with New Year's Eve")
+        XCTAssertEqual(after.line, NewYearsEvePromptCopy.message, "the card's words")
+        XCTAssertNotNil(NewYearsEveOnboarding.photosStep(now: at(2027, 1, 7, 23), calendar: cal))
+        for now in [at(2026, 12, 30, 12), at(2027, 1, 8, 0), at(2027, 7, 1, 12)] {
+            XCTAssertNil(NewYearsEveOnboarding.photosStep(now: now, calendar: cal), "\(now)")
+        }
+        for words in [eve, after] {
+            for text in [words.overline, words.title, words.line] { XCTAssertFalse(text.contains("!"), text) }
         }
     }
 

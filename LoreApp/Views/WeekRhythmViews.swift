@@ -200,8 +200,11 @@ struct WeekBandLabel: View {
 /// the header puts it behind the wordmark.
 struct WeekKicker: View {
     let text: String
+    /// What VoiceOver reads, when it isn't `text`.
+    var spoken: String? = nil
     var body: some View {
         Text(text)
+            .accessibilityLabel(spoken ?? text)
             .font(WeekType.mono(CGFloat(FeedHeaderSpec.kickerSize)))
             .foregroundColor(Facelift.Colors.textSecondary)
             .tabSkyScrim()

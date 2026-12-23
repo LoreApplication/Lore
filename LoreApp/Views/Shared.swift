@@ -690,6 +690,12 @@ struct LoreWordmark: View {
     /// doesn't grow, because SwiftUI rounds the scaled value.)
     @ScaledMetric(relativeTo: .largeTitle) private var headerHeight: CGFloat = LoreWordmark.baseHeight
     @ScaledMetric(relativeTo: .largeTitle) private var feedTitleHeight: CGFloat = LoreWordmark.feedTitleBaseHeight
+    @Environment(\.newYears) private var newYears
+
+    /// The Feed's title warms to gold on December 31 and January 1 (`NewYearsLook`).
+    private var ink: AnyShapeStyle {
+        size == .feedTitle && newYears != nil ? AnyShapeStyle(NewYearsStyle.wordmark) : AnyShapeStyle(Theme.text)
+    }
 
     init(isHeader: Bool = false, size: Size = .header) {
         self.isHeader = isHeader
@@ -702,7 +708,7 @@ struct LoreWordmark: View {
             .resizable()
             .scaledToFit()
             .frame(height: size.height(scaled: size == .header ? headerHeight : feedTitleHeight))
-            .foregroundStyle(Theme.text)
+            .foregroundStyle(ink)
             .accessibilityLabel(Text(Self.accessibilityLabel))
             // Read as the name it is ("Lore, heading"), not as a picture.
             .accessibilityRemoveTraits(.isImage)

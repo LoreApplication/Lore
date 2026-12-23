@@ -105,6 +105,12 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - One-tap mute on every kind of push, from the notification itself and from Settings.
 - Nudges between friends are opt-in to send, sent once, private ("Nobody else sees who was nudged") and mutable.
 
+### New Year's (Noah, Dec 23 2026)
+- **Evoke:** a night worth keeping. **Avoid:** party clichés and pressure.
+- **The look** (`NewYearsLook`): December 31 and January 1 only, from the date alone, with no switch to leave on. Gold and pastel star trails, a warmer wordmark and sun, and the date line names the day. At midnight the trails draw on once. Text over it reads at least as well as on any other day (`NewYearsLookTests`). Reduce Motion and Low Power Mode get it still. No emoji, confetti or "Happy New Year!!".
+- **The card**: January 1 to 7, until that night is logged or the card is closed, which ends it for good. On January 1 it's the morning's one prompt; from January 2 the morning draft has its mornings back.
+- **Opening on the night**: on January 1 from 7 AM Lore opens once on New Year's Eve, ready to build. Never over a friend's night, and the X always works. First run ends there too, January 1 to 7. No new push.
+
 ### Streak
 - **Evoke:** gentle momentum. **Avoid:** shame.
 - Weeks, not days: nobody goes out every night (already true).

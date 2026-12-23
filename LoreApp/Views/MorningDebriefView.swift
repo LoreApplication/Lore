@@ -763,6 +763,15 @@ final class AutoDraftModel: ObservableObject {
         return night
     }
 
+    /// Something on the draft was answered: a stop confirmed, changed or taken off.
+    private var isAnswered: Bool { stops.contains(where: \.confirmed) || !takenOff.isEmpty }
+
+    /// Whether this draft, on screen, stays when `night`'s is asked for: it is that night's, or it has
+    /// answers a new one would lose.
+    func staysOnScreen(asking night: String) -> Bool {
+        isAnswered || (night == nightDate && phase != .nothing)
+    }
+
     /// "Not a night out": kept on this phone for this night, with the photos its window has now,
     /// so "+", the debrief and New night out don't offer it again (`NightDraftDismissalStore`).
     /// What was answered on the draft is forgotten too (`putAway`).

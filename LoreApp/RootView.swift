@@ -3487,6 +3487,8 @@ struct RootView: View {
             fromPlus: fromPlus, now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
             libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
         else { return false }
+        // Already on screen: opening it again would lose what was answered on it.
+        if showDebrief, debriefDraft?.staysOnScreen(asking: night) == true { return true }
         LastNightReminderScheduler.debriefAsked(nightDate: night)
         debriefDraft = makeDraft(night)
         showDebrief = true

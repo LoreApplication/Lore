@@ -258,6 +258,13 @@ public enum HallOfFame {
     public static let markedLine = "On your profile. Tap to undo."
     public static let undo = "Take it out"
     public static func fullTitle(year: Int) -> String { "Your \(year) Hall of Fame is full" }
+    /// `fullTitle` as the reveal's card draws it: "Hall of Fame" and "is full" each stay on one
+    /// line (non-breaking spaces), so the title never wraps inside either.
+    public static func fullTitleKeepingPhrases(year: Int) -> String {
+        fullTitle(year: year)
+            .replacingOccurrences(of: title, with: title.replacingOccurrences(of: " ", with: "\u{00A0}"))
+            .replacingOccurrences(of: "is full", with: "is\u{00A0}full")
+    }
     public static func fullLine(limit: Int = perYearLimit) -> String {
         "It keeps \(limit) nights a year. Swap one out to make room."
     }

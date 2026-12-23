@@ -10,7 +10,7 @@ import LoreCore
 //   mockup's dashed slot and Yes).
 // - `hof-reveal-marked`(-dark): the same once it's in: the orb filled, "Hall of Fame", "On your
 //   profile. Tap to undo.", the warm edge and glow.
-// - `hof-reveal-full`: 2026 already holds 5 nights: "Your 2026 Hall of Fame is full", Swap one out.
+// - `hof-reveal-full`(-dark): 2026 already holds 5 nights: "Your 2026 Hall of Fame is full", Swap one out.
 // - `hof-swap`(-dark): the Make room sheet over the reveal with a full year.
 // - `hof-night`(-dark): your night page: the orb over Sam's and Ben's faces, "Sam and Ben put
 //   this in their Hall of Fame", "You did too", and Send to Sam, Ben and Maya.
@@ -24,7 +24,7 @@ import LoreCore
 // - `hof-orbs`(-dark): the orb at every size it's drawn, still and breathing, on dark and light.
 
 enum HallOfFameShots {
-    static let screens = ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full",
+    static let screens = ["hof-reveal-ask", "hof-reveal-ask-dark", "hof-reveal-marked", "hof-reveal-marked-dark", "hof-reveal-full", "hof-reveal-full-dark",
                           "hof-swap", "hof-swap-dark", "hof-night", "hof-night-dark", "hof-profile", "hof-profile-dark",
                           "hof-profile-friend", "hof-card", "hof-card-plain", "hof-feed", "hof-feed-dark", "hof-orbs", "hof-orbs-dark"]
 

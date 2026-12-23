@@ -449,6 +449,7 @@ struct HallOfFameAskCard: View {
     @ObservedObject private var store = HallOfFameStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var swapping = false
     @State private var swell = false
 
@@ -533,22 +534,27 @@ struct HallOfFameAskCard: View {
     private func full(year: Int, nights: [HallOfFameMark]) -> some View {
         Button { swapping = true } label: {
             HStack(spacing: 14) {
+                // Dimmed on purpose: this night isn't in.
                 HallOfFameOrb(size: 62, breathes: false).opacity(0.55)
+                // The pill goes under the words: beside them it left the title about 110 pt, and
+                // it wrapped onto four lines.
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(HallOfFame.fullTitle(year: year))
+                    Text(typeSize.isAccessibilitySize ? HallOfFame.fullTitle(year: year)
+                         : HallOfFame.fullTitleKeepingPhrases(year: year))
                         .font(HallOfFameFont.italic(20, relativeTo: .title3, semibold: true)).foregroundColor(HallOfFameInk.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(HallOfFame.fullLine()).font(HallOfFameFont.mono(12)).foregroundColor(HallOfFameInk.text2)
                         .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text(HallOfFame.swapAction)
+                        .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
+                        .padding(.horizontal, 16)
+                        .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
+                        .frame(minHeight: 44)
+                        .fixedSize()
+                        .padding(.top, 4)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Text(HallOfFame.swapAction)
-                    .font(.system(size: 15, weight: .bold)).foregroundColor(HallOfFameInk.text)
-                    .padding(.horizontal, 16)
-                    .background(Capsule().fill(HallOfFameInk.fill).frame(height: 38))
-                    .frame(minHeight: 44)
-                    .fixedSize()
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 92, alignment: .leading)

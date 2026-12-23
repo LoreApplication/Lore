@@ -70,7 +70,7 @@ added-night added-night-dark added-night-noshots signup-first-launch signup-invi
 stop-search-map stop-search-map-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
-hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-swap hof-swap-dark hof-night hof-night-dark
+hof-reveal-ask hof-reveal-ask-dark hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-reveal-full-dark hof-swap hof-swap-dark hof-night hof-night-dark
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs hof-orbs-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
 perm-people-goto-picked perm-places perm-notify perm-notify-on perm-notify-off

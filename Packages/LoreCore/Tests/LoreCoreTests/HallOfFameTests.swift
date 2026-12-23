@@ -147,6 +147,9 @@ final class HallOfFameTests: XCTestCase {
     func testTheCopyIsAnHonourNotAChore() {
         XCTAssertEqual(HallOfFame.title, "Hall of Fame")
         XCTAssertEqual(HallOfFame.fullTitle(year: 2026), "Your 2026 Hall of Fame is full")
+        // On the card it may only wrap around "Hall of Fame", never inside it or "is full".
+        XCTAssertEqual(HallOfFame.fullTitleKeepingPhrases(year: 2026),
+                       "Your 2026 Hall\u{00A0}of\u{00A0}Fame is\u{00A0}full")
         XCTAssertEqual(HallOfFame.fullLine(limit: 5), "It keeps 5 nights a year. Swap one out to make room.")
         let all = [HallOfFame.askTitle, HallOfFame.askLine, HallOfFame.askYes, HallOfFame.markedTitle,
                    HallOfFame.markedLine, HallOfFame.undo, HallOfFame.fullLine(), HallOfFame.swapAction,

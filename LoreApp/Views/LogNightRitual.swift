@@ -463,8 +463,9 @@ struct NightRibbonView: View {
 // MARK: - The sun opens into last night
 
 /// Tapping + flares the sun: it grows to fill the screen, fades into the night ground and last
-/// night's stars come out. 620 ms to cover the screen after a 140 ms beat, the dusk in from
-/// 560 ms, the stars from 700 ms, gone by about 1.3 s. Haptic: medium, then soft (played by the nav's
+/// night's stars come out. It starts at once and covers the screen in 440 ms, the dusk in from
+/// 340 ms, the stars from 440 ms, gone by about 0.9 s (it was 1.3 s after a 140 ms beat, which
+/// felt slow). Haptic: medium, then soft (played by the nav's
 /// sun when + opened it, by this otherwise). Reduce Motion: a plain fade, with the same haptics. It never takes a tap.
 struct SunOpeningOverlay: View {
     var reduceMotionOverride: Bool? = nil
@@ -555,7 +556,7 @@ struct SunOpeningOverlay: View {
     private func start(k: CGFloat) {
         if playsHaptics {
             LNHaptics.play(.medium)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.56) { LNHaptics.play(.soft) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) { LNHaptics.play(.soft) }
         }
         if let stillAt {
             scale = stillAt <= 0 ? 1 : k
@@ -580,15 +581,15 @@ struct SunOpeningOverlay: View {
         wave = true
         if flipsPlus {
             plusTaps += 1
-            withAnimation(.easeOut(duration: 0.18).delay(0.44)) { plusShown = false }
+            withAnimation(.easeOut(duration: 0.12).delay(0.28)) { plusShown = false }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.78) { onCovered() }
-        withAnimation(.easeInOut(duration: 0.075).delay(0.14)) { scale = 0.9 }
-        withAnimation(.timingCurve(0.55, 0, 0.25, 1, duration: 0.545).delay(0.215)) { scale = k }
-        withAnimation(.easeIn(duration: 0.36).delay(0.56)) { dusk = 1 }
-        withAnimation(.easeOut(duration: 0.45).delay(0.7)) { stars = 1 }
-        withAnimation(.easeOut(duration: 0.42).delay(0.9)) { gone = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.35) { onDone() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) { onCovered() }
+        withAnimation(.easeInOut(duration: 0.05)) { scale = 0.9 }
+        withAnimation(.timingCurve(0.55, 0, 0.25, 1, duration: 0.39).delay(0.05)) { scale = k }
+        withAnimation(.easeIn(duration: 0.25).delay(0.34)) { dusk = 1 }
+        withAnimation(.easeOut(duration: 0.3).delay(0.44)) { stars = 1 }
+        withAnimation(.easeOut(duration: 0.3).delay(0.6)) { gone = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.92) { onDone() }
     }
 }
 

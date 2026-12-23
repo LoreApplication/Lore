@@ -23,9 +23,7 @@ enum FaceliftHaptics {
     }
 
     /// Whether this device can play haptics at all.
-    static var hardwareSupportsHaptics: Bool {
-        CHHapticEngine.capabilitiesForHardware().supportsHaptics
-    }
+    static let hardwareSupportsHaptics: Bool = CHHapticEngine.capabilitiesForHardware().supportsHaptics
 
     /// Whether anything plays.
     static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool {
@@ -118,12 +116,27 @@ enum FaceliftHaptics {
         }
     }
 
+    // Kept, not made for each tap: a new generator has to wake the Taptic Engine first, which is
+    // felt as a delay. `prepare()` after each one keeps it awake for the next.
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+    private static var impactGenerators: [FaceliftImpactStyle: UIImpactFeedbackGenerator] = [:]
+
+    private static func impactGenerator(_ style: FaceliftImpactStyle) -> UIImpactFeedbackGenerator {
+        if let kept = impactGenerators[style] { return kept }
+        let made = UIImpactFeedbackGenerator(style: uiStyle(style))
+        impactGenerators[style] = made
+        return made
+    }
+
     private static func fire(_ kind: FaceliftHapticKind) {
         switch kind {
         case .selection:
-            UISelectionFeedbackGenerator().selectionChanged()
+            selectionGenerator.selectionChanged()
+            selectionGenerator.prepare()
         case .impact(let style, let intensity):
-            UIImpactFeedbackGenerator(style: uiStyle(style)).impactOccurred(intensity: CGFloat(intensity))
+            let generator = impactGenerator(style)
+            generator.impactOccurred(intensity: CGFloat(intensity))
+            generator.prepare()
         case .success:
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         case .error:

@@ -221,7 +221,7 @@ final class OrbitNavTests: XCTestCase {
         XCTAssertGreaterThan(flip.overshootDegrees, 5)
         XCTAssertLessThan(flip.overshootDegrees, 45, "a settle, not a second flip")
         let ringsEnd = OrbitNav.sunRings(reduceMotion: false).map { $0.delay + $0.duration }.max() ?? 0
-        XCTAssertLessThan(flip.peakTime, 0.5)
+        XCTAssertLessThan(flip.peakTime, 0.3, "quick: it's over before the opening covers it")
         XCTAssertLessThan(flip.peakTime, ringsEnd)
         XCTAssertNil(OrbitNav.plusFlip(reduceMotion: true), "Reduce Motion: the sun only brightens")
     }

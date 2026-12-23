@@ -262,7 +262,7 @@ public enum OrbitNav {
     /// The plus's coin flip on a tap (Noah and Ben, Dec 22), over the rings and the sun's dip, which
     /// stay as they are. Only the plus turns: the sun isn't a coin. Nil with Reduce Motion.
     public static func plusFlip(reduceMotion: Bool) -> OrbitFlip? {
-        reduceMotion ? nil : OrbitFlip(degrees: 360, response: 0.55, damping: 0.68)
+        reduceMotion ? nil : OrbitFlip(degrees: 360, response: 0.4, damping: 0.68)
     }
 
     /// How far a planet dips when tapped (`pop2`), and the sun (`flare`). 1 with Reduce Motion.

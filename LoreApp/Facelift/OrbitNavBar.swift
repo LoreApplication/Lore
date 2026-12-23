@@ -44,6 +44,8 @@ struct OrbitNavBar: View {
     /// Bumped by each tap, to replay that planet's press or the sun's rings.
     @State private var pressed: [MainTab: Int] = [:]
     @State private var sunTaps = 0
+    /// A finger is on the sun: it has already dipped and tapped back, before the finger lifts.
+    @State private var sunHeld = false
     /// The bottom safe area under the nav (34 on a phone with a home indicator, 0 with a Home button).
     @State private var bottomInset = CGFloat(OrbitNav.referenceBottomInset)
 
@@ -210,20 +212,32 @@ struct OrbitNavBar: View {
     private func sunButton(center: OrbitPoint, folded: Bool = false) -> some View {
         let sunScale: CGFloat = folded ? CGFloat(OrbitCollapse.collapsedSunScale) : 1
         return Button {
-            FaceliftHaptics.play(.logTap)
+            // The finger landing played it; VoiceOver and Switch Control never press, so they get it here.
+            if !sunHeld { FaceliftHaptics.play(.logTap) }
             sunTaps += 1
             onSun()
         } label: {
-            OrbitSun(taps: sunTaps)
+            OrbitSun(taps: sunTaps, held: sunHeld)
                 .scaleEffect(sunScale)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(OrbitSunPressStyle(onPress: sunPressed))
         .offset(x: CGFloat(center.x - OrbitNav.sunDiameter / 2), y: CGFloat(center.y - OrbitNav.sunDiameter / 2))
         .accessibilityLabel(Text(OrbitNavBar.sunLabel))
         .accessibilityIdentifier(OrbitNavBar.sunIdentifier)
         .accessibilityShowsLargeContentViewer {
             Image(systemName: "plus")
             Text(OrbitNavBar.sunLabel)
+        }
+    }
+
+    /// The sun answers the moment a finger lands on it, not when it lifts (that felt late).
+    private func sunPressed(_ down: Bool) {
+        if down {
+            FaceliftHaptics.play(.logTap)
+            sunHeld = true
+        } else {
+            // After the tap's own action, which reads `sunHeld`, whichever comes first.
+            DispatchQueue.main.async { sunHeld = false }
         }
     }
 
@@ -381,10 +395,22 @@ extension EnvironmentValues {
     }
 }
 
+/// Tells the nav when a finger lands on the sun and when it leaves.
+private struct OrbitSunPressStyle: ButtonStyle {
+    let onPress: (Bool) -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, down in onPress(down) }
+    }
+}
+
 /// Log a night: the glowing pastel sun, with its rings.
 struct OrbitSun: View {
     /// Taps so far; each one sends out the rings and flips the plus.
     let taps: Int
+    /// A finger is on it: it stays dipped until the finger lifts.
+    var held = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
@@ -434,13 +460,20 @@ struct OrbitSun: View {
                 withAnimation(.easeIn(duration: 0.3).delay(0.12)) { bright = false }
                 return
             }
-            // `flare` .55s var(--spr): to 0.88 at 30%, then back.
-            withAnimation(OrbitMotion.spring(0.55 * 0.3)) { flare = true }
-            withAnimation(OrbitMotion.spring(0.55 * 0.7).delay(0.55 * 0.3)) { flare = false }
+            // `flare`: to 0.88, then back. A finger already dipped it (`held`), and lifting brings
+            // it back; with none (VoiceOver) the tap plays both halves.
+            if !held {
+                withAnimation(OrbitMotion.spring(0.1)) { flare = true }
+                withAnimation(OrbitMotion.spring(0.3).delay(0.1)) { flare = false }
+            }
             if !OrbitNav.sunRings(reduceMotion: reduceMotion).isEmpty {
                 bursts.append(n)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { bursts.removeAll { $0 == n } }
             }
+        }
+        .onChange(of: held) { _, down in
+            guard !reduceMotion else { return }
+            withAnimation(OrbitMotion.spring(down ? 0.1 : 0.3)) { flare = down }
         }
         .accessibilityHidden(true)
     }

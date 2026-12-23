@@ -42,6 +42,13 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Only posted nights show, never live activity. A night appears once its owner posts it.
 - Trend and hot-place hints name places and neighborhoods, never people, and never an exact stranger count below the thresholds in "Map / Tonight / explore".
 
+### First steps (the guide and the unlit pieces)
+- **Evoke:** company ("it talks back"). **Avoid:** homework, and an empty room.
+- One card on the feed asks one thing at a time and moves on with the answer; a no always leads somewhere or ends warmly. It never asks about a night that's logged or was asked about, and nothing twice in a day. A plan, people or found nights turned down rest for 3 days. No push comes from it.
+- The first night, person and place look unlit until they're filled. One breathes at a time, the one the guide is asking about. No checklist, count or progress. Once lit, never dark again.
+- It's gone for good after 3 nights and one person, or after a month (`FirstSteps` in LoreCore).
+- Only one card asks for something at the top of the feed (`FeedTopCard`).
+
 ### Profile
 - **Evoke:** self-expression. **Avoid:** a popularity contest.
 - No follower or following counts on any profile, yours or a friend's (copy lint checks this).

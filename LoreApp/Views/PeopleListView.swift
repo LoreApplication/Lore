@@ -154,11 +154,16 @@ struct OwnPeopleSection: View {
     @State private var invite: PeopleInvite?
     @State private var pair: CirclePair?
     @State private var showsPrivate = false
+    @ObservedObject private var firstSteps = FirstStepsStore.shared
 
     var body: some View {
         Group {
             if !model.loaded {
                 ScreenLoading(screen: .people)
+            } else if tier != nil, !model.isFixture, firstSteps.showsPeopleSky, !model.hasNightPeople {
+                // Nobody on a night yet: the stars to light (FirstStepsViews.swift).
+                FirstPeopleSky(owner: me, people: model.shown.followed, onOpen: open,
+                               onReturn: { Task { await model.load() } })
             } else if tier == .twoOfYou, let closest = PeopleList.ranked(PeopleWeb.tierPeople(model.shown.all)).first {
                 // Two of you: one small card, "You and Sam, 9 nights together".
                 VStack(alignment: .leading, spacing: 0) {

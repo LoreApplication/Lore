@@ -1,0 +1,150 @@
+import SwiftUI
+import XCTest
+import LoreCore
+@testable import LoreApp
+
+/// The guide and the unlit pieces on the phone (`FirstStepsStore`): answers move the card on and
+/// open the right thing, a filled piece glows once, and each account has its own record.
+@MainActor
+final class FirstStepsAppTests: XCTestCase {
+    private let suite = "first-steps-tests"
+    private var defaults: UserDefaults!
+    private var clock = Date()
+    private var asked: String?
+    private var hasPlace: Bool?
+
+    private let calendar: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "America/New_York")!
+        return c
+    }()
+
+    override func setUp() async throws {
+        try await super.setUp()
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        // A Saturday, 10 AM.
+        clock = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 21, hour: 10)))
+        asked = nil
+        hasPlace = false
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suite)
+        try await super.tearDown()
+    }
+
+    private func store(_ user: String = "u1") async -> FirstStepsStore {
+        let s = FirstStepsStore(defaults: defaults, now: { self.clock }, calendar: calendar,
+                                askedNight: { self.asked }, fetchHasPlace: { self.hasPlace })
+        s.open(userId: user)
+        s.update(FirstStepsFacts(hasPerson: false))
+        await s.loadPlaces()
+        return s
+    }
+
+    func testNoMovesOnInPlaceUntilItRests() async {
+        let s = await store()
+        XCTAssertEqual(s.card?.question, .lastNight("2026-11-20"))
+        XCTAssertEqual(s.breathing, .night)
+        s.answer(false)
+        XCTAssertEqual(s.card, FirstStepsStore.Card(question: .plan(.tonight), reply: "Fair enough."))
+        XCTAssertEqual(s.breathing, .place)
+        XCTAssertEqual(LastNightReminderScheduler.debriefShownNight(defaults: defaults), "2026-11-20",
+                       "the morning draft won't ask about it again")
+        s.answer(false)
+        XCTAssertEqual(s.card?.question, .people)
+        XCTAssertEqual(s.breathing, .person)
+        s.answer(false)
+        XCTAssertEqual(s.card, FirstStepsStore.Card(question: nil, reply: FirstStepsCopy.closing))
+        XCTAssertNil(s.errand)
+        s.settle()
+        XCTAssertNil(s.card)
+        let again = await store()
+        XCTAssertNil(again.card, "a relaunch the same day doesn't ask again")
+    }
+
+    func testYesOpensTheRightThing() async {
+        let s = await store()
+        s.answer(true)
+        XCTAssertEqual(s.errand, .log("2026-11-20"))
+        XCTAssertNil(s.card?.question, "no new question under what's opening")
+        s.settle()
+        s.answer(true)
+        XCTAssertEqual(s.errand, .explore)
+        s.settle()
+        s.answer(true)
+        XCTAssertEqual(s.sheet, .people)
+    }
+
+    func testTheWeekendOpensOnItsSaturday() async throws {
+        clock = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 18, hour: 15)))
+        let s = await store()
+        s.answer(true)
+        XCTAssertEqual(s.errand, .log("2026-11-14"))
+    }
+
+    func testAFilledPieceGlowsOnceWhereItIs() async {
+        let s = await store()
+        XCTAssertTrue(s.isDrawn(.night))
+        s.show(tab: .profile, covered: false, newYearsCard: false)
+        s.update(FirstStepsFacts(loggedNights: ["2026-11-20"], nightCount: 1, hasPerson: false), nightTitle: "Smalls")
+        XCTAssertTrue(s.isDrawn(.night), "it waits to be seen")
+        XCTAssertFalse(s.isLighting(.night), "not while you're on Profile")
+        s.show(tab: .feed, covered: true, newYearsCard: false)
+        XCTAssertFalse(s.isLighting(.night), "nor under a sheet")
+        s.show(tab: .feed, covered: false, newYearsCard: false)
+        XCTAssertTrue(s.isLighting(.night))
+        XCTAssertEqual(s.nightTitle, "Smalls")
+        s.seen(.night)
+        XCTAssertFalse(s.isDrawn(.night))
+        s.update(FirstStepsFacts(hasPerson: false))
+        XCTAssertFalse(s.isDrawn(.night), "the night deleted: it stays lit")
+    }
+
+    func testNothingShowsBeforeItsKnown() async {
+        let s = FirstStepsStore(defaults: defaults, now: { self.clock }, calendar: calendar,
+                                askedNight: { nil }, fetchHasPlace: { nil })
+        s.open(userId: "u1")
+        s.update(FirstStepsFacts())
+        XCTAssertNil(s.card)
+        XCTAssertFalse(s.isDrawn(.night))
+        s.open(userId: nil)
+        s.update(FirstStepsFacts(hasPerson: false))
+        XCTAssertFalse(s.ready, "signed out")
+    }
+
+    func testAnAccountWithNightsNeverSeesIt() async {
+        let s = FirstStepsStore(defaults: defaults, now: { self.clock }, calendar: calendar,
+                                askedNight: { nil }, fetchHasPlace: { false })
+        s.open(userId: "u1")
+        s.update(FirstStepsFacts(nightCount: 60, hasPerson: true))
+        XCTAssertNil(s.card)
+        XCTAssertFalse(s.showsPeopleSky)
+        XCTAssertTrue(FirstPiece.allCases.allSatisfy { !s.isDrawn($0) })
+    }
+
+    func testEachAccountHasItsOwn() async {
+        let first = await store()
+        first.answer(false)
+        first.open(userId: "u2")
+        XCTAssertNil(first.card)
+        first.update(FirstStepsFacts(hasPerson: false))
+        XCTAssertEqual(first.card?.question, .lastNight("2026-11-20"))
+    }
+
+    /// The card and the unlit night fit a small phone at the largest text.
+    func testTheyFitASmallPhoneAtTheLargestText() {
+        let width: CGFloat = 288
+        let views: [AnyView] = [
+            AnyView(GuideCard(card: .init(question: .plan(.nextWeekend), reply: "Fair enough."), onAnswer: { _ in })),
+            AnyView(FirstNightSpot(lit: false, title: "", breathes: true, action: {})),
+        ]
+        for view in views {
+            let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, .accessibility5))
+            let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+            XCTAssertLessThanOrEqual(size.width, width + 1)
+            XCTAssertGreaterThan(size.height, 150)
+        }
+    }
+}

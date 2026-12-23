@@ -105,13 +105,16 @@ extension Array where Element == FeedPost {
     /// Every photo link on these cards, stop photos included.
     var allPhotoURLs: [String] { flatMap { $0.stops.flatMap(\.photoURLs) + $0.photoURLs } }
 
-    /// Swaps photo links for newly signed ones (old link -> new link). Links not in `fresh` stay,
-    /// so cards that arrived while the links were being signed are left alone.
-    mutating func replacePhotoURLs(_ fresh: [String: String]) {
+    /// Swaps photo links for newly signed ones, the cover's with them, and takes off photos
+    /// Storage won't sign any more. Links it wasn't asked about stay, so cards that arrived while
+    /// the links were being signed are left alone.
+    mutating func replacePhotoURLs(_ links: SignedPhotoLinks) {
         for i in indices {
-            self[i].photoURLs = self[i].photoURLs.map { fresh[$0] ?? $0 }
+            self[i].photoURLs = links.links(for: self[i].photoURLs)
+            // The cover is found among the photos by its link, so it has to move with them.
+            self[i].coverURL = self[i].coverURL.flatMap { links.link(for: $0) }
             for s in self[i].stops.indices {
-                self[i].stops[s].photoURLs = self[i].stops[s].photoURLs.map { fresh[$0] ?? $0 }
+                self[i].stops[s].photoURLs = links.links(for: self[i].stops[s].photoURLs)
             }
         }
     }

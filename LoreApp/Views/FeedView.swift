@@ -579,15 +579,19 @@ struct FeedView: View {
         }
     }
 
-    /// Signs the loaded cards' photo links again before they run out. The pages, the scroll
-    /// position and the likes stay as they are. Nothing to do before the first page is in.
+    /// Signs the loaded cards' photo links again before they run out, and those of your own nights
+    /// that the recap and On this day show. The pages, the scroll position and the likes stay as
+    /// they are. Nothing to do before the first page is in.
     @MainActor
     private func resignPhotos() async {
-        let urls = posts.allPhotoURLs
+        let urls = posts.allPhotoURLs + weekMine.allPhotoURLs
         guard !urls.isEmpty else { return }
-        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(urls)
         guard !Task.isCancelled else { return }
-        posts.replacePhotoURLs(fresh)
+        // Before the cards: their change draws the feed again, places' photos included.
+        WeekNightIndex.shared.replacePhotoURLs(links)
+        posts.replacePhotoURLs(links)
+        weekMine.replacePhotoURLs(links)
     }
 
     /// Like and comment counts arrive after the cards, in their own request, so a

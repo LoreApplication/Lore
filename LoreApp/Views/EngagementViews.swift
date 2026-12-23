@@ -430,9 +430,9 @@ struct LastNightSheet: View {
     func resignPhotos() async {
         let urls = posts.allPhotoURLs
         guard !urls.isEmpty else { return }
-        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(urls)
         guard !Task.isCancelled else { return }
-        posts.replacePhotoURLs(fresh)
+        posts.replacePhotoURLs(links)
     }
 }
 

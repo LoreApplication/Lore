@@ -578,9 +578,9 @@ final class FriendProfileModel: ObservableObject {
     func resignPhotos() async {
         let urls = posts.allPhotoURLs
         guard !urls.isEmpty else { return }
-        let fresh = await SupabaseAPI.shared.resolveNightPhotoURLs(urls)
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(urls)
         guard !Task.isCancelled else { return }
-        posts.replacePhotoURLs(fresh)
+        posts.replacePhotoURLs(links)
     }
 
     /// Like and comment counts for cards that just arrived. A failure leaves them at zero.

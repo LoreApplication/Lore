@@ -36,6 +36,20 @@ final class ExplorePhotoIndex: ObservableObject {
         return photos[nightId.lowercased()]?.first
     }
 
+    /// Signs these photos' links again before they run out, and the week sections' place photos.
+    /// The feed does it for its own cards, but it isn't on screen, or built, while Explore is.
+    func resignPhotos(week: WeekNightIndex) async {
+        let shown: [String] = photos.values.flatMap { $0 } + Array(week.placePhotos.values)
+        guard !shown.isEmpty else { return }
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(shown)
+        guard !Task.isCancelled else { return }
+        // First: publishing `photos` below is what draws Explore again.
+        week.replacePhotoURLs(links)
+        // `photos` as it is now: signing out while the links were on their way emptied it.
+        let next = photos.mapValues { links.links(for: $0) }.filter { !$0.value.isEmpty }
+        if next != photos { photos = next }
+    }
+
     /// Clears everything (signing out).
     func clear() { photos = [:] }
 }
@@ -202,6 +216,9 @@ struct ExploreNightPhoto: View {
                     AsyncImage(url: u, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
                         if let image = phase.image {
                             image.resizable().scaledToFill()
+                        } else if phase.error != nil {
+                            // A link that ran out: Explore signs its photos again.
+                            Color.clear.onAppear { SignedPhotoFailure.report(url) }
                         } else {
                             Color.clear
                         }

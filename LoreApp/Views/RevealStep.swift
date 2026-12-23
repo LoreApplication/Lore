@@ -287,8 +287,8 @@ func draftsForStops(venues: [Venue], drafts: [StopDraft], highlights: Set<String
 /// other photos (the order the Nights tab's card uses).
 func revealPhotos(_ matched: [DraftedStop], nightPhotos: [UIImage]) -> [RevealPhoto] {
     matched.sorted { $0.order < $1.order }
-        .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0, stop: m.order) } }
-        + nightPhotos.map { RevealPhoto(image: $0, stop: nil) }
+        .flatMap { m in m.draft.photos.map { RevealPhoto(image: $0.uploadSized, stop: m.order) } }
+        + nightPhotos.map { RevealPhoto(image: $0.uploadSized, stop: nil) }
 }
 
 /// The rank step before your nights have loaded (`RankStepGate`). A new night is ranked

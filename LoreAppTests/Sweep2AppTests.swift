@@ -226,4 +226,54 @@ final class Sweep2AppTests: XCTestCase {
         store.dateChanged(nightId: "0de00000-0000-4000-8000-0000000000e5", day: "2026-12-31")
         XCTAssertEqual(store.marks.count, 1, "a night that isn't marked stays unmarked")
     }
+
+    /// 14 stops: the last ones weren't on the draft at all. Those past the lookups have no place yet.
+    func testALongCrawlIsAllOnTheDraft() async {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 19))!
+        let visits = (0..<14).map { i -> DraftVisit in
+            let from = start.addingTimeInterval(Double(i) * 2400)
+            return DraftVisit(arrival: from, departure: from.addingTimeInterval(1800 + Double(i)),
+                              latitude: 40.70 + Double(i) * 0.004, longitude: -74.0)
+        }
+        let places = visits.enumerated().map {
+            DraftPlaceCandidate(name: "Bar \($0.offset)", category: .drinks, latitude: $0.element.latitude, longitude: -74.0)
+        }
+        let model = AutoDraftModel(nightDate: "2026-12-12", sources: FixtureNightDraftSources(visits: visits, places: places),
+                                   calendar: calendar, now: { start.addingTimeInterval(15 * 3600) })
+        await model.build()
+        XCTAssertEqual(model.stops.count, 14)
+        XCTAssertEqual(model.stops.filter { $0.name.hasPrefix("Bar ") }.count, NightDraftRules.maxLookups)
+        let unnamed = model.stops.filter { !$0.name.hasPrefix("Bar ") }
+        XCTAssertTrue(unnamed.allSatisfy { $0.asking && $0.savedSpot.latitude == nil }, "asked about, with no map spot")
+    }
+
+    // MARK: Photos in memory
+
+    /// Every photo of the night was held at upload size: up to 48 of them, about 8 MB each.
+    func testANightKeepsSmallPhotosAndUploadsTheFullOnes() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let camera = UIGraphicsImageRenderer(size: CGSize(width: 2400, height: 1800), format: format).image { ctx in
+            UIColor.orange.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 2400, height: 1800))
+        }
+        let kept = await UploadJPEGs.screenCopyInBackground(of: camera)
+        XCTAssertEqual(kept.size, CGSize(width: 800, height: 600))
+        XCTAssertTrue(UploadJPEGs.missing([kept]).isEmpty, "nothing left to encode")
+        let sent = try XCTUnwrap(kept.uploadJPEG().flatMap(UIImage.init(data:)))
+        XCTAssertEqual(sent.size, CGSize(width: 1600, height: 1200))
+        XCTAssertEqual(kept.uploadSized.size, CGSize(width: 1600, height: 1200), "the share card's")
+        XCTAssertTrue(camera.uploadSized === camera, "a photo that isn't a copy is itself")
+
+        // Closed and opened again, the draft sends the same bytes.
+        let store = LogDraftStore(folder: folder, ownerId: { "a" })
+        var flow = FlowState()
+        flow.title = "Smalls"
+        flow.stops = [StopDraft(tmpId: "t1", name: "Smalls", category: .drinks, photos: [kept])]
+        XCTAssertTrue(store.save(flow))
+        let back = try XCTUnwrap(LogDraftStore(folder: folder, ownerId: { "a" }).load()?.stops.first?.photos.first)
+        XCTAssertEqual(back.uploadJPEG(), kept.uploadJPEG())
+    }
 }

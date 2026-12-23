@@ -4743,7 +4743,7 @@ final class SupabaseAPI {
     /// it (by sort_order, and only if the name there still matches) and uploads it on its own.
     private func uploadStagedStopPhotos(_ staged: [PendingStopPhoto], nightId: String, uid: String,
                                         stopIdBySort: [Int: String], stopNames: [String]) async {
-        for var item in staged {
+        for var item in staged where item.belongs(to: uid) {
             if item.stopId == nil, let sid = stopIdBySort[item.sortOrder],
                stopNames.indices.contains(item.sortOrder),
                sameStopName(stopNames[item.sortOrder], item.stopName) {
@@ -4773,7 +4773,7 @@ final class SupabaseAPI {
         }
         // Photos dropped since the batch was taken (log out clears the queue) are not sent.
         var work: [PendingStopPhoto] = []
-        for photo in batch {
+        for photo in batch where photo.belongs(to: uid) {
             if await StopPhotoUploads.shared.isQueued(photo.id) { work.append(photo) }
         }
         guard !work.isEmpty else { return }
@@ -6158,6 +6158,14 @@ struct PendingStopPhoto: Codable, Identifiable, Equatable {
     var url: String?
     /// Why the last try failed. nil means it hasn't been tried yet.
     var problem: String?
+    /// The account that added it. Only that account ever sends it. Nil in a queue written before this
+    /// was kept, which was always the signed-in account's.
+    var ownerId: String? = nil
+
+    func belongs(to userId: String?) -> Bool {
+        guard let ownerId else { return true }
+        return ownerId.caseInsensitiveCompare(userId ?? "") == .orderedSame
+    }
 }
 
 extension Notification.Name {
@@ -6191,6 +6199,8 @@ final class StopPhotoUploads: ObservableObject {
     @Published private(set) var landed = 0
 
     private let folder: URL
+    /// Photos of accounts signed out on this phone, a folder each (`setAside`).
+    private let keptFolder: URL
     /// Bytes staged during this run, so the first upload doesn't read them back from disk.
     private var fresh: [String: Data] = [:]
     /// Nights that asked for another pass while one was running.
@@ -6200,6 +6210,7 @@ final class StopPhotoUploads: ObservableObject {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         folder = base.appendingPathComponent("StopPhotoUploads", isDirectory: true)
+        keptFolder = base.appendingPathComponent("StopPhotosKept", isDirectory: true)
         readQueue()
     }
 
@@ -6257,7 +6268,8 @@ final class StopPhotoUploads: ObservableObject {
                 }
                 added.append(PendingStopPhoto(id: id, nightId: nightId, localStopId: group.localStopId,
                                               stopName: group.stopName, sortOrder: group.sortOrder,
-                                              stopId: group.stopId, url: nil, problem: nil))
+                                              stopId: group.stopId, url: nil, problem: nil,
+                                              ownerId: SupabaseAPI.shared.userId))
             }
         }
         guard !added.isEmpty else { return }
@@ -6343,7 +6355,90 @@ final class StopPhotoUploads: ObservableObject {
         forget(Set(pending(for: nightId).map { $0.id }))
     }
 
-    /// Log out or delete account: drops every waiting photo and its file, busy or not. A pass
+    /// Sign-out, chosen or not: the queue is emptied (`removeAll`), and the photos that hadn't
+    /// uploaded wait in their own account's folder until it signs in again (`bringBack`). Nothing
+    /// shows or sends them meanwhile. `fallbackOwner` is whose the queue is, for a photo that doesn't
+    /// say; with neither, it is dropped.
+    func setAside(fallbackOwner: String?) {
+        // Written before the phone was unlocked: read now, or it would be deleted unseen.
+        if queueUnread { readQueue() }
+        for (owner, photos) in Dictionary(grouping: items, by: { Self.folderName($0.ownerId ?? fallbackOwner) }) {
+            guard let owner else { continue }
+            let home = keptFolder.appendingPathComponent(owner, isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+                var kept = keptPhotos(in: home)
+                for photo in photos where !kept.contains(where: { $0.id == photo.id }) {
+                    let copy = home.appendingPathComponent("\(photo.id).jpg")
+                    // Moved, so a full phone can keep them too. Written only when its file never was.
+                    let moved = (try? FileManager.default.moveItem(at: file(photo.id), to: copy)) != nil
+                    let written = moved || (fresh[photo.id].map { (try? $0.write(to: copy, options: .atomic)) != nil } ?? false)
+                    if written { kept.append(photo) }
+                }
+                try JSONEncoder().encode(kept).write(to: home.appendingPathComponent("queue.json"), options: .atomic)
+            } catch {
+                ErrorReporter.shared.report(error, source: "StopPhotoUploads.setAside")
+            }
+        }
+        removeAll()
+    }
+
+    /// The account signed in again: its photos go back in the queue, to be sent like any that failed.
+    /// Only `ownerId`'s own folder is read. True when there were any.
+    @discardableResult
+    func bringBack(ownerId: String?) -> Bool {
+        guard let name = Self.folderName(ownerId), let ownerId else { return false }
+        let home = keptFolder.appendingPathComponent(name, isDirectory: true)
+        let kept = keptPhotos(in: home)
+        guard !kept.isEmpty else { return false }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var back: [PendingStopPhoto] = []
+        for var photo in kept where !isQueued(photo.id) {
+            guard let jpeg = try? Data(contentsOf: home.appendingPathComponent("\(photo.id).jpg")),
+                  (try? jpeg.write(to: file(photo.id), options: .atomic)) != nil else { continue }
+            photo.ownerId = ownerId
+            photo.problem = photo.problem ?? "The upload was interrupted."
+            back.append(photo)
+        }
+        items += back
+        guard save() else {
+            // Not on disk: they stay where they are for the next load, never in both places.
+            let ids = Set(back.map(\.id))
+            items.removeAll { ids.contains($0.id) }
+            return false
+        }
+        // One whose file couldn't be read now stays for next time; one with no file is gone.
+        let unread = kept.filter { photo in
+            !isQueued(photo.id)
+                && FileManager.default.fileExists(atPath: home.appendingPathComponent("\(photo.id).jpg").path)
+        }
+        if !unread.isEmpty, let data = try? JSONEncoder().encode(unread) {
+            try? data.write(to: home.appendingPathComponent("queue.json"), options: .atomic)
+            for photo in back { try? FileManager.default.removeItem(at: home.appendingPathComponent("\(photo.id).jpg")) }
+        } else {
+            try? FileManager.default.removeItem(at: home)
+        }
+        return !back.isEmpty
+    }
+
+    /// Delete account: what waited for it here goes too.
+    func forgetKept(ownerId: String) {
+        guard let name = Self.folderName(ownerId) else { return }
+        try? FileManager.default.removeItem(at: keptFolder.appendingPathComponent(name, isDirectory: true))
+    }
+
+    private func keptPhotos(in home: URL) -> [PendingStopPhoto] {
+        guard let data = try? Data(contentsOf: home.appendingPathComponent("queue.json")) else { return [] }
+        return (try? JSONDecoder().decode([PendingStopPhoto].self, from: data)) ?? []
+    }
+
+    /// An account's folder, or nil without one.
+    private static func folderName(_ ownerId: String?) -> String? {
+        let name = NightOutbox.safeName(ownerId ?? "")
+        return name.isEmpty ? nil : name
+    }
+
+    /// Delete account (and `setAside`): drops every waiting photo and its file, busy or not. A pass
     /// that is still running checks `isQueued` before each request, so it stops at its next step
     /// instead of sending this account's photos with whatever session is stored next, and its
     /// later `update`/`fail`/`finish`/`release` calls find nothing to change.
@@ -6374,16 +6469,20 @@ final class StopPhotoUploads: ObservableObject {
 
     private func file(_ id: String) -> URL { folder.appendingPathComponent("\(id).jpg") }
 
-    private func save() {
+    /// False when the queue isn't on disk as it is now.
+    @discardableResult
+    private func save() -> Bool {
         if queueUnread { readQueue() }
         // Still can't be read: the photos stay in memory for this run, and the next change tries again.
-        guard !queueUnread else { return }
+        guard !queueUnread else { return false }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let data = try JSONEncoder().encode(items)
             try data.write(to: folder.appendingPathComponent("queue.json"), options: .atomic)
+            return true
         } catch {
             ErrorReporter.shared.report(error, source: "StopPhotoUploads.save queue")
+            return false
         }
     }
 }

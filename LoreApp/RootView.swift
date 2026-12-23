@@ -392,6 +392,10 @@ final class AppModel: ObservableObject {
                 ranksUnsent = true
             }
             db = library
+            // Stop photos this account hadn't sent when it was signed out here.
+            if StopPhotoUploads.shared.bringBack(ownerId: userId) {
+                StopPhotoUploads.shared.retryFailed(except: nightsNotYetSaved)
+            }
             refreshEditConflicts()
             // Only now does `db` hold the server's library, so counts read from it are real.
             libraryLoaded = true

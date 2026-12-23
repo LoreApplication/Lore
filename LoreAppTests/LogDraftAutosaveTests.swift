@@ -666,6 +666,19 @@ final class LogDraftAutosaveTests: XCTestCase {
         XCTAssertEqual(s.savedDraft()?.stops.map(\.name), ["Dante"])
     }
 
+    /// Ranked from the morning draft, the night's own typed draft stayed, and "+" opened it again.
+    func testANightLoggedAnotherWayTakesItsTypedDraft() {
+        let s = store()
+        let typed = LogDraftSession(store: s)
+        var flow = open(typed)
+        flow.title = "Smalls"
+        typed.flowChanged(flow)
+        s.nightLogged(date: "2026-12-11")
+        XCTAssertTrue(s.hasDraft, "another night's stays")
+        s.nightLogged(date: flow.date)
+        XCTAssertFalse(s.hasDraft)
+    }
+
     func testSavingTheNightDeletesTheDraftAndItsPhotos() {
         let s = store()
         let session = LogDraftSession(store: s)

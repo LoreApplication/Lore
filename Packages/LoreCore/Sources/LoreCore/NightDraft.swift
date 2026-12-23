@@ -126,6 +126,9 @@ public struct DraftStop: Equatable {
     /// when, how high, and what their frames show), but they aren't photos: nothing here is ever
     /// uploaded with the night.
     public var clipIds: [String]
+    /// A stay past 5 AM that was probably a late stop but could be a home
+    /// (`NightDraftRules.overnight`): always asked about, and never named by its street.
+    public var maybeHome = false
 
     public init(source: Source, arrival: Date, departure: Date, latitude: Double, longitude: Double,
                 photoIds: [String] = [], eventName: String? = nil, eventTitle: String? = nil,
@@ -434,22 +437,99 @@ public enum NightDraftRules {
 
     // MARK: Home
 
-    /// Where you slept, from the visit log: every visit that covers 5 AM (`sleepHour`) on some
-    /// day. A visit with no departure yet runs until `now`, or until the next one began: the phone
-    /// missed its departure (it died at the bar), and the bar isn't home.
-    public static func sleepPlaces(in log: [DraftVisit], now: Date, calendar: Calendar) -> [DraftVisit] {
-        log.filter { visit in
-            let nextArrival = log.map(\.arrival).filter { $0 > visit.arrival }.min() ?? now
-            let end = visit.departure ?? min(nextArrival, now)
+    /// Shorter than this isn't a night's sleep.
+    public static let sleepDwell: TimeInterval = 6 * 60 * 60
+    /// A late stop starts at 9 PM or after, when nothing says yet where you live.
+    static let lateStopStartHour = 21
+    /// Leaving a late stop, the next place is reached within this long...
+    static let afterLateStop: TimeInterval = 3 * 60 * 60
+    /// ...and staying there this long is going to bed.
+    static let morningBedDwell: TimeInterval = 3 * 60 * 60
+
+    /// The visits that covered 5 AM (`sleepHour`), sorted into where you slept and where you were just
+    /// out very late (a New Year's party until 5:30).
+    struct Overnight {
+        /// Where you slept. Homes: never a stop.
+        var slept: [DraftVisit] = []
+        /// Late stops that could still be a home. Asked about, never sure, and never named by street.
+        var maybeHome: [DraftVisit] = []
+    }
+
+    /// 5 AM alone says little, so home is told by what else is known. It's where you slept when you
+    /// were still there at 7 AM, or it's a place you sleep (still there at 7 on another night, or two
+    /// nights of `sleepDwell`). Left between 5 and 7 it was a late stop when you live elsewhere. With
+    /// no home known yet it's one only if you came after 9 PM and went straight on, and either it was
+    /// too short to sleep or you went back where you'd come from. Anything else counts as home.
+    static func overnight(in log: [DraftVisit], now: Date, calendar: Calendar) -> Overnight {
+        struct Stay { let index: Int; let night: Date; let end: Date; let stayed: Bool; let long: Bool }
+        func near(_ a: DraftVisit, _ b: DraftVisit) -> Bool {
+            draftDistanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) <= homeMeters
+        }
+        func following(_ visit: DraftVisit) -> DraftVisit? {
+            log.filter { $0.arrival > visit.arrival }.min { $0.arrival < $1.arrival }
+        }
+        func leaving(_ visit: DraftVisit) -> Date {
+            visit.departure ?? min(following(visit)?.arrival ?? now, now)
+        }
+        var stays: [Stay] = []
+        for (i, visit) in log.enumerated() {
+            let end = leaving(visit)
             guard end > visit.arrival,
                   var mark = calendar.date(bySettingHour: sleepHour, minute: 0, second: 0, of: visit.arrival)
-            else { return false }
+            else { continue }
             if mark < visit.arrival {
-                guard let next = calendar.date(byAdding: .day, value: 1, to: mark) else { return false }
+                guard let next = calendar.date(byAdding: .day, value: 1, to: mark) else { continue }
                 mark = next
             }
-            return mark <= end
+            guard mark <= end else { continue }
+            let morning = calendar.date(bySettingHour: nightAfterMidnightEndHour, minute: 0, second: 0, of: mark) ?? mark
+            stays.append(Stay(index: i, night: mark, end: end, stayed: end >= morning,
+                              long: end.timeIntervalSince(visit.arrival) >= sleepDwell))
         }
+
+        let stayed = stays.filter(\.stayed)
+        // Two nights slept at one place: that's where you live.
+        let regular = stays.filter { s in
+            (s.stayed || s.long) && stays.contains { other in
+                (other.stayed || other.long) && other.night != s.night && near(log[other.index], log[s.index])
+            }
+        }
+        var out = Overnight()
+        for s in stays {
+            let visit = log[s.index]
+            if s.stayed || (stayed + regular).contains(where: { near(log[$0.index], visit) }) {
+                out.slept.append(visit)
+                continue
+            }
+            let onward = following(visit).flatMap { v in
+                !near(v, visit) && v.arrival.timeIntervalSince(s.end) <= afterLateStop ? v : nil
+            }
+            if regular.isEmpty {
+                let before = log.filter { $0.arrival < visit.arrival }.max { $0.arrival < $1.arrival }
+                let wentBack = onward.map { o in before.map { near($0, o) } ?? false } ?? false
+                let hour = calendar.component(.hour, from: visit.arrival)
+                let cameLate = hour >= lateStopStartHour || hour < sleepHour
+                guard onward != nil, cameLate, !s.long || wentBack else {
+                    out.slept.append(visit)
+                    continue
+                }
+            }
+            if regular.isEmpty || s.long { out.maybeHome.append(visit) }
+            // The bed you got to after it is home too: it never covered 5 AM itself, so an early
+            // evening there would have been a stop.
+            if let onward, leaving(onward).timeIntervalSince(onward.arrival) >= morningBedDwell {
+                out.slept.append(onward)
+            }
+        }
+        return out
+    }
+
+    /// Where you slept, from the visit log (`overnight`), oldest first. A visit with no departure yet
+    /// runs until `now`, or until the next one began: the phone missed its departure (it died at the
+    /// bar), and the bar isn't home.
+    public static func sleepPlaces(in log: [DraftVisit], now: Date, calendar: Calendar) -> [DraftVisit] {
+        let slept = overnight(in: log, now: now, calendar: calendar).slept
+        return log.filter { slept.contains($0) }
     }
 
     // MARK: Stops
@@ -468,7 +548,8 @@ public enum NightDraftRules {
         guard let window = window(nightDate: nightDate, calendar: calendar),
               let draftStart = photoWindow(nightDate: nightDate, calendar: calendar)?.start
         else { return [] }
-        let homes = sleepPlaces(in: log, now: now, calendar: calendar)
+        let sorted = overnight(in: log, now: now, calendar: calendar)
+        let homes = sorted.slept
         let kept = log.filter { v in
             // Still there at the end of the night, or no departure yet: where you slept.
             guard let departure = v.departure, departure <= window.end else { return false }
@@ -481,8 +562,10 @@ public enum NightDraftRules {
         }
         .sorted { $0.arrival < $1.arrival }
         return merge(kept.map { v in
-            DraftStop(source: .visit, arrival: v.arrival, departure: v.departure ?? v.arrival,
-                      latitude: v.latitude, longitude: v.longitude, accuracy: v.accuracy)
+            var stop = DraftStop(source: .visit, arrival: v.arrival, departure: v.departure ?? v.arrival,
+                                 latitude: v.latitude, longitude: v.longitude, accuracy: v.accuracy)
+            stop.maybeHome = sorted.maybeHome.contains(v)
+            return stop
         })
     }
 
@@ -502,6 +585,7 @@ public enum NightDraftRules {
                 }
                 last.arrival = min(last.arrival, stop.arrival)
                 last.departure = max(last.departure, stop.departure)
+                last.maybeHome = last.maybeHome || stop.maybeHome
                 last.photoIds += stop.photoIds
                 last.clipIds += stop.clipIds
                 result[result.count - 1] = last
@@ -569,17 +653,32 @@ public enum NightDraftRules {
         return stops
     }
 
-    /// The most stops a draft looks up places for.
-    public static let maxLookups = 8
+    /// The most stops a draft looks up places for. Apple Maps slows an app that asks for many more.
+    public static let maxLookups = 12
+    /// How many stops the afternoon may fill a draft up to.
+    public static let maxWithAfternoon = 8
 
-    /// The stops worth looking up: at most `limit`, oldest first. The night's come first, then the
-    /// latest of the afternoon's, so a long day out never pushes the night off its own draft.
+    /// The stops a draft has, oldest first: every one of the night's, however long the crawl, then the
+    /// latest of the afternoon's up to `limit`, so a long day out never pushes the night off its own
+    /// draft.
     public static func lookupStops(_ stops: [DraftStop], nightDate: String, calendar: Calendar,
-                                   limit: Int = maxLookups) -> [DraftStop] {
+                                   limit: Int = maxWithAfternoon) -> [DraftStop] {
         guard stops.count > limit, let night = window(nightDate: nightDate, calendar: calendar) else { return stops }
-        let evening = stops.filter { $0.departure >= night.start }.prefix(limit)
-        let afternoon = stops.filter { $0.departure < night.start }.suffix(limit - evening.count)
+        let evening = stops.filter { $0.departure >= night.start }
+        let afternoon = stops.filter { $0.departure < night.start }.suffix(max(0, limit - evening.count))
         return (afternoon + evening).sorted { $0.arrival < $1.arrival }
+    }
+
+    /// Which of a draft's stops to look places up for, by index: all of them up to `limit`, else the
+    /// ones you spent longest at. The rest are asked about with no place, for the person to name.
+    public static func lookups(_ stops: [DraftStop], limit: Int = maxLookups) -> Set<Int> {
+        guard stops.count > limit else { return Set(stops.indices) }
+        let ranked = stops.indices.sorted { a, b in
+            if stops[a].dwell != stops[b].dwell { return stops[a].dwell > stops[b].dwell }
+            if stops[a].mediaIds.count != stops[b].mediaIds.count { return stops[a].mediaIds.count > stops[b].mediaIds.count }
+            return a < b
+        }
+        return Set(ranked.prefix(max(0, limit)))
     }
 
     /// The stop a located photo was taken at: within `photoMeters`, during the stay (with
@@ -843,10 +942,11 @@ public enum NightDraftRules {
     }
 
     /// The question to ask Lore's server about a draft's stops (`deepvision_signals`), each under
-    /// its place in `stops` ("0", "1", …).
-    public static func crowdQuery(for stops: [DraftStop], calendar: Calendar) -> DeepvisionCrowdQuery {
-        DeepvisionCrowdQuery(stops.enumerated().compactMap { i, stop in
-            DeepvisionCrowdQuery.Stop(key: String(i), latitude: stop.latitude, longitude: stop.longitude,
+    /// its place in `stops` ("0", "1", …). `only`: the ones to ask about (`lookups`); nil for all.
+    public static func crowdQuery(for stops: [DraftStop], only: Set<Int>? = nil, calendar: Calendar) -> DeepvisionCrowdQuery {
+        DeepvisionCrowdQuery(stops.enumerated().compactMap { i, stop -> DeepvisionCrowdQuery.Stop? in
+            guard only?.contains(i) != false else { return nil }
+            return DeepvisionCrowdQuery.Stop(key: String(i), latitude: stop.latitude, longitude: stop.longitude,
                                       arrival: stop.arrival, departure: stop.departure, calendar: calendar)
         })
     }
@@ -867,7 +967,7 @@ public enum NightDraftRules {
     /// Deepvision can make a shorter visit sure (`DraftVenueMatch.verdict`): a calendar plan the
     /// phone kept (locked), or a visit the phone stayed still for (`motionSureDwell`).
     public static func isSure(_ stop: DraftStop, match: DraftVenueMatch?) -> Bool {
-        guard let match, match.isStrong else { return false }
+        guard let match, match.isStrong, !stop.maybeHome else { return false }
         return staysLongEnough(stop, match: match)
     }
 
@@ -921,7 +1021,7 @@ public enum NightDraftRules {
         let onlyHomes = stops.indices.allSatisfy {
             match($0) == nil && stops[$0].eventName == nil && stops[$0].source != .calendar
         } && stops.indices.contains {
-            staysLongEnough(stops[$0], match: nil) && ($0 >= transit.count || transit[$0] == .venue)
+            !stops[$0].maybeHome && staysLongEnough(stops[$0], match: nil) && ($0 >= transit.count || transit[$0] == .venue)
         }
         let assessed = stops.enumerated().map { i, stop -> AssessedDraftStop in
             AssessedDraftStop(stop: stop, match: match(i), isSure: isSure(stop, match: match(i)),
@@ -929,7 +1029,7 @@ public enum NightDraftRules {
         }
         let offers = onlyHomes || assessed.contains {
             $0.isSure || $0.stop.source == .calendar
-                || ($0.match?.isTied == true && staysLongEnough($0.stop, match: $0.match))
+                || ($0.match?.isTied == true && !$0.stop.maybeHome && staysLongEnough($0.stop, match: $0.match))
         }
         return NightDraftAssessment(stops: assessed, offers: offers)
     }

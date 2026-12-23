@@ -654,7 +654,7 @@ struct WrappingPlaceholder: ViewModifier {
 /// replaces the "Lore" title that was set in `Theme.display` on the header and on login.
 struct LoreWordmark: View {
     /// How big it's drawn: the header's mark, or the Feed's title (the facelift's "lore." in place
-    /// of the word "Feed", 58 pt tall as in the Orbit nav mockup).
+    /// of the word "Feed").
     enum Size: Equatable {
         case header, feedTitle
 
@@ -675,9 +675,10 @@ struct LoreWordmark: View {
     static let baseHeight: CGFloat = 26
     /// The most it grows with large text sizes: it's a logo, not text to read.
     static let maxHeight: CGFloat = 36
-    /// The Feed's title: 58 pt at the default size (the mockup's), growing a little at most.
-    static let feedTitleBaseHeight: CGFloat = 58
-    static let feedTitleMaxHeight: CGFloat = 64
+    /// The Feed's title: 44 pt at the default size (`FeedHeaderSpec`; the mockup's was 58), growing
+    /// a little at most.
+    static let feedTitleBaseHeight = CGFloat(FeedHeaderSpec.wordmark)
+    static let feedTitleMaxHeight = CGFloat(FeedHeaderSpec.wordmarkMax)
 
     /// The drawn height for `scaled`, the base height scaled for the text size.
     static func height(scaled: CGFloat) -> CGFloat { min(scaled, maxHeight) }

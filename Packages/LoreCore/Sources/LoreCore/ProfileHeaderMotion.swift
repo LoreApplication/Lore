@@ -29,8 +29,8 @@ public enum ProfileHeaderMotion {
         reduceMotion || !plays ? .still : .drop
     }
 
-    /// The tile's height before it has been measured: a name, a handle and a row of stats.
-    public static let fallbackHeight = 260.0
+    /// The tile's height before it has been measured: photo, name, stats and buttons.
+    public static let fallbackHeight = ProfileBannerSpec.height
 
     /// How far above its place the tile starts: clear of the top edge, so it comes in from
     /// off-screen, whatever its height.
@@ -56,15 +56,17 @@ public enum ProfileHeaderMotion {
 // MARK: - The slim card over the page
 
 public enum ProfileHeaderPin {
-    /// How much of the tile is still showing when the slim card starts to come in.
-    public static let tuck = 72.0
+    /// How much of the tile is still showing when the slim card starts to come in: less than the
+    /// foot and half a button, so the card never comes down over Following and Edit profile while
+    /// you can still tap them.
+    public static let tuck = 24.0
     /// Points of scrolling the card takes to come all the way in.
     public static let ramp = 56.0
     /// The slim card starts this far down from its place and settles up into it.
     public static let slide = 14.0
 
     /// The scroll offset (points scrolled down from the top) the slim card starts coming in at:
-    /// the tile's foot is `tuck` from the top. Never so early it shows over the stats.
+    /// the tile's foot is `tuck` from the top. Never so early it shows over the stats or the buttons.
     public static func start(tileHeight: Double?) -> Double {
         let h = tileHeight.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? ProfileHeaderMotion.fallbackHeight
         return max(h - tuck, 40)

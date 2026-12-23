@@ -104,14 +104,26 @@ final class LoreWordmarkTests: XCTestCase {
 
     // MARK: Where it's used
 
-    func testHeaderDrawsWithTheWordmarkOnBothTabs() throws {
-        for tab in [AppTab.feed, .profile] {
-            for size in [DynamicTypeSize.large, .accessibility3] {
-                let image = try XCTUnwrap(render(HeaderView(tab: tab), size: size, width: 390), "\(tab) \(size)")
-                // Wordmark, subtitle and padding: at least as tall as the mark plus the 18pt top.
-                XCTAssertGreaterThan(image.size.height, LoreWordmark.baseHeight + 18, "\(tab) \(size)")
-                XCTAssertLessThanOrEqual(image.size.width, 390.5, "\(tab) \(size)")
-            }
+    func testFeedHeaderDrawsWithTheWordmark() throws {
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let image = try XCTUnwrap(render(HeaderView(tab: .feed), size: size, width: 390), "\(size)")
+            // Wordmark, date line and padding.
+            XCTAssertGreaterThan(image.size.height, LoreWordmark.feedTitleBaseHeight + 9, "\(size)")
+            XCTAssertLessThanOrEqual(image.size.width, 390.5, "\(size)")
+        }
+    }
+
+    /// Profile has no app name over it (Ben, Dec 22): only the strip that keeps the banner off the
+    /// status bar, at every text size.
+    func testProfileHasNoTopBar() throws {
+        XCTAssertFalse(HeaderView.showsBar(on: .profile))
+        XCTAssertTrue(HeaderView.showsBar(on: .feed))
+        for size in [DynamicTypeSize.large, .accessibility3] {
+            let image = try XCTUnwrap(render(HeaderView(tab: .profile), size: size, width: 390), "\(size)")
+            XCTAssertLessThanOrEqual(image.size.height, 5, "\(size)")
+        }
+        try ScreenElements.read(HeaderView(tab: .profile), height: 200) { elements in
+            XCTAssertFalse(ScreenElements.labels(elements).contains(LoreWordmark.accessibilityLabel))
         }
     }
 

@@ -318,36 +318,50 @@ struct ProfileV2TabBar: View {
 struct ProfileTileStat: Identifiable, Equatable {
     let value: String
     let label: String
+    /// The weeks behind "weeks in a row", for its heat. Nil for every other stat.
+    var streakWeeks: Int? = nil
     var id: String { label }
+    /// Drawn on the banner's ink chip, in this heat (from 2 weeks on).
+    var chipHeat: StreakHeatTier? {
+        streakWeeks.flatMap { StreakHeatBanner.showsChip(weeks: $0) ? StreakHeatTier(weeks: $0) : nil }
+    }
+    var showsChip: Bool { chipHeat != nil }
     /// What VoiceOver reads: "60 nights", "3 weeks in a row", "Top 5% in NYC" (one phrase, not
     /// "60, nights").
     var spoken: String { "\(value) \(label)" }
 }
 
 /// The profile header as the mockups draw it (`.phead`): the pastel gradient with a grain and two
-/// soft blobs, 36 pt corners at the foot; a dark round avatar with its initial in Gelasio; the
-/// name in Gelasio semibold italic 48; @username; and the stats in it, Gelasio numbers over DM
-/// Mono labels with a hairline between. Round glass buttons on the right (share, settings).
-struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
+/// soft blobs; a dark round avatar with its initial in Gelasio and your @handle beside it; round
+/// glass buttons on the right (share, settings); your name; then your stats, Gelasio numbers over
+/// DM Mono labels, with Following and Edit profile by them. A card of its own since Profile lost
+/// the app name over it (Ben, Dec 22 2026). Its sizes are LoreCore's `ProfileBannerSpec`. The
+/// gradient is the same in light and dark mode, so everything on it is too.
+struct FaceliftProfileTile<Avatar: View, Actions: View, Buttons: View>: View {
     let name: String
     let username: String
     let stats: [ProfileTileStat]
     /// Your name font (Make it yours, `NameFontChoice`); Glam, the mockups' Playfair, by default.
-    var nameFont: Font = FaceliftProfileHeader.nameFont
+    var nameFont: Font = Facelift.Fonts.name(CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     @ViewBuilder let avatar: () -> Avatar
     @ViewBuilder let actions: () -> Actions
+    @ViewBuilder let buttons: () -> Buttons
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private typealias Spec = ProfileBannerSpec
+
+    /// The handle sits by the photo until big text leaves it no room there; then it goes under
+    /// the name.
+    private var handleByPhoto: Bool { typeSize <= .xLarge }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 avatar()
+                if handleByPhoto { handle }
                 Spacer(minLength: 0)
                 actions()
             }
-            // Launch 1.1: the facelift's profile header look (#365, the approved mockups): the big
-            // Playfair Display Bold Italic name and its handle, on the dusk gradient, with #356's
-            // stats and Share / Settings kept in the tile. The name is in the font you picked.
             Text(name)
                 .font(nameFont).kerning(-0.5)
                 .foregroundColor(Facelift.Colors.ink)
@@ -355,50 +369,187 @@ struct FaceliftProfileTile<Avatar: View, Actions: View>: View {
                 .minimumScaleFactor(0.45)
                 // The italic's last letter leans past its advance.
                 .padding(.trailing, 6)
-                .padding(.top, 10)
+                .padding(.top, CGFloat(Spec.nameGap))
                 .accessibilityAddTraits(.isHeader)
-            if !username.isEmpty {
-                Text("@\(username)")
-                    .font(FaceliftProfileHeader.handleFont)
-                    .foregroundColor(Facelift.Colors.ink.opacity(0.72))
-                    .lineLimit(1)
-                    .padding(.top, 2)
-            }
-            if !stats.isEmpty {
-                statsRow.padding(.top, 22)
-            }
+            if !handleByPhoto { handle }
+            foot.padding(.top, CGFloat(Spec.statsGap))
         }
-        .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 30)
+        .padding(.horizontal, CGFloat(Spec.inner))
+        .padding(.top, CGFloat(Spec.top)).padding(.bottom, CGFloat(Spec.bottom))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { ProfileTileGround() }
-        .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 36, bottomTrailingRadius: 36, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: CGFloat(Spec.radius), style: .continuous))
+    }
+
+    @ViewBuilder private var handle: some View {
+        if !username.isEmpty {
+            Text("@\(username)")
+                .font(FaceliftProfileHeader.handleFont)
+                .foregroundColor(Facelift.Colors.ink.opacity(0.72))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+    }
+
+    // MARK: Stats and buttons
+
+    /// The buttons at the end of the stats' row when it all fits (a wide phone, or few stats),
+    /// else on their own row right under them.
+    @ViewBuilder private var foot: some View {
+        if stats.isEmpty {
+            buttonRow
+        } else if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: CGFloat(Spec.buttonsGap)) {
+                ForEach(stats) { largeStat($0) }
+                buttonRow
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    statsRow
+                    Spacer(minLength: 16)
+                    HStack(spacing: CGFloat(Spec.buttonGap)) { buttons() }.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: CGFloat(Spec.buttonsGap)) {
+                    // On one line with hairlines between; at XL text the ones that don't fit wrap,
+                    // with no hairline left hanging at the end of a row.
+                    ViewThatFits(in: .horizontal) {
+                        statsRow
+                        WrapHStack(spacing: 14) { ForEach(stats) { statCell($0) } }
+                    }
+                    buttonRow
+                }
+            }
+        }
+    }
+
+    private var buttonRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: CGFloat(Spec.buttonGap)) { buttons() }
+            VStack(alignment: .leading, spacing: CGFloat(Spec.buttonGap)) { buttons() }
+        }
     }
 
     private var statsRow: some View {
-        WrapHStack(spacing: 0) {
+        HStack(spacing: 0) {
             ForEach(Array(stats.enumerated()), id: \.element.id) { index, stat in
-                HStack(spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(stat.value)
-                            .font(Facelift.Fonts.serifUpright(20, relativeTo: .title3))
-                            .tracking(-0.2)
-                            .foregroundColor(Facelift.Colors.ink)
-                        Text(stat.label)
-                            .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
-                            .foregroundColor(Facelift.Colors.ink.opacity(0.62))
-                    }
-                    .fixedSize()
-                    if index < stats.count - 1 {
+                if index > 0 {
+                    // The streak's chip has an edge of its own, so it needs no hairline by it.
+                    if stat.showsChip || stats[index - 1].showsChip {
+                        Color.clear.frame(width: 14, height: 1)
+                    } else {
                         Rectangle().fill(Facelift.Colors.ink.opacity(0.14)).frame(width: 1)
                             .padding(.horizontal, 16)
                             .accessibilityHidden(true)
                     }
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(stat.spoken))
-                .accessibilityAddTraits(.isStaticText)
+                statCell(stat)
             }
         }
+        .fixedSize()
+    }
+
+    /// The number over its label. From 2 weeks on the streak's sits on the ink chip, in its heat.
+    @ViewBuilder private func statCell(_ stat: ProfileTileStat) -> some View {
+        let cell = VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                if let heat = stat.chipHeat {
+                    StreakFlame(heat: heat, font: .system(.footnote, weight: .bold), onInk: true)
+                }
+                valueText(stat).tracking(-0.2)
+            }
+            labelText(stat)
+        }
+        .fixedSize()
+        Group {
+            if stat.showsChip {
+                cell
+                    .padding(.horizontal, CGFloat(Spec.chipHorizontal)).padding(.vertical, CGFloat(Spec.chipVertical))
+                    .background { chip }
+                    // Drawn into the gaps around the row, so the chip adds no height.
+                    .padding(.vertical, -CGFloat(Spec.chipVertical))
+            } else {
+                cell
+            }
+        }
+        .statSpoken(stat)
+    }
+
+    /// At accessibility sizes: "32 nights" on a line of its own, wrapping between words.
+    @ViewBuilder private func largeStat(_ stat: ProfileTileStat) -> some View {
+        let line = HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if let heat = stat.chipHeat {
+                StreakFlame(heat: heat, font: .system(.footnote, weight: .bold), onInk: true)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                valueText(stat)
+                labelText(stat).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        Group {
+            if stat.showsChip {
+                line.padding(.horizontal, CGFloat(Spec.chipHorizontal)).padding(.vertical, 6).background { chip }
+            } else {
+                line
+            }
+        }
+        .statSpoken(stat)
+    }
+
+    private var chip: some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(faceliftRGB(StreakHeatBanner.chip))
+    }
+
+    private func valueText(_ stat: ProfileTileStat) -> Text {
+        let text = Text(stat.value).font(Facelift.Fonts.serifUpright(20, relativeTo: .title3))
+        if let heat = stat.chipHeat { return text.foregroundStyle(heat.gradient(onInk: true)) }
+        return text.foregroundStyle(Facelift.Colors.ink)
+    }
+
+    private func labelText(_ stat: ProfileTileStat) -> some View {
+        Text(stat.label)
+            .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
+            .foregroundColor(stat.showsChip ? faceliftRGB(StreakHeatBanner.chipLabel)
+                                            : Facelift.Colors.ink.opacity(Spec.labelOpacity))
+    }
+}
+
+private extension View {
+    /// One phrase for VoiceOver: "32 nights".
+    func statSpoken(_ stat: ProfileTileStat) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(stat.spoken))
+            .accessibilityAddTraits(.isStaticText)
+    }
+}
+
+/// A capsule on the tile ("Following", "Edit profile"): 36 pt tall, 44 pt to tap, ink on white
+/// glass with a hairline of ink, so it reads on every part of the gradient.
+struct FaceliftTilePill: View {
+    let title: String
+    let hint: String
+    let action: () -> Void
+
+    var body: some View {
+        let outset = CGFloat(ProfileBannerSpec.buttonHitOutset)
+        Button(action: action) {
+            Text(title)
+                .font(.system(.footnote, weight: .semibold))
+                .foregroundColor(Facelift.Colors.ink)
+                // Whole at the largest text on a phone, smaller rather than cut on a narrow one.
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 14).padding(.vertical, 6)
+                .frame(minHeight: CGFloat(ProfileBannerSpec.button))
+                .background(Capsule().fill(Color.white.opacity(ProfileBannerSpec.buttonFillOpacity)))
+                .overlay(Capsule().strokeBorder(Facelift.Colors.ink.opacity(ProfileBannerSpec.buttonEdgeOpacity),
+                                                lineWidth: 1))
+                .padding(.vertical, outset)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // The tap area reaches past the capsule without spacing the rows out.
+        .padding(.vertical, -outset)
+        .accessibilityHint(hint)
     }
 }
 

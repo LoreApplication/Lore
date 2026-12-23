@@ -66,6 +66,61 @@ struct MatteFace: View {
     }
 }
 
+// MARK: - Streak heat
+
+/// A streak's flame in its heat (`StreakHeatTier`): grey while cold, then gold, orange, coral,
+/// magenta and white-hot, with a soft glow that grows with it. It holds still, so there's nothing
+/// for Reduce Motion to stop. Decorative: the words beside it carry the count.
+struct StreakFlame: View {
+    let heat: StreakHeatTier
+    var font: Font = Theme.caption
+    /// On the profile banner's ink chip, which is dark in both modes.
+    var onInk = false
+
+    var body: some View {
+        Image(systemName: heat.symbol)
+            .font(font)
+            .foregroundStyle(heat.gradient(onInk: onInk))
+            .shadow(color: heat.glowColor(onInk: onInk), radius: CGFloat(heat.style.glowRadius))
+            .accessibilityHidden(true)
+    }
+}
+
+extension StreakHeatTier {
+    /// The number and words on the page or a card.
+    var inkColor: Color { faceliftAdaptive(style.ink) }
+    /// The tint behind a streak pill.
+    var washColor: Color { faceliftAdaptive(style.wash) }
+
+    /// The flame's gradient. `onInk` is always the dark mode's bright pair.
+    func gradient(onInk: Bool = false) -> LinearGradient {
+        LinearGradient(colors: onInk ? [faceliftRGB(style.flameTop.dark), faceliftRGB(style.flameBottom.dark)]
+                                     : [faceliftAdaptive(style.flameTop), faceliftAdaptive(style.flameBottom)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    func glowColor(onInk: Bool = false) -> Color {
+        onInk ? faceliftRGB(style.glow.dark).opacity(style.glow.darkOpacity) : faceliftAdaptive(style.glow)
+    }
+}
+
+/// "5-week streak" with its flame, in its heat: the weekly recap's card, sheet and share image.
+struct StreakLine: View {
+    let line: String
+    let weeks: Int
+    var alignment: TextAlignment = .leading
+
+    var body: some View {
+        let heat = StreakHeatTier(weeks: weeks)
+        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceXS) {
+            StreakFlame(heat: heat)
+            Text(line).font(Theme.caption).fontWeight(.semibold).foregroundColor(heat.inkColor)
+                .multilineTextAlignment(alignment)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 // MARK: - GlowDot
 
 /// The glowing period: the pastel dot at the end of "lore." and "core memory.". It breathes

@@ -1796,28 +1796,6 @@ struct StopEditSheet: View {
 
 // MARK: - Who was there: one tap each
 
-/// `.fc`: a person's face: their initial on a matte color.
-struct LNFaceDot: View {
-    let name: String
-    var size: CGFloat = 36
-    var ringed = false
-
-    private static let mattes: [UInt32] = [0xC27C93, 0xC4835E, 0x6F977D, 0x8E7DB6, 0xBB9553, 0xBC7272, 0x5F9095, 0x8DA05E]
-
-    var body: some View {
-        let key = name.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value }
-        let hex = Self.mattes[Int(key % UInt32(Self.mattes.count))]
-        Text(name.first.map { String($0).uppercased() } ?? "?")
-            .font(.system(size: size * 0.38, weight: .semibold))
-            .foregroundColor(Color(red: 1, green: 0xF8 / 255, blue: 0xF1 / 255))
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                                             blue: Double(hex & 0xFF) / 255)))
-            .overlay(Circle().stroke(ringed ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card), lineWidth: ringed ? 2.2 : 1.5).padding(-2))
-            .accessibilityHidden(true)
-    }
-}
-
 // Launch 1.1: #366's own "Who was there?" (`WhoQuickView`) is replaced by #357's
 // (`WhoSuggestionsView`, in AddFlow), which goes on to the end page below.
 

@@ -39,6 +39,11 @@ final class WeekNightIndex {
         placePhotos = photos
     }
 
+    /// The places' photos under newly signed links; one Storage won't sign any more goes.
+    func replacePhotoURLs(_ links: SignedPhotoLinks) {
+        placePhotos = placePhotos.compactMapValues { links.link(for: $0) }
+    }
+
     /// Signing out: the next account starts with none of this one's nights.
     func clear() {
         nights = []

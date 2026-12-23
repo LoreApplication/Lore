@@ -3220,7 +3220,9 @@ struct RootView: View {
     /// Explore and Activity: full-bleed, no header.
     @ViewBuilder private var fullBleedTab: some View {
         switch tab {
-        case .explore: ExploreView(model: model, explore: explore, onLogNight: { showAddFlow = true })
+        case .explore:
+            ExploreView(model: model, explore: explore, onLogNight: { showAddFlow = true })
+                .signedPhotoReload(id: 0) { await ExplorePhotoIndex.shared.resignPhotos(week: .shared) }
         case .activity: ActivityView(model: model, activity: activity)
         // Profile v2's Lists tab (ListsHomeView.swift): a stand-in until its final layout.
         case .lists: ListsHomeView(model: model, onLogLastNight: logLastNight)

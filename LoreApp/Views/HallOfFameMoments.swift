@@ -652,7 +652,11 @@ struct OnThisDayMemoryView: View {
                 }
             }
         }
-        .task { photos = await HallOfFameMomentData.photos(night?.id ?? nightId) }
+        .signedPhotoReload(id: nightId) {
+            let loaded = await HallOfFameMomentData.photos(night?.id ?? nightId)
+            // A failed reload (offline) keeps the photos already showing.
+            if !Task.isCancelled, !loaded.isEmpty { photos = loaded }
+        }
         .hallOfFameSend($send)
         .sheet(isPresented: $openNight) {
             if let key = night?.id {
@@ -749,7 +753,7 @@ private struct OnThisDayPhotoStack: View {
         .contentShape(Rectangle())
         .onTapGesture { flip() }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(shown.isEmpty ? HallOfFame.title : "Photo \(front + 1) of \(shown.count)")
+        .accessibilityLabel(shown.isEmpty ? HallOfFame.title : "Photo \(front % shown.count + 1) of \(shown.count)")
         .accessibilityHint(shown.count > 1 ? OnThisDay.photosHint : "")
         .accessibilityAddTraits(.isImage)
         .accessibilityAction { flip() }
@@ -757,7 +761,9 @@ private struct OnThisDayPhotoStack: View {
 
     /// 0 for the photo on top, then each one further back.
     private func depth(of index: Int) -> Int {
-        (index - front + shown.count) % max(shown.count, 1)
+        // `front` can be past the end after a reload that brought fewer photos.
+        let n = max(shown.count, 1)
+        return ((index - front) % n + n) % n
     }
 
     private func photo(_ url: String, depth: Int) -> some View {

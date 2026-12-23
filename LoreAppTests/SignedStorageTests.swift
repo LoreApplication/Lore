@@ -76,7 +76,7 @@ final class SignedStorageTests: XCTestCase {
 
     // MARK: Night photos: photoIndex
 
-    func testPhotoIndexSignsEveryRowInOneCallAndFallsBackPerPhoto() async {
+    func testPhotoIndexSignsEveryRowInOneCallAndLeavesOutARefusedPhoto() async {
         let newPath = "\(uid)/\(nightId)/\(stopA)/new.jpg"
         let oldPath = "\(uid)/\(nightId)/1700000000_1234.jpg"
         let missing = "\(uid)/\(nightId)/gone.jpg"
@@ -101,8 +101,7 @@ final class SignedStorageTests: XCTestCase {
         XCTAssertEqual(index.byNight[nightId], [
             signedURL("night-photos", newPath),
             signedURL("night-photos", oldPath),
-            publicURL("night-photos", missing),     // couldn't be signed: falls back as before
-        ])
+        ], "Storage won't sign the third (gone, or not yours to see), so it isn't shown at all.")
         let signs = requests("POST", "/storage/v1/object/sign/night-photos")
         XCTAssertEqual(signs.count, 1, "One batched sign call per load.")
         let asked = (signs.first?.json as? [String: Any])?["paths"] as? [String] ?? []
@@ -245,7 +244,8 @@ final class SignedStorageTests: XCTestCase {
         refuse = [p]
         clock = clock.addingTimeInterval(40 * 60)
         let reload = await SupabaseAPI.shared.photoIndex(for: [ev], db: db, perStop: false)
-        XCTAssertEqual(reload.byNight[nightId], [publicURL("night-photos", p)])
+        XCTAssertTrue(reload.photosLoaded)
+        XCTAssertNil(reload.byNight[nightId], "Neither the old link nor the public one.")
     }
 
     func testARefusedPathsOldLinkDoesNotComeBackWhenALaterSignFails() async {
@@ -265,9 +265,10 @@ final class SignedStorageTests: XCTestCase {
         // Storage refuses the path while its old link still has 20 minutes left...
         refuse = [p]
         clock = clock.addingTimeInterval(40 * 60)
-        _ = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
+        let refused = await SupabaseAPI.shared.resolveNightPhotoURLs([p])
+        XCTAssertNil(refused[p])
 
-        // ...and then signing fails outright. The refusal still stands.
+        // ...and then signing fails outright. Its old link stays gone.
         signWorks = false
         clock = clock.addingTimeInterval(5 * 60)
         let later = await SupabaseAPI.shared.resolveNightPhotoURLs([p])

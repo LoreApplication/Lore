@@ -3612,14 +3612,21 @@ final class SupabaseAPI {
 
     /// Maps each stored night-photo value (a path, or an older row's full URL) to a signed URL.
     /// When the sign call fails, a link signed earlier that still works is used; anything else
-    /// that can't be signed falls back to its public URL. A value that isn't in our own
-    /// night-photos bucket (another host, an odd path) gets no entry at all: callers drop it.
+    /// that can't be signed falls back to its public URL. Two kinds get no entry at all, and
+    /// callers drop them: a value that isn't in our own night-photos bucket (another host, an odd
+    /// path), and a photo Storage answered it won't sign (gone, or not this person's to see).
     func resolveNightPhotoURLs(_ stored: [String]) async -> [String: String] {
         await resolveSignedURLs(stored, bucket: nightPhotoBucket)
     }
 
+    /// Signs the night photo links a screen is showing again, before they run out or after one
+    /// didn't load.
+    func refreshedPhotoLinks(_ shown: [String]) async -> SignedPhotoLinks {
+        SignedPhotoLinks(asked: shown, fresh: await resolveNightPhotoURLs(shown), base: base)
+    }
+
     /// Maps each stored `nights.card_url` value (a path, or an older row's full URL) to a signed
-    /// URL, the same way as night photos. Anything that can't be signed falls back to its public URL.
+    /// URL, the same way as night photos.
     func resolveNightCardURLs(_ stored: [String]) async -> [String: String] {
         await resolveSignedURLs(stored, bucket: nightCardBucket)
     }
@@ -3668,6 +3675,8 @@ final class SupabaseAPI {
         var seen = Set<String>()
         let paths = stored.compactMap(ownedPath).filter { seen.insert($0).inserted }
         var signed: [String: String] = [:]
+        // Paths Storage answered it won't sign.
+        var refused = Set<String>()
         // Cached links that still work but have too little time left to hand out again. Used
         // only if the sign call itself fails.
         var stillWorking: [String: String] = [:]
@@ -3701,9 +3710,13 @@ final class SupabaseAPI {
             }
             var fresh: [String: String] = [:]
             for (i, row) in rows.enumerated() {
-                guard let url = row.signedURL else { continue }
                 let key: String? = rows.count == chunk.count ? chunk[i] : row.path
-                if let k = key { fresh[k] = StorageObjectRef.absoluteURL(url, base: base) }
+                guard let k = key else { continue }
+                if let url = row.signedURL {
+                    fresh[k] = StorageObjectRef.absoluteURL(url, base: base)
+                } else {
+                    refused.insert(k)
+                }
             }
             signed.merge(fresh) { _, new in new }
             signedCacheLock.withLock {
@@ -3716,7 +3729,9 @@ final class SupabaseAPI {
         }
         var out: [String: String] = [:]
         for s in stored {
-            guard let p = ownedPath(s) else { continue }
+            // Refused: no public URL either. It doesn't load from a private bucket, and it would
+            // show a photo this person may not see while the bucket is public.
+            guard let p = ownedPath(s), !refused.contains(p) else { continue }
             // Not signed this time: a link already in hand (a card left open keeps its signed
             // link when signing fails) stays as it is; it is on our own host, or `ownedPath`
             // would have refused it. A bare path gets its public URL.
@@ -4575,7 +4590,7 @@ final class SupabaseAPI {
         return path
     }
 
-    /// Fetch photo URLs for a night: signed when possible, otherwise the public URL.
+    /// Fetch photo URLs for a night, signed (`resolveNightPhotoURLs`).
     func fetchNightPhotos(nightId: String) async throws -> [String] {
         let data = try await call("/rest/v1/night_photos",
                                   params: ["night_id": "eq.\(nightId)", "select": "url",
@@ -4584,7 +4599,8 @@ final class SupabaseAPI {
         let stored = (try decode([UrlRow].self, data)).map { $0.url }
         guard !stored.isEmpty else { return [] }
         let resolved = await resolveNightPhotoURLs(stored)
-        // A row that doesn't point into our own bucket (security audit L4) isn't shown.
+        // A row that doesn't point into our own bucket (security audit L4), or that Storage won't
+        // sign for this person, isn't shown.
         return stored.compactMap { resolved[$0] }
     }
 

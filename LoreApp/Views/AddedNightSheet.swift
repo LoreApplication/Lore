@@ -260,6 +260,9 @@ struct AddedNightSheet: View {
     let night: AddedNight
     let onAddYours: () -> Void
     let onLater: () -> Void
+    /// The photos' links signed again while the sheet is up: they were made when the night loaded,
+    /// which can be a while before the sheet had its turn on screen.
+    @State private var photoLinks = SignedPhotoLinks()
 
     var body: some View {
         ScrollView {
@@ -289,7 +292,7 @@ struct AddedNightSheet: View {
                 if let line = night.photosLine {
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         // Out to the card's edge, so a photo cut there reads as "more to the side".
-                        PhotoStrip(urls: night.photoURLs)
+                        PhotoStrip(urls: photoLinks.links(for: night.photoURLs))
                             .padding(.trailing, -Theme.spaceMD)
                         Text(line)
                             .font(Theme.body).foregroundColor(Theme.text)
@@ -317,6 +320,10 @@ struct AddedNightSheet: View {
         }
         .background(Theme.background.ignoresSafeArea())
         .presentationDragIndicator(.visible)
+        .signedPhotoReload(id: night.nightId) {
+            let links = await SupabaseAPI.shared.refreshedPhotoLinks(night.photoURLs)
+            if !Task.isCancelled { photoLinks = links }
+        }
     }
 }
 

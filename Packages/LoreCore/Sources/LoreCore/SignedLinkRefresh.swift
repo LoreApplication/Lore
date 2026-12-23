@@ -41,3 +41,37 @@ public enum SignedLinkRefresh {
         return false
     }
 }
+
+/// What signing a screen's photo links again gave: a new link for some, a refusal for others.
+///
+/// Storage refuses a photo that is gone, or that this person may no longer see (the night went
+/// private, a block, an unfollow). Those come off the screen. A link nothing was said about (a
+/// photo on the phone, a card that arrived meanwhile) stays as it is.
+public struct SignedPhotoLinks: Equatable, Sendable {
+    /// Old link -> new link.
+    public let fresh: [String: String]
+    /// Links Storage wouldn't sign again.
+    public let refused: Set<String>
+
+    public init(fresh: [String: String] = [:], refused: Set<String> = []) {
+        self.fresh = fresh
+        self.refused = refused
+    }
+
+    /// The answer for the links in `asked`. One of our own links (`SignedLinkRefresh.isResignable`)
+    /// that has none in `fresh` was refused.
+    public init(asked: [String], fresh: [String: String], base: String) {
+        self.init(fresh: fresh, refused: Set(asked.filter {
+            fresh[$0] == nil && SignedLinkRefresh.isResignable($0, base: base)
+        }))
+    }
+
+    /// The link to show in place of `old`, or nil when the photo comes off.
+    public func link(for old: String) -> String? {
+        if let new = fresh[old] { return new }
+        return refused.contains(old) ? nil : old
+    }
+
+    /// The same for a list, in order.
+    public func links(for old: [String]) -> [String] { old.compactMap { link(for: $0) } }
+}

@@ -240,6 +240,90 @@ final class SignedStorageFollowupTests: XCTestCase {
         XCTAssertEqual(signedPaths(), [p], "The sheet asked for a new link for its card's photo.")
     }
 
+    // MARK: Photos Storage won't sign, and screens left open (private night photos)
+
+    /// Storage's reply with no link for the paths in `refuse`, as for a night that went private.
+    nonisolated private static func signReply(_ rq: URLRequest, token: String, refuse: Set<String>) -> String {
+        let body = (try? JSONSerialization.jsonObject(with: rq.httpBody ?? Data())) as? [String: Any]
+        let rows: [[String: Any]] = (body?["paths"] as? [String] ?? []).map { p in
+            refuse.contains(p)
+                ? ["path": p, "signedURL": NSNull(), "error": "Either the object does not exist or you do not have access to it"]
+                : ["path": p, "signedURL": "/object/sign/night-photos/\(p)?token=\(token)", "error": NSNull()]
+        }
+        return String(data: try! JSONSerialization.data(withJSONObject: rows), encoding: .utf8)!
+    }
+
+    private func feedPost(stopPhotos: [String], photos: [String], cover: String?) -> FeedPost {
+        var post = FeedPost(id: nightId, who: "riley", initials: "R", when: "2h", title: "WV Holiday Bar Crawl",
+                            person: "", score: 8,
+                            stops: [FeedStop(name: "Dante", category: .drinks, subtype: nil, highlight: false,
+                                             repeatCount: 1, photoURLs: stopPhotos)],
+                            photoURLs: photos, rankContext: "", comments: 0)
+        post.nightId = nightId
+        post.coverURL = cover
+        return post
+    }
+
+    /// Re-signing left the cover on its old link, so it was no longer found among the photos and
+    /// the card (and Share) went to another photo.
+    func testTheChosenCoverStaysTheCoverAfterItsLinkIsSignedAgain() async {
+        let a = "\(uid)/\(nightId)/\(stopA)/a.jpg", b = "\(uid)/\(nightId)/b.jpg"
+        StubNetwork.start { rq in (200, Self.signReply(rq, token: "new", refuse: [])) }
+        var posts = [feedPost(stopPhotos: [signedURL(a, token: "old")], photos: [signedURL(b, token: "old")],
+                              cover: signedURL(b, token: "old"))]
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(posts.allPhotoURLs)
+        posts.replacePhotoURLs(links)
+        XCTAssertEqual(posts[0].coverURL, signedURL(b, token: "new"))
+        XCTAssertEqual(posts[0].photosCoverFirst, [signedURL(b, token: "new"), signedURL(a, token: "new")])
+    }
+
+    /// A night that went private, or a block: the photo comes off an open card at its next
+    /// signing, instead of staying on the old link until it runs out.
+    func testAPhotoStorageNoLongerSignsComesOffAnOpenCard() async {
+        let a = "\(uid)/\(nightId)/\(stopA)/a.jpg", b = "\(uid)/\(nightId)/b.jpg"
+        StubNetwork.start { rq in (200, Self.signReply(rq, token: "new", refuse: [b])) }
+        var posts = [feedPost(stopPhotos: [signedURL(a, token: "old")], photos: [signedURL(b, token: "old")],
+                              cover: signedURL(b, token: "old"))]
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(posts.allPhotoURLs)
+        posts.replacePhotoURLs(links)
+        XCTAssertEqual(posts.allPhotoURLs, [signedURL(a, token: "new")])
+        XCTAssertNil(posts[0].coverURL)
+    }
+
+    /// Being offline is not a refusal: the card keeps its photos.
+    func testAFailedSignCallTakesNoPhotoOff() async {
+        let b = "\(uid)/\(nightId)/b.jpg"
+        StubNetwork.start { _ in (503, "{}") }
+        var posts = [feedPost(stopPhotos: [], photos: [signedURL(b, token: "old")], cover: signedURL(b, token: "old"))]
+        let links = await SupabaseAPI.shared.refreshedPhotoLinks(posts.allPhotoURLs)
+        posts.replacePhotoURLs(links)
+        XCTAssertEqual(posts[0].photosCoverFirst, [signedURL(b, token: "old")])
+    }
+
+    /// The feed isn't built while Explore is on screen, so Explore signs its own cards' photos.
+    func testExploreSignsItsCardsAndPlacesPhotosAgain() async {
+        let a = "\(uid)/\(nightId)/\(stopA)/a.jpg", b = "\(uid)/\(nightId)/b.jpg"
+        let explore = ExplorePhotoIndex(), week = WeekNightIndex()
+        let post = feedPost(stopPhotos: [signedURL(a, token: "old")], photos: [signedURL(b, token: "old")],
+                            cover: signedURL(b, token: "old"))
+        explore.record([post])
+        week.record([post], me: nil)
+        let place = WeekPlace.key("Dante")
+        XCTAssertEqual(week.placePhotos[place], signedURL(a, token: "old"))
+
+        StubNetwork.start { rq in (200, Self.signReply(rq, token: "new", refuse: [])) }
+        await explore.resignPhotos(week: week)
+        XCTAssertEqual(explore.photos[nightId], [signedURL(b, token: "new"), signedURL(a, token: "new")])
+        XCTAssertEqual(week.placePhotos[place], signedURL(a, token: "new"))
+
+        // The night went private: its photos leave Explore.
+        SupabaseAPI.shared.clearSignedURLCache()
+        StubNetwork.start { rq in (200, Self.signReply(rq, token: "new", refuse: [a, b])) }
+        await explore.resignPhotos(week: week)
+        XCTAssertNil(explore.cover(nightId: nightId))
+        XCTAssertNil(week.placePhotos[place])
+    }
+
     // MARK: 3. L4: only our own Storage
 
     func testAPhotoRowOutsideOurStorageIsNeverShownOrSigned() async {

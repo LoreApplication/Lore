@@ -130,7 +130,7 @@ struct HallOfFameOrb: View {
     var size: CGFloat = 44
     /// False holds the halo still (Reduce Motion does too).
     var breathes = true
-    /// False draws the ask's empty slot: a dashed ring over a faint grey ghost of the seal.
+    /// False draws the ask's empty slot: a dashed ring around a faint grey ghost of the seal.
     var filled = true
     /// Seconds before the halo starts breathing, so a row of seals doesn't pulse in step
     /// (the mockup's `--dl`).
@@ -150,9 +150,12 @@ struct HallOfFameOrb: View {
                 seal
             } else {
                 seal.saturation(0).opacity(0.16)
+                // Outside the bezel, so it may reach a point or so past `size`.
+                let ring = CGFloat(HallOfFameSeal.emptyRingDiameter(size: Double(size)))
                 Circle()
-                    .strokeBorder(HallOfFameInk.text2, style: StrokeStyle(lineWidth: 1.5, dash: [3.5, 3]))
-                    .frame(width: size * 43 / 62, height: size * 43 / 62)
+                    .strokeBorder(HallOfFameInk.text2,
+                                  style: StrokeStyle(lineWidth: CGFloat(HallOfFameSeal.emptyRingWidth), dash: [3.5, 3]))
+                    .frame(width: ring, height: ring)
             }
         }
         .frame(width: size, height: size)
@@ -217,7 +220,7 @@ struct HallOfFameOrb: View {
             .init(color: Color(hex: "C99642"), location: 0.68), .init(color: Color(hex: "F7D998"), location: 1),
         ]), startPoint: CGPoint(x: 15.42, y: 11.78), endPoint: CGPoint(x: 84.58, y: 88.22)),
                    lineWidth: detail == .small ? 5 : 2.3)
-        guard detail != .small else {
+        guard detail == .full else {
             drawStar(in: ctx, center: center, radius: 27)
             return
         }
@@ -225,7 +228,7 @@ struct HallOfFameOrb: View {
         drawTicks(in: ctx)
         drawLaurels(in: ctx)
         drawStar(in: ctx, center: CGPoint(x: 50, y: 48), radius: 18.5)
-        if detail == .full { drawLettering(in: ctx) }
+        drawLettering(in: ctx)
     }
 
     /// Every 15 degrees but the bottom arc, where the lettering sits; longer at the compass points.
@@ -701,7 +704,7 @@ struct HallOfFameFriendsLine: View {
                     }
                     .padding(.top, 14)
                     HallOfFameOrb(size: CGFloat(HallOfFameSeal.friends), outlined: false)
-                        .offset(x: CGFloat(max(1, min(named.count, HallOfFame.namedMax)) - 1) * 29 + 20, y: -8)
+                        .offset(x: CGFloat(max(1, min(named.count, HallOfFame.namedMax)) - 1) * 29 + 25, y: -8)
                 }
                 .frame(width: CGFloat(max(1, min(named.count, HallOfFame.namedMax))) * 29 + 75, height: 60, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: 4) {

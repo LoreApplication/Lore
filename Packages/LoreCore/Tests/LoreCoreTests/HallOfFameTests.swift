@@ -166,10 +166,17 @@ final class HallOfFameTests: XCTestCase {
     /// The gold seal drops detail as it shrinks: lettering first, then ticks and laurels.
     func testSealDetailBySize() {
         for size in [18.0, 20, 22, 24, 26] { XCTAssertEqual(HallOfFameSeal.detail(size: size), .small, "\(size)") }
-        for size in [30.0, 36, 40] { XCTAssertEqual(HallOfFameSeal.detail(size: size), .medium, "\(size)") }
-        for size in [HallOfFameSeal.row, HallOfFameSeal.shelf, HallOfFameSeal.friends, HallOfFameSeal.photo,
+        for size in [30.0, 36, 40, HallOfFameSeal.row, HallOfFameSeal.shelf, HallOfFameSeal.friends, HallOfFameSeal.photo,
                      HallOfFameSeal.slot, 72] {
             XCTAssertEqual(HallOfFameSeal.detail(size: size), .full, "\(size)")
+        }
+    }
+
+    func testEmptySlotRingClearsTheWholeGhostSeal() {
+        for size in [HallOfFameSeal.friends, 52, HallOfFameSeal.slot, 72] {
+            let inner = HallOfFameSeal.emptyRingDiameter(size: size) - 2 * HallOfFameSeal.emptyRingWidth
+            XCTAssertEqual((inner - size * HallOfFameSeal.outerEdge) / 2, HallOfFameSeal.emptyRingGap,
+                           accuracy: 0.0001, "\(size)")
         }
     }
 }

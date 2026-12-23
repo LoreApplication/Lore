@@ -57,17 +57,28 @@ public enum HallOfFameSeal {
 
     /// How much of the gold seal is drawn at a size.
     public enum Detail: Equatable, Sendable {
-        /// Beside a line of text: the bezel and a bigger north star.
+        /// Beside a line of text: the bezel, its dark backing and a bigger north star.
         case small
-        /// Adds the inner ring, ticks and laurels.
-        case medium
-        /// Adds "HALL OF FAME" and its two dots, which turn to mush any smaller.
+        /// The whole seal: inner ring, ticks, laurels, "HALL OF FAME" and its two dots.
         case full
     }
 
+    /// Only the tiny sizes (about 18 to 26 pt) are simplified.
     public static func detail(size: Double) -> Detail {
-        if size < 30 { return .small }
-        return size < row ? .medium : .full
+        size < 30 ? .small : .full
+    }
+
+    /// The gold bezel's outer edge as a share of the seal's size: radius 45.5 plus half of its
+    /// 2.3 stroke, in the 100 box.
+    public static let outerEdge = (45.5 + 2.3 / 2) * 2 / 100
+    /// The empty slot's dashed ring, and the clear space between it and the ghost seal.
+    public static let emptyRingWidth = 1.5
+    public static let emptyRingGap = 2.0
+
+    /// The dashed ring's outer diameter: outside the whole ghost seal, so a little wider than
+    /// `size` at the ask's 62.
+    public static func emptyRingDiameter(size: Double) -> Double {
+        size * outerEdge + 2 * (emptyRingGap + emptyRingWidth)
     }
 
     public static let flightDuration = 0.7

@@ -65,6 +65,18 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// Takes on a night, and the morning a friend built last night, light and dark.
+    func testTheTakesAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/NightTakeViews.swift") + text("LoreApp/Views/AddedNightSheet.swift")
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("NightTakeShotScreen.screens.contains(name)"))
+        for name in ["night-take", "night-take-dark", "night-take-in", "night-take-in-dark", "night-takes-own",
+                     "night-takes-own-dark", "added-last-night", "added-last-night-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     func testTheAutoLinkSettingIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")

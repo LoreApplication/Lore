@@ -96,6 +96,7 @@
 		CDAA00010000000000000004 /* SpotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000004 /* SpotDetailView.swift */; };
 		CB1070010000000000000001 /* NightView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB1070020000000000000001 /* NightView.swift */; };
 		AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5E0B1000000000000000B2 /* AddedNightSheet.swift */; };
+		5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4EDA1E00000000000000B2 /* NightTakeViews.swift */; };
 		AB5E0C2000000000000000C1 /* SignUpInvite.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5E0C2000000000000000C2 /* SignUpInvite.swift */; };
 		CDAA00010000000000000003 /* NightRecapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000003 /* NightRecapView.swift */; };
 		CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDAA00020000000000000002 /* ShareCardEditor.swift */; };
@@ -318,6 +319,7 @@
 		CDAA00020000000000000004 /* SpotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotDetailView.swift; sourceTree = "<group>"; };
 		CB1070020000000000000001 /* NightView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightView.swift; sourceTree = "<group>"; };
 		AB5E0B1000000000000000B2 /* AddedNightSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddedNightSheet.swift; sourceTree = "<group>"; };
+		5A4EDA1E00000000000000B2 /* NightTakeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightTakeViews.swift; sourceTree = "<group>"; };
 		AB5E0C2000000000000000C2 /* SignUpInvite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpInvite.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000003 /* NightRecapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightRecapView.swift; sourceTree = "<group>"; };
 		CDAA00020000000000000002 /* ShareCardEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCardEditor.swift; sourceTree = "<group>"; };
@@ -566,6 +568,7 @@
 				CDAA00020000000000000004 /* SpotDetailView.swift */,
 				CB1070020000000000000001 /* NightView.swift */,
 				AB5E0B1000000000000000B2 /* AddedNightSheet.swift */,
+				5A4EDA1E00000000000000B2 /* NightTakeViews.swift */,
 				AB5E0C2000000000000000C2 /* SignUpInvite.swift */,
 				CDAA00020000000000000003 /* NightRecapView.swift */,
 				CDAA00020000000000000002 /* ShareCardEditor.swift */,
@@ -1009,6 +1012,7 @@
 				CDAA00010000000000000004 /* SpotDetailView.swift in Sources */,
 				CB1070010000000000000001 /* NightView.swift in Sources */,
 				AB5E0B1000000000000000B1 /* AddedNightSheet.swift in Sources */,
+				5A4EDA1E00000000000000B1 /* NightTakeViews.swift in Sources */,
 				AB5E0C2000000000000000C1 /* SignUpInvite.swift in Sources */,
 				CDAA00010000000000000003 /* NightRecapView.swift in Sources */,
 				CDAA00010000000000000002 /* ShareCardEditor.swift in Sources */,

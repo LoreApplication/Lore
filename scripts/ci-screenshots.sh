@@ -66,7 +66,9 @@ forgot-password forgot-password-sent new-password new-password-link-retry new-pa
 feed-quiet feed-quiet-own empty-profile-nights empty-profile-gallery empty-profile-gallery-solo
 empty-activity empty-contacts-none empty-contacts-off
 share-end share-end-dark profile-v2-nights-untagged night-page-solo
-added-night added-night-dark added-night-noshots signup-first-launch signup-invited signup-invited-dark
+added-night added-night-dark added-night-noshots added-last-night added-last-night-dark
+night-take night-take-dark night-take-in night-take-in-dark night-takes-own night-takes-own-dark
+signup-first-launch signup-invited signup-invited-dark
 stop-search-map stop-search-map-dark
 night-page night-page-dark night-page-details night-page-details-dark lists-dark
 lists-detail-empty-dark lists-detail-dark lists-add-places-dark

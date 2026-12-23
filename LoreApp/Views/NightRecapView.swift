@@ -391,6 +391,10 @@ struct NightRecapView: View {
                     .faceliftCard(radius: 24)
                     .padding(.top, 22)
             }
+            // Your friends' takes, when they've added some.
+            if fixture == nil, onServer, RankedCopies.source(of: eveningId) == nil {
+                NightTakesPanel(nightId: eveningId, role: .owner, topPadding: Theme.spaceLG)
+            }
             // E1: nobody on this night yet. One quiet row; it goes once anyone is added.
             if sharedDisplay == nil,
                UntaggedNight.showsAddPeopleRow(ev, tagged: tagged, tagsKnown: tagsChecked || fixture != nil) {

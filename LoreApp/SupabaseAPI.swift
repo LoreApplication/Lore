@@ -1420,6 +1420,8 @@ final class SupabaseAPI {
         guard let data = try? Data(contentsOf: file) else { return }
         try? FileManager.default.removeItem(at: file)
         guard let handoff = ClipHandoff.decode(data, now: now) else { return }
+        // First run ends on the night their take is on (`AuthModel.restoreHeldNight`, `firstRunFinished`).
+        if let night = handoff.nightId, Self.isUUID(night) { HeldNight().keep(night) }
         adoptClipSession(accessToken: handoff.accessToken, refreshToken: handoff.refreshToken,
                          userId: handoff.userId, username: handoff.username)
     }
@@ -7770,5 +7772,51 @@ extension SupabaseAPI {
         guard SupabaseAPI.isUUID(planId) else { throw Err.api("That plan can't be changed.") }
         _ = try await call("/rest/v1/night_plans", method: "DELETE",
                            params: ["id": "eq.\(planId)", "user_id": "eq.\(uid)"])
+    }
+}
+
+// MARK: - Takes on a night
+// (clip_takes and clip_add_take: 20261220150001_app_clip.sql. night_takes:
+// 20261224100000_night_takes.sql, not applied yet: until it is, you see only your own take.)
+
+extension SupabaseAPI {
+    func fetchNightTakes(nightId: String) async throws -> NightTakesAnswer {
+        guard isLoggedIn, let me = userId, SupabaseAPI.isUUID(nightId) else { return .unavailable }
+        do {
+            let data = try await call("/rest/v1/rpc/night_takes", method: "POST", body: ["p_night": nightId.lowercased()])
+            return .everyone(try NightTake.decodeList(data))
+        } catch let error as Err where error.isMissingFunction {
+            // Your own, below.
+        }
+        do {
+            let data = try await call("/rest/v1/clip_takes", params: [
+                "night_id": "eq.\(nightId)", "user_id": "eq.\(me)", "select": "user_id,gut,favorite_stop"
+            ])
+            return .mineOnly(try NightTake.decodeList(data).first)
+        } catch Err.missingTable(_) {
+            return .unavailable
+        }
+    }
+
+    /// Adds or changes your take on a night you're tagged on. No link's token goes with it, so the
+    /// server refuses anyone who isn't on the night.
+    func addNightTake(nightId: String, gut: ClipGut, favoriteStop: String?) async throws -> ClipTakeResult {
+        guard isLoggedIn, SupabaseAPI.isUUID(nightId) else { return .invalid }
+        var body: [String: Any] = ["p_night": nightId.lowercased(), "p_gut": gut.rawValue, "p_ask": false,
+                                   "p_favorite_stop": NSNull(), "p_claim": NSNull(), "p_share": NSNull()]
+        if let favoriteStop { body["p_favorite_stop"] = favoriteStop }
+        return ClipTakeResult.parse(try await call("/rest/v1/rpc/clip_add_take", method: "POST", body: body))
+    }
+
+    /// The nights you're tagged on that you can read now, newest tag first, for the morning check. A
+    /// short timeout: the morning card waits for this.
+    func fetchTaggedNightRows() async throws -> [TaggedNightRow] {
+        guard isLoggedIn, let me = userId, SupabaseAPI.isUUID(me) else { return [] }
+        struct Row: Decodable { let nights: TaggedNightRow? }
+        let data = try await call("/rest/v1/night_tags", params: [
+            "tagged_user_id": "eq.\(me)", "select": "nights(id,user_id,date,created_at)",
+            "order": "created_at.desc", "limit": "20"
+        ], timeout: 6)
+        return try decode([Row].self, data).compactMap(\.nights)
     }
 }

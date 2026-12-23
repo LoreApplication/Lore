@@ -3181,6 +3181,8 @@ struct RootView: View {
     @MainActor
     private func openLastNightReminder(_ nightDate: String?) async {
         let account = SupabaseAPI.shared.userId
+        if nightDate == nil || nightDate == MorningRecap.lastNight(now: Date(), calendar: .current),
+           await openFriendsLastNight(evenIfSeen: true) { return }
         let draftNight = await autoDraftNight()
         guard isStillSignedIn(as: account) else { return }
         let destination = LastNightReminderScheduler.destination(
@@ -3573,12 +3575,25 @@ struct RootView: View {
         guard canPresentDebrief else { return }
         let account = SupabaseAPI.shared.userId
         debriefCheck = Task { @MainActor in
+            if await openFriendsLastNight() { return }
             let draftNight = await autoDraftNight()
             guard !Task.isCancelled, isStillSignedIn(as: account), canPresentDebrief,
                   morningDebriefHasReason(now: Date(), calendar: .current,
                                           hasDraftNight: draftNight != nil,
                                           hasRecentNight: hasRecentNight) else { return }
             presentDebrief(drafting: draftNight)
+        }
+    }
+
+    /// A friend already built last night with you on it: the day's one morning prompt opens theirs, and
+    /// nothing asks you to build a second one. ("+" still drafts your own.)
+    @MainActor
+    private func openFriendsLastNight(evenIfSeen: Bool = false) async -> Bool {
+        guard model.serverLibraryApplied, let night = MorningRecap.lastNight(now: Date(), calendar: .current)
+        else { return false }
+        return await addedNight.openLastNight(night, loggedNightDates: loggedNightDates, evenIfSeen: evenIfSeen) {
+            markMorningDebriefShown()
+            LastNightReminderScheduler.debriefAsked(nightDate: night)
         }
     }
 

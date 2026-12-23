@@ -1579,6 +1579,14 @@ struct FeedNightSkyPage: View {
             FeedNightSkyHeader(post: post, showScore: showScore, moment: moment,
                                top: max(16, safeTop + CGFloat(NightHeaderChrome.gap)),
                                onPhoto: { pager = PhotoPage(index: 0) })
+            // Tagged on it: your take in one tap, before any scrolling. Your own: your friends' takes.
+            if let nightId = post.nightId, post.isServerNight {
+                NightTakesPanel(nightId: nightId,
+                                role: NightTakes.role(viewerId: SupabaseAPI.shared.userId, ownerId: post.ownerId,
+                                                      taggedIds: post.tagged.map(\.id)),
+                                hasRanked: RankedCopies.copy(of: nightId) != nil, topPadding: Theme.spaceLG)
+                    .padding(.horizontal, Self.cardEdge)
+            }
             FeedNightFooter(post: $post, showScore: showScore)
                 .padding(.horizontal, Self.textEdge - CGFloat(SpruceCard.textInset))
                 .padding(.top, Theme.spaceXS)

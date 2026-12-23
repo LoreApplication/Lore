@@ -54,6 +54,7 @@ struct AddFlowView: View {
     /// A drafted night opened straight on ranking ("Rank it →"): ranking's X goes back to the
     /// night's details, filled in, rather than closing.
     private let opensDraftOnRanking: Bool
+    private let draftStore: LogDraftStore
     /// Log a night v2: the sun opens into last night when + is tapped (a new night only).
     @State private var sunOpening: Bool
     /// Opened from the nav's sun: nothing shows under the opening until the sun covers it.
@@ -104,7 +105,9 @@ struct AddFlowView: View {
         _hiddenUnderSun = State(initialValue: prefill == nil && sunFolded != nil
                                 && !UIAccessibility.isReduceMotionEnabled)
         let keepsDraft = LogDraftSession.keepsDraft(start)
-        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? draftStore ?? .shared : nil,
+        let store = draftStore ?? LogDraftStore.shared
+        self.draftStore = store
+        _draft = StateObject(wrappedValue: LogDraftSession(store: keepsDraft ? store : nil,
                                                              encodesInBackground: true))
     }
 
@@ -242,6 +245,7 @@ struct AddFlowView: View {
         .onChange(of: flow.phase) { _, phase in
             if phase == "reveal" {
                 draft.nightSaved()
+                if opensDraftOnRanking { draftStore.nightLogged(date: flow.date) }
                 LocationFirstRunNotNow.nightLogged(userId: SupabaseAPI.shared.userId)
             }
             // Read during the reveal, so they're usually in when "Who was there?" opens.
@@ -2505,6 +2509,12 @@ final class LogDraftStore {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
         return flow
+    }
+
+    /// That night was logged another way (the morning draft's "Rank it"): a draft of it typed earlier
+    /// has done its job, and "+" would offer to log the night again. Another night's stays.
+    func nightLogged(date: String) {
+        if savedDraft()?.date == date { clear() }
     }
 
     /// Deletes the draft and its photos.

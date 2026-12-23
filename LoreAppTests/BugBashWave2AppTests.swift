@@ -186,4 +186,49 @@ final class BugBashWave2AppTests: XCTestCase {
         XCTAssertTrue(searcher.results.isEmpty, "nothing here is about Pacha")
         XCTAssertTrue(searcher.isSearching)
     }
+
+    // MARK: An invite waiting to be claimed
+
+    private let token = "0123456789abcdef0123456789abcdef"
+
+    func testAnInviteOpenedSignedOutGoesToTheFirstAccountThatTries() async {
+        let suite = "BugBashWave2AppTests.claim"
+        UserDefaults().removePersistentDomain(forName: suite)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = PendingClaimStore(defaults: UserDefaults(suiteName: suite)!)
+        store.save(token, openedBy: nil)
+        XCTAssertTrue(store.waitsForNextSignIn)
+        // Bo signs up offline: the try fails and the invite is kept, for Bo.
+        let kept = await NightClaimRunner.run(store: store, account: "bo") { _ in throw URLError(.notConnectedToInternet) }
+        XCTAssertEqual(kept, .keptForLater)
+        XCTAssertFalse(store.waitsForNextSignIn)
+        var asked = false
+        let other = await NightClaimRunner.run(store: store, account: "ann") { _ in asked = true; return .claimed(nightTitle: "Friday") }
+        XCTAssertEqual(other, .nothing)
+        XCTAssertFalse(asked, "never claimed by another account")
+        let mine = await NightClaimRunner.run(store: store, account: "BO") { _ in .claimed(nightTitle: "Friday") }
+        XCTAssertEqual(mine, .claimed(notice: "You were added to Friday"))
+        XCTAssertNil(store.current())
+    }
+
+    /// An earlier account's id was still on the phone (a restored backup). Its data is cleared for the
+    /// next person, but the invite that person had just opened went with it.
+    func testClearingAnEarlierAccountKeepsTheNewInvite() {
+        let ann = "0de00000-0000-4000-8000-0000000000d1"
+        let session = TestSession.signedIn(ann, also: [PendingClaimStore.tokenKey, PendingClaimStore.savedKey,
+                                                       PendingClaimStore.accountKey, SupabaseAPI.signOutUnfinishedKey])
+        defer { session.end() }
+        let store = PendingClaimStore()
+        SupabaseAPI.shared.clearSession()
+        store.save(token)
+        UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        AuthModel().finishInterruptedSignOut()
+        XCTAssertEqual(store.current(), token, "opened after Ann was signed out: it is the next person's")
+
+        // One Ann opened, signed in, goes with the rest of what Ann left.
+        store.save(token, openedBy: ann)
+        UserDefaults.standard.set(true, forKey: SupabaseAPI.signOutUnfinishedKey)
+        AuthModel().finishInterruptedSignOut()
+        XCTAssertNil(store.current())
+    }
 }

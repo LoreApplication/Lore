@@ -101,10 +101,14 @@ public struct NightBrief: Equatable, Identifiable {
     }
 
     /// The cover, then the map beside it. With no places a second photo takes the map's side;
-    /// with no photo the map leads alone; with neither, the sky does. Never an empty box.
+    /// with no photo the map leads alone; with neither, the sky does (nothing, when its date
+    /// isn't known). Never an empty box.
     public var tiles: [Tile] {
         let hasMap = !pins.isEmpty
-        guard let cover = photos.first else { return [hasMap ? .map : .sky] }
+        guard let cover = photos.first else {
+            if hasMap { return [.map] }
+            return moment == nil ? [] : [.sky]
+        }
         if hasMap { return [.photo(cover), .map] }
         return photos.prefix(2).map { .photo($0) }
     }

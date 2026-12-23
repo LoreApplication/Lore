@@ -527,12 +527,11 @@ struct NightSkySpokenLine: View {
     }
 }
 
-/// The sizes V4's words take: smaller on the Feed card than on the night page.
+/// The sizes V4's words take on the night page.
 struct NightSkyV4WordsStyle {
     let titleSize: Double
     let scoreSize: Double
 
-    static let card = NightSkyV4WordsStyle(titleSize: NightSkyV4Layout.cardTitleSize, scoreSize: NightSkyV4Layout.cardScoreSize)
     static let page = NightSkyV4WordsStyle(titleSize: NightSkyV4Layout.pageTitleSize, scoreSize: NightSkyV4Layout.pageScoreSize)
 }
 
@@ -552,8 +551,6 @@ struct NightSkyV4WordsView: View {
     /// "Sky over Smalls at 1:20 AM: waxing gibbous moon, Orion."
     let skySpoken: String
     let style: NightSkyV4WordsStyle
-    /// On the Feed card the name is how VoiceOver opens the night.
-    var onOpen: (() -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 28
@@ -584,7 +581,7 @@ struct NightSkyV4WordsView: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .onNightSky(lineHeight: NightSkyType.titleLineHeight(size))
-            .modifier(NightSkyOpenTraits(onOpen: onOpen))
+            .accessibilityAddTraits(.isHeader)
             .overlay(alignment: .bottomLeading) { NightSkySpokenLine(text: skySpoken) }
     }
 

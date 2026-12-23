@@ -124,10 +124,12 @@ private struct NightBriefTiles: View {
             .frame(height: CGFloat(NightBriefLayout.photoHeight))
         case .map?:
             map.frame(height: CGFloat(NightBriefLayout.mapHeight))
-        case .sky?, nil:
+        case .sky?:
             Color.clear
                 .frame(height: CGFloat(NightSkyV4Layout.cardMoonRoom - NightSkyV4Layout.cardPrintInset))
                 .accessibilityHidden(true)
+        case nil:
+            EmptyView()
         }
     }
 
@@ -440,6 +442,41 @@ private struct NightBriefWords: View {
             .foregroundColor(skyInk(NightSkyInk.date))
             .multilineTextAlignment(.leading)
             .onNightSky(lineHeight: size * CGFloat(NightSkyV4Layout.dateLine / NightSkyV4Layout.dateSize))
+    }
+}
+
+// MARK: - Hall of Fame, in one line
+
+/// Hall of Fame on the short card: the orb and "Maya put this in their Hall of Fame", one line
+/// tall. The night's page has it with the faces (`HallOfFameFriendsLine`).
+struct HallOfFameShortLine: View {
+    /// From `words(people:mine:ownerName:youToo:)`.
+    let words: String
+
+    /// "Maya and Jake put this in their Hall of Fame. You did too." Nil when nobody has.
+    ///
+    /// - `mine`: you marked it (your own night). `ownerName`: on a friend's night, set when the
+    ///   owner put it in theirs. `youToo`: you put your side of a friend's night in yours.
+    static func words(people: [HallOfFamePerson], mine: Bool, ownerName: String?, youToo: Bool) -> String? {
+        var names = people.map(\.name)
+        if let ownerName { names.insert(ownerName, at: 0) }
+        guard let parts = HallOfFame.friendsLineParts(names) else {
+            return mine ? "You put this in your Hall of Fame" : nil
+        }
+        let line = parts.bold + parts.rest
+        return mine || youToo ? "\(line). \(HallOfFame.youToo)." : line
+    }
+
+    var body: some View {
+        HStack(spacing: Theme.spaceSM) {
+            HallOfFameOrb(size: 24, breathes: false, outlined: false)
+            Text(words)
+                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(words)
+        .accessibilityIdentifier("hof.friends")
     }
 }
 

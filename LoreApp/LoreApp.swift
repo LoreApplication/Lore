@@ -275,8 +275,8 @@ struct LoreApp: App {
 /// - `cover-pager`: your own night's full-screen photo pager on its second photo, with
 ///   "Set as cover" (the first photo is the default cover).
 /// - `cover-pager-set`: the same pager on the cover photo: "Cover ★".
-/// - `feed-cards`: the round 3 feed cards (cover photo, title and score, route, heart, comments
-///   and •••) for the two made-up nights, with drawn cover photos, under the app header.
+/// - `feed-cards`: the feed's cards (the short night card with reactions, comments and •••)
+///   for the two made-up nights, with drawn photos and their routes, under the app header.
 /// - `night-card`, `night-card-plain` (and `-dark`): the short night card on its own, with photos and
 ///   without, each with a route, one stop and no places (`NightBriefShot`).
 /// - `night-page…`: the round 3 night page (`NightPageShots.screens`): Halloween at the top,
@@ -913,11 +913,20 @@ struct ScreenshotHarness: View {
         }
     }
 
-    /// The made-up nights with a drawn photo each (`feed-cards`).
+    /// The made-up nights with drawn photos, a date and their stops on the map (`feed-cards`).
     static var demoFeedWithCovers: [FeedPost] {
-        zip(demoFeed, ["neon", "karaoke"]).map { post, look in
+        let looks: [([String], String)] = [(["neon"], "2026-12-12"), (["karaoke", "roof", "lucien"], "2026-12-11")]
+        let spots: [(Double, Double)] = [(40.7180, -73.9930), (40.7205, -73.9885), (40.7222, -73.9861)]
+        return zip(demoFeed, looks).map { post, look in
             var post = post
-            post.photoURLs = [ProfileShots.photos[look]].compactMap { $0 }
+            post.photoURLs = look.0.compactMap { ProfileShots.photos[$0] }
+            post.nightDate = look.1
+            for i in post.stops.indices {
+                let spot = spots[i % spots.count]
+                post.stops[i].latitude = spot.0
+                post.stops[i].longitude = spot.1
+                post.stops[i].area = "Lower East Side"
+            }
             // Maya's is her #1 ("#1 · 9.2" on the cover); Nia's shows its score only.
             post.ownerRank = post.who == "maya" ? 1 : nil
             return post

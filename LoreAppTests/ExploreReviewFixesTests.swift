@@ -36,13 +36,12 @@ final class ExploreReviewFixesTests: XCTestCase {
     /// 5, at XL (Ben's audit, Dec 14): the tips fill the XL peek, and the privacy line, the last
     /// row of the scroll view, ended under the tab bar with the + over "posted". On the peek it is
     /// now pinned below the scroll view with the +'s room under it, so it shows whatever scrolls
-    /// above; in the half and full sheets and under a card it isn't pinned.
+    /// above. It stays there as the sheet is raised (Dec 23: moving it into the list shifted
+    /// everything under the finger); under a card it isn't shown.
     func testFirstRunPrivacyLineIsPinnedOnThePeek() {
-        XCTAssertTrue(ExploreView.pinsFirstRunNote(shown: true, cardOpen: false, detent: .peek))
-        XCTAssertFalse(ExploreView.pinsFirstRunNote(shown: false, cardOpen: false, detent: .peek))
-        XCTAssertFalse(ExploreView.pinsFirstRunNote(shown: true, cardOpen: true, detent: .peek))
-        XCTAssertFalse(ExploreView.pinsFirstRunNote(shown: true, cardOpen: false, detent: .half))
-        XCTAssertFalse(ExploreView.pinsFirstRunNote(shown: true, cardOpen: false, detent: .full))
+        XCTAssertTrue(ExploreView.pinsFirstRunNote(shown: true, cardOpen: false))
+        XCTAssertFalse(ExploreView.pinsFirstRunNote(shown: false, cardOpen: false))
+        XCTAssertFalse(ExploreView.pinsFirstRunNote(shown: true, cardOpen: true))
     }
 
     /// 2: the time tabs wrap at the accessibility sizes (never "This weeken").

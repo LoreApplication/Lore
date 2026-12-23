@@ -332,8 +332,8 @@ struct LoreApp: App {
 ///   Anonymous trends row last.
 /// - `settings-trends`, `settings-trends-off`: Data and privacy with Anonymous trends pushed, the
 ///   switch on (the default) or off. A fixed setting, never the server.
-/// - `explore`, `explore-half`: Explore on This weekend with made-up v2 layers (heat, two hot
-///   places, one crowd route, two trend lines) and no one's nights: the peek, then the half sheet.
+/// - `explore`: Explore on This weekend with made-up v2 layers (heat, two hot
+///   places, one crowd route, two trend lines) and no one's nights.
 /// - `import-card`: "Was this a night out?" (Add past nights) on a made-up night of three stops,
 ///   with drawn placeholder photos on the map's pins. Bar Pisellino, a guess from photos, shows
 ///   its next two likeliest places (Via Carota, Buvette) as one-tap pills; every stop has the House
@@ -716,11 +716,10 @@ struct ScreenshotHarness: View {
                 NavigationStack {
                     DataPrivacyView(opensTrends: true, makeTrendsModel: { Self.fixedTrends(on: on) })
                 }
-            case "explore", "explore-half":
+            case "explore":
                 // Over the tab bar, as RootView draws it: the sheet ends there, not at the screen's edge.
                 VStack(spacing: 0) {
-                    ExploreView(model: model, explore: explore, loads: false,
-                                detent: screen == "explore-half" ? .half : .peek, firstRunNote: false)
+                    ExploreView(model: model, explore: explore, loads: false, firstRunNote: false)
                     TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
                 }
                 .modifier(TabSkyHost(following: 5))
@@ -731,7 +730,8 @@ struct ScreenshotHarness: View {
                 VStack(spacing: 0) {
                     ExploreView(model: model, explore: base == "explore-new-here" ? exploreNew : exploreNights, loads: false,
                                 area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
-                                detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .peek,
+                                detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .low,
+                                stoppedAt: base == "explore-sheet-mid" ? 0.5 : nil,
                                 firstRunNote: base == "explore-first-run")
                     TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
                 }
@@ -941,10 +941,12 @@ struct ScreenshotHarness: View {
     /// Explore's v2 layers around the map's New York centre: made-up places, no people.
     /// `explore-highlights` (the city: glows, lights, names and faces), `explore-neighbourhood-focus`
     /// (West Village open: its nights' pager, the route and the type badges), `explore-sheet-up`
-    /// (the photo rows), `explore-new-here` (no nights: the recommendation shelves) and
+    /// (the whole screen: the photo rows), `explore-sheet-mid` (the sheet halfway, as under a finger),
+    /// `explore-new-here` (no nights: the recommendation shelves) and
     /// `explore-first-run` (the privacy line in the peek). Each also with `-dark`.
     static let exploreV3Screens: Set<String> = {
-        let base = ["explore-highlights", "explore-neighbourhood-focus", "explore-sheet-up", "explore-new-here",
+        let base = ["explore-highlights", "explore-neighbourhood-focus", "explore-sheet-up", "explore-sheet-mid",
+                    "explore-new-here",
                     "explore-first-run"]
         return Set(base + base.map { $0 + "-dark" })
     }()

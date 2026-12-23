@@ -53,9 +53,9 @@ people-web-follows people-web-private-card people-web-sam-card
 web-tier-you-1 web-tier-you-2 web-tier-you-3 web-tier-you-4 web-tier-you-1-light
 web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-light web-moment-same
 web-moment-new web-moment-solo web-import
-settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore explore-half
+settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore
 explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
-explore-sheet-up explore-new-here explore-new-here-dark explore-first-run
+explore-sheet-up explore-sheet-up-dark explore-sheet-mid explore-sheet-mid-dark explore-new-here explore-new-here-dark explore-first-run
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark
@@ -109,7 +109,7 @@ login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch
 signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sent@2 added-night@2
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
 lists-bars-only@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
-explore-half@2 explore-neighbourhood-focus@2
+explore-neighbourhood-focus@2
 profile-v2-people@3 profile-v2-people@4 profile-v2-people@5 profile-v2-nights@4 profile-v2-nights@5
 profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 people-web-8@5 people-web-40@4
 people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people-list@4

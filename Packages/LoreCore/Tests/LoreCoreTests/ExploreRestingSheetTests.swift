@@ -6,8 +6,6 @@ final class ExploreRestingSheetTests: XCTestCase {
     func testGrowsPastItsShareToShowTheNightCardsWhole() {
         let height = ExploreRestingSheet.height(fit: 233, cap: 193, ceiling: 399, bottomRoom: 30)
         XCTAssertEqual(height, 215, "everything but the spare room, plus the clearance")
-        XCTAssertTrue(ExploreRestingSheet.fits(height: height, fit: 233, bottomRoom: 30))
-        XCTAssertFalse(ExploreRestingSheet.fits(height: 193, fit: 233, bottomRoom: 30))
     }
 
     func testKeepsToItsShareWhenTheCardsAlreadyFit() {
@@ -17,6 +15,5 @@ final class ExploreRestingSheetTests: XCTestCase {
 
     func testNeverPassesTheCeiling() {
         XCTAssertEqual(ExploreRestingSheet.height(fit: 600, cap: 193, ceiling: 399, bottomRoom: 30), 399)
-        XCTAssertFalse(ExploreRestingSheet.fits(height: 399, fit: 600, bottomRoom: 30))
     }
 }

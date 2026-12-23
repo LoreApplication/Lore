@@ -65,6 +65,17 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// Explore's sheet at the whole screen and halfway there (Dec 23), light and dark.
+    func testExploresPanelIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift")
+        for name in ["explore-sheet-up", "explore-sheet-mid"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     func testTheAutoLinkSettingIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")

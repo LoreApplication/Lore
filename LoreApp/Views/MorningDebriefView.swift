@@ -843,7 +843,7 @@ final class AutoDraftModel: ObservableObject {
         let events = NightDraftRules.nightEvents(calendarEvents, nightDate: nightDate, calendar: calendar)
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
-        // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
+        // Every stop of the night, and not a long day of errands before it.
         let possible = NightDraftRules.lookupStops(NightDraftRules.addingEvents(events, to: found),
                                                    nightDate: nightDate, calendar: calendar)
         let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
@@ -877,13 +877,20 @@ final class AutoDraftModel: ObservableObject {
         // the stay was and where it came in the night and, when asked, what Lore's crowd and your
         // friends logged there (one call for the whole night).
         let heights = photos.compactMap { LocatedAltitude($0) }
-        let query = NightDraftRules.crowdQuery(for: candidates, calendar: calendar)
+        // A long crawl has more stops than Apple Maps answers for at once: the rest are kept with no
+        // place, for the person to name.
+        let lookups = NightDraftRules.lookups(candidates)
+        let query = NightDraftRules.crowdQuery(for: candidates, only: lookups, calendar: calendar)
         var answers: [String: DeepvisionCrowd] = [:]
         if !query.stops.isEmpty { answers = await sources.crowd(for: query) }
         var matches: [DraftVenueMatch?] = []
         // What the stops so far turned out to be: a night rarely has two dinners.
         var earlier: [StopStay.Earlier] = []
         for (i, stop) in candidates.enumerated() {
+            guard lookups.contains(i) else {
+                matches.append(nil)
+                continue
+            }
             // Read while the places are looked up, so the draft comes up no later.
             let media = stop.mediaIds
             let first = firstLooks[i]

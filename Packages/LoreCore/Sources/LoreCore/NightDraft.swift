@@ -653,17 +653,32 @@ public enum NightDraftRules {
         return stops
     }
 
-    /// The most stops a draft looks up places for.
-    public static let maxLookups = 8
+    /// The most stops a draft looks up places for. Apple Maps slows an app that asks for many more.
+    public static let maxLookups = 12
+    /// How many stops the afternoon may fill a draft up to.
+    public static let maxWithAfternoon = 8
 
-    /// The stops worth looking up: at most `limit`, oldest first. The night's come first, then the
-    /// latest of the afternoon's, so a long day out never pushes the night off its own draft.
+    /// The stops a draft has, oldest first: every one of the night's, however long the crawl, then the
+    /// latest of the afternoon's up to `limit`, so a long day out never pushes the night off its own
+    /// draft.
     public static func lookupStops(_ stops: [DraftStop], nightDate: String, calendar: Calendar,
-                                   limit: Int = maxLookups) -> [DraftStop] {
+                                   limit: Int = maxWithAfternoon) -> [DraftStop] {
         guard stops.count > limit, let night = window(nightDate: nightDate, calendar: calendar) else { return stops }
-        let evening = stops.filter { $0.departure >= night.start }.prefix(limit)
-        let afternoon = stops.filter { $0.departure < night.start }.suffix(limit - evening.count)
+        let evening = stops.filter { $0.departure >= night.start }
+        let afternoon = stops.filter { $0.departure < night.start }.suffix(max(0, limit - evening.count))
         return (afternoon + evening).sorted { $0.arrival < $1.arrival }
+    }
+
+    /// Which of a draft's stops to look places up for, by index: all of them up to `limit`, else the
+    /// ones you spent longest at. The rest are asked about with no place, for the person to name.
+    public static func lookups(_ stops: [DraftStop], limit: Int = maxLookups) -> Set<Int> {
+        guard stops.count > limit else { return Set(stops.indices) }
+        let ranked = stops.indices.sorted { a, b in
+            if stops[a].dwell != stops[b].dwell { return stops[a].dwell > stops[b].dwell }
+            if stops[a].mediaIds.count != stops[b].mediaIds.count { return stops[a].mediaIds.count > stops[b].mediaIds.count }
+            return a < b
+        }
+        return Set(ranked.prefix(max(0, limit)))
     }
 
     /// The stop a located photo was taken at: within `photoMeters`, during the stay (with
@@ -927,10 +942,11 @@ public enum NightDraftRules {
     }
 
     /// The question to ask Lore's server about a draft's stops (`deepvision_signals`), each under
-    /// its place in `stops` ("0", "1", …).
-    public static func crowdQuery(for stops: [DraftStop], calendar: Calendar) -> DeepvisionCrowdQuery {
-        DeepvisionCrowdQuery(stops.enumerated().compactMap { i, stop in
-            DeepvisionCrowdQuery.Stop(key: String(i), latitude: stop.latitude, longitude: stop.longitude,
+    /// its place in `stops` ("0", "1", …). `only`: the ones to ask about (`lookups`); nil for all.
+    public static func crowdQuery(for stops: [DraftStop], only: Set<Int>? = nil, calendar: Calendar) -> DeepvisionCrowdQuery {
+        DeepvisionCrowdQuery(stops.enumerated().compactMap { i, stop -> DeepvisionCrowdQuery.Stop? in
+            guard only?.contains(i) != false else { return nil }
+            return DeepvisionCrowdQuery.Stop(key: String(i), latitude: stop.latitude, longitude: stop.longitude,
                                       arrival: stop.arrival, departure: stop.departure, calendar: calendar)
         })
     }

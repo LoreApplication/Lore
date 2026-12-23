@@ -226,4 +226,26 @@ final class Sweep2AppTests: XCTestCase {
         store.dateChanged(nightId: "0de00000-0000-4000-8000-0000000000e5", day: "2026-12-31")
         XCTAssertEqual(store.marks.count, 1, "a night that isn't marked stays unmarked")
     }
+
+    /// 14 stops: the last ones weren't on the draft at all. Those past the lookups have no place yet.
+    func testALongCrawlIsAllOnTheDraft() async {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        let start = calendar.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 19))!
+        let visits = (0..<14).map { i -> DraftVisit in
+            let from = start.addingTimeInterval(Double(i) * 2400)
+            return DraftVisit(arrival: from, departure: from.addingTimeInterval(1800 + Double(i)),
+                              latitude: 40.70 + Double(i) * 0.004, longitude: -74.0)
+        }
+        let places = visits.enumerated().map {
+            DraftPlaceCandidate(name: "Bar \($0.offset)", category: .drinks, latitude: $0.element.latitude, longitude: -74.0)
+        }
+        let model = AutoDraftModel(nightDate: "2026-12-12", sources: FixtureNightDraftSources(visits: visits, places: places),
+                                   calendar: calendar, now: { start.addingTimeInterval(15 * 3600) })
+        await model.build()
+        XCTAssertEqual(model.stops.count, 14)
+        XCTAssertEqual(model.stops.filter { $0.name.hasPrefix("Bar ") }.count, NightDraftRules.maxLookups)
+        let unnamed = model.stops.filter { !$0.name.hasPrefix("Bar ") }
+        XCTAssertTrue(unnamed.allSatisfy { $0.asking && $0.savedSpot.latitude == nil }, "asked about, with no map spot")
+    }
 }

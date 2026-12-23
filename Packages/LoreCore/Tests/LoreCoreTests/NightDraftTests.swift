@@ -120,9 +120,26 @@ final class NightDraftTests: XCTestCase {
         let afternoon = (0..<9).map { stop(12, 14 + $0 / 3, $0 % 3 * 20) }
         let evening = [stop(12, 20), stop(12, 23), stop(13, 1)]
         let kept = NightDraftRules.lookupStops(afternoon + evening, nightDate: night, calendar: calendar)
-        XCTAssertEqual(kept.count, NightDraftRules.maxLookups)
+        XCTAssertEqual(kept.count, NightDraftRules.maxWithAfternoon)
         XCTAssertEqual(kept.map(\.arrival), (afternoon.suffix(5) + evening).map(\.arrival), "the night, then the latest of the day")
         XCTAssertEqual(NightDraftRules.lookupStops(evening, nightDate: night, calendar: calendar), evening)
+    }
+
+    /// The last stops of a long crawl were dropped without a word.
+    func testALongCrawlKeepsEveryStop() {
+        let crawl = (0..<15).map { i -> DraftStop in
+            let from = at(12, 19).addingTimeInterval(Double(i) * 1800)
+            return DraftStop(source: .photos, arrival: from, departure: from.addingTimeInterval(i == 14 ? 1500 : 600 + Double(i)),
+                             latitude: diner.lat, longitude: diner.lon)
+        }
+        let kept = NightDraftRules.lookupStops(crawl, nightDate: night, calendar: calendar)
+        XCTAssertEqual(kept, crawl)
+        let lookups = NightDraftRules.lookups(kept)
+        XCTAssertEqual(lookups.count, NightDraftRules.maxLookups)
+        XCTAssertTrue(lookups.contains(14), "the longest stay, though it came last")
+        XCTAssertFalse(lookups.contains(0))
+        XCTAssertEqual(NightDraftRules.lookups(Array(crawl.prefix(3))), [0, 1, 2])
+        XCTAssertEqual(NightDraftRules.crowdQuery(for: kept, only: lookups, calendar: calendar).stops.count, lookups.count)
     }
 
     func testTheDraftIsForLastNightFromSevenAMUntilSevenPM() {

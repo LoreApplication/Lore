@@ -3562,7 +3562,7 @@ struct RootView: View {
     /// Calendar day in the device timezone, so "today" matches the user's local midnight.
     private func localDayStamp(_ date: Date = Date()) -> String {
         let f = DateFormatter()
-        f.calendar = Calendar.current
+        f.calendar = storedDayCalendar(timeZone: .current)
         f.timeZone = .current
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
@@ -3698,14 +3698,11 @@ struct RootView: View {
         UserDefaults.standard.set(localDayStamp(), forKey: key)
     }
 
-    /// A night logged today or yesterday. The morning debrief only comes up for one of these, or for
+    /// Last night is logged, and it isn't evening. The morning debrief only comes up for this, or for
     /// a last night to draft (`autoDraftNight`), so it never becomes a daily full-screen nag on
     /// quiet days.
     private var hasRecentNight: Bool {
-        let cal = Calendar.current
-        let recent: Set<String> = [isoString(Date()),
-                                   isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
-        return model.db.evenings.values.contains { recent.contains($0.date) }
+        MorningRecap.comesUp(now: Date(), calendar: .current, nightDates: model.db.evenings.values.map(\.date))
     }
 }
 

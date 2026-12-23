@@ -20,13 +20,15 @@ struct MorningDebriefView: View {
     /// "Rank it →" (the flow opens on ranking) or "Edit details" (New night out, filled in).
     var onOpenDraft: (FlowState) -> Void = { _ in }
 
+    /// Evening, when the greeting says so. A debrief can be opened, or left up, until then.
+    @State private var isEvening = MorningRecap.isEvening(now: Date(), calendar: .current)
+    @Environment(\.scenePhase) private var scenePhase
+
     private var recentNight: Evening? {
-        let cal = Calendar.current
-        let recentDates: Set<String> = [isoString(Date()),
-                                        isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
+        let last = MorningRecap.lastNight(now: Date(), calendar: .current)
         return model.db.eveningRank
             .compactMap { model.db.evenings[$0] }
-            .first { recentDates.contains($0.date) }
+            .first { $0.date == last }
     }
 
     var body: some View {
@@ -66,11 +68,15 @@ struct MorningDebriefView: View {
                 .padding(Theme.spaceXL)
             }
         }
+        .onChange(of: scenePhase) { _, _ in
+            isEvening = MorningRecap.isEvening(now: Date(), calendar: .current)
+        }
     }
 
     /// What VoiceOver reads for the greeting, however it's laid out.
-    static func greetingLabel(name: String) -> String {
-        name.isEmpty ? "Good morning" : "Good morning, \(name)"
+    static func greetingLabel(name: String, evening: Bool = false) -> String {
+        let hello = evening ? "Good evening" : "Good morning"
+        return name.isEmpty ? hello : "\(hello), \(name)"
     }
 
     /// The greeting's font. At the accessibility sizes the display face is so large that even
@@ -83,6 +89,8 @@ struct MorningDebriefView: View {
 
     static let greetingFirstLine = "Good morning,"
     static let greetingShortFirstLine = "Morning,"
+    static let eveningFirstLine = "Good evening,"
+    static let eveningShortFirstLine = "Evening,"
 
     private func twoLineGreeting(_ firstLine: String, name: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -95,7 +103,7 @@ struct MorningDebriefView: View {
         // One spoken label. `.combine` would join the two lines with its own ", ",
         // reading "Good morning,, maya_f".
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(MorningDebriefView.greetingLabel(name: name))
+        .accessibilityLabel(MorningDebriefView.greetingLabel(name: name, evening: isEvening))
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -106,22 +114,24 @@ struct MorningDebriefView: View {
         let name = auth.currentUsername
         if name.isEmpty {
             ViewThatFits(in: .horizontal) {
-                Text("Good morning")
-                Text("Morning")
+                Text(isEvening ? "Good evening" : "Good morning")
+                Text(isEvening ? "Evening" : "Morning")
             }
             .font(greetingFont).foregroundColor(Theme.text)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(MorningDebriefView.greetingLabel(name: ""))
+            .accessibilityLabel(MorningDebriefView.greetingLabel(name: "", evening: isEvening))
             .accessibilityAddTraits(.isHeader)
         } else {
             ViewThatFits(in: .horizontal) {
-                Text("Good morning, \(name)")
+                Text(MorningDebriefView.greetingLabel(name: name, evening: isEvening))
                     .font(greetingFont).foregroundColor(Theme.text)
                     .accessibilityAddTraits(.isHeader)
-                twoLineGreeting(MorningDebriefView.greetingFirstLine, name: name)
+                twoLineGreeting(isEvening ? MorningDebriefView.eveningFirstLine
+                                : MorningDebriefView.greetingFirstLine, name: name)
                 // At the largest sizes even "Good morning," is wider than the screen, which split
                 // it one word per line; "Morning," keeps the greeting to two lines.
-                twoLineGreeting(MorningDebriefView.greetingShortFirstLine, name: name)
+                twoLineGreeting(isEvening ? MorningDebriefView.eveningShortFirstLine
+                                : MorningDebriefView.greetingShortFirstLine, name: name)
             }
         }
     }

@@ -1,0 +1,146 @@
+import XCTest
+import LoreCore
+@testable import LoreApp
+
+/// December 23 bug bash, wave 2: first run, the morning draft and a deleted night.
+@MainActor
+final class BugBashWave2AppTests: XCTestCase {
+
+    // MARK: First run's steps 4 to 6
+
+    /// They were only in memory: Lore closed during first run never showed them again.
+    func testPermissionStepsLeftAreKeptPerAccount() {
+        let ann = "0de00000-0000-4000-8000-0000000000d1", bo = "0de00000-0000-4000-8000-0000000000d2"
+        let keys = [ann, bo].map { "onboardingPermissionStepsLeft.\($0)" }
+        let session = TestSession.signedIn(ann, also: keys)
+        defer { session.end() }
+
+        XCTAssertFalse(Onboarding.permissionStepsLeft, "an account from before this never gets them again")
+        Onboarding.permissionStepsLeft = true
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: keys[0]), "on disk, for the next launch")
+        session.signIn(bo)
+        XCTAssertFalse(Onboarding.permissionStepsLeft, "someone else's first run is their own")
+        session.signIn(ann)
+        XCTAssertTrue(Onboarding.permissionStepsLeft)
+        Onboarding.permissionStepsLeft = false
+        XCTAssertFalse(Onboarding.permissionStepsLeft)
+    }
+
+    // MARK: The draft on screen
+
+    private let night = "2026-12-12"
+
+    private func reviewStop(_ id: String, sure: Bool) -> AutoDraftModel.ReviewStop {
+        AutoDraftModel.ReviewStop(id: id, name: "Le Bain", category: .club, area: nil, latitude: 40.741, longitude: -74.008,
+                                  arrival: Date(timeIntervalSince1970: 1_797_130_800),
+                                  departure: Date(timeIntervalSince1970: 1_797_138_000),
+                                  fromVisit: true, photoIds: [], isSure: sure)
+    }
+
+    private func draft(_ stops: [AutoDraftModel.ReviewStop]) -> AutoDraftModel {
+        AutoDraftModel(nightDate: night, readyStops: stops, sources: FixtureNightDraftSources())
+    }
+
+    func testTheDraftOnScreenKeepsItsAnswers() {
+        let open = draft([reviewStop("a", sure: true), reviewStop("b", sure: false)])
+        XCTAssertTrue(open.staysOnScreen(asking: night), "the same night: nothing to replace")
+        XCTAssertFalse(open.staysOnScreen(asking: "2026-12-13"), "another night, nothing answered")
+        open.answer("b", wasThere: true)
+        XCTAssertTrue(open.staysOnScreen(asking: "2026-12-13"), "an answer would be lost")
+
+        let trimmed = draft([reviewStop("a", sure: true), reviewStop("b", sure: true)])
+        trimmed.remove("a")
+        XCTAssertTrue(trimmed.staysOnScreen(asking: "2026-12-13"), "so would a stop taken off")
+        XCTAssertFalse(draft([]).staysOnScreen(asking: night), "a draft with nothing to offer can be made again")
+    }
+
+    /// The phone has moved on to another time zone by morning; the draft still reads as the night did.
+    func testTheDraftKeepsTheNightsOwnTimeZone() async {
+        var la = Calendar(identifier: .gregorian)
+        la.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        var tokyo = la
+        tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+        func at(_ day: Int, _ hour: Int) -> Date {
+            la.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))!
+        }
+        let visit = DraftVisit(arrival: at(12, 22), departure: at(13, 1), latitude: 40.741, longitude: -74.008,
+                               timeZoneId: "America/Los_Angeles")
+        let sources = FixtureNightDraftSources(visits: [visit], places: [
+            DraftPlaceCandidate(name: "Le Bain", category: .club, latitude: 40.741, longitude: -74.008)
+        ])
+        let morning = at(13, 10)
+        XCTAssertTrue(AutoDraftModel.hasMaterial(nightDate: night, sources: sources, calendar: tokyo, now: morning))
+        let model = AutoDraftModel(nightDate: night, sources: sources, calendar: tokyo, now: { morning })
+        await model.build()
+        let flow = await model.makeFlow()
+        XCTAssertEqual(flow?.stops.map(\.timeMinutes), [22 * 60])
+    }
+
+    // MARK: Hall of Fame and a deleted night
+
+    private final class DeleteServer: NightExitServer {
+        func deleteNight(id: String) async throws { throw URLError(.notConnectedToInternet) }
+        func removeDeletedNightFiles() async {}
+        func deleteNightLater(id: String) {}
+        func leaveNight(id: String) async throws {}
+        func rejoinNight(id: String) async throws -> Bool { false }
+    }
+
+    func testADeletedNightGivesItsHallOfFameSpotBack() async {
+        let suite = "BugBashWave2AppTests"
+        UserDefaults().removePersistentDomain(forName: suite)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let user = "0de00000-0000-4000-8000-0000000000d3"
+        let gone = "0de00000-0000-4000-8000-0000000000e1", next = "0de00000-0000-4000-8000-0000000000e2"
+        let store = HallOfFameStore(defaults: UserDefaults(suiteName: suite)!)
+        var writes: [String] = []
+        store.currentUser = { user }
+        store.limit = 1
+        store.write = { id, _ in writes.append(id); return .notOnServer }   // never saved
+        _ = await store.mark(nightId: gone, day: "2026-12-18")
+        let full = await store.mark(nightId: next, day: "2026-12-19")
+        XCTAssertFalse(full, "the year is full")
+
+        store.forget(nightId: gone.uppercased())
+        XCTAssertTrue(store.marks.isEmpty)
+        let marked = await store.mark(nightId: next, day: "2026-12-19")
+        XCTAssertTrue(marked, "the spot is free again")
+
+        // Nothing about the deleted night is waiting to be sent after a relaunch.
+        writes = []
+        let relaunched = HallOfFameStore(defaults: UserDefaults(suiteName: suite)!)
+        relaunched.currentUser = { user }
+        relaunched.fetch = { nil }
+        relaunched.write = { id, _ in writes.append(id); return .notOnServer }
+        await relaunched.load()
+        XCTAssertEqual(writes, [next])
+    }
+
+    func testDeletingANightDropsItsMark() async {
+        let suite = "BugBashWave2AppTests.delete"
+        UserDefaults().removePersistentDomain(forName: suite)
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let store = HallOfFameStore(defaults: UserDefaults(suiteName: suite)!)
+        store.currentUser = { "0de00000-0000-4000-8000-0000000000d3" }
+        store.write = { _, _ in .notOnServer }
+        let id = "id2001"   // only ever on this phone
+        _ = await store.mark(nightId: id, day: "2026-12-18")
+        XCTAssertTrue(store.isMarked(id))
+
+        let m = AppModel()
+        m.db.evenings[id] = Evening(id: id, title: "Night", person: "", date: "2026-12-18", stopIds: [])
+        m.nightExitServer = DeleteServer()
+        m.hallOfFame = store
+        let failure = await m.deleteNight(id)
+        XCTAssertNil(failure)
+        XCTAssertFalse(store.isMarked(id))
+    }
+
+    // MARK: The greeting
+
+    func testTheGreetingFollowsTheHour() {
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: "maya_f", evening: true), "Good evening, maya_f")
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: "", evening: true), "Good evening")
+        XCTAssertEqual(MorningDebriefView.greetingLabel(name: ""), "Good morning")
+    }
+}

@@ -44,6 +44,7 @@ struct FeedView: View {
     @State private var showAllSuggested = false
     /// Engagement calls (live, or a fake in tests and screenshots).
     @Environment(\.engagementService) private var engagement
+    @Environment(\.scenePhase) private var scenePhase
     /// Hint cards from the server, before dismissals and the trends setting are applied.
     @State private var hints: [EngagementHint] = []
     @State private var dismissedHints: Set<String> = []
@@ -266,6 +267,10 @@ struct FeedView: View {
         }
         .task { await loadInviteCode(); await loadSuggested() }
         .task { await blocks.refresh() }
+        // "Were you out?" left up since the morning is put away on coming back at night.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, !isMorningPromptTime(now: Date(), calendar: .current) { wereYouOut = nil }
+        }
         // Following or unfollowing changes the feed's audience, wherever it happens: the
         // suggested row, Find Friends, or someone's profile page. Every one of them posts
         // this, so it is the only trigger. (Watching `followingSuggested` as well loaded
@@ -961,12 +966,17 @@ extension FeedView {
     /// Once it shows, it is today's prompt, and that night's pending reminder is dropped.
     @MainActor
     private func loadWereYouOut() async {
+        // A morning card: not asked for at night (`isMorningPromptTime`).
+        guard isMorningPromptTime(now: Date(), calendar: .current) else {
+            wereYouOut = nil
+            return
+        }
         guard let info = try? await engagement.fetchWereYouOutPrompt(), info.show, info.friendCount > 0 else {
             wereYouOut = nil
             return
         }
         let night = info.nightDate.map { String($0.prefix(10)) } ?? yesterdayNightDate()
-        let today = todayLabel()
+        let today = morningPromptDay(now: Date(), calendar: .current)
         let location = LocationManager.shared
         let answered = LastNightReminderScheduler.debriefShownNight()
         let visit = LastNightReminderScheduler.debriefVisit(
@@ -991,7 +1001,8 @@ extension FeedView {
     fileprivate func answerWereYouOut(_ answer: WereYouOutAnswer) {
         guard let night = wereYouOut?.nightDate else { return }
         withAnimation(.easeOut(duration: 0.2)) { wereYouOut = nil }
-        MorningPromptLog.answered(nightDate: night, today: todayLabel())
+        MorningPromptLog.answered(nightDate: night,
+                                  today: morningPromptDay(now: Date(), calendar: .current))
         let service = engagement
         Task { try? await service.answerWereYouOut(nightDate: night, answer: answer) }
         switch answer {

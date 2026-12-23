@@ -75,9 +75,10 @@ hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed
 intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
 intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
-perm-people-goto-picked perm-places perm-notify perm-notify-on perm-notify-off
+perm-people-goto-picked perm-places perm-places-later perm-motion perm-motion-later perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark
 perm-people-limited-dark perm-people-goto-dark perm-people-goto-picked-dark perm-places-dark
+perm-places-later-dark perm-motion-dark perm-motion-later-dark
 perm-notify-dark perm-notify-on-dark perm-notify-off-dark
 lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lognight-guess-dark lognight-add-dark lognight-nophotos-dark lognight-gut-dark lognight-gut-guess-dark
 lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-gut lognight-reveal lognight-end

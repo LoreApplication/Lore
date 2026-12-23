@@ -28,7 +28,7 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(s, .peopleGoTo)
         s = fresh.next(after: s, .goToDone)
         XCTAssertEqual(s, .placesPrime)
-        s = fresh.next(after: s, .locationAnswered)
+        s = fresh.next(after: s, .locationAnswered(granted: true))
         XCTAssertEqual(s, .notifyPrime)
         s = fresh.next(after: s, .notificationsAnswered(granted: true))
         XCTAssertEqual(s, .notifyDone(on: true))
@@ -38,22 +38,41 @@ final class PermissionStepsTests: XCTestCase {
 
     // MARK: Skip paths
 
-    func testNotNowOnEveryStepStillReachesTheEnd() {
-        var s = fresh.first
-        s = fresh.next(after: s, .notNow)
+    private let all = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, motion: .notAsked,
+                                          notifications: .notAsked)
+
+    /// Lore never requires a permission: a no to every one still ends on the profile.
+    func testANoToEverythingStillReachesTheEnd() {
+        var s = all.first
+        s = all.next(after: s, .contactsAnswered(.denied, onLore: 0, contacts: 0))
         XCTAssertEqual(s, .peopleLater)
-        s = fresh.next(after: s, .next)
+        s = all.next(after: s, .next)
         XCTAssertEqual(s, .placesPrime)
-        s = fresh.next(after: s, .notNow)
+        s = all.next(after: s, .locationAnswered(granted: false))
+        XCTAssertEqual(s, .placesLater)
+        s = all.next(after: s, .next)
+        XCTAssertEqual(s, .motionPrime)
+        s = all.next(after: s, .motionAnswered(granted: false))
+        XCTAssertEqual(s, .motionLater)
+        s = all.next(after: s, .next)
         XCTAssertEqual(s, .notifyPrime)
-        s = fresh.next(after: s, .notNow)
+        s = all.next(after: s, .notificationsAnswered(granted: false))
         XCTAssertEqual(s, .notifyDone(on: false))
-        XCTAssertEqual(fresh.next(after: s, .next), .finished)
+        XCTAssertEqual(all.next(after: s, .next), .finished)
     }
 
-    func testDontAllowOnContactsIsTheSameNoRush() {
-        XCTAssertEqual(fresh.next(after: .peoplePrime, .contactsAnswered(.denied, onLore: 0, contacts: 0)), .peopleLater)
-        XCTAssertEqual(fresh.next(after: .notifyPrime, .notificationsAnswered(granted: false)), .notifyDone(on: false))
+    /// A screen that asks can't be passed without an answer from iOS.
+    func testNoAskCanBeSkipped() {
+        for s in [PermissionScreen.peoplePrime, .placesPrime, .motionPrime, .notifyPrime] {
+            XCTAssertEqual(all.next(after: s, .next), s)
+        }
+    }
+
+    func testChangingYourMindMovesTheStepOn() {
+        XCTAssertEqual(all.next(after: .peopleLater, .contactsAnswered(.allowed, onLore: 2, contacts: 9)), .peopleFound)
+        XCTAssertEqual(all.next(after: .placesLater, .locationAnswered(granted: true)), .motionPrime)
+        XCTAssertEqual(all.next(after: .motionLater, .motionAnswered(granted: true)), .notifyPrime)
+        XCTAssertEqual(all.next(after: .notifyDone(on: false), .notificationsAnswered(granted: true)), .notifyDone(on: true))
     }
 
     func testLimitedAccessAlwaysShowsResultsWithAddMore() {
@@ -71,18 +90,19 @@ final class PermissionStepsTests: XCTestCase {
         XCTAssertEqual(fresh.next(after: .peopleGoTo, .goToDone), .placesPrime)
     }
 
-    func testStepsIOSAlreadyAnsweredAreSkipped() {
-        let deniedContacts = PermissionStepsFlow(contacts: .denied, location: .notAsked, notifications: .notAsked)
-        XCTAssertEqual(deniedContacts.first, .placesPrime)
+    /// Already allowed: skipped. Already refused: what you'd go without, as iOS won't ask again.
+    func testStepsIOSAlreadyAnswered() {
+        let refused = PermissionStepsFlow(contacts: .denied, location: .denied, motion: .denied, notifications: .denied)
+        XCTAssertEqual(refused.first, .peopleLater)
+        XCTAssertEqual(refused.next(after: .peopleLater, .next), .placesLater)
+        XCTAssertEqual(refused.next(after: .placesLater, .next), .motionLater)
+        XCTAssertEqual(refused.next(after: .motionLater, .next), .notifyDone(on: false))
 
         let locationDone = PermissionStepsFlow(contacts: .notAsked, location: .allowed, notifications: .notAsked)
         XCTAssertEqual(locationDone.next(after: .peopleLater, .next), .notifyPrime)
 
-        let allDone = PermissionStepsFlow(contacts: .denied, location: .denied, notifications: .allowed)
-        XCTAssertEqual(allDone.first, .finished)
-
-        let notifyDone = PermissionStepsFlow(contacts: .notAsked, location: .notAsked, notifications: .denied)
-        XCTAssertEqual(notifyDone.next(after: .placesPrime, .locationAnswered), .finished)
+        let allDone = PermissionStepsFlow(contacts: .allowed, location: .allowed, notifications: .allowed)
+        XCTAssertEqual(allDone.next(after: .peopleGoTo, .goToDone), .finished)
     }
 
     func testContactsAlreadyAllowedStillRunsTheStep() {
@@ -93,7 +113,7 @@ final class PermissionStepsTests: XCTestCase {
     func testEventsThatDontBelongLeaveTheScreen() {
         XCTAssertEqual(fresh.next(after: .peopleFound, .notificationsAnswered(granted: true)), .peopleFound)
         XCTAssertEqual(fresh.next(after: .finished, .next), .finished)
-        XCTAssertEqual(fresh.next(after: .peopleGoTo, .notNow), .peopleGoTo)
+        XCTAssertEqual(fresh.next(after: .peopleGoTo, .next), .peopleGoTo)
     }
 
     // MARK: Select all
@@ -289,6 +309,8 @@ private enum PermissionStepsCopyStrings {
     static let all: [String] = [
         PermissionStepsCopy.peopleTitle, PermissionStepsCopy.peopleTitleEmphasis, PermissionStepsCopy.peopleSubtitle,
         PermissionStepsCopy.privacyLine, PermissionStepsCopy.privacyDetail, PermissionStepsCopy.peopleAction,
+        PermissionStepsCopy.placesLaterTitle, PermissionStepsCopy.placesLaterSubtitle, PermissionStepsCopy.motionTitle,
+        PermissionStepsCopy.motionLaterTitle, PermissionStepsCopy.motionLaterSubtitle, PermissionStepsCopy.changedMind,
         PermissionStepsCopy.laterTitle, PermissionStepsCopy.laterSubtitle, PermissionStepsCopy.laterDetail,
         PermissionStepsCopy.foundTitle, PermissionStepsCopy.foundSubtitle, PermissionStepsCopy.foundSubtitleLimited,
         PermissionStepsCopy.selectAll, PermissionStepsCopy.allFollowed, PermissionStepsCopy.addMoreTitle,

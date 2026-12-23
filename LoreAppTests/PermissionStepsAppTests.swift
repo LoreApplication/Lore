@@ -196,6 +196,30 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertEqual(model.screen, .placesPrime)
     }
 
+    /// "I changed my mind" opens Settings; what was turned on there moves the step on.
+    func testChangingYourMindInSettings() async {
+        var allowed = false
+        var s = services(Recorder())
+        s.locationStatus = { allowed ? .allowed : .denied }
+        let model = PermissionStepsModel(flow: fresh, services: s)
+        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)); model.send(.next)
+        model.turnOnLocation(asked: false)
+        XCTAssertEqual(model.screen, .placesLater)
+
+        var opened = 0
+        model.changeMind { opened += 1 }
+        await model.returnedFromSettings(notificationsAllowed: false)
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(model.screen, .placesLater, "nothing was turned on")
+
+        allowed = true
+        await model.returnedFromSettings(notificationsAllowed: false)
+        XCTAssertEqual(model.screen, .placesLater, "only after the button")
+        model.changeMind {}
+        await model.returnedFromSettings(notificationsAllowed: false)
+        XCTAssertEqual(model.screen, .notifyPrime)
+    }
+
     func testLimitedAccessShowsResultsWithAddMore() async {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder(), status: .limited))
         model.userId = { nil }
@@ -235,7 +259,7 @@ final class PermissionStepsAppTests: XCTestCase {
     func testBackStepsThroughHistory() {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
         XCTAssertFalse(model.back(), "the first screen hands back to step 3")
-        model.send(.notNow)
+        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0))
         XCTAssertEqual(model.screen, .peopleLater)
         XCTAssertTrue(model.back())
         XCTAssertEqual(model.screen, .peoplePrime)
@@ -243,14 +267,15 @@ final class PermissionStepsAppTests: XCTestCase {
 
     // MARK: Notifications: Not now, and the re-ask
 
-    func testNotificationsNotNowRemembersTheNightCount() {
+    func testRefusingNotificationsRemembersTheNightCount() {
         let uid = "perm-steps-test-user"
         defer { UserDefaults.standard.removeObject(forKey: NotificationFirstRunNotNow.key(userId: uid)) }
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
         model.userId = { uid }
-        model.send(.notNow); model.send(.next); model.send(.notNow)
+        model.send(.contactsAnswered(.denied, onLore: 0, contacts: 0)); model.send(.next)
+        model.send(.locationAnswered(granted: true))
         XCTAssertEqual(model.screen, .notifyPrime)
-        model.notificationsNotNow(nightCount: 1)
+        model.notificationsRefused(nightCount: 1)
         XCTAssertEqual(model.screen, .notifyDone(on: false))
         XCTAssertEqual(NotificationFirstRunNotNow.nights(userId: uid), 1)
         // The feed's card waits for a night logged after this.

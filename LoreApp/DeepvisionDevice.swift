@@ -44,6 +44,25 @@ enum MotionActivityReader {
         }
     }
 
+    /// What iOS says about Motion & Fitness. Yes where there's nothing to ask: the flag is off, or
+    /// the phone doesn't keep motion.
+    static func permission() -> PermissionAnswer {
+        guard LaunchFlags.deepvisionMotion, CMMotionActivityManager.isActivityAvailable() else { return .allowed }
+        switch CMMotionActivityManager.authorizationStatus() {
+        case .authorized: return .allowed
+        case .notDetermined: return .notAsked
+        default: return .denied
+        }
+    }
+
+    /// First run's motion screen: a look at the last minute makes iOS ask. What it reads is dropped.
+    static func ask() async -> Bool {
+        if permission() == .notAsked {
+            _ = await samples(in: DateInterval(start: Date().addingTimeInterval(-60), duration: 60))
+        }
+        return permission().isYes
+    }
+
     static func sample(_ activity: CMMotionActivity) -> MotionSample {
         MotionSample(startsAt: activity.startDate, stationary: activity.stationary, walking: activity.walking,
                      running: activity.running, cycling: activity.cycling, automotive: activity.automotive,

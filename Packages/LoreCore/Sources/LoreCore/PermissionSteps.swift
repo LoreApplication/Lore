@@ -3,7 +3,9 @@ import Foundation
 // MARK: - First run, steps 4 to 6 of 6: your people, your places, one a day
 //
 // Mockup: onboarding-perms, "the pick" (Dec 19 2026). Each permission is one Lore screen, then
-// Apple's prompt, then something you can see. Not now is always fine and costs nothing.
+// Apple's prompt, then something you can see. Nothing can be closed or skipped (Noah, Dec 22):
+// each is answered in Apple's prompt. After a no, one screen says what you'd go without, with a
+// way to change your mind and a way to go on. Lore never requires a permission (App Review 5.1.1).
 // The views are `PermissionStepsView` in the app; everything here is pure so tests can check it.
 
 /// The three permission steps, numbered as first run counts them.
@@ -34,7 +36,7 @@ public enum PermissionAnswer: Equatable, Sendable {
 public enum PermissionScreen: Equatable, Sendable {
     /// "Lore's better with your people."
     case peoplePrime
-    /// Not now or Don't Allow: "No rush."
+    /// Don't Allow on contacts: what you'd go without.
     case peopleLater
     /// "Already on Lore", with Select all.
     case peopleFound
@@ -42,9 +44,15 @@ public enum PermissionScreen: Equatable, Sendable {
     case peopleGoTo
     /// "Lore can fill in your night for you."
     case placesPrime
+    /// Don't Allow on location.
+    case placesLater
+    /// Motion & Fitness, still part of step 5: a stop, or just the ride there.
+    case motionPrime
+    /// Don't Allow on motion.
+    case motionLater
     /// "One a day, at most."
     case notifyPrime
-    /// "You're set." (on) or "All good." (off). Both open the profile.
+    /// "You're set." (on), or what you'd go without (off). Both open the profile.
     case notifyDone(on: Bool)
     /// The steps are over: the profile opens.
     case finished
@@ -52,7 +60,7 @@ public enum PermissionScreen: Equatable, Sendable {
     public var step: PermissionStep? {
         switch self {
         case .peoplePrime, .peopleLater, .peopleFound, .peopleGoTo: return .people
-        case .placesPrime: return .places
+        case .placesPrime, .placesLater, .motionPrime, .motionLater: return .places
         case .notifyPrime, .notifyDone: return .notifications
         case .finished: return nil
         }
@@ -61,50 +69,68 @@ public enum PermissionScreen: Equatable, Sendable {
 
 /// What happened on a screen.
 public enum PermissionEvent: Equatable, Sendable {
-    /// The quiet "Not now" under the main button.
-    case notNow
-    /// The main button on a screen that asks for nothing ("Next", "Open my profile").
+    /// On from a screen that asks for nothing ("Next", "Go on without it", "Open my profile").
     case next
     /// iOS answered the contacts ask (or had answered already). `onLore`: accounts matched;
     /// `contacts`: contacts with a number Lore can see.
     case contactsAnswered(PermissionAnswer, onLore: Int, contacts: Int)
     /// Done or Skip for now on the go-to pick.
     case goToDone
-    /// iOS answered the location ask, whichever way.
-    case locationAnswered
+    /// iOS answered the location ask, or it was changed in Settings.
+    case locationAnswered(granted: Bool)
+    /// iOS answered the motion ask, or it was changed in Settings.
+    case motionAnswered(granted: Bool)
     /// iOS answered the notifications ask.
     case notificationsAnswered(granted: Bool)
 }
 
-/// Which screen comes next. A step whose permission iOS has already answered is skipped (only
-/// Settings can change it then), except contacts that are already allowed: the matches are the
-/// payoff, so the step still runs and its button goes straight to them.
+/// Which screen comes next. A step already allowed is skipped, except contacts: the matches are the
+/// payoff, so that step still runs and its button goes straight to them. A step already refused
+/// opens on what you'd go without, as only Settings can change it then.
 public struct PermissionStepsFlow: Equatable, Sendable {
     public let contacts: PermissionAnswer
     public let location: PermissionAnswer
+    /// `.allowed` on a phone that doesn't keep motion, so nothing is asked there.
+    public let motion: PermissionAnswer
     public let notifications: PermissionAnswer
 
-    public init(contacts: PermissionAnswer, location: PermissionAnswer, notifications: PermissionAnswer) {
+    public init(contacts: PermissionAnswer, location: PermissionAnswer, motion: PermissionAnswer = .allowed,
+                notifications: PermissionAnswer) {
         self.contacts = contacts
         self.location = location
+        self.motion = motion
         self.notifications = notifications
     }
 
     /// Where the steps start.
-    public var first: PermissionScreen {
-        contacts == .denied ? afterPeople : .peoplePrime
+    public var first: PermissionScreen { contacts == .denied ? .peopleLater : .peoplePrime }
+
+    private static func screen(_ answer: PermissionAnswer, ask: PermissionScreen, refused: PermissionScreen,
+                               after: PermissionScreen) -> PermissionScreen {
+        switch answer {
+        case .notAsked: return ask
+        case .denied: return refused
+        case .allowed, .limited: return after
+        }
     }
 
-    private var afterPeople: PermissionScreen { location == .notAsked ? .placesPrime : afterPlaces }
-    private var afterPlaces: PermissionScreen { notifications == .notAsked ? .notifyPrime : .finished }
+    private var afterPeople: PermissionScreen {
+        Self.screen(location, ask: .placesPrime, refused: .placesLater, after: afterPlaces)
+    }
+    private var afterPlaces: PermissionScreen {
+        Self.screen(motion, ask: .motionPrime, refused: .motionLater, after: afterMotion)
+    }
+    private var afterMotion: PermissionScreen {
+        Self.screen(notifications, ask: .notifyPrime, refused: .notifyDone(on: false), after: .finished)
+    }
 
     /// The screen after `screen` when `event` happens there. Anything that doesn't belong to the
     /// screen leaves it where it is.
     public func next(after screen: PermissionScreen, _ event: PermissionEvent) -> PermissionScreen {
         switch (screen, event) {
-        case (.peoplePrime, .notNow):
-            return .peopleLater
-        case (.peoplePrime, .contactsAnswered(let answer, let onLore, let contacts)):
+        // From the later screen too: they changed their mind in Settings.
+        case (.peoplePrime, .contactsAnswered(let answer, let onLore, let contacts)),
+             (.peopleLater, .contactsAnswered(let answer, let onLore, let contacts)):
             switch answer {
             case .limited:
                 // The ones they shared, plus Add more, even when none of them is on Lore yet.
@@ -121,11 +147,16 @@ public struct PermissionStepsFlow: Equatable, Sendable {
             return .peopleGoTo
         case (.peopleGoTo, .goToDone):
             return afterPeople
-        case (.placesPrime, .notNow), (.placesPrime, .locationAnswered):
+        case (.placesPrime, .locationAnswered(let granted)), (.placesLater, .locationAnswered(let granted)):
+            return granted ? afterPlaces : .placesLater
+        case (.placesLater, .next):
             return afterPlaces
-        case (.notifyPrime, .notNow):
-            return .notifyDone(on: false)
-        case (.notifyPrime, .notificationsAnswered(let granted)):
+        case (.motionPrime, .motionAnswered(let granted)), (.motionLater, .motionAnswered(let granted)):
+            return granted ? afterMotion : .motionLater
+        case (.motionLater, .next):
+            return afterMotion
+        case (.notifyPrime, .notificationsAnswered(let granted)),
+             (.notifyDone(on: false), .notificationsAnswered(let granted)):
             return .notifyDone(on: granted)
         case (.notifyDone, .next):
             return .finished
@@ -348,8 +379,10 @@ public enum OnboardingBackdropSpec {
 
 /// Every line on the three steps. No emoji, no guilt, and Not now is always fine.
 public enum PermissionStepsCopy {
-    public static let notNow = "Not now"
     public static let next = "Next"
+    /// On every screen after a no.
+    public static let changedMind = "I changed my mind"
+    public static let goOnWithout = "Go on without it"
 
     // 4 · Your people
     public static let peopleTitle = "Lore's better with"
@@ -363,8 +396,8 @@ public enum PermissionStepsCopy {
     public static let privacyDetail = "Nothing is posted, and nobody is told."
     public static let peopleAction = "Find my people"
 
-    public static let laterTitle = "No rush."
-    public static let laterSubtitle = "Your web grows from the nights you log."
+    public static let laterTitle = "Without contacts"
+    public static let laterSubtitle = "You'd look friends up one at a time."
     public static let laterLead = "Tag people when you log a night and they show up here."
     public static let laterBold = "Find friends"
     public static let laterTail = "is there whenever you want it."
@@ -428,6 +461,26 @@ public enum PermissionStepsCopy {
         ("Bar Pisellino", "9:10 pm"), ("Employees Only", "11:05 pm"), ("Smalls", "1:20 am"),
     ]
 
+    public static let placesLaterTitle = "Without location"
+    public static let placesLaterSubtitle = "You'd fill in your nights by hand."
+    public static let placesLaterRows: [(title: String, detail: String)] = [
+        ("No night waiting for you", "Lore writes it from where you stopped."),
+        ("No bar names filled in", "You'd search for each stop yourself."),
+    ]
+    public static let motionTitle = "A stop, or just"
+    public static let motionTitleEmphasis = "the ride there."
+    public static let motionSubtitle = "Lore can tell the two apart."
+    public static let motionRows: [(title: String, detail: String)] = [
+        ("Still, walking or riding", "That's all Lore looks at, and only for the night it's writing."),
+        ("Stays on your phone", "It's never saved or sent."),
+    ]
+    public static let motionAction = "Turn on motion"
+    public static let motionLaterTitle = "Without motion"
+    public static let motionLaterSubtitle = "Lore guesses your stops from less."
+    public static let motionLaterRows: [(title: String, detail: String)] = [
+        ("More to tidy up", "A long red light can look like a stop."),
+    ]
+
     // 6 · One a day
     public static let notifyTitle = "One a day,"
     public static let notifyTitleEmphasis = "at most."
@@ -443,7 +496,7 @@ public enum PermissionStepsCopy {
     public static let notifyAction = "Turn on notifications"
     public static let notifyOnTitle = "You're set."
     public static let notifyOnSubtitle = "First one: the morning after a night out."
-    public static let notifyOffTitle = "All good."
+    public static let notifyOffTitle = "Without notifications"
     public static let notifyOffSubtitle = "Your nights wait on the feed instead."
     public static let tooMuchTitle = "Too much?"
     public static let settingsTitle = "Changed your mind?"

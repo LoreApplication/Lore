@@ -3317,6 +3317,7 @@ struct RootView: View {
         let flow = PermissionStepsFlow(
             contacts: PermissionStepsModel.answer(ContactSync.permissionStatus()),
             location: FirstRunLocationAsk.answer(LocationManager.shared.visits.authorizationStatus),
+            motion: MotionActivityReader.permission(),
             notifications: PermissionStepsModel.answer(notifications: PushManager.shared.status))
         let steps = PermissionStepsModel(flow: flow)
         let latest = model.db.evenings.values.max { $0.date < $1.date }?.id

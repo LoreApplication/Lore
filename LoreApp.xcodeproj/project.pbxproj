@@ -1269,7 +1269,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched to find friends and aren't kept. If you add someone who isn't on Lore to a night, Lore keeps the name you added and a hashed code of their number.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";
@@ -1305,7 +1305,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = LoreApp/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Lore;
-				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched privately and never stored.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "So you can follow friends who are already on Lore and send a night to the people you go out with. Numbers are matched to find friends and aren't kept. If you add someone who isn't on Lore to a night, Lore keeps the name you added and a hashed code of their number.";
 				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "So the morning after is already written for you. To name the places you stopped, Lore checks them with Apple Maps and, rounded to about 11 m, with Lore's server, which doesn't save that check.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "So Lore can name the bar you're at when you log, not the one next door.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Lore uses whether your phone was still, walking or riding to tell a place you stopped at from one you passed on the way. Your phone reads it, and it is never uploaded.";

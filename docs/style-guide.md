@@ -637,8 +637,7 @@ The shape is "Couldn't *verb* *thing*." plus a next step. The fallback is "Somet
 
 **Privacy and permissions** state what Lore does, then what it does not do.
 
-> "Your contacts are matched privately and never posted."
-> "Matched privately. Lore never posts or keeps your contacts."
+> "Lore checks your contacts' numbers on its server to find friends. It doesn't keep or post them."
 > "Nothing is uploaded until you choose to add it."
 
 **Insight copy** (reveal, rank flow) reads like an observation from a friend.

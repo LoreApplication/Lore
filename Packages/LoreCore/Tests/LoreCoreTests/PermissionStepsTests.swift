@@ -262,11 +262,27 @@ final class PermissionStepsTests: XCTestCase {
     // MARK: Copy
 
     func testPrivacyLineAndInviteText() {
-        XCTAssertEqual(PermissionStepsCopy.privacyLine, "Matched privately. Names stay on your phone.")
+        XCTAssertEqual(PermissionStepsCopy.privacyLine, "Matched privately. Sends coded numbers, no names.")
         XCTAssertEqual(PermissionStepsCopy.laterSubtitle, "You'd look friends up one at a time.")
         XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: "https://x/invite.html?night=1", inviteCode: "ABC"),
                        "Logging our nights on Lore. Add your take on this one?\nhttps://x/invite.html?night=1")
         XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: nil, inviteCode: "ABC"), Invite.message(code: "ABC"))
+    }
+
+    /// iOS shows this one. Numbers from a check aren't kept, but adding someone not on Lore to a night
+    /// keeps the name and a hash of the number, and it says so.
+    func testTheContactsTextSaysWhatIsKept() throws {
+        var root = URL(fileURLWithPath: #filePath).resolvingSymlinksInPath()
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let project = try String(contentsOf: root.appendingPathComponent("LoreApp.xcodeproj/project.pbxproj"), encoding: .utf8)
+        let lines = project.components(separatedBy: "\n").filter { $0.contains("NSContactsUsageDescription") }
+        XCTAssertEqual(lines.count, 2, "Debug and Release")
+        XCTAssertEqual(Set(lines).count, 1, "the same in both")
+        XCTAssertTrue(lines.allSatisfy { $0.contains("Lore keeps the name you added and a hashed code of their number") }, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("never stored") }, "\(lines)")
+        XCTAssertTrue(ContactsCopy.matching.hasPrefix("Lore checks your contacts' numbers on its server to find friends. It doesn't keep or post them."))
+        let policy = try String(contentsOf: root.appendingPathComponent("docs/privacy-policy.md"), encoding: .utf8)
+        XCTAssertTrue(policy.contains("we keep the name you added and a hashed code of their number with that night"))
     }
 
     func testCopyHasNoEmojiOrBannedWords() {

@@ -1283,7 +1283,7 @@ struct WhoWasThereView: View {
     @State private var query: String
     @FocusState private var searchFocused: Bool
 
-    /// Picked contacts, newest last. Only their rows' data: never uploaded or stored.
+    /// Picked contacts, newest last. Only their rows' data, for this screen.
     @State private var contactResults: [ContactPickResult]
     @State private var matching = false
     @State private var contactNote: String?

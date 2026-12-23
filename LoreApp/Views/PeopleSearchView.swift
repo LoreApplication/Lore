@@ -387,7 +387,7 @@ struct PeopleSearchView: View {
         .accessibilityLabel("Back to search")
         // Nothing is matched while contact access is off.
         if contactState != .denied {
-            Text("Matched privately. Lore never posts or keeps your contacts. [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)")
+            Text(LocalizedStringKey(ContactsCopy.matching))
                 .font(Theme.caption).foregroundColor(Theme.textSecondary)
                 .padding(.horizontal, 24).padding(.bottom, 8)
                 .fixedSize(horizontal: false, vertical: true)

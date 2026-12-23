@@ -7,8 +7,9 @@ import LoreCore
 
 // MARK: - A picked contact
 
-/// One card picked in the search. Kept in memory for this screen only: never
-/// uploaded or stored. Only its numbers leave the phone, normalized, for `match_contacts`.
+/// One card picked in the search. Kept in memory for this screen only. Its numbers go
+/// to `match_contacts`, normalized, and aren't stored. Someone not on Lore is added to the night by
+/// name, with a hash of their number (`pending_night_tags`).
 struct PickedContact: Identifiable, Hashable {
     let id: String
     /// What the night calls them: nickname, else first name (`contactShortName`). Can be "".

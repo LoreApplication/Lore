@@ -361,6 +361,14 @@ public enum OnboardingBackdropSpec {
 
 // MARK: - Copy
 
+/// What Lore says about contacts outside first run. Find Friends and people search send the numbers
+/// themselves (`match_contacts`), and the server keeps none of them.
+public enum ContactsCopy {
+    /// Markdown, for its link.
+    public static let matching = "Lore checks your contacts' numbers on its server to find friends. "
+        + "It doesn't keep or post them. [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)"
+}
+
 /// Every line on the three steps. No emoji, no guilt, and Not now is always fine.
 public enum PermissionStepsCopy {
     public static let next = "Next"
@@ -373,9 +381,10 @@ public enum PermissionStepsCopy {
     public static let peopleTitleEmphasis = "your people."
     public static let peopleSubtitle = "Find who's already here."
     /// The privacy line (PR: "New data type: contacts (hashed phone numbers)"), its second
-    /// sentence in bold on screen.
+    /// sentence in bold on screen. About this step only: later checks send the numbers
+    /// (`ContactsCopy.matching`), and adding someone who isn't on Lore to a night keeps their name.
     public static let privacyLead = "Matched privately."
-    public static let privacyBold = "Names stay on your phone."
+    public static let privacyBold = "Sends coded numbers, no names."
     public static let privacyLine = privacyLead + " " + privacyBold
     public static let privacyDetail = "Nothing is posted, and nobody is told."
     public static let peopleAction = "Find my people"

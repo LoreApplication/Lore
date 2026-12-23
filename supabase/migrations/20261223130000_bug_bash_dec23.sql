@@ -14,6 +14,10 @@
 --    night the person whose own link it was could be missing. Theirs now comes first.
 -- 4. clip_add_take: a favorite stop with a name over 60 characters, or with doubled spaces, never
 --    matched the name the Clip was shown, and was quietly dropped.
+-- 5. my_activity: the next page starts before the last row's time, so a row with that same time that
+--    didn't fit on the page was never shown. A page now goes on to the end of its last millisecond,
+--    so it can be a few rows over p_limit. Same inputs, columns and grants; builds already on phones
+--    get the fix too.
 --
 -- Test: supabase/tests/bug_bash_dec23.sql.
 
@@ -394,13 +398,182 @@ revoke all on function public.clip_add_take(uuid, text, text, text, text, boolea
 grant execute on function public.clip_add_take(uuid, text, text, text, text, boolean) to authenticated;
 
 
--- 5. Self-test (a failure undoes the whole file) ----------------------------------------------
+-- 5. Activity's pages -------------------------------------------------------------------------
+-- As in 20261214154247_my_activity.sql, but for the end: the page's order and where it stops.
+create or replace function public.my_activity(p_limit integer default 50,
+                                              p_before timestamptz default null)
+returns table (
+  id text,
+  kind text,
+  created_at timestamptz,
+  actor_id uuid,
+  actor_username text,
+  actor_display_name text,
+  actor_avatar_url text,
+  night_id uuid,
+  night_owner_id uuid,
+  night_title text,
+  detail text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with me as (
+    select auth.uid() as uid
+  ),
+  -- Nights the caller owns or is tagged on, for shared-night contributions. Someone else's
+  -- night only while the caller can read it.
+  shared as (
+    select n.id, n.user_id, n.title
+    from me
+    join public.nights n on n.user_id = me.uid
+    union
+    select n.id, n.user_id, n.title
+    from me
+    join public.night_tags t on t.tagged_user_id = me.uid
+    join public.nights n on n.id = t.night_id
+    where n.user_id <> me.uid
+      and lore_private.caller_can_read_night(n.id)
+  ),
+  events as (
+    -- Likes on the caller's nights.
+    select 'like:' || l.id::text as id, 'like'::text as kind, l.created_at, l.user_id as actor_id,
+           n.id as night_id, n.user_id as night_owner_id, n.title as night_title, null::text as detail
+    from me
+    join public.nights n on n.user_id = me.uid
+    join public.night_likes l on l.night_id = n.id
+    where l.user_id <> me.uid
+
+    union all
+    -- Comments on the caller's nights.
+    select 'comment:' || c.id::text, 'comment', c.created_at, c.user_id,
+           n.id, n.user_id, n.title, left(c.body, 140)
+    from me
+    join public.nights n on n.user_id = me.uid
+    join public.night_comments c on c.night_id = n.id
+    where c.user_id <> me.uid
+
+    union all
+    -- Tags on someone else's night: one row per night, the first tag.
+    select x.id, x.kind, x.created_at, x.actor_id, x.night_id, x.night_owner_id, x.night_title, x.detail
+    from (
+      select distinct on (t.night_id)
+             'tag:' || t.night_id::text as id, 'tag'::text as kind, t.created_at,
+             coalesce(t.tagged_by, n.user_id) as actor_id,
+             n.id as night_id, n.user_id as night_owner_id, n.title as night_title, null::text as detail
+      from me
+      join public.night_tags t on t.tagged_user_id = me.uid
+      join public.nights n on n.id = t.night_id
+      where n.user_id <> me.uid
+        and coalesce(t.tagged_by, n.user_id) <> me.uid
+        and lore_private.caller_can_read_night(n.id)
+      order by t.night_id, t.created_at, t.id
+    ) x
+
+    union all
+    -- Photos someone else added to a shared night, per person, night and (UTC) day.
+    select 'photos:' || p.night_id::text || ':' || p.user_id::text || ':'
+             || to_char(date_trunc('day', p.created_at at time zone 'UTC'), 'YYYY-MM-DD'),
+           'photos', max(p.created_at), p.user_id, s.id, s.user_id, s.title, count(*)::text
+    from me
+    join shared s on true
+    join public.night_photos p on p.night_id = s.id
+    where p.user_id <> me.uid
+      and p.user_id <> s.user_id
+      -- Only people still on the night, as the night page: untagged or blocked contributors are hidden.
+      and lore_private.shared_night_role(s.id, p.user_id) is not null
+      and (p_before is null or p.created_at < p_before)
+    group by p.night_id, p.user_id, s.id, s.user_id, s.title,
+             date_trunc('day', p.created_at at time zone 'UTC')
+
+    union all
+    -- Someone's line on a shared night.
+    select 'line:' || nl.id::text, 'line', nl.created_at, nl.user_id, s.id, s.user_id, s.title, nl.body
+    from me
+    join shared s on true
+    join public.night_lines nl on nl.night_id = s.id
+    where nl.user_id <> me.uid
+      and nl.user_id <> s.user_id
+      and lore_private.shared_night_role(s.id, nl.user_id) = 'tagged'
+
+    union all
+    -- A missing stop someone added to a shared night.
+    select 'stop:' || a.id::text, 'stop', a.created_at, a.user_id, s.id, s.user_id, s.title, a.name
+    from me
+    join shared s on true
+    join public.night_stop_additions a on a.night_id = s.id
+    where a.user_id <> me.uid
+      and a.user_id <> s.user_id
+      and lore_private.shared_night_role(s.id, a.user_id) = 'tagged'
+
+    union all
+    -- A verdict nudge to the caller, unless muted for that night or for every night.
+    select 'nudge:' || v.id::text, 'nudge', v.created_at, v.from_user, n.id, n.user_id, n.title, null
+    from me
+    join public.verdict_nudges v on v.to_user = me.uid
+    join public.nights n on n.id = v.night_id
+    join public.users su on su.id = v.from_user
+    where v.from_user <> me.uid
+      and lore_private.caller_can_read_night(n.id)
+      -- As the nudge push: never a private account the caller doesn't follow.
+      and (not coalesce(su.is_private, false)
+           or exists (select 1 from public.follows sf
+                      where sf.follower_id = me.uid and sf.following_id = v.from_user))
+      and not exists (select 1
+                      from public.verdict_nudge_mutes m
+                      where m.user_id = me.uid
+                        and (m.night_id is null or m.night_id = v.night_id))
+
+    union all
+    -- New followers.
+    select 'follower:' || f.follower_id::text, 'follower', f.created_at, f.follower_id,
+           null::uuid, null::uuid, null::text, null::text
+    from me
+    join public.follows f on f.following_id = me.uid
+    where f.follower_id <> me.uid
+
+    union all
+    -- Follow requests waiting for the caller.
+    select 'follow_request:' || r.requester_id::text, 'follow_request', r.created_at,
+           r.requester_id, null::uuid, null::uuid, null::text, null::text
+    from me
+    join public.follow_requests r on r.target_id = me.uid
+    where r.requester_id <> me.uid
+  )
+  select p.*
+  from (
+  select e.id, e.kind, e.created_at, e.actor_id,
+         u.username, u.display_name, u.avatar_url,
+         e.night_id, e.night_owner_id, e.night_title, e.detail
+  from me
+  join events e on true
+  join public.users u on u.id = e.actor_id
+  where me.uid is not null
+    and e.actor_id <> me.uid
+    and not lore_private.block_between(me.uid, e.actor_id)
+    and (p_before is null or e.created_at < p_before)
+  -- With ties, by the millisecond, which is all the app keeps of p_before: a page never stops
+  -- between two rows its cursor can't tell apart.
+  order by date_trunc('milliseconds', e.created_at) desc
+  fetch first (least(greatest(coalesce(p_limit, 50), 1), 100)) rows with ties
+  ) p
+  order by p.created_at desc, p.id desc;
+$$;
+
+revoke all on function public.my_activity(integer, timestamptz) from public, anon;
+grant execute on function public.my_activity(integer, timestamptz) to authenticated;
+
+
+-- 6. Self-test (a failure undoes the whole file) ----------------------------------------------
 do $$
 begin
   if has_function_privilege('anon', 'public.clip_night(uuid, text, text)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.clip_night(uuid, text, text)', 'EXECUTE')
      or has_function_privilege('anon', 'public.clip_add_take(uuid, text, text, text, text, boolean)', 'EXECUTE')
-     or has_function_privilege('anon', to_regproc('public.add_stop_with_rank')::oid, 'EXECUTE') then
+     or has_function_privilege('anon', to_regproc('public.add_stop_with_rank')::oid, 'EXECUTE')
+     or has_function_privilege('anon', 'public.my_activity(integer, timestamptz)', 'EXECUTE') then
     raise exception 'Self-test: a function is open to a role it should be closed to';
   end if;
   if (select p.prosecdef from pg_proc p where p.oid = to_regproc('public.add_stop_with_rank')::oid) then

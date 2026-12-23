@@ -1,7 +1,7 @@
 -- supabase/tests/bug_bash_dec23.sql
 --
 -- pgTAP tests for supabase/migrations/20261223130000_bug_bash_dec23.sql: someone's place saved with
--- its rank, the App Clip's own name on a big night, and its favorite stop.
+-- its rank, the App Clip's own name on a big night, its favorite stop, and Activity's pages.
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in
 -- supabase/migrations is applied there: `supabase test db`. One transaction, rolled back at the end.
@@ -11,7 +11,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(17);
+select plan(23);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-a000-00000000bba0', 'bb23-a@test.local'),
@@ -107,6 +107,42 @@ reset role;
 set local request.jwt.claims = '';
 select ok(not has_function_privilege('authenticated', 'lore_private.clip_stop_key(text)', 'EXECUTE'),
           'the name helper is not callable from the app');
+
+
+-- 4. Activity's pages, with rows at the same time ----------------------------------------------------
+-- Five people like the night: two at one moment, one a few microseconds before, one earlier, one later.
+insert into auth.users (id, email)
+select ('00000000-0000-4000-a000-00000000bbc' || i)::uuid, 'bb23-c' || i || '@test.local' from generate_series(1, 5) i;
+insert into public.invites (inviter_id, invitee_id, code_used)
+select null, u.id, 'BB23-TEST' from auth.users u
+where u.email like 'bb23-c%@test.local'
+  and not exists (select 1 from public.invites i where i.invitee_id = u.id);
+insert into public.users (id, username, display_name)
+select ('00000000-0000-4000-a000-00000000bbc' || i)::uuid, 'test_bb23_c' || i, 'Liker' from generate_series(1, 5) i
+  on conflict (id) do nothing;
+insert into public.night_likes (night_id, user_id, created_at)
+select '00000000-0000-4000-b000-00000000bb01', ('00000000-0000-4000-a000-00000000bbc' || i)::uuid, t::timestamptz
+from (values (1, '2030-01-01 21:00:02+00'), (2, '2030-01-01 21:00:01.123456+00'), (3, '2030-01-01 21:00:01.123456+00'),
+             (4, '2030-01-01 21:00:01.123400+00'), (5, '2030-01-01 21:00:00+00')) v(i, t);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"00000000-0000-4000-a000-00000000bba0","role":"authenticated"}';
+create temp table page1 on commit drop as select * from public.my_activity(2, null);
+-- The app's cursor: the oldest row's time, cut to milliseconds.
+create temp table page2 on commit drop as
+select * from public.my_activity(2, (select date_trunc('milliseconds', min(created_at)) from page1));
+select is((select string_agg(right(actor_username, 2), ',' order by actor_username) from page1), 'c1,c2,c3,c4',
+          'a page of 2 goes on to the end of its last millisecond');
+select is((select actor_username from page2 order by created_at desc, id desc limit 1), 'test_bb23_c5',
+          'and the next page starts right after it');
+select is((select count(*)::int from (select id from page1 intersect select id from page2) x), 0, 'no row is on both');
+select is((select count(*)::int from public.my_activity(1, null)), 1, 'with nothing at the same time, a page is p_limit rows');
+select ok((select bool_and(a.created_at >= b.created_at)
+           from (select created_at, row_number() over () n from public.my_activity(100, null)) a
+           join (select created_at, row_number() over () n from public.my_activity(100, null)) b on b.n = a.n + 1),
+          'newest first');
+reset role;
+set local request.jwt.claims = '';
+select is((select count(*)::int from public.my_activity(50, null)), 0, 'nobody signed in: no rows');
 
 select * from finish();
 rollback;

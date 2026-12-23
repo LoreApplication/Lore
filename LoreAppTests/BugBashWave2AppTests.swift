@@ -143,4 +143,17 @@ final class BugBashWave2AppTests: XCTestCase {
         XCTAssertEqual(MorningDebriefView.greetingLabel(name: "", evening: true), "Good evening")
         XCTAssertEqual(MorningDebriefView.greetingLabel(name: ""), "Good morning")
     }
+
+    // MARK: Weekly streak where the clocks change at midnight
+
+    func testTheStreakSurvivesAWeekThatStartsAtOneAM() {
+        var chile = Calendar(identifier: .gregorian)
+        chile.timeZone = TimeZone(identifier: "America/Santiago")!
+        chile.firstWeekday = 1
+        let days = ["2026-08-29", "2026-09-04", "2026-09-09", "2026-09-18"]
+            .compactMap { storedDayDate($0, timeZone: chile.timeZone) }
+        let r = NightStats.weekStreaks(days: days, now: days[3].addingTimeInterval(12 * 3600), calendar: chile)
+        XCTAssertEqual(r?.current, 4)
+        XCTAssertEqual(r?.longest, 4)
+    }
 }

@@ -11,7 +11,7 @@ struct YearInReviewView: View {
     @State private var pickedYear: Int? = nil
 
     var body: some View {
-        let calendar = Calendar.current
+        let calendar = gregorianCalendar()
         let now = Date()
         let nights = history.nights(with: model)
         let years = YearReview.years(for: nights, now: now, calendar: calendar)

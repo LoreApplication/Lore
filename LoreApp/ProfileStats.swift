@@ -225,29 +225,8 @@ struct NightStats {
     /// "This week" is the week of the night it is at `now` (`nightDay`): until 7 AM on the first
     /// day of a week, the night still going belongs to the week before.
     static func weekStreaks(days: [Date], now: Date, calendar: Calendar) -> (current: Int, longest: Int)? {
-        let weeks = Set(days.compactMap { calendar.dateInterval(of: .weekOfYear, for: $0)?.start })
-        guard !weeks.isEmpty else { return nil }
-
-        let sorted = weeks.sorted()
-        var longest = 1, run = 1
-        for i in 1..<sorted.count {
-            let follows = calendar.date(byAdding: .weekOfYear, value: 1, to: sorted[i - 1]) == sorted[i]
-            run = follows ? run + 1 : 1
-            longest = max(longest, run)
-        }
-
-        var current = 0
-        if let thisWeek = calendar.dateInterval(of: .weekOfYear, for: nightDay(of: now, calendar: calendar))?.start {
-            // This week isn't over, so a streak that reached last week is still alive.
-            var cursor = weeks.contains(thisWeek)
-                ? thisWeek
-                : calendar.date(byAdding: .weekOfYear, value: -1, to: thisWeek)
-            while let week = cursor, weeks.contains(week) {
-                current += 1
-                cursor = calendar.date(byAdding: .weekOfYear, value: -1, to: week)
-            }
-        }
-        return (current, longest)
+        LoreCore.weekStreaks(weeks: Set(days.map { weekIndex(of: $0, calendar: calendar) }),
+                             thisWeek: weekIndex(of: nightDay(of: now, calendar: calendar), calendar: calendar))
     }
 }
 

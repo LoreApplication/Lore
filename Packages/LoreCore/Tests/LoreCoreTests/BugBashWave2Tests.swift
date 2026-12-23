@@ -139,4 +139,68 @@ final class BugBashWave2Tests: XCTestCase {
         XCTAssertTrue(MorningRecap.isEvening(now: at(19, 17), calendar: ny))
         XCTAssertEqual(MorningRecap.lastNight(now: at(19, 18), calendar: ny), "2026-12-18", "one left up keeps its night")
     }
+
+    // MARK: Weekly streak where the clocks change at midnight
+
+    func testWeeksCountInARowWhereAWeekStartsAtOneAM() throws {
+        var chile = Calendar(identifier: .gregorian)
+        chile.timeZone = TimeZone(identifier: "America/Santiago")!
+        chile.firstWeekday = 1
+        // Sunday September 6, 2026 has no midnight there: the week starts at 1 AM.
+        let days = ["2026-08-29", "2026-09-04", "2026-09-09", "2026-09-18"]
+            .compactMap { storedDayDate($0, timeZone: chile.timeZone) }
+        XCTAssertEqual(days.count, 4)
+        let starts = days.compactMap { chile.dateInterval(of: .weekOfYear, for: $0)?.start }
+        XCTAssertNotEqual(chile.date(byAdding: .weekOfYear, value: 1, to: starts[2]), starts[3],
+                          "why comparing the weeks' starts broke the streak")
+
+        let weeks = days.map { weekIndex(of: $0, calendar: chile) }
+        XCTAssertEqual(weeks.map { $0 - weeks[0] }, [0, 1, 2, 3])
+        let r = try XCTUnwrap(weekStreaks(weeks: Set(weeks), thisWeek: weeks[3]))
+        XCTAssertEqual(r.current, 4)
+        XCTAssertEqual(r.longest, 4)
+    }
+
+    func testWeekIndexFollowsTheCalendarsFirstDay() {
+        for zone in ["America/New_York", "Asia/Tokyo", "Africa/Cairo", "Pacific/Auckland"] {
+            for first in 1...7 {
+                var cal = calendar(zone)
+                cal.firstWeekday = first
+                var day = cal.date(from: DateComponents(year: 2025, month: 12, day: 20, hour: 12))!
+                for _ in 0..<400 {
+                    let next = cal.date(byAdding: .day, value: 1, to: day)!
+                    let step = weekIndex(of: next, calendar: cal) - weekIndex(of: day, calendar: cal)
+                    XCTAssertEqual(step, cal.component(.weekday, from: next) == first ? 1 : 0, "\(zone) \(first) \(next)")
+                    day = next
+                }
+            }
+        }
+    }
+
+    func testWeekStreaks() throws {
+        XCTAssertNil(weekStreaks(weeks: [], thisWeek: 5))
+        let r = try XCTUnwrap(weekStreaks(weeks: [1, 2, 3, 7, 8], thisWeek: 9))
+        XCTAssertEqual(r.current, 2, "this week isn't over")
+        XCTAssertEqual(r.longest, 3)
+        XCTAssertEqual(weekStreaks(weeks: [1, 2, 3, 7, 8], thisWeek: 10)?.current, 0)
+        XCTAssertEqual(weekStreaks(weeks: [9], thisWeek: 9)?.current, 1)
+    }
+
+    // MARK: Year in Review on another calendar
+
+    func testYearsAreGregorianWhateverThePhonesCalendar() throws {
+        let day = try XCTUnwrap(storedDayDate("2026-12-18", timeZone: TimeZone(identifier: "Asia/Tokyo")!))
+        for id in [Calendar.Identifier.japanese, .buddhist, .hebrew, .islamicUmmAlQura] {
+            var phone = Calendar(identifier: id)
+            phone.timeZone = TimeZone(identifier: "Asia/Tokyo")!
+            phone.firstWeekday = 2
+            XCTAssertNotEqual(phone.component(.year, from: day), 2026)
+            let c = gregorianCalendar(like: phone)
+            XCTAssertEqual(c.component(.year, from: day), 2026)
+            XCTAssertEqual(c.component(.month, from: day), 12)
+            XCTAssertEqual(c.standaloneMonthSymbols.count, 12)
+            XCTAssertEqual(c.timeZone, phone.timeZone)
+            XCTAssertEqual(c.firstWeekday, 2)
+        }
+    }
 }

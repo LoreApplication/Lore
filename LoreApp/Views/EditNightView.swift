@@ -381,13 +381,7 @@ struct EditNightView: View {
         person = ev.person
         date = ev.date
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
-        stops = ev.stopIds.compactMap { sid -> StopDraft? in
-            guard let v = model.db.items[sid] else { return nil }
-            return StopDraft(tmpId: sid, name: v.name, category: v.category,
-                             highlight: model.db.highlights.contains(sid),
-                             subtype: v.subtype, area: v.area, price: v.price,
-                             timeMinutes: v.timeMinutes ?? 20 * 60)
-        }
+        stops = StopDraft.saved(ev.stopIds.compactMap { model.db.items[$0] }, highlights: model.db.highlights)
     }
 
     // MARK: Add stop
@@ -450,7 +444,7 @@ struct EditNightView: View {
         // each is saved only once it is ranked, with its rank (below).
         let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
         let timeline = model.updateNight(eveningId: eveningId, title: title, person: person,
-                                         date: date, stops: stops)
+                                         date: date, stops: stops, opened: openedStopIds)
         // Photos go against stop rows that already existed when the sheet opened. A stop added
         // here has no row until it is ranked, so its photos wait until the next edit.
         // The night itself is never inserted from here.
@@ -468,7 +462,7 @@ struct EditNightView: View {
         let held = stops.filter { added.contains($0.tmpId) }.map { s in
             UnsavedStop(id: s.tmpId, name: s.name, category: s.category, subtype: s.subtype,
                         area: s.area, price: s.price, highlight: s.highlight,
-                        timeMinutes: s.timeMinutes, latitude: s.latitude, longitude: s.longitude)
+                        timeMinutes: s.savedTime, latitude: s.latitude, longitude: s.longitude)
         }
         guard !held.isEmpty else {
             isPresented = false

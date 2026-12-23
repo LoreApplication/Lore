@@ -331,7 +331,10 @@ struct EditedStopSync {
 /// its rank. Those are the stops just added in Edit Night, held on the phone until they are
 /// ranked (`EditNightNewStops`); they keep their slot, so the others' `sort_order` leaves
 /// room for them. Ids that are not uuids are ignored (they only exist on this phone).
-func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedStopSync {
+/// Only a stop in `removed` is deleted: any other the server has and `ordered` doesn't was added
+/// elsewhere (another phone) and stays. With `removed` nil, `ordered` is the whole night.
+func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String],
+                        removed: Set<String>? = nil) -> EditedStopSync {
     let server = Set(serverStopIds.map { $0.lowercased() })
     var insert: [StopWrite] = []
     var update: [StopWrite] = []
@@ -346,7 +349,10 @@ func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedS
             insert.append(write)
         }
     }
-    let deleteIds = serverStopIds.filter { !wanted.contains($0.lowercased()) }
+    let gone = removed.map { Set($0.map { $0.lowercased() }) }
+    let deleteIds = serverStopIds.filter {
+        !wanted.contains($0.lowercased()) && gone?.contains($0.lowercased()) != false
+    }
     return EditedStopSync(insert: insert, update: update, deleteIds: deleteIds)
 }
 
@@ -519,6 +525,9 @@ protocol EditNightServer {
                    taggedFromNightId: String?) async throws -> [String]
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
+    /// The same, deleting only the stops in `removed`: one the server has that is in neither was
+    /// added elsewhere, and stays.
+    func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
     /// Marks matching open Want to Try rows done, as every other stop insert does.
@@ -534,6 +543,10 @@ protocol EditNightServer {
 extension SupabaseAPI: EditNightServer {}
 
 extension EditNightServer {
+    /// Tests' stand-ins that don't look at what was removed.
+    func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws {
+        try await saveEditedStops(nightId: nightId, ordered: ordered)
+    }
     /// Tests' stand-ins hold no stops from an earlier try.
     func refreshSavedStops(nightId: String, ordered: [SyncStop]) async throws {}
     /// Tests' stand-ins have no other device.
@@ -4008,12 +4021,20 @@ final class SupabaseAPI {
     /// time, highlight, name, and order patched. Stops the edit removed are deleted only
     /// after the inserts land, so a failed insert never leaves the night with fewer stops.
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {
+        try await writeEditedStops(nightId: nightId, ordered: ordered, removed: nil)
+    }
+
+    func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws {
+        try await writeEditedStops(nightId: nightId, ordered: ordered, removed: removed)
+    }
+
+    private func writeEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>?) async throws {
         guard isServerUUID(nightId) else { return }
         guard userId != nil else {
             throw Err.api("Not signed in, so these stops were not saved to the server.")
         }
         let refs = try await fetchStopRefs(nightIds: [nightId])
-        let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id })
+        let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id }, removed: removed)
 
         if !plan.insert.isEmpty {
             // New stops always go with their rank. If the insert fails (rank columns included),

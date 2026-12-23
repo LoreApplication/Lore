@@ -227,7 +227,7 @@ struct TimelineStopCard: View {
                 if quiet && !editingTime {
                     TimePill(minutes: stop.timeMinutes, stopName: stop.name) { editingTime = true }
                 } else {
-                    TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name)
+                    TimeStepper(minutes: $stop.timeMinutes, stopName: stop.name, hasTime: stop.hasTime)
                 }
 
                 if !savedPhotos.isEmpty {
@@ -312,6 +312,8 @@ struct TimeStepper: View {
     @Binding var minutes: Int
     /// The stop's name, for VoiceOver: "Move Westlight 15 minutes earlier".
     var stopName: String = ""
+    /// False for a stop saved with no time: it says so until the time is moved.
+    var hasTime: Bool = true
     @State private var dragAnchor: Int? = nil
     /// A drag that started up or down: it was meant to scroll, so it leaves the time alone.
     @State private var scrolling = false
@@ -323,7 +325,7 @@ struct TimeStepper: View {
         HStack(spacing: 0) {
             stepButton(systemName: "minus", earlier: true)
 
-            Text(fullClockLabel(minutes))
+            Text(stopTimeLabel(minutes, hasTime: hasTime))
                 .font(Theme.body).fontWeight(.semibold)
                 .foregroundColor(Theme.accent)
                 .monospacedDigit()
@@ -350,7 +352,7 @@ struct TimeStepper: View {
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(timeAdjustLabel(stopName: stopName))
-                .accessibilityValue(fullClockLabel(minutes))
+                .accessibilityValue(stopTimeLabel(minutes, hasTime: hasTime))
                 .accessibilityAdjustableAction { direction in
                     switch direction {
                     case .increment: step(timeStepMinutes)

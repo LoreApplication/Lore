@@ -1851,7 +1851,8 @@ final class AppModel: ObservableObject {
                 do {
                     let removed = store.night(id, ownerId: owner)?.removedStopIds ?? kept.removedStopIds
                     try await server.saveEditedStops(
-                        nightId: id, ordered: self.keepingAddedStops(save.stops, server: theirs, removed: removed))
+                        nightId: id, ordered: self.keepingAddedStops(save.stops, server: theirs, removed: removed),
+                        removed: removed)
                     self.editsLanded(id, ownerId: owner, count: editsSent)
                 } catch {
                     failure = saveFailureMessage(error, lead: Self.stopEditLead)
@@ -2231,12 +2232,22 @@ final class AppModel: ObservableObject {
     /// added here, locally or on the server: a stop is never saved without its rank. It keeps
     /// its slot in the timeline, so the other stops' `sort_order` leaves room for it. Edit Night
     /// ranks it next, then `saveRankedNewStop` adds it with its rank.
+    ///
+    /// `opened`: the stops Edit Night opened with. Only one of those that is no longer in `stops` was
+    /// removed. A stop on the night that is in neither arrived while the sheet was open (a sync,
+    /// another phone), and stays. Nil: `stops` is the whole night.
     @discardableResult
     func updateNight(eveningId: String, title: String, person: String, date: String,
-                     stops: [StopDraft]) -> [String] {
+                     stops: [StopDraft], opened: [String]? = nil) -> [String] {
         let base = NightEditSnapshot(nightId: eveningId, in: db)
         var next = db
         let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
+        var stops = stops
+        if let opened {
+            let seen = Set(opened).union(stops.map(\.tmpId))
+            stops += StopDraft.saved(previousStopIds.compactMap { next.items[$0] }, highlights: next.highlights)
+                .filter { !seen.contains($0.tmpId) }
+        }
         // Same timeline order a newly logged night uses, so sort_order matches the rail.
         let ordered = stops.enumerated().sorted { a, b in
             let ka = nightTimelineKey(a.element.timeMinutes)
@@ -2267,7 +2278,7 @@ final class AppModel: ObservableObject {
         for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
-            next.items[s.tmpId]?.timeMinutes = s.timeMinutes
+            next.items[s.tmpId]?.timeMinutes = s.savedTime
             next.items[s.tmpId]?.name = s.name
             next.items[s.tmpId]?.category = s.category
             next.items[s.tmpId]?.subtype = s.subtype
@@ -2292,7 +2303,7 @@ final class AppModel: ObservableObject {
                             subtype: v?.subtype ?? s.subtype, area: v?.area ?? s.area,
                             highlight: next.highlights.contains(s.tmpId),
                             bucket: bucket, categoryRank: rank,
-                            timeMinutes: v?.timeMinutes ?? s.timeMinutes,
+                            timeMinutes: v == nil ? s.savedTime : v?.timeMinutes,
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
         }
         let (nightRows, stopRows) = rankRows(next)
@@ -2336,7 +2347,10 @@ final class AppModel: ObservableObject {
                 }
                 if isServerUUID(eveningId) {
                     do {
-                        try await server.saveEditedStops(nightId: eveningId, ordered: ordered)
+                        // This edit's removals, and those of earlier edits that didn't get through.
+                        let gone = userId.flatMap { self.outbox?.night(eveningId, ownerId: $0)?.removedStopIds }
+                        try await server.saveEditedStops(nightId: eveningId, ordered: ordered,
+                                                         removed: (gone ?? []).union(removed))
                     } catch {
                         editError = editError ?? error
                         messages.append(saveFailureMessage(error, lead: AppModel.stopEditLead))

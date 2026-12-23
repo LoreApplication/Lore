@@ -13,7 +13,9 @@ struct StopDraft: Identifiable {
     var pending: Bool = false
     /// Minutes since midnight for where this stop falls on the night's timeline.
     /// Defaults are spread across a typical evening and can be dragged.
-    var timeMinutes: Int = 20 * 60
+    var timeMinutes: Int = 20 * 60 {
+        didSet { if timeMinutes != oldValue { hasTime = true } }
+    }
     /// Where the place is, once MapKit has resolved it. Nil until then, and for names that never resolve.
     var latitude: Double? = nil
     var longitude: Double? = nil
@@ -29,7 +31,27 @@ struct StopDraft: Identifiable {
     var bestGuess: Bool = false
     /// The other places near a best guess, for "Where were you?" and "Not Smalls?".
     var guessAlternatives: [DraftPlaceCandidate] = []
+    /// False for a saved stop that has no time (Edit Night). `timeMinutes` is then only its place on
+    /// the timeline, and is never saved. Moving the time gives it one.
+    var hasTime: Bool = true
     var id: String { tmpId }
+
+    /// The time to save: nil for a stop that has none.
+    var savedTime: Int? { hasTime ? timeMinutes : nil }
+}
+
+extension StopDraft {
+    /// A night's saved stops as drafts, in the order given. A stop with no time keeps having none;
+    /// on the timeline it stays where it is, at the time of the stop before it (or the next one).
+    static func saved(_ stops: [Venue], highlights: Set<String>) -> [StopDraft] {
+        var last = stops.compactMap(\.timeMinutes).first ?? 20 * 60
+        return stops.map { v in
+            last = v.timeMinutes ?? last
+            return StopDraft(tmpId: v.id, name: v.name, category: v.category,
+                             highlight: highlights.contains(v.id), subtype: v.subtype, area: v.area,
+                             price: v.price, timeMinutes: last, hasTime: v.timeMinutes != nil)
+        }
+    }
 }
 
 struct FlowState {

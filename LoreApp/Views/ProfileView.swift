@@ -291,8 +291,8 @@ struct ProfileView: View {
 
     /// The facelift tile (people-web v3, "A short header with the stats inside it"): your avatar,
     /// name and @handle on the pastel gradient, with your nights, weeks in a row (from 2) and Top %
-    /// in NYC inside it, and Share and Settings. Under it, your bio; Year in review once earned;
-    /// Following (no counts, ever). Your #1 and Lately are on the Nights tab.
+    /// in NYC inside it, Share and Settings, and Following and Edit profile. Under it, your bio and
+    /// Year in review once earned. Your #1 and Lately are on the Nights tab.
     private func v2Header(_ st: NightStats, nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             // Launch 1.1: the tile drops in from the top of the screen each time Profile opens
@@ -302,7 +302,8 @@ struct ProfileView: View {
         }
     }
 
-    /// The colored tile: your photo, name and @handle, with your nights and weeks in a row inside it.
+    /// The colored tile: your photo, name and @handle, with your nights, weeks in a row, Following
+    /// and Edit profile inside it.
     private func v2Tile(_ st: NightStats) -> some View {
         FaceliftProfileTile(name: shownName, username: handle, stats: tileStats(st),
                                  nameFont: ownNameFont) {
@@ -331,11 +332,16 @@ struct ProfileView: View {
                 FaceliftTileButton(symbol: "gearshape", label: settingsButtonLabel(followRequests: requests),
                                    dot: showsFollowRequestDot(requests)) { headerSheet = .settings }
             }
+        } buttons: {
+            // Following (no counts, ever), and Edit profile beside it: a way in without a photo
+            // too, since the avatar opens the photo picker when there's none.
+            FaceliftTilePill(title: "Following", hint: "Lists the people you follow") { showFollowing = true }
+            FaceliftTilePill(title: "Edit profile", hint: "Your name, username, photo and bio") { showEdit = true }
         }
+        .padding(.horizontal, CGFloat(ProfileBannerSpec.outer))
     }
 
-    /// Under the tile: a photo that didn't save, your bio, Year in review once earned, Following and
-    /// Edit profile.
+    /// Under the tile: a photo that didn't save, your bio and Year in review once earned.
     private func v2HeaderDetails(nights: [StatNight], unlocks: ProfileUnlocks) -> some View {
         VStack(alignment: .leading, spacing: Facelift.Space.md) {
             // A photo change that didn't save: the old photo is back. Clears after a few seconds.
@@ -356,12 +362,6 @@ struct ProfileView: View {
                yearInReviewEntry(profileV2: true, tabsShown: ProfileFlags.showsTabs) == .profileHeader {
                 yearCard(nights)
             }
-            // Following, and Edit profile beside it (#365's pill). Edit profile has a way in
-            // without a photo too: the avatar opens the photo picker when there's none.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { followingPill; editProfilePill }
-                VStack(alignment: .leading, spacing: 10) { followingPill; editProfilePill }
-            }
             if let inviteError {
                 Text(inviteError)
                     .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
@@ -372,34 +372,11 @@ struct ProfileView: View {
     }
 
     /// "32 nights", "4 weeks in a row" (from 2: one week is never a streak) and "Top 8% in NYC".
-    /// A capsule under the profile tile ("Following", "Edit profile"), 44 pt tall.
-    private func tilePill(_ title: String, hint: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 13.5, weight: .semibold)).foregroundColor(Facelift.Colors.text)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 15)
-                .frame(minHeight: Facelift.minTarget)
-                .background(Capsule().fill(Facelift.Colors.fill))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(hint)
-    }
-
-    private var followingPill: some View {
-        tilePill("Following", hint: "Lists the people you follow") { showFollowing = true }
-    }
-
-    private var editProfilePill: some View {
-        tilePill("Edit profile", hint: "Your name, username, photo and bio") { showEdit = true }
-    }
-
     private func tileStats(_ st: NightStats) -> [ProfileTileStat] {
         var out: [ProfileTileStat] = []
         if nightTotal > 0 { out.append(ProfileTileStat(value: "\(nightTotal)", label: nightTotal == 1 ? "night" : "nights")) }
         let weeks = fixture?.currentStreak ?? st.currentStreak ?? 0
-        if weeks >= 2 { out.append(ProfileTileStat(value: "\(weeks)", label: "weeks in a row")) }
+        if weeks >= 2 { out.append(ProfileTileStat(value: "\(weeks)", label: "weeks in a row", streakWeeks: weeks)) }
         if let cityRank { out.append(ProfileTileStat(value: cityRank.label, label: "in NYC")) }
         return out
     }
@@ -686,7 +663,7 @@ struct ProfileView: View {
 
     /// Your name on the header, in the name font you picked (Glam unless you picked another).
     private var ownNameFont: Font {
-        Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: 50, relativeTo: .largeTitle)
+        Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     }
     private var bio: String { fixture?.bio ?? profile.bio }
     private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }
@@ -1334,10 +1311,17 @@ struct StatCard: View {
     let value: String
     var sub: String? = nil
     var accent: Bool = false
+    /// A streak's tile: its flame and number take the streak's heat.
+    var heat: StreakHeatTier? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
-            Text(value).font(Theme.display).foregroundColor(Theme.text)
+            if let heat {
+                StreakFlame(heat: heat, font: Theme.body)
+            } else {
+                Image(systemName: icon).font(Theme.body).foregroundColor(Theme.accent)
+            }
+            Text(value).font(Theme.display)
+                .foregroundColor(heat.map { $0 > .cold ? $0.inkColor : Theme.text } ?? Theme.text)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .padding(.top, 4)
             // Wraps between words instead of being cut off at large text sizes.

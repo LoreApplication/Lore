@@ -3754,13 +3754,26 @@ struct HeaderView: View {
     /// none on Profile. Profile v1 keeps the top bar's gear.
     static var showsProfileGear: Bool { !LaunchFlags.profileV2 }
 
-    var body: some View {
+    /// Your profile has no app name over it (Ben, Dec 22 2026): only a strip of page, which keeps
+    /// the banner off the status bar. (Profile v1 still needs the bar for its gear.)
+    static func showsBar(on tab: AppTab) -> Bool { tab != .profile || showsProfileGear }
+
+    @ViewBuilder var body: some View {
+        if Self.showsBar(on: tab) {
+            bar
+        } else {
+            Theme.background.frame(maxWidth: .infinity).frame(height: CGFloat(ProfileBannerSpec.topStrip))
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var bar: some View {
         // The wordmark and, on Profile, the gear. No subtitle and no hairline (round 3).
         HStack(alignment: .center, spacing: Theme.spaceSM) {
             // The app icon's wordmark (main's #187). On Feed it is the page's title, drawn big
             // (the facelift's "lore." in place of the word "Feed"). Elsewhere the padding gives it
             // about the line height the "Lore" title had, so the header keeps its height.
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: CGFloat(FeedHeaderSpec.kickerGap)) {
                 LoreWordmark(isHeader: true, size: HeaderView.wordmarkSize(for: tab))
                     .padding(.vertical, tab == .feed ? 0 : 7)
                 // The week's rhythm: "monday · dec 14" under the wordmark on Feed.
@@ -3787,12 +3800,12 @@ struct HeaderView: View {
         .background(Theme.background)
     }
 
-    /// The header's padding. Feed's is the Orbit mockup's (`.thead`, `.bigt`, `.acts`): the
-    /// wordmark 20 pt from the left and 8 pt under the status bar, the bell 16 pt from the right,
-    /// and 20 pt down to the first card (the feed adds `Theme.spaceSM` of its own).
+    /// The header's padding. On Feed the wordmark is 20 pt from the left and the bell 16 pt from the
+    /// right, as in the Orbit mockup; top and bottom are `FeedHeaderSpec`'s, about 30% shorter in
+    /// all (Ben, Dec 22 2026). The feed adds `Theme.spaceSM` of its own under it.
     static func edges(for tab: AppTab) -> EdgeInsets {
         if tab == .feed {
-            return EdgeInsets(top: 8, leading: 20, bottom: 20 - Theme.spaceSM, trailing: 16)
+            return EdgeInsets(top: CGFloat(FeedHeaderSpec.top), leading: 20, bottom: CGFloat(FeedHeaderSpec.bottom), trailing: 16)
         }
         return EdgeInsets(top: Theme.spaceLG, leading: Theme.pageEdge, bottom: Theme.spaceSM, trailing: Theme.pageEdge)
     }

@@ -200,7 +200,7 @@ struct WeekKicker: View {
     let text: String
     var body: some View {
         Text(text)
-            .font(WeekType.mono(12))
+            .font(WeekType.mono(CGFloat(FeedHeaderSpec.kickerSize)))
             .foregroundColor(Facelift.Colors.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

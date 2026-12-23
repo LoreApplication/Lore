@@ -325,7 +325,7 @@ func faceliftAdaptive(_ pair: ColorPair) -> Color {
     })
 }
 
-private func faceliftAdaptive(_ pair: TranslucentPair) -> Color {
+func faceliftAdaptive(_ pair: TranslucentPair) -> Color {
     Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(faceliftHex: pair.dark, alpha: CGFloat(pair.darkOpacity))

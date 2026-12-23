@@ -229,6 +229,13 @@ final class AppClipTests: XCTestCase {
 
     // MARK: The words
 
+    /// Continue with Apple can make an account, so the terms are agreed to there, as in the app's sign-up.
+    func testTheTakeScreenLinksTheTermsAndPrivacyPolicy() {
+        XCTAssertTrue(ClipCopy.terms.hasPrefix("By continuing, you agree to the "))
+        XCTAssertTrue(ClipCopy.terms.contains("[Terms](https://loreapplication.github.io/Lore/terms.html)"))
+        XCTAssertTrue(ClipCopy.terms.contains("[Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)"))
+    }
+
     func testTheMockupsWords() {
         XCTAssertEqual(ClipCopy.addedTitle(owner: "Noah"), "Noah added you to this night")
         XCTAssertEqual(ClipCopy.sharedDetail(owner: "Noah"), "noah shared this night")

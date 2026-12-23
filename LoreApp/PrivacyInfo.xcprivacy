@@ -149,6 +149,14 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array><string>CA92.1</string></array>
 		</dict>
+		<dict>
+			<!-- System uptime (ProcessInfo.systemUptime): how long passed between two things in the
+			     app, such as two taps or a retry. Never sent. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array><string>35F9.1</string></array>
+		</dict>
 	</array>
 </dict>
 </plist>

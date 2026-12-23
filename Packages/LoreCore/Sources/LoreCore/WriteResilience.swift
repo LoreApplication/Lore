@@ -27,6 +27,11 @@ public enum SendFailureKind: Equatable, Sendable {
             return .passing   // the access token ran out
         case "40001", "40P01", "55P03", "57014":
             return .passing   // Postgres: a conflict, deadlock, lock or statement timeout
+        case "P0001":
+            // The server's hourly caps (hourly_write_cap, 20261222140000): the same save works once
+            // the hour has passed. Eight tries take about ten minutes, so a long "Add past nights"
+            // left its last nights as drafts. Nothing else a night's save writes raises it.
+            return .passing
         default:
             break
         }

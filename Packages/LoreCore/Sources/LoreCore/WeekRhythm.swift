@@ -436,6 +436,8 @@ public enum WeekFeedBand: String, Hashable, Sendable {
     case unseen
     /// Public nights on public accounts: friends of friends, and people who log your places.
     case publicNights
+    /// Nights you've seen, once everything new has been shown (`SeenAgain`).
+    case seenAgain
 }
 
 /// One row of the feed under the day's lead.
@@ -459,11 +461,11 @@ public enum WeekFeed {
     /// Splits the friends' nights into the recent band and the older ones you haven't seen. The
     /// recent band is everything since the lens began: from last Friday on Monday to Wednesday
     /// (without the recap's tiles, unless one still needs your take), from Monday on Thursday and
-    /// Friday, and from Thursday at the weekend. An older night you've already seen leaves the
-    /// feed (it's still on its owner's profile). The order inside each band is the order given.
+    /// Friday, and from Thursday at the weekend. An older night you've already seen comes back
+    /// after everything new (`SeenAgain`). The order inside each band is the order given.
     public static func bands(_ nights: [WeekNight], lens: WeekLens, now: Date, calendar: Calendar,
                              weekend: WeekendWindow?, tileIds: Set<String>, seen: Set<String>)
-        -> (recent: [WeekNight], unseen: [WeekNight]) {
+        -> (recent: [WeekNight], unseen: [WeekNight], seen: [WeekNight]) {
         let since: String
         let weekday = calendar.component(.weekday, from: WeekRhythm.lensDay(now, calendar: calendar))
         switch lens {
@@ -478,21 +480,26 @@ public enum WeekFeed {
         }
         var recent: [WeekNight] = []
         var unseen: [WeekNight] = []
+        var before: [WeekNight] = []
         var ids = Set<String>()
         for n in nights where (n.needsMyTake || !tileIds.contains(n.id)) && ids.insert(n.id).inserted {
             if String(n.nightDate.prefix(10)) >= since {
                 recent.append(n)
             } else if !seen.contains(n.id.lowercased()) {
                 unseen.append(n)
+            } else {
+                before.append(n)
             }
         }
-        return (recent, unseen)
+        return (recent, unseen, before)
     }
 
-    /// The rows under the lead: each band under its label, the day's row after the 6th post, and
-    /// once every source has run out, one "On this day", the picks and "You're all caught up".
+    /// The rows under the lead: each band under its label (the nights you've seen, `seenAgain`,
+    /// always after everything new), the day's row after the 6th post, and once every
+    /// source has run out, one "On this day", the picks and "You're all caught up".
     public static func items(recent: [String], unseen: [String], publicNights: [String], lens: WeekLens,
-                             hasDayRow: Bool, hasOnThisDay: Bool, hasPicks: Bool, finished: Bool) -> [WeekFeedItem] {
+                             seenAgain: [String] = [], hasDayRow: Bool, hasOnThisDay: Bool, hasPicks: Bool,
+                             finished: Bool) -> [WeekFeedItem] {
         var out: [WeekFeedItem] = []
         var posts = 0
         var dayRowPlaced = !hasDayRow
@@ -511,6 +518,7 @@ public enum WeekFeed {
         add(recent, band: .recent, label: lens == .yourWeekend ? WeekCopy.labelWeekend : WeekCopy.labelLatest)
         add(unseen, band: .unseen, label: WeekCopy.labelUnseen)
         add(publicNights, band: .publicNights, label: WeekCopy.labelPublic)
+        add(seenAgain, band: .seenAgain, label: SeenAgainCopy.label)
         guard finished else { return out }
         // A short feed still gets its day row, after its last post (never right under the lead).
         if !dayRowPlaced && posts > 0 { out.append(.dayRow) }
@@ -1077,16 +1085,22 @@ public struct WeekFeedPlan: Equatable, Sendable {
     public let picks: [WeekPlace]
     /// A pick's line by place key: a friend's favorite, "saved" or "Lore pick".
     public let pickWhy: [String: String]
-    /// A public night's source line, by night id.
+    /// The quiet line over a night's card, by night id: a public night's source, or what's new on
+    /// a night you've seen.
     public let sources: [String: String]
+    /// The older nights you've seen, in the feed's order: what `SeenAgain` makes the day's order from.
+    public let seenBefore: [WeekNight]
 
     /// `nights`: the feed's loaded nights in its order (friends' and yours). `mine`: your own
     /// nights with their ranks, when loaded (else the feed's own are used). `saved`: your Want to
     /// try places, newest first. `publicNights`: the third band, when a source has some.
     /// `catalog`: the curated places. `trend`: the weekend's trending neighbourhood, if known.
-    /// `finished`: every source has run out (`WeekFeedPaging.finished`).
+    /// `finished`: every source has run out (`WeekFeedPaging.finished`). `seenAgain`: the day's order
+    /// of nights you've seen (`SeenAgain.lineup`), once the friends' pages have ended, and
+    /// `seenLines` the line over each. Only nights in `nights` that aren't already above show.
     public static func make(nights: [WeekNight], mine: [WeekNight], saved: [WeekPlace], seen: Set<String>,
                             publicNights: [WeekPublicNight], catalog: [WeekPlace], trend: WeekTrendRow?,
+                            seenAgain: [String] = [], seenLines: [String: String] = [:],
                             finished: Bool, now: Date, calendar: Calendar) -> WeekFeedPlan {
         let lens = WeekRhythm.lens(at: now, calendar: calendar)
         let weekend = WeekRhythm.lastWeekend(before: now, calendar: calendar)
@@ -1164,12 +1178,17 @@ public struct WeekFeedPlan: Equatable, Sendable {
 
         var sources: [String: String] = [:]
         for p in publicNights { sources[p.night.id] = p.source }
+        // Nights you've seen, never the one "On this day" shows.
+        let seenBefore = bands.seen.filter { $0.id != otd?.id }
+        let seenIds = Set(seenBefore.map(\.id))
+        let again = seenAgain.filter { seenIds.contains($0) }
+        for id in again { if let line = seenLines[id] { sources[id] = line } }
         let items = WeekFeed.items(recent: bands.recent.map(\.id), unseen: bands.unseen.map(\.id),
-                                   publicNights: publicNights.map(\.night.id), lens: lens,
+                                   publicNights: publicNights.map(\.night.id), lens: lens, seenAgain: again,
                                    hasDayRow: dayRow != nil, hasOnThisDay: otd != nil, hasPicks: !picks.isEmpty,
                                    finished: finished)
         return WeekFeedPlan(lens: lens, recap: recap, lead: lead, dayRow: dayRow, items: items, onThisDay: otd,
-                            picks: picks, pickWhy: why, sources: sources)
+                            picks: picks, pickWhy: why, sources: sources, seenBefore: seenBefore)
     }
 
     /// Your own nights ranked by score (1 is your best), the way the recap and On this day read

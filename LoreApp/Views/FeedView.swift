@@ -62,6 +62,10 @@ struct FeedView: View {
     @State private var weekPaging = WeekFeedPaging()
     @State private var weekMine: [FeedPost] = []
     @State private var weekSeen: Set<String> = WeekSeenStore.shared.seen
+    /// The nights already seen, shown again after everything new (`SeenAgainStore`), and whether the
+    /// cards' counts are still on their way: the day's order waits for them.
+    @ObservedObject private var seenAgain = SeenAgainStore.shared
+    @State private var countsLoading = false
     @StateObject private var weekSaved = WeekSavedPlaces()
     @State private var weekShare: FeedPost? = nil
     /// Opens Explore (the lead row, the day's row and the feed's end).
@@ -527,6 +531,9 @@ struct FeedView: View {
         // The week's rhythm starts over with the friends' pages, and reads the seen nights again.
         weekPaging = WeekFeedPaging()
         weekSeen = WeekSeenStore.shared.seen
+        // The nights you've just scrolled past join the ones you've seen, rather than vanish.
+        // (A new day's order waits for the counts instead.)
+        if !hasMore, seenAgain.hasStarted() { buildSeenAgain() }
         generation += 1
         let gen = generation
         loadMoreTask?.cancel()
@@ -603,7 +610,11 @@ struct FeedView: View {
         let likedBefore = Dictionary(posts.map { ($0.id, $0.likedByMe) }, uniquingKeysWith: { first, _ in first })
         // A reaction made while this is out, here or on another view of the night, is newer.
         let stamps = ReactionWrites.shared.stamps(ids)
-        defer { Task { await loadReactionsAndHallOfFame(ids) } }
+        countsLoading = true
+        defer {
+            countsLoading = false
+            Task { await loadReactionsAndHallOfFame(ids) }
+        }
         guard let rows = try? await SupabaseAPI.shared.fetchNightSocial(nightIds: ids) else { return }
         let byNight = Dictionary(rows.map { ($0.nightId.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
         for i in posts.indices {
@@ -620,6 +631,7 @@ struct FeedView: View {
                 posts[i].likes = max(0, others + (posts[i].likedByMe ? 1 : 0))
             }
         }
+        seenAgain.received(posts, ids: Set(byNight.keys))
     }
 
     /// Who reacted with which word, and the Hall of Fame marks, in their own requests after the
@@ -750,6 +762,7 @@ extension FeedView {
         }
         return WeekFeedPlan.make(nights: posts.map { $0.weekNight(me: me) }, mine: mine, saved: saved, seen: weekSeen,
                                  publicNights: [], catalog: Self.weekCatalog, trend: nil,
+                                 seenAgain: hasMore ? [] : seenAgain.lineup, seenLines: seenAgain.lines,
                                  finished: weekPaging.finished, now: Date(), calendar: .current)
     }
 
@@ -804,13 +817,15 @@ extension FeedView {
         case .night(let id, let band):
             if let post = posts.first(where: { $0.id == id }) {
                 VStack(alignment: .leading, spacing: 10) {
-                    if band == .publicNights, let source = week.sources[id] { WeekSourceLine(text: source) }
+                    if band == .publicNights || band == .seenAgain, let source = week.sources[id] { WeekSourceLine(text: source) }
                     FeedPostCard(post: binding(for: post), showScore: showScores)
                 }
                 .onAppear {
                     WeekSeenStore.shared.markSeen(id)
+                    seenAgain.saw(post)
                     if id == posts.last?.id { loadMore() }
                 }
+                .onChange(of: post.comments) { _, _ in seenAgain.saw(post) }
                 #if DEBUG
                 .background {
                     if ScreenshotHarness.feed?.scrollTo == id { ShotScrollTarget() }
@@ -865,8 +880,10 @@ extension FeedView {
     /// Moves the week's paging on once the friends' pages have run out: there's no public-nights
     /// source on the server yet, so that band is skipped, and the extras (your nights, for On
     /// this day and the recap's rank) load once. The feed then ends on "You're all caught up".
+    /// The nights you've seen go in first, once the counts are in, so nothing lands above the end.
     fileprivate func syncWeekPaging() {
-        guard LaunchFlags.weekRhythm, !isLoading, !hasMore, !loadMoreFailed else { return }
+        guard LaunchFlags.weekRhythm, !isLoading, !hasMore, !loadMoreFailed, !countsLoading else { return }
+        buildSeenAgain()
         if weekPaging.next == .friends { weekPaging.received(from: .friends, hasMore: false) }
         if weekPaging.next == .publicNights { weekPaging.failed(from: .publicNights) }
         if weekPaging.next == .extras {
@@ -875,6 +892,13 @@ extension FeedView {
                 weekPaging.received(from: .extras, hasMore: false)
             }
         }
+    }
+
+    /// The day's order of nights you've seen, from the cards loaded.
+    @MainActor
+    fileprivate func buildSeenAgain() {
+        guard LaunchFlags.weekRhythm, !posts.isEmpty else { return }
+        seenAgain.build(seen: weekPlan.seenBefore, posts: posts, mine: weekMine, me: weekMeId)
     }
 
     /// Your own nights, once per load (for the recap's rank and On this day). None on any error.

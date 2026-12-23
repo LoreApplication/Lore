@@ -7,10 +7,8 @@ import LoreCore
 // - People: the layered web with a Web / List toggle (PeopleWebView.swift, PeopleListView.swift).
 //   A tap on a face opens a card; its name opens that profile on its People tab, with a
 //   breadcrumb row on top ("Noah › Ben › Dante").
-// - Nights: your #1 and Lately (ProfileShelf.swift) on top, then a month calendar with a dot on
-//   each night out, then every night newest first. The #1 and Lately used to sit above the tabs;
-//   Ben and Noah moved them here (Dec 19) so the header is short and the web fits on the first
-//   screen.
+// - Nights: your #1 as one big photo card, Lately, the next few ranked nights with "All nights"
+//   under them, your Hall of Fame, and the calendar last (ProfileShelf.swift; Noah, Dec 23).
 // - Gallery: every photo from their posted nights, newest first.
 //
 // On someone else's profile, "You and Ben · 3 weekends in a row" sits under the header when you
@@ -851,6 +849,8 @@ struct ProfileV2OwnPage: View {
     @State private var shownProfile: FriendRef?
     /// A night just logged, to scroll to once the Nights tab has it.
     @State private var scrollToNight: String?
+    /// The same night, which keeps its place on the Nights tab until you pick a tab.
+    @State private var landedNight: String?
     @State private var scrollToTop = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -901,7 +901,7 @@ struct ProfileV2OwnPage: View {
                 header.id(ProfileScrollID.top)
                 // The #1 and Lately are on Nights now: the header stays short, so the web fits on
                 // the first screen.
-                ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true }))
+                ProfileV2TabBar(selection: Binding(get: { tab }, set: { tab = $0; tabChosen = true; landedNight = nil }))
                     .padding(.top, 6)
                 switch tab {
                 case .people:
@@ -912,22 +912,13 @@ struct ProfileV2OwnPage: View {
                                      onOpenProfile: { shownProfile = $0 }, onLogNight: onLogNight)
                         .padding(.top, Facelift.Space.md)
                 case .nights:
-                    let nights = timeline
-                    if nights.isEmpty {
+                    if timeline.isEmpty {
                         EmptyStateBlock(copy: EmptyStates.profileNights, screen: .nights, onLogNight: onLogNight)
                             .padding(.top, Theme.spaceMD)
                     } else {
-                    // Your #1 and Lately (ProfileShelf.swift).
-                    OwnProfileShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
-                    // Your Hall of Fame (#358): the nights you put in it, with the orb, under your #1
-                    // and Lately.
-                    OwnHallOfFameShelf(model: model, photosByNight: photosByNight, isPreview: fixture != nil, visit: visit)
-                    NightsCalendarView(nights: nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
-                                       onOpen: { recap = ProfileV2NightID(value: $0) })
-                        .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
-                    NightsView(model: model, photosByNight: photosByNight, coverControls: coverControls,
-                               social: social, showsWeekRecap: fixture == nil, timeline: true)
-                        .padding(.top, Theme.spaceMD)
+                    // Your #1, Lately, the next few, Hall of Fame, the calendar (ProfileShelf.swift).
+                    OwnNightsTab(model: model, photosByNight: photosByNight, coverControls: coverControls,
+                                 social: social, isPreview: fixture != nil, visit: visit, landed: landedNight)
                     }
                 case .gallery:
                     let photos = profileGallery(timeline.map {
@@ -938,10 +929,8 @@ struct ProfileV2OwnPage: View {
                                        onLogNight: onLogNight)
                         .padding(.top, Theme.spaceMD)
                 }
-                // NightsView leaves room for the tab bar itself; the empty Nights tab doesn't.
-                if tab != .nights || timeline.isEmpty {
-                    Color.clear.frame(height: 90)
-                }
+                // Room for the tab bar.
+                Color.clear.frame(height: 90)
             }
             // How far you've scrolled, for the Orbit nav's fold (#370).
             .background(alignment: .top) { OrbitScrollProbe() }
@@ -951,8 +940,8 @@ struct ProfileV2OwnPage: View {
         // The slim header card over the top of the page once the tile has scrolled away.
         .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy))
         .tabPageGround(Facelift.Colors.background)
-        // As Profile v1 does: the card of the night just logged, under the calendar, comes
-        // into view (`NightsView` gives each card `ProfileScrollID.night`).
+        // As Profile v1 does: the card of the night just logged comes into view (its row, your #1
+        // or Lately has `ProfileScrollID.night`: `ProfileShelf.topRows`).
         .task(id: scrollToNight) {
             guard let id = scrollToNight else { return }
             // Let the Nights tab and the night reach the list first.
@@ -1001,6 +990,7 @@ struct ProfileV2OwnPage: View {
             case .night(let id):
                 tab = .nights
                 tabChosen = true
+                landedNight = id
                 scrollToNight = id
             case .top:
                 scrollToTop += 1
@@ -1214,14 +1204,9 @@ struct FriendProfileV2Page: View {
                                 })
                 .padding(.top, Facelift.Space.md)
         case .nights:
-            // Their #1 and Lately (ProfileShelf.swift).
-            FriendProfileShelf(model: model, myId: myId, togetherIds: together.nightIds,
-                               preview: fixture.map { $0.friendTopNight })
-            NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
-                               onOpen: { openNight = ProfileV2NightID(value: $0) })
-                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceLG)
-            friendTimeline
-                .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
+            // The same pieces as yours (ProfileShelf.swift).
+            FriendNightsTab(model: model, firstName: firstName, myId: myId, togetherIds: together.nightIds,
+                            showScores: showScores, preview: fixture.map { $0.friendTopNight })
         case .gallery:
             let photos = profileGallery(model.posts.map {
                 GalleryNight(nightId: $0.nightId ?? $0.id, date: $0.nightDate ?? "", title: $0.title,
@@ -1232,33 +1217,6 @@ struct FriendProfileV2Page: View {
                                // Their nights are still loading: quiet squares, not the empty line.
                                loading: model.nightsLoading && model.posts.isEmpty)
                 .padding(.top, Theme.spaceMD)
-        }
-    }
-
-    /// Their nights newest first, as the cards on their current profile. The rank on each card is
-    /// its place among their loaded nights.
-    private var friendTimeline: some View {
-        let ranks = Dictionary(friendRankedPosts(model.posts).map { ($0.post.id, $0.rank) },
-                               uniquingKeysWith: { first, _ in first })
-        // Under the calendar like your own list, so a short one is built whole too.
-        return NightListStack(count: model.posts.count, spacing: Theme.spaceMD) {
-            if model.nightsLoading && model.posts.isEmpty {
-                ScreenLoading(screen: .nights, padding: Theme.spaceXL)
-            }
-            ForEach(model.posts) { post in
-                FriendNightCard(post: model.binding(for: post), rank: ranks[post.id] ?? 0, showScores: showScores)
-                    // Layout spruce-up 2: 6 pt from the screen's edge.
-                    .spruceCardBleed()
-                    .onAppear { model.loadMoreIfNeeded(after: post) }
-            }
-            if model.loadingMore {
-                ProgressView().frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
-            } else if model.loadMoreFailed {
-                Button("Couldn't load more nights. Tap to retry.") { model.loadMore() }
-                    .font(Theme.caption)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity).padding(.vertical, Theme.spaceSM)
-            }
         }
     }
 }

@@ -201,17 +201,12 @@ struct FriendNightCard: View {
     @ObservedObject private var snapshot = MyNightsSnapshot.shared
     @Environment(\.closeFriendProfile) private var closeProfile
     @State private var showCompare = false
+    @State private var showNight = false
 
     var body: some View {
-        let photos = post.photosCoverFirst
-        return NightCardLayout(
-            rank: rank, title: post.title, person: post.person, dateLabel: post.dateLabel ?? "",
-            tagged: post.tagged.map { SBFriend(id: $0.id, username: $0.username, displayName: nil, avatarUrl: $0.avatarURL) },
-            start: post.stops.first?.timeMinutes,
-            stops: post.stops.map { RouteStop(name: keepingNumbersWithLabels($0.name), starred: $0.highlight) },
-            stub: ScorePillContent(score: post.score, band: bandForScore(post.score), hidden: !showScores),
-            photoURLs: photos
-        ) {
+        // The short night card (Dec 23). A tap opens the night over whatever the card is in.
+        RankedNightCard(night: NightBrief(onProfileOf: post, showScore: showScores), rank: rank,
+                        onOpen: { showNight = true }) {
             if let source = taggedSourceId {
                 TaggedStripView(strip: strip(source: source)) {
                     if RankedCopies.copy(of: source) != nil {
@@ -222,10 +217,13 @@ struct FriendNightCard: View {
                     }
                 }
             } else {
-                NightCardFooter(rank: rank, likes: post.likes, comments: post.comments) {
+                NightCardFooter(rank: nil, likes: post.likes, comments: post.comments) {
                     SaveToListButton(draft: .night(post))
                 }
             }
+        }
+        .sheet(isPresented: $showNight) {
+            NightView(nightId: post.nightId ?? post.id)
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,

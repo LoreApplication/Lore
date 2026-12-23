@@ -14,7 +14,7 @@ import LoreCore
 // - `hof-swap`(-dark): the Make room sheet over the reveal with a full year.
 // - `hof-night`(-dark): your night page: the orb over Sam's and Ben's faces, "Sam and Ben put
 //   this in their Hall of Fame", "You did too", and Send to Sam, Ben and Maya.
-// - `hof-profile`(-dark): your profile with the Hall of Fame shelf under your #1 and Lately.
+// - `hof-profile`(-dark): your profile with the Hall of Fame shelf, over the calendar.
 // - `hof-profile-friend`: Sam's profile with his Hall of Fame shelf.
 // - `hof-card`: the share card with the orb and "Hall of Fame" on the ticket's stub, and
 //   `hof-card-plain`, the same night's card without it ("Admit two").
@@ -150,15 +150,15 @@ struct HallOfFameShotScreen: View {
                             headerSheet: $headerSheet, fixture: ProfileV2Shots.ownFixture(tab: .nights))
                 TabBarView(tab: .profile, onTab: { _ in }, onAdd: {})
             }
-            // The shelf sits under your #1 and Lately, below the fold: scroll it into view.
+            // The shelf sits just over the calendar, far below the fold: scroll it into view.
             // An `@<page>` shot does its own scrolling.
-            // Again every half second for 5 s: one scroll can miss a slow start. Each is 300 pt
-            // from the top, so repeats don't add up. `wait_for` in ci-screenshots.sh allows 7 s.
+            // Again every half second for 5 s: one scroll can miss a slow start. Each is
+            // measured from the page's end, so repeats don't add up. `wait_for` in ci-screenshots.sh allows 7 s.
             .task {
                 guard ScreenshotHarness.page == 1 else { return }
                 for _ in 0..<10 {
                     try? await Task.sleep(nanoseconds: 500_000_000)
-                    ShotPage.scroll(down: 300)
+                    ShotPage.scroll(upFromEnd: 300)
                 }
             }
         case "hof-profile-friend":

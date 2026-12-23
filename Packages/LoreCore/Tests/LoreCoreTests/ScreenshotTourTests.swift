@@ -133,6 +133,32 @@ final class ScreenshotTourTests: XCTestCase {
         XCTAssertTrue(nightPage.contains("\"night-page-details\""), "night-page-details isn't a harness screen")
     }
 
+    /// The Nights tab from the #1 down (Dec 23): with photos, without, one night, a hidden #1 and a
+    /// friend's, plus the pages below the fold.
+    func testTheNightsTabIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/ProfileShelfScreenshots.swift")
+        for name in ["shelf-own", "shelf-own-dark", "shelf-own-hidden", "shelf-own-card", "shelf-own-plain",
+                     "shelf-own-plain-dark", "shelf-friend", "shelf-friend-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        for name in ["profile-v2-nights@2", "profile-v2-nights@3", "profile-v2-nights@4", "shelf-own-plain@2"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+        }
+    }
+
+    /// The short night card (Dec 23) is shot on PRs with photos and without, light and dark.
+    func testTheShortNightCardIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/NightBriefCard.swift")
+        for name in ["night-card", "night-card-dark", "night-card-plain", "night-card-plain-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertFalse(harness.contains("import MapKit"), "a live map would go in every card of the feed")
+    }
+
     /// The new-user empty states (Dec 17) are shot on PRs at standard and XL text, and each is a
     /// harness screen.
     func testTheEmptyStatesAreInTheTour() throws {

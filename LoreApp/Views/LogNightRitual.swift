@@ -750,6 +750,9 @@ struct LNFaceOffCard: View {
     var lost = false
     /// Accessibility sizes: a shorter photo, so both cards and the actions fit.
     var compact = false
+    /// Stretches to the height it's offered, so two cards side by side match.
+    var fillsHeight = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     static let photoHeight: CGFloat = 222
 
@@ -773,10 +776,12 @@ struct LNFaceOffCard: View {
                     Text(card.sub.replacingOccurrences(of: "\u{00A0}", with: " "))
                         .lnMono(11).foregroundColor(LN.text2).lineLimit(2)
                 }
+                if !card.stops.lines.isEmpty { stopList }
             }
             .padding(.horizontal, 13).padding(.top, 11).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
         .background(LN.card)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous)
@@ -793,7 +798,22 @@ struct LNFaceOffCard: View {
         .shadow(color: won ? LN.g1.opacity(0.25) : .black.opacity(0.35), radius: won ? 20 : 16, y: won ? 18 : 14)
         .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([card.title, card.sub].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(card.spokenLabel)
+    }
+
+    /// One stop per line, cut off with "…" rather than wrapped. Larger text gets a second line.
+    private var stopList: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(card.stops.names.enumerated()), id: \.offset) { _, name in
+                Text(name).ln(12.5).foregroundColor(LN.text)
+                    .lineLimit(typeSize > .large ? 2 : 1).truncationMode(.tail)
+            }
+            if let more = card.stops.moreLine {
+                Text(more).ln(12.5).foregroundColor(LN.text2)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.top, 4)
     }
 
     @ViewBuilder

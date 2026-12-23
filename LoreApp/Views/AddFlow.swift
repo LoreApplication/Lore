@@ -240,7 +240,10 @@ struct AddFlowView: View {
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
-            if phase == "reveal" { draft.nightSaved() }
+            if phase == "reveal" {
+                draft.nightSaved()
+                LocationFirstRunNotNow.nightLogged(userId: SupabaseAPI.shared.userId)
+            }
             // Read during the reveal, so they're usually in when "Who was there?" opens.
             if phase == "reveal", flow.taggedFromNightId == nil, planJoinersRead == nil {
                 let date = flow.result.map { $0.date.isEmpty ? flow.date : $0.date } ?? flow.date

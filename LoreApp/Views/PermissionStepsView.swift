@@ -850,6 +850,7 @@ final class PermissionStepsModel: ObservableObject {
     }
 
     func placesNotNow() {
+        LocationFirstRunNotNow.record(userId: userId())
         show("All good. You can log by hand any time.")
         send(.notNow)
     }
@@ -1342,7 +1343,8 @@ struct PermissionStepsView: View {
         .task(id: screenKey) { await play() }
         .onChange(of: location.authorizationAnswers) { _, _ in model.locationAnswered() }
         .onChange(of: model.landed) { old, new in launch(old: old, new: new) }
-        .onChange(of: model.screen) { _, s in if s == .finished { onFinish() } }
+        // From the start too: opened with nothing left to ask, it's an empty screen with no way out.
+        .onChange(of: model.screen, initial: true) { _, s in if s == .finished { onFinish() } }
         .sheet(item: $draft) { d in
             MessageComposer(recipients: d.recipients, message: d.message) { outcome in
                 draft = nil

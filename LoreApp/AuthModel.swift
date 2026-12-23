@@ -672,6 +672,7 @@ final class AuthModel: ObservableObject {
         CityRankMemory.removeAll()
         // Activity's rows and the bell's dot: they are this account's.
         ActivityModel.shared.reset()
+        ActivityPromptsModel.shared.reset()
     }
 
     /// What this account tapped that hadn't opened yet (a push, "Rank it too", "Log a night with …",

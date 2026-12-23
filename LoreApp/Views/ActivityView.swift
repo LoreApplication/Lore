@@ -34,6 +34,8 @@ struct ActivityView: View {
     @State private var followBusy: Set<String> = []
     @State private var failure: String?
     @ObservedObject private var blocks = BlockList.shared
+    /// The rows Lore works out itself: a friend's new night, "Were you there?" (ActivityPromptRows.swift).
+    @ObservedObject private var prompts = ActivityPromptsModel.shared
     /// The same size as a follow request's (`FollowRequestRow`), so the names above and below line up.
     @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 44
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -85,7 +87,7 @@ struct ActivityView: View {
                         .padding(.horizontal, 24).padding(.top, 4)
                 }
                 let rows = Self.inboxRows(activity.rows)
-                if rows.isEmpty {
+                if rows.isEmpty && prompts.items.isEmpty {
                     if activity.loading && loads {
                         ScreenLoading(screen: .activity, padding: 60)
                     } else if activity.loadFailed && loads {
@@ -94,13 +96,16 @@ struct ActivityView: View {
                         empty
                     }
                 } else {
-                    ForEach(ActivityInbox.grouped(rows, now: now()), id: \.section) { group in
+                    ForEach(ActivityPrompts.sections(rows: rows, prompts: prompts.items, now: now()), id: \.section) { group in
                         // The facelift: a mono label over each group's dark card.
                         FaceliftSectionLabel(title: group.section.rawValue)
                             .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 8)
                         VStack(alignment: .leading, spacing: 0) {
-                            ForEach(group.rows) { row in
-                                rowView(row)
+                            ForEach(group.entries) { entry in
+                                switch entry {
+                                case .row(let row): rowView(row)
+                                case .prompt(let prompt): ActivityPromptRow(prompt: prompt, prompts: prompts, now: now())
+                                }
                             }
                         }
                         .padding(.vertical, 6)
@@ -119,7 +124,11 @@ struct ActivityView: View {
             }
             .padding(.bottom, TabBarClearance.bottom)
         }
-        .refreshable { await activity.refresh() }
+        .refreshable {
+            await activity.refresh()
+            await prompts.load(model)
+        }
+        .modifier(ActivityPromptsHost(model: model, prompts: prompts, loads: loads))
         .background(Theme.background)
         // The screen owns the profile sheets its rows open: accepting a request from the
         // requester's profile removes that row, and a sheet owned by the row would close with it.
@@ -131,7 +140,10 @@ struct ActivityView: View {
             activity.markSeen()
             await loadFollowing()
         }
-        .onChange(of: blocks.ids) { _, _ in activity.removeBlocked() }
+        .onChange(of: blocks.ids) { _, _ in
+            activity.removeBlocked()
+            prompts.removeBlocked()
+        }
         .onReceive(NotificationCenter.default.publisher(for: SupabaseAPI.followStateChanged)) { note in
             guard let change = followStateChange(note) else { return }
             if change.state == .following { following.insert(change.userId) } else { following.remove(change.userId) }

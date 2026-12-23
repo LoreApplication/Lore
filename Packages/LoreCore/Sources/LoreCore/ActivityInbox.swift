@@ -292,19 +292,21 @@ public enum ActivityInbox {
     /// order. Empty sections are left out.
     public static func grouped(_ rows: [ActivityRow], now: Date,
                                calendar: Calendar = .current) -> [(section: Section, rows: [ActivityRow])] {
-        let today = calendar.startOfDay(for: now)
-        let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
         var buckets: [Section: [ActivityRow]] = [:]
-        for r in rows {
-            let isToday = r.createdAt >= today || now.timeIntervalSince(r.createdAt) < recentSeconds
-            let s: Section = isToday ? .today : r.createdAt >= weekStart ? .thisWeek : .earlier
-            buckets[s, default: []].append(r)
-        }
+        for r in rows { buckets[section(for: r.createdAt, now: now, calendar: calendar), default: []].append(r) }
         var out: [(section: Section, rows: [ActivityRow])] = []
         for s in Section.allCases {
             if let rows = buckets[s] { out.append((section: s, rows: rows)) }
         }
         return out
+    }
+
+    /// The section something from `date` goes in.
+    static func section(for date: Date, now: Date, calendar: Calendar) -> Section {
+        let today = calendar.startOfDay(for: now)
+        let weekStart = calendar.date(byAdding: .day, value: -6, to: today) ?? today
+        if date >= today || now.timeIntervalSince(date) < recentSeconds { return .today }
+        return date >= weekStart ? .thisWeek : .earlier
     }
 
     /// "now", "5m", "2h", "Tue", "Dec 6": short, after the row's words.

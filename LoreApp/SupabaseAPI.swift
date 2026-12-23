@@ -7611,6 +7611,39 @@ extension SupabaseAPI {
         return NightAskRules.AskResult(rawValue: status) ?? .invalid
     }
 
+    /// Nights for Activity's own rows (`ActivityPromptsModel`), newest first: `column` in `ids`,
+    /// posted since `since`. The same row level security as the feed, so only nights you can read.
+    func fetchActivityNights(_ column: String, in ids: [String], since: Date) async throws -> [SBNight] {
+        let wanted = ids.filter(SupabaseAPI.isUUID)
+        guard isLoggedIn, !wanted.isEmpty else { return [] }
+        let data = try await call("/rest/v1/nights", params: [
+            column: "in.(\(wanted.joined(separator: ",")))",
+            "created_at": "gte.\(ISO8601DateFormatter().string(from: since))",
+            "select": "id,user_id,title,person,date,score,created_at,visibility,tagged_from_night_id,stops(*),night_tags(tagged_user_id)",
+            "order": "created_at.desc,id.desc",
+            "limit": "60",
+        ])
+        return try decode([SBNight].self, data).filter { !isBlocked($0.userId) && $0.visibility != "private" }
+    }
+
+    /// Which of these friends' nights you may ask to be added to: public, not on it, not asked
+    /// before, and their owner knows you (`night_ask_openings`,
+    /// supabase/migrations/20261223140000_ask_on_friends_night.sql). Throws until it is applied.
+    func fetchAskableNights(_ nightIds: [String]) async throws -> Set<String> {
+        let ids = nightIds.filter(SupabaseAPI.isUUID)
+        guard isLoggedIn, !ids.isEmpty else { return [] }
+        let data = try await call("/rest/v1/rpc/night_ask_openings", method: "POST", body: ["p_night_ids": ids])
+        return Set(try decode([String].self, data).map { $0.lowercased() })
+    }
+
+    /// "I was there" on a friend's night you can see: the same ask a share link makes.
+    func askOnFriendsNight(_ nightId: String) async throws -> NightAskRules.AskResult {
+        guard isLoggedIn else { throw Err.api("Not signed in.") }
+        guard SupabaseAPI.isUUID(nightId) else { return .invalid }
+        let data = try await call("/rest/v1/rpc/ask_on_friends_night", method: "POST", body: ["p_night_id": nightId])
+        return NightAskRules.AskResult(rawValue: try decode(String.self, data)) ?? .invalid
+    }
+
     /// The signed-in owner's asks from the last 7 days, newest first. Throws until the migration
     /// is applied (Activity then shows none).
     func fetchMyNightAsks() async throws -> [NightAsk] {

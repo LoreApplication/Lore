@@ -68,6 +68,8 @@ struct FeedView: View {
     @State private var countsLoading = false
     @StateObject private var weekSaved = WeekSavedPlaces()
     @State private var weekShare: FeedPost? = nil
+    /// The guide and the first night's outline (FirstStepsViews.swift).
+    @ObservedObject private var firstSteps = FirstStepsStore.shared
     /// Opens Explore (the lead row, the day's row and the feed's end).
     var onOpenExplore: () -> Void = {}
     /// Monday's "Out this weekend? Add it": opens Log, set to last night.
@@ -147,6 +149,8 @@ struct FeedView: View {
             }
             // Only you see this, about your own nights, and only you decide.
             JoinedLinkCards(offers: joinedOffers, onAnswer: onAnswerJoined)
+            FirstStepsFeed(showsGuide: topCard == .guide, showsNight: emptyState != .none,
+                           suggested: suggested, following: followingSuggested)
             if showsFirstRun {
                 firstRun
             } else {
@@ -160,7 +164,7 @@ struct FeedView: View {
                 // Offers push notifications; gone once iOS has an answer. Not while following
                 // nobody: Find friends offers it after the first follow. After first run's Not
                 // now, only once another night is logged.
-                NotificationPrompt(ownNightCount: ownNightCount)
+                if topCard == .notifications { NotificationPrompt(ownNightCount: ownNightCount) }
                 // "People you might know" lives in Find Friends now (round 3, #214), not in the
                 // feed. Only the flag-gated hint layout (`FeatureFlags.hintCards`, off) places it
                 // among the nights.
@@ -350,6 +354,16 @@ struct FeedView: View {
         #endif
     }
 
+    /// The one card that may ask for something at the top of the feed now.
+    private var topCard: FeedTopCard? {
+        var waiting: Set<FeedTopCard> = [.notifications]
+        if firstSteps.newYearsCard { waiting.insert(.newYears) }
+        if !joinedOffers.isEmpty { waiting.insert(.joined) }
+        if hasLead { waiting.insert(.lastNight) }
+        if firstSteps.card != nil { waiting.insert(.guide) }
+        return FeedTopCard.pick(waiting)
+    }
+
     /// The invite button and Find Friends, once the user follows someone.
     @ViewBuilder private var inviteAndFindFriends: some View {
         // No friend's night yet: one warm line over the invite button, and your own nights
@@ -404,13 +418,17 @@ struct FeedView: View {
     /// Following nobody: two ways to find friends, an example post (only while you have no nights
     /// of your own), and "Invite friends" as the screen's one primary button.
     @ViewBuilder private var firstRun: some View {
-        FeedFirstRunCard(
-            onSync: { findFriends = .syncContacts },
-            onSearch: { findFriends = .browse })
-        // Contacts already matched (access granted earlier) are real people to follow.
-        SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
+        // Not twice, while the guide itself is offering to find friends.
+        if topCard != .guide || firstSteps.card?.question != .people {
+            FeedFirstRunCard(
+                onSync: { findFriends = .syncContacts },
+                onSearch: { findFriends = .browse })
+            // Contacts already matched (access granted earlier) are real people to follow.
+            SuggestedRow(suggested: suggested, following: $followingSuggested, reasons: suggestionReasons)
+        }
         // With nights of your own, those fill the feed under Invite instead of an example.
-        if emptyState == .firstRun(showsExample: true) {
+        // The first night's outline stands in for the example while it's there.
+        if emptyState == .firstRun(showsExample: true), !firstSteps.isDrawn(.night) {
             Text("WHAT YOUR FEED WILL LOOK LIKE")
                 .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
                 .tabSkyScrim()
@@ -783,7 +801,8 @@ extension FeedView {
         Group {
             if let recap = week.recap {
                 VStack(spacing: 12) {
-                    if recap.showsAddRow { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
+                    // The guide asks about the weekend itself.
+                    if recap.showsAddRow, !firstSteps.isActive { WeekAddRow(meName: "you", onAdd: onAddWeekend) }
                     WeekendRecapCard(recap: recap,
                                      photos: Dictionary(recap.tiles.map { ($0.id, weekCover($0.id) ?? "") }.filter { !$0.1.isEmpty },
                                                         uniquingKeysWith: { a, _ in a }),

@@ -118,7 +118,10 @@ final class InvitedFriendJourneyTests: SimTestCase {
 
         // 4. The night is in Sam's feed as one he was at; he adds it and it's in his Nights.
         goToTab("feed")
-        wait(text(containing: Self.nightTitle), "Noah's night in Sam's feed", timeout: 40)
+        // The guide's card leads a new account's feed: at large text the night can sit below what the
+        // lazy feed has built.
+        let night = text(containing: Self.nightTitle)
+        if !night.waitForExistence(timeout: 20) { scrollTo(night, "Noah's night in Sam's feed") }
         let wasThere = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
                                                         "+ Add to my night", "You were there.")).firstMatch
         // Monday to Wednesday the night is also a recap tile, and its card sits under the recap,

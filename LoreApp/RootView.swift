@@ -2748,6 +2748,7 @@ struct RootView: View {
             .modifier(OrbitFoldWatcher(tab: tab, onOffset: navScrolled, onTab: { setNav(expanded: true) }))
         }
         .modifier(TabSkyHost(following: skyFollowing, pulses: skyPulses, covered: skyCovered))
+        .modifier(firstStepsHost)
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
         .overlay(alignment: .bottom) {
@@ -2766,6 +2767,19 @@ struct RootView: View {
                     .allowsHitTesting(false)
             }
         }
+    }
+
+    /// The feed's guide and the unlit pieces (FirstStepsStore.swift).
+    private var firstStepsHost: FirstStepsHost {
+        FirstStepsHost(model: model, tab: tab, following: skyFollowing, covered: skyCovered,
+                       newYearsCard: newYearsEvePromptDate != nil,
+                       onLogLastNight: { openAddFlowForLastNight() },
+                       onLog: { night in
+                           auth.prefillNightDate = night
+                           showAddFlow = true
+                       },
+                       onPastNights: { showPastNights = true },
+                       onExplore: { tapTab(.explore) })
     }
 
     /// Something is over the tabs, so their star trails rest.

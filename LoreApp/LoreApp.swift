@@ -760,6 +760,9 @@ struct ScreenshotHarness: View {
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
             case let name where FirstRunIntroShot.screens.contains(name):
                 FirstRunIntroShot(name: name)
+            case let name where FirstStepsShot.screens.contains(name):
+                // The guide and the unlit pieces (FirstStepsViews.swift).
+                FirstStepsShot(name: name)
             case let name where PermissionStepsShot.screens.contains(name):
                 // First run's steps 4 to 6 (PermissionStepsView.swift).
                 PermissionStepsShot(name: name)

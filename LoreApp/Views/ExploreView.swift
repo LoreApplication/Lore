@@ -361,6 +361,8 @@ struct ExploreView: View {
                         .allowsHitTesting(false)
                 }
 
+                if pinsFit && !focusOpen && !skipsLoad { firstPlaceSpot(above: min(sheetHeight, total * 0.7)) }
+
                 sheet(total: total)
                     .frame(maxHeight: .infinity, alignment: .bottom)
 
@@ -469,6 +471,15 @@ struct ExploreView: View {
         .accessibilityLabel(ExplorePeekCopy.searchPlaceholder)
         .accessibilityAddTraits(.isSearchField)
         .accessibilityIdentifier("explore.search")
+    }
+
+    /// The first saved place's star (FirstStepsViews.swift), where the legend goes once there's one.
+    private func firstPlaceSpot(above sheet: CGFloat) -> some View {
+        let legend: CGFloat = weekSaved.dots.isEmpty ? 0 : 36
+        return FirstPlaceSpot(saved: !weekSaved.rows.isEmpty, onSaved: { Task { await weekSaved.refresh() } })
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .padding(.leading, Theme.spaceLG)
+            .padding(.bottom, sheet + Theme.spaceMD + legend)
     }
 
     /// Near me (was a Near me / Friends' nights switch): frames the map around you.

@@ -3489,9 +3489,12 @@ struct RootView: View {
     /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
     @MainActor
     private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
+        let logged = loggedNightDates
+        let typed = LogDraftStore.shared.restorableDraft
         // Never a night you said wasn't a night out, unless new photos came since (#370).
         guard let night = await AutoDraftModel.nightToDraft(
-            fromPlus: fromPlus, now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
+            fromPlus: fromPlus, hasTypedDraft: typed.map { !logged.contains($0.date) } ?? false,
+            now: Date(), calendar: .current, loggedNightDates: logged,
             libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
         else { return false }
         // Already on screen: opening it again would lose what was answered on it.

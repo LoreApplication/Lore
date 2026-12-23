@@ -8,13 +8,16 @@ final class AddFlowBackTitleTests: XCTestCase {
     func testTheMadeUpNameGoesBackToBeingThePlaceholder() {
         let friday = "2026-12-11"
         let made = autoTitle(date: friday, username: "ben")
-        XCTAssertEqual(AddFlowView.titleBackOnDetails(made, date: friday, username: "ben"), "")
+        XCTAssertEqual(AddFlowView.titleBackOnDetails(made, date: friday, username: "ben",
+                                                      askedAboutNewYearsEve: false), "")
         XCTAssertEqual(AddFlowView.titleBackOnDetails(LogNightView.newYearsEveName, date: "2026-12-31",
-                                                      username: "ben"), "")
+                                                      username: "ben", askedAboutNewYearsEve: true), "")
     }
 
     func testATypedNameIsKept() {
-        XCTAssertEqual(AddFlowView.titleBackOnDetails("Holiday crawl", date: "2026-12-11", username: "ben"),
-                       "Holiday crawl")
+        XCTAssertEqual(AddFlowView.titleBackOnDetails("Holiday crawl", date: "2026-12-11", username: "ben",
+                                                      askedAboutNewYearsEve: false), "Holiday crawl")
+        XCTAssertEqual(AddFlowView.titleBackOnDetails("New Year's Eve", date: "2026-12-31", username: "ben",
+                                                      askedAboutNewYearsEve: false), "New Year's Eve")
     }
 }

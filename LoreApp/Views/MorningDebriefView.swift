@@ -768,9 +768,13 @@ final class AutoDraftModel: ObservableObject {
     /// The night "+" (`fromPlus`) or "Log last night" opens as a draft, or nil for New night out
     /// as usual: only once your nights have loaded, and never a night you said wasn't a night
     /// out (unless new photos came since). RootView's `openLastNightDraft`.
-    static func nightToDraft(fromPlus: Bool, now: Date, calendar: Calendar, loggedNightDates: Set<String>,
-                             libraryApplied: Bool, sources: NightDraftSources,
+    /// `hasTypedDraft`: a night you were in the middle of logging is saved on the phone. "+" opens
+    /// that one; what you typed comes before what the phone worked out.
+    static func nightToDraft(fromPlus: Bool, hasTypedDraft: Bool = false, now: Date, calendar: Calendar,
+                             loggedNightDates: Set<String>, libraryApplied: Bool,
+                             sources: NightDraftSources,
                              dismissals: NightDraftDismissalStore = .shared) async -> String? {
+        if fromPlus, hasTypedDraft { return nil }
         let night = fromPlus
             ? NightDraftRules.plusDraftNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates)
             : NightDraftRules.promptNight(now: now, calendar: calendar, loggedNightDates: loggedNightDates,

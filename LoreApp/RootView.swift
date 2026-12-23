@@ -2677,7 +2677,7 @@ struct RootView: View {
 
     /// Something is over the tabs, so their star trails rest.
     private var skyCovered: Bool {
-        showAddFlow || showDebrief || showOnboarding || showPastNights || showPermissionSteps || activityOverFeed
+        showAddFlow || showDebrief || showOnboarding || showPastNights || activityOverFeed
     }
 
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.

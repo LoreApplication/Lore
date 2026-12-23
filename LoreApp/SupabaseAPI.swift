@@ -3844,6 +3844,22 @@ final class SupabaseAPI {
         return try decode([SBNight].self, data)
     }
 
+    /// A few of your own nights (`fetchMyNights`) with what a feed card shows too: your name, the
+    /// photos, signed, and the cover. A part that can't be read is left out.
+    func withCardDetails(_ nights: [SBNight]) async -> [SBNight] {
+        guard !nights.isEmpty else { return [] }
+        var out = nights
+        if let rows = try? await fetchNightPhotoRows(nightIds: out.map(\.id), withStops: true) {
+            for i in out.indices {
+                let id = out[i].id.lowercased()
+                out[i].nightPhotos = rows.filter { $0.nightId.lowercased() == id }
+                    .map { SBPhotoRow(url: $0.url, stopId: $0.stopId, id: $0.id) }
+            }
+        }
+        await enrichFeed(&out)
+        return out
+    }
+
     // MARK: Follows
 
     /// Follows a public account straight away, or asks a private one, and returns which

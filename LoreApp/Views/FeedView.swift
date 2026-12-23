@@ -60,7 +60,7 @@ struct FeedView: View {
     /// (`WeekFeedPaging`), your own nights (ranked, for the recap and On this day), your saved
     /// places (the plans), the nights already seen when the feed loaded, and the card being shared.
     @State private var weekPaging = WeekFeedPaging()
-    @State private var weekMine: [FeedPost] = []
+    @StateObject private var weekOwn = WeekOwnNights()
     @State private var weekSeen: Set<String> = WeekSeenStore.shared.seen
     @StateObject private var weekSaved = WeekSavedPlaces()
     @State private var weekShare: FeedPost? = nil
@@ -723,6 +723,9 @@ struct FeedView: View {
 // MARK: - The week's rhythm
 
 extension FeedView {
+    /// Your own nights, for the recap's rank and On this day.
+    fileprivate var weekMine: [FeedPost] { weekOwn.posts }
+
     /// Your account id: the session's, or the made-up account's on PR screenshots.
     fileprivate var weekMeId: String? {
         #if DEBUG
@@ -867,7 +870,8 @@ extension FeedView {
         if weekPaging.next == .publicNights { weekPaging.failed(from: .publicNights) }
         if weekPaging.next == .extras {
             Task { @MainActor in
-                await loadWeekMine()
+                // Loaded with the first page; asked for again only if that didn't get an answer.
+                if !weekOwn.loaded { await loadWeekMine() }
                 weekPaging.received(from: .extras, hasMore: false)
             }
         }
@@ -876,9 +880,8 @@ extension FeedView {
     /// Your own nights, once per load (for the recap's rank and On this day). None on any error.
     @MainActor
     fileprivate func loadWeekMine() async {
-        guard LaunchFlags.weekRhythm, weekMine.isEmpty, SupabaseAPI.shared.isLoggedIn,
-              let rows = try? await SupabaseAPI.shared.fetchMyNights() else { return }
-        weekMine = rows.map { $0.toFeedPost() }
+        guard LaunchFlags.weekRhythm, SupabaseAPI.shared.isLoggedIn else { return }
+        await weekOwn.refresh()
     }
 }
 

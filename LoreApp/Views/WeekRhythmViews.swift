@@ -729,6 +729,46 @@ final class WeekSeenStore {
     }
 }
 
+// MARK: - Your own nights
+
+/// Your own nights as the feed's week cards read them (the weekend recap, On this day). Read again
+/// on every load of the feed: kept from the first one, the recap still said "Out this weekend?" after
+/// you added your night, and On this day offered a night you had deleted.
+@MainActor
+final class WeekOwnNights: ObservableObject {
+    @Published private(set) var posts: [FeedPost] = []
+    /// Whether the server has answered.
+    private(set) var loaded = false
+    /// Only the newest read counts.
+    private var latest = 0
+    /// Where they come from. Tests swap these.
+    var fetch: () async throws -> [SBNight] = { try await SupabaseAPI.shared.fetchMyNights() }
+    var details: ([SBNight]) async -> [SBNight] = { await SupabaseAPI.shared.withCardDetails($0) }
+
+    /// A failed read keeps what was there.
+    func refresh(now: Date = Date(), calendar: Calendar = .current) async {
+        latest += 1
+        let turn = latest
+        guard let rows = try? await fetch() else { return }
+        // Your name and the photos, only for the nights a card can show: `fetchMyNights` has neither,
+        // so On this day opened your night as "someone"'s, with no photos.
+        let full = await details(rows.filter { Self.isShown($0.date, now: now, calendar: calendar) })
+        guard turn == latest else { return }
+        let byId = Dictionary(full.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        posts = rows.map { (byId[$0.id] ?? $0).toFeedPost(now: now) }
+        loaded = true
+    }
+
+    /// Whether a week card can show a night of this date: one from this day in an earlier year, or,
+    /// Monday to Wednesday, last weekend's.
+    static func isShown(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {
+        let day = String(nightDate.prefix(10)), today = WeekRhythm.dayString(now, calendar: calendar)
+        if day < today, day.dropFirst(5) == today.dropFirst(5) { return true }
+        return WeekRhythm.lens(at: now, calendar: calendar) == .yourWeekend
+            && WeekRhythm.lastWeekend(before: now, calendar: calendar).contains(nightDate: day)
+    }
+}
+
 // MARK: - From the feed's posts
 
 extension FeedPost {

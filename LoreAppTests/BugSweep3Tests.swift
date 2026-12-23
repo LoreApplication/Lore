@@ -1,0 +1,110 @@
+import SwiftUI
+import UIKit
+import XCTest
+import LoreCore
+@testable import LoreApp
+
+/// December 23, sweep 3: the feed's week cards, Activity, follow requests, profiles and tap targets.
+@MainActor
+final class BugSweep3Tests: XCTestCase {
+
+    private final class Cell<T> {
+        var value: T
+        init(_ value: T) { self.value = value }
+    }
+
+    private let me = "5eed0000-0000-4000-8000-000000000001"
+    private let nia = "5eed0000-0000-4000-8000-000000000002"
+    private var session: TestSession!
+
+    override func setUp() async throws { session = .signedIn(me) }
+
+    override func tearDown() async throws {
+        StubNetwork.stop()
+        session.end()
+    }
+
+    private var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = .current
+        return c
+    }
+
+    private func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int) -> Date {
+        calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))!
+    }
+
+    private func night(_ id: String, date: String) -> SBNight {
+        SBNight(id: id, userId: me, title: "Smalls", person: "", date: date, score: 9,
+                createdAt: "2026-12-13T01:00:00Z", stops: [])
+    }
+
+    /// Gives the main actor turns until `done`, or two seconds pass.
+    private func settle(until done: () -> Bool) async {
+        for _ in 0..<200 where !done() { try? await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    // MARK: Your own nights on the week cards
+
+    func testYourOwnNightsAreReadAgainAndAFailureKeepsThem() async {
+        let own = WeekOwnNights()
+        let answer = Cell<[SBNight]?>([])
+        own.fetch = {
+            guard let rows = answer.value else { throw URLError(.notConnectedToInternet) }
+            return rows
+        }
+        own.details = { $0 }
+        let monday = at(2026, 12, 14, 12)
+        await own.refresh(now: monday, calendar: calendar)
+        XCTAssertTrue(own.loaded)
+        XCTAssertTrue(own.posts.isEmpty)
+
+        answer.value = [night("a", date: "2026-12-12")]
+        await own.refresh(now: monday, calendar: calendar)
+        XCTAssertEqual(own.posts.map(\.id), ["a"], "the night added since counts")
+
+        answer.value = nil
+        await own.refresh(now: monday, calendar: calendar)
+        XCTAssertEqual(own.posts.map(\.id), ["a"], "offline keeps them")
+
+        answer.value = []
+        await own.refresh(now: monday, calendar: calendar)
+        XCTAssertTrue(own.posts.isEmpty, "a deleted night goes")
+    }
+
+    func testOnlyNightsAWeekCardCanShowAskForDetails() async {
+        let own = WeekOwnNights()
+        let rows = [night("yearAgo", date: "2025-12-14"), night("weekend", date: "2026-12-12"),
+                    night("other", date: "2026-10-02")]
+        own.fetch = { rows }
+        let asked = Cell<[String]>([])
+        own.details = { nights in
+            asked.value = nights.map(\.id)
+            return nights.map { n in
+                var n = n
+                n.users = SBProfileSlim(username: "tester", avatarUrl: nil)
+                return n
+            }
+        }
+        await own.refresh(now: at(2026, 12, 14, 12), calendar: calendar)
+        XCTAssertEqual(asked.value, ["yearAgo", "weekend"])
+        XCTAssertEqual(own.posts.map(\.id), ["yearAgo", "weekend", "other"], "all of them count for the rank")
+        XCTAssertEqual(own.posts.first?.who, "tester", "it was \"someone\"")
+
+        let thursday = at(2026, 12, 17, 12)
+        XCTAssertFalse(WeekOwnNights.isShown("2026-12-12", now: thursday, calendar: calendar), "the recap is over")
+        XCTAssertFalse(WeekOwnNights.isShown("2026-12-17", now: thursday, calendar: calendar), "today isn't a memory")
+    }
+
+    func testYourNightsGetTheirPhotosAndYourName() async {
+        let id = "5eed0000-0000-4000-8000-0000000000a1", uid = me
+        StubNetwork.start { rq in
+            guard rq.url?.path == "/rest/v1/public_profiles" else { return (200, "[]") }
+            return (200, #"[{"id":"\#(uid)","username":"tester"}]"#)
+        }
+        let full = await SupabaseAPI.shared.withCardDetails([night(id, date: "2025-12-14")])
+        XCTAssertEqual(full.first?.users?.username, "tester")
+        let photos = StubNetwork.requests.first { $0.path == "/rest/v1/night_photos" }
+        XCTAssertEqual(photos?.query["night_id"], "in.(\(id))")
+    }
+}

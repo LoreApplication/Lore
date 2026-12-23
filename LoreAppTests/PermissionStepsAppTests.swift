@@ -267,6 +267,42 @@ final class PermissionStepsAppTests: XCTestCase {
 
     // MARK: Notifications: Not now, and the re-ask
 
+    /// Add more read who you follow from the server alone, which doesn't list a request: a private
+    /// account you had asked went back to Follow.
+    func testAddMoreKeepsARequest() async throws {
+        var fakes = services(Recorder(), status: .limited)
+        fakes.follow = { _ in .requested }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        let person = try XCTUnwrap(model.foundPeople.first { $0.userId == ava })
+        await model.toggleFollow(person)
+        await model.addedMore()
+        XCTAssertTrue(model.found.isFollowed(person.key))
+        XCTAssertTrue(model.requested.contains(person.key))
+        XCTAssertEqual(model.landed, [person.key])
+    }
+
+    /// Add more while a follow was still going out: the follow was undone as soon as it landed.
+    func testAddMoreKeepsAFollowOnItsWay() async throws {
+        let rec = Recorder()
+        var fakes = services(rec, status: .limited)
+        var reload: (() async -> Void)?
+        fakes.follow = { id in
+            rec.followed.append(id)
+            await reload?()
+            return .following
+        }
+        let model = PermissionStepsModel(flow: fresh, services: fakes)
+        model.userId = { nil }
+        await model.findMyPeople()
+        reload = { await model.addedMore() }
+        await model.selectAll(reduceMotion: true)
+        XCTAssertTrue(model.found.allFollowed)
+        XCTAssertEqual(Set(rec.followed), [sam, ava])
+        XCTAssertEqual(rec.unfollowed, [])
+    }
+
     func testRefusingNotificationsRemembersTheNightCount() {
         let uid = "perm-steps-test-user"
         defer { UserDefaults.standard.removeObject(forKey: NotificationFirstRunNotNow.key(userId: uid)) }

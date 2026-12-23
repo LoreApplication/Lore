@@ -202,6 +202,15 @@ final class NightDraftTests: XCTestCase {
         XCTAssertEqual(places, [slept, stillHome])
     }
 
+    /// The phone died at the bar, so it never reported leaving. The bar was home from then on, and
+    /// every night there was left out for two weeks.
+    func testABarWithNoDepartureIsntHome() {
+        let bar = visit(leBain, at(12, 22), nil)
+        let slept = visit(home, at(13, 2), at(13, 9))
+        let places = NightDraftRules.sleepPlaces(in: [bar, slept], now: at(13, 10), calendar: calendar)
+        XCTAssertEqual(places, [slept])
+    }
+
     // MARK: The night's visits
 
     func testTheNightsVisitsLeaveOutHome() {

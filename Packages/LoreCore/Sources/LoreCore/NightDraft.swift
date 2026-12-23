@@ -435,10 +435,11 @@ public enum NightDraftRules {
     // MARK: Home
 
     /// Where you slept, from the visit log: every visit that covers 5 AM (`sleepHour`) on some
-    /// day. A visit with no departure yet runs until `now`.
+    /// day. A visit with no departure yet runs until `now`, or until the next one began: the phone
+    /// missed its departure (it died at the bar), and the bar isn't home.
     public static func sleepPlaces(in log: [DraftVisit], now: Date, calendar: Calendar) -> [DraftVisit] {
         log.filter { visit in
-            let end = visit.departure ?? now
+            let end = visit.departure ?? log.lazy.map(\.arrival).filter { $0 > visit.arrival }.min().map { min($0, now) } ?? now
             guard end > visit.arrival,
                   var mark = calendar.date(bySettingHour: sleepHour, minute: 0, second: 0, of: visit.arrival)
             else { return false }

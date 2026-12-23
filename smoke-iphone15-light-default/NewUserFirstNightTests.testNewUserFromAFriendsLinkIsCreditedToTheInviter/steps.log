@@ -1,0 +1,56 @@
+    1.0s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   23.2s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   24.6s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   33.5s open lore://invite/LOREFAKE
+   44.2s tap field you@email.com
+   45.9s type "riley@fake.lore"
+   51.2s tap field yourname
+   53.1s type "riley"
+   57.7s tap field Password
+   59.9s type "lorefake1"
+   60.1s probe sign-up-filled-from-link: 85 elements, snapshot 0.2 s
+   60.6s screenshot 01-sign-up-filled-from-link
+   62.5s tap Sign up
+   64.4s tap I'm 18 or older
+   71.2s probe onboarding-from-link: 44 elements, snapshot 2.2 s
+   71.6s screenshot 02-onboarding-from-link
+   74.4s tap Log last night →
+  103.6s tap Add a stop
+  120.5s slow: 17.0 s found field "log.stopSearch"
+  131.6s tap field Search a place
+  135.3s type "Taco Spot"
+  144.9s tap add stop Taco Spot
+  158.7s tap field Name the night
+  161.6s type "First night out"
+  170.0s tap Add a stop
+  174.4s tap field Search a place
+  177.0s type "Corner Bar"
+  182.5s tap add stop Corner Bar
+  184.1s probe first-night-filled-from-link: 60 elements, snapshot 0.3 s
+  184.4s screenshot 03-first-night-filled-from-link
+  188.4s tap Rank this night
+  193.2s tap gut take rank.bucket.loved
+  198.3s tap gut take rank.bucket.loved
+  198.6s ranking done after 2 answers
+  199.9s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  200.2s probe reveal-from-link: 51 elements, snapshot 0.1 s
+  200.4s screenshot 04-reveal-from-link
+  203.3s tap Done
+  206.1s probe share-the-night-from-link: 52 elements, snapshot 0.1 s
+  206.3s screenshot 05-share-the-night-from-link
+  214.7s tap Search for someone
+  219.6s tap field Search people
+  221.7s type "maya"
+  223.1s probe who-was-there-search-from-link: 112 elements, snapshot 0.1 s
+  223.4s screenshot 06-who-was-there-search-from-link
+  226.0s tap Skip
+  229.0s tap Done on Who was there?
+  240.9s tap Done on the share card
+  243.7s probe nights-after-first-night-from-link: 30 elements, snapshot 0.4 s
+  244.0s screenshot 07-nights-after-first-night-from-link
+  244.0s app_errors reported by the app: 15
+  244.0s hangs: 2026-12-23T05:14:48.017Z main thread blocked 10.1 s
+2026-12-23T05:15:08.326Z main thread blocked 15.4 s
+2026-12-23T05:15:27.179Z main thread blocked 6.8 s
+2026-12-23T05:15:54.991Z main thread blocked 6.9 s
+

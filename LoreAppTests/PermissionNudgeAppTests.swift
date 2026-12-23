@@ -83,11 +83,39 @@ final class PermissionNudgeAppTests: XCTestCase {
                                                ask: { _ in }, store: store())
         try ScreenElements.read(AddedPeopleNudge(people: [sam], services: services)) { elements in
             let labels = ScreenElements.labels(elements)
-            XCTAssertTrue(labels.contains { $0.contains("Want to know when Sam adds a take?") }, "\(labels)")
+            XCTAssertTrue(labels.contains { $0.contains("Want to know when Sam adds to this night?") }, "\(labels)")
         }
         try ScreenElements.read(AddedPeopleNudge(people: [], services: services)) { elements in
             XCTAssertNil(ScreenElements.button(PermissionNudgeCopy.notificationsButton, in: elements))
         }
+    }
+
+    // MARK: The page about Always
+
+    func testThePageSaysWhyAndHasBothAnswers() throws {
+        var answers: [String] = []
+        try ScreenElements.read(AlwaysLocationPage(onTurnOn: { answers.append("on") }, onNotNow: { answers.append("no") }),
+                                height: XLLayoutProbe.phone.height) { elements in
+            let labels = ScreenElements.labels(elements)
+            XCTAssertTrue(labels.contains(PermissionNudgeCopy.alwaysPageDetail), "\(labels)")
+            let on = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.alwaysButton, in: elements))
+            let no = try XCTUnwrap(ScreenElements.button(PermissionNudgeCopy.close, in: elements))
+            XCTAssertTrue(on.accessibilityActivate())
+            XCTAssertTrue(no.accessibilityActivate())
+        }
+        XCTAssertEqual(answers, ["on", "no"])
+    }
+
+    /// A row left unanswered is still an ask: the page about Always waits for another day.
+    func testARowOnScreenHoldsThePageBack() throws {
+        let whileUsing = NudgeLocationAccess.whileUsing(canAskAlways: true)
+        func offers() -> Bool {
+            PermissionNudgeRule.offersAlways(location: whileUsing, log: store().log, anotherMoment: false,
+                                             now: AutoDraftShots.morning.addingTimeInterval(600))
+        }
+        XCTAssertTrue(offers())
+        try ScreenElements.read(logScreen(sources(location: whileUsing))) { _ in }
+        XCTAssertFalse(offers())
     }
 
     // MARK: Kept per account

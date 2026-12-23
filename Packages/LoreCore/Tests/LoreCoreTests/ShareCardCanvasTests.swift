@@ -156,7 +156,7 @@ final class ShareEndDoneTapTests: XCTestCase {
     /// Any other new night ends on the same page: Done closes it, and nothing of onboarding follows.
     func testDoneWorksOnARegularNight() throws {
         try assertDoneWorks()
-        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false), .alwaysAsk)
+        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false), .whatsNew)
     }
 
     /// The bug itself, so these clicks are known to catch it: with Done over the card, a card that takes taps swallows Done

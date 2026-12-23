@@ -156,4 +156,34 @@ final class BugBashWave2AppTests: XCTestCase {
         XCTAssertEqual(r?.current, 4)
         XCTAssertEqual(r?.longest, 4)
     }
+
+    // MARK: Place search
+
+    private final class FakeCompleter: PlaceCompleting { var queryFragment = "" }
+
+    private func suggestion(_ name: String) -> PlaceResult {
+        PlaceResult(name: name, category: .other, tag: nil, area: nil, price: nil, completion: nil)
+    }
+
+    func testAnAnswerForEarlierTextIsNotCurrent() {
+        let searcher = VenueSearcher(completer: FakeCompleter())
+        searcher.update(query: "Dante")
+        XCTAssertTrue(searcher.isCurrent("Dante"))
+        searcher.update(query: "Pacha")
+        XCTAssertFalse(searcher.isCurrent("Dante"), "it was on its way when the text changed")
+        XCTAssertTrue(searcher.isCurrent("Pacha"))
+        searcher.update(query: "")
+        XCTAssertFalse(searcher.isCurrent(""), "a cleared field takes no answer")
+    }
+
+    func testOtherTextDropsTheLastPlaces() {
+        let searcher = VenueSearcher(completer: FakeCompleter())
+        searcher.update(query: "Dante")
+        searcher.showSuggestions([suggestion("Dante")])
+        searcher.update(query: "Dante N")
+        XCTAssertEqual(searcher.results.map(\.name), ["Dante"], "typed further: they stay until the next answer")
+        searcher.update(query: "Pacha")
+        XCTAssertTrue(searcher.results.isEmpty, "nothing here is about Pacha")
+        XCTAssertTrue(searcher.isSearching)
+    }
 }

@@ -37,6 +37,33 @@ final class FirstRunSweepTests: XCTestCase {
         XCTAssertEqual(sent, ["Maya"], "sent once it can be, and only once")
     }
 
+    // MARK: The username
+
+    /// Nobody has "@al": it's too short to be one.
+    func testATwoLetterNameIsNotCalledTaken() async {
+        let m = FirstRunHandleModel(pause: 0) { _ in true }
+        m.nameChanged("Al")
+        await m.settle()
+        XCTAssertEqual(m.handle, "al.nyc")
+        XCTAssertEqual(m.state, .free(insteadOf: nil))
+    }
+
+    /// Someone took it between the two pages. Back on this one it still said "@maya is yours", and
+    /// Continue led to the same no.
+    func testGoingBackToChangeATakenUsernameAsksAgain() async {
+        var taken: Set<String> = []
+        let m = FirstRunHandleModel(pause: 0) { !taken.contains($0) }
+        m.nameChanged("Maya")
+        await m.settle()
+        XCTAssertEqual(m.state, .free(insteadOf: nil))
+        taken = ["maya"]
+        m.recheck()
+        XCTAssertFalse(m.state.canContinue)
+        await m.settle()
+        XCTAssertEqual(m.state, .taken)
+        XCTAssertFalse(m.suggestions.isEmpty)
+    }
+
     // MARK: An invite link for someone who has an account
 
     func testAnInviteLetsYouGoToLogIn() {

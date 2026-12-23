@@ -139,7 +139,7 @@ struct LoginView: View {
                     if mode == .signUp {
                         if asksName {
                             // Picked on the page before; a tap goes back to change it.
-                            Button { nameDone = false } label: {
+                            Button(action: changeUsername) {
                                 HStack {
                                     Text("@\(username)").fontWeight(.semibold).foregroundColor(Theme.text)
                                     Spacer(minLength: Theme.spaceSM)
@@ -150,6 +150,8 @@ struct LoginView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Username \(username). Change")
+                            // The username on screen is the one being sent.
+                            .disabled(loading)
                             .padding(.bottom, 14)
                         } else {
                             VStack(alignment: .leading, spacing: 6) {
@@ -261,6 +263,13 @@ struct LoginView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: ageGate.dialog)
+    }
+
+    /// Back to the name page. The username is asked about again: it may be why sign-up said no.
+    private func changeUsername() {
+        error = nil
+        handleModel.recheck()
+        nameDone = false
     }
 
     /// "Don't have an account? Sign up" / "Already on Lore? Log in".

@@ -236,7 +236,9 @@ final class FirstRunHandleModel: ObservableObject {
         run { [isFree] in
             for option in options {
                 guard let free = await isFree(option) else { return (option, .unknown, []) }
-                if free { return (option, .free(insteadOf: option == wanted ? nil : wanted), []) }
+                // "@al's taken" only when it was asked about: two letters are too short to ask.
+                let taken = option != wanted && wanted.count >= FirstRunHandle.minLength
+                if free { return (option, .free(insteadOf: taken ? wanted : nil), []) }
             }
             return (options[0], .taken, [])
         }
@@ -253,6 +255,17 @@ final class FirstRunHandleModel: ObservableObject {
             state = next.isEmpty ? .empty : .short
             return
         }
+        lookUp(next)
+    }
+
+    /// Back from the account form to change it: asked again, as it may be why sign-up said no.
+    func recheck() {
+        guard handle.count >= FirstRunHandle.minLength else { return }
+        suggestions = []
+        lookUp(handle)
+    }
+
+    private func lookUp(_ next: String) {
         run { [isFree] in
             guard let free = await isFree(next) else { return (next, .unknown, []) }
             if free { return (next, .free(insteadOf: nil), []) }
@@ -319,7 +332,8 @@ struct FirstRunNameView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 handleField
-                Text(FirstRunHandle.note(model.state, handle: model.handle))
+                Text(FirstRunHandle.note(model.state, handle: model.handle,
+                                         named: !name.trimmingCharacters(in: .whitespaces).isEmpty))
                     .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 if !model.suggestions.isEmpty {

@@ -32,6 +32,12 @@ final class FirstRunStepsTests: XCTestCase {
         XCTAssertTrue(FirstRunHandle.note(.free(insteadOf: "maya"), handle: "maya.nyc").contains("@maya's taken"))
     }
 
+    /// "李" or an emoji fills in no username, and Continue stayed grey with no word on why.
+    func testANameWithNoLettersForAUsernameSaysWhatToDo() {
+        XCTAssertEqual(FirstRunHandle.note(.empty, handle: ""), "It's how friends find you.")
+        XCTAssertTrue(FirstRunHandle.note(.empty, handle: "", named: true).contains("English letters"))
+    }
+
     func testAccents() {
         XCTAssertEqual(ProfileAccent.decode(nil), .dusk)
         XCTAssertEqual(ProfileAccent.decode("gone"), .dusk)

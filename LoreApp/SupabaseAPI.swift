@@ -1992,8 +1992,9 @@ final class SupabaseAPI {
     /// Whether `name` is free, for the username that fills itself in. Nil when it couldn't ask;
     /// `signUp` asks again before anything is made.
     func usernameIsFree(_ name: String) async -> Bool? {
+        // Continue waits for this: on a dead connection it gives up in seconds, not a minute.
         guard let data = try? await call("/rest/v1/rpc/username_is_available", method: "POST",
-                                         body: ["name": name], authd: false) else { return nil }
+                                         body: ["name": name], authd: false, timeout: 6) else { return nil }
         switch usernameAvailability(fromRPCBody: data) {
         case .available: return true
         case .taken: return false
@@ -5358,7 +5359,7 @@ final class SupabaseAPI {
             let data: Data
             do {
                 data = try await call("/rest/v1/rpc/match_contact_hashes", method: "POST",
-                                      body: ["hashes": batch])
+                                      body: ["hashes": batch], timeout: 20)
             } catch let error as Err where error.isMissingFunction {
                 return found
             }

@@ -80,7 +80,8 @@ final class MapsImportModel: ObservableObject {
         case steps
         case matching(done: Int, total: Int)
         case result(added: Int, unmatched: Int)
-        /// Stop was tapped: `waiting` spots, tried or not, are in Review.
+        /// Stop was tapped, or some of the places found couldn't be saved (offline, or over the
+        /// server's hourly limit): `waiting` spots, tried or not, are in Review.
         case stopped(added: Int, waiting: Int)
     }
 
@@ -194,6 +195,7 @@ final class MapsImportModel: ObservableObject {
         let total = plan.toMatch.count
         var added = 0
         var waiting = total
+        var unsaved = 0
         store.addToReview(plan.toMatch)
         phase = .matching(done: 0, total: total)
 
@@ -211,7 +213,7 @@ final class MapsImportModel: ObservableObject {
                     waiting -= 1
                     store.removeFromReview(spot)
                 // Not lost: it stays in Review, where Find it saves it again.
-                case .failed: break
+                case .failed: unsaved += 1
                 }
             }
             phase = .matching(done: i + 1, total: total)
@@ -219,7 +221,8 @@ final class MapsImportModel: ObservableObject {
 
         store.importDone = true
         review = store.review
-        phase = Task.isCancelled || !isStillSignedIn(as: owner) ? .stopped(added: added, waiting: waiting)
+        // "Had no match" isn't true of a place that was found and couldn't be saved.
+        phase = Task.isCancelled || unsaved > 0 || !isStillSignedIn(as: owner) ? .stopped(added: added, waiting: waiting)
                                  : .result(added: added, unmatched: waiting)
     }
 

@@ -3338,15 +3338,35 @@ final class SupabaseAPI {
     /// Index into `feedSelects` that page 0 settled on. Later pages start there.
     private var feedSelectIndex = 0
 
+    /// The most rows the server answers in one request (Supabase's default max rows).
+    static let maxRowsPerRequest = 1000
+
+    /// Every row of a read that can pass `maxRowsPerRequest`. One unpaged request silently left the
+    /// rest out. `order` has to end in something unique, so no row falls between two pages.
+    private func callForAllRows<T: Decodable>(_ type: T.Type, _ path: String, params: [String: String],
+                                              order: String) async throws -> [T] {
+        var out: [T] = []
+        while true {
+            var page = params
+            page["order"] = order
+            page["limit"] = "\(SupabaseAPI.maxRowsPerRequest)"
+            if !out.isEmpty { page["offset"] = "\(out.count)" }
+            let rows = try decode([T].self, try await call(path, params: page))
+            out += rows
+            guard rows.count >= SupabaseAPI.maxRowsPerRequest else { return out }
+        }
+    }
+
     /// Ids of the people the signed-in user follows. The user's own id is never included,
     /// and neither is anyone they have blocked (a block removes the follow on the server;
     /// this covers the moment before that is known here).
     func fetchFollowedIds() async throws -> [String] {
         guard let uid = userId else { return [] }
-        let data = try await call("/rest/v1/follows",
-                                  params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+        let rows = try await callForAllRows(SBFollowRow.self, "/rest/v1/follows",
+                                            params: ["follower_id": "eq.\(uid)", "select": "following_id"],
+                                            order: "following_id.asc")
         var seen: Set<String> = [uid]
-        return try decode([SBFollowRow].self, data)
+        return rows
             .map { $0.followingId }
             .filter { !isBlocked($0) && seen.insert($0).inserted }
     }
@@ -3903,12 +3923,10 @@ final class SupabaseAPI {
         var rows: [SBNightTagRow] = []
         // In chunks, as the friends above: a whole library's ids made a URL too long to send.
         for chunk in chunked(ids, size: 100) {
-            let data = try await call("/rest/v1/night_tags", params: [
+            rows += try await callForAllRows(SBNightTagRow.self, "/rest/v1/night_tags", params: [
                 "night_id": "in.(\(chunk.joined(separator: ",")))",
-                "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
-                "order": "created_at.asc"
-            ])
-            rows += try decode([SBNightTagRow].self, data)
+                "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)"
+            ], order: "created_at.asc,id.asc")
         }
         // The `users` embed only names you (`users_select_own`), so everyone else tagged came
         // back without a name and was dropped: a friend tagged from another phone, or someone
@@ -4280,12 +4298,10 @@ final class SupabaseAPI {
     /// The signed-in user's want-to-try rows, newest first.
     func fetchWantToTry() async throws -> [SBWantToTry] {
         guard let uid = userId else { return [] }
-        let data = try await call("/rest/v1/want_to_do", params: [
+        return try await callForAllRows(SBWantToTry.self, "/rest/v1/want_to_do", params: [
             "user_id": "eq.\(uid)",
-            "select": "*",
-            "order": "created_at.desc"
-        ])
-        return try decode([SBWantToTry].self, data)
+            "select": "*"
+        ], order: "created_at.desc,id.asc")
     }
 
     /// Adds a row for the signed-in user. `user_id` always comes from this session,
@@ -4375,12 +4391,11 @@ final class SupabaseAPI {
 
     /// Open rows only (`done_at` is null), for the duplicate check and done-marking.
     private func openWantToTry(uid: String) async throws -> [SBWantToTry] {
-        let data = try await call("/rest/v1/want_to_do", params: [
+        try await callForAllRows(SBWantToTry.self, "/rest/v1/want_to_do", params: [
             "user_id": "eq.\(uid)",
             "done_at": "is.null",
             "select": "*"
-        ])
-        return try decode([SBWantToTry].self, data)
+        ], order: "created_at.desc,id.asc")
     }
 
     // MARK: Lists v2 (behind LaunchFlags.listsV2; needs 20261217150000_lists.sql)
@@ -4796,12 +4811,10 @@ final class SupabaseAPI {
         var out: [SBNightPhotoRow] = []
         for chunk in chunked(ids) {
             func rows(_ select: String) async throws -> [SBNightPhotoRow] {
-                let data = try await call("/rest/v1/night_photos", params: [
+                try await callForAllRows(SBNightPhotoRow.self, "/rest/v1/night_photos", params: [
                     "night_id": "in.(\(chunk.joined(separator: ",")))",
-                    "select": select,
-                    "order": "created_at.asc"
-                ])
-                return try decode([SBNightPhotoRow].self, data)
+                    "select": select
+                ], order: "created_at.asc,id.asc")
             }
             if withStops && !stopColumnMissing {
                 do {

@@ -185,4 +185,27 @@ final class Sweep2AppTests: XCTestCase {
         XCTAssertEqual(flow.stops.map(\.photos.count), [1, 0])
         XCTAssertEqual(flow.stops.map(\.photosInLibrary), [2, 1], "still in the library")
     }
+
+    // MARK: Rankings on a dead connection
+
+    /// Every night and stop waited out its own timeout, and the next night waited behind them all.
+    func testRankWritesStopWhenTheConnectionIsGone() async {
+        let nights = (1...3).map {
+            NightRankRow(id: "33333333-3333-4333-8333-33333333330\($0)", bucket: .loved, rankIndex: $0 - 1, score: nil)
+        }
+        let stops = [StopRankRow(id: "44444444-4444-4444-8444-444444444401", bucket: .loved, categoryRank: 0)]
+        StubNetwork.start { _ in (-2, "") }
+        do {
+            try await SupabaseAPI.shared.syncRankPositions(nights: nights, stops: stops)
+            XCTFail("nothing was saved")
+        } catch {
+            XCTAssertEqual(sendFailureKind(error), .passing, "sent again later")
+        }
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/rest/v1/") }.count, 1)
+
+        // A row the server refuses doesn't stop the others.
+        StubNetwork.start { _ in (400, "{}") }
+        try? await SupabaseAPI.shared.syncRankPositions(nights: nights, stops: stops)
+        XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/rest/v1/") }.count, 4)
+    }
 }

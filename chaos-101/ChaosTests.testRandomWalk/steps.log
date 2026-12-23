@@ -1,0 +1,104 @@
+    1.0s start ChaosTests.testRandomWalk cell=chaos-101
+    1.0s chaos seed=101 minutes=10.0 scenario=power
+   73.9s launch scenario=power args=-LoreFakeServer power -settings.appearance light
+   75.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   86.2s 1: swipe up
+   94.7s 2: swipe down
+  104.4s 3: tap 9 "Best night of the year, you, you · Sat" id= @115,173
+  114.1s 4: back (Done)
+  120.4s 5: tap 9 "2 photos" id= @327,583
+  124.4s 6: tap 75 "" id= @201,451
+  128.3s 7: tap 43 "" id= @201,451
+  132.7s 8: back (Close/Cancel/Done)
+  152.5s STALL at step 9 (recovered): UI answered in 10.4 s, then 0.2 s; watchdog: ; after: back (button)
+  155.3s 9: tap 9 "Feed" id=tab.feed @44,782
+  160.8s 10: tap 9 "Profile" id=tab.profile @357,782
+  206.0s 11: swipe left
+  212.3s STALL at step 12 (recovered): UI answered in 0.4 s, then 0.3 s; watchdog: 2026-12-23T01:33:06.778Z main thread blocked 40.1 s; after: tap "Profile" id=tab.profile
+  215.3s 12: back (Done)
+  218.8s 13: tap 9 "Nights" id= @156,592
+  226.5s 14: swipe up
+  232.8s 15: tap 9 "Feed" id=tab.feed @44,782
+  239.7s 16: swipe up
+  245.3s 17: tap 43 "Comment Left" id=bubble.left @115,835
+  252.2s 18: tap 49 "" id= @166,805
+  255.9s 19: swipe up
+  262.8s 20: tap 9 "Done" id= @349,100
+  267.2s 21: tap 9 "Comments" id= @125,503
+  282.8s 22: tap 9 "leo,  · 53m" id= @45,151
+  298.5s STALL at step 23 (recovered): UI answered in 8.8 s, then 1.5 s; watchdog: 2026-12-23T01:34:52.187Z main thread blocked 11.4 s; 2026-12-23T01:35:07.231Z main thread blocked 7.5 s; after: tap "leo,  · 53m" id=
+  301.5s 23: back (Done)
+  334.8s 24: tap 9 "" id= @367,161
+  340.9s STALL at step 25 (recovered): UI answered in 0.8 s, then 0.1 s; watchdog: 2026-12-23T01:35:27.667Z main thread blocked 27.9 s; after: tap "" id=
+  345.6s 25: tap 43 "flag" id=flag @174,175
+  350.2s 26: tap 9 "Spam" id= @45,204
+  354.9s 27: tap 9 "Inappropriate content" id= @256,204
+  359.9s 28: back (Cancel)
+  363.8s 29: tap 9 "dana,  · 44m" id= @51,209
+  368.4s 30: tap 9 "Dana's number 2, Pasta and a play, Nov 1, 9.4" id= @201,557
+  372.9s 31: swipe down
+  379.2s 32: tap 9 "" id= @367,177
+  385.3s 33: tap 9 "" id= @367,177
+  390.2s 34: swipe up
+  396.7s 35: tap 9 "More options for this account" id= @367,177
+  401.7s 36: tap 43 "wineglass" id=wineglass @30,343
+  407.8s 37: tap 9 "" id= @367,177
+  413.1s 38: swipe down
+  418.0s 39: swipe up
+  422.5s 40: swipe down (dismiss)
+  427.5s 41: back (Done)
+  432.6s 42: tap 9 "Done" id= @349,100
+  437.1s 43: tap 9 "Pasta and a play" id= @146,685
+  443.0s 44: tap 9 "More options for @maya" id= @375,319
+  448.7s 45: back (swipe down)
+  454.7s 46: tap 43 "flag" id=flag @184,412
+  459.8s 47: tap 49 "" id= @201,357
+  464.8s 48: tap 49 "" id= @201,357
+  469.1s 49: swipe up
+  473.2s 50: swipe up
+  478.8s 51: back (Cancel)
+  483.0s 52: swipe down
+  487.1s 53: swipe down (dismiss)
+  490.9s 54: tap 9 "Close" id=xmark @38,90
+  494.9s 55: tap 9 "Jules Moreau, 60 nights · 26 weeks in a row" id= @201,192
+  500.8s 56: tap 9 "React" id=feed.react @46,701
+  507.6s 57: tap 9 "Legendary" id= @149,608
+  513.5s 58: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  519.4s 59: back (Done)
+  525.0s 60: tap 9 "" id= @375,701
+  532.0s 61: tap 9 "Share" id=square.and.arrow.up @269,566
+  536.1s 62: tap 9 "Make main photo" id=star @126,809
+  541.4s 63: back (Done)
+  547.2s 64: tap 9 "Comments" id= @157,701
+  552.3s 65: tap 43 "" id= @201,473
+  556.2s 66: swipe left
+  561.0s 67: tap 43 "" id= @201,473
+  565.9s 68: swipe up
+  572.0s 69: tap 9 "" id= @367,171
+  578.7s 70: tap 75 "" id= @259,185
+  584.8s 71: back (Cancel)
+  590.6s 72: tap 9 "More options for @dana" id= @367,229
+  596.6s 73: back (swipe down)
+  601.2s 74: tap 9 "maya, maya with Leo" id= @240,569
+  606.2s 75: swipe left
+  612.7s 76: tap 43 "More" id=ellipsis @367,177
+  619.1s 77: tap 9 "" id= @367,177
+  625.7s 78: tap 43 "wineglass" id=wineglass @30,343
+  632.4s 79: tap 43 "More" id=ellipsis @367,177
+  638.2s 80: back (Done)
+  643.8s 81: swipe up
+  648.3s 82: swipe down
+  654.2s 83: tap 9 "Done" id= @290,110
+  660.2s 84: tap 43 "face.smiling.inverse" id=face.smiling.inverse @71,701
+  667.2s 85: tap 75 "" id= @149,650
+  672.5s 86: swipe down
+  677.3s 87: swipe down
+  679.8s chaos finished: 87 steps, no crash, hang or blank screen
+  680.0s probe chaos-end: 68 elements, snapshot 0.2 s
+  685.6s screenshot 01-chaos-end
+  685.9s app_errors reported by the app: 26
+  685.9s hangs: 2026-12-23T01:33:06.778Z main thread blocked 40.1 s
+2026-12-23T01:34:52.187Z main thread blocked 11.4 s
+2026-12-23T01:35:07.231Z main thread blocked 7.5 s
+2026-12-23T01:35:27.667Z main thread blocked 27.9 s
+

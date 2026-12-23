@@ -1,0 +1,28 @@
+ 2290.0s start PrivateAccountTests.testPrivateAccountHandlesRequestsAndSwitchesPublic cell=iphone15-dark-ax-xl
+ 2300.5s launch scenario=private args=-LoreFakeServer private -settings.appearance dark -UIPreferredContentSizeCategoryName UICTContentSizeCategoryAccessibilityXL
+ 2310.3s tap tab profile
+ 2316.9s tap Settings
+ 2353.6s probe private-on: 95 elements, snapshot 1.0 s
+ 2353.9s screenshot 01-private-on
+ 2399.1s slow: 10.4 s found "Follow requests, 2" Button
+ 2404.2s tap Follow requests
+ 2410.6s slow: 6.3 s found Omar's request
+ 2411.1s probe requests: 59 elements, snapshot 0.3 s
+ 2411.4s screenshot 02-requests
+ 2422.8s tap Accept
+ 2425.0s probe request-accepted: 48 elements, snapshot 0.3 s
+ 2425.3s screenshot 03-request-accepted
+ 2429.2s tap Done on Follow requests
+ 2474.4s flip Private account from 1
+ 2478.1s probe private-off: 94 elements, snapshot 0.2 s
+ 2478.5s screenshot 04-private-off
+ 2484.6s flip Private account from 0
+ 2486.4s probe private-again: 94 elements, snapshot 0.2 s
+ 2486.7s screenshot 05-private-again
+ 2486.7s app_errors reported by the app: 17
+ 2486.7s hangs: 2026-12-23T06:29:23.423Z main thread blocked 22.5 s
+2026-12-23T06:29:49.236Z main thread blocked 19.5 s
+2026-12-23T06:30:13.386Z main thread blocked 8.4 s
+2026-12-23T06:31:14.282Z main thread blocked 6.8 s
+2026-12-23T06:31:22.184Z main thread blocked 18.3 s
+

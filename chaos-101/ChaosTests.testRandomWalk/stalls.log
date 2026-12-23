@@ -1,0 +1,4 @@
+STALL at step 9 (recovered): UI answered in 10.4 s, then 0.2 s; watchdog: ; after: back (button)
+STALL at step 12 (recovered): UI answered in 0.4 s, then 0.3 s; watchdog: 2026-12-23T01:33:06.778Z main thread blocked 40.1 s; after: tap "Profile" id=tab.profile
+STALL at step 23 (recovered): UI answered in 8.8 s, then 1.5 s; watchdog: 2026-12-23T01:34:52.187Z main thread blocked 11.4 s; 2026-12-23T01:35:07.231Z main thread blocked 7.5 s; after: tap "leo,  · 53m" id=
+STALL at step 25 (recovered): UI answered in 0.8 s, then 0.1 s; watchdog: 2026-12-23T01:35:27.667Z main thread blocked 27.9 s; after: tap "" id=

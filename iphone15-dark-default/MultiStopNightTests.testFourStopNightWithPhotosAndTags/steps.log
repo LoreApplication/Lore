@@ -1,0 +1,97 @@
+  638.5s start MultiStopNightTests.testFourStopNightWithPhotosAndTags cell=iphone15-dark-default
+  648.8s launch scenario=regular args=-LoreFakeServer regular -settings.appearance dark
+  655.0s tap + Log a night
+  663.6s tap Add a stop
+  668.9s tap field Search a place
+  671.0s type "Ramen House"
+  679.9s tap add stop Ramen House
+  688.4s tap Add a stop
+  693.0s tap field Search a place
+  695.1s type "Corner Bar"
+  701.7s tap add stop Corner Bar
+  714.5s tap Add a stop
+  779.4s tap field Search a place
+  903.1s type "Jazz Cellar"
+ 1031.8s tap add stop Jazz Cellar
+ 1160.1s tap Add a stop
+ 1284.4s tap field Search a place
+ 1407.2s type "Bagel Place"
+ 1533.4s tap add stop Bagel Place
+ 1658.0s tap field Name the night
+ 1780.4s type "Four stop Friday"
+ 1901.7s probe four-stops: 75 elements, snapshot 0.1 s
+ 1902.1s screenshot 01-four-stops
+ 2025.0s tap stop 1
+ 2148.8s tap photos for stop 1
+ 2280.0s picked photo 1
+ 2404.2s picked photo 2
+ 2405.6s probe photo-picker: 108 elements, snapshot 0.9 s
+ 2406.0s screenshot 02-photo-picker
+ 2531.8s tap picker Done
+ 2657.2s tap Done on the stop's sheet
+ 2781.4s tap stop 2
+ 2905.0s tap photos for stop 2
+ 3035.8s picked photo 1
+ 3037.9s probe photo-picker: 108 elements, snapshot 1.6 s
+ 3038.4s screenshot 03-photo-picker
+ 3169.8s tap picker Done
+ 3308.6s tap Done on the stop's sheet
+ 3310.6s probe photos-added: 75 elements, snapshot 1.0 s
+ 3311.1s screenshot 04-photos-added
+ 3440.0s tap Rank this night
+ 3564.4s tap gut take rank.bucket.loved
+ 3688.9s tap gut take rank.bucket.loved
+ 3688.9s FAIL: Ranking didn't finish within 240 s
+ 3689.1s screen (at failure (printed)):
+  2 id= "Lore" @0,0
+  9 id=arrow.uturn.backward "Undo" @12,66
+  48 id= "gut take · 10 pm" @140,79
+  43 id= "The night so far: Ramen House, 7:00 PM, Loved it; Corner Bar, 8:30 PM, Loved it; Jazz Cellar, 10:00 PM; Bagel Place, 11:30 PM" @31,115
+  48 id= "7 PM" @49,115
+  48 id= "8" @120,115
+  48 id= "9" @182,115
+  48 id= "10" @241,115
+  48 id= "11 PM" @294,115
+  43 id=moon "Do Not Disturb" @379,135
+  1 id= "Jazz Cellar · Activity · West Village, NY" @53,170
+  43 id=ticket "Trailers" @53,170
+  48 id= "10 pm · live music · west village, ny" @81,445
+  48 id= "How was Jazz Cellar?" @37,590
+  48 id= "one tap" @175,636
+  9 id=rank.bucket.loved "Loved it" @16,668
+  48 id= "Loved it" @16,668
+  9 id=rank.bucket.fine "Good" @142,668
+  48 id= "Good" @142,668
+  9 id=rank.bucket.meh "Meh" @269,668
+  48 id= "Meh" @269,668
+  1 id= "Vertical scroll bar, 1 page" @369,182
+  1 id= "Vertical scroll bar, 1 page" @369,182
+ 3690.1s screenshot failure
+ 3690.2s screen (at failure):
+  2 id= "Lore" @0,0
+  9 id=arrow.uturn.backward "Undo" @12,66
+  48 id= "gut take · 10 pm" @140,79
+  43 id= "The night so far: Ramen House, 7:00 PM, Loved it; Corner Bar, 8:30 PM, Loved it; Jazz Cellar, 10:00 PM; Bagel Place, 11:30 PM" @31,115
+  48 id= "7 PM" @49,115
+  48 id= "8" @120,115
+  48 id= "9" @182,115
+  48 id= "10" @241,115
+  48 id= "11 PM" @294,115
+  43 id=moon "Do Not Disturb" @379,135
+  1 id= "Jazz Cellar · Activity · West Village, NY" @53,170
+  43 id=ticket "Trailers" @53,170
+  48 id= "10 pm · live music · west village, ny" @81,445
+  48 id= "How was Jazz Cellar?" @37,590
+  48 id= "one tap" @175,636
+  9 id=rank.bucket.loved "Loved it" @16,668
+  48 id= "Loved it" @16,668
+  9 id=rank.bucket.fine "Good" @142,668
+  48 id= "Good" @142,668
+  9 id=rank.bucket.meh "Meh" @269,668
+  48 id= "Meh" @269,668
+  1 id= "Vertical scroll bar, 1 page" @369,182
+  1 id= "Vertical scroll bar, 1 page" @369,182
+ 3690.2s FAILED
+ 3690.2s app_errors reported by the app: 12
+ 3690.2s hangs: 2026-12-23T06:08:49.702Z main thread blocked 10.5 s
+

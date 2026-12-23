@@ -1,0 +1,133 @@
+    1.2s start ChaosTests.testRandomWalk cell=chaos-303
+    1.2s chaos seed=303 minutes=10.0 scenario=empty
+   67.9s launch scenario=empty args=-LoreFakeServer empty -settings.appearance light
+   69.9s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   86.0s 1: swipe up
+   94.9s 2: tap 9 "Log a night" id=tab.add @201,795
+   99.4s 3: back (Close/Cancel/Done)
+  102.9s 4: tap 9 "Feed" id=tab.feed @44,782
+  110.0s 5: swipe up
+  116.4s 6: swipe down
+  120.7s 7: tap 43 "" id= @115,1
+  125.9s 8: tap 9 "All 2" id= @349,676
+  133.1s 9: tap 9 "Quiet wine night" id= @128,560
+  137.6s 10: swipe down
+  141.7s 11: swipe left
+  145.5s 12: swipe left
+  150.6s 13: tap 9 "Stop 2, Wine Bar, 8:30 PM" id= @201,806
+  156.4s 14: tap 9 "Close" id=xmark @38,90
+  161.1s 15: tap 43 "" id= @201,369
+  167.3s 16: tap 9 "React" id=feed.react @46,610
+  172.1s 17: tap 43 "More" id=ellipsis @375,610
+  176.9s 18: swipe up
+  181.4s 19: tap 9 "Cover photo" id= @201,43
+  185.8s 20: swipe up
+  189.9s 21: swipe left
+  194.5s 22: tap 9 "Close" id=xmark @38,90
+  198.2s 23: swipe left
+  202.1s 24: tap 9 "Quiet wine night" id= @128,560
+  207.1s 25: back (Close/Cancel/Done)
+  212.3s 26: tap 9 "More options for @leo" id= @375,710
+  218.5s 27: back (swipe down)
+  222.3s 28: tap 9 "All 2" id= @349,676
+  226.0s 29: swipe left
+  230.8s 30: back (Done)
+  234.9s 31: tap 43 "" id= @299,435
+  238.8s 32: tap 9 "Photos, 2" id= @201,369
+  243.9s 33: tap 9 "" id= @46,610
+  248.4s 34: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  252.1s 35: swipe left
+  256.4s 36: tap 43 "Favorite" id=star.fill @192,721
+  261.9s 37: tap 9 "React" id=feed.react @46,610
+  266.1s 38: swipe up
+  270.5s 39: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  276.1s 40: tap 9 "" id= @46,610
+  280.1s 41: tap 9 "Close" id=xmark @38,90
+  284.0s 42: swipe down (dismiss)
+  289.6s 43: swipe up
+  293.4s 44: tap 43 "" id= @201,445
+  298.5s 45: tap 9 "" id= @46,701
+  303.9s 46: swipe up
+  307.9s 47: tap 9 "Share this night" id=square.and.arrow.up @364,90
+  313.6s 48: tap 43 "Favorite" id=star.fill @82,769
+  317.8s 49: tap 43 "" id= @201,473
+  322.3s 50: tap 43 "LoreWordmark" id= @89,650
+  326.4s 51: tap 43 "LoreWordmark" id= @89,650
+  330.8s 52: tap 43 "LoreWordmark" id= @89,650
+  335.8s 53: back (Done)
+  339.8s 54: tap 9 "Photo 2 of 2" id= @118,763
+  346.0s 55: swipe left
+  350.6s 56: tap 9 "Close" id=xmark @364,92
+  356.8s 57: tap 9 "React" id=feed.react @46,377
+  362.5s 58: tap 75 "" id= @149,429
+  366.7s 59: tap 9 "Stop 2, Corner Bar, 8:30 PM" id= @201,588
+  372.3s 60: tap 9 "Your reaction: I was there" id=feed.react @71,377
+  378.3s 61: tap 75 "" id= @149,387
+  383.7s 62: tap 43 "" id= @53,763
+  387.8s 63: tap 43 "" id= @201,451
+  391.4s 64: swipe down
+  395.4s 65: tap 75 "" id= @201,451
+  400.4s 66: tap 9 "Close" id=xmark @364,92
+  405.3s 67: swipe up
+  410.9s 68: tap 9 "Comments" id= @157,377
+  417.4s 69: tap 43 "More" id=ellipsis @367,171
+  422.7s 70: swipe down (dismiss)
+  426.9s 71: tap 9 "Stop 1, Dumpling House, 7 PM" id= @201,530
+  431.0s 72: swipe down
+  434.7s 73: tap 9 "+ Add to my night" id= @94,649
+  439.2s 74: tap 9 "maya, maya with Leo" id= @262,569
+  443.8s 75: swipe up
+  449.9s 76: tap 43 "More" id=ellipsis @358,110
+  454.8s 77: swipe up
+  459.6s 78: tap 9 "Maya's number 1, Ramen run, Dec 15, Loved it" id= @201,484
+  466.4s 79: back (Done)
+  470.7s 80: swipe down (dismiss)
+  474.8s 81: tap 43 "" id= @201,261
+  478.6s 82: back (Close/Cancel/Done)
+  482.6s 83: tap 9 "Stop 1, Dumpling House, 7 PM" id= @201,853
+  487.1s 84: back (Close/Cancel/Done)
+  490.7s 85: tap 9 "Meh" id=rank.bucket.meh @327,734
+  494.6s 86: tap 9 "Close" id=xmark @368,88
+  498.7s 87: tap 9 "maya, maya with Leo" id= @262,675
+  503.6s 88: tap 9 "More options for @maya" id= @358,100
+  509.4s 89: tap 75 "" id= @266,107
+  516.9s 90: tap 49 "" id= @201,357
+  523.0s 91: type "the best"
+  527.6s 92: type "jazz"
+  532.0s 93: tap 9 "Spam" id= @45,204
+  536.0s 94: swipe left
+  541.0s 95: swipe up
+  545.3s 96: tap 9 "Inappropriate content" id= @256,204
+  549.3s 97: tap 9 "Send report" id= @201,467
+  553.7s 98: tap 9 "Block @maya" id= @201,466
+  557.5s 99: swipe up
+  561.9s 100: tap 9 "Sheet Grabber" id= @201,609
+  566.1s 101: swipe up
+  570.3s 102: tap 9 "Done" id= @201,533
+  574.1s 103: swipe down (dismiss)
+  577.5s 104: tap 9 "Log a night" id=tab.add @201,795
+  580.9s 105: tap 43 "Do Not Disturb" id=moon @386,142
+  584.4s 106: tap 9 "Use last night's photos" id= @201,401
+  592.7s 107: swipe up
+  596.0s 108: tap 43 "photo.on.rectangle" id=photo.on.rectangle @50,302
+  599.8s 109: swipe up
+  604.0s 110: tap 9 "Close" id=xmark @34,88
+  609.6s 111: swipe down
+  613.4s 112: tap 9 "All 2" id= @349,620
+  619.4s 113: swipe up
+  625.1s 114: swipe down
+  629.7s 115: tap 9 "Done" id= @349,100
+  635.1s 116: swipe up
+  639.6s 117: swipe down (dismiss)
+  644.2s 118: swipe down (dismiss)
+  647.6s 119: tap 9 "Concert night, dana, dana · Sat" id= @299,435
+  652.0s 120: swipe up
+  655.9s 121: tap 43 "Comment Left" id=bubble.left @97,710
+  660.4s 122: tap 9 "Done" id= @349,110
+  664.1s 123: swipe down
+  668.7s 124: tap 9 "Done" id= @349,100
+  673.1s 125: back (swipe down)
+  675.8s chaos finished: 125 steps, no crash, hang or blank screen
+  676.0s probe chaos-end: 158 elements, snapshot 0.2 s
+  676.7s screenshot 01-chaos-end
+  676.7s app_errors reported by the app: 26

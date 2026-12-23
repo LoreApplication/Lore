@@ -1,0 +1,117 @@
+    0.9s start ChaosTests.testRandomWalk cell=chaos-202
+    0.9s chaos seed=202 minutes=10.0 scenario=private
+   14.1s launch scenario=private args=-LoreFakeServer private -settings.appearance light
+   15.3s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   23.5s STALL at step 1 (recovered): UI answered in 5.0 s, then 0.1 s; watchdog: ; after: launch
+   25.8s 1: tap 9 "Profile" id=tab.profile @357,782
+   29.4s 2: swipe up
+   32.9s 3: tap 43 "Lock" id=lock @336,539
+   36.4s 4: back (Close/Cancel/Done)
+   39.7s 5: tap 9 "Following" id= @70,204
+  105.9s 6: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  111.8s STALL at step 7 (recovered): UI answered in 0.2 s, then 0.4 s; watchdog: 2026-12-23T01:57:27.226Z main thread blocked 38.4 s; 2026-12-23T01:58:16.325Z main thread blocked 13.8 s; after: tap "K, Kai Tanaka, @kai" id=
+  114.4s 7: swipe down (dismiss)
+  118.3s 8: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  122.3s 9: tap 9 "Following" id= @333,174
+  126.3s 10: tap 9 "Sheet Grabber" id= @201,630
+  130.7s 11: tap 9 "Kai's number 1, Cocktail crawl, Nov 23, Loved it" id= @201,484
+  135.0s 12: swipe up
+  139.8s 13: tap 9 "" id= @367,177
+  144.6s 14: tap 9 "Done" id= @349,110
+  149.6s 15: swipe down
+  154.9s 16: tap 43 "" id= @89,632
+  161.3s 17: swipe up
+  169.3s 18: tap 9 "More options for this account" id= @367,177
+  176.7s 19: tap 43 "wineglass" id=wineglass @30,344
+  185.7s 20: tap 43 "More" id=ellipsis @367,177
+  190.9s 21: tap 43 "Food" id=fork.knife @30,280
+  195.7s 22: swipe up
+  201.0s 23: tap 43 "wineglass" id=wineglass @30,344
+  206.9s 24: tap 9 "More options for this account" id= @367,177
+  211.9s 25: tap 9 "Done" id= @349,110
+  216.3s 26: swipe up
+  221.6s 27: tap 9 "3, Late brunch, Nov 20, Loved it" id= @201,632
+  226.2s 28: tap 43 "Food" id=fork.knife @30,280
+  232.4s 29: back (Done)
+  237.9s 30: tap 9 "Gallery" id= @256,720
+  242.5s 31: swipe up
+  247.2s 32: swipe down
+  252.5s 33: tap 9 "Done" id= @290,110
+  256.2s 34: tap 9 "M, Maya Chen, @maya" id= @201,290
+  261.3s 35: tap 9 "3, Dancing till 3, Dec 13, Loved it" id= @201,632
+  266.5s 36: swipe up
+  272.4s 37: swipe up
+  277.9s 38: tap 43 "wineglass" id=wineglass @30,344
+  282.5s 39: swipe down
+  288.9s 40: back (Done)
+  293.6s 41: swipe up
+  298.1s 42: swipe down
+  303.3s 43: swipe down
+  308.8s 44: tap 9 "Following" id= @333,174
+  314.0s 45: swipe down (dismiss)
+  318.9s 46: swipe up
+  323.1s 47: swipe up
+  327.4s 48: swipe down (dismiss)
+  331.6s 49: tap 9 "Profile, 2 follow requests" id=tab.profile @357,782
+  335.7s 50: swipe down (dismiss)
+  340.0s 51: tap 43 "Lock" id=lock @70,824
+  343.4s 52: tap 9 "Invite" id= @201,489
+  349.6s 53: tap 9 "Send the night to Dana" id= @201,732
+  357.9s 54: close iOS share sheet
+  362.2s 55: tap 9 "Following" id= @70,449
+  366.1s 56: tap 9 "K, Kai Tanaka, @kai" id= @201,176
+  370.2s 57: swipe left
+  375.7s 58: tap 43 "Food" id=fork.knife @30,342
+  381.4s 59: tap 9 "Done" id= @349,110
+  387.5s 60: tap 9 "Done" id= @290,110
+  392.2s 61: tap 9 "Done" id= @349,100
+  396.7s 62: swipe down (dismiss)
+  401.2s 63: tap 9 "Share profile" id=square.and.arrow.up @302,172
+  405.2s 64: close iOS share sheet
+  409.0s 65: swipe left
+  414.5s 66: tap 9 "Settings, 2 follow requests" id=gearshape @356,172
+  419.9s 67: tap 9 "Done" id= @349,100
+  424.1s 68: tap 9 "Log a night" id=tab.add @201,795
+  429.5s 69: tap 9 "Noodle Bar, restaurant · 2 nights" id= @295,679
+  435.3s 70: swipe left
+  441.1s 71: swipe down
+  446.2s 72: tap 43 "Add" id=plus @159,580
+  450.9s 73: swipe down
+  455.5s 74: swipe down
+  460.0s 75: swipe up
+  465.3s 76: back (swipe down)
+  471.8s 77: back (Close/Cancel/Done)
+  481.8s 78: back (Close/Cancel/Done)
+  485.9s 79: tap 43 "Do Not Disturb" id=moon @386,142
+  491.9s 80: tap 9 "Flushing, NY night" id= @93,252
+  498.5s 81: swipe up
+  503.6s 82: swipe up
+  508.3s 83: swipe left
+  513.1s 84: tap 9 "Rank this night →" id= @201,804
+  517.1s 85: tap 9 "Good" id=rank.bucket.fine @201,734
+  524.4s 86: tap 43 "Food" id=fork.knife @105,328
+  529.8s 87: swipe down (dismiss)
+  535.3s 88: tap 9 "Flushing, NY night, Tonight · 1 stop" id=rank.compare.new @105,418
+  543.1s 89: tap 43 "Do Not Disturb" id=moon @386,142
+  549.0s 90: tap 9 "Skip" id= @138,613
+  555.1s 91: swipe up
+  559.8s 92: tap 9 "Karaoke till close, Your #4 · Dec 10" id=rank.compare.other @296,418
+  564.1s 93: tap 9 "Hall of Fame?, Yours to call. Goes on your profile., Yes" id= @201,427
+  568.4s 94: back (swipe down)
+  572.6s 95: tap 9 "Hall of Fame" id=hof.ask @201,427
+  576.8s 96: swipe down
+  580.9s 97: tap 43 "Flame" id=flame @40,350
+  584.9s 98: tap 43 "Food" id=fork.knife @78,542
+  589.3s 99: swipe up
+  593.2s 100: tap 9 "Hall of Fame?" id=hof.ask @201,427
+  597.6s 101: tap 9 "Who was there? →" id=reveal.done @201,792
+  601.1s 102: swipe left
+  605.3s 103: tap 9 "Messages" id=who.messages @174,510
+  621.2s 104: close iOS share sheet
+  623.6s chaos finished: 104 steps, no crash, hang or blank screen
+  623.7s probe chaos-end: 50 elements, snapshot 0.1 s
+  624.3s screenshot 01-chaos-end
+  624.4s app_errors reported by the app: 27
+  624.4s hangs: 2026-12-23T01:57:27.226Z main thread blocked 38.4 s
+2026-12-23T01:58:16.325Z main thread blocked 13.8 s
+

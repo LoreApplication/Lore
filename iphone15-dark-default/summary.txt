@@ -1,0 +1,5 @@
+cell: iphone15-dark-default
+PASS InvitedFriendJourneyTests.testFriendJoinsFromTheInviteLinkAndGetsTheNight
+PASS LargestTextAccessibilityTests.testLargestTextKeyControlsAreLabelledAndReachable
+FAIL MultiStopNightTests.testFourStopNightWithPhotosAndTags
+result: 2 passed, 1 failed (NO RESULT)

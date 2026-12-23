@@ -1,0 +1,28 @@
+ 3693.7s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=iphone15-dark-default
+ 3720.0s launch scenario=new args=-LoreFakeServer new -settings.appearance dark
+ 3728.5s open lore://invite/LOREFAKE
+ 3734.7s tap field you@email.com
+ 3736.4s type "riley@fake.lore"
+ 3739.5s tap field yourname
+ 3741.1s type "riley"
+ 3744.5s tap field Password
+ 3746.1s type "lorefake1"
+ 3746.2s probe sign-up-filled-from-link: 85 elements, snapshot 0.1 s
+ 3746.3s screenshot 01-sign-up-filled-from-link
+ 3747.9s tap Sign up
+ 3749.4s tap I'm 18 or older
+ 3752.4s probe onboarding-from-link: 44 elements, snapshot 0.4 s
+ 3752.6s screenshot 02-onboarding-from-link
+ 3754.7s tap Log last night →
+ 3762.1s tap Add a stop
+ 3765.7s tap field Search a place
+ 3767.5s type "Taco Spot"
+ 3772.9s tap add stop Taco Spot
+ 3777.8s tap field Name the night
+ 3779.7s type "First night out"
+ 3786.9s tap Add a stop
+ 3790.3s tap field Search a place
+ 3792.1s type "Corner Bar"
+ 3796.7s tap add stop Corner Bar
+ 3798.0s probe first-night-filled-from-link: 60 elements, snapshot 0.2 s
+ 3798.4s screenshot 03-first-night-filled-from-link

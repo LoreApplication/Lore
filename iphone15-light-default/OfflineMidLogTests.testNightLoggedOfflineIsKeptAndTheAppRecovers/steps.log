@@ -1,0 +1,50 @@
+ 1305.1s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=iphone15-light-default
+ 1316.9s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 1324.6s tap + Log a night
+ 1339.1s tap Add a stop
+ 1345.2s tap field Search a place
+ 1348.6s type "Wine Bar"
+ 1357.9s tap add stop Wine Bar
+ 1364.4s tap field Name the night
+ 1366.8s type "Offline night"
+ 1368.8s network: OFFLINE
+ 1378.1s tap Add a stop
+ 1382.4s tap field Search a place
+ 1384.8s type "Slice Shop"
+ 1391.1s tap add stop Slice Shop
+ 1392.6s probe logging-offline: 60 elements, snapshot 0.2 s
+ 1393.1s screenshot 01-logging-offline
+ 1397.5s tap Rank this night
+ 1401.9s tap gut take rank.bucket.loved
+ 1407.0s tap gut take rank.bucket.loved
+ 1412.3s tap compare rank.compare.new
+ 1421.0s tap compare rank.compare.new
+ 1429.3s tap compare rank.compare.new
+ 1434.7s tap compare rank.compare.new
+ 1435.4s ranking done after 6 answers
+ 1436.9s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1439.2s tap Done
+ 1443.7s tap Done on Who was there?
+ 1456.7s slow: 5.5 s scrolling to "share.done" Button
+ 1457.5s tap Done on the share card
+ 1462.4s probe offline-banner: 410 elements, snapshot 0.9 s
+ 1462.6s screenshot 02-offline-banner
+ 1462.6s network: online
+ 1464.8s tap dismiss the banner
+ 1467.1s tap tab feed
+ 1473.9s revealed "feed.react" Button after 1 swipes
+ 1475.7s tap React Legendary, back online
+ 1483.4s tap Legendary
+ 1489.1s probe back-online: 192 elements, snapshot 0.2 s
+ 1489.6s screenshot 03-back-online
+ 1491.9s tap tab profile
+ 1506.2s tap Profile's Nights tab
+ 1511.0s tap Offline night on the Nights calendar
+ 1516.4s slow: 5.4 s found the night page's •••
+ 1521.9s tap •••
+ 1527.7s tap Edit details on Offline night
+ 1546.2s offline night reached the server after reconnecting
+ 1546.8s probe offline-night-after-reconnect: 119 elements, snapshot 0.6 s
+ 1547.1s screenshot 04-offline-night-after-reconnect
+ 1551.5s tap Cancel
+ 1551.5s app_errors reported by the app: 17

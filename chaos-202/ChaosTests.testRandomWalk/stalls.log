@@ -1,0 +1,2 @@
+STALL at step 1 (recovered): UI answered in 5.0 s, then 0.1 s; watchdog: ; after: launch
+STALL at step 7 (recovered): UI answered in 0.2 s, then 0.4 s; watchdog: 2026-12-23T01:57:27.226Z main thread blocked 38.4 s; 2026-12-23T01:58:16.325Z main thread blocked 13.8 s; after: tap "K, Kai Tanaka, @kai" id=

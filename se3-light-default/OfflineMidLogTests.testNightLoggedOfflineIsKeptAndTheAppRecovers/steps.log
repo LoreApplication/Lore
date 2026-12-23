@@ -1,0 +1,48 @@
+ 1267.3s start OfflineMidLogTests.testNightLoggedOfflineIsKeptAndTheAppRecovers cell=se3-light-default
+ 1280.1s launch scenario=regular args=-LoreFakeServer regular -settings.appearance light
+ 1287.0s tap + Log a night
+ 1296.5s tap Add a stop
+ 1301.7s tap field Search a place
+ 1303.9s type "Wine Bar"
+ 1311.7s tap add stop Wine Bar
+ 1316.6s tap field Name the night
+ 1319.8s type "Offline night"
+ 1321.8s network: OFFLINE
+ 1330.2s tap Add a stop
+ 1334.9s tap field Search a place
+ 1337.7s type "Slice Shop"
+ 1343.8s tap add stop Slice Shop
+ 1345.3s probe logging-offline: 60 elements, snapshot 0.2 s
+ 1346.0s screenshot 01-logging-offline
+ 1350.3s tap Rank this night
+ 1355.5s tap gut take rank.bucket.loved
+ 1360.4s tap gut take rank.bucket.loved
+ 1366.5s tap compare rank.compare.new
+ 1375.3s tap compare rank.compare.new
+ 1384.5s tap compare rank.compare.new
+ 1390.2s tap compare rank.compare.new
+ 1390.9s ranking done after 6 answers
+ 1392.4s reveal: #1, of your 9 nights, Great night, New #1 night
+ 1395.1s tap Done
+ 1399.8s tap Done on Who was there?
+ 1412.4s tap Done on the share card
+ 1417.0s probe offline-banner: 410 elements, snapshot 0.9 s
+ 1417.2s screenshot 02-offline-banner
+ 1417.2s network: online
+ 1419.1s tap dismiss the banner
+ 1421.1s tap tab feed
+ 1427.4s revealed "feed.react" Button after 1 swipes
+ 1428.5s tap React Legendary, back online
+ 1432.4s tap Legendary
+ 1436.8s probe back-online: 193 elements, snapshot 0.2 s
+ 1437.1s screenshot 03-back-online
+ 1438.9s tap tab profile
+ 1450.8s tap Profile's Nights tab
+ 1455.6s tap Offline night on the Nights calendar
+ 1462.4s tap •••
+ 1468.0s tap Edit details on Offline night
+ 1485.6s offline night reached the server after reconnecting
+ 1486.0s probe offline-night-after-reconnect: 119 elements, snapshot 0.4 s
+ 1486.2s screenshot 04-offline-night-after-reconnect
+ 1489.3s tap Cancel
+ 1489.3s app_errors reported by the app: 17

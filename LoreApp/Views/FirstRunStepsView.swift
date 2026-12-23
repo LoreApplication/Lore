@@ -549,6 +549,9 @@ final class FirstRunNightsModel: ObservableObject {
     /// Counts up through the nights found.
     @Published private(set) var counted = 0
     @Published private(set) var added = false
+    /// Not while it looks, nor once the nights are added: the next step is on its way then, and
+    /// going back to step 2 was overtaken by it a second later.
+    var canGoBack: Bool { phase != .scanning && !added }
     private let photos: ImportPhotoReading
     private let store: FoundNightsStore
     private let now: () -> Date
@@ -618,7 +621,7 @@ struct FirstRunNightsView: View {
     }
 
     var body: some View {
-        FirstRunPage(step: 3, onBack: model.phase == .scanning ? nil : onBack) {
+        FirstRunPage(step: 3, onBack: model.canGoBack ? onBack : nil) {
             switch model.phase {
             case .ask: ask
             case .scanning: scanning

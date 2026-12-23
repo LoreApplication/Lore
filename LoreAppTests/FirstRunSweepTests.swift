@@ -64,6 +64,23 @@ final class FirstRunSweepTests: XCTestCase {
         XCTAssertFalse(m.suggestions.isEmpty)
     }
 
+    // MARK: Your nights
+
+    private struct NoPhotos: ImportPhotoReading {
+        let access = ImportAccess.allowed
+        func requestAccess() async -> ImportAccess { .allowed }
+        func photos(from start: Date, to end: Date) async -> [ImportPhoto] { [] }
+    }
+
+    func testNoWayBackOnceTheNightsAreAdded() async {
+        let m = FirstRunNightsModel(photos: NoPhotos(), store: FoundNightsStore(userId: { nil }), tick: 0)
+        XCTAssertTrue(m.canGoBack)
+        await m.find()
+        XCTAssertTrue(m.canGoBack)
+        m.addAll()
+        XCTAssertFalse(m.canGoBack, "step 4 is a moment away")
+    }
+
     // MARK: An invite link for someone who has an account
 
     func testAnInviteLetsYouGoToLogIn() {

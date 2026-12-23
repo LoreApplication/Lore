@@ -162,4 +162,14 @@ final class HallOfFameTests: XCTestCase {
                        "Hall of Fame, \(formatDateLabel("2026-10-31", locale: Locale(identifier: "en_US"))): Halloween")
         XCTAssertEqual(HallOfFame.tileAccessibilityLabel(title: "Halloween", day: ""), "Hall of Fame: Halloween")
     }
+
+    /// The gold seal drops detail as it shrinks: lettering first, then ticks and laurels.
+    func testSealDetailBySize() {
+        for size in [18.0, 20, 22, 24, 26] { XCTAssertEqual(HallOfFameSeal.detail(size: size), .small, "\(size)") }
+        for size in [30.0, 36, 40] { XCTAssertEqual(HallOfFameSeal.detail(size: size), .medium, "\(size)") }
+        for size in [HallOfFameSeal.row, HallOfFameSeal.shelf, HallOfFameSeal.friends, HallOfFameSeal.photo,
+                     HallOfFameSeal.slot, 72] {
+            XCTAssertEqual(HallOfFameSeal.detail(size: size), .full, "\(size)")
+        }
+    }
 }

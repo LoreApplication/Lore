@@ -55,6 +55,21 @@ public enum HallOfFameSeal {
     /// In a row of text.
     public static let row = 44.0
 
+    /// How much of the gold seal is drawn at a size.
+    public enum Detail: Equatable, Sendable {
+        /// Beside a line of text: the bezel and a bigger north star.
+        case small
+        /// Adds the inner ring, ticks and laurels.
+        case medium
+        /// Adds "HALL OF FAME" and its two dots, which turn to mush any smaller.
+        case full
+    }
+
+    public static func detail(size: Double) -> Detail {
+        if size < 30 { return .small }
+        return size < row ? .medium : .full
+    }
+
     public static let flightDuration = 0.7
     /// The ask's orb fills first, then the second one lifts off.
     public static let flightDelay = 0.35

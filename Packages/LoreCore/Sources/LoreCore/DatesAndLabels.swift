@@ -10,6 +10,49 @@ public func storedDayCalendar(timeZone: TimeZone = .current) -> Calendar {
     return c
 }
 
+/// `calendar` as a Gregorian one, with its time zone, language and first day of the week. Years and
+/// months people read ("Your 2026") come from this: on a phone set to the Japanese or Buddhist
+/// calendar, `Calendar.current` would say "Your 8" or "Your 2569", with nights stored in 2026.
+public func gregorianCalendar(like calendar: Calendar = .current) -> Calendar {
+    var c = Calendar(identifier: .gregorian)
+    c.timeZone = calendar.timeZone
+    c.locale = calendar.locale
+    c.firstWeekday = calendar.firstWeekday
+    c.minimumDaysInFirstWeek = calendar.minimumDaysInFirstWeek
+    return c
+}
+
+/// Which week `date` is in, counted from a fixed one, in `calendar`'s time zone and starting on its
+/// first weekday. Weeks next to each other differ by 1. Whole days are counted, not moments: where
+/// the clocks change at midnight a week can start at 1 AM, and never equals "a week later" exactly.
+public func weekIndex(of date: Date, calendar: Calendar) -> Int {
+    let c = storedDayCalendar(timeZone: calendar.timeZone).dateComponents([.year, .month, .day, .weekday], from: date)
+    let midnight = storedDayCalendar(timeZone: TimeZone(secondsFromGMT: 0)!)
+        .date(from: DateComponents(year: c.year, month: c.month, day: c.day)) ?? date
+    let day = Int((midnight.timeIntervalSince1970 / 86_400).rounded(.down))
+    let intoWeek = ((c.weekday ?? 1) - calendar.firstWeekday + 7) % 7
+    return Int((Double(day - intoWeek) / 7).rounded(.down))
+}
+
+/// Streaks of weeks with a night, by `weekIndex`. The current one is still alive when it reached last
+/// week: this week isn't over. Nil with no weeks.
+public func weekStreaks(weeks: Set<Int>, thisWeek: Int) -> (current: Int, longest: Int)? {
+    guard !weeks.isEmpty else { return nil }
+    var longest = 0
+    for start in weeks where !weeks.contains(start - 1) {
+        var end = start
+        while weeks.contains(end + 1) { end += 1 }
+        longest = max(longest, end - start + 1)
+    }
+    var current = 0
+    var week = weeks.contains(thisWeek) ? thisWeek : thisWeek - 1
+    while weeks.contains(week) {
+        current += 1
+        week -= 1
+    }
+    return (current, longest)
+}
+
 /// The one formatter for the stored night date ("yyyy-MM-dd"), for reading and writing it.
 /// Pinned to the Gregorian calendar and en_US_POSIX: a plain `DateFormatter` follows the phone's
 /// calendar, so a Thai phone wrote "2569-12-09" and a Japanese-calendar phone wrote "0008-12-09".

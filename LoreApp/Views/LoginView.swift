@@ -227,6 +227,8 @@ struct LoginView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.top, Theme.spaceSM)
+                    // The form on screen is the one being sent.
+                    .disabled(loading)
                 }
                 .padding(.horizontal, Theme.spaceXL)
                 .padding(.bottom, Theme.spaceLG)
@@ -295,6 +297,8 @@ struct LoginView: View {
             : AccountForm.signUpProblem(email: email, username: username, password: password)
         guard error == nil else { return }
         loading = true
+        // As tapped: an invite link that arrives while this runs can still change the form.
+        let (mode, email, password, username, phone) = (mode, email, password, username, phone)
         Task {
             // 18+ (LoreCore `AgeGate`): Apple's one-tap age range sheet, folded into the Sign up
             // tap. `AccountForm.signUpProblem` above has already passed, so every form error comes

@@ -288,6 +288,56 @@ final class AppClipTests: XCTestCase {
         XCTAssertTrue(c.dropFirst().allSatisfy { $0.hasPrefix("sam_park") && $0.count <= 20 })
         XCTAssertEqual(c, ClipUsername.candidates(base: "sam_park", seed: 42), "the same seed, the same names")
     }
+
+    // MARK: December 23 bug bash
+
+    private func clipNight(_ stops: [ClipNight.Stop]) -> ClipNight {
+        ClipNight(id: night, title: "Crawl", date: "2026-12-19", area: nil, ownerName: "Noah", stops: stops,
+                  taggedNew: [], onLore: [], claimTagId: nil, canAsk: true, coverURL: nil)
+    }
+
+    /// A night with only someone's place (or no stops) asked for a favorite that couldn't be picked,
+    /// so the take could never be saved.
+    func testANightWithNoPublicStopNeedsNoFavorite() {
+        let party = clipNight([.init(name: "", isPrivatePlace: true)])
+        XCTAssertEqual(ClipRules.favorites(party), [])
+        XCTAssertTrue(ClipRules.canSave(gut: .loved, favorite: nil, night: party))
+        XCTAssertFalse(ClipRules.canSave(gut: nil, favorite: nil, night: party), "still needs the gut take")
+        XCTAssertTrue(ClipRules.canSave(gut: .fine, favorite: nil, night: clipNight([])))
+
+        let bars = clipNight([.init(name: "Smalls"), .init(name: "", isPrivatePlace: true), .init(name: "Dante"),
+                              .init(name: "Smalls")])
+        XCTAssertEqual(ClipRules.favorites(bars), ["Smalls", "Dante"], "a bar gone back to is one pick")
+        XCTAssertFalse(ClipRules.canSave(gut: .loved, favorite: nil, night: bars))
+        XCTAssertTrue(ClipRules.canSave(gut: .loved, favorite: "Dante", night: bars))
+    }
+
+    /// The same link opened again after the night failed to load did nothing.
+    func testTheSameLinkLoadsAgainUntilItsNightIsThere() throws {
+        let link = try XCTUnwrap(ClipLink.parse(url("\(base)?night=\(night)&s=\(share)")))
+        let other = try XCTUnwrap(ClipLink.parse(url("\(base)?code=AB12CD&t=\(claim)")))
+        XCTAssertTrue(ClipRules.loads(link, open: nil, nightIsLive: false))
+        XCTAssertTrue(ClipRules.loads(link, open: link, nightIsLive: false))
+        XCTAssertFalse(ClipRules.loads(link, open: link, nightIsLive: true), "not over a take being made")
+        XCTAssertTrue(ClipRules.loads(other, open: link, nightIsLive: true))
+    }
+
+    /// `authenticated` may only insert these columns into `users` (20261208050000_rls_policies.sql).
+    /// With `display_name` in it the server refused every new Clip account.
+    func testANewAccountsRowNamesOnlyColumnsItMayInsert() {
+        let row = ClipRules.newProfile(userId: "u1", username: "sam_park")
+        XCTAssertEqual(Set(row.keys), ["id", "username", "invite_code"])
+        XCTAssertEqual(row["id"], "u1")
+        XCTAssertEqual(row["username"], "sam_park")
+        XCTAssertNotEqual(row["invite_code"], ClipRules.newProfile(userId: "u1", username: "sam_park")["invite_code"])
+    }
+
+    func testTheDisplayNameIsOneLineAndShort() {
+        XCTAssertEqual(ClipRules.displayName("  Sam \n Park "), "Sam Park")
+        XCTAssertNil(ClipRules.displayName(nil))
+        XCTAssertNil(ClipRules.displayName("  \n"))
+        XCTAssertEqual(ClipRules.displayName(String(repeating: "a", count: 90))?.count, 60)
+    }
 }
 
 /// The night block's balanced title.

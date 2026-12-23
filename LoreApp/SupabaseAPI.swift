@@ -331,7 +331,10 @@ struct EditedStopSync {
 /// its rank. Those are the stops just added in Edit Night, held on the phone until they are
 /// ranked (`EditNightNewStops`); they keep their slot, so the others' `sort_order` leaves
 /// room for them. Ids that are not uuids are ignored (they only exist on this phone).
-func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedStopSync {
+/// Only a stop in `removed` is deleted: any other the server has and `ordered` doesn't was added
+/// elsewhere (another phone) and stays. With `removed` nil, `ordered` is the whole night.
+func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String],
+                        removed: Set<String>? = nil) -> EditedStopSync {
     let server = Set(serverStopIds.map { $0.lowercased() })
     var insert: [StopWrite] = []
     var update: [StopWrite] = []
@@ -346,7 +349,10 @@ func planEditedStopSync(ordered: [SyncStop], serverStopIds: [String]) -> EditedS
             insert.append(write)
         }
     }
-    let deleteIds = serverStopIds.filter { !wanted.contains($0.lowercased()) }
+    let gone = removed.map { Set($0.map { $0.lowercased() }) }
+    let deleteIds = serverStopIds.filter {
+        !wanted.contains($0.lowercased()) && gone?.contains($0.lowercased()) != false
+    }
     return EditedStopSync(insert: insert, update: update, deleteIds: deleteIds)
 }
 
@@ -428,7 +434,7 @@ func stopDetailPatch(_ stop: SyncStop, sortOrder: Int) -> [String: Any] {
 }
 
 /// The `stops` row `SupabaseAPI.saveRankedNewStop` inserts when the server doesn't have
-/// `add_stop_with_rank` yet: the same columns `syncNight` posts, with the bucket and
+/// `add_stop_with_rank` yet, and always for someone's place: the same columns `syncNight` posts, with the bucket and
 /// category_rank in that one row, so the stop still can't land without its rank.
 /// Nil without a stop id (the app always has one; a row needs it to match the phone's).
 func rankedStopRow(_ p: AddStopWithRankParams) -> [String: Any]? {
@@ -519,6 +525,9 @@ protocol EditNightServer {
                    taggedFromNightId: String?) async throws -> [String]
     func updateNight(id: String, title: String, person: String, date: String) async throws
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws
+    /// The same, deleting only the stops in `removed`: one the server has that is in neither was
+    /// added elsewhere, and stays.
+    func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws
     /// Marks matching open Want to Try rows done, as every other stop insert does.
@@ -534,6 +543,10 @@ protocol EditNightServer {
 extension SupabaseAPI: EditNightServer {}
 
 extension EditNightServer {
+    /// Tests' stand-ins that don't look at what was removed.
+    func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws {
+        try await saveEditedStops(nightId: nightId, ordered: ordered)
+    }
     /// Tests' stand-ins hold no stops from an earlier try.
     func refreshSavedStops(nightId: String, ordered: [SyncStop]) async throws {}
     /// Tests' stand-ins have no other device.
@@ -3350,15 +3363,35 @@ final class SupabaseAPI {
     /// Index into `feedSelects` that page 0 settled on. Later pages start there.
     private var feedSelectIndex = 0
 
+    /// The most rows the server answers in one request (Supabase's default max rows).
+    static let maxRowsPerRequest = 1000
+
+    /// Every row of a read that can pass `maxRowsPerRequest`. One unpaged request silently left the
+    /// rest out. `order` has to end in something unique, so no row falls between two pages.
+    private func callForAllRows<T: Decodable>(_ type: T.Type, _ path: String, params: [String: String],
+                                              order: String) async throws -> [T] {
+        var out: [T] = []
+        while true {
+            var page = params
+            page["order"] = order
+            page["limit"] = "\(SupabaseAPI.maxRowsPerRequest)"
+            if !out.isEmpty { page["offset"] = "\(out.count)" }
+            let rows = try decode([T].self, try await call(path, params: page))
+            out += rows
+            guard rows.count >= SupabaseAPI.maxRowsPerRequest else { return out }
+        }
+    }
+
     /// Ids of the people the signed-in user follows. The user's own id is never included,
     /// and neither is anyone they have blocked (a block removes the follow on the server;
     /// this covers the moment before that is known here).
     func fetchFollowedIds() async throws -> [String] {
         guard let uid = userId else { return [] }
-        let data = try await call("/rest/v1/follows",
-                                  params: ["follower_id": "eq.\(uid)", "select": "following_id"])
+        let rows = try await callForAllRows(SBFollowRow.self, "/rest/v1/follows",
+                                            params: ["follower_id": "eq.\(uid)", "select": "following_id"],
+                                            order: "following_id.asc")
         var seen: Set<String> = [uid]
-        return try decode([SBFollowRow].self, data)
+        return rows
             .map { $0.followingId }
             .filter { !isBlocked($0) && seen.insert($0).inserted }
     }
@@ -3915,12 +3948,10 @@ final class SupabaseAPI {
         var rows: [SBNightTagRow] = []
         // In chunks, as the friends above: a whole library's ids made a URL too long to send.
         for chunk in chunked(ids, size: 100) {
-            let data = try await call("/rest/v1/night_tags", params: [
+            rows += try await callForAllRows(SBNightTagRow.self, "/rest/v1/night_tags", params: [
                 "night_id": "in.(\(chunk.joined(separator: ",")))",
-                "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)",
-                "order": "created_at.asc"
-            ])
-            rows += try decode([SBNightTagRow].self, data)
+                "select": "night_id,stop_id,tagged_user_id,tagged:users!night_tags_tagged_user_id_fkey(id,username,display_name,avatar_url)"
+            ], order: "created_at.asc,id.asc")
         }
         // The `users` embed only names you (`users_select_own`), so everyone else tagged came
         // back without a name and was dropped: a friend tagged from another phone, or someone
@@ -4002,12 +4033,20 @@ final class SupabaseAPI {
     /// time, highlight, name, and order patched. Stops the edit removed are deleted only
     /// after the inserts land, so a failed insert never leaves the night with fewer stops.
     func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws {
+        try await writeEditedStops(nightId: nightId, ordered: ordered, removed: nil)
+    }
+
+    func saveEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>) async throws {
+        try await writeEditedStops(nightId: nightId, ordered: ordered, removed: removed)
+    }
+
+    private func writeEditedStops(nightId: String, ordered: [SyncStop], removed: Set<String>?) async throws {
         guard isServerUUID(nightId) else { return }
         guard userId != nil else {
             throw Err.api("Not signed in, so these stops were not saved to the server.")
         }
         let refs = try await fetchStopRefs(nightIds: [nightId])
-        let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id })
+        let plan = planEditedStopSync(ordered: ordered, serverStopIds: refs.map { $0.id }, removed: removed)
 
         if !plan.insert.isEmpty {
             // New stops always go with their rank. If the insert fails (rank columns included),
@@ -4186,7 +4225,14 @@ final class SupabaseAPI {
     /// function is on the server (its migration not applied yet), one plain insert of the stop
     /// row with its bucket and category_rank in it instead. That is also a single write, and it
     /// is never retried without the rank columns, so neither path saves the stop unranked.
+    ///
+    /// Someone's place always goes as that plain row: the function has no `place_kind` input, so a
+    /// stop it saves is a public venue whatever its subtype says.
     func saveRankedNewStop(_ params: AddStopWithRankParams) async throws {
+        if PrivatePlace.isPrivate(subtype: params.subtype), let row = rankedStopRow(params) {
+            _ = try await call("/rest/v1/stops", method: "POST", body: row, prefer: "return=minimal")
+            return
+        }
         do {
             try await addStopWithRank(params)
         } catch let err as Err where err.isMissingFunction {
@@ -4285,12 +4331,10 @@ final class SupabaseAPI {
     /// The signed-in user's want-to-try rows, newest first.
     func fetchWantToTry() async throws -> [SBWantToTry] {
         guard let uid = userId else { return [] }
-        let data = try await call("/rest/v1/want_to_do", params: [
+        return try await callForAllRows(SBWantToTry.self, "/rest/v1/want_to_do", params: [
             "user_id": "eq.\(uid)",
-            "select": "*",
-            "order": "created_at.desc"
-        ])
-        return try decode([SBWantToTry].self, data)
+            "select": "*"
+        ], order: "created_at.desc,id.asc")
     }
 
     /// Adds a row for the signed-in user. `user_id` always comes from this session,
@@ -4380,12 +4424,11 @@ final class SupabaseAPI {
 
     /// Open rows only (`done_at` is null), for the duplicate check and done-marking.
     private func openWantToTry(uid: String) async throws -> [SBWantToTry] {
-        let data = try await call("/rest/v1/want_to_do", params: [
+        try await callForAllRows(SBWantToTry.self, "/rest/v1/want_to_do", params: [
             "user_id": "eq.\(uid)",
             "done_at": "is.null",
             "select": "*"
-        ])
-        return try decode([SBWantToTry].self, data)
+        ], order: "created_at.desc,id.asc")
     }
 
     // MARK: Lists v2 (behind LaunchFlags.listsV2; needs 20261217150000_lists.sql)
@@ -4801,12 +4844,10 @@ final class SupabaseAPI {
         var out: [SBNightPhotoRow] = []
         for chunk in chunked(ids) {
             func rows(_ select: String) async throws -> [SBNightPhotoRow] {
-                let data = try await call("/rest/v1/night_photos", params: [
+                try await callForAllRows(SBNightPhotoRow.self, "/rest/v1/night_photos", params: [
                     "night_id": "in.(\(chunk.joined(separator: ",")))",
-                    "select": select,
-                    "order": "created_at.asc"
-                ])
-                return try decode([SBNightPhotoRow].self, data)
+                    "select": select
+                ], order: "created_at.asc,id.asc")
             }
             if withStops && !stopColumnMissing {
                 do {

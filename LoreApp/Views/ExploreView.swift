@@ -1026,7 +1026,7 @@ struct ExploreView: View {
     @ViewBuilder private var weekSections: some View {
         let data = weekData
         let now = explore.now()
-        WeekExploreSections(data: data, start: $weekStart, added: weekAdded, focusedArea: focusArea?.name,
+        WeekExploreSections(data: data, start: $weekStart, added: weekAddedNow, focusedArea: focusArea?.name,
                             onArea: { name in openWeekArea(name) },
                             onAdd: { plan in addWeekPlan(plan, data: data) },
                             onOpenPlace: { place in openWeekPlace(place) },
@@ -1078,6 +1078,10 @@ struct ExploreView: View {
         }
     }
 
+    /// The plans in your draft night: none once that draft was discarded or logged, so a plan can be
+    /// added again.
+    private var weekAddedNow: Set<String> { LogDraftStore.shared.hasDraft ? weekAdded : [] }
+
     @MainActor
     private func addWeekPlan(_ plan: NightPlan, data: WeekExploreData) {
         let now = explore.now()
@@ -1088,7 +1092,7 @@ struct ExploreView: View {
                               dateLabel: WeekRhythm.format("EEE, MMM d", day, cal),
                               hour: hour, photos: data.photos,
                               startsAt: cal.date(bySettingHour: hour, minute: 0, second: 0, of: day))
-        let again = weekAdded.contains(plan.start.key)
+        let again = weekAddedNow.contains(plan.start.key)
         if !again {
             let kept = LogDraftStore.shared.hasDraft
             guard WeekDraftWriter.save(draft, date: WeekRhythm.dayString(now, calendar: cal)) else {

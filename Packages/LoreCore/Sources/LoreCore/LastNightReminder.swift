@@ -165,3 +165,28 @@ public func currentNightDate(now: Date, calendar: Calendar) -> String {
 public func nightIsOver(_ nightDate: String, now: Date, calendar: Calendar) -> Bool {
     nightDate < currentNightDate(now: now, calendar: calendar)
 }
+
+/// The morning debrief's recap of a night already logged: "Good morning. Here's last night."
+public enum MorningRecap {
+    /// The night it is about: last night, once it's over. Never one logged for tonight, or one
+    /// still going after midnight. Nil before 7 AM.
+    public static func lastNight(now: Date, calendar: Calendar) -> String? {
+        let night = yesterdayNightDate(now: now, calendar: calendar)
+        return nightIsOver(night, now: now, calendar: calendar) ? night : nil
+    }
+
+    /// From 5 PM (`logLastNightUntilHour`), when Lore is about tonight, until the night is over at 7 AM.
+    /// The debrief says "Good evening" then, and a recap doesn't come up.
+    public static func isEvening(now: Date, calendar: Calendar) -> Bool {
+        let hour = calendar.component(.hour, from: now)
+        return hour >= logLastNightUntilHour || hour < nightAfterMidnightEndHour
+    }
+
+    /// Whether the debrief comes up for a night already logged. A night still to draft has its own
+    /// rule (`NightDraftRules.promptNight`).
+    public static func comesUp(now: Date, calendar: Calendar, nightDates: some Sequence<String>) -> Bool {
+        guard !isEvening(now: now, calendar: calendar),
+              let night = lastNight(now: now, calendar: calendar) else { return false }
+        return nightDates.contains(night)
+    }
+}

@@ -915,9 +915,19 @@ final class AppModel: ObservableObject {
 
     /// Who was at each stop of a just-logged night that was two groups ("New group from here",
     /// behind the flag): `set_stop_people`, one call per stop, written once the night's first save
-    /// lands, like `addPeople`.
-    func setStopPeople(nightId: String, writes: [StopPeopleWrite], service: OverlapService = OverlapServices.live) {
+    /// lands, like `addPeople`. Until then they are kept on disk with the night (`OutboxNight.stopPeople`),
+    /// so closing the app doesn't lose them.
+    func setStopPeople(nightId: String, writes: [StopPeopleWrite], service: OverlapService? = nil) {
         guard !writes.isEmpty else { return }
+        let service = service ?? overlapService
+        let stopIds = db.evenings[nightId]?.stopIds ?? []
+        let people = writes.compactMap { w in
+            stopIds.indices.contains(w.sortOrder)
+                ? OutboxStopPeople(stopId: stopIds[w.sortOrder], userIds: w.userIds) : nil
+        }
+        let owner = SupabaseAPI.shared.userId
+        if nightsNotYetSaved.contains(nightId), people.count == writes.count, let owner,
+           outbox?.update(nightId, ownerId: owner, { $0.setStopPeople(people) }) != nil { return }
         let job: () async -> [String] = {
             do {
                 try await service.setStopPeople(nightId: nightId, stops: writes)
@@ -932,6 +942,13 @@ final class AppModel: ObservableObject {
             // Its first save failed, so there are no stops to write to yet. Goes with Try again.
             afterSync[nightId, default: []].append(job)
         } else {
+            // An older list still waiting for these stops must not go over this one.
+            if let owner, let kept = outbox?.night(nightId, ownerId: owner)?.stopPeople, !kept.isEmpty {
+                let ids = Set(people.map(\.stopId))
+                outbox?.update(nightId, ownerId: owner) { n in
+                    n.stopPeopleLanded(kept.filter { ids.contains($0.stopId) })
+                }
+            }
             // Behind any who-was-there write: someone taken off must not come back by a stop.
             let before = peopleWrites[nightId]
             peopleWrites[nightId] = Task { @MainActor in
@@ -939,6 +956,21 @@ final class AppModel: ObservableObject {
                 self.report(await job())
             }
         }
+    }
+
+    /// Sends who was at each stop, kept with the night until its stops were on the server. `order`
+    /// is the night's stops as sent. Returns the banner line when it didn't save; it stays kept.
+    @MainActor
+    private func sendStopPeople(_ nightId: String, owner: String?, order: [String]) async -> [String] {
+        guard let store = outbox, let owner, isStillSignedIn(as: owner),
+              let people = store.night(nightId, ownerId: owner)?.stopPeople, !people.isEmpty else { return [] }
+        do {
+            try await overlapService.setStopPeople(nightId: nightId, people: people, order: order)
+        } catch {
+            return ["Your night saved, but who was at each stop didn't."]
+        }
+        store.update(nightId, ownerId: owner) { $0.stopPeopleLanded(people) }
+        return []
     }
 
     // MARK: Name-only people: one Theo, linked once
@@ -1317,6 +1349,8 @@ final class AppModel: ObservableObject {
     private var ranksUnsent = false
     /// Goes up with every order sent, so only the newest one landing clears what is kept on disk.
     private var rankVersion = 0
+    /// The newest order the server has taken.
+    private var landedRankVersion = 0
 
     /// Keeps your rankings on disk as they stand, before a write of them is sent: closed or offline
     /// before it lands, the app puts them back and sends them on the next launch (`finishLoad`).
@@ -1334,10 +1368,14 @@ final class AppModel: ObservableObject {
     }
 
     /// An order reached the server. A newer one is still on its way if `version` isn't the last.
+    /// Every write sends the whole order, so an earlier one that failed no longer matters: its line
+    /// leaves the banner.
     @MainActor
     private func ranksLanded(_ version: Int, ownerId: String?) {
         ranksUnsent = false
+        landedRankVersion = max(landedRankVersion, version)
         forgetRanks(version, ownerId: ownerId)
+        clearRankLines()
     }
 
     private func forgetRanks(_ version: Int, ownerId: String?) {
@@ -1357,14 +1395,16 @@ final class AppModel: ObservableObject {
     }
 
     /// Sends your rankings again as they stand, if the last write of them didn't get through.
+    /// Whether it did is only known once the writes already queued have run: one sent just before
+    /// the connection came back can still fail after this is called, and nothing else would send
+    /// your rankings again or take their line off the banner.
     private func resendRanks() {
-        // Only from your whole library: places read from part of it would be wrong.
-        guard ranksUnsent, serverLibraryApplied else { return }
-        ranksUnsent = false
         let server = editNightServer
         let userId = SupabaseAPI.shared.userId
         rankWrites.enqueue { @MainActor in
-            guard isStillSignedIn(as: userId) else { return }
+            // Only from your whole library: places read from part of it would be wrong.
+            guard self.ranksUnsent, self.serverLibraryApplied, isStillSignedIn(as: userId) else { return }
+            self.ranksUnsent = false
             let version = self.rankVersion
             let current = self.db
             let waiting = self.nightsAwaitingInsert
@@ -1374,7 +1414,6 @@ final class AppModel: ObservableObject {
             do {
                 try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                 self.ranksLanded(version, ownerId: userId)
-                self.clearRankLines()
             } catch {
                 _ = self.rankFailureLine(error, version: version, ownerId: userId)
             }
@@ -1851,7 +1890,8 @@ final class AppModel: ObservableObject {
                 do {
                     let removed = store.night(id, ownerId: owner)?.removedStopIds ?? kept.removedStopIds
                     try await server.saveEditedStops(
-                        nightId: id, ordered: self.keepingAddedStops(save.stops, server: theirs, removed: removed))
+                        nightId: id, ordered: self.keepingAddedStops(save.stops, server: theirs, removed: removed),
+                        removed: removed)
                     self.editsLanded(id, ownerId: owner, count: editsSent)
                 } catch {
                     failure = saveFailureMessage(error, lead: Self.stopEditLead)
@@ -1873,6 +1913,9 @@ final class AppModel: ObservableObject {
                 }
                 let photos = kept.nightPhotos.compactMap { p in store.photoData(p, ownerId: owner).map { (id: p.id, data: $0) } }
                 let photoLines = await self.uploadKeptNightPhotos(photos, nightId: id, userId: owner)
+                // Only with every stop on the server, and never around an edit held for the person.
+                let peopleLines = failed == nil && !held
+                    ? await self.sendStopPeople(id, owner: owner, order: sentStopIds) : []
                 let untagLines = await self.sendUntags(id, owner: owner)
                 guard isStillSignedIn(as: owner) else {
                     self.finishingNights.remove(key)
@@ -1890,10 +1933,11 @@ final class AppModel: ObservableObject {
                         n.tags.removeAll { sentTags.contains($0) }
                         n.resetForRetry()
                     }
-                } else if failed == nil && stillLeft.isEmpty && photoLines.isEmpty && !newerEdit
+                } else if failed == nil && stillLeft.isEmpty && photoLines.isEmpty && peopleLines.isEmpty && !newerEdit
+                    && now?.stopPeople.isEmpty != false
                     && self.untagsWaiting(id, owner: owner).isEmpty {
                     store.remove(id, ownerId: owner)
-                } else if failed == nil && stillLeft.isEmpty && photoLines.isEmpty {
+                } else if failed == nil && stillLeft.isEmpty && photoLines.isEmpty && peopleLines.isEmpty {
                     store.update(id, ownerId: owner) { n in
                         let added = n.tags.filter { !sentTags.contains($0) }
                         if added.isEmpty { n.markOnlyEditsLeft() } else { n.markNightSaved(tagsLeft: added) }
@@ -1901,7 +1945,7 @@ final class AppModel: ObservableObject {
                     goAgain = true
                 } else {
                     let left = outboxTags(stillLeft, stopIds: sentStopIds)
-                    let reason = failed ?? photoLines.first ?? untagLines.first ?? "Friend tags didn't save."
+                    let reason = failed ?? photoLines.first ?? peopleLines.first ?? untagLines.first ?? "Friend tags didn't save."
                     let random = Double.random(in: 0..<1)
                     let after = store.update(id, ownerId: owner) { n in
                         // Tags added while this try ran (who was there) stay.
@@ -2018,6 +2062,8 @@ final class AppModel: ObservableObject {
             var failureKind: SendFailureKind = .refused
             // A stop that didn't save with the night: it goes again with what is left.
             var stopsFailed: String? = nil
+            // Your rankings, sent after it, that didn't save.
+            var ranksFailed: (line: String, version: Int)? = nil
             // As the night stands now, after any re-rank queued ahead of this write.
             let save = self.newNightSave(self.db, nightId: addedId) ?? first.atCommit
             do {
@@ -2077,7 +2123,9 @@ final class AppModel: ObservableObject {
                     try await server.syncRankPositions(nights: nightRows, stops: stopRows)
                     self.ranksLanded(version, ownerId: userId)
                 } catch {
-                    messages.append(self.rankFailureLine(error, version: version, ownerId: userId))
+                    let line = self.rankFailureLine(error, version: version, ownerId: userId)
+                    ranksFailed = (line, version)
+                    messages.append(line)
                 }
             }
             let sentStopIds = save.stops.map(\.id)
@@ -2087,6 +2135,7 @@ final class AppModel: ObservableObject {
             let failed = failure
             let kind = failureKind
             let stopsLeft = stopsFailed
+            let ranksLeft = ranksFailed
             Task { @MainActor in
                 guard isStillSignedIn(as: userId) else { return }
                 var messages = soFar
@@ -2135,7 +2184,10 @@ final class AppModel: ObservableObject {
                     }
                     guard announce else { return }
                     // Who was there stays in `afterSync` and goes with Try again.
-                    if self.afterSync[addedId]?.isEmpty == false { messages.append(Self.peopleWaitLine) }
+                    let stopPeople = userId.flatMap { self.outbox?.night(addedId, ownerId: $0)?.stopPeople } ?? []
+                    if self.afterSync[addedId]?.isEmpty == false || !stopPeople.isEmpty {
+                        messages.append(Self.peopleWaitLine)
+                    }
                     self.report(messages, offerRetry: true)
                     return
                 }
@@ -2150,6 +2202,10 @@ final class AppModel: ObservableObject {
                 // Someone taken off meanwhile leaves it to `sendUntags` below, once their tag is in.
                 self.finishingNights.insert(addedId.lowercased())
                 for job in self.afterSync.removeValue(forKey: addedId) ?? [] { messages += await job() }
+                // A stop that didn't save has nowhere to put them yet: they go with what is left.
+                let peopleLines = stopsLeft == nil
+                    ? await self.sendStopPeople(addedId, owner: userId, order: sentStopIds) : []
+                messages += peopleLines
                 messages += await self.sendUntags(addedId, owner: userId)
                 self.finishingNights.remove(addedId.lowercased())
                 guard isStillSignedIn(as: userId) else { return }
@@ -2161,10 +2217,11 @@ final class AppModel: ObservableObject {
                 if let owner = userId {
                     let editLeft = (self.outbox?.night(addedId, ownerId: owner)?.unsentEdits ?? 0) > 0
                     let untagsLeft = !self.untagsWaiting(addedId, owner: owner).isEmpty
-                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft && !editLeft && !untagsLeft {
+                    let peopleLeft = !peopleLines.isEmpty
+                    if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft && !editLeft && !untagsLeft && !peopleLeft {
                         // On the server with everything: nothing left to keep on the phone.
                         self.outbox?.remove(addedId, ownerId: owner)
-                    } else if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft {
+                    } else if tagsLeft.isEmpty && stopsLeft == nil && !photosLeft && !peopleLeft {
                         // Everything but an edit made while it was being saved: that goes now.
                         self.outbox?.update(addedId, ownerId: owner) { $0.markOnlyEditsLeft() }
                         self.finishSavedNight(addedId, owner: owner)
@@ -2173,7 +2230,8 @@ final class AppModel: ObservableObject {
                         // and is sent again with the backoff (`finishSavedNight`). The banner
                         // already says what didn't save; the tries after this are quiet.
                         self.keepSavedNightLeftovers(addedId, owner: owner, tags: tagsLeft, stopIds: sentStopIds,
-                                                     reason: stopsLeft ?? (photosLeft ? "A photo didn't upload." : "Friend tags didn't save."))
+                                                     reason: stopsLeft ?? peopleLines.first
+                                                        ?? (photosLeft ? "A photo didn't upload." : "Friend tags didn't save."))
                     }
                 }
                 if self.failedFirstSaves.isEmpty && self.unsavedNights.isEmpty { self.clearNightRetryLines() }
@@ -2181,6 +2239,10 @@ final class AppModel: ObservableObject {
                 // place and time, and show "You and Sam were both at …".
                 if self.nightsToLink.remove(addedId) != nil {
                     await self.linkAndCelebrate(nightId: addedId)
+                }
+                // Sent again on a reconnect, your rankings may have saved while the rest went out.
+                if let ranksLeft, self.landedRankVersion >= ranksLeft.version {
+                    messages.removeAll { $0 == ranksLeft.line }
                 }
                 self.report(messages)
             }
@@ -2231,12 +2293,22 @@ final class AppModel: ObservableObject {
     /// added here, locally or on the server: a stop is never saved without its rank. It keeps
     /// its slot in the timeline, so the other stops' `sort_order` leaves room for it. Edit Night
     /// ranks it next, then `saveRankedNewStop` adds it with its rank.
+    ///
+    /// `opened`: the stops Edit Night opened with. Only one of those that is no longer in `stops` was
+    /// removed. A stop on the night that is in neither arrived while the sheet was open (a sync,
+    /// another phone), and stays. Nil: `stops` is the whole night.
     @discardableResult
     func updateNight(eveningId: String, title: String, person: String, date: String,
-                     stops: [StopDraft]) -> [String] {
+                     stops: [StopDraft], opened: [String]? = nil) -> [String] {
         let base = NightEditSnapshot(nightId: eveningId, in: db)
         var next = db
         let previousStopIds = next.evenings[eveningId]?.stopIds ?? []
+        var stops = stops
+        if let opened {
+            let seen = Set(opened).union(stops.map(\.tmpId))
+            stops += StopDraft.saved(previousStopIds.compactMap { next.items[$0] }, highlights: next.highlights)
+                .filter { !seen.contains($0.tmpId) }
+        }
         // Same timeline order a newly logged night uses, so sort_order matches the rail.
         let ordered = stops.enumerated().sorted { a, b in
             let ka = nightTimelineKey(a.element.timeMinutes)
@@ -2267,7 +2339,7 @@ final class AppModel: ObservableObject {
         for s in ordered where next.items[s.tmpId] != nil {
             if s.highlight { next.highlights.insert(s.tmpId) }
             else { next.highlights.remove(s.tmpId) }
-            next.items[s.tmpId]?.timeMinutes = s.timeMinutes
+            next.items[s.tmpId]?.timeMinutes = s.savedTime
             next.items[s.tmpId]?.name = s.name
             next.items[s.tmpId]?.category = s.category
             next.items[s.tmpId]?.subtype = s.subtype
@@ -2292,7 +2364,7 @@ final class AppModel: ObservableObject {
                             subtype: v?.subtype ?? s.subtype, area: v?.area ?? s.area,
                             highlight: next.highlights.contains(s.tmpId),
                             bucket: bucket, categoryRank: rank,
-                            timeMinutes: v?.timeMinutes ?? s.timeMinutes,
+                            timeMinutes: v == nil ? s.savedTime : v?.timeMinutes,
                             latitude: v?.latitude ?? s.latitude, longitude: v?.longitude ?? s.longitude)
         }
         let (nightRows, stopRows) = rankRows(next)
@@ -2336,7 +2408,10 @@ final class AppModel: ObservableObject {
                 }
                 if isServerUUID(eveningId) {
                     do {
-                        try await server.saveEditedStops(nightId: eveningId, ordered: ordered)
+                        // This edit's removals, and those of earlier edits that didn't get through.
+                        let gone = userId.flatMap { self.outbox?.night(eveningId, ownerId: $0)?.removedStopIds }
+                        try await server.saveEditedStops(nightId: eveningId, ordered: ordered,
+                                                         removed: (gone ?? []).union(removed))
                     } catch {
                         editError = editError ?? error
                         messages.append(saveFailureMessage(error, lead: AppModel.stopEditLead))
@@ -2449,7 +2524,11 @@ final class AppModel: ObservableObject {
         if loggedNightToShow == id { loggedNightToShow = nil }
         StopPhotoUploads.shared.discard(nightId: id)
         if let source = RankedCopies.source(of: id) { RankedCopies.forget(source: source, copy: id) }
+        hallOfFame.forget(nightId: id)
     }
+
+    /// Where a deleted night's Hall of Fame mark is dropped. Tests swap it.
+    var hallOfFame = HallOfFameStore.shared
 
     /// Adds a stop Edit Night held back at Save, now that it is ranked. `next` is the database
     /// with the stop in it and ranked, and `params` the save-together call, both from
@@ -3401,6 +3480,8 @@ struct RootView: View {
             fromPlus: fromPlus, now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
             libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
         else { return false }
+        // Already on screen: opening it again would lose what was answered on it.
+        if showDebrief, debriefDraft?.staysOnScreen(asking: night) == true { return true }
         LastNightReminderScheduler.debriefAsked(nightDate: night)
         debriefDraft = makeDraft(night)
         showDebrief = true
@@ -3600,14 +3681,11 @@ struct RootView: View {
         UserDefaults.standard.set(morningPromptDay(now: Date(), calendar: .current), forKey: key)
     }
 
-    /// A night logged today or yesterday. The morning debrief only comes up for one of these, or for
+    /// Last night is logged, and it isn't evening. The morning debrief only comes up for this, or for
     /// a last night to draft (`autoDraftNight`), so it never becomes a daily full-screen nag on
     /// quiet days.
     private var hasRecentNight: Bool {
-        let cal = Calendar.current
-        let recent: Set<String> = [isoString(Date()),
-                                   isoString(cal.date(byAdding: .day, value: -1, to: Date()) ?? Date())]
-        return model.db.evenings.values.contains { recent.contains($0.date) }
+        MorningRecap.comesUp(now: Date(), calendar: .current, nightDates: model.db.evenings.values.map(\.date))
     }
 }
 

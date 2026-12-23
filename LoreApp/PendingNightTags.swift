@@ -205,12 +205,18 @@ final class PendingTokenMaker {
 struct PendingClaimStore {
     static let tokenKey = "lore.pendingClaim.token"
     static let savedKey = "lore.pendingClaim.savedAt"
+    /// Whose it is: the account that opened the link, or the first one to try to claim it. Empty while
+    /// it was opened signed out and nobody has. Missing for one saved before this was kept.
+    static let accountKey = "lore.pendingClaim.account"
     static let keepFor: TimeInterval = 30 * 24 * 60 * 60
 
     var defaults: UserDefaults = .standard
 
-    func save(_ raw: String, now: Date = Date()) {
+    /// `openedBy` nil: signed out. (The last account's id can still be on the phone then.)
+    func save(_ raw: String, now: Date = Date(),
+              openedBy: String? = SupabaseAPI.shared.isLoggedIn ? SupabaseAPI.shared.userId : nil) {
         guard let token = Invite.normalizedClaimToken(raw) else { return }
+        defaults.set(openedBy?.lowercased() ?? "", forKey: Self.accountKey)
         defaults.set(token, forKey: Self.tokenKey)
         defaults.set(now.timeIntervalSince1970, forKey: Self.savedKey)
     }
@@ -226,7 +232,23 @@ struct PendingClaimStore {
         return Invite.normalizedClaimToken(token)
     }
 
+    /// The token, if `account` may claim it: it is theirs, or it waits for whoever signs in next.
+    /// Then it becomes theirs, so a try that couldn't reach the server never leaves it for the next
+    /// account on this phone.
+    func claimable(by account: String?, now: Date = Date()) -> String? {
+        guard let token = current(now: now) else { return nil }
+        let owner = defaults.string(forKey: Self.accountKey) ?? ""
+        guard owner.isEmpty || owner == account?.lowercased() else { return nil }
+        if owner.isEmpty, let account { defaults.set(account.lowercased(), forKey: Self.accountKey) }
+        return token
+    }
+
+    /// Opened signed out and not yet anyone's: it is for the person signing up or in now, not for
+    /// the account that was on this phone before them.
+    var waitsForNextSignIn: Bool { defaults.string(forKey: Self.accountKey) == "" }
+
     func clear() {
+        defaults.removeObject(forKey: Self.accountKey)
         defaults.removeObject(forKey: Self.tokenKey)
         defaults.removeObject(forKey: Self.savedKey)
     }
@@ -250,8 +272,9 @@ enum NightClaimRunner {
     typealias Claim = (String) async throws -> NightClaimStatus
 
     static func run(store: PendingClaimStore = PendingClaimStore(),
+                    account: String? = SupabaseAPI.shared.userId,
                     claim: Claim = { try await SupabaseAPI.shared.claimPendingNightTag(token: $0) }) async -> Outcome {
-        guard let token = store.current() else { return .nothing }
+        guard let token = store.claimable(by: account) else { return .nothing }
         do {
             let status = try await claim(token)
             // A second invite link opened while this one was out waits its own turn.

@@ -44,10 +44,16 @@ public struct LogDraftStop: Codable, Equatable {
     public var longitude: Double?
     /// File names of the stop's photos, in order, inside the draft's folder.
     public var photoFiles: [String]
+    /// The photos' best guess at the place, not checked yet ("Smalls?"). Nil on a sure stop, and in
+    /// drafts saved before it was kept.
+    public var bestGuess: Bool?
+    /// The stop's photos that stayed in the library ("+2 more in your library"). Nil when none did.
+    public var photosInLibrary: Int?
 
     public init(tmpId: String, name: String, category: Category, highlight: Bool = false,
                 subtype: String? = nil, area: String? = nil, price: Int? = nil, timeMinutes: Int,
-                latitude: Double? = nil, longitude: Double? = nil, photoFiles: [String] = []) {
+                latitude: Double? = nil, longitude: Double? = nil, photoFiles: [String] = [],
+                bestGuess: Bool? = nil, photosInLibrary: Int? = nil) {
         self.tmpId = tmpId
         self.name = name
         self.category = category
@@ -59,6 +65,8 @@ public struct LogDraftStop: Codable, Equatable {
         self.latitude = latitude
         self.longitude = longitude
         self.photoFiles = photoFiles
+        self.bestGuess = bestGuess
+        self.photosInLibrary = photosInLibrary
     }
 }
 

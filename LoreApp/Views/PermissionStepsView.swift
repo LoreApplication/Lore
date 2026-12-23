@@ -1391,7 +1391,8 @@ struct PermissionStepsView: View {
             if phase == .active { Task { await returned() } }
         }
         .onChange(of: model.landed) { old, new in launch(old: old, new: new) }
-        .onChange(of: model.screen) { _, s in if s == .finished { onFinish() } }
+        // From the start too: opened with nothing left to ask, it's an empty screen with no way out.
+        .onChange(of: model.screen, initial: true) { _, s in if s == .finished { onFinish() } }
         .sheet(item: $draft) { d in
             MessageComposer(recipients: d.recipients, message: d.message) { outcome in
                 draft = nil

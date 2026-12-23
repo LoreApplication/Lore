@@ -18,6 +18,10 @@ final class OfflineResilienceTests: XCTestCase {
         private var _tries = 0
         private var _created: [String] = []
         private var _rankWrites = 0
+        private var _ranksStarted = 0
+        private var _holdRanks = false
+        private var _failNextRanks = false
+        private var _saveNotes: [String] = []
 
         var offline: Bool {
             get { lock.withLock { _offline } }
@@ -31,6 +35,20 @@ final class OfflineResilienceTests: XCTestCase {
         var created: [String] { lock.withLock { _created } }
         /// Rankings saved.
         var rankWrites: Int { lock.withLock { _rankWrites } }
+        /// Rankings tried, saved or not.
+        var ranksStarted: Int { lock.withLock { _ranksStarted } }
+        /// While on, a write of the rankings stays out. Its answer is the one for when it was sent.
+        var holdRanks: Bool {
+            get { lock.withLock { _holdRanks } }
+            set { lock.withLock { _holdRanks = newValue } }
+        }
+        /// The next write of the rankings loses the connection.
+        func failNextRanks() { lock.withLock { _failNextRanks = true } }
+        /// Lines a new night's save comes back with.
+        var saveNotes: [String] {
+            get { lock.withLock { _saveNotes } }
+            set { lock.withLock { _saveNotes = newValue } }
+        }
 
         private func connect() throws {
             if offline { throw URLError(.notConnectedToInternet) }
@@ -40,8 +58,10 @@ final class OfflineResilienceTests: XCTestCase {
                        bucket: Bucket?, rankIndex: Int?, stops: [SyncStop],
                        taggedFromNightId: String?) async throws -> [String] {
             try connect()
-            lock.withLock { _created.append(id) }
-            return []
+            return lock.withLock {
+                _created.append(id)
+                return _saveNotes
+            }
         }
         func updateNight(id: String, title: String, person: String, date: String) async throws {
             lock.withLock { _tries += 1 }
@@ -50,7 +70,13 @@ final class OfflineResilienceTests: XCTestCase {
         }
         func saveEditedStops(nightId: String, ordered: [SyncStop]) async throws { try connect() }
         func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {
-            try connect()
+            let fails = lock.withLock {
+                _ranksStarted += 1
+                defer { _failNextRanks = false }
+                return _offline || _failNextRanks
+            }
+            while holdRanks { try? await Task.sleep(nanoseconds: 2_000_000) }
+            if fails { throw URLError(.notConnectedToInternet) }
             lock.withLock { _rankWrites += 1 }
         }
         func saveRankedNewStop(_ params: AddStopWithRankParams) async throws { try connect() }
@@ -60,6 +86,24 @@ final class OfflineResilienceTests: XCTestCase {
         func leaveNight(id: String) async throws {}
         func rejoinNight(id: String) async throws -> Bool { false }
         func leftNights() async throws -> [LeftNightRow] { [] }
+    }
+
+    /// Holds who was at each stop until it is let go.
+    private final class HeldStopPeople: OverlapService, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _held = true
+        private var _started = false
+        var started: Bool { lock.withLock { _started } }
+        func letGo() { lock.withLock { _held = false } }
+
+        func setStopPeople(nightId: String, stops: [StopPeopleWrite]) async throws {
+            lock.withLock { _started = true }
+            while lock.withLock({ _held }) { try? await Task.sleep(nanoseconds: 2_000_000) }
+        }
+        func addStopToMyNight(sourceNightId: String, stopId: String) async throws -> AddedToNight { throw Offline() }
+        func fetchSharedNight(nightId: String) async throws -> OverlapNight? { nil }
+        func linkMyNight(nightId: String) async -> Int { 0 }
+        func leaveSharedNight(nightId: String) async throws -> Int { 0 }
     }
 
     private struct Offline: Error {}
@@ -190,6 +234,74 @@ final class OfflineResilienceTests: XCTestCase {
         m.connectionCameBack()
         await waitUntil { server.rankWrites > 0 }
         await waitUntil { m.syncMessage == nil }
+    }
+
+    /// The bug: rankings sent with no signal, whose failure only came after the connection was
+    /// back, were never sent again, and "Couldn't save your rankings." stayed up.
+    func testRankingsThatFailJustAfterReconnectGoAgain() async {
+        let server = EditServer()
+        server.offline = true
+        server.holdRanks = true
+        let m = launch(server)
+        rename(m, to: "Dante, then the ferry")
+        await waitUntil { m.bannerRetriesNights && server.ranksStarted == 1 }
+
+        server.offline = false
+        m.connectionCameBack()
+        server.holdRanks = false
+        await waitUntil { store.nights(for: me).isEmpty }
+        await m.serverWritesDone()
+        XCTAssertEqual(server.titles[night], "Dante, then the ferry")
+        XCTAssertEqual(server.rankWrites, 1)
+        XCTAssertNil(m.syncMessage)
+        XCTAssertNil(store.ranks(for: me), "nothing left to send on the next launch")
+    }
+
+    /// The bug: the line stayed up after a later save got the rankings through.
+    func testALaterSaveOfTheRankingsTakesTheirLineDown() async {
+        let server = EditServer()
+        server.offline = true
+        let m = launch(server)
+        rename(m, to: "First try")
+        await waitUntil { m.syncMessage?.contains(AppModel.rankSaveLead) == true }
+
+        server.offline = false
+        rename(m, to: "Second try")
+        await m.serverWritesDone()
+        XCTAssertEqual(server.titles[night], "Second try")
+        XCTAssertEqual(server.rankWrites, 1)
+        XCTAssertNil(m.syncMessage)
+    }
+
+    /// A new night says what didn't save only once all of it was tried. Rankings that went through
+    /// in the meantime aren't in it.
+    func testANewNightDoesNotReportRankingsThatHaveSavedSince() async {
+        let server = EditServer()
+        server.saveNotes = ["A photo didn't upload."]
+        server.holdRanks = true
+        let m = AppModel()
+        m.editNightServer = server
+        m.finishLoad(library(), editsAtStart: 0)
+        let new = "33333333-3333-4333-8333-3333333333d1"
+        var next = m.db
+        next.evenings[new] = Evening(id: new, title: "New night", person: "", date: "2026-12-09", stopIds: [])
+        next.eveningRank.append(new)
+        next.eveningBucket[new] = .fine
+        let people = HeldStopPeople()
+        m.commit(next, addedId: new)
+        m.setStopPeople(nightId: new, writes: [StopPeopleWrite(sortOrder: 0, userIds: [other])], service: people)
+        // The night lands, then the connection goes with its rankings on their way.
+        server.failNextRanks()
+        await waitUntil { server.ranksStarted == 1 }
+        m.connectionCameBack()
+        server.holdRanks = false
+        await waitUntil { people.started }
+        await m.serverWritesDone()
+        XCTAssertEqual(server.rankWrites, 1)
+
+        people.letGo()
+        await waitUntil { m.syncMessage != nil }
+        XCTAssertEqual(m.syncMessage, "A photo didn't upload.")
     }
 
     /// The server couldn't be asked when the night was deleted here, so it is asked again later.

@@ -264,11 +264,18 @@ struct ImportNightsView: View {
         preparing = true
         Task {
             // The checked photos, read now and uploaded with the night once it's ranked.
-            let photos = await card.loadAddedPhotos(from: photoImages)
-            missedPhotos = card.missedPhotoCount(in: photos)
+            var read = card
+            var photos = await read.loadAddedPhotos(from: photoImages)
+            // Photos checked or unchecked while they were read (iCloud): read what's checked now.
+            while case .card(let now) = imports.phase, now.id == card.id,
+                  now.allAddedPhotoIds != read.allAddedPhotoIds {
+                read = now
+                photos = await read.loadAddedPhotos(from: photoImages)
+            }
             preparing = false
             // Still the same night: it wasn't put away while the photos were read.
             guard case .card(let shown) = imports.phase, shown.id == card.id else { return }
+            missedPhotos = shown.missedPhotoCount(in: photos)
             ranking = RankingNight(flow: FlowState(importing: shown, username: auth.currentUsername,
                                                    editFirst: editFirst, photos: photos))
         }

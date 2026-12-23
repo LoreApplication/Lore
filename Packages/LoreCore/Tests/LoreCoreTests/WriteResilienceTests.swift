@@ -26,6 +26,23 @@ final class WriteResilienceTests: XCTestCase {
         }
     }
 
+    /// The server's hourly cap answers 400 with P0001. A night it holds back is never given up on.
+    func testTheHourlyCapNeverUsesUpANightsTries() {
+        let kind = SendFailureKind.http(status: 400, code: "P0001")
+        XCTAssertEqual(kind, .passing)
+        let start = Date(timeIntervalSince1970: 1_798_000_000)
+        let id = "0de00000-0000-4000-8000-000000000001"
+        var night = OutboxNight(ownerId: "me", evening: Evening(id: id, title: "Smalls", person: "",
+                                                                date: "2026-11-07", stopIds: []),
+                                stops: [], createdAt: start)
+        for i in 0..<20 {
+            night.recordFailure("Try again.", at: start.addingTimeInterval(Double(i) * 900), kind: kind, random: 0.5)
+        }
+        XCTAssertEqual(night.state, .waiting)
+        XCTAssertEqual(night.refusals, 0)
+        XCTAssertNotNil(night.nextAttemptAt)
+    }
+
     // MARK: One write at a time, and answers older than a write
 
     func testASecondTapWhileTheFirstIsOutIsIgnored() {

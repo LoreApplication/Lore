@@ -289,7 +289,7 @@ final class PermissionStepsTests: XCTestCase {
 
     func testPrivacyLineAndInviteText() {
         XCTAssertEqual(PermissionStepsCopy.privacyLine, "Matched privately. Names stay on your phone.")
-        XCTAssertEqual(PermissionStepsCopy.laterSubtitle, "Your web grows from the nights you log.")
+        XCTAssertEqual(PermissionStepsCopy.laterSubtitle, "You'd look friends up one at a time.")
         XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: "https://x/invite.html?night=1", inviteCode: "ABC"),
                        "Logging our nights on Lore. Add your take on this one?\nhttps://x/invite.html?night=1")
         XCTAssertEqual(PermissionStepsCopy.inviteMessage(nightLink: nil, inviteCode: "ABC"), Invite.message(code: "ABC"))

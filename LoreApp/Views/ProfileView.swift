@@ -196,7 +196,7 @@ struct ProfileView: View {
         .task(id: serverNightIds) { if fixture == nil { await loadSocial() } }
         .task(id: serverNightIds) {
             guard fixture == nil, !serverNightIds.isEmpty else { return }
-            peopleTags = await NightTagFetch.load(nightIds: serverNightIds)
+            peopleTags = await NightTagFetch.load(nightIds: serverNightIds).keeping(peopleTags)
         }
         // Unhide in Settings (or a hide anywhere) shows here straight away.
         .onReceive(NotificationCenter.default.publisher(for: HiddenPeopleStore.didChange)) { _ in

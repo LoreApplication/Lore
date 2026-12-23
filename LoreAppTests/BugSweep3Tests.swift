@@ -348,4 +348,14 @@ final class BugSweep3Tests: XCTestCase {
         XCTAssertFalse(YearReview.isCurrent(2026, now: at(2027, 1, 1, 9), calendar: calendar))
         XCTAssertTrue(YearReview.isCurrent(2027, now: at(2027, 1, 1, 9), calendar: calendar))
     }
+
+    // MARK: Tags
+
+    func testAFailedReloadKeepsTheTags() {
+        let shown = NightTagFetch.loaded(["a": []])
+        guard case .loaded(let kept) = NightTagFetch.idle.keeping(shown) else { return XCTFail("the tags went") }
+        XCTAssertEqual(Array(kept.keys), ["a"])
+        guard case .loaded(let new) = NightTagFetch.loaded([:]).keeping(shown) else { return XCTFail("no answer") }
+        XCTAssertTrue(new.isEmpty, "the server's answer wins")
+    }
 }

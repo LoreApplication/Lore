@@ -172,7 +172,7 @@ struct NightsView: View {
         .task(id: serverNightIds) {
             // The simplified list shows no tags (Profile loads them for Your people).
             guard !serverNightIds.isEmpty, !simple else { tagsChecked = true; return }
-            tagFetch = await NightTagFetch.load(nightIds: serverNightIds)
+            tagFetch = await NightTagFetch.load(nightIds: serverNightIds).keeping(tagFetch)
             tagsChecked = true
         }
         .task(id: serverNightIds) {

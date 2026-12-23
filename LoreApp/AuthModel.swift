@@ -43,13 +43,17 @@ final class AuthModel: ObservableObject {
     /// arrived signed out, or once whatever is on screen closes.
     /// Kept on the phone too (`HeldNight`): iOS can close Lore partway through first run.
     @Published var pendingNightId: String? = nil {
-        didSet { HeldNight().keep(pendingNightId) }
+        didSet { HeldNight().keep(pendingNightId, shareToken: pendingNightId.flatMap { shareToken(forNight: $0) }) }
     }
     /// The plan a link asked to join (`PlanLink`), until RootView can join it: after signing in
-    /// when the link arrived signed out, or once whatever is on screen closes.
-    @Published var pendingPlanToken: String? = nil
+    /// when the link arrived signed out, or once whatever is on screen closes. Kept on the phone as a
+    /// night is. Not an empty one (a link cut short): that is only good for saying so now.
+    @Published var pendingPlanToken: String? = nil {
+        didSet { HeldNight(slot: HeldNight.planSlot).keep(pendingPlanToken?.isEmpty == false ? pendingPlanToken : nil) }
+    }
     /// Share tokens (`s`) that night links carried, by night id: whoever opened the owner's own
-    /// share link can ask to be added (the invite loop). In memory only.
+    /// share link can ask to be added (the invite loop). In memory; the one for the night
+    /// that waits is kept with it (`HeldNight`).
     private(set) var nightShareTokens: [String: String] = [:]
     /// When set, the add-night flow prefills this date (yyyy-MM-dd) instead of today.
     @Published var prefillNightDate: String? = nil
@@ -152,9 +156,13 @@ final class AuthModel: ObservableObject {
         clearThisPhonesAccountData(keepsNewInvite: true)
     }
 
-    /// At launch: the friend's night a link asked for before iOS closed Lore, if it never opened.
-    func restoreHeldNight(_ held: HeldNight = HeldNight()) {
+    /// At launch: the friend's night or plan a link asked for before iOS closed Lore, if it never
+    /// opened.
+    func restoreHeldNight(_ held: HeldNight = HeldNight(), plan: HeldNight = HeldNight(slot: HeldNight.planSlot)) {
+        if pendingPlanToken == nil, let token = plan.current() { pendingPlanToken = token }
         guard pendingNightId == nil, let night = held.current() else { return }
+        // First: setting the night keeps it again, with its token.
+        if let token = held.shareToken() { nightShareTokens[night.lowercased()] = token }
         pendingNightId = night
     }
 
@@ -535,7 +543,7 @@ final class AuthModel: ObservableObject {
         // Finishing the sign-up should still get them the night their invite link brought.
         let claimToken = PendingClaimStore().current()
         let inviteCode = pendingInviteCode, inviteNight = pendingInviteNight
-        let linkedNight = pendingNightId, shareTokens = nightShareTokens
+        let linkedNight = pendingNightId, shareTokens = nightShareTokens, linkedPlan = pendingPlanToken
         // Log out also ends the session on the server, with its newest access token (renewed in
         // memory if the push-token delete or the server log out needed it; finding 8). It
         // returns nil only if it couldn't take the session: end this one here instead.
@@ -545,8 +553,9 @@ final class AuthModel: ObservableObject {
         pendingInviteCode = inviteCode
         pendingInviteNight = inviteNight
         // And the night link they opened: it opens once the account is finished.
-        pendingNightId = linkedNight
         nightShareTokens = shareTokens
+        pendingNightId = linkedNight
+        pendingPlanToken = linkedPlan
         if cleared == nil { await SupabaseAPI.shared.revokeSession(token) }
     }
 
@@ -805,21 +814,29 @@ enum PasswordResetLink: Equatable {
     }
 }
 
-/// The friend's night someone came to Lore for, until it has opened. On this phone, for a day.
+/// The friend's night (or, in `planSlot`, the plan) someone came to Lore for, until it has opened.
+/// On this phone, for a day.
 struct HeldNight {
     static let key = "lore.heldNight"
+    static let planSlot = "lore.heldPlan"
+    var slot = HeldNight.key
     static let lasts: TimeInterval = 24 * 60 * 60
     var defaults: UserDefaults = .standard
     var now: () -> Date = Date.init
 
     /// Nil forgets it.
-    func keep(_ nightId: String?) {
-        guard let nightId else { return defaults.removeObject(forKey: Self.key) }
-        defaults.set(["id": nightId, "at": now().timeIntervalSince1970] as [String: Any], forKey: Self.key)
+    func keep(_ nightId: String?, shareToken: String? = nil) {
+        guard let nightId else { return defaults.removeObject(forKey: slot) }
+        var held: [String: Any] = ["id": nightId, "at": now().timeIntervalSince1970]
+        if let shareToken { held["token"] = shareToken }
+        defaults.set(held, forKey: slot)
     }
 
+    /// The share token its link carried ("Ask Noah to add you"), if any.
+    func shareToken() -> String? { defaults.dictionary(forKey: slot)?["token"] as? String }
+
     func current() -> String? {
-        guard let held = defaults.dictionary(forKey: Self.key), let id = held["id"] as? String,
+        guard let held = defaults.dictionary(forKey: slot), let id = held["id"] as? String,
               let at = held["at"] as? Double else { return nil }
         let age = now().timeIntervalSince1970 - at
         return age >= 0 && age < Self.lasts ? id : nil

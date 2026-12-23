@@ -81,6 +81,31 @@ final class FirstRunSweepTests: XCTestCase {
         XCTAssertFalse(m.canGoBack, "step 4 is a moment away")
     }
 
+    // MARK: Links that wait for first run
+
+    /// iOS closed Lore partway through first run: the night came back without its share token, so
+    /// "Ask Noah to add you" was gone, and a friend's plan didn't come back at all.
+    func testANightsShareTokenAndAPlanSurviveLoreClosing() throws {
+        let session = TestSession.begin(also: [HeldNight.key, HeldNight.planSlot])
+        defer { session.end() }
+        let night = "6b1f0000-0000-4000-8000-000000000001", token = "0123456789abcdef0123456789abcdef"
+        let before = AuthModel()
+        before.holdLink(try XCTUnwrap(URL(string: "https://loreapplication.github.io/Lore/invite.html?night=\(night)&code=NOAH9&s=\(token)")))
+        before.pendingPlanToken = "plan-token"
+
+        let after = AuthModel()
+        after.restoreHeldNight()
+        XCTAssertEqual(after.pendingNightId, night)
+        XCTAssertEqual(after.shareToken(forNight: night), token)
+        XCTAssertEqual(after.pendingPlanToken, "plan-token")
+        XCTAssertEqual(HeldNight().shareToken(), token, "and it is kept again, for the next time")
+
+        after.pendingNightId = nil
+        after.pendingPlanToken = nil
+        XCTAssertNil(HeldNight().current())
+        XCTAssertNil(HeldNight(slot: HeldNight.planSlot).current())
+    }
+
     // MARK: An invite link for someone who has an account
 
     func testAnInviteLetsYouGoToLogIn() {

@@ -156,6 +156,15 @@ final class UniversalInviteLinkTests: XCTestCase {
         XCTAssertEqual(NightLink.nightId(from: url), night)
     }
 
+    /// A night's share link pasted after installing: without its token, "Ask Noah to add you" was gone.
+    func testAPastedShareLinkKeepsItsShareToken() throws {
+        let pasted = page + "?night=" + night + "&code=AB12CD&s=" + token
+        let link = try XCTUnwrap(InviteLink.parse(pasted: pasted))
+        XCTAssertEqual(link.shareToken, token)
+        XCTAssertNil(link.claimToken)
+        XCTAssertEqual(NightShareLink.shareToken(from: link.webURL), token)
+    }
+
     func testWebURLOfTheAppsOwnInviteLinkIsTheSameLink() throws {
         let sent = try XCTUnwrap(URL(string: Invite.link(code: "AB12CD", claimToken: token)))
         let link = try XCTUnwrap(InviteLink.parse(sent))

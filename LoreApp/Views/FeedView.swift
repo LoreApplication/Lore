@@ -66,6 +66,8 @@ struct FeedView: View {
     @State private var weekShare: FeedPost? = nil
     /// Opens Explore (the lead row, the day's row and the feed's end).
     var onOpenExplore: () -> Void = {}
+    /// Opens Explore on one place (a pick, or the first place of a plan).
+    var onOpenPlace: (WeekPlace) -> Void = { _ in }
     /// Monday's "Out this weekend? Add it": opens Log, set to last night.
     var onAddWeekend: () -> Void = {}
     /// One line over the feed for a moment: a pick saved or taken off, or why it wasn't.
@@ -84,7 +86,8 @@ struct FeedView: View {
     init(showScores: Bool, visit: Int = 0, joinedOffers: [JoinedLinkOffer] = [],
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
          ownNightCount: Int = 0,
-         onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {},
+         onOpenExplore: @escaping () -> Void = {}, onOpenPlace: @escaping (WeekPlace) -> Void = { _ in },
+         onAddWeekend: @escaping () -> Void = {},
          onToast: @escaping (String) -> Void = { _ in },
          onFollowing: @escaping (Int) -> Void = { _ in }) {
         self.showScores = showScores
@@ -93,6 +96,7 @@ struct FeedView: View {
         self.onAnswerJoined = onAnswerJoined
         self.ownNightCount = ownNightCount
         self.onOpenExplore = onOpenExplore
+        self.onOpenPlace = onOpenPlace
         self.onAddWeekend = onAddWeekend
         self.onToast = onToast
         self.onFollowing = onFollowing
@@ -760,6 +764,13 @@ extension FeedView {
         }
     }
 
+    /// Opens a place on Explore's map, with the plus button's tap. With none, Explore as it is.
+    fileprivate func openOnMap(_ place: WeekPlace?) {
+        guard let place else { return onOpenExplore() }
+        FaceliftHaptics.play(.logTap)
+        onOpenPlace(place)
+    }
+
     /// The lead: Monday's recap (with "Out this weekend? Add it" when you logged nothing), or
     /// Thursday's and Saturday's plan from a saved place. 12 pt from the screen's edge.
     @ViewBuilder fileprivate func weekLead(_ week: WeekFeedPlan) -> some View {
@@ -785,7 +796,7 @@ extension FeedView {
                 }
             } else if let lead = week.lead {
                 WeekLeadRow(kicker: lead.kicker, title: lead.title, line: lead.line, photos: weekPhotos(lead),
-                            action: onOpenExplore)
+                            action: { openOnMap(lead.plan?.start) })
             }
         }
         .padding(.horizontal, 12 - Theme.pageEdge)
@@ -819,7 +830,7 @@ extension FeedView {
                     if row.photosAreNights, let id = row.photoKeys.first {
                         weekShare = posts.first { $0.id == id } ?? weekMine.first { $0.id == id }
                     } else {
-                        onOpenExplore()
+                        openOnMap(row.plan?.start)
                     }
                 }
                 .padding(.horizontal, 12 - Theme.pageEdge)
@@ -842,7 +853,7 @@ extension FeedView {
                     let why = week.pickWhy[p.key] ?? WeekCopy.pickLine
                     return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != WeekCopy.pickLine,
                                           photoURL: WeekNightIndex.shared.placePhotos[p.key])
-                }, saved: weekSaved.keys, onOpen: { _ in onOpenExplore() }, onSave: { place in
+                }, saved: weekSaved.keys, onOpen: { openOnMap($0.place) }, onSave: { place in
                     Task { @MainActor in
                         guard let line = await weekSaved.toggle(name: place.name) else { return }
                         if line == WeekCopy.saveFailedToast || line == WeekCopy.removeFailedToast { FaceliftHaptics.error() }

@@ -630,6 +630,10 @@ struct WeekShelfPlace: Identifiable, Equatable {
     let whyIsPersonal: Bool
     let photoURL: String?
     var coordinate: ExploreCoordinate? = nil
+
+    var place: WeekPlace {
+        WeekPlace(name: name, area: area, latitude: coordinate?.latitude, longitude: coordinate?.longitude)
+    }
 }
 
 /// A sideways shelf of place cards (`.pcards`), 16 pt in, 12 pt apart.

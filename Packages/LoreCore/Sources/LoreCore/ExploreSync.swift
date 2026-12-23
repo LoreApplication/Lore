@@ -156,27 +156,6 @@ extension ExploreBrowse {
     }
 }
 
-/// What opening a place (from search, a tile or a shelf) does to the map.
-public enum ExplorePlaceOpen: Equatable {
-    /// The place is in a glowing area: open that area.
-    case area(String)
-    /// It isn't: frame the map around it.
-    case region(ExploreRegion)
-    /// The place has no spot on the map: nothing moves.
-    case nothing
-
-    /// How wide the map is framed around a lone place, in degrees.
-    public static let placeDelta = 0.012
-
-    public static func action(for coordinate: ExploreCoordinate?, highlightIds: Set<String>,
-                              table: [ExploreNeighbourhood] = ExploreNeighbourhoods.newYork) -> ExplorePlaceOpen {
-        guard let coordinate, coordinate.isValid else { return .nothing }
-        let area = ExploreNeighbourhoods.area(for: coordinate, in: table)
-        if highlightIds.contains(area.id) { return .area(area.id) }
-        return .region(ExploreRegion(center: coordinate, latitudeDelta: placeDelta, longitudeDelta: placeDelta))
-    }
-}
-
 // MARK: - Try this night
 
 public enum ExploreTryOffer {

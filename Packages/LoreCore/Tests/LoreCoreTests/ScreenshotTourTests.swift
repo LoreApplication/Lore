@@ -65,6 +65,17 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// Lore picks on the feed, and Explore opened on one of them (Dec 23), light and dark.
+    func testThePicksAndTheirPlaceAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift")
+        for name in ["feed-picks", "explore-place"] {
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+        }
+    }
+
     func testTheAutoLinkSettingIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")

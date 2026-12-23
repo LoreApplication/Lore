@@ -736,8 +736,13 @@ final class ExploreVenueView: MKAnnotationView {
         glyph.image = UIImage(systemName: pin.place.symbolName)
         glyph.tintColor = ExploreInk.placeGlyph(pin.place)
         alpha = pin.dim ? 0.6 : 1
+        // The place that's open has no night behind it: a bigger pin, and nothing to tap.
+        let isOpenPlace = pin.routeId.isEmpty
+        disc.transform = isOpenPlace ? CGAffineTransform(scaleX: 1.4, y: 1.4) : .identity
+        displayPriority = isOpenPlace ? .required : .defaultHigh
+        accessibilityTraits = isOpenPlace ? .staticText : .button
         accessibilityLabel = "\(pin.name), \(pin.place.label)"
-        accessibilityHint = "Opens a night that went there"
+        accessibilityHint = isOpenPlace ? nil : "Opens a night that went there"
     }
 }
 

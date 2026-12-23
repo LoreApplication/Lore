@@ -63,4 +63,41 @@ final class ExploreHomeAppTests: XCTestCase {
             XCTAssertTrue(ExploreHome.manhattan.reach.includes(stop.coordinate), stop.name)
         }
     }
+
+    // MARK: A place from the feed
+
+    func testAPlaceAskedForWaitsForExploreAndOpensOnce() async {
+        let explore = ExploreModel()
+        explore.server = FixedExploreServer(value: .none)
+        explore.nightsSource = { _ in ExploreNightsPage(nights: [], owners: [:]) }
+        explore.open(WeekPlace(name: "Little Branch", area: "West Village"))
+        // Explore's screen isn't built yet; its load landing doesn't lose the place.
+        await explore.load()
+        XCTAssertEqual(explore.takeRequestedPlace()?.name, "Little Branch")
+        XCTAssertNil(explore.takeRequestedPlace(), "coming back later doesn't open it again")
+    }
+
+    func testOfflineThePlaceIsNotFoundRatherThanWrong() async {
+        struct Offline: ImportPlaceSearching {
+            func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] {
+                throw URLError(.notConnectedToInternet)
+            }
+            func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace] {
+                throw URLError(.notConnectedToInternet)
+            }
+        }
+        struct Answers: ImportPlaceSearching {
+            func places(nearLatitude latitude: Double, longitude: Double) async throws -> [ImportPlace] { [] }
+            func places(named name: String, city: String?, near: ImportSpot?) async throws -> [ImportPlace] {
+                [ImportPlace(name: "Somewhere Else", category: .drinks, latitude: 1, longitude: 1),
+                 ImportPlace(name: name, category: .drinks, latitude: 40.73, longitude: -74.0)]
+            }
+        }
+        // A place only you saved: not one of Lore's picks, so it's searched by name.
+        let open = ExploreOpenPlace(place: WeekPlace(name: "Sunday Social Club", area: "West Village"), known: nil)
+        let offline = await ExplorePlaceLookup.spot(of: open, near: ExploreHome.manhattan.center, search: Offline())
+        XCTAssertNil(offline)
+        let found = await ExplorePlaceLookup.spot(of: open, near: ExploreHome.manhattan.center, search: Answers())
+        XCTAssertEqual(found?.latitude, 40.73)
+    }
 }

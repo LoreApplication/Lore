@@ -433,8 +433,6 @@ public struct ExplorePeekCopy: Equatable {
     public static let loadingSubtitle = "Only posted nights show here"
     /// A failed load, inline: what happened, then what to do.
     public static let loadFailedLine = "Couldn't load your people's nights. Try again."
-    /// A place's row was tapped and Apple Maps gave nothing back.
-    public static let placeFailedToast = "Couldn't find that place. Try again."
 
     /// What the peek says for a load `phase`. Loading with none of your people's nights yet
     /// says so, instead of the copy for someone whose people haven't posted.

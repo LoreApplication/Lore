@@ -92,7 +92,9 @@ struct ExploreView: View {
     @ObservedObject private var photoIndex = ExplorePhotoIndex.shared
     /// The map was sent to a place (not an area or a night): a load landing leaves it there.
     @State private var atPlace = false
-    /// Only the newest recommendation lookup may move the map.
+    /// The place that's open: its pin on the map and its card in the sheet.
+    @State private var openSpot: ExploreOpenPlace?
+    /// Only the newest place lookup may move the map.
     @State private var placeLookup = LatestRequest<String>()
     /// The open night, when it's a Pick: Picks are made again as the map moves (`allRoutes`).
     @State private var openPick: ExploreRoute?
@@ -181,11 +183,17 @@ struct ExploreView: View {
     }
     /// What the pager swipes through.
     private var pagerRoutes: [ExploreRoute] { areaPaging ? areaRoutes : browseRoutes }
-    /// A night or an area is open: the map is in focus mode and the sheet shows it.
-    private var focusOpen: Bool { selected != nil || focusArea != nil }
+    /// A night, an area or a place is open: the map is in focus mode and the sheet shows it.
+    private var focusOpen: Bool { selected != nil || focusArea != nil || openSpot != nil }
 
     /// The map's focus: the open area's places (or the open night's), and how far it reaches.
     private var mapFocus: ExploreMapFocus? {
+        if let openSpot {
+            guard let c = openSpot.coordinate else { return nil }
+            let stop = ExploreStop(name: openSpot.name, coordinate: c,
+                                   category: PlacePicture.curated(openSpot.name, area: openSpot.area)?.category.rawValue)
+            return ExploreMapFocus(areaId: nil, center: c, radiusMeters: 500, venues: [ExploreVenue(stop: stop, routeId: "")])
+        }
         guard focusOpen else { return nil }
         return cache.mapFocus(focusKey) { makeMapFocus() }
     }
@@ -245,6 +253,12 @@ struct ExploreView: View {
     private func watched<Content: View>(_ content: Content) -> some View {
         content
             .onChange(of: reach, initial: true) { _, area in explore.look(at: area) }
+            .onChange(of: explore.requestedPlace, initial: true) { _, asked in
+                guard asked != nil, let place = explore.takeRequestedPlace() else { return }
+                searchOpen = false
+                recapId = nil
+                openPlace(place)
+            }
             // Your nights finished loading and they're somewhere else: open there after all.
             .onChange(of: home.center) { old, new in
                 guard scope == .home, ExploreBrowse.shouldReframe(previous: old, new: new),
@@ -383,8 +397,10 @@ struct ExploreView: View {
                                      onNight: { id in recapId = id },
                                      onPlace: { place in
                                          searchOpen = false
-                                         if place.coordinate == nil { showWeekToast(WeekCopy.noSpotToast) }
-                                         openPlace(place.coordinate)
+                                         // Someone's place has no spot on purpose: it's never looked up.
+                                         guard let c = place.coordinate else { return showWeekToast(WeekCopy.noSpotToast) }
+                                         openPlace(WeekPlace(name: place.name, area: place.area,
+                                                             latitude: c.latitude, longitude: c.longitude))
                                      },
                                      fixture: initialSearch)
                         .transition(.opacity)
@@ -1009,7 +1025,10 @@ struct ExploreView: View {
             photoRow(places, id: \.id) { place in
                 placeTile(name: place.name, line: place.area, type: place.placeType) {
                     ExplorePlacePhoto(coordinate: place.coordinate, type: place.placeType)
-                } action: { openPlace(place.coordinate) }
+                } action: {
+                    openPlace(WeekPlace(name: place.name, area: place.area, latitude: place.coordinate?.latitude,
+                                        longitude: place.coordinate?.longitude))
+                }
             }
         }
     }
@@ -1043,8 +1062,8 @@ struct ExploreView: View {
         WeekExploreSections(data: data, start: $weekStart, added: weekAddedNow, focusedArea: focusArea?.name,
                             onArea: { name in openWeekArea(name) },
                             onAdd: { plan in addWeekPlan(plan, data: data) },
-                            onOpenPlace: { place in openWeekPlace(place) },
-                            onSave: { place in saveWeekPlace(place) },
+                            onOpenPlace: { openPlace($0.place) },
+                            onSave: { savePlace($0.place) },
                             sentPlans: skipsLoad ? [] : weekPlans.sent.filter { $0.isActive(at: now) },
                             joinedPlans: skipsLoad ? [] : weekPlans.joined.filter { $0.isActive(at: now) },
                             onOpenPlan: { weekOpenPlan = $0 })
@@ -1068,22 +1087,9 @@ struct ExploreView: View {
         return hot + weekSaved.places + ExplorePlaceFinder.places(on: allRoutes)
     }
 
-    /// A place card in the week's sections: opened like any place on Explore. Its cards used to be
-    /// buttons that did nothing.
-    private func openWeekPlace(_ place: WeekShelfPlace) {
-        if let c = ExplorePlaceFinder.coordinate(name: place.name, area: place.area, in: knownPlaces) {
-            openPlace(c)
-        } else if let rec = ExplorePlaceFinder.recommendation(name: place.name, area: place.area,
-                                                              in: explore.recommendations.all) {
-            openRecommendation(rec)
-        } else {
-            showWeekToast(WeekCopy.noSpotToast)
-        }
-    }
-
     /// Saves a place with its spot when it's known, so its dot shows on the map.
-    private func saveWeekPlace(_ place: WeekShelfPlace) {
-        let spot = ExplorePlaceFinder.coordinate(name: place.name, area: place.area, in: knownPlaces)
+    private func savePlace(_ place: WeekPlace) {
+        let spot = place.coordinate ?? ExplorePlaceFinder.coordinate(name: place.name, area: place.area, in: knownPlaces)
         Task { @MainActor in
             guard let line = await weekSaved.toggle(name: place.name, latitude: spot?.latitude,
                                                     longitude: spot?.longitude) else { return }
@@ -1269,14 +1275,14 @@ struct ExploreView: View {
                     placeTile(name: rec.name, line: "\(rec.neighborhood) · \(rec.category.label)",
                               type: ExplorePlaceType(rec.category)) {
                         ExploreRecPhoto(rec: rec)
-                    } action: { openRecommendation(rec) }
+                    } action: { openPlace(WeekPlace(name: rec.name, area: rec.neighborhood)) }
                 }
             }
         }
     }
 
     private func recRow(_ rec: NightRecommendation) -> some View {
-        Button(action: { openRecommendation(rec) }) {
+        Button(action: { openPlace(WeekPlace(name: rec.name, area: rec.neighborhood)) }) {
             HStack(spacing: Theme.spaceMD) {
                 ExplorePlaceGlyph(type: ExplorePlaceType(rec.category), size: 36)
                 VStack(alignment: .leading, spacing: 2) {
@@ -1360,7 +1366,13 @@ struct ExploreView: View {
         let routes = r == nil ? [] : pagerRoutes
         let ids = routes.map(\.id)
         focusHeader(r, ids: ids)
-        if let r {
+        if let openSpot {
+            ExplorePlaceCard(open: openSpot, saved: weekSaved.keys.contains(openSpot.place.key),
+                             onSave: { savePlace(WeekPlace(name: openSpot.name, area: openSpot.area,
+                                                           latitude: openSpot.coordinate?.latitude,
+                                                           longitude: openSpot.coordinate?.longitude)) },
+                             onRetry: { openPlace(openSpot.place) })
+        } else if let r {
             if ids.count > 1, ids.contains(r.id) {
                 ExploreCardPager(routes: routes, page: $pageId, start: r.id) { route in focusCard(route) }
                     .onChange(of: pageId) { _, id in
@@ -1378,7 +1390,7 @@ struct ExploreView: View {
     }
 
     private var focusTitle: String {
-        focusArea?.name ?? focusedHighlight?.title ?? ExploreHighlights.unnamedTitle
+        openSpot?.name ?? focusArea?.name ?? focusedHighlight?.title ?? ExploreHighlights.unnamedTitle
     }
 
     private func focusHeader(_ r: ExploreRoute?, ids: [String]) -> some View {
@@ -1596,6 +1608,7 @@ struct ExploreView: View {
         dropPlaceLookup()
         explore.settleWindow()
         atPlace = false
+        openSpot = nil
         areaPaging = true
         focusArea = ExploreArea(id: h.id, name: h.name)
         detent = .peek
@@ -1618,6 +1631,7 @@ struct ExploreView: View {
         dropPlaceLookup()
         explore.settleWindow()
         atPlace = false
+        openSpot = nil
         if area == nil && !(areaPaging && areaRoutes.contains { $0.id == id }) {
             // From the sheet's row or list: the pager swipes every night, and the map focuses
             // each one's neighbourhood.
@@ -1655,6 +1669,7 @@ struct ExploreView: View {
         focusArea = nil
         areaPaging = false
         atPlace = false
+        openSpot = nil
     }
 
     /// ✕, a tap outside the area, or a drag down: back to the area Explore is about.
@@ -1664,17 +1679,27 @@ struct ExploreView: View {
         frameMap(animated: true)
     }
 
-    /// A place from search, a tile or a shelf: its glow when it's in one, else the map around
-    /// it (`ExplorePlaceOpen`). Whatever night was open closes first: it used to stay up, with
-    /// its route, over the place the map had flown to.
-    private func openPlace(_ c: ExploreCoordinate?) {
-        switch ExplorePlaceOpen.action(for: c, highlightIds: Set(highlights.map(\.id))) {
-        case .area(let id):
-            openArea(id)
-        case .region(let region):
-            show(region)
-        case .nothing:
-            break
+    /// Every place opens here, from the feed, search, a tile or a shelf: the map goes to it at street
+    /// level, with its pin and its card. Whatever was open closes first. A place with no spot known
+    /// on the phone is looked up once; its neighborhood shows meanwhile, and stays if that fails.
+    private func openPlace(_ place: WeekPlace) {
+        let known = place.coordinate ?? ExplorePlaceFinder.coordinate(name: place.name, area: place.area,
+                                                                      in: knownPlaces + ExploreOpenPlace.bundled)
+        let opened = ExploreOpenPlace(place: place, known: known)
+        show(opened.region(home: home.region))
+        openSpot = opened
+        movedByHand = false
+        guard opened.coordinate == nil else { return }
+        // Only the newest lookup may move the map: a slow one used to land after you'd opened
+        // something else and fly the map away from it.
+        let ticket = placeLookup.begin(place.key)
+        Task { @MainActor in
+            let found = await ExplorePlaceLookup.spot(of: opened, near: home.center)
+            guard placeLookup.isCurrent(ticket), var now = openSpot else { return }
+            placeLookup.finish(ticket)
+            now.spot = found.map { .found($0) } ?? .missing
+            openSpot = now
+            if found != nil && !movedByHand { fly(to: now.region(home: home.region)) }
         }
     }
 
@@ -1688,25 +1713,7 @@ struct ExploreView: View {
         atPlace = true
     }
 
-    /// A recommendation: found in Apple Maps (once, cached), then opened like any place. Only
-    /// the newest lookup may move the map: a slow one used to land after you'd opened something
-    /// else and fly the map away from it.
-    private func openRecommendation(_ rec: NightRecommendation) {
-        let ticket = placeLookup.begin("\(rec.id)")
-        Task { @MainActor in
-            let item = await RecommendationPlaces.shared.mapItem(for: rec)
-            guard placeLookup.isCurrent(ticket) else { return }
-            placeLookup.finish(ticket)
-            guard let item else {
-                showWeekToast(ExplorePeekCopy.placeFailedToast)
-                return
-            }
-            let c = item.placemark.coordinate
-            openPlace(ExploreCoordinate(latitude: c.latitude, longitude: c.longitude))
-        }
-    }
-
-    /// Whatever recommendation lookup is out is stale: something else was opened or closed.
+    /// Whatever place lookup is out is stale: something else was opened or closed.
     private func dropPlaceLookup() {
         _ = placeLookup.begin("")
     }

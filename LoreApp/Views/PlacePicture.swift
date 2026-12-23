@@ -50,3 +50,23 @@ struct PlacePicture: View {
         }
     }
 }
+
+#if DEBUG
+/// `feed-picks`: the feed's Lore picks as someone new sees them. The first has a photo from a night
+/// that's loaded; the rest have no picture to load (the shots are offline).
+struct PicksShelfShot: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            WeekBandLabel(text: WeekCopy.labelPicks).padding(.horizontal, Theme.pageEdge)
+            WeekPlaceShelf(places: FeedView.weekCatalog.filter { $0.area == "West Village" }.prefix(6).enumerated().map { i, p in
+                WeekShelfPlace(name: p.name, area: p.area, why: WeekCopy.pickLine, whyIsPersonal: false,
+                               photoURL: i == 0 ? WeekShots.photoFiles["neon"] : nil)
+            }, saved: [])
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 60)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Facelift.Colors.background.ignoresSafeArea())
+    }
+}
+#endif

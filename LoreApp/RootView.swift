@@ -2811,6 +2811,10 @@ struct RootView: View {
                          onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
                          ownNightCount: model.db.evenings.count,
                          onOpenExplore: { tapTab(.explore) },
+                         onOpenPlace: { place in
+                             explore.open(place)
+                             tapTab(.explore)
+                         },
                          onAddWeekend: { logLastNight() },
                          onToast: { showFeedToast($0) },
                          onFollowing: { skyFollowing = $0 })

@@ -119,6 +119,18 @@ final class ExploreModel: ObservableObject {
     /// used to move to another window as it landed, which closed the night you'd just opened.
     func settleWindow() { didPickWindow = true }
 
+    /// A place to open, from outside Explore (a pick on the feed). It waits here until the screen is
+    /// up, which may be a moment later.
+    @Published private(set) var requestedPlace: WeekPlace?
+
+    func open(_ place: WeekPlace) { requestedPlace = place }
+
+    /// The place to open, once: coming back to Explore later doesn't open it again.
+    func takeRequestedPlace() -> WeekPlace? {
+        defer { requestedPlace = nil }
+        return requestedPlace
+    }
+
     /// Loads a month of your people's nights. The first load opens on the first window that has
     /// one (Tonight, then This weekend, then This month), so the map opens alive.
     ///

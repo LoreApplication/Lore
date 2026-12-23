@@ -444,6 +444,8 @@ struct ScreenshotHarness: View {
     /// Explore v3's screens: made-up posted nights from last night, and someone new (no nights).
     @StateObject private var exploreNights = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
                                                           window: .tonight, modules: ScreenshotHarness.demoExploreModules)
+    /// Employees Only just tapped on the feed's picks.
+    @StateObject private var explorePlace = ScreenshotHarness.demoExplorePlace()
     @StateObject private var exploreNew = ExploreModel(window: .tonight, modules: .none)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
@@ -605,6 +607,7 @@ struct ScreenshotHarness: View {
             // The motion pass: first run's backdrop with its strings hung, and the rank mid count.
             case let name where MotionShots.screens.contains(name): MotionShotScreen(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
+            case "feed-picks", "feed-picks-dark": PicksShelfShot()
             // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
@@ -729,7 +732,9 @@ struct ScreenshotHarness: View {
                 // the sheet up, and someone new's shelves.
                 let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
                 VStack(spacing: 0) {
-                    ExploreView(model: model, explore: base == "explore-new-here" ? exploreNew : exploreNights, loads: false,
+                    ExploreView(model: model,
+                                explore: base == "explore-new-here" ? exploreNew : base == "explore-place" ? explorePlace : exploreNights,
+                                loads: false,
                                 area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
                                 detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .peek,
                                 firstRunNote: base == "explore-first-run")
@@ -942,10 +947,11 @@ struct ScreenshotHarness: View {
     /// `explore-highlights` (the city: glows, lights, names and faces), `explore-neighbourhood-focus`
     /// (West Village open: its nights' pager, the route and the type badges), `explore-sheet-up`
     /// (the photo rows), `explore-new-here` (no nights: the recommendation shelves) and
-    /// `explore-first-run` (the privacy line in the peek). Each also with `-dark`.
+    /// `explore-first-run` (the privacy line in the peek), and `explore-place` (Employees Only open,
+    /// as from the feed's picks). Each also with `-dark`.
     static let exploreV3Screens: Set<String> = {
         let base = ["explore-highlights", "explore-neighbourhood-focus", "explore-sheet-up", "explore-new-here",
-                    "explore-first-run"]
+                    "explore-first-run", "explore-place"]
         return Set(base + base.map { $0 + "-dark" })
     }()
 
@@ -980,6 +986,12 @@ struct ScreenshotHarness: View {
             night("0de00000-0000-4000-8000-0000000000f5", nia, "Wrong bar, best night", 8.4, [
                 stop("Death & Co", 40.7259, -73.9846, .cocktailBar), stop("Veselka", 40.7290, -73.9871, .lateNight)]),
         ]
+    }
+
+    private static func demoExplorePlace() -> ExploreModel {
+        let explore = ExploreModel(friendRoutes: demoExploreNights, window: .tonight, modules: demoExploreModules)
+        explore.open(WeekPlace(name: "Employees Only", area: "West Village"))
+        return explore
     }
 
     private static var demoExploreModules: ExploreServerModules {

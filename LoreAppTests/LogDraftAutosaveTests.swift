@@ -638,6 +638,34 @@ final class LogDraftAutosaveTests: XCTestCase {
 
     // MARK: Cleared after a successful save
 
+    /// The morning draft's "Edit details" wrote over a night typed earlier.
+    func testAFilledNewNightLeavesAnotherNightsDraftAlone() {
+        let s = store()
+        let typed = LogDraftSession(store: s)
+        var friday = open(typed)
+        friday.title = "Smalls"
+        typed.flowChanged(friday)
+
+        let filled = LogDraftSession(store: s)
+        var saturday = FlowState()
+        saturday.date = "2026-12-12"
+        saturday.stops = [stop("Dante")]
+        filled.begin(&saturday, prefillDate: nil)
+        saturday.title = "Dante"
+        filled.flowChanged(saturday)
+        XCTAssertEqual(s.savedDraft()?.title, "Smalls")
+        filled.nightSaved()
+        XCTAssertEqual(s.savedDraft()?.title, "Smalls", "still there to finish")
+
+        // The same night opened again is the newer version of it.
+        let again = LogDraftSession(store: s)
+        var same = FlowState()
+        same.date = friday.date
+        same.stops = [stop("Dante")]
+        again.begin(&same, prefillDate: nil)
+        XCTAssertEqual(s.savedDraft()?.stops.map(\.name), ["Dante"])
+    }
+
     func testSavingTheNightDeletesTheDraftAndItsPhotos() {
         let s = store()
         let session = LogDraftSession(store: s)

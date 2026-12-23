@@ -365,15 +365,20 @@ struct AddFlowView: View {
     private func backToDetails() {
         rankSession = nil
         flow.phase = "log"
-        flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername)
+        flow.title = Self.titleBackOnDetails(flow.title, date: flow.date, username: auth.currentUsername,
+                                              askedAboutNewYearsEve: newYearsEve)
     }
 
     /// The name field on the way back to the details. The made-up name ("Ben's Friday night")
     /// was written in when ranking began; left in, it went stale if the date was then changed
     /// (a Saturday night saved as "Ben's Friday night"). It goes back to being the field's
     /// placeholder, which follows the date. A name the person typed is kept.
-    static func titleBackOnDetails(_ title: String, date: String, username: String) -> String {
-        let auto: Set<String> = [autoTitle(date: date, username: username), LogNightView.newYearsEveName]
+    /// "New Year's Eve" is made up only when the prompt asked about it (`askedAboutNewYearsEve`):
+    /// typed on any other opening, it came back as "Ben's Thursday night".
+    static func titleBackOnDetails(_ title: String, date: String, username: String,
+                                   askedAboutNewYearsEve: Bool) -> String {
+        var auto: Set<String> = [autoTitle(date: date, username: username)]
+        if askedAboutNewYearsEve { auto.insert(LogNightView.newYearsEveName) }
         return auto.contains(title) ? "" : title
     }
 
@@ -900,7 +905,7 @@ struct LogNightView: View {
     private func addPastPlace(_ p: LogPastPlace) {
         LNHaptics.selection()
         flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
-                                    pending: false, timeMinutes: defaultStopTime(flow.stops.count),
+                                    pending: false, timeMinutes: newStopTime(after: flow.stops.map(\.timeMinutes)),
                                     latitude: p.latitude, longitude: p.longitude))
     }
 
@@ -969,18 +974,22 @@ struct LogNightView: View {
         let model = AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
         await model.build()
         guard model.phase == .ready, flow.stops.isEmpty else { draftingNight = nil; return }
+        // Rank waits for these, so never for long: one only in iCloud can take minutes.
+        let loader = DraftPhotoLoader(source)
         var drafts: [StopDraft] = []
         for s in model.stops.sorted(by: { $0.arrival < $1.arrival }) {
             var photos: [UIImage] = []
-            for id in NightDraftRules.pickPhotos(s.photoIds) {
-                if let image = await source.image(for: id) { photos.append(image) }
+            let picked = NightDraftRules.pickPhotos(s.photoIds)
+            for id in picked {
+                if let image = await loader.image(id) { photos.append(image) }
             }
+            let late = picked.filter(loader.late.contains).count
             let spot = s.savedSpot
             var d = StopDraft(tmpId: IDGen.next(), name: s.name, category: s.category,
                               subtype: s.isPrivatePlace ? PrivatePlace.subtype : nil, area: s.area, pending: false,
-                              timeMinutes: NightDraftRules.timelineMinutes(s.arrival, calendar: .current),
+                              timeMinutes: model.timelineMinutes(of: s),
                               latitude: spot.latitude, longitude: spot.longitude, photos: photos,
-                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count))
+                              photosInLibrary: NightDraftRules.photosLeftInLibrary(s.photoIds.count) + late)
             d.bestGuess = s.asking
             d.guessAlternatives = s.alternatives
             drafts.append(d)
@@ -2225,7 +2234,7 @@ struct StopSearchField: View {
     private func addSomeonesPlace() {
         stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
                                subtype: PrivatePlace.subtype, pending: false,
-                               timeMinutes: defaultStopTime(stops.count)))
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
     }
 
@@ -2236,7 +2245,7 @@ struct StopSearchField: View {
         let chosen = cat
         let scope = self.scope
         stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, pending: true,
-                               timeMinutes: defaultStopTime(stops.count)))
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
@@ -2252,7 +2261,7 @@ struct StopSearchField: View {
         let tmpId = IDGen.next()
         let chosen = r.category
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                               pending: true, timeMinutes: defaultStopTime(stops.count)))
+                               pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)
@@ -2398,6 +2407,12 @@ final class LogDraftStore {
         (try? Data(contentsOf: draftURL)).flatMap { try? JSONDecoder().decode(LogDraft.self, from: $0) }
     }
 
+    /// The saved draft `load` would put back, without reading its photos. Nil when there is none, or
+    /// it can't be used.
+    var restorableDraft: LogDraft? {
+        savedDraft().flatMap { LogDraftRules.canRestore($0, ownerId: ownerId(), now: now()) ? $0 : nil }
+    }
+
     /// The photo files in the draft's folder (for tests and the leftover sweep).
     func photoFiles() -> [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
@@ -2531,6 +2546,10 @@ final class LogDraftSession: ObservableObject {
     /// Discarded, closed or saved: nothing after this writes the draft again (a photo that
     /// finishes loading as the sheet slides away, say).
     private(set) var ended = false
+    /// The saved draft on disk is another night's, typed earlier. This opening came filled in (the
+    /// morning draft's "Edit details") and can be made again from the phone, so it keeps none itself
+    /// and leaves that one alone.
+    private var leavesDraftAlone = false
     /// The form as it is in the draft on disk, or nil when there is none. Putting a draft back
     /// changes the form, so the screen reports a change nobody made; this is how it's told apart
     /// from an edit.
@@ -2573,6 +2592,10 @@ final class LogDraftSession: ObservableObject {
                 return
             }
         }
+        if hasContent(flow), let other = store.restorableDraft, other.date != flow.date {
+            leavesDraftAlone = true
+            return
+        }
         flowChanged(flow)
     }
 
@@ -2585,7 +2608,7 @@ final class LogDraftSession: ObservableObject {
     /// Saves the draft if it differs from the one on disk, or deletes it once the form is empty
     /// again (and drops the "picked up" note, which no longer describes anything on screen).
     func flowChanged(_ flow: FlowState) {
-        guard let store, startDate != nil, !ended, Self.keepsDraft(flow) else { return }
+        guard let store, startDate != nil, !ended, !leavesDraftAlone, Self.keepsDraft(flow) else { return }
         if hasContent(flow) {
             let signature = LogDraftSignature(flow)
             guard signature != onDisk else { return }
@@ -2633,14 +2656,14 @@ final class LogDraftSession: ObservableObject {
     func discard() {
         ended = true
         waiting = nil
-        store?.clear()
+        if !leavesDraftAlone { store?.clear() }
     }
 
     /// Ranking finished and the night is committed: the draft has done its job.
     func nightSaved() {
         ended = true
         waiting = nil
-        store?.clear()
+        if !leavesDraftAlone { store?.clear() }
     }
 }
 

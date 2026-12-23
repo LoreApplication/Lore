@@ -195,6 +195,17 @@ public func defaultStopTime(_ existingCount: Int) -> Int {
     return key % day
 }
 
+/// The time a stop added to a night starts at: `defaultStopTime`, or half an hour after the night's
+/// last stop when that's later (6:59 AM at most). A new stop goes last, wherever the times of the
+/// others came from: beside stops from photos at 11 PM and 12:30 AM, the third stop's usual 10 PM put
+/// it first on the route.
+public func newStopTime(after times: [Int]) -> Int {
+    let usual = defaultStopTime(times.count)
+    guard let last = times.map(nightTimelineKey).max(), nightTimelineKey(usual) <= last else { return usual }
+    let day = 24 * 60
+    return min(last + 30, day + nightAfterMidnightEndHour * 60 - 1) % day
+}
+
 // Read in GMT, where every day has a midnight. `statDay(_:)` moves the day to local time.
 private let statDayFormatter = storedDayFormatter(timeZone: .gmt)
 

@@ -337,8 +337,10 @@ public struct OutboxNight: Codable, Identifiable {
         var ev = evening
         ev.stopIds = stops.map(\.id)
         d.evenings[id] = ev
-        for v in stops {
-            d.items[v.id] = v
+        for v in stops { d.items[v.id] = v }
+        // Best first: each stop's place counts the night's better stops in the same list, so those
+        // have to be back before it. In night order, a #1 logged after a #2 pushed the #2 down.
+        for v in Self.bestFirst(stops, by: { stopRanks[$0.id] }) {
             guard let b = v.bucket else { continue }
             var ids = d.catRanks[v.category] ?? []
             if !ids.contains(v.id) {
@@ -357,6 +359,51 @@ public struct OutboxNight: Codable, Identifiable {
             d.eveningBucket[id] = b
         } else {
             d.eveningRank.append(id)
+        }
+    }
+
+    /// `items` by their kept place, best first. Same place: the later one goes back in last, on top.
+    /// No place: at the end.
+    private static func bestFirst<T>(_ items: [T], by place: (T) -> Int?) -> [T] {
+        items.enumerated().map { (offset: $0.offset, place: place($0.element) ?? Int.max, item: $0.element) }
+            .sorted { $0.place != $1.place ? $0.place < $1.place : $0.offset < $1.offset }
+            .map(\.item)
+    }
+
+    /// Several nights that just went back into `d` (`insert`), each in the place it had. Their
+    /// records say where each stood with all of them there (the app keeps every waiting record up to
+    /// date), so they go back best first. One after another in the order they were logged, the first
+    /// was placed without the ones above it and ended up too low. `nights` oldest first.
+    public static func settleRanks(of nights: [OutboxNight], in d: inout AppDatabase) {
+        let back = nights.filter { d.evenings[$0.id] != nil }
+        guard back.count > 1 else { return }
+
+        let ranked = back.filter { $0.bucket != nil && $0.rankIndex != nil && d.eveningRank.contains($0.id) }
+        let moving = Set(ranked.map(\.id))
+        var order = d.eveningRank.filter { !moving.contains($0) }
+        for n in bestFirst(ranked, by: { $0.rankIndex }) {
+            guard let bucket = n.bucket, let place = n.rankIndex else { continue }
+            order.insert(n.id, at: bucketedInsertIndex(preferred: place, bucket: bucket,
+                                                       in: order.map { d.eveningBucket[$0] }))
+        }
+        d.eveningRank = order
+
+        let stops: [(venue: Venue, bucket: Bucket, place: Int)] = back.flatMap { n in
+            n.stops.compactMap { v -> (venue: Venue, bucket: Bucket, place: Int)? in
+                guard let bucket = v.bucket, let place = n.stopRanks[v.id] else { return nil }
+                return (venue: v, bucket: bucket, place: place)
+            }
+        }
+        for (category, group) in Dictionary(grouping: stops, by: { $0.venue.category }) {
+            guard let list = d.catRanks[category] else { continue }
+            let here = group.filter { list.contains($0.venue.id) }
+            let ids = Set(here.map { $0.venue.id })
+            var order = list.filter { !ids.contains($0) }
+            for s in bestFirst(here, by: { $0.place }) {
+                order.insert(s.venue.id, at: bucketedInsertIndex(preferred: s.place, bucket: s.bucket,
+                                                                 in: order.map { d.items[$0]?.bucket }))
+            }
+            d.catRanks[category] = order
         }
     }
 
@@ -837,6 +884,8 @@ public final class NightOutbox: @unchecked Sendable {
         guard let folder = photoFolder(ownerId) else { return }
         lock.withLock {
             guard let nights = loadLocked(ownerId), (pending[Self.safeName(ownerId)] ?? []).isEmpty else { return }
+            // A file that couldn't be read was set aside, and its photos are named only in it.
+            guard !hasFileSetAside(ownerId) else { return }
             let named = Set(nights.flatMap { $0.photos.map(\.fileName) })
             for name in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
             where !named.contains(name) {
@@ -992,10 +1041,18 @@ public final class NightOutbox: @unchecked Sendable {
         }
     }
 
+    private static let setAsidePrefix = "outbox.unreadable-"
+
+    private func hasFileSetAside(_ ownerId: String) -> Bool {
+        guard let folder = accountFolder(ownerId) else { return false }
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.contains { $0.hasPrefix(Self.setAsidePrefix) }
+    }
+
     /// False if the file couldn't be moved (it is still where it was).
     private func setAside(_ url: URL) -> Bool {
         let stamp = Int(Date().timeIntervalSince1970)
-        let aside = url.deletingLastPathComponent().appendingPathComponent("outbox.unreadable-\(stamp).json")
+        let aside = url.deletingLastPathComponent().appendingPathComponent("\(Self.setAsidePrefix)\(stamp).json")
         do {
             try FileManager.default.moveItem(at: url, to: aside)
             return true

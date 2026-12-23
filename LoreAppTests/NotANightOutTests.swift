@@ -72,6 +72,21 @@ final class NotANightOutTests: XCTestCase {
                        "nor the morning debrief")
     }
 
+    /// A night you were typing in when Lore was closed comes before the one the phone worked out.
+    func testANightTypedEarlierComesBeforeTheDraft() async {
+        let store = NightDraftDismissalStore(defaults: defaults)
+        let src = sources(photos("bain", 6, from: at(12, 23, 10)))
+        func opens(fromPlus: Bool) async -> String? {
+            await AutoDraftModel.nightToDraft(fromPlus: fromPlus, hasTypedDraft: true, now: at(13, 10, 42),
+                                              calendar: calendar, loggedNightDates: [], libraryApplied: true,
+                                              sources: src, dismissals: store)
+        }
+        let plus = await opens(fromPlus: true)
+        XCTAssertNil(plus, "+ picks up where you left off")
+        let lastNight = await opens(fromPlus: false)
+        XCTAssertEqual(lastNight, night, "Log last night asks for last night")
+    }
+
     /// Kept on the phone: a new store over the same defaults (the app relaunched) still knows.
     func testTheAnswerIsKeptOnThePhone() async {
         let src = sources(photos("bain", 6, from: at(12, 23, 10)))

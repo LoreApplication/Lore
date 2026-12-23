@@ -391,7 +391,8 @@ struct EditNightView: View {
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
         let chosen = newCat
-        stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true))
+        stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true,
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         newName = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
@@ -407,7 +408,7 @@ struct EditNightView: View {
         let tmpId = IDGen.next()
         let chosen = newCat
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: newCat, highlight: false,
-                               pending: true))
+                               pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         newName = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)
@@ -445,6 +446,7 @@ struct EditNightView: View {
         let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
         let timeline = model.updateNight(eveningId: eveningId, title: title, person: person,
                                          date: date, stops: stops, opened: openedStopIds)
+        model.hallOfFame.dateChanged(nightId: eveningId, day: date)
         // Photos go against stop rows that already existed when the sheet opened. A stop added
         // here has no row until it is ranked, so its photos wait until the next edit.
         // The night itself is never inserted from here.

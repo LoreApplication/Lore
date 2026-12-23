@@ -484,8 +484,11 @@ final class AppModel: ObservableObject {
         guard let store = outbox, let owner = ownerId, !owner.isEmpty else { return [] }
         store.removeOrphanPhotos(ownerId: owner)
         var resend: [FirstSave] = []
+        // Nights the library doesn't have, oldest first.
+        var putBack: [OutboxNight] = []
         for night in store.nights(for: owner) {
             let id = night.id
+            let isNew = !d.eveningRank.contains(id)
             let handledThisRun = syncingNights.contains(id) || syncedNights.contains(id)
                 || unsavedNights.contains(id) || failedFirstSaves.contains { $0.nightId == id }
             // The server's copy may be missing stops; the kept one has them all. A night on the
@@ -505,6 +508,7 @@ final class AppModel: ObservableObject {
             } else {
                 if d.evenings[id] != nil, !handledThisRun || night.nightSaved { d.evenings[id] = nil }
                 night.insert(into: &d)
+                if isNew { putBack.append(night) }
             }
             // On the server already, with a tag, stop or photo still to send: not an unsaved
             // night. What is left goes once the library is in (`finishSavedNights`).
@@ -531,6 +535,8 @@ final class AppModel: ObservableObject {
                 resend.append(save)
             }
         }
+        // Before anything is sent: the places the resends and the rank write take are these.
+        OutboxNight.settleRanks(of: putBack, in: &d)
         return resend
     }
 
@@ -569,9 +575,10 @@ final class AppModel: ObservableObject {
         guard let store = outbox, let owner = ownerId, !owner.isEmpty else { return }
         let current = db
         let saved = store.nights(for: owner).filter(\.nightSaved).map(\.id)
-        for id in ids.union(saved) {
-            store.update(id, ownerId: owner) { $0 = $0.refreshed(from: current) }
-        }
+        let which = Set(ids.union(saved).map { $0.lowercased() })
+        guard !which.isEmpty else { return }
+        // One write, however many nights wait.
+        store.updateAll(ownerId: owner) { if which.contains($0.id.lowercased()) { $0 = $0.refreshed(from: current) } }
     }
 
     /// New nights whose first save hasn't landed yet, sent or waiting.
@@ -1252,6 +1259,9 @@ final class AppModel: ObservableObject {
             // is sent again from here (on reconnect, foreground, the backoff timer, the next
             // launch, or Try again).
             keepUnsent(first, written: ahead?.written ?? [])
+            // It may have moved nights still waiting down: their records say where they are now, or a
+            // relaunch would put them back in the wrong order (`OutboxNight.settleRanks`).
+            refreshUnsent(nightsNotYetSaved, ownerId: first.userId)
             sendFirstSave(first, notes: notes)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
@@ -2167,7 +2177,7 @@ final class AppModel: ObservableObject {
                     // stop photos (log out empties their queue), and counts the failure for the
                     // backoff. Refused too often in a row and it is kept as a draft, sent only on
                     // Try again; being offline never does that (`sendFailureKind`).
-                    self.refreshUnsent([addedId], ownerId: userId)
+                    self.refreshUnsent(self.nightsNotYetSaved.union([addedId]), ownerId: userId)
                     var becameDraft = false
                     if let store = self.outbox, let owner = userId {
                         keepStopPhotos(in: store, ownerId: owner)
@@ -2517,7 +2527,11 @@ final class AppModel: ObservableObject {
         // next launch): once deleted, nothing may bring it back.
         failedFirstSaves.removeAll { $0.nightId == id }
         afterSync[id] = nil
-        if let owner = SupabaseAPI.shared.userId { outbox?.remove(id, ownerId: owner) }
+        if let owner = SupabaseAPI.shared.userId {
+            outbox?.remove(id, ownerId: owner)
+            // The waiting nights under it moved up one.
+            refreshUnsent(nightsNotYetSaved.subtracting([id]), ownerId: owner)
+        }
         refreshEditConflicts()
         if failedFirstSaves.isEmpty && unsavedNights.isEmpty { clearNightRetryLines() }
         if justAdded == id { justAdded = nil }
@@ -3484,9 +3498,12 @@ struct RootView: View {
     /// night. True when it did. `fromPlus`: only for the night "+" opens on (`plusDraftNight`).
     @MainActor
     private func openLastNightDraft(fromPlus: Bool = false) async -> Bool {
+        let logged = loggedNightDates
+        let typed = LogDraftStore.shared.restorableDraft
         // Never a night you said wasn't a night out, unless new photos came since (#370).
         guard let night = await AutoDraftModel.nightToDraft(
-            fromPlus: fromPlus, now: Date(), calendar: .current, loggedNightDates: loggedNightDates,
+            fromPlus: fromPlus, hasTypedDraft: typed.map { !logged.contains($0.date) } ?? false,
+            now: Date(), calendar: .current, loggedNightDates: logged,
             libraryApplied: model.serverLibraryApplied, sources: DeviceNightDraftSources.shared)
         else { return false }
         // Already on screen: opening it again would lose what was answered on it.

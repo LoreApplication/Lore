@@ -3241,8 +3241,10 @@ final class SupabaseAPI {
 
     /// PATCHes rank fields on nights and stops that already exist, so an insert
     /// that shifts neighbors keeps the server in step.
-    /// Every row is attempted even if an earlier one fails. Afterwards it throws one
-    /// error: the first unexpected failure, or else `RankingColumnsMissingError`.
+    /// Every row is attempted even if an earlier one fails, unless the connection is gone: then it
+    /// stops there. Each row would wait out its own timeout, a minute apiece, and every later write
+    /// (the next night included) waits behind this one; the whole order is sent again later anyway.
+    /// Afterwards it throws one error: the first unexpected failure, or else `RankingColumnsMissingError`.
     func syncRankPositions(nights: [NightRankRow], stops: [StopRankRow]) async throws {
         guard userId != nil else { return }
         var missing = false
@@ -3261,6 +3263,7 @@ final class SupabaseAPI {
                     missing = true
                 }
             } catch {
+                if ConnectionWatch.isConnectionError(error) { throw error }
                 if firstError == nil { firstError = error }
             }
         }
@@ -3274,6 +3277,7 @@ final class SupabaseAPI {
                         break
                     }
                 } catch {
+                    if ConnectionWatch.isConnectionError(error) { throw error }
                     if firstError == nil { firstError = error }
                 }
             }

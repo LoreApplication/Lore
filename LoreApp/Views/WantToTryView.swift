@@ -3,25 +3,40 @@ import LoreCore
 
 /// The signed-in user's want-to-try list, presented as a sheet from Profile.
 /// Open items first, done items in a second group; the sort applies inside each.
-/// Each group is a photo grid: a saved night shows its first photo.
+/// Each group is a photo grid: a place shows a photo taken there, a saved night its first one. A
+/// place opens its page, a night opens that night.
 struct WantToTryView: View {
+    /// Your own nights: what's at each place, and the spots Maps import can match saved places to.
+    @ObservedObject var library: AppModel
     @Binding var isPresented: Bool
-    /// Your own spots, so Maps import can match saved places to them.
-    var knownSpots: [Venue] = []
-    @StateObject private var model = WantToTryModel()
+    @StateObject private var model: WantToTryModel
+    /// The Lists tab's own, so a place page opened from here saves to the same lists.
+    private let lists: UserListsModel?
+    @ObservedObject private var placeNights: PlaceNightsStore
+    @ObservedObject private var blocks = BlockList.shared
     @StateObject private var searcher = VenueSearcher()
     @AppStorage("wantToTrySort") private var sort: WantToTrySort = .added
     @State private var query = ""
     @State private var adding = false
     @State private var notice: String? = nil
     @State private var addError: String? = nil
-    /// Signed link of each source night's first photo, keyed by lowercased night id.
-    @State private var photoByNight: [String: String] = [:]
+    @State private var openedPlace: PlaceRef? = nil
+    @State private var openedNight: OpenedNight? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var typedName: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// `saved` and `lists`: the screen's own, when it has them. `placeNights` is for tests and
+    /// screenshots.
+    @MainActor
+    init(library: AppModel, isPresented: Binding<Bool>, saved: WantToTryModel? = nil,
+         lists: UserListsModel? = nil, placeNights: PlaceNightsStore? = nil) {
+        _library = ObservedObject(wrappedValue: library)
+        _isPresented = isPresented
+        _model = StateObject(wrappedValue: saved ?? WantToTryModel())
+        self.lists = lists
+        _placeNights = ObservedObject(wrappedValue: placeNights ?? PlaceNightsStore.shared)
+    }
 
-    private var sourceNightIds: [String] { WantToTryPhotos.nightIds(model.items.map(\.sourceNightId)) }
+    private var typedName: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Two tiles a row; one at the accessibility text sizes, so names have room.
     private var columns: [GridItem] {
@@ -30,27 +45,38 @@ struct WantToTryView: View {
     }
 
     var body: some View {
+        let index = placeNights.index(for: library, blocked: blocks.ids)
+        let places = model.items.filter { UserLists.nightId($0.sourceNightId) == nil }.map(\.placeRef)
+        let nightIds = model.items.compactMap(\.sourceNightId)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // Maps import: "Bring your saved spots", and Review while spots wait.
-                    WantToTryMapsImportSection(knownSpots: knownSpots) {
+                    WantToTryMapsImportSection(knownSpots: Array(library.db.items.values)) {
                         Task { await model.refresh() }
                     }
                     addSection
                     sortRow
-                    listSection
+                    listSection(index)
                 }
                 .padding(18)
             }
             .background(Theme.background.ignoresSafeArea())
             .refreshable {
                 await model.refresh()
-                await loadPhotos()
+                await placeNights.refresh(maxAge: 0)
+                await placeNights.loadCovers(places: places, nightIds: nightIds, index: index)
             }
             .task { await model.refresh() }
+            .task { await placeNights.refresh() }
             // Signed photo links: loads them, and reloads before they expire.
-            .signedPhotoReload(id: sourceNightIds) { await loadPhotos() }
+            .signedPhotoReload(id: PlaceCoversKey(places: places, nightIds: nightIds, index: index)) {
+                await placeNights.loadCovers(places: places, nightIds: nightIds, index: index)
+            }
+            .navigationDestination(item: $openedPlace) {
+                PlacePageView(place: $0, model: library, wantToTry: model, lists: lists, store: placeNights)
+            }
+            .nightSheet($openedNight, model: library)
             .navigationTitle("Want to try")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -123,10 +149,13 @@ struct WantToTryView: View {
                 .padding(.bottom, 8)
         }
 
-        PrimaryButton(title: adding ? "Adding…" : "Add to list", disabled: adding || typedName.isEmpty) {
-            addTyped()
+        // Only once there's something to add, so the places sit near the top.
+        if adding || !typedName.isEmpty {
+            PrimaryButton(title: adding ? "Adding…" : "Add to list", disabled: adding || typedName.isEmpty) {
+                addTyped()
+            }
+            .padding(.bottom, 20)
         }
-        .padding(.bottom, 20)
     }
 
     // MARK: Sort
@@ -156,7 +185,7 @@ struct WantToTryView: View {
     // MARK: List
 
     @ViewBuilder
-    private var listSection: some View {
+    private func listSection(_ index: PlaceIndex) -> some View {
         if let err = model.loadError {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Couldn't load your list. \(err)")
@@ -180,37 +209,33 @@ struct WantToTryView: View {
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .padding(.vertical, 6)
             }
-            grid(open)
+            grid(open, index)
             if !done.isEmpty {
                 SectionLabel(n: done.count, unit: "done")
                     .padding(.top, 14)
-                grid(done)
+                grid(done, index)
             }
         }
     }
 
-    private func grid(_ items: [SBWantToTry]) -> some View {
+    private func grid(_ items: [SBWantToTry], _ index: PlaceIndex) -> some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: Theme.spaceLG) {
             ForEach(items) { item in
                 WantToTryTile(item: item,
-                              photoURL: WantToTryPhotos.photo(forNight: item.sourceNightId, in: photoByNight),
-                              model: model)
+                              face: placeNights.face(of: item.placeRef, sourceNightId: item.sourceNightId,
+                                                     index: index, blocked: blocks.ids),
+                              model: model, onOpen: { open(item) })
             }
         }
     }
 
-    /// One read for every source night on the list, then one signing pass for the photos shown.
-    /// A failed read keeps the photos already on screen.
-    private func loadPhotos() async {
-        let ids = sourceNightIds
-        guard !ids.isEmpty,
-              let rows = try? await SupabaseAPI.shared.fetchNightPhotoRows(nightIds: ids, withStops: false)
-        else { return }
-        let first = WantToTryPhotos.firstPhotos(rows.map { (nightId: $0.nightId, url: $0.url) })
-        let shown = await SupabaseAPI.shared.resolveNightPhotoURLs(Array(first.values))
-        guard !Task.isCancelled else { return }
-        // A stored value that isn't in our own bucket gets no link, so its tile has no photo.
-        photoByNight = first.compactMapValues { shown[$0] }
+    private func open(_ item: SBWantToTry) {
+        FaceliftHaptics.play(.open)
+        if let nightId = UserLists.nightId(item.sourceNightId) {
+            openedNight = OpenedNight(id: nightId)
+        } else {
+            openedPlace = item.placeRef
+        }
     }
 
     private var emptyState: some View {
@@ -251,6 +276,7 @@ struct WantToTryView: View {
         adding = false
         switch result {
         case .added:
+            FaceliftHaptics.success()
             if query == typed { query = "" }
         case .alreadyOpen:
             if query == typed { query = "" }
@@ -263,12 +289,13 @@ struct WantToTryView: View {
 
 // MARK: - Tile
 
-/// One saved place or night: its photo (or an icon), the name, when it was added (or done),
-/// the user's note, and a menu to edit the note or remove it.
+/// One saved place or night: its picture, the name, when it was added (or done), the user's note,
+/// and a menu to edit the note or remove it. The picture and the words open it.
 private struct WantToTryTile: View {
     let item: SBWantToTry
-    let photoURL: String?
+    let face: PlaceFace
     @ObservedObject var model: WantToTryModel
+    let onOpen: () -> Void
     @State private var editing = false
     @State private var draft = ""
     @State private var busy = false
@@ -276,28 +303,18 @@ private struct WantToTryTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
-            picture
+            Button(action: onOpen) { picture }
+                .buttonStyle(.pressResponse)
+                .accessibilityHidden(true)
                 .overlay(alignment: .topTrailing) { options }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.placeName)
-                    .font(Theme.body.weight(.semibold))
-                    .foregroundColor(item.isDone ? Theme.textSecondary : Theme.text)
-                    .strikethrough(item.isDone, color: Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(meta).font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !editing, hasNote {
-                    Text(item.note ?? "")
-                        .font(Theme.caption).foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, Theme.spaceXS)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(WantToTryPhotos.accessibilityLabel(
-                name: item.placeName, meta: meta, note: editing ? nil : item.note))
+            Button(action: onOpen) { words }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(WantToTryPhotos.accessibilityLabel(
+                    name: item.placeName, meta: meta, note: editing ? nil : item.note))
+                .accessibilityHint(isNight ? "Opens the night" : "Opens the place")
+                .accessibilityAddTraits(.isButton)
 
             if editing {
                 TextField("What do you want to try there?", text: $draft, axis: .vertical)
@@ -327,44 +344,39 @@ private struct WantToTryTile: View {
         }
     }
 
-    /// A square: the night's photo, or the icon on accent wash while there is none
-    /// (no source night, no photo, still loading, or a link that didn't load).
-    private var picture: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay {
-                if let url = photoURL, let u = URL(string: url) {
-                    AsyncImage(url: u) { phase in
-                        switch phase {
-                        case .success(let image):
-                            image.resizable().scaledToFill()
-                                .overlay(alignment: .topLeading) { if item.isDone { doneBadge } }
-                        case .failure:
-                            // A link that ran out: the screen signs its photos again.
-                            fallback.onAppear { SignedPhotoFailure.report(url) }
-                        default:
-                            fallback
-                        }
-                    }
-                } else {
-                    fallback
-                }
+    private var isNight: Bool { UserLists.nightId(item.sourceNightId) != nil }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.placeName)
+                .font(Theme.body.weight(.semibold))
+                .foregroundColor(item.isDone ? Theme.textSecondary : Theme.text)
+                .strikethrough(item.isDone, color: Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(meta).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if !editing, hasNote {
+                Text(item.note ?? "")
+                    .font(Theme.caption).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Theme.spaceXS)
             }
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
-            .accessibilityHidden(true)
-    }
-
-    private var fallback: some View {
-        ZStack {
-            Theme.accentWash
-            Image(systemName: icon)
-                .font(Theme.score)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .foregroundColor(item.isDone ? Theme.textSecondary : Theme.accent)
         }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
-    /// Marks a done item whose photo covers the checkmark icon.
+    /// A square: a photo taken there (or the saved night's), else the shared fallback.
+    private var picture: some View {
+        PlaceThumb(face: face, isNight: isNight, looksAround: true, glyphSize: 30)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay(alignment: .bottomTrailing) { if item.isDone { doneBadge } }
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusMD))
+    }
+
+    /// Marks a done item.
     private var doneBadge: some View {
         Image(systemName: "checkmark")
             .font(Theme.caption.weight(.semibold))
@@ -421,14 +433,9 @@ private struct WantToTryTile: View {
 
     private var hasNote: Bool { !(item.note ?? "").isEmpty }
 
-    private var icon: String {
-        if item.isDone { return "checkmark" }
-        return item.sourceNightId == nil ? "mappin" : "moon.stars"
-    }
-
     /// "Place · added 2h ago", "Night · done yesterday".
     private var meta: String {
-        let kind = item.sourceNightId == nil ? "Place" : "Night"
+        let kind = isNight ? "Night" : "Place"
         let when: String
         if let done = item.doneAt {
             when = agoPhrase(done).map { "done \($0)" } ?? "done"
@@ -588,6 +595,7 @@ struct SaveToListButton: View {
             pendingKeys.remove(target)
             switch result {
             case .added, .alreadyOpen:
+                FaceliftHaptics.success()
                 savedKeys.insert(target)
             case .failed(let message):
                 let text = "\(draft.placeName) wasn't saved. \(message)"

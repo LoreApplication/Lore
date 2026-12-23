@@ -5740,7 +5740,7 @@ extension SupabaseAPI {
     }
 
     /// Public profiles keyed by lowercased id. Ids the view doesn't return are just absent.
-    private func publicProfiles(ids: [String]) async -> [String: SBProfile] {
+    func publicProfiles(ids: [String]) async -> [String: SBProfile] {
         var out: [String: SBProfile] = [:]
         for chunk in chunked(Array(Set(ids))) {
             guard let data = try? await call("/rest/v1/public_profiles", params: [

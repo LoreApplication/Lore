@@ -120,7 +120,9 @@ final class WantToTryModel: ObservableObject {
     private func rows(sortedBy sort: WantToTrySort) -> (open: [SBWantToTry], done: [SBWantToTry]) {
         if let kept = sortedRows[sort] { return kept }
         let all = Self.sorted(items, by: sort)
-        let fresh = (open: all.filter { !$0.isDone }, done: all.filter { $0.isDone })
+        let open = all.filter { !$0.isDone }
+        let hidden = Set(Self.repeats(items).map(\.id))
+        let fresh = (open: open, done: all.filter { $0.isDone && !hidden.contains($0.id) })
         sortedRows[sort] = fresh
         sortPasses += 1
         return fresh
@@ -150,12 +152,43 @@ final class WantToTryModel: ObservableObject {
         }
     }
 
-    /// Returns nil on success, or a short error to show.
+    /// Done rows the list leaves out: the same place or night is on it already, still to try (it
+    /// was saved again after a visit) or done more recently.
+    static func repeats(_ rows: [SBWantToTry]) -> [SBWantToTry] {
+        let done = rows.filter(\.isDone).sorted { ($0.doneAt ?? "", $0.id) > ($1.doneAt ?? "", $1.id) }
+        // By name first, so a long list isn't compared row by row.
+        var kept = Dictionary(grouping: rows.filter { !$0.isDone }) { normalizedPlaceName($0.placeName) }
+        var hidden: [SBWantToTry] = []
+        for row in done {
+            let key = normalizedPlaceName(row.placeName)
+            if (kept[key] ?? []).contains(where: { isSameThing($0, row) }) {
+                hidden.append(row)
+            } else {
+                kept[key, default: []].append(row)
+            }
+        }
+        return hidden
+    }
+
+    /// The same saved night, or the same place (two bars with one name aren't).
+    private static func isSameThing(_ a: SBWantToTry, _ b: SBWantToTry) -> Bool {
+        let nights = (wantToTryNightId(a.sourceNightId), wantToTryNightId(b.sourceNightId))
+        guard nights.0 == nil, nights.1 == nil else { return nights.0 == nights.1 }
+        return PlaceMatch.same(a.placeRef, b.placeRef)
+    }
+
+    /// Returns nil on success, or a short error to show. Removing a done row takes the older
+    /// visits it stood for with it, so it doesn't come straight back.
     func delete(_ item: SBWantToTry) async -> String? {
         await changing { () -> String? in
             do {
                 try await SupabaseAPI.shared.deleteWantToTry(id: item.id)
                 items.removeAll { $0.id == item.id }
+                guard item.isDone else { return nil }
+                for older in items where older.isDone && Self.isSameThing(older, item) {
+                    try await SupabaseAPI.shared.deleteWantToTry(id: older.id)
+                    items.removeAll { $0.id == older.id }
+                }
                 return nil
             } catch { return plainMessage(error, fallback: "Try again.") }
         }

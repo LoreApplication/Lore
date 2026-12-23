@@ -795,6 +795,9 @@ struct ScreenshotHarness: View {
                 } else if ListsShots.screens.contains(screen) {
                     // The Lists tab (`ListsShots.screens`, ListsHomeView.swift).
                     ListsShotScreen(name: screen)
+                } else if PlaceShots.screens.contains(screen) {
+                    // The place page (`PlaceShots.screens`, PlaceShots.swift).
+                    PlaceShotScreen(name: screen)
                 } else {
                     EmptyView()
                 }

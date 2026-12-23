@@ -237,7 +237,7 @@ struct ProfileView: View {
         .sheet(item: $headerSheet) { sheet in
             let shown = Binding(get: { headerSheet != nil }, set: { if !$0 { headerSheet = nil } })
             switch sheet {
-            case .wantToTry: WantToTryView(isPresented: shown)
+            case .wantToTry: WantToTryView(library: model, isPresented: shown)
             // Blocked users, follow requests, the Private account switch, Log out, Delete
             // account and the rest live in Settings.
             case .settings: SettingsView(model: model, auth: auth, profile: profile, privacy: privacy, isPresented: shown,

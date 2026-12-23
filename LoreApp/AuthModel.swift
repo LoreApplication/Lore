@@ -659,6 +659,8 @@ final class AuthModel: ObservableObject {
         ExplorePhotoIndex.shared.clear()
         // The feed's nights that Explore's week sections read.
         WeekNightIndex.shared.clear()
+        // Friends' nights and photos kept for the place pages and Lists.
+        PlaceNightsStore.shared.clear()
         // The friends' nights this account has scrolled past, which the feed leaves out.
         WeekSeenStore.shared.clear()
         // The plans you sent and joined.

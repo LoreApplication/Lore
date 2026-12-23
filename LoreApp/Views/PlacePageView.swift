@@ -1,196 +1,373 @@
 import SwiftUI
+import MapKit
 import LoreCore
 
-/// Everything about one place across all your nights: header + Maps link,
-/// visit/best/average stats, and the list of nights you went there (each taps
-/// through to that night's recap). Opened by tapping a row in Spots.
-struct SpotDetailView: View {
-    let spot: Venue            // the tapped instance — supplies name/category/meta
+/// The one page about a place, wherever it's opened from: its photos (or its map), its name and
+/// neighborhood, where it stands with you once scores are unlocked, Save, Apple Maps, and the
+/// nights you and your friends had there. A part with nothing in it isn't drawn.
+///
+/// Inside a `NavigationStack`, push `PlacePageView`. From anywhere else, present `PlaceSheet`.
+/// What shows and which nights count are LoreCore's (PlacePage.swift).
+struct PlacePageView: View {
+    let place: PlaceRef
     @ObservedObject var model: AppModel
-    @Binding var isPresented: Bool
+    @ObservedObject private var store: PlaceNightsStore
+    @ObservedObject private var blocks = BlockList.shared
+    @StateObject private var wantToTry: WantToTryModel
+    @StateObject private var lists: UserListsModel
 
-    @State private var recapId: String? = nil
+    /// Nil until the photos have been asked for once.
+    @State private var photos: [PlacePhoto]? = nil
+    /// The nights those photos were asked for. Friends' nights can still add to them.
+    @State private var askedFor: [String]? = nil
+    @State private var saving = false
+    @State private var opened: OpenedNight? = nil
+    @State private var pager: PhotoPage? = nil
+    @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The category icon's circle grows with the text beside it.
-    @ScaledMetric(relativeTo: .title2) private var iconCircle: CGFloat = 40
 
-    /// All venue instances that share this place's name (one per night visited).
-    private var visits: [Venue] {
-        model.db.items.values
-            .filter { $0.name.caseInsensitiveCompare(spot.name) == .orderedSame }
-            .sorted { dateOf($0) > dateOf($1) }   // newest first
-    }
-    private func dateOf(_ v: Venue) -> String { model.db.evenings[v.eveningId]?.date ?? "" }
-
-    private var scores: [Double] { visits.compactMap { model.venueScores[$0.id] } }
-    private var bestScore: Double? { scores.max() }
-    private var avgScore: Double? {
-        scores.isEmpty ? nil : ((scores.reduce(0, +) / Double(scores.count)) * 10).rounded() / 10
+    /// `wantToTry` and `lists`: the screen's own, so what's saved here shows there at once. A
+    /// screen without them leaves them out. `store` is for tests and screenshots.
+    @MainActor
+    init(place: PlaceRef, model: AppModel, wantToTry: WantToTryModel? = nil, lists: UserListsModel? = nil,
+         store: PlaceNightsStore? = nil) {
+        self.place = place
+        _model = ObservedObject(wrappedValue: model)
+        _store = ObservedObject(wrappedValue: store ?? PlaceNightsStore.shared)
+        _wantToTry = StateObject(wrappedValue: wantToTry ?? WantToTryModel())
+        _lists = StateObject(wrappedValue: lists ?? UserListsModel())
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    header
-                    stats
-                    visitsList
+        let index = store.index(for: model, blocked: blocks.ids)
+        let visits = index.visits(to: place)
+        let shown = index.filled(place)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                let state = topState(shown, visits: visits)
+                top(state, shown, type: index.type(of: place))
+                VStack(alignment: .leading, spacing: Theme.spaceXL) {
+                    heading(shown, visits: visits)
+                    if !place.isPrivate { actions(state, shown, type: index.type(of: place)) }
+                    nights(PlacePage.nights(visits))
                 }
-                .padding(18).padding(.bottom, 24)
+                .padding(.horizontal, Theme.pageEdge)
             }
-            .background(Theme.background.ignoresSafeArea())
-            .navigationTitle("Spot")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { isPresented = false }.foregroundColor(Theme.textSecondary)
-                }
-            }
-            .sheet(item: Binding(
-                get: { recapId.map { IdStr(value: $0) } },
-                set: { recapId = $0?.value }
-            )) { item in
-                NightRecapView(eveningId: item.value, model: model,
-                               isPresented: Binding(
-                                 get: { recapId != nil },
-                                 set: { if !$0 { recapId = nil } }
-                               ))
-            }
+            .padding(.bottom, Theme.spaceXXL)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .navigationTitle(PlacePage.title)
+        .navigationBarTitleDisplayMode(.inline)
+        // Someone who can see a night now may not in a minute: friends' nights are asked for again.
+        .task { await store.refresh(maxAge: 60) }
+        .task { if !place.isPrivate { await wantToTry.refresh() } }
+        .task { if !place.isPrivate, LaunchFlags.listsV2 { await lists.refresh() } }
+        // Signed links: loads the photos, and again before the links run out.
+        .signedPhotoReload(id: visits.map(\.night.id)) { await loadPhotos(visits) }
+        .sheet(isPresented: $saving) {
+            SaveToListSheet(placeName: shown.name, placeId: shown.placeId, lat: shown.latitude, lng: shown.longitude,
+                            isPresented: $saving, lists: lists, wantToTry: wantToTry)
+        }
+        .nightSheet($opened, model: model)
+        .fullScreenCover(item: $pager) { page in
+            PhotoPagerView(urls: shownPhotos.map(\.url), startIndex: page.index)
         }
     }
 
-    // MARK: Header
+    // MARK: Photos
 
-    /// At accessibility sizes the category icon (which grows with the text) sits above the name,
-    /// so the name has the whole width. Beside it, "Bar Pisellino" wrapped a word per line.
-    static func iconAboveName(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+    /// Without anyone blocked since they loaded. Until they load, the picture the list had.
+    private var shownPhotos: [PlacePhoto] {
+        let known = photos ?? store.cover(of: place, blocked: blocks.ids).map { [$0] } ?? []
+        return known.filter { photo in !blocks.contains(photo.ownerId) }
+    }
 
-    private var header: some View {
-        let nameRow = Self.iconAboveName(at: typeSize)
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-        return VStack(alignment: .leading, spacing: 8) {
-            nameRow {
-                Image(systemName: spot.category.icon)
-                    .scaledFont(size: 16)
-                    .foregroundColor(Theme.accent)
-                    .frame(width: iconCircle, height: iconCircle)
-                    .background(Theme.accentWash)
-                    .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(spot.name)
-                        .scaledFont(size: 24, weight: .bold, design: .serif)
-                        .foregroundColor(Theme.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(spot.category.label + (spot.subtype != nil ? " · \(spot.subtype!)" : ""))
-                        .scaledFont(size: 12.5)
-                        .foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if spot.area != nil || spot.price != nil {
-                PlaceMeta(area: spot.area, price: spot.price)
-            }
-            Link(destination: mapsURL(spot.name)) {
-                HStack(spacing: 5) {
-                    Image(systemName: "mappin.and.ellipse")
-                    Text("Open in Maps")
-                }
-                .scaledFont(size: 13, weight: .semibold)
-                .foregroundColor(Theme.accent)
-                .minTapTarget(alignment: .leading)
-            }
+    /// A failed read keeps the photos already showing; with none, the page goes on without them.
+    private func loadPhotos(_ visits: [PlaceVisit]) async {
+        do {
+            let fresh = try await store.photos(of: visits)
+            guard !Task.isCancelled else { return }
+            photos = fresh
+            askedFor = visits.map(\.night.id)
+        } catch {
+            guard !Task.isCancelled else { return }
+            if photos == nil { photos = store.cover(of: place, blocked: blocks.ids).map { [$0] } ?? [] }
+            askedFor = visits.map(\.night.id)
         }
     }
 
-    // MARK: Stats
+    // MARK: The top
 
-    /// Three tiles side by side, or one under the other at accessibility sizes, where a
-    /// third of the width can't hold "average" at that size.
-    static func statsStack(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
+    static let photoHeight: CGFloat = 320
+    static let mapHeight: CGFloat = 240
+    static let smallMapHeight: CGFloat = 140
+    static let radius: CGFloat = 28
 
-    private var stats: some View {
-        let layout = Self.statsStack(at: typeSize)
-            ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+    private func topState(_ shown: PlaceRef, visits: [PlaceVisit]) -> PlacePage.Top {
+        let nightsLoading = !place.isPrivate && store.friendsLoad == .loading
+        return PlacePage.top(photoCount: shownPhotos.count,
+                             loading: nightsLoading || askedFor != visits.map(\.night.id),
+                             hasSpot: shown.coordinate != nil)
+    }
+
+    @ViewBuilder
+    private func top(_ state: PlacePage.Top, _ shown: PlaceRef, type: ExplorePlaceType) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+        Group {
+            switch state {
+            case .photos:
+                photoPages(shownPhotos.map(\.url), type: type).frame(height: Self.photoHeight)
+            case .loading:
+                ExplorePhotoPlaceholder(type: type, glyphSize: 40).frame(height: Self.mapHeight)
+                    .accessibilityHidden(true)
+            case .map:
+                map(shown, type: type, height: Self.mapHeight)
+            case .mark:
+                ExplorePhotoPlaceholder(type: type, glyphSize: 40).frame(height: Self.mapHeight)
+                    .accessibilityHidden(true)
+            }
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1).allowsHitTesting(false))
+        .padding(.horizontal, CGFloat(SpruceCard.screenEdge))
+        .padding(.top, Theme.spaceSM)
+    }
+
+    /// Swipe for more; a tap opens the photo full screen, as everywhere else.
+    private func photoPages(_ urls: [String], type: ExplorePlaceType) -> some View {
+        TabView {
+            ForEach(Array(urls.enumerated()), id: \.element) { i, url in
+                Button { pager = PhotoPage(index: i) } label: {
+                    PlaceThumb(face: PlaceFace(url: url, type: type), glyphSize: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Photo \(i + 1) of \(urls.count)")
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: urls.count > 1 ? .always : .never))
+    }
+
+    /// Still: a tap opens Apple Maps. VoiceOver has the button under it instead.
+    @ViewBuilder
+    private func map(_ shown: PlaceRef, type: ExplorePlaceType, height: CGFloat) -> some View {
+        if let at = shown.coordinate {
+            let center = CLLocationCoordinate2D(latitude: at.latitude, longitude: at.longitude)
+            Map(initialPosition: .region(MKCoordinateRegion(
+                    center: center, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))),
+                interactionModes: []) {
+                Marker(shown.name, systemImage: type.symbolName, coordinate: center)
+                    .tint(Color(uiColor: ExploreInk.place(type)))
+            }
+            .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
+            .frame(height: height)
+            // A spot learned after the page opened: a new map, framed on it.
+            .id("\(at.latitude),\(at.longitude)")
+            .onTapGesture { openMaps(shown) }
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func openMaps(_ shown: PlaceRef) {
+        guard let url = AppleMapsLink.url(for: shown) else { return }
+        openURL(url)
+    }
+
+    // MARK: Name
+
+    private func heading(_ shown: PlaceRef, visits: [PlaceVisit]) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceSM) {
+            Text(shown.name)
+                .font(Facelift.Fonts.title).foregroundColor(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let area = shown.area {
+                Text(area)
+                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let standing = Self.standing(visits, model: model) { standingRow(standing) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Your score and rank here: hidden until stop scores unlock, as everywhere.
+    static func standing(_ visits: [PlaceVisit], model: AppModel) -> PlacePage.Standing? {
+        let mine = Set(visits.filter(\.night.isYours).flatMap { $0.stops.compactMap(\.stopId) })
+        return PlacePage.standing(stopIds: mine, db: model.db, scores: model.venueScores,
+                                  scoresVisible: model.stopScoresVisible)
+    }
+
+    private func standingRow(_ standing: PlacePage.Standing) -> some View {
+        let layout = Self.stacks(at: typeSize)
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Theme.spaceSM))
+            : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
         return layout {
-            ForEach(Self.statTiles(visits: visits.count, best: bestScore, average: avgScore,
-                                   scoresVisible: model.stopScoresVisible), id: \.label) { tile in
-                statTile(value: tile.value, label: tile.label)
+            if let score = standing.score {
+                ScorePill(.stop(score: score, bucket: nil, scoresVisible: true), small: true)
+            }
+            if let line = standing.line {
+                Text(line)
+                    .font(Theme.meta).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .accessibilityElement(children: .combine)
     }
 
-    struct StatTile: Equatable {
-        let value: String
-        let label: String
-    }
+    /// At accessibility sizes things side by side go one under the other.
+    static func stacks(at size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
-    /// The visit count, then best and average once stop scores unlock. Until then the numbers
-    /// stay hidden here as on the Spots tab.
-    static func statTiles(visits: Int, best: Double?, average: Double?, scoresVisible: Bool) -> [StatTile] {
-        var tiles = [StatTile(value: "\(visits)", label: visits == 1 ? "visit" : "visits")]
-        guard scoresVisible else { return tiles }
-        if let best { tiles.append(StatTile(value: String(format: "%.1f", best), label: "best")) }
-        if let average, visits > 1 {
-            tiles.append(StatTile(value: String(format: "%.1f", average), label: "average"))
+    // MARK: Save and Apple Maps
+
+    private func actions(_ state: PlacePage.Top, _ shown: PlaceRef, type: ExplorePlaceType) -> some View {
+        VStack(alignment: .leading, spacing: Theme.spaceMD) {
+            saveButton(shown)
+            VStack(spacing: 0) {
+                if PlacePage.showsSmallMap(state, hasSpot: shown.coordinate != nil) {
+                    map(shown, type: type, height: Self.smallMapHeight)
+                }
+                mapsRow(shown)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+            .faceliftCard(radius: Self.radius)
         }
-        return tiles
     }
 
-    /// One visit's pill: Loved / Fine / Meh from its bucket until stop scores unlock.
-    static func visitPill(_ v: Venue, model: AppModel) -> ScorePillContent {
-        .stop(score: model.venueScores[v.id], bucket: v.bucket, scoresVisible: model.stopScoresVisible)
-    }
-
-    private func statTile(value: String, label: String) -> some View {
-        VStack(spacing: 3) {
-            Text(value).scaledFont(size: 22, weight: .bold, design: .serif).foregroundColor(Theme.accent)
-                .lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).scaledFont(size: 11).foregroundColor(Theme.textSecondary)
-                .lineLimit(1).minimumScaleFactor(0.7)
+    private func savedOn(_ shown: PlaceRef) -> [String] {
+        let open: [PlaceRef] = wantToTry.openItems(sortedBy: .added)
+            .filter { ListItemKind.of(sourceNightId: $0.sourceNightId) == .place }.map(\.placeRef)
+        var onLists: [(name: String, places: [PlaceRef])] = []
+        for list in lists.lists {
+            let items = lists.items(in: list).filter { ListItemKind.of(sourceNightId: $0.sourceNightId) == .place }
+            onLists.append((name: list.name, places: items.map(\.placeRef)))
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(Theme.surface)
-        .cornerRadius(14)
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border, lineWidth: 1))
+        return PlacePage.savedOn(shown, wantToTry: open, lists: onLists)
     }
 
-    // MARK: Visits
+    private func saveButton(_ shown: PlaceRef) -> some View {
+        let savedOn = self.savedOn(shown)
+        let isSaved = !savedOn.isEmpty
+        return Button { saving = true } label: {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: isSaved ? "bookmark.fill" : "bookmark").accessibilityHidden(true)
+                Text(PlacePage.saveTitle(savedOn: savedOn))
+            }
+            .font(Theme.body.weight(.semibold))
+            .foregroundColor(isSaved ? Theme.text : Facelift.Colors.ink)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background { FaceliftAccentGround(shape: Capsule(), on: !isSaved) }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.pressResponse)
+        .accessibilityLabel(PlacePage.saveSpoken(savedOn: savedOn))
+        .accessibilityHint("Choose where to save it")
+        .accessibilityIdentifier("place.save")
+    }
 
-    private var visitsList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            FieldLabel(label: visits.count == 1 ? "The night" : "Your nights here")
-            ForEach(visits) { v in
-                if let ev = model.db.evenings[v.eveningId] {
-                    Button(action: { recapId = ev.id }) {
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(ev.title)
-                                    .scaledFont(size: 14.5, weight: .semibold)
-                                    .foregroundColor(Theme.text).lineLimit(Self.rowLineLimit(at: typeSize))
-                                Text(revealSubtitle(dateLabel: formatNightDate(ev.date), person: ev.person))
-                                    .scaledFont(size: 12).foregroundColor(Theme.textSecondary)
-                                    .lineLimit(Self.rowLineLimit(at: typeSize))
+    private func mapsRow(_ shown: PlaceRef) -> some View {
+        Button { openMaps(shown) } label: {
+            HStack(spacing: Theme.spaceSM) {
+                Image(systemName: "map").foregroundColor(Theme.accent).accessibilityHidden(true)
+                Text(PlacePage.mapsTitle)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Theme.spaceSM)
+                Image(systemName: "arrow.up.right")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary).accessibilityHidden(true)
+            }
+            .font(Theme.body.weight(.semibold)).foregroundColor(Theme.text)
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 16).padding(.vertical, Theme.spaceMD)
+            .frame(minHeight: Theme.minTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(PlacePage.mapsTitle)
+        .accessibilityIdentifier("place.maps")
+    }
+
+    // MARK: Nights here
+
+    @ViewBuilder
+    private func nights(_ nights: [PlaceNight]) -> some View {
+        let failed = !place.isPrivate && store.friendsLoad == .failed
+        if !nights.isEmpty || failed {
+            VStack(alignment: .leading, spacing: Theme.spaceSM) {
+                FaceliftSectionLabel(title: PlacePage.nightsTitle)
+                if !nights.isEmpty {
+                    LazyVStack(spacing: 0) {
+                        ForEach(nights) { night in
+                            if night.id != nights.first?.id {
+                                Rectangle().fill(Facelift.Colors.line).frame(height: 1).accessibilityHidden(true)
                             }
-                            Spacer(minLength: 0)
-                            ScorePill(Self.visitPill(v, model: model), small: true)
-                            Image(systemName: "chevron.right")
-                                .scaledFont(size: 11).foregroundColor(Theme.textSecondary)
+                            nightRow(night)
                         }
-                        .padding(12)
-                        .background(Theme.surface)
-                        .cornerRadius(12)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border, lineWidth: 1))
                     }
-                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16).padding(.vertical, Theme.spaceXS)
+                    .faceliftCard(radius: Self.radius)
+                }
+                if failed {
+                    Text(PlacePage.friendsFailed)
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    TextLinkButton(title: "Try again") { Task { await store.refresh(maxAge: 0) } }
                 }
             }
         }
     }
 
-    /// A night row's title and date stay on one line up to the largest standard size; at the
-    /// accessibility sizes one line holds a word or two, so they wrap instead of cutting off.
-    static func rowLineLimit(at size: DynamicTypeSize) -> Int? { size.isAccessibilitySize ? nil : 1 }
+    private func nightRow(_ night: PlaceNight) -> some View {
+        Button {
+            FaceliftHaptics.play(.open)
+            opened = OpenedNight(id: night.id)
+        } label: {
+            HStack(spacing: Theme.spaceMD) {
+                if let owner = night.owner {
+                    MatteFace(id: owner.id, name: owner.name, photoURL: owner.photoURL.flatMap { URL(string: $0) },
+                              size: 36, ring: false)
+                        .accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(night.title)
+                        .font(ListsType.rowTitle).foregroundColor(Theme.text)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(PlacePage.nightLine(night))
+                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary).accessibilityHidden(true)
+            }
+            .padding(.vertical, Theme.spaceMD)
+            .frame(minHeight: Theme.minTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the night")
+    }
 }
 
-private struct IdStr: Identifiable { let value: String; var id: String { value } }
+/// The place page as a sheet, with Done: for a screen that isn't in a `NavigationStack`.
+struct PlaceSheet: View {
+    let place: PlaceRef
+    @ObservedObject var model: AppModel
+    @Binding var isPresented: Bool
+    var wantToTry: WantToTryModel? = nil
+    var lists: UserListsModel? = nil
+    /// Tests and screenshots only.
+    var placeNights: PlaceNightsStore? = nil
+
+    var body: some View {
+        NavigationStack {
+            PlacePageView(place: place, model: model, wantToTry: wantToTry, lists: lists, store: placeNights)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("Done") { isPresented = false }.foregroundColor(Theme.accent)
+                    }
+                }
+        }
+    }
+}

@@ -52,7 +52,7 @@ final class ListsHomeTests: XCTestCase {
         }
         XCTAssertEqual(ListsShots.screens, ["lists", "lists-dark", "lists-all", "lists-empty", "lists-bars-only",
                                             "lists-detail-empty-dark", "lists-detail-dark",
-                                            "lists-add-places-dark"])
+                                            "lists-add-places-dark", "lists-want-to-try", "lists-want-to-try-dark"])
     }
     #endif
 

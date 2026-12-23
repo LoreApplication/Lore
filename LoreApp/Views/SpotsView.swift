@@ -47,11 +47,8 @@ struct SpotsView: View {
         .padding(.horizontal, Theme.spaceLG).padding(.top, Theme.spaceSM).padding(.bottom, 90)
         .signedPhotoReload(id: "\(uploads.landed)|\(model.db.items.count)") { await loadPhotos() }
         .sheet(item: $detailSpot) { v in
-            SpotDetailView(spot: v, model: model,
-                           isPresented: Binding(
-                             get: { detailSpot != nil },
-                             set: { if !$0 { detailSpot = nil } }
-                           ))
+            PlaceSheet(place: v.placeRef, model: model, isPresented: Binding(
+                get: { detailSpot != nil }, set: { if !$0 { detailSpot = nil } }))
         }
     }
 

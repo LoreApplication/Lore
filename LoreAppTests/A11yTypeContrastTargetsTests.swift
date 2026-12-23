@@ -56,30 +56,27 @@ final class A11yTypeContrastTargetsTests: XCTestCase {
     /// At accessibility sizes rows that sat side by side stack or wrap, so nothing is cut off.
     func testLayoutsStackOnlyAtAccessibilitySizes() {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
-            XCTAssertFalse(SpotDetailView.statsStack(at: size))
-            XCTAssertEqual(SpotDetailView.rowLineLimit(at: size), 1)
+            XCTAssertFalse(PlacePageView.stacks(at: size))
+            XCTAssertFalse(ListsSavedCard.stacks(at: size))
             XCTAssertFalse(PlacesMapView.legendStacks(at: size))
             XCTAssertEqual(PlaceCallout.lineLimit(at: size), 2)
         }
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
-            XCTAssertTrue(SpotDetailView.statsStack(at: size))
-            XCTAssertNil(SpotDetailView.rowLineLimit(at: size))
+            XCTAssertTrue(PlacePageView.stacks(at: size))
+            XCTAssertTrue(ListsSavedCard.stacks(at: size))
             XCTAssertTrue(PlacesMapView.legendStacks(at: size))
             XCTAssertNil(PlaceCallout.lineLimit(at: size))
         }
     }
 
     /// Preview XL round 1: at accessibility sizes nothing sits beside a name that needs the
-    /// width. Spot detail's icon goes above the name and the timeline's subtype and star / ✕ go
-    /// under the stop's name. Standard sizes keep them side by side. (The feed card and night
+    /// width. The timeline's subtype and star / ✕ go under the stop's name. Standard sizes keep them side by side. (The feed card and night
     /// page are main's round-3 versions now, #214 / #218, with their own XL rules and tests.)
     func testNamesGetTheWholeWidthAtAccessibilitySizes() {
         for size in [DynamicTypeSize.large, .xLarge, .xxxLarge] {
-            XCTAssertFalse(SpotDetailView.iconAboveName(at: size))
             XCTAssertFalse(TimelineStopCard.controlsBelowName(at: size))
         }
         for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
-            XCTAssertTrue(SpotDetailView.iconAboveName(at: size))
             XCTAssertTrue(TimelineStopCard.controlsBelowName(at: size))
         }
     }

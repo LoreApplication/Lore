@@ -177,7 +177,7 @@ struct FindFriendsView: View {
                         .padding(.horizontal, 20).padding(.vertical, 10)
                         .background(Theme.accent).cornerRadius(Theme.radiusLG)
                 }
-                Text("Your contacts are matched privately and never posted. [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html)")
+                Text(LocalizedStringKey(ContactsCopy.matching))
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .tint(Theme.accent)
             }

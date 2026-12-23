@@ -1226,7 +1226,7 @@ struct WhoWasThereView: View {
 
     // From Contacts: the system picker.
     @State private var pickingContacts = false
-    /// Picked contacts, newest last. Only their rows' data: never uploaded or stored.
+    /// Picked contacts, newest last. Only their rows' data, for this screen.
     @State private var contactResults: [ContactPickResult]
     @State private var matching = false
     @State private var contactNote: String?

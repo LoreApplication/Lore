@@ -8,7 +8,8 @@ import Foundation
 //   * on Lore: tagged on the night (see `nightTagNeedsFollow`), with Follow offered when you
 //     don't follow them yet;
 //   * not on Lore: their name goes in the typed person, and "Invite <Name> to Lore" is offered.
-// Only the numbers of the picked contacts leave the phone. Nothing about them is stored.
+// The numbers of the picked contacts are sent to be matched, and aren't stored. For someone not on
+// Lore, the night keeps the name and a keyed hash of the number (`pending_night_tags`).
 
 /// Whether the server needs you to follow someone before you can tag them on your night.
 /// It doesn't: `night_tags_insert` (supabase/migrations/20261208060000_night_tags.sql) only

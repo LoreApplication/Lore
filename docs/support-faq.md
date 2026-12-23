@@ -28,7 +28,7 @@ It goes straight onto your list. There's nothing to compare it with yet. Scores 
 Yes. On Profile, open your nights, press and hold a night, and choose **Re-rank**. Or choose **Edit** there and tap **Re-rank night**. Stops can be re-ranked from the same Edit screen.
 
 ### 8. How do I find friends?
-On the Feed, tap **Find Friends**. Search by username, or tap **Sync contacts** to see which of your contacts are already on Lore (numbers are matched privately and never stored). Tap **Follow**. If their account is private, it says **Requested** until they accept.
+On the Feed, tap **Find Friends**. Search by username, or tap **Sync contacts** to see which of your contacts are already on Lore (numbers are checked on Lore's server and not kept). Tap **Follow**. If their account is private, it says **Requested** until they accept.
 
 ### 9. How do I tag someone?
 When you log a night, tap **Tag friends on Lore** under "Who with?". You can also tag one friend on each stop with **Tag a friend here**. You can only tag people you follow. If they follow you back and have notifications on, they'll get a notification. Tags can't be removed or changed in the app yet; email us if you need one taken off.

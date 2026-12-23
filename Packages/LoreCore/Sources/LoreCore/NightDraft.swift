@@ -8,7 +8,9 @@ import Foundation
 // APIs, so it can be tested with fixtures:
 //
 // 1. `NightVisitLog` keeps the phone's recent visits (upsert and prune).
-// 2. `NightDraftRules.window` is the night: 6 PM to 7 AM (`nightAfterMidnightEndHour`).
+// 2. `NightDraftRules.window` is the night: 6 PM to 7 AM (`nightAfterMidnightEndHour`). Its photos
+//    and visits are read from 2 PM (`NightDraftRules.photoWindow`), so the afternoon before a night
+//    out is on the draft; an afternoon with no evening after it isn't a night.
 // 3. `NightDraftRules.candidateStops` turns the night's visits and photos into stops: it leaves
 //    out where you slept, merges a stay that Core Location split in two, gives each photo to the
 //    stop it was taken at, and clusters located photos with no visit into stops of their own.
@@ -310,7 +312,8 @@ public enum NightVisitLog {
 public enum NightDraftRules {
     /// The night starts at 6 PM (the "Out last night?" reminder's start).
     public static let nightStartHour = lastNightReminderNightStartHour
-    /// Visits and photos are collected from 2 PM — matching "Add past nights".
+    /// Visits and photos are collected from 2 PM — matching "Add past nights" (Ben's call, Dec 23).
+    /// The app reads the photo library for `photoWindow`, which starts here, not for `window`.
     /// Only nights with activity at or after `nightStartHour` (6 PM) produce a morning draft.
     public static let draftWindowStartHour = 14
     /// The draft is offered until 7 PM the day after (12 hours after the night ends).
@@ -385,6 +388,16 @@ public enum NightDraftRules {
         return DateInterval(start: start, end: end)
     }
 
+    /// When night `nightDate`'s photos (and how the phone was moving) are read: from 2 PM that day
+    /// (`draftWindowStartHour`) to the end of `window`. Nil for a date that isn't one.
+    public static func photoWindow(nightDate: String, calendar: Calendar) -> DateInterval? {
+        guard let night = window(nightDate: nightDate, calendar: calendar),
+              let start = calendar.date(bySettingHour: draftWindowStartHour, minute: 0, second: 0, of: night.start),
+              start <= night.start
+        else { return nil }
+        return DateInterval(start: start, end: night.end)
+    }
+
     /// The night a morning draft at `now` is about: last night, once it's over (7 AM) and until
     /// 7 PM. Nil the rest of the time (the night isn't over yet, or it's too late in the day).
     public static func draftNight(now: Date, calendar: Calendar) -> String? {
@@ -451,8 +464,7 @@ public enum NightDraftRules {
     public static func nightVisits(_ log: [DraftVisit], nightDate: String, now: Date,
                                    calendar: Calendar) -> [DraftStop] {
         guard let window = window(nightDate: nightDate, calendar: calendar),
-              let day = storedDayDate(nightDate, timeZone: calendar.timeZone),
-              let draftStart = calendar.date(bySettingHour: draftWindowStartHour, minute: 0, second: 0, of: day)
+              let draftStart = photoWindow(nightDate: nightDate, calendar: calendar)?.start
         else { return [] }
         let homes = sleepPlaces(in: log, now: now, calendar: calendar)
         let kept = log.filter { v in
@@ -505,14 +517,14 @@ public enum NightDraftRules {
     ///   (at least `minPhotosForPhotoStop`).
     /// - A photo with no location goes to the stop it was taken during, or the nearest in time
     ///   within `unlocatedPhotoReach`.
-    /// Photos outside the night, screenshots, and ones that fit no stop are left out. So are ones
-    /// taken on the way somewhere (`PhotoMotion`), unless they were taken at a visit.
+    /// Photos from before 2 PM or after the night, screenshots, and ones that fit no stop are left
+    /// out. So are ones taken on the way somewhere (`PhotoMotion`), unless they were taken at a
+    /// visit, and ones from before 6 PM where you sleep: an afternoon at home isn't a stop.
     /// Stops oldest first.
     public static func candidateStops(visits log: [DraftVisit], photos: [DraftPhoto], nightDate: String,
                                       now: Date, calendar: Calendar) -> [DraftStop] {
         guard let window = window(nightDate: nightDate, calendar: calendar),
-              let day = storedDayDate(nightDate, timeZone: calendar.timeZone),
-              let draftStart = calendar.date(bySettingHour: draftWindowStartHour, minute: 0, second: 0, of: day)
+              let draftStart = photoWindow(nightDate: nightDate, calendar: calendar)?.start
         else { return [] }
         var stops = nightVisits(log, nightDate: nightDate, now: now, calendar: calendar)
         let nightPhotos = photos
@@ -521,6 +533,11 @@ public enum NightDraftRules {
 
         let located = nightPhotos.filter(\.hasLocation)
         let moving = PhotoMotion.unsettled(located.compactMap { p in p.fix.map { (p.takenAt, $0) } })
+        let homes = sleepPlaces(in: log, now: now, calendar: calendar)
+        func isAfternoonAtHome(_ photo: DraftPhoto) -> Bool {
+            guard photo.takenAt < window.start, let lat = photo.latitude, let lon = photo.longitude else { return false }
+            return homes.contains { draftDistanceMeters($0.latitude, $0.longitude, lat, lon) <= homeMeters }
+        }
         var leftover: [DraftPhoto] = []
         // A clip is one of the stop's media, kept apart from its photos: it's never uploaded.
         func add(_ photo: DraftPhoto, to i: Int) {
@@ -529,7 +546,7 @@ public enum NightDraftRules {
         for (n, photo) in located.enumerated() {
             if let i = nearestStop(for: photo, in: stops) {
                 add(photo, to: i)
-            } else if !moving.contains(n) {
+            } else if !moving.contains(n), !isAfternoonAtHome(photo) {
                 leftover.append(photo)
             }
         }
@@ -548,6 +565,19 @@ public enum NightDraftRules {
             stops[i].clipIds.sort { (order[$0] ?? 0) < (order[$1] ?? 0) }
         }
         return stops
+    }
+
+    /// The most stops a draft looks up places for.
+    public static let maxLookups = 8
+
+    /// The stops worth looking up: at most `limit`, oldest first. The night's come first, then the
+    /// latest of the afternoon's, so a long day out never pushes the night off its own draft.
+    public static func lookupStops(_ stops: [DraftStop], nightDate: String, calendar: Calendar,
+                                   limit: Int = maxLookups) -> [DraftStop] {
+        guard stops.count > limit, let night = window(nightDate: nightDate, calendar: calendar) else { return stops }
+        let evening = stops.filter { $0.departure >= night.start }.prefix(limit)
+        let afternoon = stops.filter { $0.departure < night.start }.suffix(limit - evening.count)
+        return (afternoon + evening).sorted { $0.arrival < $1.arrival }
     }
 
     /// The stop a located photo was taken at: within `photoMeters`, during the stay (with

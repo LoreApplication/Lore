@@ -103,7 +103,7 @@ public enum PhotoSuggestRules {
     /// in `calendar`'s time zone. A night runs past midnight, so 1:30 AM belongs to the evening
     /// before it, as it does everywhere in Lore (the morning draft, `visitNightDate`, a stop's place
     /// on the timeline), and no photo is ever offered on two dates. It starts at 7 AM and not at the
-    /// draft's 6 PM because this is what you ask for, not what Lore fills in: lunch or a day party
+    /// draft's 2 PM because this is what you ask for, not what Lore fills in: lunch or a day party
     /// counts. Nil for a date that isn't one.
     public static func window(date: String, calendar: Calendar) -> DateInterval? {
         guard let day = storedDayDate(date, timeZone: calendar.timeZone),

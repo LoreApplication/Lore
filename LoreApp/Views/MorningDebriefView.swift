@@ -731,8 +731,9 @@ final class AutoDraftModel: ObservableObject {
                             now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) -> Bool {
         let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
         guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar),
               !dismissals.isDismissed(nightDate: nightDate, sources: sources, calendar: calendar) else { return false }
-        return material(events: sources.events(in: window), photos: sources.photos(in: window),
+        return material(events: sources.events(in: window), photos: sources.photos(in: photoWindow),
                         nightDate: nightDate, sources: sources, calendar: calendar, now: now)
     }
 
@@ -741,8 +742,9 @@ final class AutoDraftModel: ObservableObject {
     static func hasMaterialAsync(nightDate: String, sources: NightDraftSources, calendar: Calendar = .current,
                                  now: Date = Date(), dismissals: NightDraftDismissalStore = .shared) async -> Bool {
         let calendar = NightDraftRules.nightCalendar(nightDate: nightDate, visits: sources.visits(), calendar: calendar)
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return false }
-        let photos = await sources.loadPhotos(in: window)
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else { return false }
+        let photos = await sources.loadPhotos(in: photoWindow)
         guard !dismissals.all.isDismissed(nightDate: nightDate, photoIds: photos.map(\.id)) else { return false }
         let events = await sources.loadEvents(in: window)
         return material(events: events, photos: photos, nightDate: nightDate,
@@ -813,16 +815,18 @@ final class AutoDraftModel: ObservableObject {
         // answered on the one before no longer stands.
         feedback?.discard(nightDate: nightDate)
         photoAccess = sources.photoAccess
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else {
+        // The photos are read from 2 PM, the calendar from 6 PM.
+        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar),
+              let photoWindow = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else {
             phase = .nothing
             return
         }
         // How the phone was moving, when that's read: a visit it rode or walked through isn't a
         // stop, and a photo from the cab has no place of its own. With nothing to go by, the
         // visits and photos are as they were.
-        let motion = await sources.motion(in: window)
+        let motion = await sources.motion(in: photoWindow)
         let visits = VisitMotionFilter.leavingOutPassing(sources.visits(), samples: motion)
-        let photos = VisitMotionFilter.unplacingRides(await sources.loadPhotos(in: window), samples: motion)
+        let photos = VisitMotionFilter.unplacingRides(await sources.loadPhotos(in: photoWindow), samples: motion)
         // The evening's calendar: an event names the stop at its time and place, or becomes a
         // "Were you here?" stop of its own.
         let calendarEvents = await sources.loadEvents(in: window)
@@ -830,7 +834,8 @@ final class AutoDraftModel: ObservableObject {
         let found = NightDraftRules.candidateStops(visits: visits, photos: photos, nightDate: nightDate,
                                                    now: now(), calendar: calendar)
         // A night has a handful of stops; a long day of errands shouldn't mean dozens of lookups.
-        let possible = Array(NightDraftRules.addingEvents(events, to: found).prefix(8))
+        let possible = NightDraftRules.lookupStops(NightDraftRules.addingEvents(events, to: found),
+                                                   nightDate: nightDate, calendar: calendar)
         let history = PlaceHistory(logged: await loggedPlaces(), corrections: corrections?.all ?? [])
         let reader = sources
         // A lone photo from the back of a cab isn't a stop. The few photo stops that are only a
@@ -1293,9 +1298,9 @@ final class NightDraftDismissalStore {
 
     var all: NightDraftDismissals { NightDraftDismissals.decoded(defaults.data(forKey: Self.key)) }
 
-    /// The ids of the photos in `nightDate`'s window now (none without access or a window).
+    /// The ids of the photos a draft of `nightDate` reads now, from 2 PM (none without access or a window).
     static func windowPhotoIds(nightDate: String, sources: NightDraftSources, calendar: Calendar) -> [String] {
-        guard let window = NightDraftRules.window(nightDate: nightDate, calendar: calendar) else { return [] }
+        guard let window = NightDraftRules.photoWindow(nightDate: nightDate, calendar: calendar) else { return [] }
         return sources.photos(in: window).map(\.id)
     }
 
@@ -1361,8 +1366,14 @@ final class DeviceNightDraftSources: NightDraftSources {
         return await Task.detached(priority: .userInitiated) { Self.readPhotos(in: window) }.value
     }
 
-    /// Any thread: PhotoKit's fetches are safe off the main one.
+    /// Any thread: PhotoKit's fetches are safe off the main one. The afternoon and the evening are
+    /// read apart (`PhotoSuggestRules.reads`): a read stops at its first 500, and an afternoon with
+    /// more than that would leave the night out.
     private nonisolated static func readPhotos(in window: DateInterval) -> [DraftPhoto] {
+        PhotoSuggestRules.reads(window, calendar: .current).flatMap { readPart($0) }
+    }
+
+    private nonisolated static func readPart(_ window: DateInterval) -> [DraftPhoto] {
         let options = PHFetchOptions()
         options.predicate = Self.mediaPredicate(in: window)
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]

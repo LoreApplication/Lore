@@ -1228,7 +1228,7 @@ struct StopSearchMapShot: View {
 @MainActor
 struct FixedSpotFinder: PlaceSpotFinding {
     let places: [PlaceResult]
-    func spots(for query: String, nearLatitude: Double?, longitude: Double?, limit: Int) async -> [PlaceResult] {
+    func spots(for query: String, in scope: PlaceSearchScope, limit: Int) async -> [PlaceResult] {
         Array(places.prefix(limit))
     }
 }

@@ -617,6 +617,11 @@ final class AutoDraftModel: ObservableObject {
         /// Still asking "Were you here?".
         var asking: Bool { !isSure && !confirmed }
 
+        /// Where the stop is, for the city a search stays in (`PlaceSearchCity`).
+        var searchSpot: StopSearchMapModel.Spot {
+            StopSearchMapModel.Spot(name: name, area: area, latitude: latitude, longitude: longitude)
+        }
+
         /// Where and when the phone was, to find this stop again in a rebuilt draft (`DraftRebuild`).
         func spot(id: String) -> DraftRebuild.Spot {
             DraftRebuild.Spot(id: id, latitude: stopSpot?.latitude ?? latitude,
@@ -1737,6 +1742,7 @@ struct DraftStopRow: View {
         .sheet(isPresented: $searching) {
             ImportPlaceSearchSheet(placeName: stop.name, time: draft.time(of: stop), latitude: stop.latitude,
                                    longitude: stop.longitude, isPrivate: stop.isPrivatePlace || stop.isUnplaced,
+                                   city: PlaceSearchCity.ofNight(draft.stops.map(\.searchSpot), replacing: stop.searchSpot),
                                    onPick: { place in draft.pickSearched(stop.id, place) })
         }
     }

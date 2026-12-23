@@ -1336,11 +1336,16 @@ struct AddStopSheet: View {
         })
     }
 
+    /// The city of the best guess being replaced, or the night's.
+    private var searchCity: PlaceSearchCity? {
+        PlaceSearchCity.ofNight(stops.map(\.searchSpot), replacing: stops.first { $0.tmpId == replacing }?.searchSpot)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LNSheetHeader(kicker: "add a stop · optional", title: "Anywhere else?")
-                StopSearchField(stops: searchStops)
+                StopSearchField(stops: searchStops, city: searchCity)
                 if replacing == nil {
                     if let first = ordered.first, !before.isEmpty {
                         group("before \(first.name.lowercased()) · \(NightRibbonText.clockLabelLower(steppedTime(first.timeMinutes, by: -60)))",

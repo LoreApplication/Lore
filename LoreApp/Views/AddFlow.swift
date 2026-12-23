@@ -19,6 +19,10 @@ struct AddFlowView: View {
     @State private var whoSaved: WhoSaved?
     /// Who was on the night when "Search for someone" opened: Skip goes back to them.
     @State private var whoBeforeSearch: (person: String, tagged: [SBFriend])?
+    /// Contacts picked on "Who was there?" and who has been sent the night. Kept here so they're
+    /// still there after "Search for someone" or a look back at the reveal.
+    @State private var whoPicked: [PendingPerson] = []
+    @StateObject private var whoSender = PersonalInviteSender()
     /// Claim tokens for people added on "Who was there?" who aren't on Lore yet. Made for the
     /// night once it has an id (the reveal), shared with the invite step after it.
     @State private var tokenMaker = PendingTokenMaker(nightId: nil)
@@ -147,6 +151,7 @@ struct AddFlowView: View {
                                        preview: InviteNightPreview(title: result.title,
                                                                    date: result.date.isEmpty ? flow.date : result.date,
                                                                    drafts: flow.stops),
+                                       picked: $whoPicked, sender: whoSender,
                                        onBack: { flow.phase = "reveal" },
                                        onSearch: {
                                            whoBeforeSearch = (flow.person, tagged)

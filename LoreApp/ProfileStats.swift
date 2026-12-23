@@ -156,13 +156,16 @@ struct NightStats {
         struct PersonAcc { var name: String; var nights = 0; var sum = 0.0; var scored = 0 }
         var peopleAcc: [String: PersonAcc] = [:]
         for n in nights {
-            let key = statKey(n.person)
-            guard !key.isEmpty else { continue }
-            var acc = peopleAcc[key]
-                ?? PersonAcc(name: n.person.trimmingCharacters(in: .whitespacesAndNewlines))
-            acc.nights += 1
-            if let s = n.score { acc.sum += s; acc.scored += 1 }
-            peopleAcc[key] = acc
+            // "Sam and Nia" is a night out with each of them, not with one person of that name.
+            var counted = Set<String>()
+            for name in namedPeople(fromWithText: n.person) {
+                let key = statKey(name)
+                guard !key.isEmpty, counted.insert(key).inserted else { continue }
+                var acc = peopleAcc[key] ?? PersonAcc(name: name)
+                acc.nights += 1
+                if let s = n.score { acc.sum += s; acc.scored += 1 }
+                peopleAcc[key] = acc
+            }
         }
         people = peopleAcc.map { key, acc in
             PersonStat(id: key, name: acc.name, nights: acc.nights,

@@ -81,4 +81,32 @@ final class Sweep2AppTests: XCTestCase {
 
         XCTAssertEqual(launch().db.eveningRank, [second, first, old])
     }
+
+    // MARK: Ranking finished
+
+    /// The night is saved when the last answer is in, but the last stop's climb is still up. The X on
+    /// it went back to the night's details, and "Rank this night" saved the night a second time.
+    func testAFinishedRankingCantBeLeftOrUndone() {
+        var db = emptyDatabase()
+        db.evenings["n1"] = Evening(id: "n1", title: "Smalls", person: "", date: "2026-12-06", stopIds: ["d1"])
+        db.items["d1"] = Venue(id: "d1", name: "Dante", category: .drinks, eveningId: "n1", bucket: .fine)
+        db.catRanks[.drinks] = ["d1"]
+        db.eveningRank = ["n1"]
+        db.eveningBucket["n1"] = .fine
+        var flow = FlowState()
+        flow.title = "Employees Only"
+        flow.date = "2026-12-12"
+        flow.stops = [StopDraft(tmpId: "t1", name: "Employees Only", category: .drinks, timeMinutes: 22 * 60)]
+        let s = RankSession(flow: flow, db: db)
+        XCTAssertTrue(s.canLeave)
+
+        s.beginSearch(.loved)   // no other Loved bar, and no other Loved night: nothing to compare
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(s.climbs.count, 1, "its climb is still on screen")
+        XCTAssertFalse(s.canLeave)
+        XCTAssertFalse(s.canUndo)
+        s.undoCompare()
+        XCTAssertTrue(s.finished)
+        XCTAssertEqual(s.climbs.count, 1)
+    }
 }

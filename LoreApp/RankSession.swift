@@ -406,7 +406,12 @@ final class RankSession: ObservableObject {
         return list.compactMap { id in bucketOf(id).map { RankedItem(id: id, bucket: $0) } }
     }
 
-    var canUndo: Bool { ranker?.canUndo ?? engine?.canUndo ?? false }
+    /// Never once it's finished: the night is saved by then.
+    var canUndo: Bool { !finished && (ranker?.canUndo ?? engine?.canUndo ?? false) }
+
+    /// The X. Not once ranking has finished: the night is saved, while the last climb is still on
+    /// screen or its photos are being prepared, and going back to rank it again saved it twice.
+    var canLeave: Bool { !finished }
 
     func beginSearch(_ bucket: Bucket) {
         if ranker != nil {

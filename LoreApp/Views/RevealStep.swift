@@ -55,7 +55,7 @@ struct RankStepView: View {
     var body: some View {
         Group {
             if session.ranker != nil {
-                RankFunFlowView(session: session, onClose: onClose, guesses: guesses,
+                RankFunFlowView(session: session, onClose: session.canLeave ? onClose : nil, guesses: guesses,
                                 onNotGuess: { venueId, place in replaceGuess(venueId, with: place) })
             } else {
                 // A suggested past night (#231): one take for the night, on the bucket-then-compare UI.
@@ -65,7 +65,7 @@ struct RankStepView: View {
                         sub: session.stage == "venue"
                             ? "Stop \(session.stopIdx + 1) of \(session.newStops.count) · \(session.curCategory?.label ?? "")"
                             : session.oneTake ? "The night as a whole" : "Now the night as a whole",
-                        onClose: onClose
+                        onClose: session.canLeave ? onClose : nil
                     )
                     // One take is one step, so there is no progress to show.
                     if !session.oneTake {

@@ -11,7 +11,7 @@ import LoreCore
 //   places as type badges and draws the night's route with numbered stops. The sheet becomes a
 //   pager of the area's nights; paging redraws the route. ✕ or a tap outside: back to the city.
 // - The resting sheet stays low (about 30% of the screen): a live line, the time tabs and one
-//   row of compact night cards, which is the night browser. Pull it up for photo rows and, for
+//   row of compact night cards, which is the night browser: swiping it moves the map to each night. Pull it up for photo rows and, for
 //   someone new, shelves of recommendations.
 //
 // Launch 1.1's revamp (Option A, Facelift v2): the sheet's headline and its sections are big,
@@ -44,6 +44,13 @@ struct ExploreView: View {
     @State private var scope: ExploreScope = .friends
     /// Your blue dot's latest fix, for Near me. Kept on the phone, never sent anywhere.
     @State private var userCoordinate: ExploreCoordinate?
+    /// The night card the low sheet's row last stopped on, and the night the map drew for it (until
+    /// something opens or closes).
+    @State private var stoppedCard: String?
+    @State private var glidedId: String?
+    /// The cards moved the map. Until a hand does, the lists stay as they are: they follow the
+    /// map's middle, and would change under the finger that's swiping them.
+    @State private var cardsMovedMap = false
     /// The night the pager shows; follows `selectedId`.
     @State private var pageId: String?
     @State private var revealCount = 0
@@ -304,7 +311,7 @@ struct ExploreView: View {
             ZStack(alignment: .top) {
                 ExploreMapView(routes: allRoutes, highlights: highlights, focus: mapFocus,
                                faces: faces,
-                               dark: scheme == .dark, selectedId: selectedId, revealCount: revealCount, camera: camera,
+                               dark: scheme == .dark, selectedId: selectedId ?? glidedId, revealCount: revealCount, camera: camera,
                                showsUserLocation: LocationManager.shared.hasPermission,
                                // Decoration gives way to reading at the accessibility sizes.
                                showsLights: pinsFit && !typeSize.isAccessibilitySize,
@@ -320,12 +327,16 @@ struct ExploreView: View {
                                onFace: { area, night in openArea(area, at: night) },
                                onTapOutside: { backToCity() },
                                onCenterChange: { c in
+                                   if cardsMovedMap { return }
                                    if center == nil || center!.distance(to: c) > 2000 { center = c }
                                    // The server layers follow the map once it's far from where
                                    // they were asked for.
                                    if !skipsLoad { explore.mapMoved(to: c) }
                                },
-                               onMovedByHand: { if !movedByHand { movedByHand = true } },
+                               onMovedByHand: {
+                                   if !movedByHand { movedByHand = true }
+                                   if cardsMovedMap { cardsMovedMap = false }
+                               },
                                onUserLocation: { c in
                                    // Only a real move (200 m) reorders the nights, so cards don't
                                    // shuffle while you swipe.
@@ -498,6 +509,8 @@ struct ExploreView: View {
     /// Near me (was a Near me / Friends' nights switch): frames the map around you.
     private var locateButton: some View {
         Button(action: {
+            glidedId = nil
+            cardsMovedMap = false
             if scope == .nearMe { frameMap(animated: true) } else { scope = .nearMe }
         }) {
             Image(systemName: scope == .nearMe ? "location.fill" : "location")
@@ -833,15 +846,47 @@ struct ExploreView: View {
                 HStack(alignment: .top, spacing: Theme.spaceMD) { nightRowCards }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Theme.spaceLG)
+                    .background(settleProbe)
             } else {
                 LazyHStack(spacing: Theme.spaceMD) { nightRowCards }
                     .padding(.horizontal, Theme.spaceLG)
+                    .background(settleProbe)
             }
         }
+        .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: compactCardWidth))
         // The sheet turns its scrolling off under an open night; its rows aren't part of that.
         .environment(\.isScrollEnabled, true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Browse nights")
+    }
+
+    /// Wide enough for "WV Holiday Bar Crawl" beside its photo.
+    private var compactCardWidth: CGFloat { typeSize.isAccessibilitySize ? 300 : 288 }
+
+    private var settleProbe: some View {
+        ExploreRowSettleProbe { offset, viewport in rowStopped(at: offset, viewport: viewport) }
+    }
+
+    /// A swipe stopped on another card in the low sheet: a light tick, and the map glides to its
+    /// night and draws its route. Nothing opens; that's still a tap.
+    private func rowStopped(at offset: CGFloat, viewport: CGFloat) {
+        guard detent == .low, !focusOpen else { return }
+        let routes = browseRoutes
+        let row = ExploreCardRow(count: routes.count, card: compactCardWidth, viewport: viewport)
+        guard let i = row.index(at: Double(offset)), routes.indices.contains(i) else { return }
+        let route = routes[i]
+        guard route.id != (stoppedCard ?? routes.first?.id) else { return }
+        stoppedCard = route.id
+        FaceliftHaptics.selection()
+        dropPlaceLookup()
+        explore.settleWindow()
+        atPlace = false
+        // A load that lands now leaves the map here.
+        movedByHand = true
+        cardsMovedMap = true
+        glidedId = route.id
+        let areaId = ExploreNeighbourhoods.area(of: route)?.id
+        draw(route, in: highlights.first { $0.id == areaId }, animate: true)
     }
 
     /// The cards on screen when Explore opens rise in one after another, as on the feed; each
@@ -879,8 +924,7 @@ struct ExploreView: View {
             .multilineTextAlignment(.leading)
         }
         .padding(Theme.spaceSM)
-        // Wide enough for "WV Holiday Bar Crawl" beside its photo.
-        .frame(width: large ? 300 : 288, alignment: .leading)
+        .frame(width: compactCardWidth, alignment: .leading)
         .frame(maxHeight: large ? .infinity : nil, alignment: .topLeading)
         .background(Theme.surface, in: shape)
         .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
@@ -1604,6 +1648,8 @@ struct ExploreView: View {
         } else {
             revealTask?.cancel()
             selectedId = nil
+            glidedId = nil
+            cardsMovedMap = false
             pageId = nil
             revealCount = 0
             if let region = ExploreHighlights.focusRegion(h, route: nil) { fly(to: roomy(region), animated: animate) }
@@ -1624,10 +1670,17 @@ struct ExploreView: View {
             focusArea = ExploreNeighbourhoods.area(of: route)
         }
         openPick = route.kind == .pick ? route : nil
+        glidedId = nil
+        cardsMovedMap = false
         selectedId = id
         if pageId != id { pageId = id }
         let areaId = area?.id ?? focusArea?.id
-        let h = area ?? highlights.first { $0.id == areaId }
+        draw(route, in: area ?? highlights.first { $0.id == areaId }, animate: animate)
+    }
+
+    /// Flies the map to a night and draws its route stop by stop.
+    private func draw(_ route: ExploreRoute, in h: ExploreHighlight?, animate: Bool) {
+        revealTask?.cancel()
         if let region = ExploreHighlights.focusRegion(h, route: route) {
             fly(to: roomy(region), animated: animate)
         }
@@ -1638,7 +1691,7 @@ struct ExploreView: View {
             for step in steps.dropFirst() {
                 // The whole route in about 0.6 s.
                 try? await Task.sleep(nanoseconds: UInt64(600_000_000 / max(steps.count - 1, 1)))
-                guard !Task.isCancelled, selectedId == id else { return }
+                guard !Task.isCancelled, (selectedId ?? glidedId) == route.id else { return }
                 revealCount = step
             }
         }
@@ -1648,6 +1701,8 @@ struct ExploreView: View {
     private func closeFocus() {
         revealTask?.cancel()
         selectedId = nil
+        glidedId = nil
+        cardsMovedMap = false
         openPick = nil
         pageId = nil
         revealCount = 0

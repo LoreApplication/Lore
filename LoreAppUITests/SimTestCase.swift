@@ -369,7 +369,11 @@ class SimTestCase: XCTestCase {
         var lines: [String] = []
         func walk(_ node: XCUIElementSnapshot) {
             if lines.count >= limit { return }
-            if node.elementType == .keyboard { return }
+            if node.elementType == .keyboard {
+                // Not its keys, but where it is: it can cover a button.
+                lines.append("  keyboard @\(Int(node.frame.minX)),\(Int(node.frame.minY))")
+                return
+            }
             if !node.label.isEmpty || !node.identifier.isEmpty {
                 lines.append("  \(node.elementType.rawValue) id=\(node.identifier) \"\(node.label)\" @\(Int(node.frame.minX)),\(Int(node.frame.minY))")
             }

@@ -321,7 +321,13 @@ struct FirstRunNameView: View {
             if next.count > 40 { name = String(next.prefix(40)) }
             model.nameChanged(next)
         }
-        .onAppear { if name.isEmpty { focused = true } }
+        .task {
+            // Not in onAppear: this is the first screen after launch, and a keyboard asked for
+            // while the page is still being placed can come up over Continue without moving it.
+            guard name.isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if !Task.isCancelled { focused = true }
+        }
     }
 
     /// The line under the name, in color as it fills.

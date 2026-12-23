@@ -167,11 +167,14 @@ private struct StarTrailsView: View {
 
     private func shot(at now: Double) -> Shot {
         let elapsed = pane?.clock.elapsed(at: Date(timeIntervalSinceReferenceDate: now)) ?? max(0, now - (opened ?? now))
-        let from = StarTrailsSpec.arc(elapsed: elapsed, pulses: max(0, drawnPulses - 1), still: still)
-        let to = StarTrailsSpec.arc(elapsed: elapsed, pulses: drawnPulses, still: still)
+        // The main tabs' sky moves faster than first run's (`TabSkySpec`).
+        let growth = pane == nil ? StarTrailsSpec.growth : TabSkySpec.growth
+        let rate = pane == nil ? OnboardingBackdropSpec.driftDegreesPerSecond : TabSkySpec.driftDegreesPerSecond
+        let from = StarTrailsSpec.arc(elapsed: elapsed, pulses: max(0, drawnPulses - 1), still: still, growth: growth)
+        let to = StarTrailsSpec.arc(elapsed: elapsed, pulses: drawnPulses, still: still, growth: growth)
         let ease = StarTrailsSpec.faceDraw(life: now - pulsed, still: still)
         return Shot(arc: from + (to - from) * ease,
-                     turn: StarTrailsSpec.turn(elapsed: elapsed, still: still),
+                     turn: StarTrailsSpec.turn(elapsed: elapsed, still: still, degreesPerSecond: rate),
                      faces: born.map { StarTrailsSpec.faceDraw(life: max(0, now - $0), still: still) })
     }
 

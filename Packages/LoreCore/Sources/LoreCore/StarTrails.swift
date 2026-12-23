@@ -45,17 +45,20 @@ public enum StarTrailsSpec {
     /// A new face's trail takes this long to draw.
     public static let faceDrawDuration = 0.9
 
-    /// The arc's full length in degrees, `elapsed` seconds after the page opened.
-    public static func arc(elapsed: Double, pulses: Int, still: Bool) -> Double {
+    /// The arc's full length in degrees, `elapsed` seconds after the page opened. `growth` is first
+    /// run's unless the main tabs pass their own (`TabSkySpec`).
+    public static func arc(elapsed: Double, pulses: Int, still: Bool, growth: Double = growth) -> Double {
         let extra = Double(min(maxPulses, max(0, pulses))) * pulseArc
         if still { return stillArc + extra }
         let t = max(0, elapsed.isFinite ? elapsed : 0)
         return longArc - (longArc - shortArc) * exp(-t / growth) + extra
     }
 
-    /// How far the whole sky has turned, in degrees.
-    public static func turn(elapsed: Double, still: Bool) -> Double {
-        still || !elapsed.isFinite ? 0 : max(0, elapsed) * OnboardingBackdropSpec.driftDegreesPerSecond
+    /// How far the whole sky has turned, in degrees, at first run's rate unless the main tabs pass
+    /// their own (`TabSkySpec`).
+    public static func turn(elapsed: Double, still: Bool,
+                            degreesPerSecond: Double = OnboardingBackdropSpec.driftDegreesPerSecond) -> Double {
+        still || !elapsed.isFinite ? 0 : max(0, elapsed) * degreesPerSecond
     }
 
     /// The sky's trails: the same every time, spread evenly over the disc (so the middle isn't
@@ -128,9 +131,24 @@ public enum TabSkySpec {
         }
     }
 
-    /// Half first run's 30: the trails move a few points a second at most, and these screens stay
-    /// open for longer.
+    /// Half first run's 30: the trails move about a point or two a frame at most, and these screens
+    /// stay open for longer.
     public static let framesPerSecond = 15.0
+
+    /// The tab sky moves at twice first run's speed: it turns at 0.5 degrees a second (first run:
+    /// 0.25), and its arcs grow with half the time constant (first run: 45 seconds).
+    public static let driftDegreesPerSecond = 0.5
+    public static let growth = 22.5
+
+    /// `StarTrailsSpec.turn` at the tab sky's rate.
+    public static func turn(elapsed: Double, still: Bool) -> Double {
+        StarTrailsSpec.turn(elapsed: elapsed, still: still, degreesPerSecond: driftDegreesPerSecond)
+    }
+
+    /// `StarTrailsSpec.arc` at the tab sky's growth.
+    public static func arc(elapsed: Double, pulses: Int, still: Bool) -> Double {
+        StarTrailsSpec.arc(elapsed: elapsed, pulses: pulses, still: still, growth: growth)
+    }
 
     /// The trails fade out between these shares of the screen's height, so nothing runs behind the
     /// Orbit nav's planets and labels.

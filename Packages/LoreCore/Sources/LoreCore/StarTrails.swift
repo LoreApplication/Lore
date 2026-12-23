@@ -98,6 +98,68 @@ public enum StarTrailsSpec {
     }
 }
 
+// MARK: - The same sky behind the main tabs
+
+/// Star trails behind Feed, Explore's sheet, Lists and Profile. One sky, the size of the screen:
+/// each place that shows it is a window onto it, so it doesn't start over from tab to tab.
+///
+/// Text rule: `Palette.text` reads at 4.5:1 or better straight on the brightest trail. Quieter inks
+/// (secondary, accent) don't, so they sit on the first-run scrim
+/// (`OnboardingBackdropSpec.scrimOpacity`). `TabSkyTests` checks both, on every tab, in both modes.
+public enum TabSkySpec {
+    /// Trails in color before you follow anyone, so a new account's sky isn't bare. Each person
+    /// you follow adds one, up to `StarTrailsSpec.maxFaceTrails`.
+    public static let restingFaces = 3
+
+    /// `following` is nil until it has loaded.
+    public static func landedFaces(following: Int?) -> Int {
+        min(StarTrailsSpec.maxFaceTrails, restingFaces + max(0, min(following ?? 0, StarTrailsSpec.maxFaceTrails)))
+    }
+
+    /// The trails' opacity on `tab`, never over first run's. Light is lower than dark: dark lines on
+    /// white read as heavier. Explore is the faintest, since its sheet is the densest with words.
+    /// Activity has no sky.
+    public static func opacity(on tab: MainTab, dark: Bool) -> Double {
+        switch tab {
+        case .feed, .lists: return dark ? 0.30 : 0.24
+        case .profile: return dark ? 0.28 : 0.22
+        case .explore: return dark ? 0.24 : 0.18
+        case .activity: return 0
+        }
+    }
+
+    /// Half first run's 30: the trails move a few points a second at most, and these screens stay
+    /// open for longer.
+    public static let framesPerSecond = 15.0
+
+    /// The trails fade out between these shares of the screen's height, so nothing runs behind the
+    /// Orbit nav's planets and labels.
+    public static let fadeStart = 0.80
+    public static let fadeEnd = 0.92
+
+    /// 1 above the fade, 0 below it, at `y` (a share of the screen's height).
+    public static func strength(atHeight y: Double) -> Double {
+        min(1, max(0, (fadeEnd - y) / (fadeEnd - fadeStart)))
+    }
+
+    /// Increase Contrast asks for plain grounds: no sky.
+    public static func isShown(increasedContrast: Bool) -> Bool { !increasedContrast }
+
+    /// A still frame, as with Reduce Motion, in Low Power Mode too.
+    public static func isStill(reduceMotion: Bool, lowPower: Bool) -> Bool { reduceMotion || lowPower }
+
+    /// The brightest pixel a trail in `ink` makes on `tab`'s page.
+    public static func brightestPixel(ink: UInt32, background: UInt32, on tab: MainTab, dark: Bool) -> UInt32 {
+        OnboardingBackdropSpec.blend(ink, over: background, alpha: opacity(on: tab, dark: dark))
+    }
+
+    /// The same pixel under the scrim that quieter text sits on.
+    public static func scrimmedPixel(ink: UInt32, background: UInt32, on tab: MainTab, dark: Bool) -> UInt32 {
+        OnboardingBackdropSpec.blend(background, over: brightestPixel(ink: ink, background: background, on: tab, dark: dark),
+                                     alpha: OnboardingBackdropSpec.scrimOpacity)
+    }
+}
+
 // MARK: - Faces flying in from the list
 
 /// "Already on Lore": following someone lifts their face off the list and lands it on your web.

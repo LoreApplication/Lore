@@ -343,6 +343,7 @@ struct ProfileView: View {
                 Text(message)
                     .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .tabSkyScrim()
             }
             if !bio.isEmpty {
                 Text(bio)
@@ -366,6 +367,7 @@ struct ProfileView: View {
                 Text(inviteError)
                     .font(Facelift.Fonts.label).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .tabSkyScrim()
             }
         }
         .padding(.horizontal, 24).padding(.top, 14)

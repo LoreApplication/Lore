@@ -622,8 +622,9 @@ struct ExploreView: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: h, alignment: .top)
-        // Solid: at 97% the map's names showed through behind the words.
-        .background(Theme.background)
+        // Solid: at 97% the map's names showed through behind the words. The star trails are on the
+        // sheet, never over the map, and stay put on the screen as the sheet is dragged.
+        .background { TabSkyGround(tab: .explore, edges: []) }
         .clipShape(UnevenRoundedRectangle(topLeadingRadius: Facelift.Radius.cardLarge,
                                           topTrailingRadius: Facelift.Radius.cardLarge, style: .continuous))
         .shadow(color: .black.opacity(0.3), radius: 16, y: -2)
@@ -669,6 +670,7 @@ struct ExploreView: View {
             liveHeadline
             liveSubline
         }
+        .tabSkyScrim()
     }
 
     private var liveText: String {
@@ -910,7 +912,7 @@ struct ExploreView: View {
         VStack(alignment: .leading, spacing: 0) {
             if LaunchFlags.weekRhythm { weekSections }
             if firstRunNote && !notePinned {
-                firstRunNoteRow.padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceSM)
+                firstRunNoteRow.tabSkyScrim().padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceSM)
             }
             // Not while the first load is out or failed: an empty map then isn't "none of your
             // people posted".
@@ -1228,6 +1230,7 @@ struct ExploreView: View {
                 }
             }
             .frame(width: 160, alignment: .leading)
+            .tabSkyScrim()
             .contentShape(Rectangle())
         }
         // A tile dips under a finger.
@@ -1264,6 +1267,7 @@ struct ExploreView: View {
                         .font(Self.smallFont).foregroundColor(Theme.textSecondary)
                 }
                 .multilineTextAlignment(.leading)
+                .tabSkyScrim()
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.spaceXL).padding(.vertical, Theme.spaceSM)
@@ -1285,6 +1289,7 @@ struct ExploreView: View {
                         .font(Self.smallFont).foregroundColor(Theme.textSecondary)
                 }
                 .multilineTextAlignment(.leading)
+                .tabSkyScrim()
                 Spacer(minLength: 0)
                 if let s = scoreText(r) {
                     Text(s).font(Self.nameFont).foregroundColor(Theme.text)
@@ -1409,6 +1414,7 @@ struct ExploreView: View {
                     .accessibilityLabel("Night \(pos)")
             }
         }
+        .tabSkyScrim()
     }
 
     /// Whether the open night offers "Try this night": a Pick, a crowd route or a friend's
@@ -1534,6 +1540,7 @@ struct ExploreView: View {
         Text("Nights from here show up once they're posted. Some ideas:")
             .font(Theme.caption).foregroundColor(Theme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)
+            .tabSkyScrim()
             .padding(.horizontal, Theme.spaceXL)
         ForEach(Array(places.prefix(3))) { p in ideaRow(p) }
         ForEach(recs.prefix(3)) { recRow($0) }

@@ -297,16 +297,19 @@ struct PastelFaceView: View {
 struct FaceliftSectionLabel: View {
     let title: String
     var trailing: String? = nil
+    /// Straight on a main tab's page, over its star trails: each text gets the scrim.
+    var onSky = false
 
     static let font = Facelift.Fonts.mono(13, relativeTo: .footnote)
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(SpruceTitle.text(title))
+                .tabSkyScrim(onSky)
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Facelift.Space.sm)
-            if let trailing { Text(trailing) }
+            if let trailing { Text(trailing).tabSkyScrim(onSky) }
         }
         .font(Self.font)
         .foregroundColor(Facelift.Colors.textSecondary)

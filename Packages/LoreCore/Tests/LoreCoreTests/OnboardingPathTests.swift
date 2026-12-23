@@ -13,7 +13,7 @@ final class OnboardingPathTests: XCTestCase {
     }
 
     func testOutsideOnboardingNothingChanges() {
-        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false), .alwaysAsk)
-        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false, addFlowOpening: true), .alwaysAsk)
+        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false), .whatsNew)
+        XCTAssertEqual(OnboardingPath.next(pastNightsPending: false, addFlowOpening: true), .whatsNew)
     }
 }

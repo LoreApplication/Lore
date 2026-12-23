@@ -2852,7 +2852,7 @@ struct RootView: View {
                 rankToo.request = nil
                 Task { @MainActor in await openRankToo(post) }
             }
-            .sheet(item: $compareSource, onDismiss: scheduleAlwaysAsk) { post in
+            .sheet(item: $compareSource, onDismiss: scheduleWhatsNew) { post in
                 CompareView(sourceNightId: post.nightId ?? "", title: post.title,
                             dateLabel: post.dateLabel ?? "", nightDate: post.nightDate,
                             isPresented: Binding(get: { compareSource != nil }, set: { if !$0 { compareSource = nil } }))
@@ -2860,7 +2860,7 @@ struct RootView: View {
             .sheet(item: $openNight, onDismiss: {
                 // The debrief waited for the night to close.
                 presentMorningDebriefIfNeeded()
-                scheduleAlwaysAsk()
+                scheduleWhatsNew()
             }) { night in
                 // A share link's token lets someone not on the night ask to be added (invite loop).
                 NightView(nightId: night.value, shareToken: auth.shareToken(forNight: night.value)).id(night.value)
@@ -2894,12 +2894,12 @@ struct RootView: View {
                     apply(.afterLoggingNight(model.takeLoggedNightToShow(), from: navigation))
                 }
                 // Onboarding goes on to connect calendar and photos, logged or skipped. Past
-                // nights' own close asks for Always location, as onboarding does.
+                // nights' own close looks for What's New too.
                 switch OnboardingPath.next(pastNightsPending: pastNightsAfterFirstNight) {
                 case .pastNights:
                     pastNightsAfterFirstNight = false
                     showPastNights = true
-                case .alwaysAsk: scheduleAlwaysAsk()
+                case .whatsNew: scheduleWhatsNew()
                 case .wait: break
                 }
             }) {
@@ -2929,7 +2929,7 @@ struct RootView: View {
                 case .pastNights:
                     pastNightsAfterFirstNight = false
                     showPastNights = true
-                case .alwaysAsk: scheduleAlwaysAsk()
+                case .whatsNew: scheduleWhatsNew()
                 case .wait: break
                 }
             }) {
@@ -2959,7 +2959,7 @@ struct RootView: View {
             .sheet(item: Binding(
                 get: { debriefEditId.map { IdentifiableStr(value: $0) } },
                 set: { debriefEditId = $0?.value }
-            ), onDismiss: scheduleAlwaysAsk) { item in
+            ), onDismiss: scheduleWhatsNew) { item in
                 EditNightView(eveningId: item.value, model: model,
                               isPresented: Binding(
                                 get: { debriefEditId != nil },
@@ -2995,7 +2995,7 @@ struct RootView: View {
     private func moreModifiers<Content: View>(_ content: Content) -> some View {
         content
             .sheet(isPresented: $showPastNights, onDismiss: {
-                scheduleAlwaysAsk()
+                scheduleWhatsNew()
                 if didKeepPastNight {
                     didKeepPastNight = false
                     apply(.afterLoggingNight(nil, from: navigation))
@@ -3052,9 +3052,9 @@ struct RootView: View {
                 // so that version's popup never shows to it. An upgrader's popup waits for the calm
                 // moment below.
                 WhatsNewEvaluator.live.recordVersion(userId: SupabaseAPI.shared.userId)
-                scheduleAlwaysAsk()
+                scheduleWhatsNew()
             }
-            .onChange(of: tab) { _, _ in scheduleAlwaysAsk() }
+            .onChange(of: tab) { _, _ in scheduleWhatsNew() }
             // The draft waits for your nights to load (`autoDraftNight`), so it can come up then.
             .onChange(of: model.serverLibraryApplied) { _, applied in
                 if applied, Onboarding.isDone { presentMorningDebriefIfNeeded() }
@@ -3126,7 +3126,7 @@ struct RootView: View {
             if showDebrief, !isMorningPromptTime(now: Date(), calendar: .current) { showDebrief = false }
             presentMorningDebriefIfNeeded()
             newYearsEvePromptSeen()
-            scheduleAlwaysAsk()
+            scheduleWhatsNew()
         case .background:
             // Tonight's photo nudge first, then the morning reminder, which steps aside for a
             // night the nudge has (one push a night). Kept running briefly in the background.
@@ -3293,9 +3293,8 @@ struct RootView: View {
     }
 
     /// What's New (after a big update) comes up at a calm moment: after a second's wait, so a
-    /// closing sheet has gone and anything that opens next goes first. The name is from when the
-    /// Always location sheet waited here too; that ask is a row now (`PermissionNudgeRule`).
-    private func scheduleAlwaysAsk() {
+    /// closing sheet has gone and anything that opens next goes first.
+    private func scheduleWhatsNew() {
         guard WhatsNewEvaluator.live.hasPending(userId: SupabaseAPI.shared.userId) else { return }
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)

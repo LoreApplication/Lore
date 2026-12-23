@@ -62,11 +62,16 @@ struct PermissionNudgeStore {
         defaults.set(data, forKey: savedKey)
     }
 
+    /// Reads what's kept, changes it and keeps it.
+    func update(_ change: (inout PermissionNudgeLog) -> Void) {
+        var next = log
+        change(&next)
+        save(next)
+    }
+
     /// First run is over: a no it just heard isn't asked about again the same day.
     func finishOnboarding(at now: Date = Date()) {
-        var next = log
-        next.finishOnboarding(at: now)
-        save(next)
+        update { $0.finishOnboarding(at: now) }
     }
 }
 
@@ -103,6 +108,11 @@ struct PermissionNudgeSlot: View {
                 PermissionNudgeRow(nudge: nudge, onTap: { tap(nudge) }, onClose: { close(nudge) })
                     .padding(.top, topSpacing)
                     .transition(.opacity)
+                    // Seen counts, so the page about Always doesn't follow it (`offersAlways`).
+                    .onAppear {
+                        log.show(at: services.now())
+                        services.store.save(log)
+                    }
             }
         }
         .task {
@@ -210,9 +220,9 @@ struct PermissionNudgeRow: View {
     }
 }
 
-/// "Want to know when Sam adds a take?", right after people on Lore were added to a night. Takes no
+/// "Want to know when Sam adds to this night?", right after people on Lore were added to a night. Takes no
 /// room when there's nobody to hear from, or notifications are on. A name that was only typed can't
-/// add a take, so it isn't one of `people`.
+/// add anything, so it isn't one of `people`.
 struct AddedPeopleNudge: View {
     let people: [SBFriend]
     var services: PermissionNudgeServices = .notifications
@@ -224,10 +234,12 @@ struct AddedPeopleNudge: View {
 
 #if DEBUG
 /// The row in its places (`nudge-…`, `-dark` for dark): New night out (`location`, `location-off`),
-/// the morning draft (`motion`), and the end of the add flow (`notifications`). Photos are in
+/// the morning draft (`motion`), and the end of the add flow (`notifications`, and
+/// the page about Always, `always`). Photos are in
 /// `lognight-nophotos`, `lognight-photos-off` and `autodraft-photo-ask`. Made-up data; nothing is asked.
 struct PermissionNudgeShotScreen: View {
-    static let bases = ["nudge-location", "nudge-location-off", "nudge-motion", "nudge-notifications"]
+    static let bases = ["nudge-location", "nudge-location-off", "nudge-motion", "nudge-notifications",
+                        "nudge-always"]
     static let screens = bases + bases.map { $0 + "-dark" }
 
     let name: String
@@ -250,6 +262,7 @@ struct PermissionNudgeShotScreen: View {
         case "nudge-location-off": log(location: .denied)
         case "nudge-motion": AutoDraftShotScreen.debrief(AutoDraftShots.draft(motion: .notAsked), auth: auth)
         case "nudge-notifications": end
+        case "nudge-always": AlwaysLocationPage(onTurnOn: {}, onNotNow: {})
         default: EmptyView()
         }
     }
@@ -269,8 +282,10 @@ struct PermissionNudgeShotScreen: View {
                            displayName: "Sam Park", avatarUrl: nil)
         let services = PermissionNudgeServices(answers: { PermissionNudgeAnswers(notifications: .notAsked) },
                                                ask: { _ in }, store: PermissionNudgeStore(userId: { nil }))
-        return ShareEndView(data: ShareEndShotScreen.data, savedLine: ShareEnding.savedLine(position: 2, total: 12),
-                            onClose: {}, animatesIn: false, showsTitle: false)
+        return ShareEndView(data: ShareEndShotScreen.data,
+                            headline: ShareEnding.headline(position: 2, total: 12, bucket: .loved,
+                                                           passed: "Dinner at Dante", moment: nil),
+                            onClose: {}, onWho: {}, animatesIn: false)
             .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: [sam], services: services) }
             .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
     }

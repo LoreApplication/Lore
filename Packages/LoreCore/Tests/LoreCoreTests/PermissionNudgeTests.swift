@@ -67,9 +67,9 @@ final class PermissionNudgeTests: XCTestCase {
 
     func testNotificationsNeedSomeoneToHearFrom() {
         let off = PermissionNudgeAnswers(notifications: .notAsked)
-        XCTAssertEqual(nudge(sam, off)?.title, "Want to know when Sam adds a take?")
-        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava"]), off)?.title, "Want to know when Sam or Ava adds a take?")
-        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava", "Jo"]), off)?.title, "Want to know when your friends add their takes?")
+        XCTAssertEqual(nudge(sam, off)?.title, "Want to know when Sam adds to this night?")
+        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava"]), off)?.title, "Want to know when Sam or Ava adds to this night?")
+        XCTAssertEqual(nudge(.addedPeople(["Sam", "Ava", "Jo"]), off)?.title, "Want to know when your friends add to this night?")
         XCTAssertNil(nudge(.addedPeople([]), off))
     }
 
@@ -133,8 +133,79 @@ final class PermissionNudgeTests: XCTestCase {
         XCTAssertNotNil(nudge(night, PermissionNudgeAnswers(photos: .notAsked), log), "never asked, so nothing was refused")
     }
 
-    func testTheLogSurvivesBeingSaved() throws {
+    // MARK: The page about Always
+
+    private func offers(_ location: NudgeLocationAccess = .whileUsing(canAskAlways: true),
+                        _ log: PermissionNudgeLog = PermissionNudgeLog(), busy: Bool = false, at date: Date? = nil) -> Bool {
+        PermissionNudgeRule.offersAlways(location: location, log: log, anotherMoment: busy, now: date ?? now)
+    }
+
+    func testAlwaysIsOfferedOnlyOnWhileUsingBeforeIOSHasAsked() {
+        XCTAssertTrue(offers())
+        for location: NudgeLocationAccess in [.notAsked, .always, .denied, .whileUsing(canAskAlways: false)] {
+            XCTAssertFalse(offers(location), "\(location)")
+        }
+    }
+
+    func testAlwaysIsOfferedOnceEver() {
         var log = PermissionNudgeLog()
+        log.offerAlways(at: now)
+        XCTAssertFalse(offers(log: log, at: now.addingTimeInterval(400 * day)))
+    }
+
+    private func offers(log: PermissionNudgeLog, at date: Date) -> Bool {
+        offers(.whileUsing(canAskAlways: true), log, at: date)
+    }
+
+    /// Something else asked, or is about to: the next night, not this one.
+    func testAlwaysWaitsForANightWithNoOtherAsk() {
+        XCTAssertFalse(offers(busy: true))
+        var shown = PermissionNudgeLog()
+        shown.show(at: now)
+        XCTAssertFalse(offers(log: shown, at: now.addingTimeInterval(60)), "a row was there, even unanswered")
+        XCTAssertTrue(offers(log: shown, at: now.addingTimeInterval(day)))
+        var photos = PermissionNudgeLog()
+        photos.ask(.photos, in: night, at: now)
+        XCTAssertFalse(offers(log: photos, at: now.addingTimeInterval(60)))
+        XCTAssertTrue(offers(log: photos, at: now.addingTimeInterval(day)))
+    }
+
+    func testAlwaysIsNeverOfferedAfterAnAnswerAboutLocation() {
+        var log = PermissionNudgeLog()
+        log.close(.location, in: night, at: now)
+        XCTAssertFalse(offers(log: log, at: now.addingTimeInterval(100 * day)))
+    }
+
+    /// Not now on the page is location's first answer: its row is quiet for 30 days, then once more.
+    func testNotNowOnThePageCountsForTheRow() {
+        var log = PermissionNudgeLog()
+        log.offerAlways(at: now)
+        log.answerAlways(turnOn: false, at: now)
+        let whileUsing = PermissionNudgeAnswers(location: .whileUsing(canAskAlways: true))
+        XCTAssertNil(nudge(sam, PermissionNudgeAnswers(notifications: .notAsked), log))
+        let soon = now.addingTimeInterval(29 * day), later = now.addingTimeInterval(30 * day)
+        XCTAssertNil(nudge(.emptyNight(date: storedDayString(soon, timeZone: utc)), whileUsing, log, at: soon))
+        let laterNight = PermissionNudgeMoment.emptyNight(date: storedDayString(later, timeZone: utc))
+        XCTAssertNotNil(nudge(laterNight, whileUsing, log, at: later))
+        log.close(.location, in: laterNight, at: later)
+        XCTAssertNil(nudge(laterNight, whileUsing, log, at: later.addingTimeInterval(40 * day)))
+    }
+
+    /// The row only promises what the server's digest sends: photos, lines and stops.
+    func testTheNotificationRowPromisesOnlyTheDigest() {
+        for detail in [PermissionNudgeCopy.notificationsDetail, PermissionNudgeCopy.notificationsOffDetail,
+                       PermissionNudgeCopy.notificationsTitle(["Sam"])] {
+            XCTAssertFalse(detail.contains("take"), detail)
+        }
+    }
+
+    func testTheLogSurvivesBeingSaved() throws {
+        // As saved before the page about Always existed.
+        XCTAssertEqual(try JSONDecoder().decode(PermissionNudgeLog.self, from: Data(#"{"acts":[]}"#.utf8)),
+                       PermissionNudgeLog())
+        var log = PermissionNudgeLog()
+        log.show(at: now)
+        log.offerAlways(at: now)
         log.finishOnboarding(at: now)
         log.close(.motion, in: night, at: now)
         XCTAssertEqual(try JSONDecoder().decode(PermissionNudgeLog.self, from: JSONEncoder().encode(log)), log)

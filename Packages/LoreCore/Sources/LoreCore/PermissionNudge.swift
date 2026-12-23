@@ -101,8 +101,23 @@ public struct PermissionNudgeLog: Codable, Equatable, Sendable {
 
     var acts: [Act] = []
     var onboardedAt: Date?
+    /// When a row was last on a screen, answered or not.
+    var shownAt: Date?
+    /// When the one page about Always came up (`PermissionNudgeRule.offersAlways`).
+    var alwaysOfferedAt: Date?
 
     public init() {}
+
+    /// A row is on screen.
+    public mutating func show(at now: Date) { shownAt = now }
+
+    /// The page about Always is up. That's the once, however it ends.
+    public mutating func offerAlways(at now: Date) { alwaysOfferedAt = now }
+
+    /// That page's answer: iOS's prompt, or Not now. It counts for location's row like the row's own.
+    public mutating func answerAlways(turnOn: Bool, at now: Date) {
+        acts.append(Act(permission: .location, place: .night, at: now, closed: !turnOn))
+    }
 
     /// The X on the row.
     public mutating func close(_ permission: NudgePermission, in moment: PermissionNudgeMoment, at now: Date) {
@@ -153,6 +168,18 @@ public enum PermissionNudgeRule {
         let copy = PermissionNudgeCopy.copy(permission, moment: moment, answers: answers)
         return PermissionNudge(permission: permission, asksIOS: answers.asksIOS(permission),
                                title: copy.title, detail: copy.detail, button: copy.button)
+    }
+
+    /// Whether the add flow ends on the page about Always (Noah, Dec 23): once ever per account,
+    /// after a night is saved. Only on While Using with iOS's Always prompt still to come, and never
+    /// for someone who has answered about location since. Another ask today, or one on its way
+    /// (`anotherMoment`), and it waits for the next night.
+    public static func offersAlways(location: NudgeLocationAccess, log: PermissionNudgeLog,
+                                    anotherMoment: Bool, now: Date) -> Bool {
+        guard location == .whileUsing(canAskAlways: true), log.alwaysOfferedAt == nil, !anotherMoment,
+              !log.acts.contains(where: { $0.permission == .location }) else { return false }
+        let last = (log.acts.map(\.at) + [log.shownAt].compactMap { $0 }).max()
+        return last.map { now.timeIntervalSince($0) >= restFor } ?? true
     }
 
     /// What would have helped this screen, most useful first, allowed or not.
@@ -215,16 +242,21 @@ public enum PermissionNudgeCopy {
     public static let motionButton = "Turn on motion"
     public static let motionOffDetail = "Motion is off for Lore. Turn it on in Settings and Lore can tell the two apart. It stays on your phone."
 
-    public static let notificationsDetail = "One a day, at most."
-    public static let notificationsButton = "Turn on notifications"
-    public static let notificationsOffDetail = "Notifications are off for Lore. Turn them on in Settings. One a day, at most."
+    public static let alwaysPageTitle = "Let Lore notice your nights out"
+    public static let alwaysPageDetail = "With location set to Always, Lore can notice a night out and have it drafted for you the next morning. It looks for places you stop, never your route, and friends never see where you are."
 
-    /// "Want to know when Sam adds a take?"
+    // What the server sends the night's owner today: one digest a day of the photos, lines and stops
+    // others added (`push_targets_for_shared_night_digest`). A gut take alone sends nothing.
+    public static let notificationsDetail = "If they add a photo, a line or a stop, it comes in one daily roundup."
+    public static let notificationsButton = "Turn on notifications"
+    public static let notificationsOffDetail = "Notifications are off for Lore. Turn them on in Settings and photos, lines and stops they add come in one daily roundup."
+
+    /// "Want to know when Sam adds to this night?"
     public static func notificationsTitle(_ names: [String]) -> String {
         switch names.count {
-        case 1: return "Want to know when \(names[0]) adds a take?"
-        case 2: return "Want to know when \(names[0]) or \(names[1]) adds a take?"
-        default: return "Want to know when your friends add their takes?"
+        case 1: return "Want to know when \(names[0]) adds to this night?"
+        case 2: return "Want to know when \(names[0]) or \(names[1]) adds to this night?"
+        default: return "Want to know when your friends add to this night?"
         }
     }
 

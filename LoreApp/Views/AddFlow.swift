@@ -222,6 +222,8 @@ struct AddFlowView: View {
                         .safeAreaInset(edge: .bottom, spacing: 0) { AddedPeopleNudge(people: tagged) }
                         .padding(.horizontal, LN.edge).padding(.top, 6).padding(.bottom, 8)
                 }
+            case "always":
+                AlwaysLocationPage(onTurnOn: { answerAlways(turnOn: true) }, onNotNow: { answerAlways(turnOn: false) })
             case "moment":
                 if let page = momentPage {
                     RankMomentPage(data: page, onDone: {
@@ -332,7 +334,7 @@ struct AddFlowView: View {
     /// as in the mockup; the rest keep the flow's padding.
     private var phaseOwnsEdges: Bool {
         switch flow.phase {
-        case "log", "reveal", "who", "share": return true
+        case "log", "reveal", "who", "share", "always": return true
         case "rank": return rankSession != nil
         default: return false
         }
@@ -391,7 +393,38 @@ struct AddFlowView: View {
 
     private func finish() {
         didLogNight = true
+        guard offersAlways else {
+            isPresented = false
+            return
+        }
+        PermissionNudgeStore().update { $0.offerAlways(at: Date()) }
+        flow.phase = "always"
+    }
+
+    /// The page about Always comes after this night, once ever (`PermissionNudgeRule.offersAlways`).
+    /// Not when this night had another moment of its own, or one opens as the flow closes: What's
+    /// New, New Year's and its Hall of Fame pack.
+    private var offersAlways: Bool {
+        guard !flow.isImport else { return false }
+        let userId = SupabaseAPI.shared.userId
+        let now = NewYearsClock.now()
+        let newYears = newYearsEve || isNewYearsEve(flow.date) || NewYearsLook.at(now, calendar: .current) != nil
+        let marked = flow.result.map { HallOfFameStore.shared.isMarked($0.nightId) } ?? false
+        return PermissionNudgeRule.offersAlways(
+            location: LocationManager.shared.nudgeAccess, log: PermissionNudgeStore().log,
+            anotherMoment: endSeen || marked || newYears || WhatsNewEvaluator.live.hasPending(userId: userId),
+            now: Date())
+    }
+
+    /// Closes the flow either way. iOS's prompt waits for the sheet to go, so it's over the app.
+    private func answerAlways(turnOn: Bool) {
+        PermissionNudgeStore().update { $0.answerAlways(turnOn: turnOn, at: Date()) }
         isPresented = false
+        guard turnOn else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            LocationManager.shared.askFromNudge()
+        }
     }
 
     /// "Who was there?"'s Done (#357) goes on to #366's end page (the card, the web moment and

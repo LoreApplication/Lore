@@ -883,7 +883,7 @@ struct ShareCardView: View {
     /// The most photos a card holds.
     static let maxPhotos = CardLayout.maxPhotos
     /// The card in points; the export renders it at 3x (1080x1920).
-    static let size = CGSize(width: 360, height: 640)
+    static let size = ShareCardCanvas.size
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -905,6 +905,9 @@ struct ShareCardView: View {
         }
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
         .clipped()
+        // `.clipped()` hides what's drawn past the card, but that still took taps: the vignette lay
+        // over Done at the top of the add flow's last page (`ShareCardCanvas`).
+        .allowsHitTesting(ShareCardCanvas.takesTaps)
     }
 
     /// The layout for the photos on the card.
@@ -1052,8 +1055,8 @@ struct ShareCardView: View {
                                            .init(color: Color(red: 8 / 255, green: 5 / 255, blue: 4 / 255).opacity(0.65),
                                                  location: 1)],
                                    center: UnitPoint(x: 0.5, y: 0.55), startRadiusFraction: 0, endRadiusFraction: 0.5)
-                    .frame(width: Self.size.width * 2.4, height: Self.size.height * 1.8)
-                    .position(x: Self.size.width / 2, y: Self.size.height * 0.55)
+                    .frame(width: ShareCardCanvas.vignette.width, height: ShareCardCanvas.vignette.height)
+                    .position(x: ShareCardCanvas.vignette.midX, y: ShareCardCanvas.vignette.midY)
                 // Top scrim behind the header, and a lighter one behind the route.
                 LinearGradient(stops: [.init(color: CardInk.shade.opacity(0.55), location: 0),
                                        .init(color: CardInk.shade.opacity(0.15), location: 0.36),

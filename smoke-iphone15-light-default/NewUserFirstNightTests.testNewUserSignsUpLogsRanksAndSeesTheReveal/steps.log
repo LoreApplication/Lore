@@ -1,0 +1,49 @@
+  227.0s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  237.4s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  247.1s tap field you@email.com
+  248.9s type "casey@fake.lore"
+  252.3s tap field yourname
+  253.8s type "casey"
+  260.1s tap field Password
+  262.4s type "lorefake1"
+  262.5s probe sign-up-filled: 85 elements, snapshot 0.1 s
+  262.7s screenshot 01-sign-up-filled
+  264.4s tap Sign up
+  266.2s tap I'm 18 or older
+  271.3s slow: 5.1 s found the first-run intro
+  271.5s probe onboarding: 44 elements, snapshot 0.2 s
+  271.8s screenshot 02-onboarding
+  273.9s tap Log last night →
+  285.0s tap Add a stop
+  288.5s tap field Search a place
+  290.2s type "Taco Spot"
+  298.3s tap add stop Taco Spot
+  302.8s tap field Name the night
+  305.0s type "First night out"
+  312.6s tap Add a stop
+  316.5s tap field Search a place
+  318.4s type "Corner Bar"
+  324.5s tap add stop Corner Bar
+  326.2s probe first-night-filled: 60 elements, snapshot 0.2 s
+  326.5s screenshot 03-first-night-filled
+  330.7s tap Rank this night
+  335.2s tap gut take rank.bucket.loved
+  340.5s tap gut take rank.bucket.loved
+  340.7s ranking done after 2 answers
+  342.1s reveal: Your first #1!, Great night, Your lists start tonight. Every night you log climbs from here.
+  342.4s probe reveal: 51 elements, snapshot 0.1 s
+  342.7s screenshot 04-reveal
+  344.7s tap Done
+  347.2s probe share-the-night: 52 elements, snapshot 0.1 s
+  347.5s screenshot 05-share-the-night
+  354.4s tap Search for someone
+  359.1s tap field Search people
+  361.0s type "maya"
+  367.0s probe who-was-there-search: 105 elements, snapshot 0.1 s
+  367.3s screenshot 06-who-was-there-search
+  369.4s tap Skip
+  372.1s tap Done on Who was there?
+  383.8s tap Done on the share card
+  387.5s probe nights-after-first-night: 30 elements, snapshot 0.3 s
+  387.8s screenshot 07-nights-after-first-night
+  387.8s app_errors reported by the app: 12

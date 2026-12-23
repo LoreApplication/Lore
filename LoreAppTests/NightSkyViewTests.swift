@@ -106,11 +106,10 @@ final class NightSkyViewTests: XCTestCase {
         XCTAssertEqual(moment.stopName, "Smalls")
         XCTAssertEqual(moment.place, smalls)
         XCTAssertEqual(moment.minutes, 80)
-        XCTAssertTrue(crawl.usesSkyCard, "C1 is the card")
-        // A card without the night's date keeps the classic card.
+        // Without the night's date there is no sky to draw.
         var undated = crawl
         undated.nightDate = ""
-        XCTAssertFalse(undated.usesSkyCard)
+        XCTAssertNil(undated.skyMoment)
     }
 
     func testCardExportsAt1080x1920() throws {

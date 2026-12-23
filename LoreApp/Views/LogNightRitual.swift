@@ -1749,103 +1749,8 @@ struct StopEditSheet: View {
 
 // MARK: - Who was there: one tap each
 
-/// `.fc`: a person's face: their initial on a matte color.
-struct LNFaceDot: View {
-    let name: String
-    var size: CGFloat = 36
-    var ringed = false
-
-    private static let mattes: [UInt32] = [0xC27C93, 0xC4835E, 0x6F977D, 0x8E7DB6, 0xBB9553, 0xBC7272, 0x5F9095, 0x8DA05E]
-
-    var body: some View {
-        let key = name.unicodeScalars.reduce(UInt32(0)) { ($0 &* 31) &+ $1.value }
-        let hex = Self.mattes[Int(key % UInt32(Self.mattes.count))]
-        Text(name.first.map { String($0).uppercased() } ?? "?")
-            .font(.system(size: size * 0.38, weight: .semibold))
-            .foregroundColor(Color(red: 1, green: 0xF8 / 255, blue: 0xF1 / 255))
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
-                                             blue: Double(hex & 0xFF) / 255)))
-            .overlay(Circle().stroke(ringed ? AnyShapeStyle(LN.gradient) : AnyShapeStyle(LN.card), lineWidth: ringed ? 2.2 : 1.5).padding(-2))
-            .accessibilityHidden(true)
-    }
-}
-
 // Launch 1.1: #366's own "Who was there?" (`WhoQuickView`) is replaced by #357's
 // (`WhoSuggestionsView`, in AddFlow), which goes on to the end page below.
-
-// MARK: - The end: the web moment and anything earned, above the card
-
-/// One row of the end page's moment card (`.emr`): the mini web or a badge, a title and a line.
-struct LogEndMoment: Identifiable, Equatable {
-    enum Kind: Equatable { case web(names: [String]), badge }
-    var id: String { title }
-    let kind: Kind
-    let title: String
-    let sub: String
-}
-
-/// `.emo`: "Ava moved closer" with a small web, and "Night owl · silver" with its badge.
-struct LogEndMomentsCard: View {
-    let moments: [LogEndMoment]
-    var animatesIn = true
-    @State private var settled = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(moments.enumerated()), id: \.element.id) { i, m in
-                HStack(spacing: 12) {
-                    switch m.kind {
-                    case .web(let names): miniWeb(names)
-                    case .badge:
-                        Image(systemName: "moon").font(.system(size: 17, weight: .regular)).foregroundColor(LN.ink)
-                            .frame(width: 40, height: 40).background(Circle().fill(LN.gradient))
-                            .padding(.horizontal, 10)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(m.title).lnSerif(17).foregroundColor(LN.text).lineLimit(2)
-                        Text(m.sub).lnMono(11).foregroundColor(LN.text2).lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(minHeight: 64)
-                .overlay(alignment: .top) { if i > 0 { Rectangle().fill(LN.line).frame(height: 1) } }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .padding(.leading, 8).padding(.trailing, 14).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(LN.card))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).strokeBorder(LN.glassline, lineWidth: 1))
-        .onAppear {
-            guard animatesIn, !reduceMotion, !MotionEnv.still else { settled = true; return }
-            withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.95).delay(0.3)) { settled = true }
-            for i in 0..<3 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.9 + Double(i) * 0.15) { LNHaptics.play(.soft) } }
-        }
-    }
-
-    /// You in the middle and tonight's people, gliding one ring in.
-    private func miniWeb(_ names: [String]) -> some View {
-        let rings: [CGFloat] = [11, 19, 27]
-        let spots: [(CGFloat, CGFloat, Int)] = [(0.05, -1, 0), (0.87, 0.5, 1), (-0.87, 0.5, 1)]
-        return ZStack {
-            ForEach(0..<3, id: \.self) { i in
-                Circle().stroke(i == 0 ? LN.g1.opacity(0.7) : LN.line, lineWidth: 1)
-                    .frame(width: rings[i] * 2, height: rings[i] * 2)
-            }
-            LNFaceDot(name: "You", size: 20, ringed: true)
-            ForEach(Array(names.prefix(3).enumerated()), id: \.offset) { k, n in
-                let s = spots[k]
-                let r = settled ? rings[s.2] : rings[min(2, s.2 + 1)]
-                LNFaceDot(name: n, size: 17)
-                    .offset(x: s.0 * r, y: s.1 * r)
-                    .opacity(settled ? 1 : 0.2)
-            }
-        }
-        .frame(width: 60, height: 60)
-        .accessibilityHidden(true)
-    }
-}
 
 #if DEBUG
 // MARK: - Screenshots: every step of the mockup, made-up data, no network
@@ -1925,11 +1830,9 @@ struct LogNightShotScreen: View {
                            doneTitle: RevealTier.next, reduceMotionOverride: true)
         case "end":
             ShareEndView(data: RevealStepView.shareData(for: Self.result(.loved, position: 1), person: "Sam, Ava and Jake"),
-                         savedLine: ShareEnding.savedLine(position: 1, total: 15), onClose: {}, animatesIn: false,
-                         moments: [LogEndMoment(kind: .web(names: ["Sam", "Ava", "Jake"]), title: "Ava moved closer",
-                                                sub: "you and Ava · 5 nights · on your web"),
-                                   LogEndMoment(kind: .badge, title: "Night owl · silver", sub: "your 5th stop after midnight")],
-                         showsTitle: false)
+                         headline: ShareEnding.headline(position: 1, total: 15, bucket: .loved,
+                                                        passed: "Smalls until close", moment: "Ava moved closer"),
+                         onClose: {}, onWho: {}, animatesIn: false)
                 .padding(.horizontal, LN.edge).padding(.top, 6)
         default:
             EmptyView()

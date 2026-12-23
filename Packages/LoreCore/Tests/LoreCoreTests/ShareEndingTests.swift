@@ -30,19 +30,37 @@ final class ShareEndingTests: XCTestCase {
         XCTAssertTrue(ShareEnding.revealOffersShareLink(asksWhoWasThere: false))
     }
 
-    func testSavedLineNamesTheRankOnlyWhenItFlatters() {
-        XCTAssertEqual(ShareEnding.savedLine(position: 2, total: 12), "Saved · #2 of your nights")
-        XCTAssertEqual(ShareEnding.savedLine(position: 1, total: 12), "Saved · #1 of your nights")
-        XCTAssertEqual(ShareEnding.savedLine(position: 1, total: 1), "Saved", "a first night")
-        XCTAssertEqual(ShareEnding.savedLine(position: 12, total: 12), "Saved", "never \"#12 of your 12\"")
-        XCTAssertEqual(ShareEnding.savedLine(position: 0, total: 5), "Saved")
+    // MARK: What the page leads with
+
+    func testTheRankLeadsAndSaysWhatMoved() {
+        let night = ShareEnding.headline(position: 2, total: 12, bucket: .loved, passed: "Dinner at Dante",
+                                         moment: "Ava moved closer")
+        XCTAssertEqual(night.rank, "#2")
+        XCTAssertEqual(night.words, "of your nights")
+        XCTAssertEqual(night.lines, ["Just ahead of Dinner at Dante", "Ava moved closer"])
+        XCTAssertEqual(night.spoken, "#2 of your nights, Just ahead of Dinner at Dante, Ava moved closer")
+        XCTAssertEqual(ShareEnding.headline(position: 1, total: 12, bucket: .loved).words, "your best night yet")
+    }
+
+    func testNoRankWhenItWouldReadAsAGrade() {
+        XCTAssertNil(ShareEnding.headline(position: 1, total: 1, bucket: .loved).rank, "a first night")
+        XCTAssertNil(ShareEnding.headline(position: 12, total: 12, bucket: .fine).rank, "never \"#12 of your 12\"")
+        XCTAssertNil(ShareEnding.headline(position: 0, total: 5, bucket: .fine).rank)
+        let meh = ShareEnding.headline(position: 11, total: 14, bucket: .meh, passed: "Smalls", moment: "Ava moved closer")
+        XCTAssertNil(meh.rank)
+        XCTAssertEqual(meh.words, "Still a story")
+        XCTAssertEqual(meh.lines, ["It's in your lore now", "Ava moved closer"], "it isn't compared either")
+    }
+
+    func testNoEmptyLines() {
+        XCTAssertEqual(ShareEnding.headline(position: 3, total: 9, bucket: .fine, passed: "  ").lines, [])
+        XCTAssertEqual(ShareEnding.headline(position: 9, total: 9, bucket: .fine).lines, [])
     }
 
     func testCopy() {
-        XCTAssertEqual(ShareEnding.title, "Share the night")
         XCTAssertEqual(ShareEnding.share, "Share")
-        XCTAssertEqual(ShareEnding.notNow, "Not now")
-        XCTAssertEqual(ShareEnding.footnote, "The night is saved either way. Share it any time from the night.")
+        XCTAssertEqual(ShareEnding.anyoneElse, "Anyone else?")
+        XCTAssertEqual(ShareEnding.earned("Night owl · silver"), "Earned tonight: Night owl · silver")
     }
 
     // MARK: E1: the untagged rule

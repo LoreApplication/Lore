@@ -84,11 +84,10 @@ final class ShareEndUntaggedTests: XCTestCase {
         XCTAssertTrue(ShareEndView.startingPicks(AddFlowView.shareEndData(result(), savedPerson: nil)).isEmpty)
     }
 
+    /// VoiceOver says what's on the card: the name and the stops, and nobody's names.
     func testTheCardReadsAsOneImageToVoiceOver() {
         let data = AddFlowView.shareEndData(result(), savedPerson: "Ben, Jake & Sam")
-        let label = ShareEndView.cardLabel(data)
-        XCTAssertTrue(label.hasPrefix("Share card: WV Holiday Bar Crawl"), label)
-        XCTAssertTrue(label.contains("Ben, Jake & Sam"), label)
+        XCTAssertEqual(data.storyContent.spoken, "Share card: WV Holiday Bar Crawl. Dante, Employees Only")
     }
 
     /// Closing the flow still lands on Profile → Nights on the night (#304's fix).

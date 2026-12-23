@@ -185,6 +185,18 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The share card (Dec 23) and the page after logging are shot on PRs, and each is a harness screen.
+    func testTheShareCardIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/StoryCardView.swift") + text("LoreApp/Views/ShareEndStep.swift")
+        for name in ["story-card", "story-card-bright", "story-card-none", "story-card-many", "story-card-long",
+                     "share-end", "share-end-dark"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+        XCTAssertTrue(try text("LoreApp/LoreApp.swift").contains("StoryCardShotScreen(name: name)"), "not in the harness")
+    }
+
     /// First run's intro is shot on PRs at each of its moments, light and dark.
     func testTheFirstRunIntroIsInTheTour() throws {
         let screens = try defaultScreens()

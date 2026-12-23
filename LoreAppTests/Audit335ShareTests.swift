@@ -71,13 +71,6 @@ final class Audit335ShareTests: XCTestCase {
         }
     }
 
-    // MARK: The last screen
-
-    func testTheSavedLineBreaksAtItsDotAtXL() {
-        XCTAssertEqual(ShareEndView.stackedSavedLine("Saved · #2 of your nights"), "Saved\n#2 of your nights")
-        XCTAssertEqual(ShareEndView.stackedSavedLine("Saved"), "Saved")
-    }
-
     // MARK: Import
 
     /// The map zooms in as far as it can with every photo pin whole: stops a block apart covered

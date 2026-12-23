@@ -15,7 +15,7 @@ struct ShareCardData {
     let dateLabel: String
     /// The night's stops in timeline order. `timeMinutes` is the stop's time on the night, nil
     /// when it was logged without one (the card then shows the name alone).
-    let venues: [(name: String, category: Category, timeMinutes: Int?)]
+    var venues: [(name: String, category: Category, timeMinutes: Int?)]
     let photoURLs: [String]
     /// The stop each photo in `photoURLs` was taken at, as an index into `venues`. Night-level
     /// photos (and every photo while `night_photos.stop_id` is missing) aren't in here.
@@ -39,6 +39,8 @@ struct ShareCardData {
     var venuePlaces: [NightSkyPlace?] = []
     /// The neighborhood most stops were in ("West Village"), for the invite card's date line.
     var area: String? = nil
+    /// Which of `venues` are someone's place (`hidingPrivatePlaces`).
+    var privateStops: Set<Int> = []
 
     /// The stops as the route and the receipt see them.
     var stops: [ShareCardStop] { venues.map { ShareCardStop(name: $0.name, timeMinutes: $0.timeMinutes) } }

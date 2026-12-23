@@ -452,8 +452,8 @@ struct NightsView: View {
             nightDate: ev.date,
             coverURL: card.cover,
             venuePlaces: stops.map { NightRecapView.skyPlace($0.venue) },
-            area: stops.last?.venue.area
-        )
+            area: stops.last { !PrivatePlace.isPrivate(subtype: $0.venue.subtype) }?.venue.area
+        ).hidingPrivatePlaces(stops.map { $0.venue.subtype })
     }
 }
 

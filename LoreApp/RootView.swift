@@ -2957,17 +2957,22 @@ struct RootView: View {
     }
 
     /// First run is over. Someone who came from a friend's night goes to that night
-    /// (`openPendingNight` opens it once this cover is gone). On New Year's Eve or Day, straight to
-    /// logging it. Otherwise your profile, on People (the mockup's ending).
+    /// (`openPendingNight` opens it once this cover is gone). On New Year's Eve (from 6 PM) or Day,
+    /// straight to logging it (`NewYearsEveOnboarding.opensLog`). Otherwise your profile, on People (the mockup's ending).
     private func firstRunFinished() {
-        // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping.
+        // A claimed night's sheet comes up now (`AddedNightPresenter`), so it needs no keeping, and
+        // an empty New Year's Eve must not come up in front of it.
+        let claimed = auth.pendingNightId == nil && HeldNight().current() != nil
         if auth.pendingNightId == nil { HeldNight().keep(nil) }
         if auth.pendingNightId != nil {
             onboardingNewYearsEve = nil
-        } else if onboardingNewYearsEve != nil {
+        } else if let night = onboardingNewYearsEve, !claimed,
+                  NewYearsEveOnboarding.opensLog(night, now: Date(), calendar: .current,
+                                                 loggedNightDates: loggedNightDates) {
             newYearsEvePromptSeen()
             openOnboardingFirstNight()
         } else {
+            onboardingNewYearsEve = nil
             tab = .profile
             OwnProfileRouter.shared.request = .init()
         }

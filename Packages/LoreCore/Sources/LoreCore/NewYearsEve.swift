@@ -169,4 +169,13 @@ public enum NewYearsEveOnboarding {
         }
         return loggedNightDates.contains(night) ? nil : night
     }
+
+    /// Whether first run ends on logging `night`, which opens by itself. Not once it's logged, and
+    /// not on December 31 before 6 PM, when there's no night to log yet.
+    public static func opensLog(_ night: String, now: Date, calendar: Calendar,
+                                loggedNightDates: Set<String>) -> Bool {
+        guard !loggedNightDates.contains(night) else { return false }
+        let parts = storedDayCalendar(timeZone: calendar.timeZone).dateComponents([.month, .hour], from: now)
+        return parts.month != 12 || (parts.hour ?? 0) >= 18
+    }
 }

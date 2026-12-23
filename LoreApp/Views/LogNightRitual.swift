@@ -741,8 +741,9 @@ struct FlyingFace: View {
 
 // MARK: - Face-off cards (`.fo`)
 
-/// A this-or-that card: the photo (222 pt), then the name in italic serif and a mono line under
-/// it, never over the photo. The winner gets the gradient ring and a check; the other goes grey.
+/// A this-or-that card: the photo (222 pt), then the name in italic serif and, under it, a mono
+/// line (a spot) or the route of stops (a night), never over the photo. The winner gets the gradient
+/// ring and a check; the other goes grey.
 struct LNFaceOffCard: View {
     let card: RankCardModel
     var tag: String? = nil
@@ -771,9 +772,12 @@ struct LNFaceOffCard: View {
                 }
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title).lnSerif(19).foregroundColor(LN.text)
-                    .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                if !card.sub.isEmpty {
-                    Text(card.sub.replacingOccurrences(of: "\u{00A0}", with: " "))
+                    // Night cards side by side keep two lines for the title, so both stop
+                    // lists start level.
+                    .lineLimit((card.isNight && !compact ? 2 : 1)...3)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let sub = faceOffSubtitle(card.sub, isNight: card.isNight) {
+                    Text(sub.replacingOccurrences(of: "\u{00A0}", with: " "))
                         .lnMono(11).foregroundColor(LN.text2).lineLimit(2)
                 }
                 if !card.stops.lines.isEmpty { stopList }
@@ -801,19 +805,52 @@ struct LNFaceOffCard: View {
         .accessibilityLabel(card.spokenLabel)
     }
 
-    /// One stop per line, cut off with "…" rather than wrapped. Larger text gets a second line.
+    /// One stop per line, cut off with "…" rather than wrapped (larger text gets a second line),
+    /// each beside a dot on a thin line to the next.
     private var stopList: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(Array(card.stops.names.enumerated()), id: \.offset) { _, name in
-                Text(name).ln(12.5).foregroundColor(LN.text)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(card.stops.route.enumerated()), id: \.offset) { _, row in
+                Text(row.text).ln(12.5).foregroundColor(row.isMore ? LN.text2 : LN.text)
                     .lineLimit(typeSize > .large ? 2 : 1).truncationMode(.tail)
-            }
-            if let more = card.stops.moreLine {
-                Text(more).ln(12.5).foregroundColor(LN.text2)
+                    .padding(.vertical, 2)
+                    .padding(.leading, 11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .overlay(alignment: .topLeading) { routeMarker(row) }
             }
         }
         .multilineTextAlignment(.leading)
         .padding(.top, 4)
+        // Gives the names back some of the width the dots take.
+        .padding(.trailing, -5)
+    }
+
+    /// The dot level with the name's first line, and the line in and out of it.
+    private func routeMarker(_ row: StopListPreview.RouteRow) -> some View {
+        let line = LN.text2.opacity(0.45)
+        return VStack(spacing: 0) {
+            // As tall as one line of the name, whatever the text size.
+            Text(" ").ln(12.5).hidden()
+                .frame(width: 5)
+                .padding(.vertical, 2)
+                .overlay {
+                    VStack(spacing: 0) {
+                        Rectangle().fill(row.lineAbove ? line : .clear)
+                        Rectangle().fill(row.lineBelow ? line : .clear)
+                    }
+                    .frame(width: 1)
+                }
+                .overlay {
+                    if row.isMore {
+                        Circle().fill(LN.card).overlay(Circle().strokeBorder(LN.text2, lineWidth: 1))
+                            .frame(width: 5, height: 5)
+                    } else {
+                        Circle().fill(LN.text2).frame(width: 5, height: 5)
+                    }
+                }
+            // Down past a wrapped second line.
+            Rectangle().fill(row.lineBelow ? line : .clear).frame(width: 1)
+        }
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder

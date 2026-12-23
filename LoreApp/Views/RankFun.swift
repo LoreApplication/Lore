@@ -163,7 +163,7 @@ struct RankFunFlowView: View {
             if let oe = session.work.evenings[opp] {
                 RankCompareView(
                     newCard: tonightCard(r),
-                    oppCard: RankCardModel(title: oe.title, sub: nightSub(opp, r), category: nil,
+                    oppCard: RankCardModel(title: oe.title, sub: "", category: nil,
                                            image: session.stopImages[opp], url: session.photoURLs[opp],
                                            isNight: true, stops: nightStops(opp)),
                     chip: nil, question: RankFunCopy.nightQuestion,
@@ -193,22 +193,14 @@ struct RankFunFlowView: View {
         return RankFunCopy.meta([rank, date])
     }
 
-    private func nightSub(_ id: String, _ r: LogRanker) -> String {
-        let rank = r.nights.firstIndex { $0.id == id }.map { "Your #\($0 + 1)" }
-        let date = session.work.evenings[id].map { formatDateLabel($0.date) }
-        return RankFunCopy.meta([rank, date])
-    }
-
     private func nightStops(_ id: String) -> StopListPreview {
         StopListPreview(stopIds: session.work.evenings[id]?.stopIds ?? [], items: session.work.items)
     }
 
     private func tonightCard(_ r: LogRanker) -> RankCardModel {
-        let n = r.stops.count
         let image = r.stops.lazy.compactMap { session.stopImages[$0.id] }.first
         return RankCardModel(title: session.flowTitle.isEmpty ? "Tonight" : session.flowTitle,
-                             sub: n == 0 ? "Tonight" : RankFunCopy.meta(["Tonight", "\(n) stop\(n == 1 ? "" : "s")"]),
-                             category: nil, image: image, url: nil, isNight: true,
+                             sub: "", category: nil, image: image, url: nil, isNight: true,
                              stops: nightStops(session.eveningId))
     }
 }
@@ -287,7 +279,7 @@ struct RankCardModel {
 
     /// What VoiceOver reads for the card.
     var spokenLabel: String {
-        ([title, sub] + stops.lines).filter { !$0.isEmpty }.joined(separator: ", ")
+        faceOffSpokenLabel(title: title, sub: sub, isNight: isNight, stops: stops)
     }
 
     init(spot: Venue, sub: String, image: UIImage?, url: String?) {
@@ -493,31 +485,57 @@ struct RankThumb: View {
 
 struct RankQuietActions: View {
     var showsPass: Bool = true
+    /// Matching capsule buttons (the face-off), rather than bare text.
+    var pillStyle: Bool = false
     let canUndo: Bool
     var onTooTough: () -> Void = {}
     var onSkip: () -> Void = {}
     let onUndo: () -> Void
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Theme.spaceXL) { buttons }
-            VStack(spacing: 0) { buttons }
+        if pillStyle {
+            // Stacked pills all take the widest one's width.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceMD) { buttons }.fixedSize(horizontal: true, vertical: false)
+                VStack(spacing: Theme.spaceSM) { buttons }.fixedSize(horizontal: true, vertical: false)
+            }
+            .font(Theme.body.weight(.semibold))
+            .foregroundColor(LN.text)
+            .buttonStyle(.plain)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.spaceXL) { buttons }
+                VStack(spacing: 0) { buttons }
+            }
+            .font(Theme.body)
+            .foregroundColor(Theme.textSecondary)
         }
-        .font(Theme.body)
-        .foregroundColor(Theme.textSecondary)
     }
 
     @ViewBuilder
     private var buttons: some View {
         if showsPass {
-            Button("Too tough", action: onTooTough).minTapTarget()
-            Button("Skip", action: onSkip).minTapTarget()
+            Button(action: onTooTough) { face(Text("Too tough"), minWidth: 112) }
+            Button(action: onSkip) { face(Text("Skip"), minWidth: 112) }
         }
         if canUndo {
             Button(action: onUndo) {
-                Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon)
+                face(Label("Undo", systemImage: "arrow.uturn.backward").labelStyle(.titleAndIcon), minWidth: 44)
             }
-            .minTapTarget()
+        }
+    }
+
+    @ViewBuilder
+    private func face(_ label: some View, minWidth: CGFloat) -> some View {
+        if pillStyle {
+            label
+                .padding(.horizontal, 18).padding(.vertical, 8)
+                .frame(minWidth: minWidth, maxWidth: .infinity, minHeight: 44)
+                .background(Capsule().fill(LN.fill))
+                .overlay(Capsule().strokeBorder(LN.glassline, lineWidth: 1))
+                .contentShape(Capsule())
+        } else {
+            label.minTapTarget()
         }
     }
 }
@@ -987,7 +1005,8 @@ struct RankCompareView: View {
                     .overlay(alignment: .top) { VsDisc().padding(.top, LNFaceOffCard.photoHeight / 2 - 22) }
                     .padding(.top, Theme.spaceSM)
                 }
-                RankQuietActions(canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip, onUndo: onUndo)
+                RankQuietActions(pillStyle: true, canUndo: canUndo, onTooTough: onTooTough, onSkip: onSkip,
+                                 onUndo: onUndo)
                     // Centered under the two cards, as on the showdown.
                     .frame(maxWidth: .infinity)
                     .disabled(picked != nil)
@@ -1015,6 +1034,8 @@ struct RankCompareView: View {
         // ignores a second tap.
         .buttonStyle(.plain)
         .accessibilityLabel(card.spokenLabel)
+        // The photo's "tonight" badge; a night's card says it nowhere else.
+        .accessibilityValue(isNew && card.isNight && card.title != "Tonight" ? "tonight" : "")
         .accessibilityHint("Tap if it was better")
         // Simulator tests pick a side by this (LoreAppUITests).
         .accessibilityIdentifier(isNew ? "rank.compare.new" : "rank.compare.other")

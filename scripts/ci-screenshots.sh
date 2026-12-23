@@ -72,6 +72,8 @@ night-page night-page-dark night-page-details night-page-details-dark lists-dark
 feed-cards feed-cards-dark night-page-scrolled night-page-scrolled-dark profile-v2-nights-dark activity-requests-dark
 hof-reveal-ask hof-reveal-marked hof-reveal-marked-dark hof-reveal-full hof-swap hof-night hof-night-dark
 hof-profile hof-profile-dark hof-profile-friend hof-card hof-card-plain hof-feed hof-feed-dark hof-orbs
+intro-stack intro-ranked intro-fold intro-faces intro-end intro-reduced
+intro-stack-dark intro-ranked-dark intro-fold-dark intro-faces-dark intro-end-dark intro-reduced-dark
 perm-people perm-people-later perm-people-found perm-people-all perm-people-limited perm-people-goto
 perm-people-goto-picked perm-places perm-notify perm-notify-on perm-notify-off
 perm-people-dark perm-people-later-dark perm-people-found-dark perm-people-all-dark

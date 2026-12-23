@@ -11,6 +11,7 @@ struct LoreApp: App {
     @StateObject private var updateGate = UpdateGate()
     @Environment(\.scenePhase) private var scenePhase
     /// Settings → Display → Appearance.
+    @AppStorage(FirstRunIntroStore.key) private var introWatched = false
     @AppStorage(AppearancePreference.storageKey)
     private var appearanceRaw = AppearancePreference.defaultValue.rawValue
 
@@ -156,6 +157,12 @@ struct LoreApp: App {
             // a new identity gives the new account its own RootView and AppModel.
             RootView(auth: auth)
                 .id(auth.accountSwitches)
+        } else if FirstRunIntro.shows(hasHadAccount: AccountOnThisPhone().hasHadAccount,
+                                      watched: introWatched), !MotionEnv.still {
+            // First run's 7 seconds, once, before the sign-up form. Not under test or in
+            // screenshots, which open on the form (`FirstRunIntroShot` shows the intro itself).
+            FirstRunIntroView { introWatched = true }
+                .onAppear { PerfSignpost.endLaunch() }
         } else {
             // A new install opens on Sign up; a phone that has had an account, on Log in.
             LoginView(auth: auth, startsOn: LoginView.firstMode(hasHadAccount: AccountOnThisPhone().hasHadAccount))
@@ -743,6 +750,8 @@ struct ScreenshotHarness: View {
                 ShareEndShotScreen(name: name)
             case let name where WhatsNewShot.screens.contains(name):
                 WhatsNewShot(atEnd: name.hasSuffix("-end"))
+            case let name where FirstRunIntroShot.screens.contains(name):
+                FirstRunIntroShot(name: name)
             case let name where PermissionStepsShot.screens.contains(name):
                 // First run's steps 4 to 6 (PermissionStepsView.swift).
                 PermissionStepsShot(name: name)

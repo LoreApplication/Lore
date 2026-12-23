@@ -161,6 +161,17 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// First run's intro is shot on PRs at each of its moments, light and dark.
+    func testTheFirstRunIntroIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/FirstRunIntroView.swift")
+        for name in ["intro-stack", "intro-ranked", "intro-fold", "intro-faces", "intro-end", "intro-reduced"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(screens.contains(name + "-dark"), "\(name)-dark isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// First run's permission steps (4 to 6 of 6) are shot on PRs, every screen, light and dark.
     func testThePermissionStepsAreInTheTour() throws {
         let screens = try defaultScreens()

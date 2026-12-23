@@ -285,7 +285,8 @@ struct ProfileView: View {
                          social: fixture?.social ?? social, scrollRequest: $scrollRequest,
                          fixture: fixture?.v2, visit: visit, onLogNight: onLogLastNight,
                          pinned: ProfileHeaderPinInfo(name: shownName, initial: avatarInitial,
-                                                      photoURL: shownAvatarURL, stats: tileStats(st)))
+                                                      photoURL: shownAvatarURL, stats: tileStats(st),
+                                                      nameFont: ownNameChoice, accent: ownAccent))
             .sheet(isPresented: $showFollowing) {
                 FollowingListSheet(isPresented: $showFollowing)
             }
@@ -681,8 +682,9 @@ struct ProfileView: View {
         return FoundNightsStore().waiting(logged: Set(model.db.evenings.values.map(\.date))).dates.count
     }
 
+    private var ownNameChoice: NameFontChoice { NameFontChoice.decode(nameFontRaw) }
     private var ownNameFont: Font {
-        Facelift.Fonts.name(NameFontChoice.decode(nameFontRaw), size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
+        Facelift.Fonts.name(ownNameChoice, size: CGFloat(ProfileBannerSpec.nameSize), relativeTo: .largeTitle)
     }
     private var bio: String { fixture?.bio ?? profile.bio }
     private var tasteTags: [String] { fixture == nil ? profile.tasteTags : [] }

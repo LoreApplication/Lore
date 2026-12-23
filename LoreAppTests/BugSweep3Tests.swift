@@ -241,4 +241,20 @@ final class BugSweep3Tests: XCTestCase {
         await settle { count.value == 0 }
         XCTAssertEqual(count.value, 0)
     }
+
+    // MARK: The pinned header
+
+    func testThePinnedHeaderWearsYourColorAndNameFont() throws {
+        func drawn(_ font: NameFontChoice, _ accent: ProfileAccent) throws -> Data {
+            let info = ProfileHeaderPinInfo(name: "Maya", initial: "M", photoURL: nil, stats: [],
+                                            nameFont: font, accent: accent)
+            let renderer = ImageRenderer(content: ProfileHeaderPinned(info: info, progress: 1, onTop: {})
+                .frame(width: 393).environment(\.colorScheme, .light))
+            return try XCTUnwrap(renderer.uiImage?.pngData())
+        }
+        let plain = try drawn(.standard, .standard)
+        XCTAssertNotEqual(plain, try drawn(.standard, .lagoon), "the header color")
+        let other = try XCTUnwrap(NameFontChoice.allCases.first { $0 != .standard })
+        XCTAssertNotEqual(plain, try drawn(other, .standard), "the name font")
+    }
 }

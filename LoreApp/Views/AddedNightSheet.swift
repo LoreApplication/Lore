@@ -233,6 +233,8 @@ final class AddedNightPresenter: ObservableObject {
         let night: AddedNight?
         if let nightId { night = await load(nightId) } else { night = nil }
         guard let night else {
+            // Waits its turn as the sheet does: iOS drops an alert put up under first run's cover.
+            guard notice != nil, await waitWhileBusy() else { return }
             fallbackNotice = notice
             return
         }

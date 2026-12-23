@@ -1992,8 +1992,9 @@ final class SupabaseAPI {
     /// Whether `name` is free, for the username that fills itself in. Nil when it couldn't ask;
     /// `signUp` asks again before anything is made.
     func usernameIsFree(_ name: String) async -> Bool? {
+        // Continue waits for this: on a dead connection it gives up in seconds, not a minute.
         guard let data = try? await call("/rest/v1/rpc/username_is_available", method: "POST",
-                                         body: ["name": name], authd: false) else { return nil }
+                                         body: ["name": name], authd: false, timeout: 6) else { return nil }
         switch usernameAvailability(fromRPCBody: data) {
         case .available: return true
         case .taken: return false
@@ -4542,6 +4543,15 @@ final class SupabaseAPI {
                            params: ["id": "eq.\(uid)"], body: body, prefer: "return=minimal")
     }
 
+    /// Sign-up's name, only when the account has none: a sign-up can end in an account that was
+    /// already there, whose own name, bio and tags stay as they are.
+    func setDisplayNameIfNone(_ name: String) async throws {
+        guard let uid = userId else { throw Err.api("Not signed in.") }
+        _ = try await call("/rest/v1/users", method: "PATCH",
+                           params: ["id": "eq.\(uid)", "display_name": "is.null"],
+                           body: ["display_name": name], prefer: "return=minimal")
+    }
+
     /// Saves a new avatar URL and nothing else, for Change photo outside Edit profile.
     func updateAvatarUrl(_ url: String) async throws {
         guard let uid = userId else { throw Err.api("Not signed in.") }
@@ -5365,7 +5375,7 @@ final class SupabaseAPI {
             let data: Data
             do {
                 data = try await call("/rest/v1/rpc/match_contact_hashes", method: "POST",
-                                      body: ["hashes": batch])
+                                      body: ["hashes": batch], timeout: 20)
             } catch let error as Err where error.isMissingFunction {
                 return found
             }

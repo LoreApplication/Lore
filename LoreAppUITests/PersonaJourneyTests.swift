@@ -324,6 +324,10 @@ final class NewUserFirstNightTests: SimTestCase {
         log("open \(link.absoluteString)")
         handleSystemAlerts(force: true)
         wait(button("Already on Lore? Log in"), "Sign up, after the link opened Lore")
+        // Someone who has an account can still get to Log in, and back.
+        tap(button("Already on Lore? Log in"), "Log in, with an invite waiting")
+        wait(button("Forgot password?"), "the log in form stays up")
+        tap(button("Don't have an account? Sign up"), "back to Sign up")
         firstNightJourney(email: "riley@fake.lore", username: "riley", credited: true)
     }
 

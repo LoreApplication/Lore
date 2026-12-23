@@ -44,9 +44,11 @@ public enum FirstRunHandle {
         }
     }
 
-    /// The line under the username.
-    public static func note(_ state: State, handle: String) -> String {
+    /// The line under the username. `named`: a name is typed, so an empty username is one the name
+    /// had no letters for ("李", an emoji), and the line says what to do.
+    public static func note(_ state: State, handle: String, named: Bool = false) -> String {
         switch state {
+        case .empty where named: return "Pick one in English letters or numbers. It's how friends find you."
         case .empty: return "It's how friends find you."
         case .short: return "At least \(minLength) letters or numbers."
         case .checking: return "Checking…"

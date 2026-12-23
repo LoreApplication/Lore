@@ -16,6 +16,8 @@ public struct InviteLink: Equatable {
     public let claimToken: String?
     /// A night link's night id, lowercased.
     public let nightId: String?
+    /// The share token (`s`) of a night's own share link: its holder can ask to be added.
+    public let shareToken: String?
 
     public static let host = "loreapplication.github.io"
     public static let pagePath = "/Lore/invite.html"
@@ -24,10 +26,11 @@ public struct InviteLink: Equatable {
     static let pagePaths: Set<String> = [pagePath, "/Lore/invite"]
 
     /// Anything that isn't a valid code, token or night id is dropped (nil), never kept half-read.
-    public init(code: String?, claimToken: String?, nightId: String?) {
+    public init(code: String?, claimToken: String?, nightId: String?, shareToken: String? = nil) {
         self.code = code.flatMap(Self.normalizedCode)
         self.claimToken = claimToken.flatMap(Invite.normalizedClaimToken)
         self.nightId = nightId.flatMap { UUID(uuidString: $0)?.uuidString.lowercased() }
+        self.shareToken = shareToken.flatMap(Invite.normalizedClaimToken)
     }
 
     /// Nothing to act on: the page opened with no code, token or night.
@@ -55,7 +58,8 @@ public struct InviteLink: Equatable {
         func first(_ name: String) -> String? {
             items.first(where: { $0.name.lowercased() == name })?.value
         }
-        return InviteLink(code: first("code"), claimToken: first("t"), nightId: first("night"))
+        return InviteLink(code: first("code"), claimToken: first("t"), nightId: first("night"),
+                          shareToken: first(NightShareLink.tokenParam))
     }
 
     /// Characters a link in a sentence is often wrapped in or followed by.
@@ -88,6 +92,7 @@ public struct InviteLink: Equatable {
         if let nightId { items.append(URLQueryItem(name: "night", value: nightId)) }
         if let code { items.append(URLQueryItem(name: "code", value: code)) }
         if let claimToken { items.append(URLQueryItem(name: "t", value: claimToken)) }
+        if let shareToken { items.append(URLQueryItem(name: NightShareLink.tokenParam, value: shareToken)) }
         comps.queryItems = items.isEmpty ? nil : items
         return comps.url ?? URL(string: Invite.baseURL)!
     }

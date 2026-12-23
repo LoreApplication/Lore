@@ -30,6 +30,8 @@ struct LoginView: View {
     @State private var firstName = ""
     @State private var nameDone = false
     @StateObject private var handleModel = FirstRunHandleModel { await SupabaseAPI.shared.usernameIsFree($0) }
+    /// An invite link has switched to Sign up already (`AccountForm.inviteOpensSignUp`).
+    @State private var inviteOpened = false
     private var showsName: Bool { asksName && mode == .signUp && !nameDone }
 
     enum Mode { case signIn, signUp }
@@ -100,7 +102,7 @@ struct LoginView: View {
                              invited: holdsNight ? auth.pendingInviteNight : nil,
                              onContinue: { username = handleModel.handle; nameDone = true },
                              onLogIn: switchForm)
-                .onAppear { applyPendingInvite(); applySignUpNotice() }
+                .onAppear { applyPendingInvite(appeared: true); applySignUpNotice() }
                 .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
                 .onChange(of: auth.pendingInviteNight) { _, _ in applyPendingInvite() }
         } else {
@@ -137,7 +139,7 @@ struct LoginView: View {
                     if mode == .signUp {
                         if asksName {
                             // Picked on the page before; a tap goes back to change it.
-                            Button { nameDone = false } label: {
+                            Button(action: changeUsername) {
                                 HStack {
                                     Text("@\(username)").fontWeight(.semibold).foregroundColor(Theme.text)
                                     Spacer(minLength: Theme.spaceSM)
@@ -148,6 +150,8 @@ struct LoginView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Username \(username). Change")
+                            // The username on screen is the one being sent.
+                            .disabled(loading)
                             .padding(.bottom, 14)
                         } else {
                             VStack(alignment: .leading, spacing: 6) {
@@ -242,7 +246,7 @@ struct LoginView: View {
             .onChange(of: auth.passwordRecoveryPending) { _, pending in
                 if pending { showReset = false }
             }
-            .onAppear { applyPendingInvite(); applySignUpNotice() }
+            .onAppear { applyPendingInvite(appeared: true); applySignUpNotice() }
             .onChange(of: auth.pendingInviteCode) { _, _ in applyPendingInvite() }
             .onChange(of: auth.pendingInviteNight) { _, _ in applyPendingInvite() }
             .onChange(of: auth.signUpNotice) { _, _ in applySignUpNotice() }
@@ -259,6 +263,13 @@ struct LoginView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: ageGate.dialog)
+    }
+
+    /// Back to the name page. The username is asked about again: it may be why sign-up said no.
+    private func changeUsername() {
+        error = nil
+        handleModel.recheck()
+        nameDone = false
     }
 
     /// "Don't have an account? Sign up" / "Already on Lore? Log in".
@@ -283,9 +294,12 @@ struct LoginView: View {
         error = notice
     }
 
-    private func applyPendingInvite() {
+    /// `appeared`: the name page or the form just came up, rather than a link just arriving.
+    private func applyPendingInvite(appeared: Bool = false) {
         holdsNight = PendingClaimStore().current() != nil
-        guard AccountForm.signUpCode(fromLink: auth.pendingInviteCode) != nil else { return }
+        guard AccountForm.inviteOpensSignUp(code: auth.pendingInviteCode, appeared: appeared,
+                                            opened: inviteOpened) else { return }
+        inviteOpened = true
         show(.signUp)
     }
 
@@ -314,11 +328,12 @@ struct LoginView: View {
                 let code = AccountForm.signUpCode(fromLink: auth.pendingInviteCode) ?? ""
                 error = await auth.signUp(email: email, password: password, username: u,
                                           phone: phone.isEmpty ? nil : phone, inviteCode: code)
-                // The name typed first is how friends see them. Best effort: Edit profile has it too.
+                // The name typed first is how friends see them. Never over an account that was
+                // already there (a sign-up with its email and password logs in to it).
                 let shown = firstName.trimmingCharacters(in: .whitespaces)
                 if error == nil, asksName, !shown.isEmpty {
                     FirstRunName.keep(shown)
-                    try? await SupabaseAPI.shared.updateProfile(displayName: shown, bio: nil, tasteTags: [], avatarUrl: nil)
+                    await FirstRunName.send()
                 }
             }
             loading = false
@@ -416,6 +431,13 @@ enum AccountForm {
     static func signUpCode(fromLink: String) -> String? {
         let code = fromLink.trimmingCharacters(in: .whitespacesAndNewlines)
         return code.isEmpty ? nil : code
+    }
+
+    /// Whether an invite link's code switches to Sign up. A link that just arrived does. One already
+    /// answered doesn't do it again as a screen comes up: "Already on Lore? Log in" brings the log in
+    /// form up, and it went straight back to Sign up, so someone with an account couldn't log in.
+    static func inviteOpensSignUp(code: String, appeared: Bool, opened: Bool) -> Bool {
+        signUpCode(fromLink: code) != nil && !(appeared && opened)
     }
 
     /// The button: "Log in", "Sign up", or "Sign up and get the night" when an invite link is

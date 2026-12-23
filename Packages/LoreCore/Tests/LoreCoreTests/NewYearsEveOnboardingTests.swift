@@ -47,6 +47,23 @@ final class NewYearsEveOnboardingTests: XCTestCase {
         XCTAssertEqual(night(at(2028, 1, 1, 10)), "2027-12-31")
     }
 
+    // MARK: The log that opens by itself after first run
+
+    /// At noon on December 31 there's no New Year's Eve to log yet, and one already logged (on
+    /// another phone) isn't logged twice.
+    func testTheLogOpensOnlyForANightThatHasStartedAndIsNotLogged() {
+        func opens(_ now: Date, logged: Set<String> = []) -> Bool {
+            NewYearsEveOnboarding.opensLog("2026-12-31", now: now, calendar: calendar("America/New_York"),
+                                           loggedNightDates: logged)
+        }
+        XCTAssertFalse(opens(at(2026, 12, 31, 0)))
+        XCTAssertFalse(opens(at(2026, 12, 31, 12)))
+        XCTAssertTrue(opens(at(2026, 12, 31, 18)))
+        XCTAssertTrue(opens(at(2027, 1, 1, 1)))
+        XCTAssertTrue(opens(at(2027, 1, 1, 14)))
+        XCTAssertFalse(opens(at(2027, 1, 1, 14), logged: ["2026-12-31"]))
+    }
+
     // MARK: Time zones and calendars
 
     /// 10 PM on Dec 30 in New York is already Dec 31 in Tokyo; 10 PM on Jan 1 in New York is

@@ -109,6 +109,25 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(p.fallbackNotice, "You were added to a night")
     }
 
+    /// A night claimed by phone number during first run: its line went up under the cover, where
+    /// iOS drops it, and nobody was told.
+    func testTheLineWaitsForWhatIsOnScreen() async {
+        let p = presenter(tags: [], night: nil)
+        var shownWhileBusy: String?
+        p.waitWhileBusy = {
+            shownWhileBusy = p.fallbackNotice
+            return true
+        }
+        await p.claimed(nightId: nil, notice: "You were added to a night")
+        XCTAssertNil(shownWhileBusy)
+        XCTAssertEqual(p.fallbackNotice, "You were added to a night")
+
+        let gone = presenter(tags: [], night: nil)
+        gone.waitWhileBusy = { false }
+        await gone.claimed(nightId: nil, notice: "You were added to a night")
+        XCTAssertNil(gone.fallbackNotice)
+    }
+
     func testAClaimedNightIsNotShownAgainByTheTagCheck() async {
         let night = AddedNightShots.demo
         let p = presenter(tags: [tag(night.nightId, by: noah)], night: night)

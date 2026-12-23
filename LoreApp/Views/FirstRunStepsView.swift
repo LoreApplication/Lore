@@ -23,8 +23,25 @@ enum FirstRunStage: String {
 /// The name typed at sign-up, for step 2's card before the profile has loaded.
 enum FirstRunName {
     private static var key: String { "lore.firstRunName.\(SupabaseAPI.shared.userId ?? "")" }
-    static func keep(_ name: String) { UserDefaults.standard.set(name, forKey: key) }
+    /// The typed name hasn't reached Lore yet.
+    private static var unsentKey: String { "lore.firstRunName.unsent.\(SupabaseAPI.shared.userId ?? "")" }
+    static func keep(_ name: String) {
+        UserDefaults.standard.set(name, forKey: key)
+        UserDefaults.standard.set(true, forKey: unsentKey)
+    }
     static var kept: String { UserDefaults.standard.string(forKey: key) ?? "" }
+
+    /// Sends the typed name until it gets there: at sign-up, on each step after, and at launch.
+    static func send(save: (String) async throws -> Void = { try await SupabaseAPI.shared.setDisplayNameIfNone($0) }) async {
+        let name = kept, unsent = unsentKey
+        guard !name.isEmpty, UserDefaults.standard.bool(forKey: unsent) else { return }
+        do {
+            try await save(name)
+            UserDefaults.standard.removeObject(forKey: unsent)
+        } catch {
+            // Offline, say: still unsent, so the next try has it.
+        }
+    }
 }
 
 /// Found nights waiting for a take, on this phone per account (`FoundNights`).
@@ -219,7 +236,9 @@ final class FirstRunHandleModel: ObservableObject {
         run { [isFree] in
             for option in options {
                 guard let free = await isFree(option) else { return (option, .unknown, []) }
-                if free { return (option, .free(insteadOf: option == wanted ? nil : wanted), []) }
+                // "@al's taken" only when it was asked about: two letters are too short to ask.
+                let taken = option != wanted && wanted.count >= FirstRunHandle.minLength
+                if free { return (option, .free(insteadOf: taken ? wanted : nil), []) }
             }
             return (options[0], .taken, [])
         }
@@ -236,6 +255,17 @@ final class FirstRunHandleModel: ObservableObject {
             state = next.isEmpty ? .empty : .short
             return
         }
+        lookUp(next)
+    }
+
+    /// Back from the account form to change it: asked again, as it may be why sign-up said no.
+    func recheck() {
+        guard handle.count >= FirstRunHandle.minLength else { return }
+        suggestions = []
+        lookUp(handle)
+    }
+
+    private func lookUp(_ next: String) {
         run { [isFree] in
             guard let free = await isFree(next) else { return (next, .unknown, []) }
             if free { return (next, .free(insteadOf: nil), []) }
@@ -302,7 +332,8 @@ struct FirstRunNameView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 handleField
-                Text(FirstRunHandle.note(model.state, handle: model.handle))
+                Text(FirstRunHandle.note(model.state, handle: model.handle,
+                                         named: !name.trimmingCharacters(in: .whitespaces).isEmpty))
                     .font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.text2)
                     .fixedSize(horizontal: false, vertical: true)
                 if !model.suggestions.isEmpty {
@@ -518,6 +549,9 @@ final class FirstRunNightsModel: ObservableObject {
     /// Counts up through the nights found.
     @Published private(set) var counted = 0
     @Published private(set) var added = false
+    /// Not while it looks, nor once the nights are added: the next step is on its way then, and
+    /// going back to step 2 was overtaken by it a second later.
+    var canGoBack: Bool { phase != .scanning && !added }
     private let photos: ImportPhotoReading
     private let store: FoundNightsStore
     private let now: () -> Date
@@ -587,7 +621,7 @@ struct FirstRunNightsView: View {
     }
 
     var body: some View {
-        FirstRunPage(step: 3, onBack: model.phase == .scanning ? nil : onBack) {
+        FirstRunPage(step: 3, onBack: model.canGoBack ? onBack : nil) {
             switch model.phase {
             case .ask: ask
             case .scanning: scanning
@@ -802,13 +836,15 @@ struct FirstRunFlowView<Permissions: View>: View {
     /// Steps 4 to 6, given what Back on the first of them does.
     @ViewBuilder let permissions: (_ onBack: @escaping () -> Void) -> Permissions
     @State private var stage = FirstRunStage.saved
+    /// The account's own name, for someone who logged in on a new phone and so typed none.
+    @State private var savedName = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             switch stage {
             case .style:
-                FirstRunStyleView(name: name, handle: handle) { go(.nights) }
+                FirstRunStyleView(name: name.isEmpty ? savedName : name, handle: handle) { go(.nights) }
             case .nights:
                 FirstRunNightsView(model: nightsModel(), onBack: { go(.style) }, onDone: { go(.permissions) })
             case .permissions:
@@ -817,6 +853,10 @@ struct FirstRunFlowView<Permissions: View>: View {
         }
         .transition(.opacity)
         .interactiveDismissDisabled()
+        .task {
+            guard name.isEmpty, let row = try? await SupabaseAPI.shared.fetchMyProfile() else { return }
+            savedName = row.displayName ?? ""
+        }
     }
 
     private func nightsModel() -> FirstRunNightsModel {
@@ -827,6 +867,7 @@ struct FirstRunFlowView<Permissions: View>: View {
 
     private func go(_ next: FirstRunStage) {
         next.save()
+        Task { await FirstRunName.send() }
         withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.35)) { stage = next }
     }
 }

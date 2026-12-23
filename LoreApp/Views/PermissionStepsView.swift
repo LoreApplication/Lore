@@ -663,11 +663,22 @@ final class PermissionStepsModel: ObservableObject {
             people.append(PermPerson(key: m.id.lowercased(), name: name, detail: "@\(m.username)",
                                      userId: m.id, phone: nil, avatarUrl: m.avatarUrl))
         }
-        let followed = await services.followingAmong(people.compactMap(\.userId))
-        found = FoundOnLore(ids: people.map(\.key), followed: followed)
+        let followed = Set(await services.followingAmong(people.compactMap(\.userId)).map { $0.lowercased() })
+        // Read again after Add more or Back: what was tapped here stands. The server doesn't list a
+        // request to a private account, or a follow still on its way, so its answer alone took
+        // those back.
+        var on = Set<String>()
+        for key in people.map(\.key) {
+            if found.isFollowed(key) {
+                on.insert(key)
+            } else if followed.contains(key), !writing.contains(key) {
+                on.insert(key)
+                onServer[key] = .following
+            }
+        }
+        found = FoundOnLore(ids: people.map(\.key), followed: on)
         foundPeople = people
-        landed = found.ids.filter { found.isFollowed($0) }
-        onServer = Dictionary(uniqueKeysWithValues: landed.map { ($0, FollowState.following) })
+        landed = landed.filter { on.contains($0) } + found.ids.filter { on.contains($0) && !landed.contains($0) }
         let others = contacts.filter { !matchedCards.contains($0.id) }.map {
             PermPerson(key: "contact:\($0.id)", name: $0.name, detail: PermissionStepsCopy.goToInviteDetail,
                        userId: nil, phone: $0.phone)

@@ -26,7 +26,8 @@ public struct ExploreRouteLists {
     public let browse: [ExploreRoute]
     /// `browse`, then whatever else is on the map: the order an open area's nights come in.
     public let everyInOrder: [ExploreRoute]
-    /// The window's glowing areas. Picks never light one.
+    /// The glowing areas: yours from every night you've logged, the rest from the window's. Picks
+    /// never light one.
     public let highlights: [ExploreHighlight]
 
     /// - Parameters:
@@ -64,7 +65,7 @@ public struct ExploreRouteLists {
         self.allIds = all.map(\.id)
         self.browse = browse
         self.everyInOrder = ExploreBrowse.order([browse, all])
-        self.highlights = ExploreHighlights.make(routes: friends + ownInWindow + crowd, heat: modules.heat)
+        self.highlights = ExploreHighlights.make(routes: friends + own + crowd, heat: modules.heat)
     }
 }
 

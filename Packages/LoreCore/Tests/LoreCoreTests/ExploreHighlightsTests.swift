@@ -45,9 +45,8 @@ final class ExploreHighlightsTests: XCTestCase {
         let hs = ExploreHighlights.make(routes: routes)
         XCTAssertEqual(hs.map(\.name), ["East Village", "West Village"], "Picks never light an area")
         XCTAssertEqual(hs[0].routeIds, ["n1", "n2"])
-        XCTAssertEqual(hs[0].level, 3)
-        XCTAssertEqual(hs[1].level, 2, "half as lively")
-        XCTAssertTrue(hs.allSatisfy(\.isLit), "at least two lights when there are two areas")
+        XCTAssertFalse(hs.contains(where: \.isYours), "your people's nights leave them dim")
+        XCTAssertFalse(hs.contains(where: \.isLit))
         XCTAssertGreaterThanOrEqual(hs[0].radiusMeters, ExploreHighlights.minRadius)
         XCTAssertLessThanOrEqual(hs[0].radiusMeters, ExploreHighlights.maxRadius)
     }
@@ -60,26 +59,30 @@ final class ExploreHighlightsTests: XCTestCase {
         XCTAssertEqual(hs.map(\.id).count, 2)
     }
 
-    func testAtMostFourLightsAndOnlyTheLiveliest() {
-        // Six areas; one far livelier than the rest.
-        let hoods = ExploreNeighbourhoods.newYork.prefix(6)
+    /// The glow means one thing: you've logged a night there. How busy a place is never brightens it.
+    func testOnlyAreasYouveLoggedNightsInAreBright() {
+        let hs = ExploreHighlights.make(
+            routes: [night("f1", [pisellino]), night("f2", [pisellino]), night("mine", [veselka], kind: .mine)],
+            heat: [.init(coordinate: lilia.coordinate, strength: 3)])
+        XCTAssertEqual(Set(hs.map(\.name)), ["West Village", "East Village", "Williamsburg"])
+        XCTAssertEqual(hs.filter(\.isYours).map(\.name), ["East Village"])
+        XCTAssertEqual(hs.filter(\.isLit).map(\.name), ["East Village"])
+        // A second neighborhood lights up with its first night.
+        let more = ExploreHighlights.make(routes: [night("mine", [veselka], kind: .mine), night("new", [pisellino], kind: .mine)])
+        XCTAssertTrue(more.allSatisfy(\.isYours))
+    }
+
+    func testAtMostFourLights() {
         var routes: [ExploreRoute] = []
-        for (i, hood) in hoods.enumerated() {
-            let n = i == 0 ? 10 : 1
-            for k in 0..<n {
-                routes.append(night("\(i)-\(k)", [ExploreStop(name: hood.name, coordinate: hood.center)]))
+        for (i, hood) in ExploreNeighbourhoods.newYork.prefix(6).enumerated() {
+            for k in 0..<(6 - i) {
+                routes.append(night("\(i)-\(k)", [ExploreStop(name: hood.name, coordinate: hood.center)], kind: .mine))
             }
         }
         let hs = ExploreHighlights.make(routes: routes)
         XCTAssertEqual(hs.count, 6)
-        XCTAssertEqual(hs.filter(\.isLit).count, ExploreHighlights.minLights,
-                       "the rest are under half as lively: only the two liveliest get lights")
-        XCTAssertEqual(hs.first?.name, hoods.first?.name)
-        XCTAssertEqual(hs.last?.level, 1)
-
-        var even: [ExploreRoute] = []
-        for (i, hood) in hoods.enumerated() { even.append(night("e\(i)", [ExploreStop(name: hood.name, coordinate: hood.center)])) }
-        XCTAssertEqual(ExploreHighlights.make(routes: even).filter(\.isLit).count, ExploreHighlights.maxLights)
+        XCTAssertTrue(hs.allSatisfy(\.isYours))
+        XCTAssertEqual(hs.map(\.isLit), [true, true, true, true, false, false], "the ones you go to most")
     }
 
     func testNoNightsNoHighlights() {
@@ -131,7 +134,7 @@ final class ExploreHighlightsTests: XCTestCase {
             XCTAssertFalse(h.accessibilityLabel.lowercased().contains("people"))
             XCTAssertFalse(h.accessibilityLabel.lowercased().contains("now"))
         }
-        XCTAssertEqual(ExploreHighlight(id: "grid:1,1", name: nil, center: c(1, 1), radiusMeters: 400, level: 9,
+        XCTAssertEqual(ExploreHighlight(id: "grid:1,1", name: nil, center: c(1, 1), radiusMeters: 400, isYours: true,
                                         routeIds: [], isLit: false).title, "Around here")
     }
 

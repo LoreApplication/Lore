@@ -444,7 +444,7 @@ struct ScreenshotHarness: View {
     /// Explore v3's screens: made-up posted nights from last night, and someone new (no nights).
     @StateObject private var exploreNights = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
                                                           window: .tonight, modules: ScreenshotHarness.demoExploreModules)
-    /// Employees Only just tapped on the feed's picks.
+    /// Employees Only, just tapped on the feed's picks.
     @StateObject private var explorePlace = ScreenshotHarness.demoExplorePlace()
     @StateObject private var exploreNew = ExploreModel(window: .tonight, modules: .none)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
@@ -738,6 +738,10 @@ struct ScreenshotHarness: View {
                                 area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
                                 detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .peek,
                                 firstRunNote: base == "explore-first-run")
+                        // Two nights of yours: the West Village and the East Village glow bright.
+                        .onAppear {
+                            if base == "explore-highlights" || base == "explore-sheet-up" { model.db = Self.demoExploreLibrary }
+                        }
                     TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
                 }
                 .modifier(TabSkyHost(following: 5))
@@ -986,6 +990,18 @@ struct ScreenshotHarness: View {
             night("0de00000-0000-4000-8000-0000000000f5", nia, "Wrong bar, best night", 8.4, [
                 stop("Death & Co", 40.7259, -73.9846, .cocktailBar), stop("Veselka", 40.7290, -73.9871, .lateNight)]),
         ]
+    }
+
+    private static var demoExploreLibrary: AppDatabase {
+        var db = AppDatabase()
+        for (id, title, date, name, lat, lng) in [
+            ("e1", "Late set at Smalls", "2026-11-21", "Smalls", 40.7346, -74.0027),
+            ("e2", "Dinner at Lucien", "2026-10-30", "Lucien", 40.7236, -73.9877),
+        ] {
+            db.evenings[id] = Evening(id: id, title: title, person: "", date: date, stopIds: ["v" + id])
+            db.items["v" + id] = Venue(id: "v" + id, name: name, category: .drinks, eveningId: id, latitude: lat, longitude: lng)
+        }
+        return db
     }
 
     private static func demoExplorePlace() -> ExploreModel {

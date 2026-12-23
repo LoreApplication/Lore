@@ -95,7 +95,7 @@ final class LaunchAuditWave2Tests: XCTestCase {
         XCTAssertEqual(l.all.map(\.id), l.allIds)
         XCTAssertEqual(l.browse.map(\.id), ["f1", "pick", "m1"], "your people, places to try, your nights")
         XCTAssertEqual(l.everyInOrder.map(\.id), ["f1", "pick", "m1", "m2"])
-        XCTAssertEqual(l.highlights.flatMap(\.routeIds), ["f1", "m1"], "a Pick never lights an area")
+        XCTAssertEqual(l.highlights.flatMap(\.routeIds), ["f1", "m1", "m2"], "a Pick never lights an area")
     }
 
     func testExploreListsFillInOnlyOnceTheCityLayersAreKnownToBeEmpty() {

@@ -4,8 +4,8 @@ import LoreCore
 // Explore (behind `LaunchFlags.exploreTab`), v3 (Noah, Dec 18; prototype /explore-v2): a
 // full-bleed night map with one floating search bar and a bottom sheet (peek, half, full).
 //
-// - The city: soft glows where nights are for the window, a few twinkling lights at the
-//   liveliest, the areas' names and up to 4 of your people's faces. No routes at rest.
+// - The city: a bright glow where you've logged nights, a dim one where the window's other nights
+//   are, a few twinkling lights where you go most, the areas' names and up to 4 of your people's faces. No routes at rest.
 // - Tap a glow, a name, a face or a night: the map flies into that neighbourhood, shows its
 //   places as type badges and draws the night's route with numbered stops. The sheet becomes a
 //   pager of the area's nights; paging redraws the route. ✕ or a tap outside: back to the city.

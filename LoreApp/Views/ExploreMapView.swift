@@ -6,7 +6,7 @@ import LoreCore
 // Explore's map (behind `LaunchFlags.exploreTab`): Apple's map in its muted style with no points
 // of interest. Two modes (Explore v3, Noah Dec 18):
 // - City: soft glowing areas where nights are for the window (`ExploreHighlights`), with a few
-//   gently pulsing lights at the liveliest. No routes and no per-night pins.
+//   gently pulsing lights where you go most. No routes and no per-night pins.
 // - Focus (a neighbourhood or a night open): the open night's route as a glowing MKPolyline with
 //   numbered stops, and the area's other places as small round badges, one glyph and colour per
 //   place type (`ExploreInk.place`).
@@ -86,7 +86,7 @@ struct ExploreVenue: Equatable {
 struct ExploreMapView: UIViewRepresentable {
     /// Every night Explore knows about, so the open one can be drawn.
     var routes: [ExploreRoute]
-    /// City mode's glowing areas, liveliest first.
+    /// City mode's glowing areas: bright where you've logged nights, dim elsewhere.
     var highlights: [ExploreHighlight] = []
     /// Set while a neighbourhood or a night is open: the map's focus mode.
     var focus: ExploreMapFocus?
@@ -257,13 +257,13 @@ struct ExploreMapView: UIViewRepresentable {
         // MARK: City: glows and lights
 
         /// Cross-fades the glows when the window (or the focus) changes, and puts the lights on
-        /// the liveliest areas.
+        /// the ones you go to most.
         private func applyGlows(to map: MKMapView) {
             let p = parent
             let shown = p.highlights.compactMap { h -> (ExploreHighlight, CGFloat)? in
                 ExploreMapView.glowAlpha(highlight: h.id, focus: p.focus).map { (h, $0) }
             }
-            let sig = shown.map { h, a in "\(h.id)@\(h.center.latitude),\(h.center.longitude)/\(h.level)/\(Int(h.radiusMeters))/\(a)" }
+            let sig = shown.map { h, a in "\(h.id)@\(h.center.latitude),\(h.center.longitude)/\(h.isYours)/\(Int(h.radiusMeters))/\(a)" }
                 .joined(separator: ";") + "|\(p.dark)|\(p.showsLights)|\(p.animatesLights)|\(p.showsLabels)|\(p.focus == nil)|"
                 + p.faces.map { "\($0.routeId)/\($0.avatarURL ?? "")" }.joined(separator: ",")
             guard sig != glowSignature else { return }
@@ -271,7 +271,7 @@ struct ExploreMapView: UIViewRepresentable {
 
             let fresh = shown.map { h, alpha -> ExploreHeatCircle in
                 let c = ExploreHeatCircle(center: ExploreMapView.cl(h.center), radius: h.radiusMeters)
-                c.strength = h.level
+                c.isYours = h.isYours
                 c.targetAlpha = alpha
                 c.alpha = 0
                 return c
@@ -531,7 +531,8 @@ private extension UIView {
 
 /// A glowing area (`ExploreHighlight`, or a server `heat_cells` square): a soft pool of light.
 final class ExploreHeatCircle: MKCircle {
-    var strength = 1
+    /// Bright where you've logged a night, dim elsewhere (`ExploreHighlight.isYours`).
+    var isYours = false
     /// The opacity it fades to, and the one it has now (the cross-fade steps it).
     var targetAlpha: CGFloat = 1
     var alpha: CGFloat = 1
@@ -548,8 +549,8 @@ final class ExploreHeatRenderer: MKOverlayRenderer {
     override func draw(_ mapRect: MKMapRect, zoomScale: MKZoomScale, in context: CGContext) {
         let r = rect(for: overlay.boundingMapRect)
         let center = CGPoint(x: r.midX, y: r.midY)
-        let strength = min(max((overlay as? ExploreHeatCircle)?.strength ?? 1, 1), 3)
-        let a: CGFloat = [0.30, 0.44, 0.58][strength - 1] * (dark ? 1 : 0.8)
+        let isYours = (overlay as? ExploreHeatCircle)?.isYours ?? false
+        let a: CGFloat = (isYours ? 0.6 : 0.18) * (dark ? 1 : 0.8)
         let ink = ExploreInk.glow(dark)
         let colors = [ink.withAlphaComponent(a).cgColor,
                       ink.withAlphaComponent(a * 0.4).cgColor,
@@ -746,7 +747,7 @@ final class ExploreVenueView: MKAnnotationView {
     }
 }
 
-/// A light at one of the liveliest areas: a warm dot with a ring that swells and fades, its
+/// A light at one of the areas you go to most: a warm dot with a ring that swells and fades, its
 /// start staggered so the lights twinkle. Still with Reduce Motion.
 final class ExploreLightPin: NSObject, MKAnnotation {
     let highlightId: String

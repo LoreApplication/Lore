@@ -1,7 +1,7 @@
 -- supabase/tests/invite_activation_tracking.sql
 --
 -- pgTAP tests for public.invite_activation_stats() as defined by
--- supabase/migrations/20261217180000_invite_activation_tracking.sql (backlog #13): per inviter,
+-- supabase/migrations/20261223120000_invite_activation_tracking.sql (backlog #13): per inviter,
 -- invites sent, accounts made and activated, for the founders only (service_role).
 --
 -- How to run: on a local stack or a branch DB, never live, as postgres, after every file in

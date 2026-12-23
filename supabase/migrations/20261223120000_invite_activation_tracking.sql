@@ -1,4 +1,4 @@
--- 20261217180000_invite_activation_tracking.sql
+-- 20261223120000_invite_activation_tracking.sql
 --
 -- Invite and activation tracking (backlog #13): per inviter, how many people
 -- they invited, how many of those made an account, and how many activated.
@@ -248,7 +248,7 @@ as $$
 $$;
 
 comment on function public.invite_activation_stats() is
-  'Backlog #13. Per inviter: invites_sent, accounts_made, activated_count (2 own nights and 1 accepted friend tag within 30 days of signup). service_role only. Definitions: supabase/migrations/20261217180000_invite_activation_tracking.sql.';
+  'Backlog #13. Per inviter: invites_sent, accounts_made, activated_count (2 own nights and 1 accepted friend tag within 30 days of signup). service_role only. Definitions: supabase/migrations/20261223120000_invite_activation_tracking.sql.';
 
 
 -- 2. Grants: service_role only ---------------------------------------------------------

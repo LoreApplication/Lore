@@ -9,7 +9,7 @@ import LoreCore
 final class ProfileBannerTests: XCTestCase {
 
     private let stats = [ProfileTileStat(value: "32", label: "nights"),
-                         ProfileTileStat(value: "4", label: "weeks in a row", streakWeeks: 4),
+                         ProfileTileStat(value: "4", label: "weeks in a row"),
                          ProfileTileStat(value: "Top 5%", label: "in NYC")]
 
     private func tile(_ stats: [ProfileTileStat], username: String = "riley") -> some View {
@@ -63,20 +63,12 @@ final class ProfileBannerTests: XCTestCase {
         }
     }
 
-    func testOnlyARealStreakGetsTheChip() {
-        XCTAssertNil(ProfileTileStat(value: "4", label: "nights").chipHeat)
-        XCTAssertNil(ProfileTileStat(value: "1", label: "weeks in a row", streakWeeks: 1).chipHeat)
-        XCTAssertEqual(ProfileTileStat(value: "4", label: "weeks in a row", streakWeeks: 4).chipHeat, .glowing)
-        XCTAssertEqual(ProfileTileStat(value: "30", label: "weeks in a row", streakWeeks: 30).chipHeat, .whiteHot)
-    }
-
-    /// Each tier draws, in both modes, on the banner and beside the recap's streak line.
+    /// Each tier draws, in both modes, in the recap's streak line and the stat tile.
     func testEveryTierDrawsInLightAndDark() throws {
         for scheme in [ColorScheme.light, .dark] {
             for tier in StreakHeatTier.allCases {
                 let weeks = tier.firstWeek
                 let view = VStack {
-                    tile([ProfileTileStat(value: "\(weeks)", label: "weeks in a row", streakWeeks: weeks)])
                     StreakLine(line: "\(weeks)-week streak", weeks: weeks)
                     StatCard(icon: "flame", label: "Longest weekly streak", value: "\(weeks)", heat: tier)
                 }

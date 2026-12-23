@@ -2,8 +2,7 @@ import XCTest
 @testable import LoreCore
 
 /// The streak heating up: which weeks get which tier, that each tier is hotter than the last, and
-/// that every tier reads on every ground it's drawn on, in light mode, dark mode and on the pastel
-/// profile banner.
+/// that every tier reads on every ground it's drawn on, in light mode and dark mode.
 final class StreakHeatTests: XCTestCase {
 
     private typealias Tier = StreakHeatTier
@@ -56,7 +55,6 @@ final class StreakHeatTests: XCTestCase {
     func testHeatStartsWhereAStreakDoes() {
         for weeks in 0...30 {
             XCTAssertEqual(Tier(weeks: weeks) > .cold, RankFunCopy.streak(weeks: weeks) != nil, "\(weeks) weeks")
-            XCTAssertEqual(StreakHeatBanner.showsChip(weeks: weeks), weeks >= 2, "\(weeks) weeks")
         }
     }
 
@@ -146,20 +144,6 @@ final class StreakHeatTests: XCTestCase {
                     XCTAssertGreaterThanOrEqual(ratio(stop.dark, ground.dark), 3, "\(tier) on \(name), dark")
                 }
             }
-        }
-    }
-
-    /// On the banner the number is set in the flame's gradient, so both ends are text there.
-    func testTheBannerChipReads() {
-        for tier in hotTiers {
-            for stop in [tier.style.flameTop.dark, tier.style.flameBottom.dark] {
-                XCTAssertGreaterThanOrEqual(ratio(stop, StreakHeatBanner.chip), 4.5, "\(tier)")
-            }
-        }
-        XCTAssertGreaterThanOrEqual(ratio(StreakHeatBanner.chipLabel, StreakHeatBanner.chip), 4.5)
-        // And the chip stands out from every part of the pastel.
-        for ground in ProfileBannerSpec.groundStops {
-            XCTAssertGreaterThanOrEqual(ratio(StreakHeatBanner.chip, ground), 3, String(format: "%06X", ground))
         }
     }
 }

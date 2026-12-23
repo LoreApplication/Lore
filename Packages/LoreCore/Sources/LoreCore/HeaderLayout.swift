@@ -45,11 +45,6 @@ public enum ProfileBannerSpec {
     public static let buttonsGap = 10.0
     public static let bottom = 16.0
 
-    /// The streak chip's padding. The vertical part reaches into the gaps around the stats, so
-    /// the chip doesn't make the banner taller.
-    public static let chipHorizontal = 10.0
-    public static let chipVertical = 4.0
-
     /// Following and Edit profile: 36 pt to look at, 44 pt to tap.
     public static let button = 36.0
     public static let buttonTarget = 44.0

@@ -107,4 +107,27 @@ final class BugSweep3Tests: XCTestCase {
         let photos = StubNetwork.requests.first { $0.path == "/rest/v1/night_photos" }
         XCTAssertEqual(photos?.query["night_id"], "in.(\(id))")
     }
+
+    // MARK: The nights sheet's words
+
+    func testTheNightsSheetSaysWhoseNightsAndWhen() {
+        let now = at(2026, 12, 14, 12)
+        func words(_ night: String, _ nights: [(date: String?, mine: Bool)]) -> LastNightSheet.Words {
+            LastNightSheet.words(nightDate: night, nights: nights, now: now, calendar: calendar)
+        }
+        let memory = words("2025-12-14", [(date: "2025-12-14", mine: true)])
+        XCTAssertEqual(memory.title, "Your night")
+        XCTAssertFalse(memory.line.contains("people you follow"))
+        XCTAssertFalse(memory.offersLog, "that night is logged already")
+
+        let lastNight = words("2026-12-13", [(date: "2026-12-13", mine: false), (date: nil, mine: false)])
+        XCTAssertEqual(lastNight.title, "Last night")
+        XCTAssertTrue(lastNight.line.hasSuffix("2 nights from people you follow"))
+        XCTAssertTrue(lastNight.offersLog)
+
+        let weekend = words("2026-12-11", [(date: "2026-12-11", mine: false), (date: "2026-12-12", mine: true)])
+        XCTAssertEqual(weekend.title, "The weekend")
+        XCTAssertFalse(weekend.line.contains("people you follow"), "one of them is yours")
+        XCTAssertFalse(weekend.offersLog)
+    }
 }

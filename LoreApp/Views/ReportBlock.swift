@@ -101,10 +101,8 @@ struct ModerationMenu: View {
             .font(onShare == nil && onTry == nil ? Theme.caption : Theme.body).fontWeight(.semibold)
             .foregroundColor(Theme.textSecondary)
             .roundGlyph(filled: circled)
-            // The feed card's ••• gets the full 44 pt.
-            .frame(minWidth: onShare == nil && onTry == nil ? 34 : 44,
-                   minHeight: onShare == nil && onTry == nil ? 34 : 44)
-            .contentShape(Rectangle())
+            // The full 44 pt everywhere: beside a comment, a person and a request it was 34.
+            .minTapTarget()
     }
 
     private func block() {

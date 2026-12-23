@@ -305,4 +305,26 @@ final class BugSweep3Tests: XCTestCase {
             XCTAssertGreaterThanOrEqual(Contrast.ratio((red: Double(r), green: Double(g), blue: Double(b)), fill), 4.5)
         }
     }
+
+    // MARK: 44 pt to tap
+
+    func testTheMenuBesideACommentIsFullSize() {
+        let host = UIHostingController(rootView: ModerationMenu(target: .user(id: nia, name: "nia"), circled: false))
+        let size = host.sizeThatFits(in: CGSize(width: 393, height: 800))
+        XCTAssertGreaterThanOrEqual(size.width, 44)
+        XCTAssertGreaterThanOrEqual(size.height, 44)
+    }
+
+    func testClearingASearchIsFullSize() throws {
+        func check(_ label: String, _ fixture: PeopleSearchFixture) throws {
+            try ScreenElements.read(PeopleSearchView(onClose: {}, fixture: fixture)) { elements in
+                let button = try XCTUnwrap(ScreenElements.button(label, in: elements),
+                                           "labels: \(ScreenElements.labels(elements))")
+                XCTAssertGreaterThanOrEqual(button.accessibilityFrame.width, 44 - 0.01, label)
+                XCTAssertGreaterThanOrEqual(button.accessibilityFrame.height, 44 - 0.01, label)
+            }
+        }
+        try check("Clear search", PeopleSearchFixture(query: "Dante"))
+        try check("Clear", PeopleSearchFixture(recent: [.query("Dante")]))
+    }
 }

@@ -560,6 +560,7 @@ struct WeekPlaceCardView: View {
     /// The why line is a friend's favorite or "saved": it reads in the text color.
     let whyIsPersonal: Bool
     let photoURL: String?
+    var coordinate: ExploreCoordinate? = nil
     let saved: Bool
     let onOpen: () -> Void
     let onSave: () -> Void
@@ -570,7 +571,7 @@ struct WeekPlaceCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onOpen) {
-                WeekPhoto(url: photoURL)
+                PlacePicture(name: name, area: area, coordinate: coordinate, photoURL: photoURL)
                     .frame(width: 158, height: 200)
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
@@ -628,6 +629,7 @@ struct WeekShelfPlace: Identifiable, Equatable {
     let why: String
     let whyIsPersonal: Bool
     let photoURL: String?
+    var coordinate: ExploreCoordinate? = nil
 }
 
 /// A sideways shelf of place cards (`.pcards`), 16 pt in, 12 pt apart.
@@ -642,7 +644,7 @@ struct WeekPlaceShelf: View {
             LazyHStack(alignment: .top, spacing: 12) {
                 ForEach(places) { p in
                     WeekPlaceCardView(name: p.name, area: p.area, why: p.why, whyIsPersonal: p.whyIsPersonal,
-                                      photoURL: p.photoURL, saved: saved.contains(p.id),
+                                      photoURL: p.photoURL, coordinate: p.coordinate, saved: saved.contains(p.id),
                                       onOpen: { onOpen(p) }, onSave: { onSave(p) })
                 }
             }

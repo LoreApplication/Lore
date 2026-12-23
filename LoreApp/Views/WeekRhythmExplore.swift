@@ -95,7 +95,8 @@ struct WeekExploreData {
             let up = Set((d.trend?.places ?? []).map { WeekPlace.key($0) })
             let rising = crowd.filter { up.contains($0.key) } + crowd.filter { !up.contains($0.key) }
             d.rising = rising.prefix(6).map { p -> WeekShelfPlace in
-                WeekShelfPlace(name: p.name, area: p.area, why: WeekCopy.rising, whyIsPersonal: false, photoURL: photos[p.key])
+                WeekShelfPlace(name: p.name, area: p.area, why: WeekCopy.rising, whyIsPersonal: false, photoURL: photos[p.key],
+                               coordinate: p.coordinate)
             }
         case .savedPlaces, .tonight:
             let table = WeekPlaces.nextTable(nights)
@@ -112,7 +113,8 @@ struct WeekExploreData {
             d.ideas = WeekPlaces.friendsFirst(favoritePlaces + crowd + picks, favorites: d.favorites).prefix(8).map { p -> WeekShelfPlace in
                 // A friend's favorite, else what the crowd says (the bookmark says you saved it).
                 let why = d.favorites[p.key].map(WeekCopy.favorite) ?? crowdLine
-                return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != crowdLine, photoURL: photos[p.key])
+                return WeekShelfPlace(name: p.name, area: p.area, why: why, whyIsPersonal: why != crowdLine, photoURL: photos[p.key],
+                                      coordinate: p.coordinate)
             }
             var areas: [String] = []
             for p in crowd + picks { if let a = p.area, !areas.contains(a) { areas.append(a) } }

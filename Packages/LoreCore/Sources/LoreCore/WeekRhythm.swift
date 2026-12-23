@@ -629,6 +629,13 @@ public struct WeekPlace: Equatable, Hashable, Sendable {
 
     public var key: String { Self.key(name) }
 
+    /// Its spot on the map, when it has a real one.
+    public var coordinate: ExploreCoordinate? {
+        guard let latitude, let longitude else { return nil }
+        let c = ExploreCoordinate(latitude: latitude, longitude: longitude)
+        return c.isValid ? c : nil
+    }
+
     /// A name's key: lowercased, trimmed, spacing collapsed, curly apostrophes made straight.
     public static func key(_ name: String) -> String {
         name.replacingOccurrences(of: "\u{2019}", with: "'").lowercased()

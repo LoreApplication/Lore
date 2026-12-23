@@ -165,9 +165,13 @@ public enum SeenAgain {
     }
 
     private static func sorted(_ nights: [SeenAgainNight], day: String) -> [SeenAgainNight] {
-        nights.map { (night: $0, points: points($0, day: day)) }
-            .sorted { $0.points == $1.points ? $0.night.id < $1.night.id : $0.points > $1.points }
-            .map(\.night)
+        // In steps: as one chain the compiler gives up on it.
+        let scores: [Double] = nights.map { points($0, day: day) }
+        let order: [Int] = nights.indices.sorted { (a: Int, b: Int) -> Bool in
+            if scores[a] != scores[b] { return scores[a] > scores[b] }
+            return nights[a].id < nights[b].id
+        }
+        return order.map { nights[$0] }
     }
 
     /// The points, as the top of this file sets them out.

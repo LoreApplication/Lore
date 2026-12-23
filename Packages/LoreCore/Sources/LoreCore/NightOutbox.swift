@@ -365,9 +365,13 @@ public struct OutboxNight: Codable, Identifiable {
     /// `items` by their kept place, best first. Same place: the later one goes back in last, on top.
     /// No place: at the end.
     private static func bestFirst<T>(_ items: [T], by place: (T) -> Int?) -> [T] {
-        items.enumerated().map { (offset: $0.offset, place: place($0.element) ?? Int.max, item: $0.element) }
-            .sorted { $0.place != $1.place ? $0.place < $1.place : $0.offset < $1.offset }
-            .map(\.item)
+        // In steps: as one chain the compiler gives up on it.
+        let places: [Int] = items.map { place($0) ?? Int.max }
+        let order: [Int] = items.indices.sorted { (a: Int, b: Int) -> Bool in
+            if places[a] != places[b] { return places[a] < places[b] }
+            return a < b
+        }
+        return order.map { items[$0] }
     }
 
     /// Several nights that just went back into `d` (`insert`), each in the place it had. Their

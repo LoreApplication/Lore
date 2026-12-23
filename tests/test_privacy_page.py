@@ -1,4 +1,5 @@
-"""Checks privacy.html says what the app does with the calendar, Explore location, your lists and plans.
+"""Checks privacy.html says what the app does with the calendar, Explore location, your lists and plans,
+Google Places, Motion & Fitness, contacts and stored photos.
 
 Run from the repo root:  python3 tests/test_privacy_page.py   (no installs needed)
 """
@@ -111,6 +112,56 @@ class PrivacyCalendarTests(unittest.TestCase):
 
     def test_calendar_still_stays_off_lores_servers(self):
         self.assertIn("isn't sent to Lore's servers", calendar_item())
+
+
+def item(label):
+    m = re.search(r"<li><strong>" + re.escape(label) + r":</strong>(.*?)</li>", PAGE, re.S)
+    assert m, "privacy.html has no " + label + " item"
+    return m.group(1)
+
+
+class PrivacyGooglePlacesTests(unittest.TestCase):
+    # supabase/functions/deepvision-place-enrich: a place's name and pin, from our servers.
+    def test_says_what_google_gets_and_from_where(self):
+        text = item("Opening hours from Google Places")
+        self.assertIn("our servers ask Google Places", text)
+        self.assertIn("Google gets the place's name and map spot, and nothing about you", text)
+
+    def test_says_how_long_the_answer_is_kept(self):
+        self.assertIn("for a day at most", item("Opening hours from Google Places"))
+
+    def test_google_places_is_a_named_service_provider(self):
+        self.assertIn("Google Places (opening hours", item("Service providers"))
+
+
+class PrivacyMotionTests(unittest.TestCase):
+    # MotionActivityReader (LoreApp/DeepvisionDevice.swift): read on the phone, never sent.
+    def test_motion_stays_on_the_phone(self):
+        text = item("Motion &amp; Fitness")
+        self.assertIn("This happens on your phone", text)
+        self.assertIn("never sent to Lore's servers", text)
+
+    def test_motion_can_be_revoked(self):
+        self.assertRegex(PAGE, r"Revoke [^<]*Motion &amp; Fitness[^<]* in iOS Settings")
+
+
+class PrivacyContactsTests(unittest.TestCase):
+    # First run sends hashes (match_contact_hashes); every later check sends numbers (match_contacts).
+    def test_does_not_claim_only_hashes_are_ever_sent(self):
+        self.assertIn("After that, the numbers themselves are sent", item("Contacts"))
+
+    def test_says_what_is_kept_for_a_contact_added_to_a_night(self):
+        self.assertIn("a hashed code of their number with that night", item("Contacts"))
+
+
+class PrivacyPhotoStorageTests(unittest.TestCase):
+    # night-photos is still a public bucket; night-cards is private.
+    # Change this with 20261217220000_night_photos_bucket_private.sql, once it's applied.
+    def test_night_photo_links_are_still_public(self):
+        self.assertIn("Photos on nights are stored the same way for now", item("Links to photos"))
+
+    def test_saved_cards_are_private(self):
+        self.assertIn("Share cards you save to a night are stored privately", item("Links to photos"))
 
 
 if __name__ == "__main__":

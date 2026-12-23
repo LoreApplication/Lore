@@ -202,4 +202,43 @@ final class BugSweep3Tests: XCTestCase {
         await again.value
         XCTAssertEqual(model.events.map(\.id), ["a", "b"], "it was turned away while the first page was out")
     }
+
+    // MARK: Follow requests
+
+    func testABlockHasTheRequestsReadAgain() async throws {
+        StubNetwork.start { _ in (200, "[]") }
+        let told = expectation(forNotification: SupabaseAPI.followRequestsChanged, object: nil)
+        try await BlockList.shared.block(nia)
+        await fulfillment(of: [told], timeout: 2)
+        try await BlockList.shared.unblock(nia)
+    }
+
+    func testTheGearsDotFollowsAnAnswerGivenInActivity() async {
+        let privacy = AccountPrivacyModel()
+        let waiting = Cell(1)
+        privacy.fetchIncomingCount = { waiting.value }
+        await privacy.refreshRequests()
+        XCTAssertEqual(privacy.incomingCount, 1)
+        privacy.watchRequests()
+        waiting.value = 0
+        NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        await settle { privacy.incomingCount == 0 }
+        XCTAssertEqual(privacy.incomingCount, 0)
+    }
+
+    func testThePlanetsDotFollowsAnAnswerGivenInActivity() async throws {
+        let count = Cell(1)
+        let view = Text("Lore").modifier(FollowRequestRecount(
+            count: Binding(get: { count.value }, set: { count.value = $0 }), fetch: { 0 }))
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow()
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        defer { window.isHidden = true; window.rootViewController = nil }
+        window.layoutIfNeeded()
+        try await Task.sleep(nanoseconds: 300_000_000)
+        NotificationCenter.default.post(name: SupabaseAPI.followRequestsChanged, object: nil)
+        await settle { count.value == 0 }
+        XCTAssertEqual(count.value, 0)
+    }
 }

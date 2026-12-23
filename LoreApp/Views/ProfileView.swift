@@ -180,7 +180,11 @@ struct ProfileView: View {
         }
         .task(id: visit) { if fixture == nil { await profile.load() } }
         .task(id: visit) { if fixture == nil { await history.load() } }
-        .task(id: visit) { if fixture == nil { await privacy.load() } }
+        .task(id: visit) {
+            guard fixture == nil else { return }
+            privacy.watchRequests()
+            await privacy.load()
+        }
         // The gear's dot: the same count the Settings row shows, loaded with the privacy model
         // (here and again when Settings' follow requests close). Gone as soon as it's 0.
         .onChange(of: fixture?.followRequests ?? privacy.incomingCount, initial: true) { _, count in

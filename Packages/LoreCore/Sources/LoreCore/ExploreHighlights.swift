@@ -1,7 +1,8 @@
 import Foundation
 
-// Explore v3's city view (Noah, Dec 18): instead of every route at once, soft glowing areas where
-// nights are, for the chosen window, with a few gently pulsing lights at the liveliest spots.
+// Explore's city view: instead of every route at once, soft glowing areas where nights are. The glow
+// means one thing (Noah, Dec 23): bright where you've logged a night, ever, and dim where only
+// others have, in the chosen window. A few of yours have a gently pulsing light.
 // Tap one and the map focuses that neighbourhood and the sheet pages through its nights.
 //
 // Computed on the phone from what Explore already loads (your people's posted nights, the
@@ -10,7 +11,7 @@ import Foundation
 // Rules (docs/emotion-guardrails.md, Map / Tonight / explore):
 // - Only posted nights and the server's aggregates feed the glow. Picks and recommendations are
 //   suggestions, never drawn as heat, so they never light an area.
-// - A highlight has a level (1...3), never a count of people or nights.
+// - A highlight is yours or it isn't: never a count of people or nights, or how busy it is.
 
 // MARK: - Neighbourhoods
 
@@ -119,20 +120,20 @@ public struct ExploreHighlight: Identifiable, Equatable {
     public let center: ExploreCoordinate
     /// How far the glow spreads, in meters.
     public let radiusMeters: Double
-    /// 1 (a little going on) to 3 (the liveliest): a bucket, never a count.
-    public let level: Int
+    /// You've logged a night here: it glows bright. The rest stay dim.
+    public let isYours: Bool
     /// The nights in this area, in the order they were given.
     public let routeIds: [String]
-    /// One of the 2–4 liveliest areas: it gets a pulsing light.
+    /// One of the areas you go to most: it gets a pulsing light.
     public let isLit: Bool
 
-    public init(id: String, name: String?, center: ExploreCoordinate, radiusMeters: Double, level: Int,
+    public init(id: String, name: String?, center: ExploreCoordinate, radiusMeters: Double, isYours: Bool,
                 routeIds: [String], isLit: Bool) {
         self.id = id
         self.name = name
         self.center = center
         self.radiusMeters = radiusMeters
-        self.level = min(max(level, 1), 3)
+        self.isYours = isYours
         self.routeIds = routeIds
         self.isLit = isLit
     }
@@ -140,34 +141,26 @@ public struct ExploreHighlight: Identifiable, Equatable {
     /// The sheet's title for it.
     public var title: String { name ?? ExploreHighlights.unnamedTitle }
 
-    /// VoiceOver: the name and how lively, in words.
+    /// VoiceOver: the name, and what the bright glow says.
     public var accessibilityLabel: String {
-        let how: String
-        switch level {
-        case 3: how = "Lively"
-        case 2: how = "Some nights"
-        default: how = "A night or two"
-        }
-        return "\(title). \(how). Shows its nights."
+        isYours ? "\(title). You've been out here. Shows its nights." : "\(title). Shows its nights."
     }
 }
 
 public enum ExploreHighlights {
-    /// The most and fewest areas that get a pulsing light (when there are that many).
+    /// The most areas that get a pulsing light.
     public static let maxLights = 4
-    public static let minLights = 2
-    /// An area gets a light only when it's at least this lively, relative to the liveliest.
-    public static let lightShare = 0.5
     /// The glow's size: from the spread of its places, within these bounds.
     public static let minRadius = 350.0
     public static let maxRadius = 900.0
     /// What an area with no neighbourhood name is called.
     public static let unnamedTitle = "Around here"
 
-    /// The window's glowing areas, liveliest first.
+    /// The glowing areas, the ones with the most nights first.
     ///
-    /// - `routes`: posted nights in the window (yours, your people's, crowd routes). A night adds
-    ///   once to each area its stops touch. Picks are skipped: suggestions are never heat.
+    /// - `routes`: every night of yours, and the window's posted nights (your people's, crowd
+    ///   routes). A night adds once to each area its stops touch, and a night of yours makes it
+    ///   yours. Picks are skipped: suggestions are never heat.
     /// - `heat`: the server's lit squares; each adds its strength (1...3) to its area.
     public static func make(routes: [ExploreRoute], heat: [ExploreServerModules.HeatCell] = [],
                             table: [ExploreNeighbourhood] = ExploreNeighbourhoods.newYork) -> [ExploreHighlight] {
@@ -176,6 +169,7 @@ public enum ExploreHighlights {
             var weight = 0.0
             var points: [(ExploreCoordinate, Double)] = []
             var routeIds: [String] = []
+            var isYours = false
             var order: Int
         }
         var pools: [String: Pool] = [:]
@@ -187,6 +181,7 @@ public enum ExploreHighlights {
                 let area = ExploreNeighbourhoods.area(for: stop.coordinate, in: table)
                 var p = pool(area)
                 p.points.append((stop.coordinate, 1))
+                if route.kind == .mine { p.isYours = true }
                 if touched.insert(area.id).inserted {
                     p.weight += 1
                     p.routeIds.append(route.id)
@@ -205,10 +200,7 @@ public enum ExploreHighlights {
         let ranked = pools.values.filter { $0.weight > 0 }.sorted { a, b in
             a.weight != b.weight ? a.weight > b.weight : a.order < b.order
         }
-        guard let top = ranked.first?.weight else { return [] }
-        let lit = Set(ranked.enumerated().filter { i, p in
-            i < maxLights && (i < minLights || p.weight >= top * lightShare)
-        }.map { $0.element.area.id })
+        let lit = Set(ranked.filter(\.isYours).prefix(maxLights).map(\.area.id))
 
         return ranked.map { p in
             let total = p.points.reduce(0) { $0 + $1.1 }
@@ -216,10 +208,9 @@ public enum ExploreHighlights {
                 latitude: p.points.reduce(0) { $0 + $1.0.latitude * $1.1 } / total,
                 longitude: p.points.reduce(0) { $0 + $1.0.longitude * $1.1 } / total)
             let spread = p.points.map { $0.0.distance(to: center) }.max() ?? 0
-            let share = p.weight / top
             return ExploreHighlight(id: p.area.id, name: p.area.name, center: center,
                                     radiusMeters: min(max(spread + 150, minRadius), maxRadius),
-                                    level: share >= 0.67 ? 3 : share >= 0.34 ? 2 : 1,
+                                    isYours: p.isYours,
                                     routeIds: p.routeIds, isLit: lit.contains(p.area.id))
         }
     }

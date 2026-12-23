@@ -24,12 +24,52 @@ final class ExploreModel: ObservableObject {
     @Published private var layers = ExploreModulesState() {
         didSet { revision &+= 1 }
     }
-    /// Goes up when your people's nights or the server layers change, for `ExploreListsCache`.
+    /// Goes up when your people's nights, the server layers or the area change, for `ExploreListsCache`.
     private(set) var revision = 0
 
-    /// The server layers for the window on screen. An answer for another window is never drawn
-    /// under this window's words: it reads as empty until this window's own answer lands.
-    var modules: ExploreServerModules { layers.visible(for: window) }
+    /// The area Explore is about (`ExploreScope.reach`): your neighborhoods, or around you after a
+    /// tap on the location button. Nil until the screen says.
+    @Published private(set) var reach: ExploreReach? {
+        didSet { revision &+= 1 }
+    }
+
+    private struct ModulesKey: Equatable {
+        let revision: Int
+        let window: ExploreTimeWindow
+    }
+    private let keptModules = LastAnswer<ModulesKey, ExploreServerModules>()
+    private let keptNearby = LastAnswer<Int, [ExploreRoute]>()
+    private let keptPlaces = LastAnswer<Int, NightRecommendationCatalog>()
+
+    /// The server layers for the window on screen, in the area. An answer for another window is
+    /// never drawn under this window's words: it reads as empty until this window's own answer lands.
+    var modules: ExploreServerModules {
+        keptModules.value(for: ModulesKey(revision: revision, window: window)) {
+            let seen = layers.visible(for: window)
+            return reach?.layers(seen) ?? seen
+        }
+    }
+
+    /// Your people's nights in the area. The rest stay in the home feed (Noah, Dec 23).
+    var nearbyFriendRoutes: [ExploreRoute] {
+        keptNearby.value(for: revision) {
+            guard let reach else { return friendRoutes }
+            return friendRoutes.filter { reach.includes($0) }
+        }
+    }
+
+    /// The curated places in the area.
+    var nearbyRecommendations: NightRecommendationCatalog {
+        keptPlaces.value(for: revision) { reach?.places(recommendations) ?? recommendations }
+    }
+
+    /// The screen's area, on opening and whenever it changes. The server layers follow it, never
+    /// the map as you move it.
+    func look(at next: ExploreReach) {
+        guard next != reach else { return }
+        reach = next
+        mapMoved(to: next.center)
+    }
 
     /// False between a change of window and its answer: the layers aren't known to be empty yet.
     var layersAnswerWindow: Bool { layers.answers(window) }
@@ -79,6 +119,18 @@ final class ExploreModel: ObservableObject {
     /// used to move to another window as it landed, which closed the night you'd just opened.
     func settleWindow() { didPickWindow = true }
 
+    /// A place to open, from outside Explore (a pick on the feed). It waits here until the screen is
+    /// up, which may be a moment later.
+    @Published private(set) var requestedPlace: WeekPlace?
+
+    func open(_ place: WeekPlace) { requestedPlace = place }
+
+    /// The place to open, once: coming back to Explore later doesn't open it again.
+    func takeRequestedPlace() -> WeekPlace? {
+        defer { requestedPlace = nil }
+        return requestedPlace
+    }
+
     /// Loads a month of your people's nights. The first load opens on the first window that has
     /// one (Tonight, then This weekend, then This month), so the map opens alive.
     ///
@@ -111,7 +163,7 @@ final class ExploreModel: ObservableObject {
             hasLoaded = true
             loadedAt = now()
             let opening = ExploreWindowPick.opening(current: window, userPicked: didPickWindow,
-                                                    routes: friendRoutes, now: now())
+                                                    routes: nearbyFriendRoutes, now: now())
             didPickWindow = true
             if opening != window { window = opening }
         } catch {
@@ -139,9 +191,9 @@ final class ExploreModel: ObservableObject {
 
     private var moduleCenter = ExploreRegion.newYork.center
 
-    /// The map settled somewhere. The layers follow it once it is far from the place they were
-    /// asked for (they used to stay around where Explore opened). Before the first answer, and
-    /// for layers handed in whole (screenshots), the centre is only remembered.
+    /// The area is somewhere else. The layers follow it once it is far from the place they were
+    /// asked for. Before the first answer, and for layers handed in whole (screenshots), the
+    /// centre is only remembered.
     func mapMoved(to center: ExploreCoordinate) {
         guard center.isValid else { return }
         moduleCenter = center
@@ -175,16 +227,19 @@ final class ExploreModel: ObservableObject {
     /// Crowd routes (v2) for this window: unnamed, no faces.
     var crowdRoutes: [ExploreRoute] { modules.crowdMapRoutes(window: window) }
 
-    /// Your people's nights in the time control's window.
-    var routesInWindow: [ExploreRoute] { exploreRoutes(friendRoutes, in: window, now: now()) }
+    /// Your people's nights in the area, in the time control's window.
+    var routesInWindow: [ExploreRoute] { exploreRoutes(nearbyFriendRoutes, in: window, now: now()) }
 
     /// Picks for this window. They step back wherever real data is: near your people's nights and
-    /// near every place a server layer covers (heat, crowd routes, hot places), area by area.
+    /// near every place a server layer covers (heat, crowd routes, hot places), area by area. Only
+    /// from places in the area.
     func picks(near center: ExploreCoordinate?) -> [ExploreRoute] {
         let tonight = storedDayString(ExploreTimeWindow.currentNight(now: now()))
         return ExplorePicks.picks(night: tonight, window: window, near: center,
                                   avoiding: routesInWindow.flatMap { $0.stops.map(\.coordinate) }
-                                      + modules.coveredCoordinates)
+                                      + modules.coveredCoordinates,
+                                  venues: reach.map { area in ExplorePicks.newYork.filter { area.includes($0.coordinate) } }
+                                      ?? ExplorePicks.newYork)
     }
 
     /// Server nights as routes. A night without a single placed stop isn't drawn.
@@ -258,6 +313,20 @@ final class ExploreListsCache {
     private let keptAreaRoutes = LastAnswer<FocusKey, [ExploreRoute]>()
     private let keptMapFocus = LastAnswer<FocusKey, ExploreMapFocus?>()
     private let keptFaces = LastAnswer<Key, [ExploreFaceSpot]>()
+    private let keptHome = LastAnswer<OwnKey, ExploreHome>()
+    private let keptWeek = LastAnswer<WeekKey, [WeekNight]>()
+
+    private struct WeekKey: Equatable {
+        let nights: [WeekNight]
+        let reach: ExploreReach
+    }
+
+    /// The feed's nights as the week's sections read them: only the ones in the area.
+    func weekNights(_ nights: [WeekNight], in reach: ExploreReach) -> [WeekNight] {
+        keptWeek.value(for: WeekKey(nights: nights, reach: reach)) {
+            nights.filter { reach.includes($0) }
+        }
+    }
 
     /// How many times the lists, and your own nights' routes, were built (tests).
     var builds: (own: Int, lists: Int) { (keptOwn.builds, keptLists.builds) }
@@ -269,13 +338,23 @@ final class ExploreListsCache {
             night: ExploreDay(explore.now()), center: center, near: near)
     }
 
+    private func own(_ key: OwnKey, model: AppModel) -> [ExploreRoute] {
+        keptOwn.value(for: key) { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
+    }
+
+    /// Where Explore opens, from your own nights (`ExploreHome.make`).
+    func home(model: AppModel, now: Date) -> ExploreHome {
+        let key = OwnKey(dbRevision: model.dbRevision, today: ExploreDay(Date()))
+        return keptHome.value(for: key) { ExploreHome.make(nights: own(key, model: model), now: now) }
+    }
+
     func lists(_ key: Key, model: AppModel, explore: ExploreModel) -> ExploreRouteLists {
         keptLists.value(for: key) {
-            let mine = keptOwn.value(for: key.own) { ExploreModel.ownRoutes(model.db, scores: model.eveningScores) }
-            return ExploreRouteLists(allFriends: explore.friendRoutes, own: mine,
+            let mine = own(key.own, model: model)
+            return ExploreRouteLists(allFriends: explore.nearbyFriendRoutes, own: mine,
                                      picks: explore.picks(near: key.center), modules: explore.modules,
                                      layersAnswerWindow: explore.layersAnswerWindow, window: key.window,
-                                     now: explore.now(), near: key.near)
+                                     now: explore.now(), near: key.near, reach: explore.reach)
         }
     }
 

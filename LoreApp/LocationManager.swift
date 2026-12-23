@@ -56,8 +56,8 @@ final class LocationManager: NSObject, ObservableObject, CLLocationManagerDelega
         return status == .authorizedAlways || status == .authorizedWhenInUse
     }
 
-    /// Where the phone last was (iOS's cached fix), while location is allowed. Explore opens
-    /// there (Near me). Read on the phone only, never sent anywhere.
+    /// Where the phone last was (iOS's cached fix), while location is allowed. Explore's
+    /// location button goes there. Read on the phone only, never sent anywhere.
     var lastKnownCoordinate: ExploreCoordinate? {
         guard hasPermission, let loc = manager.location else { return nil }
         let c = ExploreCoordinate(latitude: loc.coordinate.latitude, longitude: loc.coordinate.longitude)

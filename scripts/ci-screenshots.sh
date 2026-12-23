@@ -57,6 +57,7 @@ web-moment-new web-moment-solo web-import
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off explore
 explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
 explore-sheet-up explore-sheet-up-dark explore-sheet-mid explore-sheet-mid-dark explore-new-here explore-new-here-dark explore-first-run
+explore-place explore-place-dark feed-picks feed-picks-dark
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark

@@ -451,6 +451,8 @@ struct ScreenshotHarness: View {
     /// Explore v3's screens: made-up posted nights from last night, and someone new (no nights).
     @StateObject private var exploreNights = ExploreModel(friendRoutes: ScreenshotHarness.demoExploreNights,
                                                           window: .tonight, modules: ScreenshotHarness.demoExploreModules)
+    /// Employees Only, just tapped on the feed's picks.
+    @StateObject private var explorePlace = ScreenshotHarness.demoExplorePlace()
     @StateObject private var exploreNew = ExploreModel(window: .tonight, modules: .none)
     /// New night out, while it's showing. It carries its own prefill, so the sheet can never open
     /// with a stale one.
@@ -618,6 +620,7 @@ struct ScreenshotHarness: View {
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)
             // Activity's own rows: "Were you there?", a friend's new nights, a year ago tonight.
             case let name where ActivityPromptShots.screens.contains(name): ActivityPromptShotScreen(name: name)
+            case "feed-picks", "feed-picks-dark": PicksShelfShot()
             // The week's rhythm (WeekRhythmShots.swift): the mockup's Monday, Thursday and Saturday.
             case let name where name.hasPrefix("week-"): WeekShotScreen(name: name)
             case let name where name.hasPrefix("engage-"): EngagementShotScreen(name: name)
@@ -741,11 +744,17 @@ struct ScreenshotHarness: View {
                 // the sheet up, and someone new's shelves.
                 let base = name.hasSuffix("-dark") ? String(name.dropLast("-dark".count)) : name
                 VStack(spacing: 0) {
-                    ExploreView(model: model, explore: base == "explore-new-here" ? exploreNew : exploreNights, loads: false,
+                    ExploreView(model: model,
+                                explore: base == "explore-new-here" ? exploreNew : base == "explore-place" ? explorePlace : exploreNights,
+                                loads: false,
                                 area: base == "explore-neighbourhood-focus" ? "hood:West Village" : nil,
                                 detent: base == "explore-sheet-up" || base == "explore-new-here" ? .full : .low,
                                 stoppedAt: base == "explore-sheet-mid" ? 0.5 : nil,
                                 firstRunNote: base == "explore-first-run")
+                        // Two nights of yours: the West Village and the East Village glow bright.
+                        .onAppear {
+                            if base == "explore-highlights" || base == "explore-sheet-up" { model.db = Self.demoExploreLibrary }
+                        }
                     TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
                 }
                 .modifier(TabSkyHost(following: 5))
@@ -964,11 +973,12 @@ struct ScreenshotHarness: View {
     /// (West Village open: its nights' pager, the route and the type badges), `explore-sheet-up`
     /// (the whole screen: the photo rows), `explore-sheet-mid` (the sheet halfway, as under a finger),
     /// `explore-new-here` (no nights: the recommendation shelves) and
-    /// `explore-first-run` (the privacy line in the peek). Each also with `-dark`.
+    /// `explore-first-run` (the privacy line in the peek), and `explore-place` (Employees Only open,
+    /// as from the feed's picks). Each also with `-dark`.
     static let exploreV3Screens: Set<String> = {
         let base = ["explore-highlights", "explore-neighbourhood-focus", "explore-sheet-up", "explore-sheet-mid",
                     "explore-new-here",
-                    "explore-first-run"]
+                    "explore-first-run", "explore-place"]
         return Set(base + base.map { $0 + "-dark" })
     }()
 
@@ -1003,6 +1013,24 @@ struct ScreenshotHarness: View {
             night("0de00000-0000-4000-8000-0000000000f5", nia, "Wrong bar, best night", 8.4, [
                 stop("Death & Co", 40.7259, -73.9846, .cocktailBar), stop("Veselka", 40.7290, -73.9871, .lateNight)]),
         ]
+    }
+
+    private static var demoExploreLibrary: AppDatabase {
+        var db = AppDatabase()
+        for (id, title, date, name, lat, lng) in [
+            ("e1", "Late set at Smalls", "2026-11-21", "Smalls", 40.7346, -74.0027),
+            ("e2", "Dinner at Lucien", "2026-10-30", "Lucien", 40.7236, -73.9877),
+        ] {
+            db.evenings[id] = Evening(id: id, title: title, person: "", date: date, stopIds: ["v" + id])
+            db.items["v" + id] = Venue(id: "v" + id, name: name, category: .drinks, eveningId: id, latitude: lat, longitude: lng)
+        }
+        return db
+    }
+
+    private static func demoExplorePlace() -> ExploreModel {
+        let explore = ExploreModel(friendRoutes: demoExploreNights, window: .tonight, modules: demoExploreModules)
+        explore.open(WeekPlace(name: "Employees Only", area: "West Village"))
+        return explore
     }
 
     private static var demoExploreModules: ExploreServerModules {

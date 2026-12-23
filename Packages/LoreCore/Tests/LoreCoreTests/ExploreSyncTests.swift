@@ -206,22 +206,6 @@ final class ExploreSyncTests: XCTestCase {
         XCTAssertFalse(ExploreBrowse.keepsSelection("a", in: []))
     }
 
-    /// A place from search flew the map but left the last night open. A place in a glowing
-    /// area opens the area; one with no spot on the map moves nothing.
-    func testOpeningAPlace() {
-        let hood = ExploreNeighbourhoods.area(for: soho)
-        XCTAssertEqual(ExplorePlaceOpen.action(for: soho, highlightIds: [hood.id]), .area(hood.id),
-                       "inside a glowing area: that area opens")
-        guard case .region(let region) = ExplorePlaceOpen.action(for: soho, highlightIds: []) else {
-            return XCTFail("with no glow there, the map frames the place")
-        }
-        XCTAssertEqual(region.center, soho)
-        XCTAssertEqual(region.latitudeDelta, ExplorePlaceOpen.placeDelta)
-        XCTAssertEqual(ExplorePlaceOpen.action(for: nil, highlightIds: [hood.id]), .nothing)
-        XCTAssertEqual(ExplorePlaceOpen.action(for: ExploreCoordinate(latitude: 0, longitude: 0), highlightIds: []),
-                       .nothing, "zeros are a place MapKit never resolved")
-    }
-
     // MARK: 10–11. Late answers
 
     /// A recommendation's Apple Maps lookup came back after you'd opened something else and

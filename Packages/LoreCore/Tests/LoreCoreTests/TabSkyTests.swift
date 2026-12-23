@@ -110,6 +110,20 @@ final class TabSkyTests: XCTestCase {
         XCTAssertTrue(TabSkySpec.isStill(reduceMotion: false, lowPower: true))
     }
 
+    func testTurnsAndGrowsTwiceAsFastAsFirstRun() {
+        for t in [1.0, 10, 60, 600] {
+            XCTAssertEqual(TabSkySpec.turn(elapsed: t, still: false),
+                           2 * StarTrailsSpec.turn(elapsed: t, still: false), accuracy: 0.0001)
+            // The same arc in half the time.
+            XCTAssertEqual(TabSkySpec.arc(elapsed: t, pulses: 0, still: false),
+                           StarTrailsSpec.arc(elapsed: 2 * t, pulses: 0, still: false), accuracy: 0.0001)
+        }
+        XCTAssertEqual(TabSkySpec.turn(elapsed: 10, still: false), 5, accuracy: 0.0001)
+        XCTAssertEqual(StarTrailsSpec.turn(elapsed: 10, still: false), 2.5, accuracy: 0.0001, "first run unchanged")
+        XCTAssertEqual(TabSkySpec.turn(elapsed: 10, still: true), 0)
+        XCTAssertEqual(TabSkySpec.arc(elapsed: 10, pulses: 0, still: true), StarTrailsSpec.stillArc)
+    }
+
     func testIncreaseContrastTakesItAway() {
         XCTAssertTrue(TabSkySpec.isShown(increasedContrast: false))
         XCTAssertFalse(TabSkySpec.isShown(increasedContrast: true))

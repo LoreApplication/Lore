@@ -1,12 +1,12 @@
 import SwiftUI
 import LoreCore
 
-// New Year's Eve: the Jan 1 "Log your New Year's Eve" prompt and the "Our NYE, ranked" card.
+// New Year's Eve: the feed's "Log your New Year's Eve" card and the "Our NYE, ranked" card.
 // When each shows, and what it says, is decided in LoreCore (NewYearsEve.swift).
 
-// MARK: - The Jan 1 prompt
+// MARK: - The card
 
-/// Where closing the prompt is remembered, per account: the New Year's Eve it was closed for.
+/// Which New Year's Eve the card was closed for, and which one Lore has opened on, per account.
 /// `UserDefaults.standard` in the app; tests pass their own suite.
 struct NewYearsEvePromptStore {
     let defaults: UserDefaults
@@ -23,17 +23,32 @@ struct NewYearsEvePromptStore {
         guard let userId else { return }
         defaults.set(night, forKey: key(userId))
     }
+
+    private func openedKey(_ userId: String) -> String { "lore.nyeOpened.\(userId.lowercased())" }
+
+    /// The night Lore has already opened on by itself (`newYearsEveToOpenOn`): once is enough.
+    func openedNight(userId: String?) -> String? {
+        userId.flatMap { defaults.string(forKey: openedKey($0)) }
+    }
+
+    func markOpened(night: String, userId: String?) {
+        guard let userId else { return }
+        defaults.set(night, forKey: openedKey(userId))
+    }
+
+    /// It couldn't come up after all.
+    func forgetOpened(userId: String?) {
+        guard let userId else { return }
+        defaults.removeObject(forKey: openedKey(userId))
+    }
 }
 
-/// The card at the top of the feed on January 1. It sits in the feed, not over it, so a quiet
-/// night can simply be scrolled past.
+/// The card at the top of the feed from January 1 to 7. It sits in the feed, not over it, so a
+/// quiet night can simply be scrolled past.
 struct NewYearsEvePromptCard: View {
-    static let overline = "JAN 1"
-    static let title = "Log your New Year's Eve"
-    static let message = "Big night or a quiet one, it's a story."
-    static let logAction = "Log it"
-    static let regularAction = "Log a regular night instead"
+    static let title = NewYearsEvePromptCopy.title
 
+    var now: Date = NewYearsClock.now()
     let onLog: () -> Void
     let onRegularNight: () -> Void
     let onDismiss: () -> Void
@@ -41,7 +56,7 @@ struct NewYearsEvePromptCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(alignment: .center, spacing: Theme.spaceSM) {
-                Text(Self.overline)
+                Text(NewYearsEvePromptCopy.overline)
                     .font(Theme.caption).bold().foregroundColor(Theme.accent)
                 Spacer(minLength: Theme.spaceSM)
                 Button(action: onDismiss) {
@@ -54,17 +69,20 @@ struct NewYearsEvePromptCard: View {
                 }
                 .accessibilityLabel("Dismiss")
             }
-            Text(Self.title)
+            Text(NewYearsEvePromptCopy.title(now: now, calendar: .current))
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(Self.message)
+            Text(NewYearsEvePromptCopy.message)
                 .font(Theme.body).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
-            PrimaryButton(title: Self.logAction, action: onLog)
+            PrimaryButton(title: NewYearsEvePromptCopy.logAction, action: onLog)
                 .padding(.top, Theme.spaceXS)
-            TextLinkButton(title: Self.regularAction, action: onRegularNight)
-                .frame(maxWidth: .infinity)
+            // Later in the week the plus is for that.
+            if newYearsEveLastNight(now: now, calendar: .current) != nil {
+                TextLinkButton(title: NewYearsEvePromptCopy.regularAction, action: onRegularNight)
+                    .frame(maxWidth: .infinity)
+            }
         }
         .padding(.horizontal, Theme.spaceLG)
         .padding(.vertical, Theme.spaceSM)

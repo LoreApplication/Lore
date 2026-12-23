@@ -3,34 +3,38 @@ import SwiftUI
 import LoreCore
 @testable import LoreApp
 
-/// A first run on December 31 or January 1 leads with New Year's Eve (`NewYearsEveOnboarding`).
-/// The welcome only swaps its words and adds an overline, so it keeps onboarding's XL layout: a
-/// bar under the content at standard sizes, buttons after the content at accessibility sizes.
+/// First run's photos step around New Year's (`NewYearsEveOnboarding.photosStep`): the same step and
+/// buttons, with a few words about the night.
 @MainActor
 final class NewYearsEveOnboardingLayoutTests: XCTestCase {
-
-    private var screen: some View { OnboardingView(isPresented: .constant(true), newYearsEve: "2026-12-31") }
-
-    func testButtonsSitBelowTheScrollingContentAtStandardSizes() {
-        for size in [DynamicTypeSize.large, .xxxLarge] {
-            XLLayoutProbe.assertButtonsBelowScroll(screen, size: size, buttonArea: 100, "NYE onboarding at \(size)")
-        }
+    private struct Photos: ImportPhotoReading {
+        var access: ImportAccess { .notAsked }
+        func requestAccess() async -> ImportAccess { .notAsked }
+        func photos(from start: Date, to end: Date) async -> [ImportPhoto] { [] }
     }
 
-    func testButtonsScrollAfterTheContentAtAccessibilitySizes() throws {
-        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
-            let main = try XCTUnwrap(XLLayoutProbe.scrollViews(screen, size: size).first, "\(size)")
-            XCTAssertGreaterThan(main.frame.maxY, XLLayoutProbe.phone.height - Theme.spaceLG - 2,
-                                 "NYE onboarding at \(size): a pinned bar still takes the bottom (\(main.frame))")
-            XCTAssertLessThan(main.bottomInset, 1, "NYE onboarding at \(size): content is inset under a pinned bar")
-        }
+    private func step(_ time: String) throws -> FirstRunNightsView {
+        let now = try XCTUnwrap(NewYearsClock.parse(time))
+        return FirstRunNightsView(model: FirstRunNightsModel(photos: Photos()), now: now, onBack: {}, onDone: {})
     }
 
-    /// The usual onboarding keeps its own words; the New Year's Eve one reuses the Jan 1 prompt's.
-    func testTheUsualCopyIsUnchanged() {
-        XCTAssertEqual(OnboardingView.headline, "Your nights out, ranked")
-        XCTAssertEqual(OnboardingView.primaryAction, "Log last night →")
-        XCTAssertTrue(NewYearsEveOnboarding.primaryAction.hasPrefix(NewYearsEvePromptCard.title))
-        XCTAssertEqual(LogNightView.newYearsEveName, "New Year's Eve")
+    private func labels(_ time: String) throws -> [String] {
+        var found: [String] = []
+        try ScreenElements.read(try step(time)) { found = ScreenElements.labels($0) }
+        return found
+    }
+
+    func testTheNightHasAFewWordsOnTheUsualStep() throws {
+        let after = try labels("2027-01-02T11:00:00")
+        XCTAssertTrue(after.contains(NewYearsEveOnboarding.headline), "\(after)")
+        let eve = try labels("2026-12-31T20:00:00")
+        XCTAssertTrue(eve.contains(NewYearsEveOnboarding.eveLine), "\(eve)")
+        let usual = try labels("2026-12-20T20:00:00")
+        XCTAssertTrue(usual.contains(FirstRunCopy.nightsTitle), "\(usual)")
+        XCTAssertFalse(usual.contains(NewYearsEveOnboarding.overline), "\(usual)")
+        for all in [after, eve, usual] {
+            XCTAssertTrue(all.contains(FirstRunCopy.nightsSubtitle), "what happens to photos is always said: \(all)")
+            XCTAssertTrue(all.contains(FirstRunCopy.nightsAction), "\(all)")
+        }
     }
 }

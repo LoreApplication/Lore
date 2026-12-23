@@ -143,15 +143,24 @@ private struct FirstRunQuietButton: View {
 }
 
 private struct FirstRunHeader: View {
+    var overline: String? = nil
     let title: String
+    /// One line under the title, over `detail`.
+    var line: String? = nil
     var detail: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let overline {
+                Text(overline).font(Facelift.Fonts.mono(12, relativeTo: .caption)).foregroundColor(PermStyle.check)
+            }
             Text(title)
                 .font(Facelift.Fonts.card(33, relativeTo: .largeTitle)).tracking(-0.5)
                 .foregroundColor(PermStyle.text)
                 .accessibilityAddTraits(.isHeader)
+            if let line {
+                Text(line).font(.system(.body)).foregroundColor(PermStyle.text)
+            }
             if let detail {
                 Text(detail).font(Facelift.Fonts.mono(13, relativeTo: .footnote)).foregroundColor(PermStyle.text2)
             }
@@ -606,6 +615,8 @@ final class FirstRunNightsModel: ObservableObject {
 struct FirstRunNightsView: View {
     @StateObject private var model: FirstRunNightsModel
     let images: ImportPhotoImages
+    /// A few words about New Year's Eve, December 31 to January 7 (`NewYearsEveOnboarding`).
+    private let newYears: NewYearsEveOnboarding.Words?
     let onBack: () -> Void
     let onDone: () -> Void
     @Environment(\.scenePhase) private var scenePhase
@@ -613,9 +624,10 @@ struct FirstRunNightsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: @autoclosure @escaping () -> FirstRunNightsModel, images: ImportPhotoImages = PhotoLibraryImages(),
-         onBack: @escaping () -> Void, onDone: @escaping () -> Void) {
+         now: Date = NewYearsClock.now(), onBack: @escaping () -> Void, onDone: @escaping () -> Void) {
         _model = StateObject(wrappedValue: model())
         self.images = images
+        newYears = NewYearsEveOnboarding.photosStep(now: now, calendar: .current)
         self.onBack = onBack
         self.onDone = onDone
     }
@@ -669,7 +681,8 @@ struct FirstRunNightsView: View {
     private static let lit: Set<Int> = [2, 5, 8, 15]
 
     @ViewBuilder private var ask: some View {
-        FirstRunHeader(title: FirstRunCopy.nightsTitle, detail: FirstRunCopy.nightsSubtitle)
+        FirstRunHeader(overline: newYears?.overline, title: newYears?.title ?? FirstRunCopy.nightsTitle,
+                       line: newYears?.line, detail: FirstRunCopy.nightsSubtitle)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 4), spacing: 2) {
             ForEach(0..<16, id: \.self) { i in
                 IntroNightLights(index: i)
@@ -768,7 +781,10 @@ private struct FoundNightCard: View {
         return f.string(from: date)
     }
 
-    private var title: String { date.map { Self.format("EEEE", $0) + " night" } ?? night.date }
+    private var title: String {
+        if isNewYearsEve(night.date) { return NewYearsEveOnboarding.nightName }
+        return date.map { Self.format("EEEE", $0) + " night" } ?? night.date
+    }
     private var detail: String {
         let stops = night.stops.count
         return (date.map { Self.format("MMM d", $0) } ?? night.date) + " · \(stops) stop\(stops == 1 ? "" : "s")"

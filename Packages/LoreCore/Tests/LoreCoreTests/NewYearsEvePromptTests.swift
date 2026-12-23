@@ -1,8 +1,8 @@
 import XCTest
 @testable import LoreCore
 
-/// When "Log your New Year's Eve" shows: January 1 on the phone's clock, once your nights have
-/// loaded, while that night isn't logged or waved off.
+/// When the New Year's Eve card shows: January 1 to 7 on the phone's clock, once your nights have
+/// loaded, while that night isn't logged or waved off. And what January 1 alone does.
 final class NewYearsEvePromptTests: XCTestCase {
 
     private func calendar(_ zone: String, _ id: Calendar.Identifier = .gregorian) -> Calendar {
@@ -31,8 +31,16 @@ final class NewYearsEvePromptTests: XCTestCase {
         }
     }
 
-    func testHiddenJustOutsideJanuaryFirst() {
-        for now in [at(2026, 12, 31, 23, 59, 59), at(2027, 1, 2, 0), at(2027, 2, 1, 10), at(2026, 12, 1, 10)] {
+    func testShowsForTheWeek() {
+        for now in [at(2027, 1, 2, 0), at(2027, 1, 4, 12), at(2027, 1, 7, 23, 59, 59)] {
+            XCTAssertEqual(prompt(now), "2026-12-31", "\(now)")
+            XCTAssertNil(prompt(now, logged: ["2026-12-31"]), "logged: \(now)")
+            XCTAssertNil(prompt(now, dismissed: "2026-12-31"), "closed for good: \(now)")
+        }
+    }
+
+    func testHiddenOutsideTheWeek() {
+        for now in [at(2026, 12, 31, 23, 59, 59), at(2027, 1, 8, 0), at(2027, 2, 1, 10), at(2026, 12, 1, 10)] {
             XCTAssertNil(prompt(now), "\(now)")
         }
     }
@@ -51,9 +59,9 @@ final class NewYearsEvePromptTests: XCTestCase {
         XCTAssertEqual(prompt(now, zone: "Asia/Tokyo"), "2026-12-31")
     }
 
-    /// And 10 AM on Jan 2 in Auckland is still Jan 1 in Honolulu.
+    /// And 10 AM on Jan 8 in Auckland is still Jan 7 in Honolulu.
     func testTheWindowClosesByThePhonesTimeZone() {
-        let now = at(2027, 1, 2, 10, in: "Pacific/Auckland")
+        let now = at(2027, 1, 8, 10, in: "Pacific/Auckland")
         XCTAssertNil(prompt(now, zone: "Pacific/Auckland"))
         XCTAssertEqual(prompt(now, zone: "Pacific/Honolulu"), "2026-12-31")
     }
@@ -105,8 +113,50 @@ final class NewYearsEvePromptTests: XCTestCase {
         }
         XCTAssertTrue(owns(at(2027, 1, 1, 10)))
         XCTAssertFalse(owns(at(2027, 1, 1, 10), ["2026-12-31"]))
-        XCTAssertFalse(owns(at(2027, 1, 2, 10)))
+        for day in 2...7 { XCTAssertFalse(owns(at(2027, 1, day, 10)), "Jan \(day): the draft has its mornings") }
         XCTAssertFalse(owns(at(2026, 12, 31, 10)))
+    }
+
+    // MARK: What Lore opens on
+
+    private func opens(_ now: Date, loaded: Bool = true, logged: Set<String> = [], dismissed: String? = nil,
+                       opened: String? = nil, draft: String? = nil) -> String? {
+        newYearsEveToOpenOn(now: now, calendar: calendar("America/New_York"), libraryLoaded: loaded,
+                            loggedNightDates: logged, dismissedNight: dismissed, openedNight: opened, draftNight: draft)
+    }
+
+    func testOpensOnTheNightOnJanuaryFirstOnceItIsOver() {
+        XCTAssertEqual(opens(at(2027, 1, 1, 7)), "2026-12-31")
+        XCTAssertEqual(opens(at(2027, 1, 1, 23, 59)), "2026-12-31")
+        for now in [at(2026, 12, 31, 22), at(2027, 1, 1, 0, 1), at(2027, 1, 1, 6, 59), at(2027, 1, 2, 9)] {
+            XCTAssertNil(opens(now), "\(now)")
+        }
+    }
+
+    func testOpensOnceAndNeverOverAnAnswer() {
+        let morning = at(2027, 1, 1, 10), night = "2026-12-31"
+        XCTAssertNil(opens(morning, opened: night))
+        XCTAssertNil(opens(morning, logged: [night]))
+        XCTAssertNil(opens(morning, dismissed: night))
+        XCTAssertNil(opens(morning, loaded: false))
+        XCTAssertEqual(opens(at(2028, 1, 1, 10), opened: night), "2027-12-31", "last year's doesn't count")
+    }
+
+    /// New night out would put another night's draft back instead of New Year's Eve.
+    func testAnotherNightsDraftKeepsItFromOpening() {
+        XCTAssertNil(opens(at(2027, 1, 1, 10), draft: "2026-12-29"))
+        XCTAssertEqual(opens(at(2027, 1, 1, 10), draft: "2026-12-31"), "2026-12-31")
+    }
+
+    // MARK: The words
+
+    func testTheTitleFitsTheDay() {
+        let cal = calendar("America/New_York")
+        XCTAssertEqual(NewYearsEvePromptCopy.title(now: at(2027, 1, 1, 9), calendar: cal), "Log your New Year's Eve")
+        for day in 2...7 {
+            XCTAssertEqual(NewYearsEvePromptCopy.title(now: at(2027, 1, day, 9), calendar: cal),
+                           "What did you do on New Year's?")
+        }
     }
 
     func testIsNewYearsEve() {

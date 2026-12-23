@@ -414,17 +414,21 @@ struct OrbitSun: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    /// Champagne and gold on December 31 and January 1 (`NewYearsLook`).
+    @Environment(\.newYears) private var newYears
     @State private var flare = false
     @State private var bright = false
     @State private var bursts: [Int] = []
 
     var body: some View {
         let d = CGFloat(OrbitNav.sunDiameter)
+        let glow: Color = newYears == nil ? OrbitColors.glow : NewYearsStyle.sunGlow
+        let fill: LinearGradient = newYears == nil ? Facelift.Gradients.pastel : NewYearsStyle.sun
         ZStack {
             ForEach(bursts, id: \.self) { _ in
                 ZStack {
                     ForEach(Array(OrbitNav.sunRings(reduceMotion: reduceMotion).enumerated()), id: \.offset) { _, ring in
-                        OrbitRingView(ring: ring, diameter: d)
+                        OrbitRingView(ring: ring, diameter: d, color: glow)
                     }
                 }
             }
@@ -433,15 +437,15 @@ struct OrbitSun: View {
                 // `box-shadow: 0 0 0 9px` (the halo) and `0 0 46px` (dark) or `0 10px 30px`
                 // (light): the halo ring, then the glow, both from the 74 pt circle.
                 Circle()
-                    .fill(OrbitColors.glow.opacity(colorScheme == .dark ? 0.12 : 0.18))
+                    .fill(glow.opacity(colorScheme == .dark ? 0.12 : 0.18))
                     .frame(width: d + 2 * CGFloat(OrbitNav.sunHalo), height: d + 2 * CGFloat(OrbitNav.sunHalo))
                 Circle()
-                    .fill(OrbitColors.glow)
+                    .fill(glow)
                     .frame(width: d, height: d)
-                    .shadow(color: OrbitColors.glow.opacity(colorScheme == .dark ? 0.42 : 0.45),
+                    .shadow(color: glow.opacity(colorScheme == .dark ? 0.42 : 0.45),
                             radius: colorScheme == .dark ? 23 : 15, y: colorScheme == .dark ? 0 : 10)
                 Circle()
-                    .fill(Facelift.Gradients.pastel)
+                    .fill(fill)
                     // `.grain`: the overlay noise at 0.7.
                     .faceliftGrain()
                     .clipShape(Circle())
@@ -622,11 +626,12 @@ private struct FeedBellPressStyle: ButtonStyle {
 private struct OrbitRingView: View {
     let ring: OrbitRing
     let diameter: CGFloat
+    let color: Color
     @State private var out = false
 
     var body: some View {
         Circle()
-            .strokeBorder(OrbitColors.glow, lineWidth: 2)
+            .strokeBorder(color, lineWidth: 2)
             .frame(width: diameter, height: diameter)
             .scaleEffect(out ? CGFloat(ring.endScale) : 1)
             .opacity(out ? 0 : ring.startOpacity)

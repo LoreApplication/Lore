@@ -10,7 +10,7 @@ public enum TryThisNight {
     public static let title = "Try this night"
 
     /// The prefilled line that goes with the link:
-    /// - "this, for NYE? 🥂" on Dec 29–31 (all day);
+    /// - "this, for NYE?" on Dec 29–31 (all day);
     /// - "this, tonight? 👀" Thursday to Saturday from 3 PM;
     /// - "this, this weekend? 👀" at any other time.
     public static func line(at date: Date, calendar: Calendar = .current) -> String {
@@ -27,7 +27,7 @@ public enum TryThisNight {
 
     public static let tonightLine = "this, tonight? 👀"
     public static let weekendLine = "this, this weekend? 👀"
-    public static let nyeLine = "this, for NYE? 🥂"
+    public static let nyeLine = "this, for NYE?"
 
     /// The night's web link: the invite page with `?night=<id>`, nothing after the `#`.
     /// Not what Try this night shares: its link comes from Ben's `NightLink.url(for:blockedIds:)`

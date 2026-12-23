@@ -873,8 +873,8 @@ struct NightRecapView: View {
             coverURL: sharePhotoURLs.isEmpty ? photoURLs.first : shareCoverURL,
             hallOfFame: hallOfFame.isMarked(eveningId),
             venuePlaces: orderedStops.map(Self.skyPlace),
-            area: orderedStops.last?.area
-        )
+            area: orderedStops.last { !PrivatePlace.isPrivate(subtype: $0.subtype) }?.area
+        ).hidingPrivatePlaces(orderedStops.map(\.subtype))
     }
 
     // MARK: Loading

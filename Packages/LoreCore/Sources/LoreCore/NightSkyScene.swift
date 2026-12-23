@@ -35,14 +35,9 @@ public enum NightSkyVariant: String, CaseIterable, Equatable {
     }
 }
 
-/// The share card's design. C1 (the photo, then the name on the sky) is the pick; `classic` is the
-/// polaroid card it replaces, kept one value away.
-public enum NightSkyCardVariant: String, CaseIterable, Equatable {
-    case c1
-    case classic
-
-    public static let current: NightSkyCardVariant = .c1
-
+/// Where the sky card (C1: the photo, then the name on the sky) aims its sky. The invite card draws
+/// it too. Which card the app shares is `ShareCardStyle.standard`.
+public enum NightSkyCardVariant {
     /// C1's moon sits low on the right, under the route.
     public static let c1Slot = NightSkySlot(x: -40, y: -70)
 }

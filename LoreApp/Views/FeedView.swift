@@ -1308,8 +1308,13 @@ struct FeedPostCard: View {
             photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
             bandLabel: bandForScore(post.score).label,
             nightDate: post.nightDate ?? "",
-            coverURL: cover
-        )
+            coverURL: cover,
+            // The share card draws the walk's own shape from these.
+            venuePlaces: post.stops.map { stop -> NightSkyPlace? in
+                guard let lat = stop.latitude, let lon = stop.longitude else { return nil }
+                return NightSkyPlace(latitude: lat, longitude: lon)
+            }
+        ).hidingPrivatePlaces(post.stops.map(\.subtype))
     }
 }
 

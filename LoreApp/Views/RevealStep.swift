@@ -1268,7 +1268,7 @@ struct RevealStepView: View {
             localImages: images,
             nightDate: result.date,
             coverURL: cover
-        )
+        ).hidingPrivatePlaces(result.stops.map(\.subtype))
     }
 }
 

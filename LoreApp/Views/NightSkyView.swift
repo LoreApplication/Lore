@@ -925,7 +925,4 @@ extension ShareCardData {
         }
         return NightSkyMoment.of(date: nightDate, stops: stops)
     }
-
-    /// Which share card this night gets: C1 on the sky when its date is known.
-    var usesSkyCard: Bool { NightSkyCardVariant.current == .c1 && skyMoment != nil }
 }

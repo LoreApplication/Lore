@@ -276,7 +276,8 @@ struct LoreApp: App {
 ///   `night-page-sky…` (`NightPageShots.skyScreens`): the sky over your night, the crawl under
 ///   the real sky over Smalls at 1:20 AM (V4, `-dark`, then `-v2` and `-v3`), and `-moonless`
 ///   (Dinner at Dante, the moon not up yet). All on a sheet, as the app opens the night.
-/// - `share-card-sky` (and `-dark`): share card C1, the crawl's photo then its name on the sky.
+/// - `story-card…` (`StoryCardShotScreen.screens`): the share card, full size.
+/// - `share-card-sky` (and `-dark`): the older share card C1, the crawl's photo then its name on the sky.
 /// - `profile-…`: the profile redesign's screens (`ProfileShots.screens`), including
 ///   `profile-avatar-viewer` (your photo, full screen, with Change photo and Edit profile) and
 ///   `profile-avatar-viewer-friend` (a friend's photo, full screen, to look at only).
@@ -748,6 +749,9 @@ struct ScreenshotHarness: View {
                 LoginView(auth: auth, ageGateDialog: nil, error: AgeGate.under18Message)
             case let name where name.hasPrefix("share-card-reveal"):
                 RevealShareShotScreen(name: name)
+            case let name where StoryCardShotScreen.screens.contains(name):
+                // The share card itself (StoryCardView.swift).
+                StoryCardShotScreen(name: name)
             case let name where WebTierShots.screens.contains(name):
                 // Your web grows with you: the page after logging and the import (WebMomentViews.swift).
                 WebTierShotScreen(name: name)
@@ -1868,7 +1872,7 @@ private struct ShotXLFollowup: View {
             .unfollowConfirmation($unfollow) { _ in }
         case "share-card-sky":
             // Share card C1: the crawl's photo, then its name on the real sky over Smalls at 1:20 AM.
-            ShareCardEditor(nightId: nil, data: Self.skyCardData, isPresented: .constant(true))
+            ShareCardEditor(nightId: nil, data: Self.skyCardData, isPresented: .constant(true), style: .sky)
         default:
             ShareCardEditor(nightId: nil,
                             data: ShareCardData(title: "WV Holiday Bar Crawl", person: "Sam and Maya", score: 8.4,
@@ -2301,7 +2305,9 @@ struct RevealShareShotScreen: View {
     @State private var open = true
 
     var body: some View {
-        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result(name)), isPresented: $open)
+        ShareCardEditor(nightId: nil, data: RevealStepView.shareData(for: Self.result(name)), isPresented: $open,
+                        // The older polaroid design's photo counts and locked score.
+                        style: name == "share-card-reveal" ? .standard : .polaroids)
     }
 
     private static func image(_ name: String) -> UIImage {

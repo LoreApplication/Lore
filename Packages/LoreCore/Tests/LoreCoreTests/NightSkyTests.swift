@@ -239,10 +239,9 @@ final class NightSkySceneTests: XCTestCase {
         XCTAssertEqual(box.radius, 25.5)
     }
 
-    /// One switch: V4 and C1 today, V2 and V3 one value away.
+    /// One switch: V4 today, V2 and V3 one value away.
     func testTheVariantSwitch() {
         XCTAssertEqual(NightSkyVariant.current, .print)
-        XCTAssertEqual(NightSkyCardVariant.current, .c1)
         XCTAssertEqual(Set(NightSkyVariant.allCases), [.skyHeader, .skyCard, .print])
     }
 }

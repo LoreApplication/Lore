@@ -98,7 +98,8 @@ week-thu-explore-dark week-thu-ideas-dark week-sat-feed-dark week-sat-explore-da
 week-sat-plan-dark week-sat-send-dark week-thu-send-dark week-sat-caught-up-dark week-mon-story-row-dark
 week-mon-feed week-mon-explore week-sat-explore week-sat-send week-sat-memory
 night-page-sky night-page-sky-dark night-page-sky-v2 night-page-sky-v3 night-page-sky-moonless
-share-card-sky share-card-sky-dark"
+share-card-sky share-card-sky-dark
+story-card story-card-bright story-card-none story-card-many story-card-long"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2

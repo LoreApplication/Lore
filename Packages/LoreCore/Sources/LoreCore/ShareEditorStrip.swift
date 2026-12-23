@@ -13,6 +13,11 @@ public enum ShareEditorStrip {
     /// The whole line, as VoiceOver reads it (the star spoken as a word).
     public static let helpSpoken = "Tap a photo to add it or take it off. The starred one is the Main photo."
 
+    /// The photo card holds one photo, so its strip has nothing to order or star.
+    public static let onePhotoTitle = "Photo"
+    public static let onePhotoHelp = "Tap a photo to put it on the card."
+    public static func spokenOnePhoto(on: Bool) -> String { on ? "On the card" : "Not on the card" }
+
     /// The one control the rarely used choices sit behind.
     public static let optionsTitle = "Options"
     /// Inside Options: the frames on the card, in order, with the arrows.

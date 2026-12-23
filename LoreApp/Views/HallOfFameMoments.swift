@@ -68,7 +68,8 @@ enum HallOfFameMomentData {
             nightDate: ev.date,
             coverURL: photoURLs.first,
             hallOfFame: true,
-            area: OnThisDay.neighborhood(stops.map(\.area)))
+            area: OnThisDay.neighborhood(stops.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }.map(\.area))
+        ).hidingPrivatePlaces(stops.map(\.subtype))
     }
 
     /// The night's photos (signed links), or none for a night that isn't on the server yet.

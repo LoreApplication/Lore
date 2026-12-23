@@ -206,7 +206,7 @@ class SimTestCase: XCTestCase {
             let contactsPrompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
             alert = contactsPrompt.alerts.firstMatch
         }
-        guard alert.exists else { return false }
+        guard alert.exists else { return answerContactsPage() }
         let labels = alert.buttons.allElementsBoundByIndex.map(\.label)
         let allow = ["Allow While Using App", "Allow", "OK", "Continue", "Allow Full Access", "Share All Contacts"]
         let deny = ["Don\u{2019}t Allow", "Don't Allow", "Not Now", "Cancel"]
@@ -220,6 +220,23 @@ class SimTestCase: XCTestCase {
         if let any = alert.buttons.allElementsBoundByIndex.last {
             log("system alert \"\(title)\": tapped \(any.label)")
             any.tap()
+            return true
+        }
+        return false
+    }
+
+    /// iOS 18's second contacts page, after "Continue": a page, not an alert, asking whether to
+    /// share every contact or pick some. It covers the app, so nothing under it can be tapped.
+    private func answerContactsPage() -> Bool {
+        guard allowsPermissions else { return false }
+        let page = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
+        let all = NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Share All", "Allow Full")
+        for host in [page, springboard] {
+            let shareAll = host.buttons.matching(all).firstMatch
+            guard shareAll.exists else { continue }
+            let label = shareAll.label
+            shareAll.tap()
+            log("contacts page: tapped \(label)")
             return true
         }
         return false
@@ -242,7 +259,11 @@ class SimTestCase: XCTestCase {
             }
             Thread.sleep(forTimeInterval: 0.6)
         }
-        XCTFail("First run never reached the tabs")
+        // In the failure itself, as the job's log is often all there is to read.
+        let onScreen = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | ")
+        let prompt = XCUIApplication(bundleIdentifier: "com.apple.ContactsUI.LimitedAccessPromptView")
+        let asked = prompt.buttons.allElementsBoundByIndex.prefix(6).map(\.label).joined(separator: " | ")
+        XCTFail("First run never reached the tabs. On screen: \(onScreen). Contacts page: \(asked)")
     }
 
     // MARK: Finding things

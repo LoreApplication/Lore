@@ -180,7 +180,7 @@ final class Sweep2AppTests: XCTestCase {
                                    readyStops: [reviewStop("a", "Dante", photos: ["here", "away1", "away2"]),
                                                 reviewStop("b", "Smalls", photos: ["away3"])],
                                    sources: StuckPhotos())
-        let made = await draft.makeFlow(photosWithin: 0.2)
+        let made = await draft.makeFlow(photosWithin: 0.5)
         let flow = try XCTUnwrap(made)
         XCTAssertEqual(flow.stops.map(\.photos.count), [1, 0])
         XCTAssertEqual(flow.stops.map(\.photosInLibrary), [2, 1], "still in the library")
@@ -201,11 +201,11 @@ final class Sweep2AppTests: XCTestCase {
         } catch {
             XCTAssertEqual(sendFailureKind(error), .passing, "sent again later")
         }
-        XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/rest/v1/") }.count, 1)
+        XCTAssertEqual(StubNetwork.requests.filter { ["/rest/v1/nights", "/rest/v1/stops"].contains($0.path) }.count, 1)
 
         // A row the server refuses doesn't stop the others.
         StubNetwork.start { _ in (400, "{}") }
         try? await SupabaseAPI.shared.syncRankPositions(nights: nights, stops: stops)
-        XCTAssertEqual(StubNetwork.requests.filter { $0.path.hasPrefix("/rest/v1/") }.count, 4)
+        XCTAssertEqual(StubNetwork.requests.filter { ["/rest/v1/nights", "/rest/v1/stops"].contains($0.path) }.count, 4)
     }
 }

@@ -439,7 +439,8 @@ public enum NightDraftRules {
     /// missed its departure (it died at the bar), and the bar isn't home.
     public static func sleepPlaces(in log: [DraftVisit], now: Date, calendar: Calendar) -> [DraftVisit] {
         log.filter { visit in
-            let end = visit.departure ?? log.lazy.map(\.arrival).filter { $0 > visit.arrival }.min().map { min($0, now) } ?? now
+            let nextArrival = log.map(\.arrival).filter { $0 > visit.arrival }.min() ?? now
+            let end = visit.departure ?? min(nextArrival, now)
             guard end > visit.arrival,
                   var mark = calendar.date(bySettingHour: sleepHour, minute: 0, second: 0, of: visit.arrival)
             else { return false }

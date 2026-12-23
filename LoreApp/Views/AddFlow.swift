@@ -900,7 +900,7 @@ struct LogNightView: View {
     private func addPastPlace(_ p: LogPastPlace) {
         LNHaptics.selection()
         flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
-                                    pending: false, timeMinutes: defaultStopTime(flow.stops.count),
+                                    pending: false, timeMinutes: newStopTime(after: flow.stops.map(\.timeMinutes)),
                                     latitude: p.latitude, longitude: p.longitude))
     }
 
@@ -2229,7 +2229,7 @@ struct StopSearchField: View {
     private func addSomeonesPlace() {
         stops.append(StopDraft(tmpId: IDGen.next(), name: PrivatePlace.name(typed: name), category: .other,
                                subtype: PrivatePlace.subtype, pending: false,
-                               timeMinutes: defaultStopTime(stops.count)))
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
     }
 
@@ -2240,7 +2240,7 @@ struct StopSearchField: View {
         let chosen = cat
         let scope = self.scope
         stops.append(StopDraft(tmpId: tmpId, name: nm, category: cat, highlight: false, pending: true,
-                               timeMinutes: defaultStopTime(stops.count)))
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
@@ -2256,7 +2256,7 @@ struct StopSearchField: View {
         let tmpId = IDGen.next()
         let chosen = r.category
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: r.category, highlight: false,
-                               pending: true, timeMinutes: defaultStopTime(stops.count)))
+                               pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         name = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)

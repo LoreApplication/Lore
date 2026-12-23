@@ -391,7 +391,8 @@ struct EditNightView: View {
         guard !nm.isEmpty else { return }
         let tmpId = IDGen.next()
         let chosen = newCat
-        stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true))
+        stops.append(StopDraft(tmpId: tmpId, name: nm, category: newCat, highlight: false, pending: true,
+                               timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         newName = ""; searcher.update(query: "")
         Task {
             // The stop is already on the night. Search only fills in the details, and the
@@ -407,7 +408,7 @@ struct EditNightView: View {
         let tmpId = IDGen.next()
         let chosen = newCat
         stops.append(StopDraft(tmpId: tmpId, name: r.name, category: newCat, highlight: false,
-                               pending: true))
+                               pending: true, timeMinutes: newStopTime(after: stops.map(\.timeMinutes))))
         newName = ""; searcher.update(query: "")
         Task {
             let full = await searcher.resolve(r)

@@ -29,5 +29,17 @@ final class DefaultStopTimeTests: XCTestCase {
         XCTAssertEqual(defaultStopTime(8), 335, "5:35 AM, not 7:00 AM")
         XCTAssertEqual(defaultStopTime(100), 419, "6:59 AM at most")
         XCTAssertEqual(defaultStopTime(-1), 1140)
+        // `newStopTime` keeps to them while the stops do.
+        for n in 0...12 {
+            let usual = (0..<n).map(defaultStopTime)
+            XCTAssertEqual(newStopTime(after: usual), defaultStopTime(n))
+        }
+    }
+
+    func testANewStopGoesAfterTheLastOne() {
+        XCTAssertEqual(newStopTime(after: [23 * 60, 30]), 60, "11 PM and 12:30 AM from photos: 1 AM, not 10 PM")
+        XCTAssertEqual(newStopTime(after: [30, 23 * 60]), 60, "in any order")
+        XCTAssertEqual(newStopTime(after: [18 * 60]), 20 * 60 + 30, "the usual time when that's later")
+        XCTAssertEqual(newStopTime(after: [6 * 60 + 50]), 6 * 60 + 59, "never past the end of the night")
     }
 }

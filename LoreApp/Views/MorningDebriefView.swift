@@ -1302,7 +1302,7 @@ final class AutoDraftModel: ObservableObject {
 /// Reads a draft's photos for the log flow, one after another, for at most `limit` seconds in all.
 @MainActor
 final class DraftPhotoLoader {
-    static let limit: TimeInterval = 20
+    nonisolated static let limit: TimeInterval = 20
 
     /// Photos that weren't in when time ran out. They stay in the library.
     private(set) var late = Set<String>()

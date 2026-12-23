@@ -14,6 +14,8 @@ final class ClipModel: ObservableObject {
         case waiting
         case loading
         case unavailable
+        /// The night couldn't be asked for (no connection): "Try again".
+        case offline
         case night
         case whichOne
         case take
@@ -38,6 +40,10 @@ final class ClipModel: ObservableObject {
     private let server: ClipServer
     private var nonce: String?
     private var ageAnswer: CheckedContinuation<AgeGateChoice, Never>?
+    /// The night being asked for, so a tap while it's out waits for it instead of asking twice.
+    private var loading: (link: ClipLink, task: Task<Void, Never>)?
+    /// "Add your take" was tapped before the server's night was in.
+    @Published private(set) var starting = false
 
     init(server: ClipServer = ClipAPI()) {
         self.server = server
@@ -50,32 +56,58 @@ final class ClipModel: ObservableObject {
             if link == nil { step = .unavailable }
             return
         }
-        guard parsed != link else { return }
+        guard ClipRules.loads(parsed, open: link, nightIsLive: nightIsLive) else { return }
+        if parsed == link {
+            await retry()
+            return
+        }
         link = parsed
         choice = nil
         gut = nil
         favorite = nil
         nightIsLive = false
+        starting = false
         // The link's own preview first, so the night shows at once; the server's answer replaces it.
         night = ClipNight.fromPreview(parsed)
         step = night == nil ? .loading : .night
         await load()
     }
 
+    /// "Try again", or the same link opened again before its night came.
+    func retry() async {
+        if step == .offline || step == .unavailable { step = .loading }
+        await load()
+    }
+
     func load() async {
         guard let link else { return }
+        if let loading, loading.link == link {
+            await loading.task.value
+            return
+        }
+        let task = Task { await fetch(link) }
+        loading = (link, task)
+        await task.value
+        if loading?.link == link { loading = nil }
+    }
+
+    private func fetch(_ link: ClipLink) async {
         do {
-            if let answer = try await server.night(for: link) {
+            let answer = try await server.night(for: link)
+            // Another link was opened meanwhile: this night isn't the one on screen.
+            guard self.link == link else { return }
+            if let answer {
                 night = answer
                 nightIsLive = true
-                if step == .loading || step == .unavailable { step = .night }
+                if step == .loading || step == .unavailable || step == .offline { step = .night }
                 choice = choice ?? ClipRules.preselected(answer)
             } else {
                 night = nil
                 step = .unavailable
             }
         } catch {
-            if night == nil { step = .unavailable }
+            guard self.link == link else { return }
+            if night == nil { step = .offline }
         }
     }
 
@@ -85,8 +117,15 @@ final class ClipModel: ObservableObject {
     func startTake() {
         guard let night else { return }
         guard nightIsLive else {
-            problem = ClipAPIError.offline.errorDescription
-            Task { await load() }
+            // Only the link's own preview so far: wait for the night, then go on.
+            guard !starting, let link else { return }
+            starting = true
+            Task {
+                await load()
+                starting = false
+                guard self.link == link, step == .night else { return }
+                if nightIsLive { startTake() } else { problem = ClipAPIError.offline.errorDescription }
+            }
             return
         }
         if ClipRules.needsWhichOne(night) {
@@ -123,7 +162,10 @@ final class ClipModel: ObservableObject {
 
     var isAsking: Bool { request == .ask }
 
-    var canSignIn: Bool { gut != nil && favorite != nil && !busy }
+    var canSignIn: Bool {
+        guard let night, !busy else { return false }
+        return ClipRules.canSave(gut: gut, favorite: favorite, night: night)
+    }
 
     // MARK: Sign in with Apple, then the take
 
@@ -172,12 +214,8 @@ final class ClipModel: ObservableObject {
                     problem = outcome.message
                     return
                 }
-                guard let code = link.inviteCode else {
-                    await server.signOut(session)
-                    throw ClipAPIError.noInvite
-                }
                 let display = [givenName, familyName].compactMap { $0 }.joined(separator: " ")
-                username = try await server.makeProfile(session, inviteCode: code, displayName: display,
+                username = try await server.makeProfile(session, inviteCode: link.inviteCode, displayName: display,
                                                         usernameBase: ClipUsername.base(givenName: givenName,
                                                                                         familyName: familyName))
             }

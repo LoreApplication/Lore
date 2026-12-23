@@ -380,6 +380,37 @@ public enum ClipRules {
         return ClipCopy.continueTitle
     }
 
+    /// The stops to pick a favorite from: public places, each name once. Empty when the night has
+    /// none, and then there is nothing to pick.
+    public static func favorites(_ night: ClipNight) -> [String] {
+        var seen = Set<String>()
+        return night.stops.filter { !$0.isPrivatePlace && !$0.name.isEmpty }.map(\.name).filter { seen.insert($0).inserted }
+    }
+
+    /// Whether the take can be saved: a gut take, and a favorite when there's a stop to pick.
+    public static func canSave(gut: ClipGut?, favorite: String?, night: ClipNight) -> Bool {
+        gut != nil && (favorite != nil || favorites(night).isEmpty)
+    }
+
+    /// Whether opening a link loads its night: a new link always; the one already open again only
+    /// while its night hasn't come from the server (it failed, or wasn't there yet).
+    public static func loads(_ link: ClipLink, open current: ClipLink?, nightIsLive: Bool) -> Bool {
+        link != current || !nightIsLive
+    }
+
+    /// A new account's `users` row. Only columns an insert may name (20261208050000_rls_policies.sql):
+    /// the server refuses the whole row for any other, so the display name goes in after it. The
+    /// server puts its own invite code over this one.
+    public static func newProfile(userId: String, username: String) -> [String: String] {
+        ["id": userId, "username": username, "invite_code": "CLIP" + String(UUID().uuidString.prefix(8))]
+    }
+
+    /// The name Apple gave, on one line and at most 60 letters. Nil when there isn't one.
+    public static func displayName(_ name: String?) -> String? {
+        let clean = whoSpaced(name ?? "")
+        return clean.isEmpty ? nil : String(clean.prefix(60))
+    }
+
     /// Whether the night step goes to "Which one are you?" (there's someone to pick, or an ask) or
     /// straight to the take (a personal link whose name is the only one, and no ask).
     public static func needsWhichOne(_ night: ClipNight) -> Bool {
@@ -450,6 +481,9 @@ public enum ClipTakeResult: String, Equatable {
 /// clip can't know anyone's pronouns.
 public enum ClipCopy {
     public static let unavailable = "This night isn't available. Ask your friend to tell you about it."
+    /// The night couldn't be asked for (no connection), with `tryAgain` under it.
+    public static let loadFailed = "Couldn't reach Lore. Check your connection and try again."
+    public static let tryAgain = "Try again"
 
     // The night.
     public static func addedTitle(owner: String) -> String {

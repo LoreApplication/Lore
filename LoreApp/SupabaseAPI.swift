@@ -3404,12 +3404,18 @@ final class SupabaseAPI {
         let perf = PerfSignpost.begin("feed.fetch")
         defer { PerfSignpost.end(perf) }
         var params = [
-            "user_id": "in.(\(authors.joined(separator: ",")))",
             "order": "created_at.desc,id.desc",
             "limit": "\(SupabaseAPI.feedPageSize)",
-            "offset": "\(offset)",
             "night_photos.order": "created_at.asc",
         ]
+        if authors.count > SupabaseAPI.maxAuthorsPerRequest {
+            let ids = try await newestNightIds(by: authors, offset: offset, limit: SupabaseAPI.feedPageSize)
+            guard !ids.isEmpty else { return [] }
+            params["id"] = "in.(\(ids.joined(separator: ",")))"
+        } else {
+            params["user_id"] = "in.(\(authors.joined(separator: ",")))"
+            params["offset"] = "\(offset)"
+        }
         var index = offset == 0 ? 0 : feedSelectIndex
         var nights: [SBNight] = []
         while true {
@@ -3428,6 +3434,44 @@ final class SupabaseAPI {
         }
         await enrichFeed(&nights)
         return nights
+    }
+
+    /// The most people one `user_id=in.(…)` filter names. Someone who follows several hundred (first
+    /// run can follow 300 at once) made a URL too long to send, so the feed's older nights and
+    /// friends' places didn't load.
+    static let maxAuthorsPerRequest = 100
+
+    /// A night's place in a newest-first list. The server writes every time in UTC and trims trailing
+    /// zeros, so comparing the text compares the times.
+    struct NightStamp: Decodable, Equatable {
+        let id: String
+        let createdAt: String
+        enum CodingKeys: String, CodingKey { case id; case createdAt = "created_at" }
+    }
+
+    /// `offset` then `limit` of several newest-first lists read as one. Each list has to hold its
+    /// first `offset + limit` rows. Pure, for tests.
+    static func newest(_ lists: [[NightStamp]], offset: Int, limit: Int) -> [String] {
+        let all = lists.flatMap { $0 }.sorted {
+            $0.createdAt == $1.createdAt ? $0.id > $1.id : $0.createdAt > $1.createdAt
+        }
+        return all.dropFirst(max(0, offset)).prefix(max(0, limit)).map(\.id)
+    }
+
+    /// Ids of the newest nights by a long list of people, asked for in parts: ids and times only,
+    /// then the caller reads the page's own nights in full.
+    private func newestNightIds(by authors: [String], offset: Int, limit: Int) async throws -> [String] {
+        var lists: [[NightStamp]] = []
+        for chunk in chunked(authors, size: SupabaseAPI.maxAuthorsPerRequest) {
+            let data = try await call("/rest/v1/nights", params: [
+                "user_id": "in.(\(chunk.joined(separator: ",")))",
+                "select": "id,created_at",
+                "order": "created_at.desc,id.desc",
+                "limit": "\(offset + limit)",
+            ])
+            lists.append(try decode([NightStamp].self, data))
+        }
+        return Self.newest(lists, offset: offset, limit: limit)
     }
 
     /// A select failed because a table, column, relationship, or grant is missing.
@@ -3739,25 +3783,28 @@ final class SupabaseAPI {
     /// Throws an HTTP error whose `isMissingColumn` is true while the stop_coordinates migration is unapplied.
     func fetchMapNights(friends: Bool) async throws -> [SBNight] {
         guard let uid = userId else { return [] }
-        let owner: String
+        let most = 300
+        let owners: [String]
         if friends {
-            let fd = try await call("/rest/v1/follows",
-                                    params: ["follower_id": "eq.\(uid)", "select": "following_id"])
-            let ids = try decode([SBFollowRow].self, fd).map { $0.followingId }
-                .filter { $0 != uid && !isBlocked($0) }
+            let ids = try await fetchFollowedIds()
             guard !ids.isEmpty else { return [] }
-            owner = "in.(\(ids.joined(separator: ",")))"
+            owners = chunked(ids, size: SupabaseAPI.maxAuthorsPerRequest).map { "in.(\($0.joined(separator: ",")))" }
         } else {
-            owner = "eq.\(uid)"
+            owners = ["eq.\(uid)"]
         }
-        let data = try await call("/rest/v1/nights", params: [
-            "user_id": owner,
-            "select": "id,user_id,title,person,date,score,created_at,users(username),"
-                + "stops(name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
-            "order": "created_at.desc",
-            "limit": "300"
-        ])
-        return try decode([SBNight].self, data)
+        var nights: [SBNight] = []
+        for owner in owners {
+            let data = try await call("/rest/v1/nights", params: [
+                "user_id": owner,
+                "select": "id,user_id,title,person,date,score,created_at,users(username),"
+                    + "stops(name,category,subtype,area,highlight,sort_order,time_minutes,latitude,longitude)",
+                "order": "created_at.desc",
+                "limit": "\(most)"
+            ])
+            nights += try decode([SBNight].self, data)
+        }
+        guard owners.count > 1 else { return nights }
+        return Array(nights.sorted { $0.createdAt > $1.createdAt }.prefix(most))
     }
 
     // MARK: One night (lore://night/<id>)
@@ -7539,13 +7586,9 @@ extension SupabaseAPI {
 
     /// First names (else usernames) and avatars from `public_profiles`.
     private func reactionProfiles(_ ids: Set<String>) async -> [String: (name: String, avatar: String?)] {
-        guard !ids.isEmpty,
-              let data = try? await call("/rest/v1/public_profiles", params: [
-                  "id": "in.(\(ids.sorted().joined(separator: ",")))", "select": "id,username,display_name,avatar_url",
-              ]),
-              let rows = try? decode([SBProfile].self, data) else { return [:] }
         var out: [String: (name: String, avatar: String?)] = [:]
-        for row in rows {
+        // In parts: a popular page's worth of people made a URL too long to send.
+        for (_, row) in await publicProfiles(ids: Array(ids)) {
             let first = row.displayName?.trimmingCharacters(in: .whitespacesAndNewlines)
                 .split(separator: " ").first.map(String.init)
             out[row.id.lowercased()] = (first ?? row.username, row.avatarUrl)

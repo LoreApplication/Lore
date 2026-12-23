@@ -534,6 +534,11 @@ public enum ClipCopy {
     public static func askNote(owner: String) -> String {
         "your take stays private until \(owner.isEmpty ? "they add" : owner.lowercased() + " adds") you"
     }
+    /// Under Continue with Apple, which can make an account: what the app's sign-up says (LoginView).
+    /// Markdown, for its two links.
+    public static let terms = "By continuing, you agree to the [Terms](https://loreapplication.github.io/Lore/terms.html) "
+        + "and [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html). "
+        + "Lore has no tolerance for objectionable content or abusive\u{00A0}users."
 
     // The end.
     public static let doneTitle = "Your take is in."

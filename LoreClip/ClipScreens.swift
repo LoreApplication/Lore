@@ -501,6 +501,12 @@ struct ClipTakeScreen: View {
                 .disabled(!model.canSignIn)
                 .opacity(model.canSignIn ? 1 : 0.35)
                 .overlay { if model.busy { ProgressView().tint(scheme == .dark ? .black : .white) } }
+                Text(LocalizedStringKey(ClipCopy.terms))
+                    .font(ClipStyle.font(.sans, 11.5, relativeTo: .caption))
+                    .foregroundStyle(ClipStyle.text2)
+                    .tint(ClipStyle.text)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)

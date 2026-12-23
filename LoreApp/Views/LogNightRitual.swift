@@ -191,7 +191,7 @@ struct LNTopBar<Left: View, Right: View>: View {
             }
             .frame(minHeight: 52)
             .frame(height: large ? nil : 52)
-            if stacked { right }
+            if stacked { right.padding(.bottom, NightRibbonView.labelOverhang) }
         }
         .padding(.horizontal, LN.barEdge)
     }
@@ -383,6 +383,11 @@ struct NightRibbonView: View {
 
     static let height: CGFloat = 40
     static let inset: CGFloat = 30
+    /// The middle of the hour labels, from the ribbon's top.
+    static let labelY: CGFloat = 8
+    /// How far the hour labels can rise above the ribbon at the accessibility sizes: the room a
+    /// stacked `LNTopBar` leaves under the date pill, so they don't run into it.
+    static let labelOverhang: CGFloat = 16
 
     var body: some View {
         let layout = NightRibbonLayout(stopMinutes: stops.map(\.minutes))
@@ -404,7 +409,7 @@ struct NightRibbonView: View {
                 if let layout {
                     ForEach(layout.ticks, id: \.key) { t in
                         Text(t.label).lnMono(10).foregroundColor(LN.text2).fixedSize()
-                            .position(x: Self.inset + w * CGFloat(t.fraction), y: 8)
+                            .position(x: Self.inset + w * CGFloat(t.fraction), y: Self.labelY)
                     }
                 }
                 // The filled line between the first and the last dot (`.fl`).

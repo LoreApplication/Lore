@@ -259,4 +259,15 @@ final class PhotoSuggestTests: XCTestCase {
             XCTAssertLessThanOrEqual(whole.width, 375, "\(size): the bar doesn't fit an iPhone SE")
         }
     }
+
+    /// Under the pill's own line, the ribbon's hour labels grow upward with the text: the bar keeps
+    /// enough room that they never reach the pill.
+    func testTheHourLabelsStayClearOfTheStackedPill() {
+        for size in DynamicTypeSize.allCases where size.isAccessibilitySize {
+            let label = UIHostingController(rootView: Text("11 PM").lnMono(10).fixedSize()
+                .environment(\.dynamicTypeSize, size)).sizeThatFits(in: CGSize(width: 1_000, height: 1_000))
+            XCTAssertGreaterThan(label.height, 0)
+            XCTAssertLessThanOrEqual(label.height / 2 - NightRibbonView.labelY, NightRibbonView.labelOverhang, "\(size)")
+        }
+    }
 }

@@ -600,6 +600,7 @@ struct ScreenshotHarness: View {
             // "Noah added you to a night" and sign-up first (AddedNightSheet.swift).
             case let name where AddedNightShots.screens.contains(name):
                 AddedNightShotScreen(name: name, auth: auth)
+            case let name where NightTakeShotScreen.screens.contains(name): NightTakeShotScreen(name: name)
             // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             // The motion pass: first run's backdrop with its strings hung, and the rank mid count.

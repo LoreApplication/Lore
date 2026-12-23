@@ -1,0 +1,238 @@
+import SwiftUI
+import LoreCore
+
+// Takes on a night (NightTakes.swift in LoreCore has the rules): at the top of a friend's night, one
+// tap on Loved, Fine or Meh is your take; under it, the takes the others added. On your own night,
+// just theirs. The same take the App Clip makes, so one made from a link shows here.
+
+// MARK: - The server
+
+/// What the server can say about a night's takes.
+enum NightTakesAnswer: Equatable {
+    /// `night_takes`: everyone's, as the person looking may see them.
+    case everyone([NightTake])
+    /// That function isn't on the server yet: your own only.
+    case mineOnly(NightTake?)
+    /// No takes on this server at all: nothing shows.
+    case unavailable
+}
+
+/// The two calls, as closures so tests and screenshots run offline.
+struct NightTakesService {
+    var load: (_ nightId: String) async throws -> NightTakesAnswer
+    var add: (_ nightId: String, _ gut: ClipGut, _ favoriteStop: String?) async throws -> ClipTakeResult
+
+    static let live = NightTakesService(
+        load: { try await SupabaseAPI.shared.fetchNightTakes(nightId: $0) },
+        add: { try await SupabaseAPI.shared.addNightTake(nightId: $0, gut: $1, favoriteStop: $2) })
+}
+
+@MainActor
+final class NightTakesModel: ObservableObject {
+    @Published private(set) var mine: NightTake?
+    @Published private(set) var others: [NightTake] = []
+    /// The server has answered and can take one, so the buttons show.
+    @Published private(set) var canAdd = false
+    /// Friends can see takes, so the line under the buttons says what they see.
+    @Published private(set) var isShared = false
+    @Published private(set) var busy = false
+    @Published private(set) var problem: String?
+
+    private let nightId: String
+    private let service: NightTakesService
+    private let meId: () -> String?
+    private let blockedIds: () -> Set<String>
+
+    init(nightId: String, service: NightTakesService = .live,
+         meId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+         blockedIds: @escaping () -> Set<String> = { SupabaseAPI.shared.blockedIds }) {
+        self.nightId = nightId
+        self.service = service
+        self.meId = meId
+        self.blockedIds = blockedIds
+    }
+
+    /// A read that fails leaves what is shown.
+    func load() async {
+        guard !busy, let answer = try? await service.load(nightId), !busy else { return }
+        switch answer {
+        case .everyone(let takes):
+            let me = meId()?.lowercased()
+            mine = takes.first { $0.userId == me }
+            others = NightTakes.others(takes, meId: me, blockedIds: blockedIds())
+            isShared = true
+            canAdd = true
+        case .mineOnly(let take):
+            mine = take
+            canAdd = true
+        case .unavailable:
+            canAdd = false
+        }
+    }
+
+    /// One tap: it shows at once, and goes back if the server didn't take it. Tapping another word
+    /// changes it. A favorite stop picked in the App Clip stays.
+    func add(_ gut: ClipGut) async {
+        guard canAdd, !busy, let me = meId(), mine?.gut != gut else { return }
+        let before = mine
+        FaceliftHaptics.play(RevealHaptic.medium)
+        busy = true
+        problem = nil
+        mine = NightTake(userId: me, name: before?.name ?? "", gut: gut, favoriteStop: before?.favoriteStop)
+        defer { busy = false }
+        do {
+            guard try await service.add(nightId, gut, before?.favoriteStop).isOnNight else {
+                mine = before
+                problem = NightTakes.refused
+                return
+            }
+        } catch let error as SupabaseAPI.Err where error.isMissingFunction {
+            mine = before
+            canAdd = false
+        } catch {
+            mine = before
+            problem = NightTakes.failed
+        }
+    }
+}
+
+// MARK: - On the night
+
+/// Your take (when you're on the night) and the others'. Takes no room until there is something to
+/// show, so its padding is inside.
+struct NightTakesPanel: View {
+    let role: NightTakes.Role
+    /// You ranked this night as your own already: nothing more is asked.
+    var hasRanked = false
+    var topPadding: CGFloat = 0
+    /// Your take just went in.
+    var onTake: () -> Void = {}
+    @StateObject private var model: NightTakesModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(nightId: String, role: NightTakes.Role, hasRanked: Bool = false, topPadding: CGFloat = 0,
+         service: NightTakesService = .live, meId: @escaping () -> String? = { SupabaseAPI.shared.userId },
+         onTake: @escaping () -> Void = {}) {
+        self.role = role
+        self.hasRanked = hasRanked
+        self.topPadding = topPadding
+        self.onTake = onTake
+        _model = StateObject(wrappedValue: NightTakesModel(nightId: nightId, service: service, meId: meId))
+    }
+
+    private var asksMine: Bool { role == .onNight && model.canAdd && (!hasRanked || model.mine != nil) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if asksMine || !model.others.isEmpty {
+                VStack(alignment: .leading, spacing: Theme.spaceMD) {
+                    if asksMine { mine }
+                    if !model.others.isEmpty { others }
+                }
+                .padding(Theme.spaceLG)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .faceliftCard(radius: 24)
+                .padding(.top, topPadding)
+                .transition(.opacity)
+            }
+        }
+        .animation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25), value: model.mine)
+        .animation(MotionEnv.still || reduceMotion ? nil : .easeOut(duration: 0.25), value: model.others)
+        .task { if role != .none { await model.load() } }
+        .failureHaptic(model.problem)
+    }
+
+    @ViewBuilder private var mine: some View {
+        Text(model.mine == nil ? NightTakes.ask : NightTakes.mineTitle)
+            .font(Theme.title).foregroundColor(Theme.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+        let row = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: Theme.spaceSM)) : AnyLayout(HStackLayout(spacing: Theme.spaceSM))
+        row {
+            ForEach(ClipGut.allCases, id: \.self) { gut in button(gut) }
+        }
+        Text(model.problem ?? (model.isShared ? NightTakes.sharedNote : NightTakes.ownNote))
+            .font(Theme.caption).foregroundColor(model.problem == nil ? Theme.textSecondary : Theme.accent)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func button(_ gut: ClipGut) -> some View {
+        let on = model.mine?.gut == gut
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return Button {
+            Task {
+                await model.add(gut)
+                if model.mine?.gut == gut { onTake() }
+            }
+        } label: {
+            Text(gut.title)
+                .font(Facelift.Fonts.serif(20, relativeTo: .title3, semibold: false))
+                .foregroundColor(on ? Facelift.Colors.ink : Facelift.Colors.text)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(FaceliftAccentGround(shape: shape, on: on))
+                .contentShape(shape)
+        }
+        .buttonStyle(WhoPressStyle(scale: 0.96))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("take.\(gut.rawValue)")
+    }
+
+    @ViewBuilder private var others: some View {
+        FieldLabel(label: NightTakes.othersTitle)
+        ForEach(model.others) { take in
+            HStack(spacing: Theme.spaceMD) {
+                MatteFace(id: take.userId, name: take.name, photoURL: take.avatarURL.flatMap(URL.init(string:)), size: 36)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(take.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(take.line).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+// MARK: - Screenshots
+
+#if DEBUG
+/// `night-take`: a friend's night asking for yours. `night-take-in`: yours in, with Ben's.
+/// `night-takes-own`: your own night with theirs. `-dark` for dark. Made-up data, no network.
+struct NightTakeShotScreen: View {
+    static let screens: Set<String> = ["night-take", "night-take-dark", "night-take-in", "night-take-in-dark",
+                                       "night-takes-own", "night-takes-own-dark"]
+    let name: String
+
+    static let me = "0de00000-0000-4000-8000-0000000000c1"
+
+    static func service(mine: ClipGut?) -> NightTakesService {
+        var takes = [NightTake(userId: "0de00000-0000-4000-8000-0000000000a2", name: "Ben", gut: .loved, favoriteStop: "Smalls"),
+                     NightTake(userId: "0de00000-0000-4000-8000-0000000000a3", name: "Jake", gut: nil)]
+        if let mine { takes.append(NightTake(userId: me, name: "Sam", gut: mine)) }
+        let all = takes
+        return NightTakesService(load: { _ in .everyone(all) }, add: { _, _, _ in .onNight })
+    }
+
+    var body: some View {
+        let own = name.hasPrefix("night-takes-own")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("WV Holiday Bar Crawl").font(Theme.display).foregroundColor(Theme.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                NightTakesPanel(nightId: AddedNightShots.demo.nightId, role: own ? .owner : .onNight,
+                                topPadding: Theme.spaceLG,
+                                service: Self.service(mine: name.hasPrefix("night-take-in") ? .loved : nil),
+                                meId: { Self.me })
+            }
+            .padding(Theme.spaceXL)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .preferredColorScheme(name.hasSuffix("-dark") ? .dark : nil)
+    }
+}
+#endif

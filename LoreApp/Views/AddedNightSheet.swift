@@ -213,8 +213,35 @@ final class AddedNightPresenter: ObservableObject {
     var load: (String) async -> AddedNight? = { await AddedNightLoader.load(nightId: $0) }
     /// Waits while something else is on screen (onboarding, the add flow, another sheet).
     var waitWhileBusy: @MainActor () async -> Bool = { true }
+    var fetchTaggedNights: () async throws -> [TaggedNightRow] = { try await SupabaseAPI.shared.fetchTaggedNightRows() }
+    /// The night on screen is last night's, opened as the morning's one prompt.
+    @Published private(set) var lastNightId: String?
 
     private var working = false
+
+    /// The morning after: a friend already built last night with you on it, so theirs opens in place
+    /// of the draft of your own. False: nobody did, and the morning goes on as usual. `asked` runs
+    /// when it's true, before the sheet: that night has had its morning prompt. One you've seen
+    /// already isn't opened again, unless you asked (`evenIfSeen`: the reminder tapped).
+    func openLastNight(_ night: String, loggedNightDates: Set<String>, evenIfSeen: Bool = false,
+                       blockedIds: Set<String> = SupabaseAPI.shared.blockedIds, calendar: Calendar = .current,
+                       asked: () -> Void) async -> Bool {
+        guard let me = userId(), !loggedNightDates.contains(night),
+              let rows = try? await fetchTaggedNights(),
+              let id = FriendsLastNight.pick(rows, night: night, me: me, loggedNightDates: loggedNightDates,
+                                             hasCopy: { RankedCopies.copy(of: $0) != nil },
+                                             blockedIds: blockedIds, calendar: calendar) else { return false }
+        if shown?.nightId.lowercased() == id || (!evenIfSeen && store.wasPresented(id, userId: me)) {
+            asked()
+            return true
+        }
+        guard let found = await load(id), userId() == me else { return false }
+        asked()
+        lastNightId = found.nightId
+        // On its own: the morning check that called this can be replaced by a newer one.
+        Task { await present(found, userId: me, evenIfSeen: evenIfSeen) }
+        return true
+    }
 
     /// At launch and whenever the app comes forward: a night a friend tagged you on since.
     func checkTags() async {
@@ -239,14 +266,14 @@ final class AddedNightPresenter: ObservableObject {
         await present(night, userId: userId())
     }
 
-    private func present(_ night: AddedNight, userId: String?) async {
+    private func present(_ night: AddedNight, userId: String?, evenIfSeen: Bool = false) async {
         guard shown?.nightId != night.nightId else { return }
-        if let userId, store.wasPresented(night.nightId, userId: userId) { return }
+        if let userId, !evenIfSeen, store.wasPresented(night.nightId, userId: userId) { return }
         guard await waitWhileBusy() else { return }
         // Asked again after the wait: another caller may have shown this night meanwhile.
         guard shown?.nightId != night.nightId else { return }
         if let userId {
-            guard !store.wasPresented(night.nightId, userId: userId) else { return }
+            guard evenIfSeen || !store.wasPresented(night.nightId, userId: userId) else { return }
             store.markShown(night.nightId, userId: userId)
             store.markPresented(night.nightId, userId: userId)
         }
@@ -258,13 +285,19 @@ final class AddedNightPresenter: ObservableObject {
 
 struct AddedNightSheet: View {
     let night: AddedNight
+    /// Last night's, opened as the morning's prompt.
+    var isLastNight = false
+    var takes: NightTakesService = .live
+    var meId: () -> String? = { SupabaseAPI.shared.userId }
     let onAddYours: () -> Void
     let onLater: () -> Void
+    /// A take went in here, so "Later" reads "Done".
+    @State private var took = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                Text(night.headline)
+                Text(isLastNight ? NightTakes.lastNightHeadline(owner: night.ownerName) : night.headline)
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(night.title)
@@ -276,6 +309,10 @@ struct AddedNightSheet: View {
                     .font(Theme.body).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Theme.spaceXS)
+                // One tap and your take is on the night. "Add yours" below is still your own copy.
+                NightTakesPanel(nightId: night.nightId, role: .onNight,
+                                hasRanked: RankedCopies.copy(of: night.nightId) != nil, topPadding: Theme.spaceLG,
+                                service: takes, meId: meId, onTake: { took = true })
                 if !night.stops.isEmpty {
                     ChipFlow {
                         ForEach(Array(night.stops.enumerated()), id: \.offset) { _, stop in
@@ -304,7 +341,7 @@ struct AddedNightSheet: View {
                 PrimaryButton(title: "Add yours", action: onAddYours)
                     .padding(.top, Theme.spaceXL)
                 Button(action: onLater) {
-                    Text("Later")
+                    Text(took ? "Done" : "Later")
                         .font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                         .frame(maxWidth: .infinity)
                         .minTapTarget()
@@ -365,7 +402,7 @@ private struct AddedNightModifier: ViewModifier {
                     onAddYours(night)
                 }
             }) { night in
-                AddedNightSheet(night: night,
+                AddedNightSheet(night: night, isLastNight: presenter.lastNightId == night.nightId,
                                 onAddYours: { addYours = night; presenter.shown = nil },
                                 onLater: { presenter.shown = nil })
             }
@@ -394,7 +431,9 @@ private struct AddedNightModifier: ViewModifier {
 #if DEBUG
 enum AddedNightShots {
     /// `added-night`: the sheet over the feed. `-dark`: dark appearance. `-noshots`: no photos.
+    /// `added-last-night`: the same sheet as the morning's prompt.
     static let screens: Set<String> = ["added-night", "added-night-dark", "added-night-noshots",
+                                       "added-last-night", "added-last-night-dark",
                                        "signup-first-launch", "signup-invited", "signup-invited-dark"]
 
     static let demo = AddedNight(
@@ -431,7 +470,9 @@ struct AddedNightShotScreen: View {
             let night = name == "added-night-noshots" ? AddedNightShots.demo : withPhotos
             Theme.background.ignoresSafeArea()
                 .sheet(isPresented: .constant(true)) {
-                    AddedNightSheet(night: night, onAddYours: {}, onLater: {})
+                    AddedNightSheet(night: night, isLastNight: name.hasPrefix("added-last-night"),
+                                    takes: NightTakeShotScreen.service(mine: nil), meId: { NightTakeShotScreen.me },
+                                    onAddYours: {}, onLater: {})
                 }
         }
     }

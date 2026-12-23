@@ -364,7 +364,14 @@ struct NightView: View {
         switch night.access {
         case .full:
             VStack(alignment: .leading, spacing: Theme.spaceXL) {
-                header(night, with: nil)
+                VStack(alignment: .leading, spacing: 0) {
+                    header(night, with: nil)
+                    // Tagged: your take in one tap, before any scrolling. Your own: your friends'.
+                    NightTakesPanel(nightId: night.id,
+                                    role: NightTakes.role(viewerId: viewerId, ownerId: night.ownerId,
+                                                          taggedIds: night.tagged.map(\.id)),
+                                    hasRanked: RankedCopies.copy(of: night.id) != nil, topPadding: Theme.spaceXL)
+                }
                 stops(night.stops)
                 people(NightLink.list(night.names(viewerId: viewerId)))
                 ask(night)

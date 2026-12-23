@@ -77,6 +77,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 - Nobody is told they weren't tagged, or who else was.
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").
 - On a shared night, another person's rank shows only when it flatters the night (their top 10; it was their top 5 until Dec 19 2026). Otherwise it just says "Ranked" (#228). The feed's rank chip and "Our NYE, ranked" follow the same rule.
+- The same for takes (`NightTakes`, Dec 23): people on the night see that someone Loved it; a Fine or a Meh only says they added a take, and the word stays with them.
+- The morning after, when a friend already built last night with you on it, the day's one morning prompt opens theirs. Nothing asks you to build a second one.
 - Ask people to add their side ("You were there. Add yours"); never say "yours is missing".
 - The invite loop (Noah, Dec 19): people you tagged claim their spot at once. Anyone else who opened your share link can only "Ask Noah to add you", once per night. Nothing about them shows on the night, in anyone's takes or on the People web until you tap Add. You get one quiet Activity row (no push); Ignore is silent and the asker is never told; asks expire after 7 days. No counts of who's waiting ("everyone's waiting" is in copy lint).
 - The invite inbox on Activity (Noah, Dec 20; `InviteInbox` in LoreCore): the people you tagged who aren't on Lore yet and have no invite out, as names with Invite for one and Invite all. It reads `own_people`, the People tab's own list, and sends the same text the People tab sends. No count and no "waiting", nothing is sent unless you tap, no push, and the section is gone when there's nobody to invite.

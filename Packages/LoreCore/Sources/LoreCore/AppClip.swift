@@ -6,9 +6,10 @@ import Foundation
 //   1. sees the night: its photo, its name over the faint real sky, its stops;
 //      "Noah added you to this night" (a personal link, with a claim token) or "Were you here?"
 //      (the night shared to a story or a chat, with a share token);
-//   2. "Which one are you?": the people Noah tagged by name who aren't on Lore yet, and
-//      "Ask Noah to add you";
-//   3. their gut (Loved, Fine, Meh) and a favorite stop, then Continue with Apple;
+//   2. taps their gut (Loved, Fine, Meh) right there, under the night;
+//   3. can pick a favorite stop, then Continue with Apple (always last). Who they are comes from the
+//      link: the person a personal link was made for, or an ask from a share. "Not Sam?" opens
+//      "Which one are you?" (the people Noah tagged by name, and "Ask Noah to add you");
 //   4. "Your take is in." or "Asked Noah.", with "Get the full app" (SKOverlay) once, at the end.
 //
 // The claim rule (Noah's call, Dec 19): only someone the night's owner tagged claims a spot at once,
@@ -387,10 +388,9 @@ public enum ClipRules {
         return night.stops.filter { !$0.isPrivatePlace && !$0.name.isEmpty }.map(\.name).filter { seen.insert($0).inserted }
     }
 
-    /// Whether the take can be saved: a gut take, and a favorite when there's a stop to pick.
-    public static func canSave(gut: ClipGut?, favorite: String?, night: ClipNight) -> Bool {
-        gut != nil && (favorite != nil || favorites(night).isEmpty)
-    }
+    /// Whether the take can be saved: the gut take is all it needs. The favorite is optional, so a
+    /// take is one tap before signing in.
+    public static func canSave(gut: ClipGut?) -> Bool { gut != nil }
 
     /// Whether opening a link loads its night: a new link always; the one already open again only
     /// while its night hasn't come from the server (it failed, or wasn't there yet).
@@ -411,11 +411,17 @@ public enum ClipRules {
         return clean.isEmpty ? nil : String(clean.prefix(60))
     }
 
-    /// Whether the night step goes to "Which one are you?" (there's someone to pick, or an ask) or
-    /// straight to the take (a personal link whose name is the only one, and no ask).
-    public static func needsWhichOne(_ night: ClipNight) -> Bool {
-        let rows = rows(night)
-        return !(rows.count == 1 && preselected(night) != nil)
+    /// Who a tap on the night speaks for, with nothing asked: the person a personal link was made
+    /// for, else an ask when the link may ask (from a share, every pick is an ask anyway). Nil only
+    /// when the link can do neither.
+    public static func startingChoice(_ night: ClipNight) -> ClipChoice? {
+        preselected(night) ?? (night.canAsk ? .ask : nil)
+    }
+
+    /// "Not Sam?" on the take, for a personal link passed on to someone else. Nil for an ask.
+    public static func notYouTitle(for choice: ClipChoice?, night: ClipNight) -> String? {
+        guard case let .person(tag)? = choice, let who = night.taggedNew.first(where: { $0.id == tag }) else { return nil }
+        return "Not \(who.name)?"
     }
 }
 
@@ -461,6 +467,9 @@ public enum ClipTakeResult: String, Equatable {
         return ClipTakeResult(rawValue: text) ?? .invalid
     }
 
+    /// The take is on the night now, so the full app can open on it.
+    public var isOnNight: Bool { self == .claimed || self == .onNight }
+
     /// The last screen: "Your take is in." or "Asked Noah.".
     public var endsAsAsk: Bool { self == .asked }
 
@@ -490,12 +499,14 @@ public enum ClipCopy {
         owner.isEmpty ? "You were added to this night" : "\(owner) added you to this night"
     }
     public static let addedDetail = "add your take · no app needed"
-    public static let addedButton = "Add your take"
     public static let sharedTitle = "Were you here?"
     public static func sharedDetail(owner: String) -> String {
         owner.isEmpty ? "shared with you" : "\(owner.lowercased()) shared this night"
     }
-    public static let sharedButton = "I was there"
+    /// Over the three gut buttons on the night: one tap is the take.
+    public static func takePrompt(_ kind: ClipLink.Kind) -> String {
+        kind == .added ? "How was it?" : "I was there. It was…"
+    }
     public static let stopsLabel = "stops"
 
     // Which one are you?
@@ -529,7 +540,7 @@ public enum ClipCopy {
     public static let takeTitle = "How was it?"
     public static let takeDetail = "Your gut, in one tap. Rank it properly later if you like."
     public static let favoriteLabel = "favorite stop"
-    public static let favoriteHint = "pick one"
+    public static let favoriteHint = "optional"
     public static let claimNote = "saves your take · it moves to Lore if you get the app"
     public static func askNote(owner: String) -> String {
         "your take stays private until \(owner.isEmpty ? "they add" : owner.lowercased() + " adds") you"
@@ -611,13 +622,18 @@ public struct ClipHandoff: Codable, Equatable {
     public let userId: String
     public let username: String
     public let savedAt: Date
+    /// The night their take is on, so the full app ends its first run there. Nil for an ask (it isn't
+    /// their night until the owner adds them), and in a hand-off from before this was kept.
+    public let nightId: String?
 
-    public init(accessToken: String, refreshToken: String, userId: String, username: String, savedAt: Date) {
+    public init(accessToken: String, refreshToken: String, userId: String, username: String, savedAt: Date,
+                nightId: String? = nil) {
         self.accessToken = accessToken
         self.refreshToken = refreshToken
         self.userId = userId
         self.username = username
         self.savedAt = savedAt
+        self.nightId = nightId
     }
 
     public func isFresh(now: Date) -> Bool {

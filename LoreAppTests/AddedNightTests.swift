@@ -216,4 +216,56 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(flow.taggedFromNightId, AddedNightShots.demo.nightId)
         XCTAssertEqual(flow.date, "2026-12-12")
     }
+
+    // MARK: The morning after
+
+    private func morning(_ rows: [TaggedNightRow], night: AddedNight?) -> AddedNightPresenter {
+        let p = presenter(tags: [], night: night)
+        p.fetchTaggedNights = { rows }
+        return p
+    }
+
+    private func open(_ p: AddedNightPresenter, logged: Set<String> = [], evenIfSeen: Bool = false,
+                      asked: () -> Void = {}) async -> Bool {
+        let opened = await p.openLastNight("2026-12-12", loggedNightDates: logged, evenIfSeen: evenIfSeen,
+                                           blockedIds: [], asked: asked)
+        // The sheet is put up by a task of its own.
+        for _ in 0..<50 where p.shown == nil { await Task.yield() }
+        return opened
+    }
+
+    private var noahsLastNight: TaggedNightRow {
+        TaggedNightRow(id: AddedNightShots.demo.nightId, ownerId: noah, date: "2026-12-12")
+    }
+
+    func testAFriendsLastNightTakesTheMorningPrompt() async {
+        let p = morning([noahsLastNight], night: AddedNightShots.demo)
+        var asked = 0
+        let opened = await open(p, asked: { asked += 1 })
+        XCTAssertTrue(opened)
+        XCTAssertEqual(asked, 1, "it is the day's one prompt")
+        XCTAssertEqual(p.shown, AddedNightShots.demo)
+        XCTAssertEqual(p.lastNightId, AddedNightShots.demo.nightId)
+
+        // Seen: not opened again, and still no draft of a second one. The reminder tapped opens it.
+        p.shown = nil
+        let again = await open(p)
+        XCTAssertTrue(again)
+        XCTAssertNil(p.shown)
+        let tapped = await open(p, evenIfSeen: true)
+        XCTAssertTrue(tapped)
+        XCTAssertEqual(p.shown, AddedNightShots.demo)
+    }
+
+    func testTheMorningGoesOnAsUsualWithNothingToOpen() async {
+        var asked = 0
+        let nobody = await open(morning([], night: AddedNightShots.demo), asked: { asked += 1 })
+        XCTAssertFalse(nobody)
+        let logged = await open(morning([noahsLastNight], night: AddedNightShots.demo), logged: ["2026-12-12"],
+                                asked: { asked += 1 })
+        XCTAssertFalse(logged, "you logged yours")
+        let gone = await open(morning([noahsLastNight], night: nil), asked: { asked += 1 })
+        XCTAssertFalse(gone, "a night you can't see never uses up the prompt")
+        XCTAssertEqual(asked, 0)
+    }
 }

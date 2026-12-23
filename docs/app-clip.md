@@ -1,6 +1,6 @@
 # The App Clip (LoreClip)
 
-A friend's night opens straight from a link, with no install. They tap **I was there** (or **Add your take**), pick which one they are or ask to be added, give a one-tap gut take and a favorite stop, sign in with Apple, and Lore is offered once, at the end. Built from Noah's mockup "Who was there? Invites and the App Clip" (Dec 19, screens 13 to 23). Noah approved it on Dec 19.
+A friend's night opens straight from a link, with no install. They tap Loved, Fine or Meh right under the night (that's their take), can pick a favorite stop, sign in with Apple last, and Lore is offered once, at the end. A personal link knows who they are; from a share, the take is an ask. Built from Noah's mockup "Who was there? Invites and the App Clip" (Dec 19, screens 13 to 23). Noah approved it on Dec 19.
 
 **The App Clip only works once the app (with the clip in it) is live on the App Store and an App Clip experience is set up in App Store Connect.** Until then the link opens the web invite page, as today. The manual steps are below.
 
@@ -9,8 +9,8 @@ A friend's night opens straight from a link, with no install. They tap **I was t
 | Screen | From the mockup |
 |---|---|
 | The night: the photo, the date and the name over the faint real sky, the stops | 14 (personal link: "Noah added you to this night"), 15 (a share: "Were you here?") |
-| Which one are you? The names Noah tagged who aren't on Lore yet, and "Ask Noah to add you" | 16, 22 |
-| How was it? Loved, Fine or Meh, a favorite stop, **Continue with Apple** (the system button and sheet) | 17, 18 |
+| Which one are you? Only behind "Not Sam?" on the take (Dec 23: it used to come before the take for everyone, and from a share every pick was an ask anyway). The names Noah tagged who aren't on Lore yet, and "Ask Noah to add you" | 16, 22 |
+| How was it? Loved, Fine or Meh (already picked on the night), an optional favorite stop, **Continue with Apple** (the system button and sheet) | 17, 18 |
 | "Your take is in." with Noah's and Ava's faces and blank score slots, or "Asked Noah." | 19, 23 |
 | Get the full app: the system `SKOverlay`, once, 0.7 s after the take is saved | 19, 23 |
 
@@ -46,6 +46,8 @@ The clip is invoked by Lore's invite page URLs, the same ones Universal Links us
 The clip shares no app views: only LoreCore and its own few screens, so it stays small (see "Size").
 
 ### Hand-off to the full app
+
+The hand-off also carries the night's id when the take is on it (`ClipHandoff.nightId`), so the app's first run ends on that night (`HeldNight`), with the take at the top. An ask carries none: it isn't their night until the owner adds them.
 
 The clip writes its session to the App Group container `group.com.noahbutler.LoreApp` (`ClipHandoff`). At launch, with no session of its own, the app reads it once, signs in with it and deletes it (`SupabaseAPI.importClipHandoff`). So "your take and your account come with you to the full app" holds even though the app itself has no Sign in with Apple yet. **This needs the App Groups capability on both targets (step 1 below). Until then there's no container and nothing is written or read.**
 
@@ -112,6 +114,6 @@ The Screenshots workflow also shoots the clip (`ClipShots` in `LoreClip/LoreClip
 
 ## Not in this PR
 
-- The payoff on the owner's phone (Sam's take next to Noah's, Sam on the People web): `clip_takes` is saved, and only its author reads it so far. Showing a tagged person's clip take on the night is a follow-up in the app.
+- Takes in the app (Dec 23): `NightTakesPanel` shows them on the night, and someone tagged adds theirs there in one tap. Friends' takes need `supabase/migrations/20261224100000_night_takes.sql` (not applied); until then each person sees only their own.
 - Sign in with Apple in the full app. The hand-off covers someone who came through the clip.
 - The App Store ID for the Smart App Banner, and the invite page passing `s` (step 3).

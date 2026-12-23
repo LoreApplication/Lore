@@ -5,8 +5,9 @@ import CryptoKit
 import Security
 import LoreCore
 
-/// The App Clip's one flow (AppClip.swift in LoreCore has the rules): the night, "Which one are
-/// you?", the take with Continue with Apple, then "Your take is in." or "Asked Noah.".
+/// The App Clip's one flow (AppClip.swift in LoreCore has the rules): the night with its one-tap
+/// take, then Continue with Apple, then "Your take is in." or "Asked Noah.". "Which one are you?" is
+/// only behind "Not Sam?".
 @MainActor
 final class ClipModel: ObservableObject {
     enum Step: Equatable {
@@ -42,7 +43,7 @@ final class ClipModel: ObservableObject {
     private var ageAnswer: CheckedContinuation<AgeGateChoice, Never>?
     /// The night being asked for, so a tap while it's out waits for it instead of asking twice.
     private var loading: (link: ClipLink, task: Task<Void, Never>)?
-    /// "Add your take" was tapped before the server's night was in.
+    /// A gut was tapped before the server's night was in.
     @Published private(set) var starting = false
 
     init(server: ClipServer = ClipAPI()) {
@@ -113,8 +114,9 @@ final class ClipModel: ObservableObject {
 
     // MARK: Moving through it
 
-    /// "Add your take" / "I was there".
-    func startTake() {
+    /// One of the three gut buttons on the night: that's the take. Signing in comes after it.
+    func startTake(_ picked: ClipGut) {
+        gut = picked
         guard let night else { return }
         guard nightIsLive else {
             // Only the link's own preview so far: wait for the night, then go on.
@@ -122,35 +124,33 @@ final class ClipModel: ObservableObject {
             starting = true
             Task {
                 await load()
+                // Another link was opened meanwhile, and `open` cleared this tap.
+                guard self.link == link else { return }
                 starting = false
-                guard self.link == link, step == .night else { return }
-                if nightIsLive { startTake() } else { problem = ClipAPIError.offline.errorDescription }
+                guard step == .night, let picked = gut else { return }
+                if nightIsLive { startTake(picked) } else { problem = ClipAPIError.offline.errorDescription }
             }
             return
         }
-        if ClipRules.needsWhichOne(night) {
-            step = .whichOne
-        } else {
-            choice = ClipRules.preselected(night)
-            step = .take
-        }
+        choice = choice ?? ClipRules.startingChoice(night)
+        step = choice == nil ? .whichOne : .take
     }
 
     func pick(_ c: ClipChoice) { choice = c }
 
-    /// "Continue" / "Ask Noah".
+    /// "Not Sam?": someone else opened Sam's link.
+    func changeWho() { step = .whichOne }
+
+    /// "Continue" / "Ask Noah": back to the take, with what was tapped kept.
     func confirmWhichOne() {
         guard choice != nil else { return }
-        gut = nil
-        favorite = nil
         step = .take
     }
 
     func back() {
         switch step {
-        case .whichOne: step = .night
-        case .take:
-            if let night, ClipRules.needsWhichOne(night) { step = .whichOne } else { step = .night }
+        case .whichOne: step = choice == nil ? .night : .take
+        case .take: step = .night
         default: break
         }
     }
@@ -163,8 +163,7 @@ final class ClipModel: ObservableObject {
     var isAsking: Bool { request == .ask }
 
     var canSignIn: Bool {
-        guard let night, !busy else { return false }
-        return ClipRules.canSave(gut: gut, favorite: favorite, night: night)
+        night != nil && !busy && ClipRules.canSave(gut: gut)
     }
 
     // MARK: Sign in with Apple, then the take
@@ -227,7 +226,7 @@ final class ClipModel: ObservableObject {
                 problem = failure
                 return
             }
-            ClipHandoffStore.save(session, username: username ?? "")
+            ClipHandoffStore.save(session, username: username ?? "", nightId: result.isOnNight ? night.id : nil)
             withAnimation(.easeOut(duration: 0.35)) { step = .done(result) }
             offerFullApp = true
         } catch {
@@ -276,12 +275,12 @@ final class ClipModel: ObservableObject {
 /// the clip and the app share. The app reads it once at launch and deletes it. Without the App Group
 /// capability there's no container, and nothing is written.
 enum ClipHandoffStore {
-    static func save(_ session: ClipSession, username: String) {
+    static func save(_ session: ClipSession, username: String, nightId: String?) {
         guard !username.isEmpty,
               let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ClipHandoff.appGroup)
         else { return }
         let handoff = ClipHandoff(accessToken: session.accessToken, refreshToken: session.refreshToken,
-                                  userId: session.userId, username: username, savedAt: Date())
+                                  userId: session.userId, username: username, savedAt: Date(), nightId: nightId)
         guard let data = try? handoff.encoded() else { return }
         try? data.write(to: folder.appendingPathComponent(ClipHandoff.fileName),
                         options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

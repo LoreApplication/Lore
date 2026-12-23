@@ -177,12 +177,14 @@ struct PeopleTabView<ListContent: View>: View {
                             .stroke(Facelift.Colors.glassLine, lineWidth: 1))
                         .padding(.horizontal, 16)
                 } else {
-                    web.padding(.horizontal, PeopleWebStyle.edge)
+                    // Its own thin lines and small names: the star trails go quiet behind it.
+                    web.padding(.horizontal, PeopleWebStyle.edge).tabSkyScrim(soft: 18).zIndex(-1)
                 }
                 Text(PeopleWebCopy.tierCaption(tier))
                     .font(Facelift.Fonts.mono(12, relativeTo: .caption))
                     .foregroundColor(Facelift.Colors.textSecondary)
                     .multilineTextAlignment(.center)
+                    .tabSkyScrim()
                     .frame(maxWidth: .infinity)
                     .padding(.horizontal, 24).padding(.top, 8)
                     .accessibilityHidden(true)
@@ -201,12 +203,13 @@ struct PeopleTabView<ListContent: View>: View {
                 Text(PeopleWebCopy.largeTextNote)
                     .font(Facelift.Fonts.meta).foregroundColor(Facelift.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .tabSkyScrim()
                     .padding(.horizontal, PeopleWebStyle.textEdge).padding(.top, Facelift.Space.md)
             }
             switch shownMode {
             case .web:
                 web
-                    .padding(.horizontal, PeopleWebStyle.edge).padding(.top, 2)
+                    .padding(.horizontal, PeopleWebStyle.edge).tabSkyScrim(soft: 18).padding(.top, 2).zIndex(-1)
                 if people.isEmpty && privateCount == 0, let onLogNight {
                     PeopleEmptyState(showsIcon: false, onLogNight: onLogNight)
                         .padding(.horizontal, Theme.pageEdge)

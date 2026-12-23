@@ -69,6 +69,8 @@ struct FeedView: View {
     var onAddWeekend: () -> Void = {}
     /// One line over the feed for a moment: a pick saved or taken off, or why it wasn't.
     var onToast: (String) -> Void = { _ in }
+    /// How many people you follow, each time the feed loads: the star trails behind the tabs.
+    var onFollowing: (Int) -> Void = { _ in }
 
     /// "Is this the Theo from your other 2 nights?" after someone joined from your link
     /// (`AppModel.joinedOffers`), and what to do with the answer.
@@ -82,7 +84,8 @@ struct FeedView: View {
          onAnswerJoined: @escaping (JoinedLinkOffer, Bool) -> Void = { _, _ in },
          ownNightCount: Int = 0,
          onOpenExplore: @escaping () -> Void = {}, onAddWeekend: @escaping () -> Void = {},
-         onToast: @escaping (String) -> Void = { _ in }) {
+         onToast: @escaping (String) -> Void = { _ in },
+         onFollowing: @escaping (Int) -> Void = { _ in }) {
         self.showScores = showScores
         self.visit = visit
         self.joinedOffers = joinedOffers
@@ -91,6 +94,7 @@ struct FeedView: View {
         self.onOpenExplore = onOpenExplore
         self.onAddWeekend = onAddWeekend
         self.onToast = onToast
+        self.onFollowing = onFollowing
     }
 
     /// Whose nights the feed shows: the people you follow, and you. Your own posts sit in the
@@ -163,6 +167,7 @@ struct FeedView: View {
                 if let loadError {
                     Text(loadError)
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .tabSkyScrim()
                         .multilineTextAlignment(.center)
                 }
 
@@ -174,6 +179,7 @@ struct FeedView: View {
                         } else if loadMoreFailed {
                             Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                                 .font(Theme.caption)
+                                .tabSkyScrim()
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                         } else if !(week.items.last == .caughtUp) {
                             // Past the friends' pages: the extras load, then the feed ends warmly.
@@ -214,6 +220,7 @@ struct FeedView: View {
                     } else if loadMoreFailed {
                         Button("Couldn't load more nights. Tap to retry.") { loadMore() }
                             .font(Theme.caption)
+                            .tabSkyScrim()
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
                     } else if FeedPaging.showsNextPageRow(hasMore: hasMore, isLoading: isLoading,
                                                           isRefreshing: isRefreshing,
@@ -230,6 +237,7 @@ struct FeedView: View {
                 if week == nil && !posts.isEmpty && !hasMore && !loadMoreFailed {
                     Text("You're all caught up.")
                         .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                        .tabSkyScrim()
                         .padding(.top, 6)
                 }
             }
@@ -396,6 +404,7 @@ struct FeedView: View {
         if emptyState == .firstRun(showsExample: true) {
             Text("WHAT YOUR FEED WILL LOOK LIKE")
                 .font(Theme.caption).bold().foregroundColor(Theme.textSecondary)
+                .tabSkyScrim()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.top, Theme.spaceSM)
             ExampleFeedPostCard()
@@ -411,6 +420,7 @@ struct FeedView: View {
             Text(inviteError)
                 .font(Theme.caption).foregroundColor(Theme.accent)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -486,6 +496,7 @@ struct FeedView: View {
             let authors = Set(FeedView.feedAuthors(demo.followed, me: demo.me).map { $0.lowercased() })
             posts = demo.nights.filter { authors.contains($0.ownerId?.lowercased() ?? "") }
             followedIds = demo.followed
+            onFollowing(demo.followed.count)
             isLoading = false
             return
         }
@@ -541,6 +552,7 @@ struct FeedView: View {
                 return post
             }
             followedIds = ids
+            onFollowing(ids.count)
             cursor = fresh
             hasMore = fresh.hasMore
             loadError = nil

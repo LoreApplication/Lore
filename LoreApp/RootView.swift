@@ -2616,6 +2616,10 @@ struct RootView: View {
     /// A box, so following every scrolled point doesn't redraw RootView; only `navCollapsed` does.
     @State private var navCollapse = OrbitCollapseBox()
     @State private var navCollapsed = false
+    /// The star trails behind the tabs (`TabSkyHost`): who you follow, once the feed knows, and a
+    /// pulse for each night logged.
+    @State private var skyFollowing: Int? = nil
+    @State private var skyPulses = 0
     @Environment(\.accessibilityReduceMotion) private var navReduceMotion
 
     var body: some View {
@@ -2660,6 +2664,7 @@ struct RootView: View {
             }
             .modifier(OrbitFoldWatcher(tab: tab, onOffset: navScrolled, onTab: { setNav(expanded: true) }))
         }
+        .modifier(TabSkyHost(following: skyFollowing, pulses: skyPulses, covered: skyCovered))
         // Overlapping nights (flag on): "You and Sam were both at Le Bain", once, after the add
         // flow has closed. A tap or a few seconds puts it away.
         .overlay(alignment: .bottom) {
@@ -2680,6 +2685,11 @@ struct RootView: View {
         }
     }
 
+    /// Something is over the tabs, so their star trails rest.
+    private var skyCovered: Bool {
+        showAddFlow || showDebrief || showOnboarding || showPastNights || showPermissionSteps || activityOverFeed
+    }
+
     /// Shows a line over the feed for two seconds, as Explore does. A newer one takes its place.
     private func showFeedToast(_ text: String) {
         let turn = feedToastTurn.begin(text)
@@ -2694,6 +2704,18 @@ struct RootView: View {
 
     /// Feed and Profile: under the header.
     @ViewBuilder private var headerTab: some View {
+        VStack(spacing: 0) { headerRows }
+            .background { TabSkyGround(tab: tab, edges: [.top, .horizontal]) }
+        // The ground goes inside the stack: a NavigationStack has an opaque one of its own, which
+        // would cover anything behind it.
+        NavigationStack {
+            headerPages
+                .background { TabSkyGround(tab: tab, edges: [.bottom, .horizontal]) }
+        }
+    }
+
+    /// The header, and the banners under it.
+    @ViewBuilder private var headerRows: some View {
         HeaderView(tab: tab, onProfileSheet: { profileSheet = $0 }, followRequests: followRequests,
                    activityBell: mainNav.hasActivityBell, activityDot: activity.hasUnread,
                    onActivity: { activityOpen = true })
@@ -2706,33 +2728,35 @@ struct RootView: View {
         if let held = model.editConflicts.first {
             EditConflictBanner(title: held.title) { model.resolveEditConflict(held.nightId, $0) }
         }
-        NavigationStack {
-            // Each tab has its own scroll view, kept while the other is shown, so switching tabs
-            // keeps each one's place. Explore and Activity are full-bleed (`fullBleedTab`).
-            TabScrollPages(tab: tab, feed: {
-                VStack(spacing: 0) {
-                    newYearsEvePrompt
-                    // Rebuilt when onboarding closes, so follows made there reach the feed.
-                    FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
-                             joinedOffers: model.joinedOffers,
-                             onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
-                             ownNightCount: model.db.evenings.count,
-                             onOpenExplore: { tapTab(.explore) },
-                             onAddWeekend: { logLastNight() },
-                             onToast: { showFeedToast($0) })
-                        .id(feedIdentity)
-                }
-            }, profile: {
-                // Profile is its own scroll view: its tab bar (Nights, Spots, Map, Stats)
-                // pins under the header as it scrolls.
-                ProfileView(model: model, auth: auth, profileTab: $profileTab,
-                            scrollRequest: $profileScroll, headerSheet: $profileSheet,
-                            onLogLastNight: logLastNight,
-                            onAddPastNights: { showPastNights = true },
-                            onFollowRequests: { followRequests = $0 },
-                            visit: profileVisits)
-            }, profileScrollsItself: true)
-        }
+    }
+
+    private var headerPages: some View {
+        // Each tab has its own scroll view, kept while the other is shown, so switching tabs
+        // keeps each one's place. Explore and Activity are full-bleed (`fullBleedTab`).
+        TabScrollPages(tab: tab, feed: {
+            VStack(spacing: 0) {
+                newYearsEvePrompt
+                // Rebuilt when onboarding closes, so follows made there reach the feed.
+                FeedView(showScores: model.nightScoresVisible, visit: feedVisits,
+                         joinedOffers: model.joinedOffers,
+                         onAnswerJoined: { model.answerJoinedOffer($0, link: $1) },
+                         ownNightCount: model.db.evenings.count,
+                         onOpenExplore: { tapTab(.explore) },
+                         onAddWeekend: { logLastNight() },
+                         onToast: { showFeedToast($0) },
+                         onFollowing: { skyFollowing = $0 })
+                    .id(feedIdentity)
+            }
+        }, profile: {
+            // Profile is its own scroll view: its tab bar (Nights, Spots, Map, Stats)
+            // pins under the header as it scrolls.
+            ProfileView(model: model, auth: auth, profileTab: $profileTab,
+                        scrollRequest: $profileScroll, headerSheet: $profileSheet,
+                        onLogLastNight: logLastNight,
+                        onAddPastNights: { showPastNights = true },
+                        onFollowRequests: { followRequests = $0 },
+                        visit: profileVisits)
+        }, profileScrollsItself: true)
     }
 
     private func presentations<Content: View>(_ content: Content) -> some View {
@@ -2780,6 +2804,7 @@ struct RootView: View {
                 auth.prefillNightDate = nil
                 if didLogNight {
                     didLogNight = false
+                    skyPulses += 1
                     apply(.afterLoggingNight(model.takeLoggedNightToShow(), from: navigation))
                 }
                 // Onboarding goes on to connect calendar and photos, logged or skipped. Past
@@ -3766,6 +3791,7 @@ struct HeaderView: View {
                 // The week's rhythm: "monday · dec 14" under the wordmark on Feed.
                 if tab == .feed && LaunchFlags.weekRhythm {
                     WeekKicker(text: WeekRhythm.kicker(at: kickerNow ?? Date(), calendar: .current))
+                        .zIndex(-1)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -3784,7 +3810,7 @@ struct HeaderView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 44)
         .padding(HeaderView.edges(for: tab))
-        .background(Theme.background)
+        .tabPageGround(Theme.background)
     }
 
     /// The header's padding. Feed's is the Orbit mockup's (`.thead`, `.bigt`, `.acts`): the
@@ -3821,6 +3847,7 @@ struct EditConflictBanner: View {
         VStack(alignment: .leading, spacing: Theme.spaceXS) {
             Text(Self.message(title))
                 .font(Theme.caption).foregroundColor(Theme.accent)
+                .tabSkyScrim()
                 .fixedSize(horizontal: false, vertical: true)
             choice("Keep my offline edit", .keepMine)
             choice("Keep the newer version", .keepNewer)

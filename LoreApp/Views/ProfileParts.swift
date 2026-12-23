@@ -1107,6 +1107,7 @@ struct NightsSortMenu: View {
             }
             .font(Theme.meta)
             .foregroundColor(Theme.textSecondary)
+            .tabSkyScrim()
             .minTapTarget(alignment: .trailing)
         }
         .accessibilityLabel("Sort, \(order.title)")

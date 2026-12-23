@@ -272,7 +272,7 @@ struct ProfileV2TabBar: View {
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-        .background(Facelift.Colors.background)
+        .tabPageGround(Facelift.Colors.background)
         .accessibilityElement(children: .contain)
     }
 
@@ -295,6 +295,7 @@ struct ProfileV2TabBar: View {
                 .foregroundColor(selected ? Facelift.Colors.text : Facelift.Colors.textSecondary)
                 .lineLimit(1)
                 .fixedSize()
+                .tabSkyScrim(!selected)
                 .padding(.horizontal, 1)
                 .frame(minHeight: Facelift.minTarget)
                 .overlay(alignment: .bottom) {
@@ -839,7 +840,7 @@ struct ProfileV2OwnPage: View {
         }
         // The slim header card over the top of the page once the tile has scrolled away.
         .modifier(ProfileHeaderPinOverlay(info: pinned, reduceMotion: reduceMotion, proxy: proxy))
-        .background(Facelift.Colors.background.ignoresSafeArea())
+        .tabPageGround(Facelift.Colors.background)
         // As Profile v1 does: the card of the night just logged, under the calendar, comes
         // into view (`NightsView` gives each card `ProfileScrollID.night`).
         .task(id: scrollToNight) {

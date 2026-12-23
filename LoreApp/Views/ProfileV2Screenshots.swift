@@ -189,7 +189,7 @@ struct ProfileV2ShotScreen: View {
 
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            TabSkyGround(tab: .profile)
             VStack(spacing: 0) {
                 HeaderView(tab: .profile, followRequests: orbit ? 1 : 0)
                 ProfileView(model: model, auth: auth, profileTab: $tab, scrollRequest: $scroll,
@@ -201,6 +201,7 @@ struct ProfileV2ShotScreen: View {
                            followRequests: orbit ? 1 : 0)
             }
         }
+        .modifier(TabSkyHost(following: 5))
         .sheet(isPresented: $showFriend) {
             NavigationStack {
                 FriendProfileView(ref: FriendRef(id: ProfileShots.samId, username: "samokafor"),

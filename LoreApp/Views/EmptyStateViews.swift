@@ -74,6 +74,8 @@ struct ScreenLoading: View {
                 .font(compact ? Theme.caption : Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                // A compact one is a row in a card.
+                .tabSkyScrim(!compact)
         }
         .frame(maxWidth: .infinity, minHeight: compact ? Theme.minTarget : nil)
         .padding(.vertical, compact ? 0 : padding)
@@ -95,6 +97,7 @@ struct ScreenEmpty: View {
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, padding).padding(.horizontal, Theme.spaceXL)
@@ -116,6 +119,7 @@ struct EmptyStateBlock: View {
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
                 .frame(maxWidth: .infinity)
             EmptyStateButton(copy: copy, onLogNight: onLogNight)
         }
@@ -153,6 +157,7 @@ struct InviteFriendsButton: View {
                 Text(error)
                     .font(Theme.caption).foregroundColor(Theme.accent)
                     .fixedSize(horizontal: false, vertical: true)
+                    .tabSkyScrim()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }

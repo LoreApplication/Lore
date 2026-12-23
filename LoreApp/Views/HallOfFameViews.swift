@@ -668,10 +668,12 @@ struct HallOfFameShelf: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(HallOfFame.shelfTitle.lowercased())
+                        .tabSkyScrim()
                         .accessibilityLabel(HallOfFame.shelfTitle)
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     Text(HallOfFame.shelfDetail)
+                        .tabSkyScrim()
                 }
                 .font(HallOfFameFont.mono(13)).foregroundColor(HallOfFameInk.text2)
                 .padding(EdgeInsets(top: 28, leading: 24, bottom: 10, trailing: 24))

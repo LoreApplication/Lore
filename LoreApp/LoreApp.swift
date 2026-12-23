@@ -713,6 +713,7 @@ struct ScreenshotHarness: View {
                                 detent: screen == "explore-half" ? .half : .peek, firstRunNote: false)
                     TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
                 }
+                .modifier(TabSkyHost(following: 5))
             case let name where Self.exploreV3Screens.contains(name):
                 // Explore v3 (Dec 18): the city's glows on made-up posted nights, an area open,
                 // the sheet up, and someone new's shelves.
@@ -724,6 +725,7 @@ struct ScreenshotHarness: View {
                                 firstRunNote: base == "explore-first-run")
                     TabBarView(tab: .explore, onTab: { _ in }, onAdd: {})
                 }
+                .modifier(TabSkyHost(following: 5))
             // 18+ at sign up (#246): the filled form, Lore's two cards after Apple's sheet, and
             // the under-18 line. Apple's sheet itself is system UI and can't be shown here.
             case "age-gate-signup":

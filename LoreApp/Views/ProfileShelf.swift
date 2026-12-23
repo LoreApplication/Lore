@@ -89,6 +89,7 @@ struct OwnProfileShelf: View {
                 Text(error)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
+                    .tabSkyScrim()
                     .padding(.horizontal, Theme.pageEdge)
             }
         }
@@ -135,6 +136,7 @@ struct HiddenTopNightLine: View {
             HStack(spacing: Theme.spaceSM) { text; button }
             VStack(alignment: .leading, spacing: 0) { text; button }
         }
+        .tabSkyScrim()
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -284,6 +286,7 @@ struct ProfileShelfView: View {
                         heading(ProfileShelf.topHeading)
                         ShelfTile(night: top, isTop: true, width: 124, menu: menu, onOpen: onOpen)
                     }
+                    .tabSkyScrim()
                     if !lately.isEmpty {
                         // As tall as the row (the HStack is fixed to its ideal height).
                         Rectangle().fill(Theme.border).frame(width: 1).frame(maxHeight: .infinity)
@@ -300,6 +303,7 @@ struct ProfileShelfView: View {
                             }
                         }
                     }
+                    .tabSkyScrim()
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -321,6 +325,7 @@ struct ProfileShelfView: View {
             Text(top == nil ? ProfileShelf.latelyHeading : ProfileShelf.listHeading)
                 .font(Theme.meta.weight(.semibold)).foregroundColor(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
                 .accessibilityAddTraits(.isHeader)
             if let top {
                 TopNightCard(night: top, menu: menu, onOpen: onOpen)

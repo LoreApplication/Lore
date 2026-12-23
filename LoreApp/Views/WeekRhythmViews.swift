@@ -189,19 +189,22 @@ struct WeekBandLabel: View {
         Text(text)
             .font(WeekType.mono(12))
             .foregroundColor(Facelift.Colors.textSecondary)
+            .tabSkyScrim()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6).padding(.bottom, bottom)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The line under the Feed's wordmark: "monday · dec 14".
+/// The line under the Feed's wordmark: "monday · dec 14". Its scrim reaches past the text, so
+/// the header puts it behind the wordmark.
 struct WeekKicker: View {
     let text: String
     var body: some View {
         Text(text)
             .font(WeekType.mono(12))
             .foregroundColor(Facelift.Colors.textSecondary)
+            .tabSkyScrim()
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -498,6 +501,7 @@ struct WeekSourceLine: View {
         Text(text)
             .font(WeekType.mono(11.5))
             .foregroundColor(Facelift.Colors.textSecondary)
+            .tabSkyScrim()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
     }
@@ -612,6 +616,7 @@ struct WeekPlaceCardView: View {
             .accessibilityHidden(true)
         }
         .frame(width: 158, alignment: .leading)
+        .tabSkyScrim()
     }
 }
 
@@ -665,7 +670,9 @@ struct WeekCaughtUp: View {
             Text(WeekCopy.caughtUpLine).font(WeekType.sans(13.5)).foregroundColor(Facelift.Colors.textSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+                .tabSkyScrim()
                 .padding(.top, 4)
+                .zIndex(-1)
             Button(action: onExplore) {
                 HStack(spacing: 12) {
                     Image(systemName: "map").font(.system(size: 17, weight: .medium)).accessibilityHidden(true)

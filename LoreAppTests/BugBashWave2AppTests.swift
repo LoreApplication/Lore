@@ -84,6 +84,7 @@ final class BugBashWave2AppTests: XCTestCase {
         func deleteNightLater(id: String) {}
         func leaveNight(id: String) async throws {}
         func rejoinNight(id: String) async throws -> Bool { false }
+        func leftNights() async throws -> [LeftNightRow] { [] }
     }
 
     func testADeletedNightGivesItsHallOfFameSpotBack() async {

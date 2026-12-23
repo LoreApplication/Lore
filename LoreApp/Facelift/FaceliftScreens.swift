@@ -341,6 +341,8 @@ func faceInitialInk(on bg: Color, scheme: ColorScheme) -> Color {
 /// visible at its foot (MapKit's terms).
 struct NightRouteMapCard: View {
     let stops: [Venue]
+    /// PR screenshots with no map tiles (Debug builds only): the pins and route on a drawn ground.
+    var drawn = false
 
     static let height: CGFloat = 176
     static let radius: CGFloat = 28
@@ -376,6 +378,62 @@ struct NightRouteMapCard: View {
     var body: some View {
         let placed = Self.placed(stops)
         let points = placed.map(\.at)
+        ground(placed, points: points)
+        .frame(height: Self.height)
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+            .strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
+        // The stops are read out in the list under it.
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func ground(_ placed: [PlacedStop], points: [CLLocationCoordinate2D]) -> some View {
+        #if DEBUG
+        if drawn {
+            drawnMap(placed, region: Self.region(points))
+        } else {
+            liveMap(placed, points: points)
+        }
+        #else
+        liveMap(placed, points: points)
+        #endif
+    }
+
+    #if DEBUG
+    private func drawnMap(_ placed: [PlacedStop], region: MKCoordinateRegion) -> some View {
+        GeometryReader { geo in
+            let at = placed.map { stop in
+                CGPoint(x: geo.size.width * (0.5 + (stop.at.longitude - region.center.longitude) / region.span.longitudeDelta),
+                        y: geo.size.height * (0.5 - (stop.at.latitude - region.center.latitude) / region.span.latitudeDelta))
+            }
+            ZStack {
+                Facelift.Colors.card
+                // Streets.
+                Path { path in
+                    for x in stride(from: CGFloat(-60), to: geo.size.width + 60, by: 44) {
+                        path.move(to: CGPoint(x: x, y: 0))
+                        path.addLine(to: CGPoint(x: x + 50, y: geo.size.height))
+                    }
+                    for y in stride(from: CGFloat(20), to: geo.size.height, by: 36) {
+                        path.move(to: CGPoint(x: 0, y: y))
+                        path.addLine(to: CGPoint(x: geo.size.width, y: y - 14))
+                    }
+                }
+                .stroke(Facelift.Colors.glassLine, lineWidth: 2)
+                Path { $0.addLines(at) }
+                    .stroke(faceliftRGB(FaceliftPalette.pastel[0].hex),
+                            style: StrokeStyle(lineWidth: 3.5, lineCap: .round, dash: [0.5, 8]))
+                ForEach(Array(placed.enumerated()), id: \.element.id) { i, stop in
+                    NightMapPin(number: stop.number, name: stop.venue.name).position(at[i])
+                }
+            }
+        }
+    }
+    #endif
+
+    private func liveMap(_ placed: [PlacedStop], points: [CLLocationCoordinate2D]) -> some View {
         Map(initialPosition: .region(Self.region(points)), interactionModes: []) {
             if points.count > 1 {
                 MapPolyline(coordinates: points)
@@ -390,13 +448,6 @@ struct NightRouteMapCard: View {
             }
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
-        .frame(height: Self.height)
-        .frame(maxWidth: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-            .strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
-        // The stops are read out in the list under it.
-        .accessibilityHidden(true)
     }
 }
 

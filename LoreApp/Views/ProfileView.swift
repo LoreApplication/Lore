@@ -947,7 +947,7 @@ struct ProfileView: View {
         let now = Date()
         let year = YearReview.defaultYear(for: nights, now: now, calendar: calendar)
         let review = YearReview(year: year, nights: nights, now: now, calendar: calendar)
-        let isCurrent = year == calendar.component(.year, from: now)
+        let isCurrent = YearReview.isCurrent(year, now: now, calendar: calendar)
         let summary = review.stats.nightCount == 0
             ? "No nights logged yet this year."
             : "\(countLabel(review.stats.nightCount, "night")) · \(countLabel(review.stats.spotCount, "spot"))"

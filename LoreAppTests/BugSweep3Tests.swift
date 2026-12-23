@@ -338,4 +338,14 @@ final class BugSweep3Tests: XCTestCase {
         XCTAssertEqual(asked(mapsURL("Dante", area: " ")), "Dante")
         XCTAssertEqual(asked(mapsURL("Dante")), "Dante")
     }
+
+    // MARK: New Year's
+
+    /// At 3 AM on January 1 the night, and the year, is still New Year's Eve's.
+    func testTheYearIsStillGoingAfterMidnightOnNewYears() {
+        XCTAssertTrue(YearReview.isCurrent(2026, now: at(2027, 1, 1, 3), calendar: calendar))
+        XCTAssertFalse(YearReview.isCurrent(2027, now: at(2027, 1, 1, 3), calendar: calendar))
+        XCTAssertFalse(YearReview.isCurrent(2026, now: at(2027, 1, 1, 9), calendar: calendar))
+        XCTAssertTrue(YearReview.isCurrent(2027, now: at(2027, 1, 1, 9), calendar: calendar))
+    }
 }

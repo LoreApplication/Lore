@@ -229,7 +229,7 @@ struct FriendNightCard: View {
         }
         .sheet(isPresented: $showCompare) {
             CompareView(sourceNightId: post.nightId ?? "", title: post.title,
-                        dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+                        dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
         }
     }
 
@@ -581,7 +581,7 @@ struct FriendNightRow: View {
                 .accessibilityActions { tryButton }
                 .sheet(isPresented: $showCompare) {
                     CompareView(sourceNightId: post.nightId ?? "", title: post.title,
-                                dateLabel: post.dateLabel ?? "", isPresented: $showCompare)
+                                dateLabel: post.dateLabel ?? "", nightDate: post.nightDate, isPresented: $showCompare)
                 }
         } else if tryRoute != nil {
             // Their public night: a long press offers Try this night.

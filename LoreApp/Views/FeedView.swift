@@ -640,8 +640,8 @@ struct FeedView: View {
                 posts[i].reactions = r[key] ?? []
                 posts[i].myReaction = posts[i].reactions.first { $0.userId.lowercased() == me }?.kind
             }
-            posts[i].hallOfFame = f.contains(key)
-            posts[i].hallOfFamePeople = p[key] ?? []
+            if let f { posts[i].hallOfFame = f.contains(key) }
+            if let p { posts[i].hallOfFamePeople = p[key] ?? [] }
         }
     }
 
@@ -877,7 +877,7 @@ extension FeedView {
         }
     }
 
-    /// Your own nights, once per load (for the recap's rank and On this day). None on any error.
+    /// Your own nights, again on each load of the feed: a night logged or deleted since counts.
     @MainActor
     fileprivate func loadWeekMine() async {
         guard LaunchFlags.weekRhythm, SupabaseAPI.shared.isLoggedIn else { return }

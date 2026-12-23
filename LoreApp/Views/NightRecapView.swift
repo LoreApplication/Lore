@@ -283,8 +283,9 @@ struct NightRecapView: View {
             .task {
                 guard fixture == nil, onServer else { return }
                 await hallOfFame.load()
-                let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId])
-                hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                if let found = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [eveningId]) {
+                    hallOfFamePeople = found[eveningId.lowercased()] ?? []
+                }
             }
             .hallOfFameSend($hallOfFameSend)
             .sheet(item: $hallOfFameSwap) { swap in

@@ -130,4 +130,21 @@ final class BugSweep3Tests: XCTestCase {
         XCTAssertFalse(weekend.line.contains("people you follow"), "one of them is yours")
         XCTAssertFalse(weekend.offersLog)
     }
+
+    // MARK: Hall of Fame offline
+
+    /// An empty answer took the line off cards that were showing it.
+    func testHallOfFameOfflineIsNoAnswer() async {
+        let id = "5eed0000-0000-4000-8000-0000000000a1"
+        StubNetwork.start { _ in (500, "") }
+        let flags = await SupabaseAPI.shared.fetchHallOfFameFlags(nightIds: [id])
+        let people = await SupabaseAPI.shared.fetchHallOfFamePeople(nightIds: [id])
+        XCTAssertNil(flags)
+        XCTAssertNil(people)
+
+        StubNetwork.stop()
+        StubNetwork.start { _ in (200, "[]") }
+        let none = await SupabaseAPI.shared.fetchHallOfFameFlags(nightIds: [id])
+        XCTAssertEqual(none, [], "the server's \"none\" still counts")
+    }
 }

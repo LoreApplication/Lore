@@ -67,7 +67,7 @@ struct AddFlowView: View {
     /// Badges before tonight, and the tiers earned tonight (the end page's rewards).
     @State private var badgesBefore: [BadgeProgress]? = nil
     @State private var rewards: [BadgeProgress] = []
-    /// Your own past places, for the stops screen's no-photos cards. Read once.
+    /// Your own past places, for the stops screen when the photos have nothing to offer. Read once.
     @State private var pastPlaces: [LogPastPlace] = []
 
     /// The space around every step of the flow.
@@ -230,7 +230,8 @@ struct AddFlowView: View {
         // edges, as do Log a night v2's screens (#366).
         .padding(phaseOwnsEdges || flow.phase == "moment" ? 0 : Self.edgePadding)
         .modifier(LogNightSunOpening(opening: $sunOpening, contentHidden: $hiddenUnderSun,
-                                     folded: sunFolded ?? false, playsHaptics: sunPlaysHaptics))
+                                     folded: sunFolded ?? false, playsHaptics: sunPlaysHaptics,
+                                     flipsPlus: sunFolded != nil))
         .interactiveDismissDisabled()
         // Ranking commits the night just before the reveal, so the draft has done its job.
         .onChange(of: flow.phase) { _, phase in
@@ -489,8 +490,10 @@ struct AddFlowView: View {
 /// Log a night v2, direction A (the pick): last night's photos become stops with nothing to
 /// type. The pins drop in time order on a muted map, the route draws, and the ribbon along the
 /// top fills in from the real times. The auto name is already set, with suggestions as chips.
-/// A best guess ("Smalls?") never blocks Rank. With no photo access: one line on why, then
-/// cards of your own past places. "Add a stop" opens the search, the only typing in the flow.
+/// A best guess ("Smalls?") never blocks Rank. "Add a stop" leads the stops and opens the search, the
+/// only typing in the flow. Under it, the places the photos of the date on the pill were taken
+/// (`LNPhotoSuggestions`), read again when the date changes; with nothing from the photos, a quiet
+/// line and a few of your own past places as chips.
 struct LogNightView: View {
     @Binding var flow: FlowState
     @ObservedObject var auth: AuthModel
@@ -504,7 +507,7 @@ struct LogNightView: View {
     var photoSource: NightDraftSources? = nil
     /// "Not a night out" answers (`NightDraftDismissalStore`): a dismissed night isn't filled in.
     var dismissals: NightDraftDismissalStore = .shared
-    /// Your own past places, for the no-photos cards.
+    /// Your own past places, for when there's nothing from the photos.
     var pastPlaces: [LogPastPlace] = []
     /// Screenshots: the pins already down.
     var animatesIn: Bool = true
@@ -513,12 +516,20 @@ struct LogNightView: View {
     @State private var photoLoads = 0
     /// "Discard this night?" is showing.
     @State private var confirmDiscard = false
-    /// Reading last night's photos.
-    @State private var drafting = false
+    /// The night whose photos are being read into stops. Only while the pill still says that night:
+    /// a new date doesn't wait for the last one's.
+    @State private var draftingNight: String? = nil
+    private var drafting: Bool { draftingNight == flow.date }
     @State private var triedPhotos = false
     @State private var photoAccess: DraftPhotoAccess? = nil
-    /// How many photos the stops came from ("from 14 photos").
+    @State private var photosLimited = false
+    /// The places in the photos of the date on the pill.
+    @StateObject private var photoSuggest = PhotoSuggestModel()
+    /// Best guesses you said weren't a stop: not offered again from the same photos.
+    @State private var notStops: [PhotoSuggestStop] = []
+    /// How many photos the stops came from ("from 14 photos"), and whose night they are.
     @State private var photoCount = 0
+    @State private var photoNight = ""
     /// The calendar event that named a stop, for the name chips.
     @State private var eventTitle: String? = nil
     /// Pins dropped so far while the map fills in; nil once they're all down.
@@ -562,9 +573,6 @@ struct LogNightView: View {
     /// Kept for the stop cards' old hint (QuietLogFormTests).
     static let stopsHint = "Add them in the order you went."
 
-    /// The empty screen's headline (the mockup's "no photo access").
-    static let emptyTitle = "Where did last night take you?"
-
     /// The name the night gets if nothing is picked ("Noah's Saturday night").
     private var autoName: String {
         isNYE ? Self.newYearsEveName : autoTitle(date: flow.date, username: auth.currentUsername)
@@ -585,9 +593,8 @@ struct LogNightView: View {
         let area = NightNameChips.mainArea(flow.stops.map(\.area))?.lowercased()
         if draft.restored { return LogDraftSession.restoredNote.lowercased() }
         if isNYE { return Self.newYearsEveNote.lowercased() }
-        if photoCount > 0 { return ["from \(photoCount) photos", area].compactMap { $0 }.joined(separator: " · ") }
-        let day = RankFunCopy.savedDateLine(date: flow.date, stopCount: 0).lowercased()
-            .replacingOccurrences(of: "\u{00A0}", with: " ")
+        if photoCount > 0, photoNight == flow.date { return ["from \(photoCount) photos", area].compactMap { $0 }.joined(separator: " · ") }
+        let day = PhotoSuggestText.day(flow.date)
         if flow.stops.isEmpty { return "\(day) · tap where you went" }
         return [day, area].compactMap { $0 }.joined(separator: " · ")
     }
@@ -644,11 +651,23 @@ struct LogNightView: View {
             draft.begin(&flow, prefillDate: auth.prefillNightDate)
             // Only when set: writing nil again still publishes, re-rendering the whole app.
             if auth.prefillNightDate != nil { auth.prefillNightDate = nil }
-            if let photoSource { photoAccess = photoSource.photoAccess }
+            readPhotoAccess()
         }
         .task {
-            guard let photoSource, flow.stops.isEmpty, flow.taggedFromNightId == nil else { return }
+            guard let photoSource, flow.stops.isEmpty, flow.taggedFromNightId == nil else {
+                triedPhotos = true
+                return
+            }
             await fillFromPhotos(photoSource)
+        }
+        // The places in that day's photos: again for every date, and once photos are allowed.
+        .task(id: photoSuggestAsk) {
+            guard let photoSource, let ask = photoSuggestAsk else { return }
+            await photoSuggest.load(date: ask.date, stops: flow.stops.map(\.photoSuggestStop), sources: photoSource)
+        }
+        // Back from Settings, where photos may have been turned on.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            readPhotoAccess()
         }
         // Every change (name, date, a stop, its time, star or photos) updates the draft.
         .onChange(of: LogDraftSignature(flow)) { _, _ in draft.flowChanged(flow) }
@@ -717,6 +736,7 @@ struct LogNightView: View {
 
     private var stopRows: some View {
         VStack(spacing: 6) {
+            LNAddStopButton { sheet = .add }.padding(.bottom, 3)
             ForEach(Array(ordered.enumerated()), id: \.element.tmpId) { i, stop in
                 if shownPins.map({ i < $0 }) ?? true {
                     LNStopRow(stop: stop, number: i + 1) {
@@ -725,48 +745,81 @@ struct LogNightView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            if shownPins == nil {
-                LNAddStopButton { sheet = .add }
-            }
             if drafting {
                 HStack(spacing: Theme.spaceSM) {
                     ProgressView()
-                    Text("Reading last night's photos").lnMono(11.5).foregroundColor(LN.text2)
+                    Text(PhotoSuggestText.reading(date: flow.date)).lnMono(11.5).foregroundColor(LN.text2)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44)
+            } else if shownPins == nil {
+                photoSuggestions
             }
         }
         .id(Self.stopsSectionID)
     }
 
-    /// Nothing yet: one line on why the photos help (and the in-context ask), then your places.
+    /// Nothing yet: "Add a stop" first, then that day's photos (or the in-context ask for them).
+    /// Your own past places come last, and only when the photos have nothing.
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 9) {
             if flow.title.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(kicker).ln(11.5, .regular, .mono).foregroundColor(LN.text2)
-                    Text(isNYE ? NewYearsEvePromptCard.title : Self.emptyTitle)
+                    Text(isNYE ? NewYearsEvePromptCard.title
+                         : PhotoSuggestText.headline(date: flow.date, now: Date(), calendar: .current))
                         .lnSerif(31).tracking(-0.62).foregroundColor(LN.text)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            if photoSource != nil, photoAccess != .allowed {
-                LNPhotoAskCard()
-                LNButton(title: "Use last night's photos", glow: false) { usePhotos() }
-            }
-            if !pastPlaces.isEmpty {
-                Text("your places").lnMono(11.5).foregroundColor(LN.text2).padding(.top, 2)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(pastPlaces) { p in
-                        LNTileCard(name: p.name, meta: p.meta, category: p.category, big: true,
-                                   on: flow.stops.contains { $0.name == p.name }) { togglePlace(p) }
-                    }
-                }
-            }
-            LNAddStopButton { sheet = .add }
+            LNAddStopButton { sheet = .add }.padding(.top, 3)
+            photoSuggestions
+            if showsPastPlaces { LNPastPlaces(places: pastPlaces, onAdd: addPastPlace) }
         }
         .id(Self.stopsSectionID)
+    }
+
+    // MARK: Places from the day's photos
+
+    /// How they look is `LNPhotoSuggestions`' (LogNightRitual.swift); this only hands it the day.
+    private var photoSuggestions: some View {
+        LNPhotoSuggestions(date: flow.date, access: suggestsPhotos ? photoAccess : nil, limited: photosLimited,
+                           phase: photoSuggest.date == flow.date ? photoSuggest.phase : .reading,
+                           suggestions: openSuggestions, thumbnails: photoSuggest.thumbnails,
+                           hasStops: !flow.stops.isEmpty, onAdd: add, onAccess: usePhotos)
+    }
+
+    /// A new night of your own. A friend's night and an imported one have their stops.
+    private var suggestsPhotos: Bool { photoSource != nil && flow.taggedFromNightId == nil && !flow.isImport }
+
+    /// That day's places that aren't on the night yet.
+    private var openSuggestions: [PhotoPlaceSuggestion] {
+        guard photoSuggest.date == flow.date else { return [] }
+        return PhotoSuggestRules.remaining(photoSuggest.suggestions, stops: flow.stops.map(\.photoSuggestStop) + notStops,
+                                           calendar: .current)
+    }
+
+    /// What to read the photos for: the date on the pill, once photos are allowed and the night has
+    /// had its chance to fill itself in (`fillFromPhotos`), so no place is looked up twice.
+    private struct PhotoSuggestAsk: Equatable { let date: String }
+    private var photoSuggestAsk: PhotoSuggestAsk? {
+        guard suggestsPhotos, photoAccess == .allowed, triedPhotos, !drafting else { return nil }
+        return PhotoSuggestAsk(date: flow.date)
+    }
+
+    /// Only when that day's photos have nothing: never beside the photos' own places, and not while
+    /// they're being read.
+    private var showsPastPlaces: Bool {
+        guard !pastPlaces.isEmpty else { return false }
+        guard suggestsPhotos, photoAccess == .allowed else { return true }
+        guard photoSuggest.date == flow.date, case .nothing = photoSuggest.phase else { return false }
+        return true
+    }
+
+    private func readPhotoAccess() {
+        guard let photoSource else { return }
+        photoAccess = photoSource.photoAccess
+        photosLimited = photoSource.photosLimited
     }
 
     @ViewBuilder
@@ -780,6 +833,7 @@ struct LogNightView: View {
                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { sheet = .replace(id) }
                                },
                                onNotAStop: {
+                                   notStops.append(stop.photoSuggestStop)
                                    flow.stops.removeAll { $0.tmpId == id }
                                    sheet = nil
                                })
@@ -822,19 +876,50 @@ struct LogNightView: View {
         sheet = nil
     }
 
-    /// A past place card: on the night, or off it again.
-    private func togglePlace(_ p: LogPastPlace) {
+    /// One of your past places, on the night.
+    private func addPastPlace(_ p: LogPastPlace) {
         LNHaptics.selection()
-        if let i = flow.stops.firstIndex(where: { $0.name == p.name }) {
-            flow.stops.remove(at: i)
-        } else {
-            flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
-                                        pending: false, timeMinutes: defaultStopTime(flow.stops.count),
-                                        latitude: p.latitude, longitude: p.longitude))
+        flow.stops.append(StopDraft(tmpId: IDGen.next(), name: p.name, category: p.category, area: p.area,
+                                    pending: false, timeMinutes: defaultStopTime(flow.stops.count),
+                                    latitude: p.latitude, longitude: p.longitude))
+    }
+
+    /// A place from the day's photos, on the night at the time they were taken, with its photos (as a
+    /// stop the night filled in itself has). The stop is there at once and the photos follow. One Lore
+    /// isn't sure of stays a best guess: "Smalls?", with a Check.
+    private func add(_ s: PhotoPlaceSuggestion) {
+        guard let photoSource else { return }
+        LNHaptics.play(.soft)
+        let id = IDGen.next()
+        var stop = StopDraft(tmpId: id, name: s.place.name, category: s.place.category, area: s.place.area, pending: false,
+                             timeMinutes: NightDraftRules.timelineMinutes(s.at, calendar: .current),
+                             latitude: s.place.latitude, longitude: s.place.longitude,
+                             photosInLibrary: s.photoIds.count)
+        stop.bestGuess = !s.isSure
+        stop.guessAlternatives = s.alternatives
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { flow.stops.append(stop) }
+        photoLoads += 1
+        let load = Task { @MainActor in
+            for photoId in NightDraftRules.pickPhotos(s.photoIds) {
+                guard let image = await photoSource.image(for: photoId), !Task.isCancelled else { continue }
+                // Taken off, or changed to another place, while it loaded.
+                guard let i = flow.stops.firstIndex(where: { $0.tmpId == id }),
+                      flow.stops[i].photos.count < NightDraftRules.maxPhotosPerStop else { return }
+                flow.stops[i].photos.append(image)
+                flow.stops[i].photosInLibrary = max(0, flow.stops[i].photosInLibrary - 1)
+            }
+        }
+        // Rank waits for them, but never for long: photos still in iCloud stay in the library.
+        Task { @MainActor in
+            _ = await awaitTask(load, within: Self.photoLoadLimit)
+            photoLoads -= 1
         }
     }
 
-    /// "Use last night's photos": the Photos prompt here, in context. Denied before: Settings.
+    /// Seconds an added place's photos may hold up Rank.
+    static let photoLoadLimit: TimeInterval = 12
+
+    /// "Allow photos": the Photos prompt here, in context. Denied before: Settings.
     private func usePhotos() {
         guard let photoSource else { return }
         if photoAccess == .denied {
@@ -842,7 +927,8 @@ struct LogNightView: View {
             return
         }
         Task { @MainActor in
-            photoAccess = await photoSource.requestPhotoAccess()
+            _ = await photoSource.requestPhotoAccess()
+            readPhotoAccess()
             triedPhotos = false
             await fillFromPhotos(photoSource)
         }
@@ -854,15 +940,15 @@ struct LogNightView: View {
     private func fillFromPhotos(_ source: NightDraftSources) async {
         guard !triedPhotos else { return }
         triedPhotos = true
-        photoAccess = source.photoAccess
+        readPhotoAccess()
         guard photoAccess == .allowed else { return }
         // A night you said wasn't a night out stays empty here too, unless new photos came (#370).
         guard !dismissals.isDismissed(nightDate: flow.date, sources: source, calendar: .current) else { return }
-        drafting = true
         let night = flow.date
+        draftingNight = night
         let model = AutoDraftModel(nightDate: night, sources: source, dismissals: dismissals)
         await model.build()
-        guard model.phase == .ready, flow.stops.isEmpty else { drafting = false; return }
+        guard model.phase == .ready, flow.stops.isEmpty else { draftingNight = nil; return }
         var drafts: [StopDraft] = []
         for s in model.stops.sorted(by: { $0.arrival < $1.arrival }) {
             var photos: [UIImage] = []
@@ -878,9 +964,10 @@ struct LogNightView: View {
             d.guessAlternatives = s.alternatives
             drafts.append(d)
         }
-        drafting = false
+        draftingNight = nil
         // The date was changed while the photos were read: those stops are another night's.
         guard flow.date == night, flow.stops.isEmpty, !drafts.isEmpty else { return }
+        photoNight = night
         photoCount = model.stops.reduce(0) { $0 + $1.photoIds.count }
         eventTitle = model.stops.compactMap(\.eventTitle).first
         dropPins(drafts)
@@ -923,6 +1010,13 @@ struct LogNightView: View {
                                             to: nil, from: nil, for: nil)
             confirmDiscard = true
         }
+    }
+}
+
+extension StopDraft {
+    /// The stop as the photo suggestions see it: what and where it is, and when.
+    var photoSuggestStop: PhotoSuggestStop {
+        PhotoSuggestStop(name: name, minutes: timeMinutes, latitude: latitude, longitude: longitude)
     }
 }
 

@@ -213,6 +213,19 @@ final class OrbitNavTests: XCTestCase {
         XCTAssertLessThan(OrbitNav.sunPressScale(reduceMotion: false), 1)
     }
 
+    /// The plus turns over once, whole turns only so it lands the right way round, goes a little
+    /// past, and is done while the rings are still going out.
+    func testThePlusFlipsOnceWithTheRings() throws {
+        let flip = try XCTUnwrap(OrbitNav.plusFlip(reduceMotion: false))
+        XCTAssertEqual(flip.degrees, 360)
+        XCTAssertGreaterThan(flip.overshootDegrees, 5)
+        XCTAssertLessThan(flip.overshootDegrees, 45, "a settle, not a second flip")
+        let ringsEnd = OrbitNav.sunRings(reduceMotion: false).map { $0.delay + $0.duration }.max() ?? 0
+        XCTAssertLessThan(flip.peakTime, 0.5)
+        XCTAssertLessThan(flip.peakTime, ringsEnd)
+        XCTAssertNil(OrbitNav.plusFlip(reduceMotion: true), "Reduce Motion: the sun only brightens")
+    }
+
     // MARK: The fade
 
     func testFadeIsSolidUnderTheLabels() {

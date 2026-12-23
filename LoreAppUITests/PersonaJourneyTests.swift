@@ -416,8 +416,8 @@ final class PowerUserTests: SimTestCase {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {
             // Profile v2 (People · Nights · Gallery): Profile opens on People once it has someone,
-            // so open Nights: a calendar, then every night's card, newest first. The #2 night's
-            // card carries its rank ("Rank 2", NightRankColumn), and the list is lazy like v1's.
+            // so open Nights: the #1, Lately, then the next few ranked nights' cards. The #2
+            // night's carries its rank ("Rank 2", NightRankColumn).
             scrollToProfileNightsTab()
             tap(button("Nights"), "Profile's Nights tab")
             firstRow = element("Rank 2")

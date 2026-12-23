@@ -11,6 +11,8 @@ import LoreCore
 /// Scroll anchors on Profile.
 enum ProfileScrollID: Hashable {
     case top
+    /// Lately, on Profile v2's Nights tab.
+    case lately
     /// A night's card, or the #1 hero for the #1 night.
     case night(String)
 }

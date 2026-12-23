@@ -354,9 +354,9 @@ final class InvitedFriendJourneyTests: SimTestCase {
         return claimLine
     }
 
-    /// From Profile, the night's own page: the #1 card, or its row in Your nights. Profile v2
-    /// (People · Nights · Gallery) has neither: its Nights tab's calendar day ("Dec 17, 2026: West
-    /// Village crawl") opens the night, as the top-night shelf above the tabs does.
+    /// From Profile, the night's own page: the #1 card, or its row in Your nights. On Profile v2
+    /// (People · Nights · Gallery) the Nights tab's #1 card, a Lately card or the calendar's day
+    /// ("Dec 17, 2026: West Village crawl") opens it.
     private func openNightFromProfile(_ title: String) {
         let gallery = app.buttons.matching(NSPredicate(format: "label == %@", "Gallery")).firstMatch
         if exists(gallery, within: 3) {

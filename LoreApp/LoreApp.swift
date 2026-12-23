@@ -283,7 +283,7 @@ struct LoreApp: App {
 /// - `profile-v2-…`: Profile v2 (behind `LaunchFlags.profileV2`, drawn as if on):
 ///   `ProfileV2Shots.screens` (People, Nights, Gallery, a friend's profile).
 ///   With the flag on, the older `profile-…` screens draw v2 too, with the same people.
-/// - `shelf-…`: Profile v2's shelf, your #1 and Lately, on the Nights tab (`ProfileShelfShots.screens`).
+/// - `shelf-…`: Profile v2's Nights tab from your #1 down (`ProfileShelfShots.screens`).
 /// - `hof-…`: Hall of Fame (the orb), reactions as faces and words, and the feed's top-10 rank
 ///   chip (`HallOfFameShots.screens`).
 /// - `people-web-…` / `people-list…`: Profile v2's People tab (`PeopleListShots.screens`): your web
@@ -766,7 +766,7 @@ struct ScreenshotHarness: View {
                 // Hall of Fame, reactions and the feed's rank chip (HallOfFameScreenshots.swift).
                 HallOfFameShotScreen(name: name, auth: auth)
             case let name where ProfileShelfShots.screens.contains(name):
-                // Profile v2's shelf: your #1 and Lately (ProfileShelfScreenshots.swift).
+                // Profile v2's Nights tab: your #1, Lately and on (ProfileShelfScreenshots.swift).
                 ProfileShelfShotScreen(name: name, auth: auth)
             case let name where PeopleListShots.screens.contains(name):
                 // Profile v2's People tab (PeopleListScreenshots.swift).
@@ -1188,6 +1188,15 @@ struct ShotPage: Equatable {
     static func scroll(down points: CGFloat) {
         guard let s = mainScrollView() else { return }
         scroll(s, down: points)
+    }
+
+    /// The same scroll view, `points` up from its end: for a shot of something just above the last
+    /// thing on a long page.
+    @MainActor
+    static func scroll(upFromEnd points: CGFloat) {
+        guard let s = mainScrollView() else { return }
+        let end = s.contentSize.height + s.adjustedContentInset.top + s.adjustedContentInset.bottom - s.bounds.height
+        scroll(s, down: max(0, end - points))
     }
 
     @MainActor

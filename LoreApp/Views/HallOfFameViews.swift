@@ -771,6 +771,8 @@ struct HallOfFameShelfNight: Identifiable, Equatable {
 struct HallOfFameShelf: View {
     let nights: [HallOfFameShelfNight]
     let onOpen: (String) -> Void
+    /// The tiles' distance from the screen's edge.
+    var edge: CGFloat = 16
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -791,14 +793,14 @@ struct HallOfFameShelf: View {
                     VStack(alignment: .leading, spacing: Theme.spaceSM) {
                         ForEach(nights) { night in row(night) }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, edge)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(Array(nights.enumerated()), id: \.element.id) { i, night in tile(night, i) }
                         }
                         .scrollTargetLayout()
-                        .padding(EdgeInsets(top: 14, leading: 16, bottom: 6, trailing: 16))
+                        .padding(EdgeInsets(top: 14, leading: edge, bottom: 6, trailing: edge))
                     }
                     .scrollTargetBehavior(.viewAligned)
                 }
@@ -810,14 +812,8 @@ struct HallOfFameShelf: View {
     private func tile(_ night: HallOfFameShelfNight, _ i: Int) -> some View {
         Button { onOpen(night.id) } label: {
             ZStack(alignment: .bottomLeading) {
-                Group {
-                    if let url = night.photoURL {
-                        ProfilePhoto(url: url)
-                    } else {
-                        Color(hex: "2A2224")
-                    }
-                }
-                .frame(width: 138, height: 180)
+                NightCoverArt(url: night.photoURL)
+                    .frame(width: 138, height: 180)
                 LinearGradient(stops: [.init(color: .clear, location: 0.38),
                                        .init(color: Color(red: 10 / 255, green: 7 / 255, blue: 6 / 255).opacity(0.85),
                                              location: 1)],
@@ -897,12 +893,12 @@ struct OwnHallOfFameShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HallOfFameShelf(nights: nights, onOpen: { open = ProfileV2NightID(value: $0) })
+            HallOfFameShelf(nights: nights, onOpen: { open = ProfileV2NightID(value: $0) }, edge: NightsTabLook.edge)
             if let year = packYear, !nights.isEmpty {
                 JanFirstPackReopenRow(year: year) {
                     JanFirstPackPresenter.shared.open = JanFirstPackPresenter.Open(year: year)
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, NightsTabLook.edge)
                 .padding(.top, Theme.spaceSM)
             }
         }

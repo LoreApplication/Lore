@@ -55,6 +55,7 @@
 		5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */; };
 		5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */; };
 		5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E1F00000000000000000B02 /* ProfileShelf.swift */; };
+		4E504331000000000000A001 /* NightPhotoCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E504331000000000000B001 /* NightPhotoCard.swift */; };
 		4F0F00000000000000000A03 /* HallOfFameScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */; };
 		4F0F00000000000000000A02 /* HallOfFameViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F0F00000000000000000B02 /* HallOfFameViews.swift */; };
 		A7D788859F930BB3B3645304 /* PeopleListScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */; };
@@ -277,6 +278,7 @@
 		16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileV2Screenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelfScreenshots.swift; sourceTree = "<group>"; };
 		5E1F00000000000000000B02 /* ProfileShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileShelf.swift; sourceTree = "<group>"; };
+		4E504331000000000000B001 /* NightPhotoCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightPhotoCard.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameScreenshots.swift; sourceTree = "<group>"; };
 		4F0F00000000000000000B02 /* HallOfFameViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HallOfFameViews.swift; sourceTree = "<group>"; };
 		C42FA46C0745AE1ECC556C06 /* PeopleListScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleListScreenshots.swift; sourceTree = "<group>"; };
@@ -527,6 +529,7 @@
 				16290270869708E62222F6B7 /* ProfileV2Screenshots.swift */,
 				5E1F00000000000000000B03 /* ProfileShelfScreenshots.swift */,
 				5E1F00000000000000000B02 /* ProfileShelf.swift */,
+				4E504331000000000000B001 /* NightPhotoCard.swift */,
 				4F0F00000000000000000B03 /* HallOfFameScreenshots.swift */,
 				4F0F00000000000000000B02 /* HallOfFameViews.swift */,
 				B3A70002000000000000A004 /* HallOfFameMoments.swift */,
@@ -968,6 +971,7 @@
 				5A746ABD509501083A18E91E /* ProfileV2Screenshots.swift in Sources */,
 				5E1F00000000000000000A03 /* ProfileShelfScreenshots.swift in Sources */,
 				5E1F00000000000000000A02 /* ProfileShelf.swift in Sources */,
+				4E504331000000000000A001 /* NightPhotoCard.swift in Sources */,
 				4F0F00000000000000000A03 /* HallOfFameScreenshots.swift in Sources */,
 				4F0F00000000000000000A02 /* HallOfFameViews.swift in Sources */,
 				A7D788859F930BB3B3645304 /* PeopleListScreenshots.swift in Sources */,

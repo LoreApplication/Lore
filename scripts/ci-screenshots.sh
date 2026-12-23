@@ -45,7 +45,7 @@ share-card-reveal-2 share-card-reveal-locked engage-feed-core engage-feed engage
 engage-suggested engage-suggested-all engage-last-night
 nav-feed nav-activity nav-orbit-feed nav-orbit-feed-dark nav-orbit-you nav-orbit-you-dark nav-orbit-flip-dark lists lists-all lists-empty lists-bars-only
 profile-v2-people profile-v2-nights profile-v2-gallery profile-v2-friend profile-v2-friend-one profile-v2-friend-zero
-shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-friend shelf-friend-dark
+shelf-own shelf-own-dark shelf-own-hidden shelf-own-card shelf-own-plain shelf-own-plain-dark shelf-friend shelf-friend-dark
 people-web-8 people-web-40 people-list people-list-empty people-web-friend people-web-xl
 friend-extras friend-extras-dark friend-extras-many friend-extras-mutuals friend-extras-mutuals-dark
 friend-extras-top friend-extras-top-dark friend-extras-none
@@ -86,7 +86,7 @@ lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-revea
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
 rank-gut rank-showdown rank-compare rank-night rank-night-dark
-profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights-untagged@2
+profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights@4 shelf-own-plain@2 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
 empty-profile-gallery-solo@2 explore-new-here@2 explore-sheet-up@2 import-card-open@2
@@ -110,7 +110,7 @@ signup-invited@2 signup-invited@3 signup-invited-dark@2 report-form@2 report-sen
 added-night-dark@2 share-end@2 share-end-dark@2 import-sources@2 import-card-open@3 import-card-open-dark@2
 lists-bars-only@2 feed-own@2 nav-feed@2 nav-activity@2 feed-quiet-own@2
 explore-half@2 explore-neighbourhood-focus@2
-profile-v2-people@3 profile-v2-people@4 profile-v2-people@5 profile-v2-nights@4 profile-v2-nights@5
+profile-v2-people@3 profile-v2-people@4 profile-v2-people@5 profile-v2-nights@5 profile-v2-nights@6
 profile-v2-gallery@3 profile-v2-gallery@4 profile-v2-gallery@5 people-web-8@4 people-web-8@5 people-web-40@4
 people-web-40@5 people-web-follows@4 people-web-follows@5 people-web-xl@4 people-list@4
 people-web-friend@3 people-list@3 people-list-empty@3 profile-v2-friend@2 profile-v2-friend@3

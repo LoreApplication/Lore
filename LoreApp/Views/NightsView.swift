@@ -1,6 +1,17 @@
 import SwiftUI
 import LoreCore
 
+/// Profile v2's Nights tab shows only the next few of your ranked nights (ProfileShelf.swift), then
+/// one row that opens them all.
+struct NightsTopRows {
+    /// In ranking order. Empty: no heading and no cards.
+    let nightIds: [String]
+    /// Every night, for the row's "42 nights".
+    let total: Int
+    let hasMore: Bool
+    let onAll: () -> Void
+}
+
 /// The Nights tab on Profile: every night but the #1 (the hero above shows that one), under a
 /// line with the sort and search. Profile loads the photos and like counts and passes them in,
 /// since the hero needs the #1 night's photos too.
@@ -23,6 +34,9 @@ struct NightsView: View {
     /// you're looking at ("every night"), how many, the sort and search, then a rail of filters
     /// (`NightsTab` in LoreCore). Off, the list is as before.
     var timeline: Bool = false
+    /// Profile v2's Nights tab: these few nights and the "All nights" row, with none of the whole
+    /// list's header, sort or filters. Nil: the whole list.
+    var topRows: NightsTopRows? = nil
     @State private var editingId: String? = nil
     @State private var recapId: String? = nil
     @State private var shareData: ShareCardData? = nil
@@ -126,12 +140,12 @@ struct NightsView: View {
         let scores = model.eveningScores
         let weekRecap = showsWeekRecap ? model.lastWeekRecap() : nil
         // The Nights tab's header, filters and sections read these; the other lists don't.
-        let tabbed = timeline && !simple ? tabNights : []
+        let tabbed = timeline && !simple && topRows == nil ? tabNights : []
         // A long history is lazy: a card is built only as it scrolls into view. With every card
         // built at once, 60 nights made 924 accessibility elements and a 20 s VoiceOver read (#230
         // sim tests). A few nights are built at once (`NightsTab.buildsWholeList`): lazy, they
         // froze Profile on a Pro Max, where the list starts just below the screen.
-        NightListStack(count: rows.count, spacing: Theme.spaceMD) {
+        NightListStack(count: topRows?.nightIds.count ?? rows.count, spacing: Theme.spaceMD) {
             if let recap = weekRecap, closedWeek != recap.weekStart, !WeeklyRecapStore.isDismissed(recap.weekStart) {
                 // One streak for the card, the sheet and its share image (nights out only, as on
                 // the reveal).
@@ -142,17 +156,21 @@ struct NightsView: View {
                                       WeeklyRecapStore.dismiss(recap.weekStart)
                                       closedWeek = recap.weekStart
                                   })
+                // Under Lately on Profile v2's Nights tab: a section's gap above it.
+                .padding(.top, topRows == nil ? 0 : NightsTabLook.sectionGap)
                 .sheet(isPresented: $showWeekRecap) {
                     WeeklyRecapView(recap: recap, streak: streak, isPresented: $showWeekRecap)
                 }
             }
             listHeading(tabbed)
-            if !showScores && !rows.isEmpty {
+            if !showScores && !rows.isEmpty && topRows?.nightIds.isEmpty != true {
                 ScoreUnlockHint(remaining: model.nightsToUnlockScores, unit: "nights")
                     .padding(.bottom, Theme.spaceXS)
             }
             if simple {
                 simpleRows(showScores: showScores, scores: scores)
+            } else if let topRows {
+                topCards(topRows, showScores: showScores, scores: scores)
             } else if timeline {
                 timelineCards(tabbed, showScores: showScores, scores: scores)
             } else {
@@ -162,7 +180,7 @@ struct NightsView: View {
             }
         }
         .padding(.horizontal, simple ? Theme.pageEdge : Theme.spaceLG)
-        .padding(.top, Theme.spaceSM).padding(.bottom, simple ? 0 : 90)
+        .padding(.top, topRows == nil ? Theme.spaceSM : 0).padding(.bottom, simple || topRows != nil ? 0 : 90)
         .riseInScope("nights")
         // A night just logged is scrolled to (Profile does that): it has to be in the list, so
         // a filter that would leave it out steps aside.
@@ -245,6 +263,13 @@ struct NightsView: View {
             SimpleSectionHeading(title: "Your nights", count: rows.count) {
                 NightsSortMenu(order: $order, onSearch: { showSearch = true })
             }
+        } else if let topRows {
+            if !topRows.nightIds.isEmpty {
+                NightsTabLabel(title: ProfileShelf.topRowsHeading)
+                    // The label brings its own edges and gap; this stack already has some.
+                    .padding(.horizontal, -Theme.spaceLG)
+                    .padding(.bottom, -NightsTabLook.underLabel)
+            }
         } else if timeline {
             if !tabbed.isEmpty { timelineHeader(tabbed) }
         } else if let meta = profileListMeta(nightCount: rows.count) {
@@ -267,6 +292,22 @@ struct NightsView: View {
                                     onSelect: { timelineFilter = $0 },
                                     onSearch: { showSearch = true })
             .padding(.top, Theme.spaceXS)
+    }
+
+    /// The few ranked nights, then "all nights · 42 nights".
+    @ViewBuilder
+    private func topCards(_ top: NightsTopRows, showScores: Bool, scores: [String: Double]) -> some View {
+        let rankOf = rankByNight
+        let items = top.nightIds.compactMap { id in
+            model.db.evenings[id].map { Listed(rank: rankOf[id] ?? 0, ev: $0) }
+        }
+        ForEach(items) { item in
+            nightCard(item, showScores: showScores, scores: scores)
+        }
+        if top.hasMore {
+            AllNightsRow(count: countWord(top.total, "night"), onOpen: top.onAll)
+                .spruceCardBleed(containerEdge: Theme.spaceLG)
+        }
     }
 
     /// The Nights tab's cards, a month at a time when newest first. The sections sit straight in

@@ -31,7 +31,7 @@ Yes. On Profile, open your nights, press and hold a night, and choose **Re-rank*
 On the Feed, tap **Find Friends**. Search by username, or tap **Sync contacts** to see which of your contacts are already on Lore (numbers are matched privately and never stored). Tap **Follow**. If their account is private, it says **Requested** until they accept.
 
 ### 9. How do I tag someone?
-When you log a night, tap **Tag friends on Lore** under "Who with?". You can also tag one friend on each stop with **Tag a friend here**. You can only tag people you follow. If they follow you back and have notifications on, they'll get a notification. Tags can't be removed or changed in the app yet; email us if you need one taken off.
+After you log a night, tap the faces on "Who was there?" or search for someone. Later, tap **Anyone else?** on the night. You can also tag one friend on each stop with **Tag a friend here**. You can only tag people you follow. If they follow you back and have notifications on, they'll get a notification. Tags can't be removed or changed in the app yet; email us if you need one taken off.
 
 ### 10. Who can see my nights?
 Only people who follow you. Anyone signed in to Lore can see your name, @username, photo, bio and taste tags.

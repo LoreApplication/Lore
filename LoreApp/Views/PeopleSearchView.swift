@@ -110,6 +110,7 @@ struct PeopleSearchView: View {
             setState(change.state, for: change.userId)
         }
         .task { await start() }
+        .task { await showContactsOnLore() }
         .failureHaptic(failure ?? inviteNote)
     }
 
@@ -182,7 +183,8 @@ struct PeopleSearchView: View {
     // MARK: Before typing
 
     @ViewBuilder private var beforeTyping: some View {
-        let coldStart = suggestionsLoaded && suggestions.isEmpty && recent.isEmpty
+        let coldStart = suggestionsLoaded && suggestions.isEmpty && recent.isEmpty && contactMatches.isEmpty
+        let mayKnow = suggestions.filter { s in !contactMatches.contains { $0.id == s.id } }
         if coldStart {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Find the people you go out with")
@@ -196,6 +198,11 @@ struct PeopleSearchView: View {
             .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 12)
             inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
         } else {
+            // Your contacts who are here already, first and with nothing to tap (Noah, Dec 23).
+            if !contactMatches.isEmpty {
+                header("On Lore")
+                ForEach(contactMatches) { personRow($0, highlight: nil) }
+            }
             if !recent.isEmpty {
                 header("Recent", trailing: "Clear") {
                     RecentSearchStore.clear()
@@ -203,9 +210,9 @@ struct PeopleSearchView: View {
                 }
                 ForEach(recent) { recentRow($0) }
             }
-            if !suggestions.isEmpty {
+            if !mayKnow.isEmpty {
                 header("People you may know")
-                ForEach(suggestions) { personRow($0, highlight: nil) }
+                ForEach(mayKnow) { personRow($0, highlight: nil) }
             }
             contactsRow
             inviteRow(title: "Invite friends to Lore", detail: nil, contact: nil)
@@ -592,6 +599,22 @@ struct PeopleSearchView: View {
                          avatarURL: $0.avatarUrl, reason: $0.reason)
         }
         suggestionsLoaded = true
+    }
+
+    /// With contacts already on, the ones on Lore show before you type. Never asks.
+    private func showContactsOnLore() async {
+        guard fixture == nil, !startWithContacts, ContactSync.permissionStatus().canRead else { return }
+        await WhoContactBook.shared.load()
+        let found = WhoContactBook.shared.accounts.filter { !SupabaseAPI.shared.isBlocked($0.id) }
+        // The contacts list may have been opened, and matched, meanwhile.
+        guard !Task.isCancelled, !found.isEmpty, contactMatches.isEmpty, !syncing else { return }
+        let states = await SupabaseAPI.shared.followStates(among: found.map(\.id))
+        states.apply(following: &following, requested: &requested)
+        guard contactMatches.isEmpty, !syncing else { return }
+        contactMatches = found.map {
+            SearchPerson(id: $0.id, username: $0.username, displayName: $0.displayName, avatarURL: $0.avatarUrl,
+                         reason: "In your contacts")
+        }
     }
 
     private func runSearch(_ q: String) {

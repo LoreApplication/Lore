@@ -2,11 +2,10 @@ import Foundation
 
 // The invite loop (New Year's launch, Noah's design "Who was there? Invites without picking"):
 //
-//   1. "Who was there?" right after ranking offers three optional one-tap ways, and Done always
-//      works: your usual people ("Sam and Ava again?"), a friend whose own logged night overlaps
-//      yours ("Jake was at Smalls too", never live location), and "Anyone else? Share the night",
-//      where the share card is the invite. Someone new to Lore sees only the share option, plus
-//      "Pick from contacts".
+//   1. "Who was there?" right after ranking opens with faces, one tap each, and Done always works:
+//      your usual people, a friend whose own logged night overlaps yours ("at Smalls too", never
+//      live location), then contacts on Lore (`whoOpeningFaces`). Under them, search, and "Anyone
+//      else? Share the night", where the share card is the invite.
 //   2. The shared link carries the night and a share token (`s`), so whoever opens it can ask to
 //      be added.
 //   3. Claim rules (Noah): people you tagged claim their spot at once. Anyone else can only ask,
@@ -85,7 +84,7 @@ public enum UsualPeople {
     /// out, and so is the night itself (`excludingNight`).
     public static func suggestion(evenings: [Evening], nightTags: [String: [NightTag]],
                                   excludingNight: String?, nightDate: String,
-                                  onNight: WhoPeople) -> UsualPeopleSuggestion? {
+                                  onNight: WhoPeople, limit: Int = maxPeople) -> UsualPeopleSuggestion? {
         let day = String(nightDate.prefix(10))
         let floor = statDay(day).map { $0.addingTimeInterval(-Double(maxAgeDays) * 86_400) }
         let recent = evenings
@@ -128,12 +127,20 @@ public enum UsualPeople {
                 if a.newest != b.newest { return a.newest < b.newest }
                 return whoFold(a.person.name) < whoFold(b.person.name)
             }
-            .prefix(maxPeople)
+            .prefix(limit)
         guard !picked.isEmpty else { return nil }
         // Your latest nights in a row with every one of them on it.
         var inARow = 0
         while inARow < recent.count, picked.allSatisfy({ $0.nights.contains(inARow) }) { inARow += 1 }
         return UsualPeopleSuggestion(people: picked.map(\.person), nightsInARow: inARow)
+    }
+
+    /// The same people as faces for "Who was there?" (`whoOpeningFaces`), whoever is on the night
+    /// already, so a face stays put once it's tapped.
+    public static func people(evenings: [Evening], nightTags: [String: [NightTag]],
+                              excludingNight: String?, nightDate: String, limit: Int = 4) -> [WhoPastPerson] {
+        suggestion(evenings: evenings, nightTags: nightTags, excludingNight: excludingNight, nightDate: nightDate,
+                   onNight: WhoPeople(person: "", tagged: []), limit: limit)?.people ?? []
     }
 }
 
@@ -225,23 +232,16 @@ public func overlapFriendSuggestions(_ display: SharedNightDisplay, taggedIds: S
 
 // MARK: - 1c. The screen's layout
 
-/// What "Who was there?" offers. Someone with nobody to suggest (a new user) sees the share option
-/// big, and "Pick from contacts" (the system picker: only the people they choose).
+/// What "Who was there?" offers under its faces. With nobody to show (a new user), the share option
+/// is big.
 public struct WhoSuggestionLayout: Equatable {
-    public let showsUsual: Bool
-    public let overlapCount: Int
-    /// Friends who joined the plan you sent for this evening (`PlanJoinPreselection`).
-    public let planJoinerCount: Int
+    /// The faces it opens with (`whoOpeningFaces`).
+    public let faceCount: Int
 
-    public init(hasUsual: Bool, overlapCount: Int, planJoinerCount: Int = 0) {
-        showsUsual = hasUsual
-        self.overlapCount = max(0, overlapCount)
-        self.planJoinerCount = max(0, planJoinerCount)
-    }
+    public init(faceCount: Int) { self.faceCount = max(0, faceCount) }
 
-    /// Nobody to suggest: the share option leads.
-    public var isFirstTime: Bool { !showsUsual && overlapCount == 0 && planJoinerCount == 0 }
-    public var showsPickFromContacts: Bool { isFirstTime }
+    /// Nobody to suggest: the share option is big.
+    public var isFirstTime: Bool { faceCount == 0 }
 
     public var shareTitle: String { isFirstTime ? "Share the night" : "Anyone else? Share the night" }
     public var shareDetail: String {
@@ -251,9 +251,7 @@ public struct WhoSuggestionLayout: Equatable {
 
     public static let title = "Who was there?"
     public static let subtitle = "optional · everyone keeps their own take"
-    public static let pickTitle = "Pick from contacts"
-    public static let pickDetail = "only the people you choose"
-    /// The quiet way to the full search (anyone you follow, past nights, contacts).
+    /// The way to the full search (friends on Lore, past nights, contacts).
     public static let searchTitle = "Search for someone"
     public static let done = "Done"
 

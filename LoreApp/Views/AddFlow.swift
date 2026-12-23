@@ -43,8 +43,8 @@ struct AddFlowView: View {
     @State private var planJoinersRead: Task<[SBFriend]?, Never>?
     /// The share option on "Who was there?": the night's link with its share token.
     @State private var sharer = NightSharer(nightId: nil)
-    /// "Sam and Ava again?", worked out once when "Who was there?" opens.
-    @State private var usual: UsualPeopleSuggestion?
+    /// The people you usually go out with, read when "Who was there?" opens.
+    @StateObject private var whoHistory = WhoHistory()
     /// The rank step's session. Made only once your nights have loaded (see `startRankingIfReady`).
     @State private var rankSession: RankSession? = nil
     /// New night out's draft on this phone. A new night only: "Rank it too" keeps none.
@@ -141,17 +141,17 @@ struct AddFlowView: View {
                     doneTitle: flow.taggedFromNightId == nil ? RevealTier.next : nil)
                 }
             case "who":
-                // The invite loop (Dec 19): three optional one-tap ways, and Done always works.
+                // Faces first (Dec 23), one tap each, and Done always works.
                 if let result = flow.result {
                     WhoSuggestionsView(person: $flow.person, tagged: $tagged,
                                        header: WhoNightHeader.from(result),
-                                       usual: usual, overlap: overlapSuggestions, planJoiners: planJoiners,
+                                       history: whoHistory, book: .shared, overlap: overlapSuggestions, planJoiners: planJoiners,
                                        card: shareEndData(result), sharer: sharer,
                                        tokenMaker: tokenMaker,
                                        preview: InviteNightPreview(title: result.title,
                                                                    date: result.date.isEmpty ? flow.date : result.date,
                                                                    drafts: flow.stops),
-                                       picked: $whoPicked, sender: whoSender,
+                                       picked: whoPicked, sender: whoSender,
                                        onBack: { flow.phase = "reveal" },
                                        onSearch: {
                                            whoBeforeSearch = (flow.person, tagged)
@@ -186,9 +186,10 @@ struct AddFlowView: View {
                                 },
                                 nightTitle: flow.result?.title ?? "",
                                 tokenMaker: tokenMaker,
-                                past: whoPastPeople(evenings: Array(model.db.evenings.values),
-                                                    nightTags: model.db.nightTags,
-                                                    excludingNight: flow.result?.nightId),
+                                past: whoHistory.past, usual: whoHistory.usual,
+                                overlap: overlapSuggestions.suggestions,
+                                // Numbers picked earlier, and who has been sent the night already.
+                                pendingPeople: whoPending, onPending: keepPending,
                                 stops: StopPeopleDraft.from(flow.stops),
                                 onStopPeople: { writes in
                                     guard let id = flow.result?.nightId else { return }
@@ -226,7 +227,8 @@ struct AddFlowView: View {
                                 askFriends: askFriends,
                                 preview: InviteNightPreview(title: flow.result?.title ?? "",
                                                             date: flow.result?.date ?? flow.date,
-                                                            drafts: flow.stops))
+                                                            drafts: flow.stops),
+                                onSent: { whoSender.markSent(whoKey($0)) })
             default:
                 EmptyView()
             }
@@ -284,9 +286,11 @@ struct AddFlowView: View {
     private func startWhoSuggestions() {
         let nightId = flow.result?.nightId
         sharer = NightSharer(nightId: nightId)
-        usual = UsualPeople.suggestion(evenings: Array(model.db.evenings.values), nightTags: model.db.nightTags,
-                                       excludingNight: nightId, nightDate: flow.result?.date ?? flow.date,
-                                       onNight: WhoPeople(person: flow.person, tagged: tagged))
+        let history = whoHistory, evenings = Array(self.model.db.evenings.values), tags = self.model.db.nightTags
+        let date = flow.result?.date ?? flow.date
+        Task { @MainActor in
+            await history.load(evenings: evenings, nightTags: tags, excludingNight: nightId, nightDate: date)
+        }
         let taggedIds = Set(tagged.map(\.id))
         let overlap = overlapSuggestions
         let model = self.model
@@ -296,6 +300,22 @@ struct AddFlowView: View {
                                isLinkPending: { nightId.map { model.willLink($0) } ?? false })
         }
         pickPlanJoiners()
+    }
+
+    /// The people picked who aren't on Lore, for "Search for someone": those still on the night, with
+    /// who has been sent it.
+    private var whoPending: [PendingPerson] {
+        let onNight = WhoPeople(person: flow.person, tagged: tagged)
+        return whoPicked.filter { onNight.contains(name: $0.name) }.map { saved in
+            var p = saved
+            if whoSender.sent.contains(p.key) { p.invited = true }
+            return p
+        }
+    }
+
+    private func keepPending(_ waiting: [PendingPerson]) {
+        whoPicked = waiting
+        for p in waiting where p.invited { whoSender.markSent(p.key) }
     }
 
     /// Pre-picks who joined your plan, if you're still choosing when they arrive: after Done it's
@@ -1138,8 +1158,8 @@ struct DatePillLabel: View {
 
 /// "Who was there?": the people on the night as faces at the top (✕ removes, with Undo), one
 /// search field that looks through people you follow, people from your past nights and (with
-/// Contacts already allowed) your contacts, the people you go out with most as one-tap faces
-/// before you type, "From Contacts" (the system picker: no permission needed) and "+ Add" for
+/// Contacts allowed) your contacts, the people most likely to have been there as one-tap faces
+/// before you type (`whoOpeningFaces`), one row about contacts when it's needed, and "+ Add" for
 /// a name that matches nothing. Every tap adds straight away; Save keeps them.
 struct WhoWasThereView: View {
     @Binding var person: String
@@ -1155,6 +1175,15 @@ struct WhoWasThereView: View {
     /// Everyone on your past nights (`whoPastPeople`): the faces before typing and "From your
     /// nights".
     var past: [WhoPastPerson] = []
+    /// Who you usually go out with, and friends whose own night overlaps this one: the first faces.
+    var usual: [WhoPastPerson] = []
+    var overlap: [OverlapFriendSuggestion] = []
+    /// A name on an old night being matched to a friend or contact: whoever is picked takes its place.
+    @State private var matchName: String?
+    /// Everyone on the night who isn't on Lore yet, handed over on Save with their numbers.
+    var onPending: ([PendingPerson]) -> Void = { _ in }
+    /// "Cancel" on a night already saved.
+    var skipTitle: String = "Skip"
     /// The night's stops in night order, for "New group from here" (overlapping nights).
     var stops: [StopPeopleDraft] = []
     /// `LaunchFlags.overlappingNights` unless a screenshot passes its own.
@@ -1190,18 +1219,13 @@ struct WhoWasThereView: View {
 
     /// People you follow: "On Lore" results.
     @State private var friends: [SBFriend] = []
-    /// Your contacts' Lore accounts (`match_contacts`), for "On Lore · from your contacts".
-    /// Matched only when Contacts is already on.
-    @State private var contactsOnLore: [SBFriend]
     /// The night's title, date and stops, for the text a "Not on Lore yet" row's Text writes.
     var preview: InviteNightPreview? = nil
-    /// Your contacts, read only when Lore already has Contacts access (never asked for here).
-    @State private var contacts: [WhoContact]
+    /// Your contacts, and which of them are on Lore. Read only with Contacts access.
+    @StateObject private var book: WhoContactBook
     @State private var query: String
     @FocusState private var searchFocused: Bool
 
-    // From Contacts: the system picker.
-    @State private var pickingContacts = false
     /// Picked contacts, newest last. Only their rows' data: never uploaded or stored.
     @State private var contactResults: [ContactPickResult]
     @State private var matching = false
@@ -1226,8 +1250,10 @@ struct WhoWasThereView: View {
          onSave: @escaping (String, [SBFriend], [PendingPerson]) -> Void, onSkip: @escaping () -> Void,
          nightTitle: String = "",
          tokenMaker: PendingTokenMaker = PendingTokenMaker(nightId: nil),
-         past: [WhoPastPerson] = [],
+         past: [WhoPastPerson] = [], usual: [WhoPastPerson] = [], overlap: [OverlapFriendSuggestion] = [],
          contactResults: [ContactPickResult] = [], pendingPeople: [PendingPerson] = [],
+         onPending: @escaping ([PendingPerson]) -> Void = { _ in },
+         matching: String? = nil, skipTitle: String = "Skip", book: WhoContactBook? = nil,
          friends: [SBFriend] = [], contacts: [WhoContact] = [], query: String = "",
          stops: [StopPeopleDraft] = [], overlapOn: Bool = LaunchFlags.overlappingNights,
          groups: NightGroups = NightGroups(),
@@ -1246,13 +1272,20 @@ struct WhoWasThereView: View {
         self.nightTitle = nightTitle
         self.tokenMaker = tokenMaker
         self.past = past
+        self.usual = usual
+        self.overlap = overlap
+        self.onPending = onPending
+        self.skipTitle = skipTitle
+        _matchName = State(initialValue: matching)
         _contactResults = State(initialValue: contactResults)
         var byKey: [String: PendingPerson] = [:]
         for p in pendingPeople { byKey[p.key] = p }
         _pendingPeople = State(initialValue: byKey)
         _friends = State(initialValue: friends)
-        _contacts = State(initialValue: contacts)
-        _query = State(initialValue: query)
+        let fixed = !contacts.isEmpty || !contactsOnLore.isEmpty
+        _book = StateObject(wrappedValue: book ?? (fixed ? WhoContactBook(fixed: contacts, accounts: contactsOnLore)
+                                                         : WhoContactBook.shared))
+        _query = State(initialValue: matching ?? query)
         self.stops = stops
         self.overlapOn = overlapOn
         self.onStopPeople = onStopPeople
@@ -1264,7 +1297,6 @@ struct WhoWasThereView: View {
         self.onUndoLink = onUndoLink
         _linkOffer = State(initialValue: linkOffer)
         _linked = State(initialValue: linked)
-        _contactsOnLore = State(initialValue: contactsOnLore)
         self.preview = preview
     }
 
@@ -1282,11 +1314,29 @@ struct WhoWasThereView: View {
     private var icons: [WhoIcon] { people.icons(invited: state.invitedKeys) }
 
     private var results: WhoSearchResults {
-        whoSearch(query, friends: friends, past: past, contacts: contacts, onNight: people,
-                  addedPhones: state.addedPhones + [myPhone].compactMap { $0 })
+        // A name being matched is looked up as if it weren't on the night: "Theo" finds Theo Lam.
+        var onNight = people
+        if let matchName { onNight.removePending(matchName) }
+        var r = whoSearch(query, friends: friends, past: past, index: book.index, accounts: book.accountByCard,
+                          onNight: onNight, addedPhones: state.addedPhones + [myPhone].compactMap { $0 },
+                          blockedIds: SupabaseAPI.shared.blockedIds, limit: 6)
+        if let matchName {
+            r.recent.removeAll { whoKey($0.name) == whoKey(matchName) }
+            r.exactRecent = nil
+            if let name = r.addName, whoKey(name) == whoKey(matchName) { r.addName = nil }
+        }
+        return r
     }
 
-    private var faces: [WhoPastPerson] { whoFrequentFaces(past, onNight: people) }
+    private var faces: [WhoFaceSuggestion] {
+        whoFacesToAdd(whoOpeningFaces(usual: usual, overlap: overlap, contactsOnLore: contactsOnLore, past: past,
+                                      blockedIds: SupabaseAPI.shared.blockedIds), people: people)
+    }
+
+    /// The row about contacts, only when it's needed (`WhoContactsRow`).
+    private func contactsRow(showing: Int) -> WhoContactsRow? {
+        WhoContactsRow.row(access: book.rowAccess, showing: showing, searching: true)
+    }
 
     /// Changes who's on the night, and writes it back to the typed person, the tags and the rest.
     private func mutate(_ change: (inout WhoNightState) -> Void) {
@@ -1310,8 +1360,9 @@ struct WhoWasThereView: View {
         // follow it, where a pinned pair took a third of the screen and cut the list off.
         ScreenWithActions {
                 VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                    StepHeader(title: "Who was there?",
-                               sub: "Optional. Anyone not on Lore yet gets the night when they join.")
+                    StepHeader(title: matchName.map(WhoMatchCopy.title) ?? "Who was there?",
+                               sub: matchName == nil ? "Optional. Anyone not on Lore yet gets the night when they join."
+                                   : WhoMatchCopy.sub)
 
                     // Overlapping nights (flag on): two groups get a heading and a row each, split
                     // at a stop.
@@ -1348,22 +1399,15 @@ struct WhoWasThereView: View {
                     WhoSearchField(text: $query, focused: $searchFocused, onSubmit: submit)
 
                     if whoFold(query).isEmpty {
-                        // Faster tagging (growth F1): your contacts on Lore, one tap each.
-                        WhoContactsOnLoreSection(accounts: contactRowsOnLore, taggedIds: Set(tagged.map(\.id)),
-                                                 onTag: { add($0) }, onUntag: { remove(WhoIcon(lore: $0)) })
-                        if !faces.isEmpty {
-                            WhoResultGroup(title: "You go out with") {
-                                WhoFacesRow(people: faces, onAdd: addPast)
-                            }
-                        }
+                        let shown = faces
+                        if !shown.isEmpty { WhoFacesRow(faces: shown, onAdd: addPast) }
+                        if let row = contactsRow(showing: shown.count) { WhoContactsNudge(row: row, book: book) }
                     } else {
-                        resultGroups(results)
-                    }
-
-                    WhoActionRow(symbol: "person.crop.circle.badge.plus", title: "From Contacts",
-                                 accessibilityLabel: "Add from Contacts") {
-                        searchFocused = false
-                        pickingContacts = true
+                        let r = results
+                        resultGroups(r)
+                        if let row = contactsRow(showing: r.onLore.count + r.recent.count + r.contacts.count) {
+                            WhoContactsNudge(row: row, book: book)
+                        }
                     }
 
                     // Faster tagging (growth F1): one tap texts each person their invite.
@@ -1378,28 +1422,23 @@ struct WhoWasThereView: View {
                 // Taking the last person off is a change to save too.
                 PrimaryButton(title: "Save", disabled: resolved.isEmpty && tagged.isEmpty && !openedWithPeople) { save() }
                 Button(action: skip) {
-                    Text("Skip").font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
+                    Text(skipTitle).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.textSecondary)
                         .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(ContactPicker(isPresented: $pickingContacts) { addPicked($0) })
+        // On its own, so an offline phone can search its contacts at once.
+        .task { await book.load() }
         .task {
             if friends.isEmpty { friends = (try? await SupabaseAPI.shared.fetchTaggableFriends()) ?? [] }
             if myPhone == nil { myPhone = (try? await SupabaseAPI.shared.fetchMyProfile())?.phone }
-            // Only when Contacts is already on: this screen never asks for it ("From Contacts"
-            // needs no permission).
-            if contacts.isEmpty { contacts = await Self.readableContacts() }
-            if contactsOnLore.isEmpty, !contacts.isEmpty {
-                contactsOnLore = await ContactsOnLore.accounts(for: contacts, followed: friends)
-            }
         }
     }
 
-    /// "On Lore · from your contacts": a few, best first (`whoContactsOnLore`).
-    private var contactRowsOnLore: [SBFriend] {
-        whoContactsOnLore(contactsOnLore, followedIds: Set(friends.map(\.id)), past: past)
+    /// Your contacts on Lore, best first (`whoContactsOnLore`).
+    private var contactsOnLore: [SBFriend] {
+        whoContactsOnLore(book.accounts, followedIds: Set(friends.map(\.id)), past: past, limit: whoOpeningFaceLimit)
     }
 
     /// A "Not on Lore yet" row's text went out: they show the paper plane, keep their token, and
@@ -1409,15 +1448,6 @@ struct WhoWasThereView: View {
         p.invited = true
         if let token { p.token = token }
         pendingPeople[person.key] = p
-    }
-
-    /// Your contacts, or only the ones you picked under iOS 18's limited access. Empty when
-    /// Contacts is off. Never asks.
-    static func readableContacts(from source: ContactSource = ContactSource()) async -> [WhoContact] {
-        guard source.status().canRead else { return [] }
-        return await source.fetch().map {
-            WhoContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones)
-        }
     }
 
     // MARK: Results
@@ -1432,20 +1462,20 @@ struct WhoWasThereView: View {
                 }
             }
         }
+        if !r.recent.isEmpty {
+            WhoResultGroup(title: "From your nights") {
+                ForEach(r.recent) { p in
+                    WhoSearchRow(icon: p.icon, title: p.name, detail: whoPastNightsLine(p.nights),
+                                 spoken: "not on Lore yet", invites: true) { addPast(p) }
+                }
+            }
+        }
         if !r.contacts.isEmpty {
             WhoResultGroup(title: "Your contacts", note: "Not on Lore yet? They get the night when they join.") {
                 ForEach(r.contacts) { contact in
                     WhoSearchRow(icon: WhoIcon(pending: contact.name), title: contact.name,
                                  detail: displayPhone(contact.phone), detailIsNumber: true,
-                                 spoken: "in your contacts") { add(contact) }
-                }
-            }
-        }
-        if !r.recent.isEmpty {
-            WhoResultGroup(title: "From your nights") {
-                ForEach(r.recent) { p in
-                    WhoSearchRow(icon: p.icon, title: p.name, detail: whoPastNightsLine(p.nights),
-                                 spoken: "not on Lore yet") { addPast(p) }
+                                 spoken: "in your contacts", invites: true) { add(contact) }
                 }
             }
         }
@@ -1458,8 +1488,7 @@ struct WhoWasThereView: View {
     // MARK: Two groups ("New group from here")
 
     /// A group's heading, its row (the × takes someone off that group, and off the night once
-    /// they're in neither) and "Add to this group", which points search, the faces and From
-    /// Contacts at it.
+    /// they're in neither) and "Add to this group", which points search and the faces at it.
     @ViewBuilder
     private func groupSection(_ group: NightGroups.Group, title: String) -> some View {
         NewGroupHeading(title: title)
@@ -1503,8 +1532,19 @@ struct WhoWasThereView: View {
         undo = nil
     }
 
+    /// Whoever was just picked takes the matched name's place.
+    private func replaceMatched(_ s: inout WhoNightState) {
+        guard let name = matchName else { return }
+        s.people.removePending(name)
+        s.pending[whoKey(name)] = nil
+    }
+
     private func add(_ friend: SBFriend) {
-        mutate { _ = $0.people.tag(friend) }
+        mutate { s in
+            replaceMatched(&s)
+            s.people.tag(friend)
+        }
+        matchName = nil
         // Already on the night (Sam at dinner too): they join this group as well.
         groups.add(WhoIcon(lore: friend).id, to: addTarget)
         added()
@@ -1524,7 +1564,11 @@ struct WhoWasThereView: View {
             return
         }
         var problem: String?
-        mutate { problem = $0.addNameOnly(name) }
+        mutate { s in
+            replaceMatched(&s)
+            problem = s.addNameOnly(name)
+        }
+        matchName = nil
         contactNote = problem
         added()
     }
@@ -1679,7 +1723,11 @@ struct WhoWasThereView: View {
             results = ContactPickResolver.unmatched(picks, myPhone: myPhone)
             note = plainMessage(error, fallback: "Couldn't check who's on Lore, so they're added by name.")
         }
-        mutate { $0.apply(results) }
+        mutate { s in
+            replaceMatched(&s)
+            s.apply(results)
+        }
+        matchName = nil
         contactNote = note
         // Theo Lam from your contacts: the Theo on your other nights can become him.
         for r in results {
@@ -1800,6 +1848,7 @@ struct WhoWasThereView: View {
             let writes = stopPeopleWrites(groups, icons: icons, stops: stops)
             if !writes.isEmpty { onStopPeople(writes) }
         }
+        onPending(waiting)
         onSave(resolvedPerson(typed: p.person, taggedNames: tagged.map(\.shownName)), tagged, invitees)
     }
 

@@ -3,17 +3,14 @@ import Foundation
 // MARK: - Who was there: faster tagging
 //
 // Three small speed-ups on "Who was there?", in the app's current look:
-//   * "On Lore · from your contacts" at the top: contacts whose number matched a Lore account
-//     (`match_contacts`, the same check Find Friends uses), read only when Lore already has
-//     Contacts access. One tap tags them; Save writes the tag and the usual tag push goes out.
+//   * Contacts whose number matched a Lore account (`match_contacts`, the same check Find Friends
+//     uses) among the faces, read only when Lore already has Contacts access. One tap tags them;
+//     Save writes the tag and the usual tag push goes out.
 //   * "Not on Lore yet": each person added who isn't on Lore gets a one-tap Text that opens
 //     Messages with their invite written (one message per person, each with their own link).
 //   * Auto-claim on join: anyone added by number gets the night when they join Lore with that
 //     number, once the number is verified (claim_pending_night_tags_by_phone).
 // Everything here is pure: the app hands in what it has and draws the result.
-
-/// The heading over contacts who are on Lore.
-public let whoContactsOnLoreTitle = "On Lore · from your contacts"
 
 /// The heading over people on the night who aren't on Lore yet.
 public let whoNotOnLoreTitle = "Not on Lore yet"
@@ -52,16 +49,6 @@ public func whoContactsOnLore(_ accounts: [SBFriend], followedIds: Set<String>, 
         return a.id < b.id
     }
     return Array(sorted.prefix(max(0, limit)))
-}
-
-/// The button on a contact who is on Lore: "Tag", then "Tagged" once they're on the night.
-public func whoTagButtonTitle(tagged: Bool) -> String { tagged ? "Tagged" : "Tag" }
-
-/// What VoiceOver reads for that button: "Tag Ben Wilson", or "Untag Ben Wilson" once tagged
-/// (a second tap takes them off, with Undo).
-public func whoTagButtonLabel(name: String, tagged: Bool) -> String {
-    let n = whoSpaced(name)
-    return (tagged ? "Untag " : "Tag ") + (n.isEmpty ? "them" : n)
 }
 
 /// What VoiceOver reads for a "Not on Lore yet" row's Text button: "Text Sam an invite".

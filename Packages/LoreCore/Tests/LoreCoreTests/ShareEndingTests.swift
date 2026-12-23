@@ -56,32 +56,26 @@ final class ShareEndingTests: XCTestCase {
     }
 
     func testRowShowsOnYourOwnUntaggedNight() {
-        XCTAssertTrue(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: false, tagsKnown: true,
-                                                      taggedCount: 0, person: ""))
+        XCTAssertTrue(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: false, tagsKnown: true))
     }
 
     func testOnlyTheOwnerSeesIt() {
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: false, isFriendsNightCopy: false, tagsKnown: true,
-                                                       taggedCount: 0, person: ""))
+        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: false, isFriendsNightCopy: false, tagsKnown: true))
     }
 
     func testNotOnYourCopyOfAFriendsNight() {
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: true, tagsKnown: true,
-                                                       taggedCount: 0, person: ""))
+        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: true, tagsKnown: true))
     }
 
     /// While the server's tags are loading the row waits, so a tagged night never flashes it.
     func testWaitsForTheNightsTags() {
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: false, tagsKnown: false,
-                                                       taggedCount: 0, person: ""))
+        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: false, tagsKnown: false))
     }
 
-    /// It goes as soon as anyone is added: a tag or a name.
-    func testGoesOnceAnyoneIsAdded() {
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: false, tagsKnown: true,
-                                                       taggedCount: 1, person: ""))
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(isOwnNight: true, isFriendsNightCopy: false, tagsKnown: true,
-                                                       taggedCount: 0, person: "Maya"))
+    /// It stays once anyone is added (Dec 23; it went before), and asks for anyone else.
+    func testAsksForAnyoneElseOnceSomeoneIsOnIt() {
+        XCTAssertEqual(UntaggedNight.title(hasPeople: false), "Who was there?")
+        XCTAssertEqual(UntaggedNight.title(hasPeople: true), "Anyone else?")
     }
 
     func testRowCopy() {

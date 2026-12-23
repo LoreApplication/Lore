@@ -28,11 +28,12 @@ struct EditNightView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var title: String = ""
-    @State private var person: String = ""
     @State private var date: String = ""
     @State private var stops: [StopDraft] = []
     @State private var loading = false
     @State private var tagFetch: NightTagFetch = .idle
+    /// The night's tags have been asked for (whatever came back).
+    @State private var tagsChecked = false
     /// The night or stop being re-ranked (sheet). Re-rank saves on its own when it finishes.
     @State private var rerank: RerankTarget? = nil
     /// Set by Save when this sheet added stops. Each one is held here, unsaved, and gets the
@@ -97,16 +98,10 @@ struct EditNightView: View {
                             // Simulator tests find the field by this, not its example (LoreAppUITests).
                             .accessibilityIdentifier("night.name")
                     }
-                    VStack(alignment: .leading, spacing: 6) {
-                        FieldLabel(label: "Who with? (optional)")
-                        AppTextField(placeholder: "A name or nickname", text: $person)
-                        taggedRow
-                        // People added on "Who was there?" who haven't joined yet: their invite.
-                        if nightIsOnServer {
-                            PendingInvitesSection(nightId: eveningId, nightTitle: title,
-                                                  preview: invitePreview)
-                        }
-                    }
+                    EditNightPeople(model: model, nightId: eveningId,
+                                    tagged: model.friendsOn(eveningId, fetch: tagFetch),
+                                    tagsKnown: tagsChecked || !SupabaseAPI.isUUID(eveningId),
+                                    nightTitle: title, preview: invitePreview)
                     VStack(alignment: .leading, spacing: 6) {
                         FieldLabel(label: "When?")
                         // Like the logging screen's pill: no future days, and VoiceOver says "When".
@@ -298,6 +293,7 @@ struct EditNightView: View {
         .task {
             guard SupabaseAPI.isUUID(eveningId) else { return }
             tagFetch = await NightTagFetch.load(nightIds: [eveningId])
+            tagsChecked = true
         }
         .signedPhotoReload(id: uploads.landed) { await loadPhotos() }
         // While new stops are being ranked, Edit Night can't be swiped away underneath.
@@ -366,19 +362,9 @@ struct EditNightView: View {
                                      starredStopIds: photoIndex.starredStopIds[eveningId] ?? [])
     }
 
-    /// Lore accounts tagged on this night, under the typed name. Read-only here.
-    @ViewBuilder private var taggedRow: some View {
-        let tagged = tagFetch.friends(on: eveningId, local: model.db.nightTags[eveningId] ?? [])
-        if !tagged.isEmpty {
-            TaggedFriendsRow(friends: tagged, caption: "Tagged on Lore")
-                .padding(.top, 2)
-        }
-    }
-
     private func populate() {
         guard let ev = model.db.evenings[eveningId] else { return }
         title = ev.title
-        person = ev.person
         date = ev.date
         openedStopIds = ev.stopIds.filter { model.db.items[$0] != nil }
         stops = StopDraft.saved(ev.stopIds.compactMap { model.db.items[$0] }, highlights: model.db.highlights)
@@ -443,7 +429,9 @@ struct EditNightView: View {
         // Stops this sheet added. `updateNight` saves everything else and holds these back:
         // each is saved only once it is ranked, with its rank (below).
         let added = Set(newStopIds(current: stops.map { $0.tmpId }, opened: openedStopIds))
-        let timeline = model.updateNight(eveningId: eveningId, title: title, person: person,
+        // Who was there saves on its own (`EditNightPeople`): the night keeps the people it has now.
+        let timeline = model.updateNight(eveningId: eveningId, title: title,
+                                         person: model.db.evenings[eveningId]?.person ?? "",
                                          date: date, stops: stops, opened: openedStopIds)
         // Photos go against stop rows that already existed when the sheet opened. A stop added
         // here has no row until it is ranked, so its photos wait until the next edit.

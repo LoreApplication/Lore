@@ -38,39 +38,103 @@ final class WhoFasterTaggingTests: XCTestCase {
 
     // MARK: On Lore · from your contacts
 
-    func testNoContactsMeansNothingIsSent() async {
+    func testNoContactsMeansNothingIsSent() async throws {
         var asked = false
-        let accounts = await ContactsOnLore.accounts(for: [], followed: [ben]) { _ in
+        let found = try await ContactsOnLore.matches(for: []) { _ in
             asked = true
             return []
         }
-        XCTAssertTrue(accounts.isEmpty)
+        XCTAssertTrue(found.accounts.isEmpty)
         XCTAssertFalse(asked, "with Contacts off there's nothing to match, and nothing leaves the phone")
     }
 
-    func testContactsAreMatchedAsFindFriendsMatchesThem() async {
+    func testContactsAreMatchedAsFindFriendsMatchesThem() async throws {
         let cards = [WhoContact(id: "c1", name: "Ben Wilson", phone: "(555) 201-0101"),
-                     WhoContact(id: "c2", name: "Jake", phone: "(555) 201-0102", allPhones: ["(555) 201-0102", "555 201 0109"])]
+                     WhoContact(id: "c2", name: "Jake", phone: "(555) 201-0102", allPhones: ["(555) 201-0102", "555 201 0109"]),
+                     WhoContact(id: "c3", name: "Dev", phone: "(555) 201-0103")]
         var sent: [String] = []
-        let accounts = await ContactsOnLore.accounts(for: cards, followed: [ben]) { phones in
+        let found = try await ContactsOnLore.matches(for: cards) { phones in
             sent = phones
             return [fasterTaggingProfile("u-ben", "benw", "Ben", matched: "+15552010101"),
-                    fasterTaggingProfile("u-jake", "jake", nil, matched: "+15552010102")]
+                    fasterTaggingProfile("u-jake", "jake", nil, matched: "5552010109")]
         }
         let expected = ContactSync.normalizedPhones(of: cards.map {
             DeviceContact(id: $0.id, name: $0.name, phone: $0.phone, allPhones: $0.allPhones)
         })
-        XCTAssertEqual(Set(sent), Set(expected), "every number on every card, normalized the Find Friends way")
-        XCTAssertTrue(sent.contains("+15552010109"), "a card's other numbers too")
-        XCTAssertEqual(accounts.map(\.id), ["u-ben", "u-jake"])
-        XCTAssertEqual(accounts.first?.avatarUrl, ben.avatarUrl, "someone you follow keeps the record their chip shows")
-        XCTAssertEqual(accounts.last, SBFriend(id: "u-jake", username: "jake", displayName: nil, avatarUrl: nil))
+        XCTAssertEqual(Set(sent), Set(expected), "every number on every card, normalized the Find Friends way, and no names")
+        XCTAssertEqual(found.accounts.map(\.id), ["u-ben", "u-jake"])
+        XCTAssertEqual(found.byCard.mapValues(\.id), ["c1": "u-ben", "c2": "u-jake"], "Jake by his second number; Dev isn't on Lore")
     }
 
-    func testMatchingFailsQuietly() async {
-        let accounts = await ContactsOnLore.accounts(for: [WhoContact(id: "c1", name: "Ben", phone: "(555) 201-0101")],
-                                                     followed: []) { _ in throw URLError(.notConnectedToInternet) }
-        XCTAssertTrue(accounts.isEmpty, "no section, no error: search and From Contacts still work")
+    /// One read and one match however many screens open; again once contacts change or someone else
+    /// signs in. A failed match keeps the contacts searchable and is tried again.
+    func testTheAddressBookIsReadOnce() async {
+        var reads = 0, matches = 0, fails = true
+        var me: String? = "me"
+        let source = ContactSource(status: { .granted }, request: { XCTFail("never asks"); return false }, fetch: {
+            reads += 1
+            return [DeviceContact(id: "c1", name: "Ben Wilson", phone: "(555) 201-0101", allPhones: ["(555) 201-0101"])]
+        })
+        let book = WhoContactBook(source: source, match: { _ in
+            matches += 1
+            if fails { throw URLError(.notConnectedToInternet) }
+            return [fasterTaggingProfile("u-ben", "benw", "Ben", matched: "+15552010101")]
+        }, owner: { me })
+        await book.load()
+        XCTAssertEqual(book.index.count, 1, "offline: still searchable")
+        XCTAssertTrue(book.accounts.isEmpty)
+        fails = false
+        await book.load()
+        await book.load()
+        XCTAssertEqual(book.accounts.map(\.id), ["u-ben"])
+        XCTAssertEqual([reads, matches], [1, 2])
+        me = "someone-else"
+        XCTAssertTrue(book.accounts.isEmpty, "another account never sees them")
+        await book.reload()
+        XCTAssertEqual([reads, matches], [2, 3])
+    }
+
+    func testTheRowAsksAndThenTheContactsAreThere() async {
+        var access = ContactPermission.notDetermined
+        let source = ContactSource(status: { access }, request: { access = .granted; return true }, fetch: {
+            [DeviceContact(id: "c1", name: "Dev", phone: "(555) 201-0103", allPhones: ["(555) 201-0103"])]
+        })
+        let book = WhoContactBook(source: source, match: { _ in [] }, owner: { "me" })
+        await book.load()
+        XCTAssertEqual(book.rowAccess, .notAsked)
+        XCTAssertEqual(book.index.count, 0)
+        await book.ask()
+        XCTAssertEqual(book.rowAccess, .on)
+        XCTAssertEqual(book.index.count, 1)
+    }
+
+    /// The phone only keeps tags added since launch: the server's make Ben an account, not a name.
+    func testUsualPeopleComeBackAsAccounts() async {
+        let ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"]
+        let nights = [Evening(id: ids[0], title: "Smalls", person: "Ben Wilson", date: "2026-12-05", stopIds: []),
+                      Evening(id: ids[1], title: "Dante", person: "Ben Wilson", date: "2026-12-12", stopIds: [])]
+        let tags = [ids[0]: [NightTag(friend: ben, stopId: nil)], ids[1]: [NightTag(friend: ben, stopId: nil)]]
+        let history = WhoHistory()
+        await history.load(evenings: nights, nightTags: [:], excludingNight: nil, nightDate: "2026-12-19",
+                           fetch: { _ in .idle })
+        XCTAssertEqual(history.usual.map(\.id), ["name:ben wilson"], "offline: the name")
+        await history.load(evenings: nights, nightTags: [:], excludingNight: nil, nightDate: "2026-12-19",
+                           fetch: { _ in .loaded(tags) })
+        XCTAssertEqual(history.usual.map(\.id), ["lore:u-ben"])
+    }
+
+    /// Reopening a night finds the invite that is already out, and Cancel never takes it back.
+    func testAnInviteAlreadyOutIsReusedAndKept() async {
+        let row = "0123456789abcdef0123456789abcdef"
+        let maker = PendingTokenMaker(nightId: nightId) { _, _, _ in "fedcba9876543210fedcba9876543210" }
+        maker.usesRowsOnTheNight = true
+        maker.find = { _, _ in row }
+        let token = await maker.token(for: PendingPerson(name: "Dev"))
+        XCTAssertEqual(token, row, "not a second one")
+        var deleted: [String] = []
+        await maker.forget("Dev") { deleted.append($0) }
+        await maker.forgetAll { deleted.append($0) }
+        XCTAssertTrue(deleted.isEmpty)
     }
 
     // MARK: Not on Lore yet: one tap to text

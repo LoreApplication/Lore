@@ -156,7 +156,17 @@ final class ScreenshotTourTests: XCTestCase {
     func testTheInviteLoopIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/Views/WhoSuggestions.swift") + text("LoreApp/Views/NightAsks.swift")
-        for name in ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new", "invite-who-new-picked", "invite-who-new-dark", "invite-who-story-hint", "invite-card", "invite-activity-ask", "invite-activity-ask-light", "invite-night-ask", "invite-night-asked", "invite-night-ask-light"] {
+        for name in ["invite-who", "invite-who-dark", "invite-who-light", "invite-who-added", "invite-who-new", "invite-who-new-picked", "invite-who-new-dark", "invite-who-new-contacts", "invite-who-new-contacts-dark", "invite-who-story-hint", "invite-card", "invite-activity-ask", "invite-activity-ask-light", "invite-night-ask", "invite-night-asked", "invite-night-ask-light"] {
+            XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
+    /// Adding people (Dec 23): matching an old night's name, the contacts row and Edit night's faces.
+    func testAddingPeopleIsInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/Views/EditNightPeople.swift")
+        for name in ["who-match", "who-contacts-ask", "who-contacts-limited", "edit-night-people", "edit-night-people-dark"] {
             XCTAssertTrue(screens.contains(name), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
         }

@@ -53,14 +53,8 @@ final class WhoFasterTaggingTests: XCTestCase {
     // MARK: Copy
 
     func testCopy() {
-        XCTAssertEqual(whoContactsOnLoreTitle, "On Lore · from your contacts")
         XCTAssertEqual(whoNotOnLoreTitle, "Not on Lore yet")
         XCTAssertEqual(whoByNumberLine, "Anyone you tag by number gets the night when they join.")
-        XCTAssertEqual(whoTagButtonTitle(tagged: false), "Tag")
-        XCTAssertEqual(whoTagButtonTitle(tagged: true), "Tagged")
-        XCTAssertEqual(whoTagButtonLabel(name: "Ben  Wilson", tagged: false), "Tag Ben Wilson")
-        XCTAssertEqual(whoTagButtonLabel(name: "Ben Wilson", tagged: true), "Untag Ben Wilson")
-        XCTAssertEqual(whoTagButtonLabel(name: " ", tagged: false), "Tag them")
         XCTAssertEqual(whoTextButtonLabel(name: "Sam"), "Text Sam an invite")
     }
 

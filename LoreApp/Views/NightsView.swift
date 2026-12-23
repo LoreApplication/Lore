@@ -29,10 +29,10 @@ struct NightsView: View {
     @State private var showShareCard = false
     @State private var preparingShare = false
     @State private var tagFetch: NightTagFetch = .idle
-    /// The server's tags have been asked for (whatever came back), so an untagged night's "Who
-    /// was there?" row (E1) doesn't flash on a tagged night while they load.
+    /// The server's tags have been asked for (whatever came back), so the "Who was there?" row (E1)
+    /// knows who is on each night.
     @State private var tagsChecked = false
-    /// E1: "Who was there?" opened from an untagged night's row.
+    /// E1: "Who was there?" opened from a night's row.
     @State private var addPeopleId: String? = nil
     @State private var rerankId: String? = nil
     @State private var showSearch = false
@@ -118,7 +118,7 @@ struct NightsView: View {
     private var serverNightIds: [String] { rows.map(\.id).filter(SupabaseAPI.isUUID) }
 
     private func taggedFriends(_ ev: Evening) -> [SBFriend] {
-        tagFetch.friends(on: ev.id, local: model.db.nightTags[ev.id] ?? [])
+        model.friendsOn(ev.id, fetch: tagFetch)
     }
 
     var body: some View {
@@ -225,6 +225,7 @@ struct NightsView: View {
             set: { addPeopleId = $0?.value }
         )) { item in
             WhoWasThereSheet(model: model, nightId: item.value,
+                             tagged: model.friendsOn(item.value, fetch: tagFetch),
                              isPresented: Binding(get: { addPeopleId != nil }, set: { if !$0 { addPeopleId = nil } }))
         }
         .sheet(isPresented: $showSearch) {
@@ -377,11 +378,10 @@ struct NightsView: View {
         }
     }
 
-    /// E1: your night with nobody on it gets the quiet "Who was there?" row. A night not on the
-    /// server has only the phone's tags, so it never waits for the fetch.
+    /// E1: every night of yours gets the quiet row, "Who was there?" or "Anyone else?". A night not on
+    /// the server has only the phone's tags, so it never waits for the fetch.
     private func asksWhoWasThere(_ ev: Evening) -> Bool {
-        UntaggedNight.showsAddPeopleRow(ev, tagged: taggedFriends(ev),
-                                        tagsKnown: tagsChecked || !SupabaseAPI.isUUID(ev.id))
+        UntaggedNight.showsAddPeopleRow(ev, tagsKnown: tagsChecked || !SupabaseAPI.isUUID(ev.id))
     }
 
     /// "Try this night" on a night of yours: only a saved, public night with stops.
@@ -487,7 +487,7 @@ struct NightCard: View {
     var onRerank: (() -> Void)? = nil
     var likes: Int = 0
     var comments: Int = 0
-    /// E1: set on your untagged night, for its quiet "Who was there? · Add people" row.
+    /// E1: set on your own night, for its quiet "Who was there?" or "Anyone else?" row.
     var onAddPeople: (() -> Void)? = nil
     /// The night is in your Hall of Fame: the orb sits under its date.
     var hallOfFame: Bool = false
@@ -517,7 +517,8 @@ struct NightCard: View {
                 VStack(spacing: 0) {
                     Rectangle().fill(Theme.border).frame(height: 1)
                         .padding(.horizontal, -nightCardPadding)
-                    WhoWasThereAskRow(action: onAddPeople).padding(.vertical, Theme.spaceXS)
+                    WhoWasThereAskRow(hasPeople: !UntaggedNight.isUntagged(taggedCount: tagged.count, person: ev.person),
+                                      action: onAddPeople).padding(.vertical, Theme.spaceXS)
                 }
                 .padding(.top, Theme.spaceMD)
             }

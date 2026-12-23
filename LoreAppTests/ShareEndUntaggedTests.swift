@@ -4,7 +4,7 @@ import LoreCore
 @testable import LoreApp
 
 /// A1: the add flow ends on the night's share card, naming who was there after "Who was there?".
-/// E1: an untagged night of yours gets the quiet "Who was there? · Add people" row, until anyone
+/// E1: every night of yours gets the quiet row: "Who was there?", then "Anyone else?" once anyone
 /// is added. Offline: the few server calls go to `StubNetwork`.
 @MainActor
 final class ShareEndUntaggedTests: XCTestCase {
@@ -99,36 +99,57 @@ final class ShareEndUntaggedTests: XCTestCase {
 
     // MARK: E1: the untagged rule in the app
 
-    func testRowOnYourUntaggedNight() {
-        let ev = Evening(id: night, title: "WV Holiday Bar Crawl", person: "", date: "2026-12-12", stopIds: [])
-        XCTAssertTrue(UntaggedNight.showsAddPeopleRow(ev, tagged: [], tagsKnown: true))
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(ev, tagged: [], tagsKnown: false), "tags still loading")
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(ev, tagged: [sam], tagsKnown: true))
+    func testRowOnEveryNightOfYours() {
+        let ev = Evening(id: night, title: "WV Holiday Bar Crawl", person: "Maya", date: "2026-12-12", stopIds: [])
+        XCTAssertTrue(UntaggedNight.showsAddPeopleRow(ev, tagsKnown: true))
+        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(ev, tagsKnown: false), "tags still loading")
     }
 
     /// Your copy of a friend's night: someone tagged you, so it never asks.
     func testNoRowOnYourCopyOfAFriendsNight() {
         RankedCopies.record(source: "source-night", copy: night)
         let ev = Evening(id: night, title: "WV Holiday Bar Crawl", person: "", date: "2026-12-12", stopIds: [])
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(ev, tagged: [], tagsKnown: true))
+        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(ev, tagsKnown: true))
     }
 
-    /// Adding a name on "Who was there?" takes the row away.
-    func testAddingANameRemovesTheRow() throws {
-        let m = model(person: "")
-        m.addPeople(nightId: night, person: "Maya", friends: [])
-        let ev = try XCTUnwrap(m.db.evenings[night])
-        XCTAssertEqual(ev.person, "Maya")
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(ev, tagged: [], tagsKnown: true))
+    // MARK: Opened again with everyone filled in
+
+    private var samName: String { whoName(of: sam) }
+
+    func testAddingToANightKeepsWhoWasThere() {
+        let m = model(person: "Maya")
+        m.editPeople(nightId: night, person: "Maya", friends: [sam], opened: WhoPeople(person: "Maya", tagged: [])) { _, _ in }
+        XCTAssertEqual(WhoPeople(person: m.db.evenings[night]?.person ?? "", tagged: [sam]).pending, ["Maya"])
+        XCTAssertEqual(m.friendsOn(night, fetch: .idle).map(\.id), [sam.id])
     }
 
-    /// Tagging someone on Lore takes it away too.
-    func testTaggingSomeoneRemovesTheRow() throws {
-        let m = model(person: "")
-        m.addPeople(nightId: night, person: "", friends: [sam])
-        let ev = try XCTUnwrap(m.db.evenings[night])
-        let tagged = NightTagFetch.idle.friends(on: night, local: m.db.nightTags[night] ?? [])
-        XCTAssertEqual(tagged.map(\.id), [sam.id])
-        XCTAssertFalse(UntaggedNight.showsAddPeopleRow(ev, tagged: tagged, tagsKnown: true))
+    /// The tag came from the server: the copy of it read before goes with him.
+    func testTakingSomeoneOffHidesTheServersTagToo() {
+        let m = model(person: "\(samName) and Maya")
+        let server = NightTagFetch.loaded([night: [NightTag(friend: sam, stopId: nil)]])
+        let opened = WhoPeople(person: "\(samName) and Maya", tagged: [sam])
+        XCTAssertEqual(opened.pending, ["Maya"])
+        m.editPeople(nightId: night, person: "Maya", friends: [], opened: opened) { _, _ in }
+        XCTAssertEqual(m.db.evenings[night]?.person, "Maya")
+        XCTAssertTrue(m.friendsOn(night, fetch: server).isEmpty)
+    }
+
+    /// Theo becomes an account: the name goes, and so does the invite waiting under it.
+    func testMatchingANameDropsItsInvite() async {
+        let m = model(person: "Theo and Dev")
+        let dropped = expectation(description: "Theo's row")
+        m.editPeople(nightId: night, person: "Dev", friends: [sam],
+                     opened: WhoPeople(person: "Theo and Dev", tagged: [])) { names, _ in
+            XCTAssertEqual(names, ["Theo"])
+            dropped.fulfill()
+        }
+        await fulfillment(of: [dropped], timeout: 5)
+    }
+
+    func testSavingWithNoChangeKeepsTheTextAsTyped() {
+        let m = model(person: "Ben, Jake & Sam")
+        let opened = WhoPeople(person: "Ben, Jake & Sam", tagged: [])
+        m.editPeople(nightId: night, person: opened.person, friends: [], opened: opened) { _, _ in XCTFail("nobody went") }
+        XCTAssertEqual(m.db.evenings[night]?.person, "Ben, Jake & Sam")
     }
 }

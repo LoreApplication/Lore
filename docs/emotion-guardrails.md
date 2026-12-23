@@ -73,6 +73,8 @@ Every Lore feature should make people feel the right thing and never the wrong o
 
 ### Who was there / shared night
 - **Evoke:** togetherness. **Avoid:** exclusion and awkwardness.
+- Every night of yours keeps one quiet row (Dec 23): "Who was there?" with nobody on it, "Anyone else?" once someone is. No badge, no count, no reminder.
+- It opens with faces to tap: who you usually go out with, friends whose own logged night overlaps, then contacts on Lore. Lore asks for contacts with a single row, and only when access is missing and fewer than three people show. Never a pop-up. Blocked people never show.
 - Untagging is silent. Nobody sees "X removed you", and nothing tells someone they lost access to a night.
 - Nobody is told they weren't tagged, or who else was.
 - When someone removes another person's photo, line or stop, that person isn't told ("Sam isn't told").

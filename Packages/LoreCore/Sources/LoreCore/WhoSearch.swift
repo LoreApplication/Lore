@@ -5,8 +5,8 @@ import Foundation
 // "Who was there?" has one search field. As you type it looks in three places at once: people
 // you follow on Lore, people you've had on a night before (including names of people who aren't
 // on Lore), and your phone's contacts (only when Lore already has Contacts access). Results are
-// grouped "On Lore", "Your contacts" and "Recent". Before you type, the people you go out with
-// most show as one-tap faces. A name that matches nothing can be added as it is ("+ Add 'Theo'").
+// grouped "On Lore", "From your nights" and "Your contacts", in that order. Before you type,
+// one-tap faces show (`whoOpeningFaces`). A name that matches nothing can be added as it is ("+ Add 'Theo'").
 // Everything here is pure: the app hands in what it already has and draws the result.
 
 /// A name or handle as search compares it: single-spaced, lowercased, accents and width
@@ -207,46 +207,68 @@ public struct WhoSearchResults: Equatable {
     public var isEmpty: Bool { onLore.isEmpty && contacts.isEmpty && recent.isEmpty }
 }
 
+/// `whoSearch` over cards that haven't been indexed.
+public func whoSearch(_ query: String, friends: [SBFriend], past: [WhoPastPerson], contacts: [WhoContact],
+                      onNight: WhoPeople, addedPhones: [String] = [], limit: Int = 4) -> WhoSearchResults {
+    whoSearch(query, friends: friends, past: past, index: WhoContactIndex(contacts), onNight: onNight,
+              addedPhones: addedPhones, limit: limit, contactLimit: limit)
+}
+
 /// Searches people you follow, people from your past nights and your contacts together.
 /// Each group is best first: a first-name match before a last-name match before a handle
 /// match, then the people you've been out with most, then the most recent, then by name.
 /// Anyone already on the night is left out, as is a card whose number is already on it.
-/// A contact with exactly the name of a Lore result shows once, as the Lore account.
-public func whoSearch(_ query: String, friends: [SBFriend], past: [WhoPastPerson], contacts: [WhoContact],
-                      onNight: WhoPeople, addedPhones: [String] = [], limit: Int = 4) -> WhoSearchResults {
+/// A contact with exactly the name of a Lore result shows once, as the Lore account, and so does a
+/// card whose number is on Lore (`accounts`, by card id), found by the name on the card or their own.
+/// Blocked accounts never show.
+public func whoSearch(_ query: String, friends: [SBFriend], past: [WhoPastPerson], index: WhoContactIndex,
+                      accounts: [String: SBFriend] = [:], onNight: WhoPeople, addedPhones: [String] = [],
+                      blockedIds: Set<String> = [], limit: Int = 4, contactLimit: Int = 20) -> WhoSearchResults {
     guard !whoFold(query).isEmpty else { return WhoSearchResults() }
 
     var history: [String: WhoPastPerson] = [:]
     for p in past { if let f = p.friend { history[f.id] = p } }
 
+    // Cards that match. One whose number is on Lore stands for the account.
+    let found = index.matches(query)
+    var byCard: [String: WhoMatch] = [:]
+    for hit in found {
+        guard let account = accounts[hit.entry.contact.id] else { continue }
+        byCard[account.id] = min(byCard[account.id] ?? hit.match, hit.match)
+    }
+
     // On Lore: people you follow, then accounts from past nights you don't follow (tagging
-    // doesn't need a follow). One entry per account.
+    // doesn't need a follow), then your contacts' accounts. One entry per account.
+    let blocked = Set(blockedIds.map { $0.lowercased() })
     var seen = Set(onNight.tagged.map(\.id))
     var pool: [SBFriend] = []
-    for f in friends + past.compactMap(\.friend) where seen.insert(f.id).inserted { pool.append(f) }
+    for f in friends + past.compactMap(\.friend) + Array(accounts.values)
+    where !blocked.contains(f.id.lowercased()) && seen.insert(f.id).inserted { pool.append(f) }
     let onLore = pool.compactMap { f -> (SBFriend, WhoMatch)? in
-        whoMatch(query, name: whoName(of: f), handle: f.username).map { (f, $0) }
+        let own = whoMatch(query, name: whoName(of: f), handle: f.username)
+        return [own, byCard[f.id]].compactMap { $0 }.min().map { (f, $0) }
     }
     .sorted { a, b in
         if a.1 != b.1 { return a.1 < b.1 }
         let ha = history[a.0.id], hb = history[b.0.id]
         if (ha?.nights ?? 0) != (hb?.nights ?? 0) { return (ha?.nights ?? 0) > (hb?.nights ?? 0) }
         if (ha?.lastDate ?? "") != (hb?.lastDate ?? "") { return (ha?.lastDate ?? "") > (hb?.lastDate ?? "") }
-        return whoFold(whoName(of: a.0)) < whoFold(whoName(of: b.0))
+        let na = whoFold(whoName(of: a.0)), nb = whoFold(whoName(of: b.0))
+        return na != nb ? na < nb : a.0.id < b.0.id
     }
     .prefix(limit).map(\.0)
     let loreNames = Set(onLore.map { whoFold(whoName(of: $0)) })
 
-    let found = contacts.compactMap { c -> (WhoContact, WhoMatch)? in
-        // The name first: it rules out nearly every card, before its numbers are read.
-        guard let m = whoMatch(query, name: c.name),
-              !onNight.contains(name: c.name), !loreNames.contains(whoFold(c.name)),
-              !c.allPhones.contains(where: { n in addedPhones.contains { PhoneNumber.same($0, n) } }) else { return nil }
-        return (c, m)
-    }
-    .sorted { a, b in a.1 != b.1 ? a.1 < b.1 : whoFold(a.0.name) < whoFold(b.0.name) }
+    // The name ruled out nearly every card already, so few have their numbers compared.
     var seenCards = Set<String>()
-    let cards = found.map(\.0).filter { seenCards.insert($0.id).inserted }.prefix(limit)
+    var cards: [WhoContact] = []
+    for hit in found where cards.count < contactLimit {
+        let c = hit.entry.contact
+        guard accounts[c.id] == nil, !onNight.contains(name: c.name), !loreNames.contains(hit.entry.name),
+              !c.allPhones.contains(where: { n in addedPhones.contains { PhoneNumber.same($0, n) } }),
+              seenCards.insert(c.id).inserted else { continue }
+        cards.append(c)
+    }
 
     let recent = past.filter { p in
         p.friend == nil && !onNight.contains(name: p.name) && !loreNames.contains(whoFold(p.name))
@@ -261,7 +283,7 @@ public func whoSearch(_ query: String, friends: [SBFriend], past: [WhoPastPerson
     }
     .prefix(limit)
 
-    var results = WhoSearchResults(onLore: Array(onLore), contacts: Array(cards), recent: Array(recent))
+    var results = WhoSearchResults(onLore: Array(onLore), contacts: cards, recent: Array(recent))
     let typed = nameOnlyKey(query)
     results.exactRecent = results.recent.first { nameOnlyKey($0.name) == typed }
     results.addName = whoAddableName(query, results: results, past: past, onNight: onNight)

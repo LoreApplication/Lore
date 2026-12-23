@@ -250,7 +250,9 @@ struct LoreApp: App {
 ///   sign-up opened from an invite link holding a spot on WV Holiday Bar Crawl.
 ///   Each `night…` screen also takes `-dark` (`night-public-dark`): dark appearance.
 /// - `who`: "Who was there?" empty: the search field, the people you go out with most as faces,
-///   and From Contacts.
+///   and the contacts row when it's needed.
+/// - `who-match`, `who-contacts-ask`, `who-contacts-limited`, `edit-night-people` (`-dark`): matching
+///   an old night's name, the contacts row, and Edit night's faces (`WhoPeopleShots`).
 /// - `who-search`: "je" typed: On Lore (Jess, Jérémy, DJ Marco by handle), Your contacts (Jenna,
 ///   Alex Jensen) and Recent (Jessie, not on Lore).
 /// - `who-add`: "Theo" typed, matching nobody: "+ Add “Theo”".
@@ -602,6 +604,8 @@ struct ScreenshotHarness: View {
                 AddedNightShotScreen(name: name, auth: auth)
             // The invite loop: "Who was there?" with its one-tap suggestions, and asks (Dec 19).
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
+            // Matching a name, the contacts row, and Edit night's people (EditNightPeople.swift).
+            case let name where WhoPeopleShots.screens.contains(name): WhoPeopleShotScreen(name: name)
             // The motion pass: first run's backdrop with its strings hung, and the rank mid count.
             case let name where MotionShots.screens.contains(name): MotionShotScreen(name: name)
             case let name where NightAskShots.screens.contains(name): NightAskShotScreen(name: name)

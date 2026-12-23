@@ -86,7 +86,8 @@ enum CardInk {
 /// A Google Maps search link for a venue name. Tappable in the live SwiftUI
 /// card; in an exported image it renders as styled text (images can't carry links).
 func mapsURL(_ name: String) -> URL {
-    let q = name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+    // `.urlQueryAllowed` leaves "&", "+" and "=" as they are, so "Death & Co" searched for "Death ".
+    let q = SupabaseAPI.queryEncoded(name)
     return URL(string: "https://www.google.com/maps/search/?api=1&query=\(q)")
         ?? URL(string: "https://maps.google.com")!
 }

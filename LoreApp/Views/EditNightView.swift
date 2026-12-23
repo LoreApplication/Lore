@@ -44,6 +44,8 @@ struct EditNightView: View {
     @ObservedObject private var uploads = StopPhotoUploads.shared
     /// Stop ids when the sheet opened; a stop's offset here is its best guess at `sort_order`.
     @State private var openedStopIds: [String] = []
+    /// The night has been read into the fields.
+    @State private var populated = false
     @State private var photoIndex = NightPhotoIndex()
     /// A stop's picked photos are still loading. Save reads them once, then the sheet closes.
     @State private var photosLoading = false
@@ -287,7 +289,12 @@ struct EditNightView: View {
                 }
             }
         }
-        .onAppear { populate() }
+        // Once: appearing again (a picker over the whole screen closing) mustn't undo what was edited.
+        .onAppear {
+            guard !populated else { return }
+            populated = true
+            populate()
+        }
         .task {
             guard SupabaseAPI.isUUID(eveningId) else { return }
             tagFetch = await NightTagFetch.load(nightIds: [eveningId])

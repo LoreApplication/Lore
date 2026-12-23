@@ -1,0 +1,72 @@
+    1.7s start NewUserFirstNightTests.testNewUserFromAFriendsLinkIsCreditedToTheInviter cell=smoke-iphone15-light-default
+   24.9s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+   26.4s system alert "Allow “Lore” to use your location?": tapped Allow While Using App
+   37.7s open lore://invite/LOREFAKE
+   50.7s tap field 
+   53.1s type "Riley"
+   54.5s probe sign-up-name-from-link: 92 elements, snapshot 0.1 s
+   54.9s screenshot 01-sign-up-name-from-link
+   57.1s tap Continue
+   61.8s tap field you@email.com
+   64.1s type "riley@fake.lore"
+   67.6s tap field Password
+   69.2s type "lorefake1"
+   69.3s probe sign-up-filled-from-link: 86 elements, snapshot 0.1 s
+   69.6s screenshot 02-sign-up-filled-from-link
+   71.3s tap Sign up
+   73.0s tap I'm 18 or older
+   76.3s probe onboarding-from-link: 54 elements, snapshot 0.1 s
+   76.6s screenshot 03-onboarding-from-link
+   82.5s tap a first-run step
+   88.3s tap a first-run step
+  100.5s tap a first-run step
+  106.3s tap a first-run step
+  108.2s system alert "“Lore” would like to access your Contacts.": tapped Continue
+  121.0s tap a first-run step
+  129.4s tap a first-run step
+  133.7s tap a first-run step
+  138.6s tap a first-run step
+  142.5s tap a first-run step
+  147.0s tap a first-run step
+  151.1s tap a first-run step
+  156.0s tap a first-run step
+  161.6s tap a first-run step
+  166.0s tap a first-run step
+  170.2s tap a first-run step
+  174.6s tap a first-run step
+  178.5s tap a first-run step
+  182.5s tap a first-run step
+  186.4s tap a first-run step
+  191.8s tap a first-run step
+  198.5s tap a first-run step
+  204.5s tap a first-run step
+  209.1s tap a first-run step
+  213.8s tap a first-run step
+  218.4s tap a first-run step
+  224.2s tap a first-run step
+  229.4s tap a first-run step
+  235.0s tap a first-run step
+  240.1s tap a first-run step
+  245.4s tap a first-run step
+  250.3s tap a first-run step
+  254.3s tap a first-run step
+  258.4s tap a first-run step
+  260.3s screenshot failure
+  260.6s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore's better with
+your people." @18,105
+  48 id= "Find who's already here." @24,197
+  1 id= "Your web: you in the middle, and the people Lore finds around you." @26,246
+  48 id= "R" @157,377
+  48 id= "Matched privately. Names stay on your phone. Nothing is posted, and nobody is told." @18,629
+  43 id=lock "Lock" @28,638
+  48 id= "Matched privately. Names stay on your phone. Nothing is posted, and nobody is told." @53,635
+  9 id= "Privacy Policy" @53,670
+  9 id=perm.cta "Find my people" @24,733
+  9 id=chevron.left "Back" @16,54
+  1 id= "Step 4 of 6" @154,72
+  260.6s FAILED
+  260.6s app_errors reported by the app: 12
+  260.6s hangs: 2026-12-23T04:45:14.364Z main thread blocked 6.6 s
+

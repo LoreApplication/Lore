@@ -1,0 +1,73 @@
+  262.5s start NewUserFirstNightTests.testNewUserSignsUpLogsRanksAndSeesTheReveal cell=smoke-iphone15-light-default
+  273.5s launch scenario=new args=-LoreFakeServer new -settings.appearance light
+  283.4s tap field 
+  286.2s type "Casey"
+  287.6s probe sign-up-name: 92 elements, snapshot 0.1 s
+  287.9s screenshot 01-sign-up-name
+  290.0s tap Continue
+  293.0s tap field you@email.com
+  295.0s type "casey@fake.lore"
+  298.6s tap field Password
+  300.3s type "lorefake1"
+  300.4s probe sign-up-filled: 86 elements, snapshot 0.1 s
+  300.7s screenshot 02-sign-up-filled
+  302.6s tap Sign up
+  304.4s tap I'm 18 or older
+  307.0s probe onboarding: 54 elements, snapshot 0.7 s
+  307.3s screenshot 03-onboarding
+  312.9s tap a first-run step
+  317.8s tap a first-run step
+  323.0s tap a first-run step
+  331.0s tap a first-run step
+  336.2s tap a first-run step
+  339.9s tap a first-run step
+  343.3s tap a first-run step
+  346.9s tap a first-run step
+  351.3s tap a first-run step
+  355.5s tap a first-run step
+  359.7s tap a first-run step
+  363.4s tap a first-run step
+  367.0s tap a first-run step
+  371.3s tap a first-run step
+  376.0s tap a first-run step
+  381.4s tap a first-run step
+  385.8s tap a first-run step
+  389.7s tap a first-run step
+  393.3s tap a first-run step
+  396.8s tap a first-run step
+  400.4s tap a first-run step
+  404.2s tap a first-run step
+  408.1s tap a first-run step
+  411.6s tap a first-run step
+  415.1s tap a first-run step
+  419.3s tap a first-run step
+  423.0s tap a first-run step
+  428.7s tap a first-run step
+  432.7s tap a first-run step
+  439.1s tap a first-run step
+  445.2s tap a first-run step
+  450.5s tap a first-run step
+  455.1s tap a first-run step
+  459.6s tap a first-run step
+  463.8s tap a first-run step
+  468.0s tap a first-run step
+  472.2s tap a first-run step
+  481.9s tap a first-run step
+  487.3s tap a first-run step
+  489.2s screenshot failure
+  489.3s screen (at failure):
+  2 id= "Lore" @0,0
+  48 id= "Lore's better with
+your people." @18,105
+  48 id= "Find who's already here." @24,197
+  1 id= "Your web: you in the middle, and the people Lore finds around you." @26,246
+  48 id= "C" @157,377
+  48 id= "Matched privately. Names stay on your phone. Nothing is posted, and nobody is told." @18,629
+  43 id=lock "Lock" @28,638
+  48 id= "Matched privately. Names stay on your phone. Nothing is posted, and nobody is told." @53,635
+  9 id= "Privacy Policy" @53,670
+  9 id=perm.cta "Find my people" @24,733
+  9 id=chevron.left "Back" @16,54
+  1 id= "Step 4 of 6" @154,72
+  489.3s FAILED
+  489.3s app_errors reported by the app: 9

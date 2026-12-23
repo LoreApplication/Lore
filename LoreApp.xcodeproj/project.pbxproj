@@ -75,6 +75,8 @@
 		CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */; };
 		CB2E20022FF7504400395BE1 /* AlwaysLocationPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */; };
 		CB2D20322FF7504400395BE1 /* NewYearsLookViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */; };
+		CB2D30022FF7504400395BE1 /* ExplorePanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D30012FF7504400395BE1 /* ExplorePanelView.swift */; };
+		CB2D40022FF7504400395BE1 /* ExploreCardRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2D40012FF7504400395BE1 /* ExploreCardRowView.swift */; };
 		CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */; };
 		E7A10F010000000000000002 /* ExploreMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A10F020000000000000002 /* ExploreMapView.swift */; };
 		E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A30F020000000000000001 /* ExplorePhotos.swift */; };
@@ -305,6 +307,8 @@
 		CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionNudgeRow.swift; sourceTree = "<group>"; };
 		CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlwaysLocationPage.swift; sourceTree = "<group>"; };
 		CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewYearsLookViews.swift; sourceTree = "<group>"; };
+		CB2D30012FF7504400395BE1 /* ExplorePanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePanelView.swift; sourceTree = "<group>"; };
+		CB2D40012FF7504400395BE1 /* ExploreCardRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreCardRowView.swift; sourceTree = "<group>"; };
 		CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingBackdrop.swift; sourceTree = "<group>"; };
 		E7A10F020000000000000002 /* ExploreMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreMapView.swift; sourceTree = "<group>"; };
 		E7A30F020000000000000001 /* ExplorePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorePhotos.swift; sourceTree = "<group>"; };
@@ -565,6 +569,8 @@
 				CB2E10012FF7504400395BE1 /* PermissionNudgeRow.swift */,
 				CB2E20012FF7504400395BE1 /* AlwaysLocationPage.swift */,
 				CB2D20312FF7504400395BE1 /* NewYearsLookViews.swift */,
+				CB2D30012FF7504400395BE1 /* ExplorePanelView.swift */,
+				CB2D40012FF7504400395BE1 /* ExploreCardRowView.swift */,
 				CB2400032FF7504400395BE1 /* OnboardingBackdrop.swift */,
 				E7A10F020000000000000002 /* ExploreMapView.swift */,
 				E7A30F020000000000000001 /* ExplorePhotos.swift */,
@@ -1012,6 +1018,8 @@
 				CB2E10022FF7504400395BE1 /* PermissionNudgeRow.swift in Sources */,
 				CB2E20022FF7504400395BE1 /* AlwaysLocationPage.swift in Sources */,
 				CB2D20322FF7504400395BE1 /* NewYearsLookViews.swift in Sources */,
+				CB2D30022FF7504400395BE1 /* ExplorePanelView.swift in Sources */,
+				CB2D40022FF7504400395BE1 /* ExploreCardRowView.swift in Sources */,
 				CB2400042FF7504400395BE1 /* OnboardingBackdrop.swift in Sources */,
 				E7A10F010000000000000002 /* ExploreMapView.swift in Sources */,
 				E7A30F010000000000000001 /* ExplorePhotos.swift in Sources */,

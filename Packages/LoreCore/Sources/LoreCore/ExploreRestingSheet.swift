@@ -13,9 +13,4 @@ public enum ExploreRestingSheet {
     public static func height(fit: Double, cap: Double, ceiling: Double, bottomRoom: Double) -> Double {
         min(fit, max(cap, min(content(fit: fit, bottomRoom: bottomRoom), ceiling)))
     }
-
-    /// Whether a sheet this tall shows the whole peek, so it needn't scroll.
-    public static func fits(height: Double, fit: Double, bottomRoom: Double) -> Bool {
-        height >= content(fit: fit, bottomRoom: bottomRoom)
-    }
 }

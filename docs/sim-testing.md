@@ -87,6 +87,9 @@ To look around by hand: in Xcode, edit the `LoreSimTests` scheme → Run → Arg
    filled in, Sam signs up (18+) and the night is claimed. Sam sees it in his feed as a night he
    was at, adds it and finds it in his Nights. Noah opens Lore again: Sam is tagged on the night
    and in Your people. Three launches and two rankings, several minutes: nightly only.
+9. **Explore's panel** (`ExplorePanelJourneyTests.swift`): swipe the night cards sideways, raise the
+   panel to the whole screen, scroll its list, pull it back down with one finger, then the handle
+   and the Map button. Nightly, or by name with Run workflow.
 
 Each journey saves screenshots at its key steps and a `steps.log`.
 

@@ -2,7 +2,8 @@ import SwiftUI
 import LoreCore
 
 // Explore (behind `LaunchFlags.exploreTab`), v3 (Noah, Dec 18; prototype /explore-v2): a
-// full-bleed night map with one floating search bar and a bottom sheet (peek, half, full).
+// full-bleed night map with one floating search bar and a bottom sheet (low, or the whole screen;
+// ExplorePanelView.swift).
 //
 // - The city: soft glows where nights are for the window, a few twinkling lights at the
 //   liveliest, the areas' names and up to 4 of your people's faces. No routes at rest.
@@ -10,7 +11,7 @@ import LoreCore
 //   places as type badges and draws the night's route with numbered stops. The sheet becomes a
 //   pager of the area's nights; paging redraws the route. ✕ or a tap outside: back to the city.
 // - The resting sheet stays low (about 30% of the screen): a live line, the time tabs and one
-//   row of compact night cards, which is the night browser. Pull it up for photo rows and, for
+//   row of compact night cards, which is the night browser: swiping it moves the map to each night. Pull it up for photo rows and, for
 //   someone new, shelves of recommendations.
 //
 // Launch 1.1's revamp (Option A, Facelift v2): the sheet's headline and its sections are big,
@@ -20,18 +21,16 @@ import LoreCore
 // docs/emotion-guardrails.md, Map / Tonight / explore: only posted nights, never anyone's
 // location or "out right now", no counts of people, and copy that invites.
 
-enum ExploreDetent: CaseIterable { case peek, half, full }
-
 struct ExploreView: View {
     @ObservedObject var model: AppModel
     /// Owned by RootView, so the window and the loaded nights survive switching tabs.
     @ObservedObject var explore: ExploreModel
     /// Opens the add flow (the quiet "Tag your people" row).
     var onLogNight: () -> Void = {}
-    /// Screenshots: start with a route picked, an area open, the search open, or the sheet up.
+    /// Screenshots: start with a route picked, an area open, the search open, or the sheet up
+    /// (or `stoppedAt` part of the way, as under a finger).
     private let initialSelection: String?
     private let initialArea: String?
-    private let initialDetent: ExploreDetent
     private let initialSearch: PeopleSearchFixture?
     private let skipsLoad: Bool
 
@@ -45,6 +44,13 @@ struct ExploreView: View {
     @State private var scope: ExploreScope = .friends
     /// Your blue dot's latest fix, for Near me. Kept on the phone, never sent anywhere.
     @State private var userCoordinate: ExploreCoordinate?
+    /// The night card the low sheet's row last stopped on, and the night the map drew for it (until
+    /// something opens or closes).
+    @State private var stoppedCard: String?
+    @State private var glidedId: String?
+    /// The cards moved the map. Until a hand does, the lists stay as they are: they follow the
+    /// map's middle, and would change under the finger that's swiping them.
+    @State private var cardsMovedMap = false
     /// The night the pager shows; follows `selectedId`.
     @State private var pageId: String?
     @State private var revealCount = 0
@@ -52,13 +58,21 @@ struct ExploreView: View {
     @State private var camera: ExploreCameraRequest?
     @State private var cameraCounter = 0
     @State private var center: ExploreCoordinate?
-    @State private var detent: ExploreDetent = .peek
+    @State private var detent: ExploreDetent
+    /// The sheet's height, frame by frame. Not observed here: a drag rebuilds nothing below.
+    @State private var panel: ExplorePanelMotion
+    /// The raised sheet's list is built just after Explore opens (or as a finger lands on the
+    /// sheet), so it's there under the cards from the first point of a drag.
+    @State private var listReady: Bool
     @State private var searchOpen = false
     @State private var firstRunNote = !ExploreFirstRun.noteDismissed
     @State private var share: ExploreShareItem?
     @State private var recapId: String?
     @State private var peekHeight: CGFloat = 190
-    /// The search bar, measured from the top: the sheet stops below it.
+    @State private var peekMeasured = false
+    /// The open night's own height, once it's laid out.
+    @State private var focusHeight: CGFloat?
+    /// The search bar, measured from the top: the sheet's handle stops below it.
     @State private var topBarHeight: CGFloat = 0
     /// The live line's turn: it rotates through the peek's line and the trends.
     @State private var liveIndex = 0
@@ -98,22 +112,23 @@ struct ExploreView: View {
     @ScaledMetric(relativeTo: .body) private var peekFloor: CGFloat = 150
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
-    @GestureState private var drag: CGFloat = 0
-    /// The lists below, kept while the sheet is dragged (`ExploreListsCache`).
+    /// The lists below, kept until what they're made from changes (`ExploreListsCache`).
     @State private var cache = ExploreListsCache()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.nightScoresVisible) private var friendScoresVisible
 
     init(model: AppModel, explore: ExploreModel, loads: Bool = true, onLogNight: @escaping () -> Void = {},
-         selected: String? = nil, area: String? = nil, detent: ExploreDetent = .peek,
-         search: PeopleSearchFixture? = nil, firstRunNote: Bool? = nil) {
+         selected: String? = nil, area: String? = nil, detent: ExploreDetent = .low,
+         stoppedAt: Double? = nil, search: PeopleSearchFixture? = nil, firstRunNote: Bool? = nil) {
         self._model = ObservedObject(wrappedValue: model)
         self._explore = ObservedObject(wrappedValue: explore)
         self.onLogNight = onLogNight
         self.initialSelection = selected
         self.initialArea = area
-        self.initialDetent = detent
+        self._detent = State(initialValue: detent)
+        self._panel = State(initialValue: ExplorePanelMotion(detent: detent, stoppedAt: stoppedAt))
+        self._listReady = State(initialValue: detent == .full || stoppedAt != nil)
         self.initialSearch = search
         self.skipsLoad = !loads
         // Opens on where you are when location is allowed (Near me), else on your people's nights.
@@ -286,7 +301,9 @@ struct ExploreView: View {
     private var screen: some View {
         GeometryReader { geo in
             let total = geo.size.height
-            let sheetHeight = height(focusOpen ? .peek : detent, total: total)
+            // The low sheet's or the open night's: raising the sheet covers the map, and changes
+            // nothing on it.
+            let sheetHeight = lowHeight(total: total)
             let pinsFit = Self.showsPins(total: total, sheet: sheetHeight, topBar: topBarHeight)
             let mapTop: CGFloat = pinsFit ? geo.safeAreaInsets.top + topBarHeight : 0
             let faces: [ExploreFaceSpot] = pinsFit
@@ -294,7 +311,7 @@ struct ExploreView: View {
             ZStack(alignment: .top) {
                 ExploreMapView(routes: allRoutes, highlights: highlights, focus: mapFocus,
                                faces: faces,
-                               dark: scheme == .dark, selectedId: selectedId, revealCount: revealCount, camera: camera,
+                               dark: scheme == .dark, selectedId: selectedId ?? glidedId, revealCount: revealCount, camera: camera,
                                showsUserLocation: LocationManager.shared.hasPermission,
                                // Decoration gives way to reading at the accessibility sizes.
                                showsLights: pinsFit && !typeSize.isAccessibilitySize,
@@ -310,12 +327,16 @@ struct ExploreView: View {
                                onFace: { area, night in openArea(area, at: night) },
                                onTapOutside: { backToCity() },
                                onCenterChange: { c in
+                                   if cardsMovedMap { return }
                                    if center == nil || center!.distance(to: c) > 2000 { center = c }
                                    // The server layers follow the map once it's far from where
                                    // they were asked for.
                                    if !skipsLoad { explore.mapMoved(to: c) }
                                },
-                               onMovedByHand: { if !movedByHand { movedByHand = true } },
+                               onMovedByHand: {
+                                   if !movedByHand { movedByHand = true }
+                                   if cardsMovedMap { cardsMovedMap = false }
+                               },
                                onUserLocation: { c in
                                    // Only a real move (200 m) reorders the nights, so cards don't
                                    // shuffle while you swipe.
@@ -328,6 +349,7 @@ struct ExploreView: View {
                                })
                     .ignoresSafeArea(edges: .top)
                     .accessibilityLabel("Map of nights")
+                    .accessibilityHidden(coversMap)
 
                 // A soft scrim under the status bar and the search bar.
                 LinearGradient(colors: [(scheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.7)), .clear],
@@ -336,6 +358,7 @@ struct ExploreView: View {
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
 
+                // Over the sheet, which comes up behind it.
                 searchBar
                     .padding(.horizontal, Theme.spaceLG)
                     .padding(.top, Theme.spaceSM)
@@ -344,12 +367,16 @@ struct ExploreView: View {
                             .onAppear { topBarHeight = g.size.height + Theme.spaceSM }
                             .onChange(of: g.size.height) { _, h in topBarHeight = h + Theme.spaceSM }
                     })
+                    .zIndex(1)
 
-                if locationAllowed && !focusOpen {
+                // Not where a tall sheet (large text) leaves it no map to sit on.
+                if locationAllowed && !focusOpen && total - sheetHeight - topBarHeight >= Self.locateRoom {
                     locateButton
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .padding(.trailing, Theme.spaceLG)
-                        .padding(.bottom, min(sheetHeight, total * 0.7) + Theme.spaceMD)
+                        .padding(.bottom, Theme.spaceMD)
+                        .modifier(ExplorePanelRider(motion: panel))
+                        .accessibilityHidden(coversMap)
                         .transition(.opacity)
                 }
 
@@ -357,14 +384,20 @@ struct ExploreView: View {
                     WeekMapLegend()
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                         .padding(.leading, Theme.spaceLG)
-                        .padding(.bottom, min(sheetHeight, total * 0.7) + Theme.spaceMD)
+                        .padding(.bottom, Theme.spaceMD)
+                        .modifier(ExplorePanelRider(motion: panel))
+                        .accessibilityHidden(coversMap)
                         .allowsHitTesting(false)
                 }
 
-                if pinsFit && !focusOpen && !skipsLoad { firstPlaceSpot(above: min(sheetHeight, total * 0.7)) }
+                sheet(total: total, safeTop: geo.safeAreaInsets.top)
 
-                sheet(total: total)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
+                if coversMap {
+                    ExploreMapButton { panel.go(to: .low) }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, Self.plusOverhang + Theme.spaceLG)
+                        .transition(.opacity)
+                }
 
                 if searchOpen {
                     PeopleSearchView(nights: LibrarySearch.nights(model.db), places: LibrarySearch.places(model.db),
@@ -377,6 +410,7 @@ struct ExploreView: View {
                                      },
                                      fixture: initialSearch)
                         .transition(.opacity)
+                        .zIndex(2)
                 }
             }
         }
@@ -394,7 +428,6 @@ struct ExploreView: View {
                            isPresented: Binding(get: { recapId != nil }, set: { if !$0 { recapId = nil } }))
         }
         .task {
-            detent = initialDetent
             if initialSearch != nil { searchOpen = true }
             if locationAllowed, userCoordinate == nil {
                 userCoordinate = LocationManager.shared.lastKnownCoordinate
@@ -473,18 +506,11 @@ struct ExploreView: View {
         .accessibilityIdentifier("explore.search")
     }
 
-    /// The first saved place's star (FirstStepsViews.swift), where the legend goes once there's one.
-    private func firstPlaceSpot(above sheet: CGFloat) -> some View {
-        let legend: CGFloat = weekSaved.dots.isEmpty ? 0 : 36
-        return FirstPlaceSpot(saved: !weekSaved.rows.isEmpty, onSaved: { Task { await weekSaved.refresh() } })
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .padding(.leading, Theme.spaceLG)
-            .padding(.bottom, sheet + Theme.spaceMD + legend)
-    }
-
     /// Near me (was a Near me / Friends' nights switch): frames the map around you.
     private var locateButton: some View {
         Button(action: {
+            glidedId = nil
+            cardsMovedMap = false
             if scope == .nearMe { frameMap(animated: true) } else { scope = .nearMe }
         }) {
             Image(systemName: scope == .nearMe ? "location.fill" : "location")
@@ -527,6 +553,9 @@ struct ExploreView: View {
         return accessibility ? underTopBar : min(total * 0.62, underTopBar)
     }
 
+    /// The least open map that still fits the 48 pt locate button and its margins.
+    static let locateRoom: CGFloat = 72
+
     /// The least open map that still fits a face with its area's name above it.
     static let pinRoom: CGFloat = 100
 
@@ -537,15 +566,10 @@ struct ExploreView: View {
         total - sheet - topBar >= pinRoom
     }
 
-    /// The raised sheet stops under the search bar at every text size.
+    /// The raised sheet's handle stops under the search bar at every text size; its page goes on to
+    /// the top of the screen (`ExplorePanelBounds.approach`).
     static func fullHeight(total: CGFloat, topBar: CGFloat) -> CGFloat {
         max(total - max(72, topBar), total * 0.5)
-    }
-
-    /// Half the screen, or the whole peek when that's taller. At the accessibility sizes it's as
-    /// tall as the peek may get, so there's always something of the list to see.
-    static func halfHeight(total: CGFloat, fit: CGFloat, peekCap: CGFloat, accessibility: Bool) -> CGFloat {
-        max(total * 0.5, accessibility ? peekCap : min(fit, peekCap))
     }
 
     /// The resting sheet's share of the screen (Noah, Dec 18: bottom bars covered half the map).
@@ -568,97 +592,91 @@ struct ExploreView: View {
     static func timeTabsWrap(_ size: DynamicTypeSize) -> Bool { size.isAccessibilitySize }
 
     /// The first-run privacy line stays on the resting peek, where the subtitle goes, so it shows
-    /// at every text size without making the peek taller; in the half and full sheets it leads
-    /// the list, and under an open night it isn't shown.
-    static func pinsFirstRunNote(shown: Bool, cardOpen: Bool, detent: ExploreDetent) -> Bool {
-        shown && !cardOpen && detent == .peek
+    /// at every text size without making the peek taller. It stays there as the sheet is raised (it
+    /// used to jump into the list under your finger); under an open night it isn't shown.
+    static func pinsFirstRunNote(shown: Bool, cardOpen: Bool) -> Bool {
+        shown && !cardOpen
     }
 
     private var notePinned: Bool {
-        Self.pinsFirstRunNote(shown: firstRunNote, cardOpen: focusOpen, detent: detent)
+        Self.pinsFirstRunNote(shown: firstRunNote, cardOpen: focusOpen)
     }
 
-    /// The empty room that's in `peekHeight` under the peek's last row: only the resting peek has it.
-    private var restingBottomRoom: CGFloat { detent == .peek ? Self.peekBottomRoom : 0 }
-
-    private func height(_ d: ExploreDetent, total: CGFloat) -> CGFloat {
-        let fit = max(peekHeight, peekFloor)
-        switch d {
-        case .peek:
-            let cap = focusOpen ? peekCap(total)
-                                : Self.restingCap(total: total, accessibility: typeSize.isAccessibilitySize,
-                                                  topBar: topBarHeight)
-            if focusOpen { return min(fit, cap) }
-            return CGFloat(ExploreRestingSheet.height(fit: Double(fit), cap: Double(cap), ceiling: Double(peekCap(total)),
-                                                      bottomRoom: Double(restingBottomRoom)))
-        case .half: return Self.halfHeight(total: total, fit: fit, peekCap: peekCap(total),
-                                           accessibility: typeSize.isAccessibilitySize)
-        case .full: return Self.fullHeight(total: total, topBar: topBarHeight)
-        }
+    /// The low sheet's height, or the open night's.
+    private func lowHeight(total: CGFloat) -> CGFloat {
+        if focusOpen { return min(max(focusHeight ?? peekHeight, peekFloor), peekCap(total)) }
+        let cap = Self.restingCap(total: total, accessibility: typeSize.isAccessibilitySize, topBar: topBarHeight)
+        return CGFloat(ExploreRestingSheet.height(fit: Double(max(peekHeight, peekFloor)), cap: Double(cap),
+                                                  ceiling: Double(peekCap(total)),
+                                                  bottomRoom: Double(Self.peekBottomRoom)))
     }
 
-    private func sheet(total: CGFloat) -> some View {
-        let base = height(focusOpen ? .peek : detent, total: total)
-        let h = min(max(base - drag, height(.peek, total: total) * 0.85), total - 40)
-        // At rest, empty room under the night cards may run off the sheet without it scrolling.
-        let peekFits = focusOpen
-            ? height(.peek, total: total) >= peekHeight
-            : ExploreRestingSheet.fits(height: Double(height(.peek, total: total)), fit: Double(peekHeight),
-                                       bottomRoom: Double(restingBottomRoom))
-        return VStack(spacing: 0) {
-            Capsule().fill(Theme.textSecondary.opacity(0.4)).frame(width: 36, height: 5)
-                .padding(.top, Theme.spaceSM).padding(.bottom, 6)
-                .accessibilityHidden(true)
-            // One scroll view for the sheet's content: at peek it only scrolls when the content is
-            // taller than the peek can be (large text), so nothing is ever cut off.
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if focusOpen { focusSheet(selected) } else { peek }
-                    }
-                    .padding(.bottom, focusOpen ? Self.footerBottomRoom : (detent == .peek ? Self.peekBottomRoom : 0))
-                    .background(GeometryReader { g in
-                        // Measured directly (not through a preference), so the sheet always fits
-                        // the peek or the open night, raised + included.
-                        Color.clear
-                            .onAppear { peekHeight = g.size.height + 19 }
-                            .onChange(of: g.size.height) { _, h in peekHeight = h + 19 }
+    private func panelBounds(total: CGFloat) -> ExplorePanelBounds {
+        let low = lowHeight(total: total)
+        let full = Self.fullHeight(total: total, topBar: topBarHeight)
+        // Short of the tallest low sheet, so over the map its corners are always round.
+        let approach = min(160, full - peekCap(total))
+        return ExplorePanelBounds(low: Double(low), full: Double(focusOpen ? low : full), ceiling: Double(full),
+                                  approach: Double(approach), closes: focusOpen)
+    }
+
+    /// The raised sheet is all there is to see and touch: the map is behind it.
+    private var coversMap: Bool { detent == .full && !focusOpen }
+
+    private func sheet(total: CGFloat, safeTop: CGFloat) -> some View {
+        let bounds = panelBounds(total: total)
+        let measured = topBarHeight > 0 && peekMeasured
+        return ExplorePanelView(motion: panel, bounds: bounds, total: total, safeTop: safeTop, detent: detent) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) { peek }
+                    // Always there, so nothing under it moves as the sheet is raised.
+                    .padding(.bottom, Self.peekBottomRoom)
+                    .background(sheetProbe { h in
+                        peekHeight = h
+                        peekMeasured = true
                     })
-                    if !focusOpen && detent != .peek {
-                        list.padding(.bottom, 40)
-                    }
+                if listReady {
+                    list
+                        // Closer to the cards, still out of sight below the low sheet.
+                        .padding(.top, -Theme.spaceMD)
+                        // Clear of the Map button.
+                        .padding(.bottom, 104)
+                        .accessibilityHidden(detent == .low)
                 }
             }
-            .scrollDisabled((focusOpen || detent == .peek) && peekFits)
+        } night: {
+            VStack(alignment: .leading, spacing: 0) { focusSheet(selected) }
+                .padding(.bottom, Self.footerBottomRoom)
+                .background(sheetProbe { h in focusHeight = h })
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: h, alignment: .top)
-        // Solid: at 97% the map's names showed through behind the words. The star trails are on the
-        // sheet, never over the map, and stay put on the screen as the sheet is dragged.
-        .background { TabSkyGround(tab: .explore, edges: []) }
-        .clipShape(UnevenRoundedRectangle(topLeadingRadius: Facelift.Radius.cardLarge,
-                                          topTrailingRadius: Facelift.Radius.cardLarge, style: .continuous))
-        .shadow(color: .black.opacity(0.3), radius: 16, y: -2)
-        .gesture(DragGesture(minimumDistance: 8)
-            .updating($drag) { v, state, _ in state = v.translation.height }
-            .onEnded { v in settle(predicted: v.predictedEndTranslation.height, total: total) })
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.86), value: detent)
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.86), value: focusOpen)
-        .accessibilityAction(named: Text(detent == .peek ? "Show more" : "Show less")) {
-            // With a night open the sheet shows the night whatever the detent: changing it then
-            // did nothing you could see, and the list came up raised after ✕.
-            guard !focusOpen else { return }
-            detent = detent == .peek ? .half : .peek
+        .onChange(of: measured ? bounds : nil, initial: true) { _, new in
+            if let new { panel.place(new) }
+        }
+        .onChange(of: detent) { _, new in panel.go(to: new) }
+        // The next night starts from its own height.
+        .onChange(of: focusOpen) { _, open in if !open { focusHeight = nil } }
+        .onReceive(panel.events) { event in
+            switch event {
+            case .settling(let new): withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { detent = new }
+            case .pulledClosed: backToCity()
+            case .grabbed: if !listReady { listReady = true }
+            }
+        }
+        .task {
+            // After the screen's first frames, so opening Explore stays quick.
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            if !Task.isCancelled { listReady = true }
         }
     }
 
-    private func settle(predicted: CGFloat, total: CGFloat) {
-        if focusOpen {
-            if predicted > 60 { backToCity() }
-            return
+    /// Measures what's in the sheet, handle included, directly (not through a preference), so the
+    /// sheet always fits the peek or the open night.
+    private func sheetProbe(_ found: @escaping (CGFloat) -> Void) -> some View {
+        GeometryReader { g in
+            Color.clear
+                .onAppear { found(g.size.height + ExplorePanelHandle.height) }
+                .onChange(of: g.size.height) { _, h in found(h + ExplorePanelHandle.height) }
         }
-        let current = height(detent, total: total) - predicted
-        detent = ExploreDetent.allCases.min { abs(height($0, total: total) - current) < abs(height($1, total: total) - current) } ?? .peek
     }
 
     // MARK: Peek
@@ -828,16 +846,47 @@ struct ExploreView: View {
                 HStack(alignment: .top, spacing: Theme.spaceMD) { nightRowCards }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Theme.spaceLG)
+                    .background(settleProbe)
             } else {
                 LazyHStack(spacing: Theme.spaceMD) { nightRowCards }
                     .padding(.horizontal, Theme.spaceLG)
+                    .background(settleProbe)
             }
         }
-        // The sheet turns scrolling off while the peek fits; the row turns it back on for itself
-        // (`ExploreCardPager`).
+        .scrollTargetBehavior(ExploreCardSnap(count: browseRoutes.count, card: compactCardWidth))
+        // The sheet turns its scrolling off under an open night; its rows aren't part of that.
         .environment(\.isScrollEnabled, true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Browse nights")
+    }
+
+    /// Wide enough for "WV Holiday Bar Crawl" beside its photo.
+    private var compactCardWidth: CGFloat { typeSize.isAccessibilitySize ? 300 : 288 }
+
+    private var settleProbe: some View {
+        ExploreRowSettleProbe { offset, viewport in rowStopped(at: offset, viewport: viewport) }
+    }
+
+    /// A swipe stopped on another card in the low sheet: a light tick, and the map glides to its
+    /// night and draws its route. Nothing opens; that's still a tap.
+    private func rowStopped(at offset: CGFloat, viewport: CGFloat) {
+        guard detent == .low, !focusOpen else { return }
+        let routes = browseRoutes
+        let row = ExploreCardRow(count: routes.count, card: compactCardWidth, viewport: viewport)
+        guard let i = row.index(at: Double(offset)), routes.indices.contains(i) else { return }
+        let route = routes[i]
+        guard route.id != (stoppedCard ?? routes.first?.id) else { return }
+        stoppedCard = route.id
+        FaceliftHaptics.selection()
+        dropPlaceLookup()
+        explore.settleWindow()
+        atPlace = false
+        // A load that lands now leaves the map here.
+        movedByHand = true
+        cardsMovedMap = true
+        glidedId = route.id
+        let areaId = ExploreNeighbourhoods.area(of: route)?.id
+        draw(route, in: highlights.first { $0.id == areaId }, animate: true)
     }
 
     /// The cards on screen when Explore opens rise in one after another, as on the feed; each
@@ -847,6 +896,7 @@ struct ExploreView: View {
             Button(action: { openNightCard(r.id) }) { compactCard(r) }
                 .buttonStyle(.pressResponse)
                 .accessibilityHint("Opens the night on the map")
+                .accessibilityIdentifier("explore.card.\(i)")
                 .riseIn(i, scope: "explore")
         }
     }
@@ -874,8 +924,7 @@ struct ExploreView: View {
             .multilineTextAlignment(.leading)
         }
         .padding(Theme.spaceSM)
-        // Wide enough for "WV Holiday Bar Crawl" beside its photo.
-        .frame(width: large ? 300 : 288, alignment: .leading)
+        .frame(width: compactCardWidth, alignment: .leading)
         .frame(maxHeight: large ? .infinity : nil, alignment: .topLeading)
         .background(Theme.surface, in: shape)
         .overlay(shape.strokeBorder(Facelift.Colors.glassLine, lineWidth: 1))
@@ -915,16 +964,13 @@ struct ExploreView: View {
         }
     }
 
-    // MARK: Half and full
+    // MARK: Raised
 
-    /// The first-run line, Tag your people, then the sections in `ExploreListOrder`'s order as
+    /// Tag your people, then the sections in `ExploreListOrder`'s order as
     /// rows of cards, and the New here shelves (they come up the list for someone new).
     @ViewBuilder private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
             if LaunchFlags.weekRhythm { weekSections }
-            if firstRunNote && !notePinned {
-                firstRunNoteRow.tabSkyScrim().padding(.horizontal, Theme.spaceXL).padding(.top, Theme.spaceSM)
-            }
             // Not while the first load is out or failed: an empty map then isn't "none of your
             // people posted".
             if ExplorePeekCopy.showsTagRow(friendRoutes: friendRoutes.count, phase: loadPhase) { tagRow }
@@ -1595,13 +1641,15 @@ struct ExploreView: View {
         atPlace = false
         areaPaging = true
         focusArea = ExploreArea(id: h.id, name: h.name)
-        detent = .peek
+        detent = .low
         let nights = ExploreHighlights.routes(in: h, from: lists.everyInOrder)
         if let first = nights.first(where: { $0.id == night }) ?? nights.first {
             select(first.id, animate: animate, area: h)
         } else {
             revealTask?.cancel()
             selectedId = nil
+            glidedId = nil
+            cardsMovedMap = false
             pageId = nil
             revealCount = 0
             if let region = ExploreHighlights.focusRegion(h, route: nil) { fly(to: roomy(region), animated: animate) }
@@ -1622,10 +1670,17 @@ struct ExploreView: View {
             focusArea = ExploreNeighbourhoods.area(of: route)
         }
         openPick = route.kind == .pick ? route : nil
+        glidedId = nil
+        cardsMovedMap = false
         selectedId = id
         if pageId != id { pageId = id }
         let areaId = area?.id ?? focusArea?.id
-        let h = area ?? highlights.first { $0.id == areaId }
+        draw(route, in: area ?? highlights.first { $0.id == areaId }, animate: animate)
+    }
+
+    /// Flies the map to a night and draws its route stop by stop.
+    private func draw(_ route: ExploreRoute, in h: ExploreHighlight?, animate: Bool) {
+        revealTask?.cancel()
         if let region = ExploreHighlights.focusRegion(h, route: route) {
             fly(to: roomy(region), animated: animate)
         }
@@ -1636,7 +1691,7 @@ struct ExploreView: View {
             for step in steps.dropFirst() {
                 // The whole route in about 0.6 s.
                 try? await Task.sleep(nanoseconds: UInt64(600_000_000 / max(steps.count - 1, 1)))
-                guard !Task.isCancelled, selectedId == id else { return }
+                guard !Task.isCancelled, (selectedId ?? glidedId) == route.id else { return }
                 revealCount = step
             }
         }
@@ -1646,6 +1701,8 @@ struct ExploreView: View {
     private func closeFocus() {
         revealTask?.cancel()
         selectedId = nil
+        glidedId = nil
+        cardsMovedMap = false
         openPick = nil
         pageId = nil
         revealCount = 0
@@ -1680,7 +1737,7 @@ struct ExploreView: View {
         dropPlaceLookup()
         explore.settleWindow()
         closeFocus()
-        detent = .peek
+        detent = .low
         fly(to: region)
         atPlace = true
     }
@@ -1753,9 +1810,8 @@ struct ExploreView: View {
 
 /// The open night and the nights around it, one page each, swiped sideways.
 ///
-/// The sheet turns its own scrolling off while the card fits, so a vertical drag moves the sheet.
-/// SwiftUI passes that setting down the environment to every scroll view inside, which froze
-/// this row whenever the card fit (standard text), so the row turns scrolling back on for itself.
+/// SwiftUI passes "don't scroll" down the environment to every scroll view inside, which once froze
+/// this row whenever the sheet around it was still, so the row turns scrolling on for itself.
 struct ExploreCardPager<Card: View>: View {
     let routes: [ExploreRoute]
     @Binding var page: String?

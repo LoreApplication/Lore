@@ -82,7 +82,7 @@ lognight-sun-dark lognight-stars-dark lognight-stops-dark lognight-named-dark lo
 lognight-showdown-dark lognight-faceoff-dark lognight-reveal-dark lognight-reveal-good-dark lognight-reveal-meh-dark lognight-reveal-reduce-dark lognight-end-dark lognight-stops lognight-photos lognight-gut lognight-reveal lognight-end
 rank-recapcard rank-recap rank-recap-dark rank-recapimage rank-year rank-year@2 rank-year@3 rank-year-dark
 rank-profile-top10 rank-board-top10 rank-reveal rank-reveal-dark
-rank-gut rank-showdown rank-compare rank-night
+rank-gut rank-showdown rank-compare rank-night rank-night-dark
 profile-v2-people@2 profile-v2-nights@2 profile-v2-nights@3 profile-v2-nights-untagged@2
 profile-v2-nights-untagged@3 profile-v2-gallery@2 people-web-8@2 people-web-40@2 people-web-follows@2
 people-web-friend@2 people-web-xl@2 people-web-xl@3 people-list@2 people-list-empty@2 shelf-own-hidden@2
@@ -99,7 +99,7 @@ share-card-sky share-card-sky-dark"
 # Only at the accessibility sizes, after the list above: the next page down (`@2`) of screens whose
 # content or buttons are below the fold there.
 XL_SCREENS="rank-recap@2 rank-reveal@2 rank-year@4 rank-profile-top10@2 rank-showdown@2
-rank-compare@2 rank-night@2
+rank-compare@2 rank-night@2 rank-night-dark@2
 log-draft@2 log-empty@2 stop-search-map@2 who-selected@2 who-contacts@2 who-contacts@3 who-faster@2
 who-faster@3 who-invite-batch@2 autodraft-card@2 autodraft-photo-ask@2 autodraft-photo-ask@3 autodraft-log@2
 login-failed@2 age-gate-signup@2 signup-after-failed-login@2 signup-first-launch@2 signup-first-launch@3

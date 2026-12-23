@@ -151,8 +151,10 @@ public struct OutboxNight: Codable, Identifiable {
     public var isOnlyAnEdit: Bool { keptForEdit == true && tags.isEmpty && photos.isEmpty }
 
     /// Like `isOnlyAnEdit`, but it may hold friend tags too (a name linked to a friend on a night
-    /// that was saved long ago). Also never sent as a new night: its tags go on their own.
-    public var goesAsEdit: Bool { keptForEdit == true && photos.isEmpty }
+    /// that was saved long ago), or someone to take off (`keptForUntag`). Also never sent as a new
+    /// night: its tags go on their own. The library has the night, so without an unsent edit the kept
+    /// copy never goes over it, and a night gone from the library stays gone.
+    public var goesAsEdit: Bool { (keptForEdit == true || keptForUntag == true) && photos.isEmpty }
 
     /// Kept for an edit or a tag, and both have landed: nothing is left to send. Someone still to
     /// take off (`untags`) is something left.
@@ -422,6 +424,11 @@ public struct OutboxNight: Codable, Identifiable {
     /// off. The record already follows every edit (`refreshed`); the night goes again as it stands.
     /// `base` is the night before this edit. Only the oldest unsent edit's is kept.
     public mutating func editFailed(removed: [String] = [], base: NightEditSnapshot? = nil) {
+        // Kept to take someone off, and now for an edit too: it isn't done when they're off.
+        if keptForUntag == true {
+            keptForUntag = nil
+            keptForEdit = true
+        }
         if unsentEdits == 0 {
             editBase = base
             editSent = nil

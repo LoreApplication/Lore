@@ -495,7 +495,8 @@ public enum WeekFeed {
     }
 
     /// The rows under the lead: each band under its label (the nights you've seen, `seenAgain`,
-    /// always after everything new), the day's row after the 6th post, and once every source has run out, one "On this day", the picks and "You're all caught up".
+    /// always after everything new), the day's row after the 6th post, and once every
+    /// source has run out, one "On this day", the picks and "You're all caught up".
     public static func items(recent: [String], unseen: [String], publicNights: [String], lens: WeekLens,
                              seenAgain: [String] = [], hasDayRow: Bool, hasOnThisDay: Bool, hasPicks: Bool,
                              finished: Bool) -> [WeekFeedItem] {

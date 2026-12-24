@@ -3459,10 +3459,13 @@ final class SupabaseAPI {
     /// `offset` then `limit` of several newest-first lists read as one. Each list has to hold its
     /// first `offset + limit` rows. Pure, for tests.
     static func newest(_ lists: [[NightStamp]], offset: Int, limit: Int) -> [String] {
-        let all = lists.flatMap { $0 }.sorted {
-            $0.createdAt == $1.createdAt ? $0.id > $1.id : $0.createdAt > $1.createdAt
+        let merged: [NightStamp] = Array(lists.joined())
+        let all: [NightStamp] = merged.sorted { (a: NightStamp, b: NightStamp) -> Bool in
+            if a.createdAt != b.createdAt { return a.createdAt > b.createdAt }
+            return a.id > b.id
         }
-        return all.dropFirst(max(0, offset)).prefix(max(0, limit)).map(\.id)
+        let page: ArraySlice<NightStamp> = all.dropFirst(max(0, offset)).prefix(max(0, limit))
+        return page.map { $0.id }
     }
 
     /// Ids of the newest nights by a long list of people, asked for in parts: ids and times only,

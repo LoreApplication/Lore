@@ -145,7 +145,7 @@ struct ScreenLoading: View {
 
 /// The night drawing itself. One Canvas at 30 frames a second at most, resting whenever it can't be
 /// seen; Reduce Motion, tests and screenshots get the finished route, still.
-private struct RouteLoaderView: View {
+struct RouteLoaderView: View {
     /// False until the loader shows.
     let running: Bool
     @State private var began = Date()

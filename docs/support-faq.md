@@ -49,7 +49,7 @@ Tap **•••** on one of their nights in your Feed, on their comment, on thei
 Tap **•••** on a night in your Feed (**Report night**), on a comment (**Report comment**), or on a person's profile or next to them in Find Friends (**Report account**). Pick a reason, add a note if you want, and tap **Send report**. Only the Lore team sees reports, and the person isn't told. We review every report within 24 hours.
 
 ### 15. How do I delete my account?
-Go to **Profile → gear (Settings) → Delete account** (the last row, under Log out). Tap **Continue →**, type your username, then **Delete my account**. If you sign in with Apple, Apple asks you to confirm. It's permanent and happens right away: your nights, stops, rankings, photos, share cards, follows, tags, saved places and profile are removed. See the [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html) for what's kept (for example, reports, and backups until they age out).
+Go to **Profile → gear (Settings) → Delete account** (the last row, under Log out). Tap **Delete my account**, then **Delete forever**. If you sign in with Apple, Apple asks you to confirm. It's permanent and happens right away: your nights, stops, rankings, photos, share cards, follows, tags, saved places and profile are removed. See the [Privacy Policy](https://loreapplication.github.io/Lore/privacy.html) for what's kept (for example, reports, and backups until they age out).
 
 ### 16. Can I delete a single night?
 Yes. Open your night, tap **•••**, then **Delete night**. It's permanent. Friends who ranked it keep their own night.

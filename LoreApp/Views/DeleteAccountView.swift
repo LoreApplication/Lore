@@ -1,146 +1,75 @@
 import AuthenticationServices
 import SwiftUI
 
-/// Settings → Delete account, as a sheet. Two steps so it can't happen by accident: what goes,
-/// then type your username. The server does the deleting (`AuthModel.deleteAccount`); this
-/// screen only asks, and shows what the server said if it refused.
+/// Settings → Delete account, as a sheet: one page saying what goes, a last "are you sure", then a
+/// moving page until the server answers. It used to be two pages and a username to type, and the
+/// phone locked up as Delete was tapped, with the keyboard, the field, the back button and the
+/// sheet all changing at once (Noah, Dec 23). Now the whole page swaps instead. The server does the
+/// deleting (`AuthModel.deleteAccount`); this screen only asks, and says what came back.
 struct DeleteAccountView: View {
     @ObservedObject var auth: AuthModel
     @Binding var isPresented: Bool
+    /// Screenshots and tests: the page while it deletes. Nothing is asked of the server.
+    var showsDeleting = false
 
-    @State private var confirming = false
-    @State private var typed = ""
+    @State private var asking = false
     @State private var deleting = false
     @State private var error: String?
     /// Apple couldn't be told: asks whether to delete anyway.
     @State private var appleNotTold = false
     /// Apple's sheet comes from UIKit (`AppleCodeRequest`), so nothing Apple owns redraws this page.
     @State private var appleSheet = AppleCodeRequest()
-    /// Tests open on the second step.
-    var opensConfirm = false
-    /// The icon column in the list of what goes. Grows with the text so the icons line up and
-    /// none is clipped at the larger sizes.
-    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 24
 
     private var username: String { auth.currentUsername.trimmingCharacters(in: .whitespaces) }
 
-    /// What has to be typed. Every account has a username; "delete" covers one that somehow doesn't.
-    private var confirmWord: String { username.isEmpty ? "delete" : username }
-
-    private var typedMatches: Bool { Self.matches(typed: typed, word: confirmWord) }
-
-    /// Ignores case, spaces around the word, and a leading "@".
-    static func matches(typed: String, word: String) -> Bool {
-        var t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        if t.hasPrefix("@") { t.removeFirst() }
-        return !t.isEmpty && t.caseInsensitiveCompare(word) == .orderedSame
-    }
-
     var body: some View {
-        NavigationStack {
-            warningStep
-                .navigationDestination(isPresented: $confirming) { confirmStep }
+        ZStack {
+            Theme.background.ignoresSafeArea()
+            if deleting || showsDeleting {
+                DeletingAccountPage()
+            } else {
+                question
+            }
         }
-        .onAppear { if opensConfirm { confirming = true } }
         // Once the delete has started, the sheet stays until the server answers.
         .interactiveDismissDisabled(deleting)
         .failureHaptic(error)
     }
 
-    // MARK: Step 1, what goes
-
-    private var warningStep: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                Text("This is permanent")
-                    .font(Theme.title).foregroundColor(Theme.text)
-                Text("Deleting your account removes everything you've put into Lore, for you and for the friends who follow you.")
-                    .font(Theme.body).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                VStack(alignment: .leading, spacing: Theme.spaceMD) {
-                    lossRow("heart", "Every night you've logged, with its stops and rankings")
-                    lossRow("photo", "Your photos and saved share cards")
-                    lossRow("person.2", "Who you follow, who follows you, and tags of you in friends' nights")
-                    lossRow("bookmark", "Places and nights you've saved to try")
-                    lossRow("person", "Your profile, your username and your login")
+    private var question: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancel") { isPresented = false }
+                    .foregroundColor(Theme.textSecondary)
+                    .minTapTarget()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 18).padding(.top, Theme.spaceSM)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.spaceLG) {
+                    Text(username.isEmpty ? "Delete your account?" : "Delete @\(username)?")
+                        .font(Theme.title).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Your nights, stops, rankings, photos, saved places, follows, tags and login all go, for you and for your friends. There's no undo.")
+                        .font(Theme.body).foregroundColor(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let error {
+                        Text(error)
+                            .font(Theme.body).foregroundColor(Theme.danger)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .padding(Theme.spaceLG)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.surface)
-                .cornerRadius(Theme.radiusLG)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusLG).stroke(Theme.border, lineWidth: 1))
-
-                Text("There's no undo. Lore can't bring any of it back. Anything you've already shared outside Lore stays where you sent it.")
-                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                PrimaryButton(title: "Continue →") { confirming = true }
-                    .padding(.top, Theme.spaceXS)
+                .padding(18)
             }
-            .padding(18)
+            PrimaryButton(title: "Delete my account") { asking = true }
+                .padding(.horizontal, 18).padding(.bottom, Theme.spaceLG)
         }
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Delete account")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                Button("Cancel") { isPresented = false }.foregroundColor(Theme.textSecondary)
-            }
+        .confirmationDialog("This can't be undone.", isPresented: $asking, titleVisibility: .visible) {
+            Button("Delete forever", role: .destructive) { deleteAccount() }
+            Button("Cancel", role: .cancel) {}
         }
-    }
-
-    private func lossRow(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: Theme.spaceMD) {
-            Image(systemName: icon)
-                .font(Theme.body).foregroundColor(Theme.accent)
-                .frame(width: iconColumn)
-            Text(text)
-                .font(Theme.body).foregroundColor(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    // MARK: Step 2, type to confirm
-
-    private var confirmStep: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Theme.spaceLG) {
-                Text("Last check")
-                    .font(Theme.title).foregroundColor(Theme.text)
-                Text(username.isEmpty
-                     ? "This deletes your account and everything in it, right away and for good."
-                     : "This deletes @\(username) and everything in it, right away and for good.")
-                    .font(Theme.body).foregroundColor(Theme.text)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    FieldLabel(label: "Type \(confirmWord) to confirm")
-                    AppTextField(placeholder: username.isEmpty ? "delete" : "Your username", text: $typed,
-                                 singleLine: true, input: AppFieldInput.username.withDoneKey)
-                        .disabled(deleting)
-                }
-
-                if deleting {
-                    Text("Deleting your nights, photos and profile. Keep Lore open until it's done.")
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if let error = error {
-                    Text(error)
-                        .font(Theme.caption).foregroundColor(Theme.accent)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                PrimaryButton(title: deleting ? "Deleting…" : "Delete my account",
-                              disabled: deleting || !typedMatches) { deleteAccount() }
-                    .padding(.top, Theme.spaceXS)
-            }
-            .padding(18)
-        }
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Confirm")
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(deleting)
         .alert("Delete without Apple?", isPresented: $appleNotTold) {
             Button("Delete my account", role: .destructive) { deleteAccount(tellApple: false) }
             Button("Cancel", role: .cancel) {}
@@ -150,10 +79,12 @@ struct DeleteAccountView: View {
     }
 
     private func deleteAccount(tellApple: Bool = true) {
-        guard typedMatches, !deleting else { return }
+        guard !deleting else { return }
         error = nil
         deleting = true
         Task {
+            // The question has gone and the moving page is up before any work starts.
+            try? await Task.sleep(nanoseconds: 400_000_000)
             if tellApple {
                 switch await auth.revokeApple(askForCode: { await appleSheet.code() }) {
                 case .done:
@@ -181,6 +112,33 @@ struct DeleteAccountView: View {
                 // Cancelled by a log out: nothing to show, and never closes as if it worked.
                 error = nil
             }
+        }
+    }
+}
+
+/// While the account is deleted: the night drawing itself, and words that change if it takes a while,
+/// so nobody takes it for a frozen phone.
+private struct DeletingAccountPage: View {
+    @State private var takesAWhile = false
+
+    var body: some View {
+        VStack(spacing: Theme.spaceMD) {
+            RouteLoaderView(running: true)
+            Text("Deleting your account")
+                .font(Theme.title).foregroundColor(Theme.text)
+                .multilineTextAlignment(.center)
+            Text(takesAWhile ? "Still going. Lots of photos can take a minute." : "This takes a few seconds. Keep Lore open.")
+                .font(Theme.body).foregroundColor(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(Theme.spaceXL)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("delete.working")
+        .task {
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            if !Task.isCancelled { takesAWhile = true }
         }
     }
 }

@@ -145,7 +145,11 @@ public final class SessionVault {
 
     private func deleteStored() -> Bool { (try? store.delete(Self.tokensKey)) != nil }
 
+    /// Only when there is something to remove: every write here tells everyone watching the defaults,
+    /// while this lock is held.
     private func removeLegacy() {
+        guard defaults.object(forKey: Self.legacyAccessKey) != nil
+                || defaults.object(forKey: Self.legacyRefreshKey) != nil else { return }
         defaults.removeObject(forKey: Self.legacyAccessKey)
         defaults.removeObject(forKey: Self.legacyRefreshKey)
     }

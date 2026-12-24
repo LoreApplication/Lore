@@ -2,13 +2,13 @@ import SwiftUI
 import XCTest
 @testable import LoreApp
 
-/// Noah's phone froze on the way to deleting an account (Dec 23). Both steps have to open and leave
+/// Noah's phone froze on the way to deleting an account (Dec 23). Its question and its moving page have to open and leave
 /// the main thread free: a screen that redraws itself without end never lets a timer fire.
 @MainActor
 final class DeleteAccountFreezeTests: XCTestCase {
-    /// How many times a 50 ms timer fires in two seconds with `view` on screen. A freeze never comes
+    /// How many times a 50 ms timer fires in `seconds` with `view` on screen. A freeze never comes
     /// back, so after 30 seconds the test process stops itself and the run says which test it was.
-    private func ticks<V: View>(_ view: V) -> Int {
+    private func ticks<V: View>(_ view: V, seconds: Double = 2) -> Int {
         let flag = DoneFlag()
         DispatchQueue.global().asyncAfter(deadline: .now() + 30) {
             flag.lock.lock(); defer { flag.lock.unlock() }
@@ -22,7 +22,7 @@ final class DeleteAccountFreezeTests: XCTestCase {
         window.isHidden = false
         var count = 0
         let timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in count += 1 }
-        RunLoop.main.run(until: Date().addingTimeInterval(2))
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
         timer.invalidate()
         window.isHidden = true
         window.rootViewController = nil
@@ -34,8 +34,13 @@ final class DeleteAccountFreezeTests: XCTestCase {
         XCTAssertGreaterThan(ticks(DeleteAccountView(auth: AuthModel(), isPresented: .constant(true))), 10)
     }
 
-    func testTheConfirmStepLeavesTheAppAwake() {
-        XCTAssertGreaterThan(ticks(DeleteAccountView(auth: AuthModel(), isPresented: .constant(true), opensConfirm: true)), 10)
+    func testThePageWhileItDeletesLeavesTheAppAwake() {
+        XCTAssertGreaterThan(ticks(DeleteAccountView(auth: AuthModel(), isPresented: .constant(true), showsDeleting: true)), 10)
+    }
+
+    /// The moment the phone locked up: the page turning into the deleting one, on its sheet.
+    func testGoingFromTheQuestionToDeletingLeavesTheAppAwake() {
+        XCTAssertGreaterThan(ticks(SwapsToDeleting(), seconds: 3), 15)
     }
 }
 
@@ -50,5 +55,18 @@ private struct SheetHost<Content: View>: View {
 
     var body: some View {
         Color.black.sheet(isPresented: $shown) { content }.onAppear { shown = true }
+    }
+}
+
+private struct SwapsToDeleting: View {
+    @StateObject private var auth = AuthModel()
+    @State private var deleting = false
+
+    var body: some View {
+        DeleteAccountView(auth: auth, isPresented: .constant(true), showsDeleting: deleting)
+            .task {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                deleting = true
+            }
     }
 }

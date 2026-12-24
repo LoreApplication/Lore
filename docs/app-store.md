@@ -218,7 +218,7 @@ Explore sends its map area rounded to about 1 km. Google Places gets a place's n
 SAFETY
 - 18+: sign-up asks Apple's Declared Age Range, or asks the person to confirm. Under 18 can't join.
 - Report and Block: ••• on a friend's night (Feed, Explore, its own page), on a comment (or press and hold it), and at the top right of a profile. Unblock: Profile > gear > Blocked people. Slurs are refused in comments, names and bios. Reports are reviewed within 24 hours. Contact: Profile > gear > Send feedback.
-- Delete account: Profile > gear > Delete account, the last row. Type the username to confirm. It is immediate. If the account uses Sign in with Apple, Apple's sheet comes up first so we can revoke the token.
+- Delete account: Profile > gear > Delete account, the last row. Tap Delete my account, then Delete forever. It takes a few seconds. If the account uses Sign in with Apple, Apple's sheet comes up first so we can revoke the token.
 
 SHARE EXTENSION: share a place from Apple Maps or Google Maps and pick Lore; it opens Lore on "Save to Want to try".
 

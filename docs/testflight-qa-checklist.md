@@ -89,7 +89,7 @@ A manual pass on a real iPhone before each external TestFlight build and before 
   - Expected: Log out asks "Log out of Lore?", clears the session and this phone's push registration, and lands on the login screen. Logging back in shows the same account's data.
   - Also try: logging in offline, switching between A and B, and **Forgot password?** end to end.
 - [ ] **14 Delete account** (throwaway account only).
-  - Expected: Settings → **Delete account** → "This is permanent." → **Continue →** → type the username → **Delete my account** → login screen. Logging in again fails. Other accounts lose its nights and follows.
+  - Expected: Settings → **Delete account** → **Delete my account** → **Delete forever** → the moving "Deleting your account" page → login screen. Logging in again fails. Other accounts lose its nights and follows.
   - Also try:
     - Cancel at each step
     - going offline before deleting ("No connection. Nothing was deleted. Try again.")

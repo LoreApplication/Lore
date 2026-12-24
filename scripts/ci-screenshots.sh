@@ -58,6 +58,8 @@ settings settings-privacy settings-data-privacy settings-trends settings-trends-
 explore-highlights explore-highlights-dark explore-neighbourhood-focus explore-neighbourhood-focus-dark
 explore-sheet-up explore-sheet-up-dark explore-sheet-mid explore-sheet-mid-dark explore-new-here explore-new-here-dark explore-first-run
 explore-place explore-place-dark feed-picks feed-picks-dark
+explore-tonight explore-tonight-dark explore-tonight-new explore-tonight-new-dark
+explore-try explore-try-dark explore-try-plan explore-try-plan-dark
 report-form report-sending report-failed report-sent
 report-block-confirm report-block-failed activity-requests activity-requests-many activity-search
 feed-own feed-own-night feed-own-first-run feed-own-first-run-night import-card import-card-dark

@@ -61,8 +61,8 @@ public enum TryThisNight {
         }
     }
 
-    /// The one builder for what "Try this night" shares, from a night's ••• (profile, feed) and
-    /// from Explore. It names the night and its places, never the person whose night it was.
+    /// The one builder for what "Try this night" shares from a night's ••• (profile, feed). On an
+    /// open night it opens the night as a plan instead (`NightPlan.copy`). It names the night and its places, never the person whose night it was.
     /// - `title`: the night's title. Blank leaves it out ("Westlight → Union Pool. This, tonight? 👀").
     /// - `stops`: the stop names in the night's order. Blank names are dropped.
     /// - `nightLink`: the night's link from Ben's `NightLink.url(for:blockedIds:)`, or nil (not

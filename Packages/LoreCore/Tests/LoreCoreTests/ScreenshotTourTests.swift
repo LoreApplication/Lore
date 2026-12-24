@@ -65,6 +65,16 @@ final class ScreenshotTourTests: XCTestCase {
         }
     }
 
+    /// The night Explore leads with, with and without friends' nights, and Try this night.
+    func testExploresLeadAndTryThisNightAreInTheTour() throws {
+        let screens = try defaultScreens()
+        let harness = try text("LoreApp/LoreApp.swift")
+        for name in ["explore-tonight", "explore-tonight-new", "explore-try", "explore-try-plan"] {
+            XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
+            XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")
+        }
+    }
+
     /// Takes on a night, and the morning a friend built last night, light and dark.
     func testTheTakesAreInTheTour() throws {
         let screens = try defaultScreens()

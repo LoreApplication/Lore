@@ -24,6 +24,9 @@ public struct ExploreRouteLists {
     public let allIds: [String]
     /// Every night, in the sheet's order, nearest first on Near me: the peek's row and the pager.
     public let browse: [ExploreRoute]
+    /// The night the row leads with (`ExploreLead`), first in `browse`. Nil on Near me, whose row
+    /// is nearest first, and before anything has loaded.
+    public let lead: ExploreRoute?
     /// `browse`, then whatever else is on the map: the order an open area's nights come in.
     public let everyInOrder: [ExploreRoute]
     /// The glowing areas: yours from every night you've logged, the rest from the window's. Picks
@@ -36,11 +39,13 @@ public struct ExploreRouteLists {
     ///   - layersAnswerWindow: false while another window's server layers are still the ones held.
     ///     Then they're unknown, not empty, so the lists wait rather than fill in and un-fill.
     ///   - near: where you are, on Near me.
+    ///   - leads: whether the row leads with a night at all: not until the first load is over.
+    ///   - leadId: your people's night to lead with, when the window lists it.
     ///   - reach: the area Explore is about: nights in your own neighborhoods lead each list.
     public init(allFriends: [ExploreRoute], own: [ExploreRoute], picks: [ExploreRoute],
                 modules: ExploreServerModules, layersAnswerWindow: Bool, window: ExploreTimeWindow,
                 now: Date, near: ExploreCoordinate? = nil, reach: ExploreReach? = nil,
-                calendar: Calendar = .current) {
+                leads: Bool = false, leadId: String? = nil, calendar: Calendar = .current) {
         func led(_ routes: [ExploreRoute]) -> [ExploreRoute] { reach?.leading(routes) ?? routes }
         let friends = led(exploreRoutes(allFriends, in: window, now: now, calendar: calendar))
         let ownInWindow = exploreRoutes(own, in: window, now: now, calendar: calendar)
@@ -52,8 +57,11 @@ public struct ExploreRouteLists {
         let yours = Array(ExploreListOrder.filled(inWindow: ownInWindow, all: own,
                                                   cityLayersEmpty: cityLayersEmpty).prefix(10))
         let all = people + own + ledPicks + crowd
+        let lead: ExploreRoute? = !leads || near != nil ? nil
+            : people.first { $0.id == leadId } ?? ExploreLead.fallback(picks: ledPicks, crowd: crowd)
+        let first: [ExploreRoute] = lead.map { [$0] } ?? []
         let browse = ExploreBrowse.order(
-            ExploreListOrder.browseGroups(people: people, crowd: crowd, picks: ledPicks, yours: yours), near: near)
+            [first] + ExploreListOrder.browseGroups(people: people, crowd: crowd, picks: ledPicks, yours: yours), near: near)
         self.friends = friends
         self.own = own
         self.ownInWindow = ownInWindow
@@ -64,6 +72,7 @@ public struct ExploreRouteLists {
         self.all = all
         self.allIds = all.map(\.id)
         self.browse = browse
+        self.lead = lead
         self.everyInOrder = ExploreBrowse.order([browse, all])
         self.highlights = ExploreHighlights.make(routes: friends + own + crowd, heat: modules.heat)
     }

@@ -65,10 +65,48 @@ final class ExploreModel: ObservableObject {
 
     /// The screen's area, on opening and whenever it changes. The server layers follow it, never
     /// the map as you move it.
-    func look(at next: ExploreReach) {
+    /// `leads` is false on Near me, whose row is nearest first.
+    func look(at next: ExploreReach, leads: Bool = true) {
+        leadsHere = leads
         guard next != reach else { return }
         reach = next
+        if hasLoaded || loadFailed { chooseLeads() }
         mapMoved(to: next.center)
+    }
+
+    // MARK: The night it leads with (`ExploreLead`)
+
+    /// Your people's night each tab leads with, by route id. Nil until the first load is over.
+    @Published private(set) var leads: [ExploreTimeWindow: String]? {
+        didSet { revision &+= 1 }
+    }
+    /// What this phone remembers for it. Tests and screenshots keep their own.
+    var leadStore = ExploreLeadStore.isTesting ? ExploreLeadStore(defaults: nil) : ExploreLeadStore.shared
+    /// Nights out with each person, by lowercased id. Tests swap it.
+    var closeness: () async -> [String: Int]? = { await ExploreModel.liveCloseness() }
+    private var nightsTogether: [String: Int] = [:]
+    private var leadsHere = true
+
+    private static func liveCloseness() async -> [String: Int]? {
+        guard let people = try? await SupabaseAPI.shared.fetchOwnPeople() else { return nil }
+        return Dictionary(people.lore.map { ($0.userId.lowercased(), $0.nightsTogether) }, uniquingKeysWith: { max($0, $1) })
+    }
+
+    /// Picks the night to lead with, from the nights and the area as they are now. Returns the best
+    /// of them all.
+    @discardableResult
+    func chooseLeads() -> ExploreRoute? {
+        guard leadsHere else { return nil }
+        guard let reach else {
+            leads = [:]
+            return nil
+        }
+        let facts = ExploreLead.Facts(now: now(), reach: reach, nightsTogether: nightsTogether,
+                                      withPhotos: Set(ExplorePhotoIndex.shared.photos.keys),
+                                      yourCopies: Set(RankedCopies.all.keys))
+        let chosen = leadStore.choose(from: nearbyFriendRoutes, facts: facts)
+        leads = chosen.byWindow
+        return chosen.best
     }
 
     /// False between a change of window and its answer: the layers aren't known to be empty yet.
@@ -155,19 +193,25 @@ final class ExploreModel: ObservableObject {
         loading = true
         loadFailed = false
         let since = ExploreTimeWindow.month.earliestNightDate(now: now())
+        // Who's close, asked at the same time. The nights wait for it a moment at most.
+        let people = Task { if let fresh = await self.closeness() { self.nightsTogether = fresh } }
         do {
             let page = try await nightsSource(since)
+            _ = await awaitTask(people, within: 1.5)
             // The server leaves blocked people out; a block made while this was out is applied here.
             friendRoutes = ExploreRouteFilter.visible(Self.routes(from: page),
                                                       blocked: SupabaseAPI.shared.blockedIds.union(leftDuringLoad))
             hasLoaded = true
             loadedAt = now()
+            // It opens on the first tab with the night it leads with.
+            let best = chooseLeads()
             let opening = ExploreWindowPick.opening(current: window, userPicked: didPickWindow,
-                                                    routes: nearbyFriendRoutes, now: now())
+                                                    routes: best.map { [$0] } ?? nearbyFriendRoutes, now: now())
             didPickWindow = true
             if opening != window { window = opening }
         } catch {
             loadFailed = true
+            chooseLeads()
         }
         loading = false
         await reloadModules()
@@ -248,9 +292,12 @@ final class ExploreModel: ObservableObject {
     }
 
     private static func placedRoutes(from page: ExploreNightsPage) -> [ExploreRoute] {
-        page.nights.compactMap { night in
+        let me = SupabaseAPI.shared.userId?.lowercased()
+        return page.nights.compactMap { night in
             let owner = page.owners[night.userId.lowercased()]
-            let stops = (night.stops ?? []).map {
+            // Someone's place is never on Explore, not even by name.
+            let open = (night.stops ?? []).filter { !PrivatePlace.isPrivate(subtype: $0.subtype) && $0.placeKind != "private" }
+            let stops = open.map {
                 ExploreStopInput(name: $0.name, sortOrder: $0.sortOrder, timeMinutes: $0.timeMinutes,
                                  latitude: $0.latitude, longitude: $0.longitude,
                                  category: ExplorePlaceType.from(category: $0.category, subtype: $0.subtype).rawValue)
@@ -259,7 +306,10 @@ final class ExploreModel: ObservableObject {
                 id: "friend:" + night.id, kind: .friend, nightId: night.id, ownerId: night.userId,
                 ownerUsername: owner?.username, ownerDisplayName: owner?.displayName,
                 ownerAvatarURL: owner?.avatarUrl, title: night.title, score: night.score,
-                nightDate: night.date, withLine: night.person, stops: stops)
+                nightDate: night.date, withLine: night.person,
+                ownerRank: FriendRank.position(rankIndex: night.rankIndex),
+                includesYou: (night.nightTags ?? []).contains { me != nil && $0.taggedUserId?.lowercased() == me },
+                stops: stops)
         }
     }
 
@@ -269,7 +319,8 @@ final class ExploreModel: ObservableObject {
         let order = db.eveningRank + db.evenings.keys.filter { !ranked.contains($0) }.sorted()
         return order.compactMap { id in
             guard let ev = db.evenings[id] else { return nil }
-            let stops = ev.stopIds.compactMap { db.items[$0] }.map {
+            let open = ev.stopIds.compactMap { db.items[$0] }.filter { !PrivatePlace.isPrivate(subtype: $0.subtype) }
+            let stops = open.map {
                 ExploreStopInput(name: $0.name, timeMinutes: $0.timeMinutes,
                                  latitude: $0.latitude, longitude: $0.longitude,
                                  category: ExplorePlaceType.from(category: $0.category.rawValue, subtype: $0.subtype).rawValue)
@@ -278,6 +329,52 @@ final class ExploreModel: ObservableObject {
                                              score: scores[id], nightDate: ev.date, withLine: ev.person,
                                              stops: stops)
         }
+    }
+}
+
+/// What Explore's lead remembers (`ExploreLeadMemory`), on this phone only: nobody is told what you
+/// opened.
+@MainActor
+final class ExploreLeadStore {
+    static let shared = ExploreLeadStore(defaults: .standard)
+    nonisolated static let key = "explore.lead"
+    nonisolated static let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    private(set) var memory: ExploreLeadMemory
+    /// Nil keeps nothing (tests and screenshots).
+    private let defaults: UserDefaults?
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        let kept = defaults?.data(forKey: Self.key)
+        memory = kept.flatMap { try? JSONDecoder().decode(ExploreLeadMemory.self, from: $0) } ?? ExploreLeadMemory()
+    }
+
+    func choose(from nights: [ExploreRoute], facts: ExploreLead.Facts)
+        -> (best: ExploreRoute?, byWindow: [ExploreTimeWindow: String]) {
+        let before = memory
+        let chosen = ExploreLead.leads(from: nights, facts: facts, memory: &memory)
+        if memory != before { save() }
+        return chosen
+    }
+
+    /// A friend's night was opened, on Explore or as its full page: it won't lead for a while.
+    func opened(_ nightId: String?, now: Date = Date()) {
+        guard let nightId else { return }
+        let before = memory
+        memory.open(nightId, on: WeekRhythm.dayString(now, calendar: .current))
+        if memory != before { save() }
+    }
+
+    /// Signing out: this was the last account's.
+    func clear() {
+        memory = ExploreLeadMemory()
+        defaults?.removeObject(forKey: Self.key)
+    }
+
+    private func save() {
+        guard let defaults, let data = try? JSONEncoder().encode(memory) else { return }
+        defaults.set(data, forKey: Self.key)
     }
 }
 
@@ -354,7 +451,8 @@ final class ExploreListsCache {
             return ExploreRouteLists(allFriends: explore.nearbyFriendRoutes, own: mine,
                                      picks: explore.picks(near: key.center), modules: explore.modules,
                                      layersAnswerWindow: explore.layersAnswerWindow, window: key.window,
-                                     now: explore.now(), near: key.near, reach: explore.reach)
+                                     now: explore.now(), near: key.near, reach: explore.reach,
+                                     leads: explore.leads != nil, leadId: explore.leads?[key.window])
         }
     }
 

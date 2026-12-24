@@ -730,6 +730,8 @@ struct WeekDraft: Identifiable, Equatable {
     let photos: [String: String]
     /// The start as a moment, for the plan's row on the server.
     var startsAt: Date? = nil
+    /// It's your draft night too. False for a night being tried while you've another draft.
+    var isKept = true
 
     var title: String { plan.title(weekday: weekday) }
     var area: String? { plan.start.area }
@@ -743,6 +745,7 @@ struct WeekDraftNightView: View {
     let draft: WeekDraft
     var startsSending = false
     let onBack: () -> Void
+    var backLabel = "Back to Explore"
     var onSendInMessages: (String) -> Void = { _ in }
     var onMore: (String) -> Void = { _ in }
     /// The plan link, when it's known already.
@@ -771,7 +774,8 @@ struct WeekDraftNightView: View {
                     .font(WeekType.mono(12.5)).foregroundColor(Facelift.Colors.textSecondary)
                     .padding(.top, 24).padding(.horizontal, 24).padding(.bottom, 10)
                     stops
-                    note
+                    PlanMapsButton(plan: draft.plan).padding(.top, 14).padding(.horizontal, 16)
+                    if draft.isKept { note }
                 }
                 .padding(.bottom, 40)
             }
@@ -839,7 +843,7 @@ struct WeekDraftNightView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 7) {
                     Circle().fill(Facelift.Gradients.pastel).frame(width: 6, height: 6)
-                    Text(WeekCopy.draftTag).font(WeekType.mono(11, medium: true))
+                    Text(draft.isKept ? WeekCopy.draftTag : WeekCopy.planTag).font(WeekType.mono(11, medium: true))
                         .foregroundColor(Color(red: 0xED / 255, green: 0xE5 / 255, blue: 0xDD / 255))
                 }
                 .padding(.horizontal, 11).frame(height: 26)
@@ -867,7 +871,7 @@ struct WeekDraftNightView: View {
                     .background(Circle().fill(Color.white.opacity(0.1)))
             }
             .buttonStyle(WeekPressStyle(scale: 0.92))
-            .accessibilityLabel("Back to Explore")
+            .accessibilityLabel(backLabel)
             .padding(.top, 56).padding(.leading, 16)
         }
         .environment(\.colorScheme, .dark)
@@ -905,8 +909,10 @@ struct WeekDraftNightView: View {
                         .frame(width: 28, height: 28).background(Circle().fill(Facelift.Colors.fill))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(s.name).font(WeekType.sans(16, .semibold)).foregroundColor(Facelift.Colors.text)
-                        Text(draft.plan.draftMeta(i, favorites: draft.favorites)).font(WeekType.mono(11.5))
-                            .foregroundColor(Facelift.Colors.textSecondary)
+                        let meta = draft.plan.draftMeta(i, favorites: draft.favorites)
+                        if !meta.isEmpty {
+                            Text(meta).font(WeekType.mono(11.5)).foregroundColor(Facelift.Colors.textSecondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if i == 0 {
@@ -1050,11 +1056,17 @@ struct WeekSendPlanSheet: View {
 /// On the main actor, like `LogDraftStore`.
 @MainActor
 enum WeekDraftWriter {
+    /// The draft a night being tried left on this phone, as it was written.
+    private static var tried: LogDraft?
+
     /// Puts the plan on the phone as a draft night (New night out opens on it), unless a draft is
-    /// already there: a half-logged night is never replaced. Returns whether it was written.
+    /// already there: a half-logged night is never replaced. Only one a tried night left, untouched
+    /// since, gives way. Returns whether it was written.
     @discardableResult
     static func save(_ draft: WeekDraft, date: String, store: LogDraftStore = .shared) -> Bool {
-        guard !store.hasDraft else { return false }
+        if store.hasDraft {
+            guard let tried, store.savedDraft() == tried else { return false }
+        }
         var flow = FlowState()
         flow.title = draft.title
         flow.date = date
@@ -1066,7 +1078,9 @@ enum WeekDraftWriter {
             stop.timeMinutes = draft.hour * 60 + i * 75
             return stop
         }
-        return store.save(flow)
+        let saved = store.save(flow)
+        if saved { tried = draft.plan.isCopy ? store.savedDraft() : nil }
+        return saved
     }
 }
 
@@ -1595,13 +1609,14 @@ struct WeekExploreChrome: ViewModifier {
     @Binding var message: WeekMessage?
     @Binding var openPlan: WeekOpenPlan?
     let onBack: () -> Void
+    var backLabel = "Back to Explore"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
             .overlay {
                 if let d = draft {
-                    WeekDraftNightView(draft: d, onBack: onBack,
+                    WeekDraftNightView(draft: d, onBack: onBack, backLabel: backLabel,
                                        onSendInMessages: { message = WeekMessage(text: $0, viaMessages: true) },
                                        onMore: { message = WeekMessage(text: $0, viaMessages: false) },
                                        makeLink: { await WeekPlanLink.make(for: d) },

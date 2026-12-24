@@ -285,7 +285,10 @@ struct NightView: View {
     @StateObject private var model: NightViewModel
     private let viewerId: String?
     @State private var shareLink: IdentifiableStr?
+    /// The night as a plan of yours, over the page.
+    @State private var trying: WeekDraft?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// One message for every night that can't be shown. It must never say, or hint, why.
     static let notAvailableMessage = "This night isn't available. Ask your friend to tell you about it."
@@ -327,6 +330,7 @@ struct NightView: View {
         .sheet(item: $shareLink) { link in
             ShareSheet(items: [URL(string: link.value) ?? link.value])
         }
+        .modifier(TryNightChrome(draft: $trying))
     }
 
     @ViewBuilder private var content: some View {
@@ -372,6 +376,7 @@ struct NightView: View {
                                                           taggedIds: night.tagged.map(\.id)),
                                     hasRanked: RankedCopies.copy(of: night.id) != nil, topPadding: Theme.spaceXL)
                 }
+                tryButton(night)
                 stops(night.stops)
                 people(NightLink.list(night.names(viewerId: viewerId)))
                 ask(night)
@@ -385,6 +390,17 @@ struct NightView: View {
                 ask(night)
                 followOwner(night)
             }
+        }
+    }
+
+    /// A friend's night to try: its stops as a plan of yours.
+    @ViewBuilder private func tryButton(_ night: LinkedNight) -> some View {
+        if !night.isOwner(viewerId), let plan = night.plan {
+            TryNightButton {
+                let draft = WeekDraft.trying(plan)
+                withAnimation(Facelift.Motion.resolved(Facelift.Motion.push, reduceMotion: reduceMotion)) { trying = draft }
+            }
+            .onAppear { ExploreLeadStore.shared.opened(night.id) }
         }
     }
 

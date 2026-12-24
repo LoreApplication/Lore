@@ -197,6 +197,8 @@ public enum WeekCopy {
 
     // The draft night and Send the plan.
     public static let draftTag = "draft \u{00B7} only you can see it"
+    /// The same, while your draft night is another one.
+    public static let planTag = "only you can see it"
     public static let sendTitle = "Send the plan"
     public static let sendLine = "only friends you send it to can join"
     public static let sendButton = "Send"
@@ -830,8 +832,11 @@ public struct WeekTrendRow: Equatable, Sendable {
 /// A night from a saved place: where to start, then where people often went next.
 public struct NightPlan: Equatable, Sendable {
     public let start: WeekPlace
-    /// Up to two more stops.
+    /// Up to two more stops, or all the rest of a night someone is copying.
     public let next: [WeekPlace]
+    /// Made from a night ("Try this night"): its stops aren't your saved places or where people
+    /// often go next, so nothing says so.
+    public private(set) var isCopy = false
 
     public init(start: WeekPlace, next: [WeekPlace]) {
         self.start = start
@@ -853,6 +858,36 @@ public struct NightPlan: Equatable, Sendable {
         if maxStops >= 3, let b = pick(table[a] ?? []) ?? pick(table[start.key] ?? []) { keys.append(b) }
         let named = keys.dropFirst().map { places[$0] ?? WeekPlace(name: $0) }
         return NightPlan(start: start, next: Array(named))
+    }
+
+    /// "Try this night": a night's stops, in its order. Someone's place is never one of them, nor is
+    /// a stop with no name; two in a row at one place are one stop. Nil with none left.
+    public static func copy(of stops: [(place: WeekPlace, isPrivate: Bool)]) -> NightPlan? {
+        var kept: [WeekPlace] = []
+        for stop in stops where !stop.isPrivate {
+            let key = stop.place.key
+            if !key.isEmpty && key != kept.last?.key { kept.append(stop.place) }
+        }
+        // As many as a plan takes on the server.
+        kept = Array(kept.prefix(PlanJoinRules.maxStops))
+        guard let first = kept.first else { return nil }
+        var plan = NightPlan(start: first, next: Array(kept.dropFirst()))
+        plan.isCopy = true
+        return plan
+    }
+
+    /// The same, from a night on Explore. Its stops with no spot on the map are in it too, by name.
+    public static func copy(of route: ExploreRoute) -> NightPlan? {
+        var placed = route.stops
+        let names = route.stopNames.isEmpty ? route.stops.map(\.name) : route.stopNames
+        let stops: [(place: WeekPlace, isPrivate: Bool)] = names.map { name in
+            guard let i = placed.firstIndex(where: { $0.name == name }) else {
+                return (WeekPlace(name: name), false)
+            }
+            let at = placed.remove(at: i).coordinate
+            return (WeekPlace(name: name, area: at.nearestNeighborhood, latitude: at.latitude, longitude: at.longitude), false)
+        }
+        return copy(of: stops)
     }
 
     /// The Thursday lead row: "Joe's Pub, then Jake's favorite, Amor y Amargo".
@@ -896,7 +931,9 @@ public struct NightPlan: Equatable, Sendable {
     }
 
     /// The draft night's stop lines: "saved", "Sam's favorite", "often next", "then".
+    /// A copied night's say their neighborhood, or nothing.
     public func draftMeta(_ index: Int, favorites: [String: String]) -> String {
+        if isCopy { return stops[index].area ?? "" }
         if index == 0 { return WeekCopy.saved }
         if let f = favorites[stops[index].key] { return WeekCopy.favorite(f) }
         return index == 1 ? WeekCopy.oftenNext : WeekCopy.then
@@ -974,9 +1011,12 @@ public enum PlanJoinRules {
         return t.isEmpty ? "A plan" : t
     }
 
+    /// The most stops `night_plans` takes.
+    public static let maxStops = 12
+
     /// A plan's stops as `night_plans` takes them: the first 12 names, without blank ones.
     public static func stopNames(_ raw: [String]) -> [String] {
-        Array(raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(12))
+        Array(raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(maxStops))
     }
 
     /// A share token is 32 lowercase hex characters (the server makes it).

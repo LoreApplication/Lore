@@ -1431,6 +1431,11 @@ struct FeedPostCard: View {
 
     /// The card for a feed night: each stop's photos in stop order, then the night's others, with
     /// the night's cover first so the card opens with it as Main.
+    static func isMine(_ post: FeedPost, me: String?) -> Bool {
+        guard let owner = post.ownerId, let me else { return false }
+        return owner.caseInsensitiveCompare(me) == .orderedSame
+    }
+
     static func shareData(for post: FeedPost, showScore: Bool) -> ShareCardData {
         var urls: [String] = []
         var photoStops: [String: Int] = [:]
@@ -1442,12 +1447,15 @@ struct FeedPostCard: View {
         }
         urls += post.photoURLs.filter { photoStops[$0] == nil }
         let cover = post.coverURL.flatMap { urls.contains($0) ? $0 : nil }
+        // A friend's night goes out as a place to be, not as what they thought or who they were with:
+        // the card is a public picture, and "with Sam" would read as being out with you.
+        let mine = isMine(post, me: SupabaseAPI.shared.userId)
         return ShareCardData(
-            title: post.title, person: post.person, score: showScore ? post.score : nil,
+            title: post.title, person: mine ? post.person : "", score: mine && showScore ? post.score : nil,
             dateLabel: post.shareDateLabel ?? post.dateLabel ?? post.when,
             venues: post.stops.map { (name: $0.name, category: $0.category, timeMinutes: $0.timeMinutes) },
             photoURLs: NightCover.leading(cover, in: urls), photoStops: photoStops,
-            bandLabel: bandForScore(post.score).label,
+            bandLabel: mine ? bandForScore(post.score).label : nil,
             nightDate: post.nightDate ?? "",
             coverURL: cover,
             // The share card's sky is over the last of these.

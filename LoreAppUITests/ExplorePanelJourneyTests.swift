@@ -62,6 +62,7 @@ final class ExplorePanelJourneyTests: SimTestCase {
         let high = restingHandle()
         XCTAssertLessThan(high, low)
         XCTAssertTrue(element("explore.search").isHittable, "search is still there at the top")
+        XCTAssertTrue(element("explore.time").isHittable, "and the time, beside it")
         shot("explore-whole-screen")
 
         // Now the same drag scrolls the list, and the panel stays.

@@ -57,7 +57,7 @@ web-moment-table web-moment-orbit web-moment-sky web-moment-one web-moment-one-l
 web-moment-new web-moment-solo web-import
 settings settings-privacy settings-data-privacy settings-trends settings-trends-off
 explore-friends explore-friends-dark explore-friends-up explore-friends-up-dark
-explore-one-night explore-one-night-dark explore-no-friends explore-no-friends-dark explore-no-friends-up explore-no-friends-up-dark
+explore-one-night explore-one-night-dark explore-big-night explore-big-night-dark explore-no-friends explore-no-friends-dark explore-no-friends-up explore-no-friends-up-dark
 explore-neighbourhood-focus explore-neighbourhood-focus-dark explore-sheet-mid explore-sheet-mid-dark
 explore-place explore-place-dark feed-picks feed-picks-dark
 explore-try explore-try-dark explore-try-plan explore-try-plan-dark

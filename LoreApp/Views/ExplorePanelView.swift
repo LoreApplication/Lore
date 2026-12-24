@@ -533,6 +533,8 @@ struct ExplorePanelView<Browse: View, Night: View>: View {
 /// The way back to the map from the whole screen, beside the search bar and as tall. It floated over
 /// the list, on top of a row's words.
 struct ExploreMapButton: View {
+    /// Where the time control needs the room.
+    var iconOnly = false
     let action: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -541,7 +543,7 @@ struct ExploreMapButton: View {
 
     /// Only the picture at the accessibility sizes, so the search bar keeps its word.
     @ViewBuilder private var label: some View {
-        if typeSize.isAccessibilitySize {
+        if iconOnly || typeSize.isAccessibilitySize {
             Image(systemName: "map")
         } else {
             Label("Map", systemImage: "map")
@@ -568,5 +570,56 @@ struct ExploreMapButton: View {
         .accessibilityLabel("Map")
         .accessibilityHint("Lowers the list")
         .accessibilityIdentifier("explore.map")
+    }
+}
+
+/// How far back Explore looks, beside the search bar and as tall: the time that's on the map, and a menu
+/// of the others.
+struct ExploreTimeButton: View {
+    let window: ExploreTimeWindow
+    /// On the narrowest screens, beside the Map button.
+    var iconOnly = false
+    let onPick: (ExploreTimeWindow) -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.radiusLG, style: .continuous) }
+    private var picked: Binding<ExploreTimeWindow> { Binding(get: { window }, set: { onPick($0) }) }
+
+    /// Only the picture at the accessibility sizes, so the search bar keeps its word.
+    @ViewBuilder private var label: some View {
+        if iconOnly || typeSize.isAccessibilitySize {
+            Image(systemName: "calendar")
+        } else {
+            HStack(spacing: 6) {
+                Text(window.title)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundColor(Theme.textSecondary)
+            }
+        }
+    }
+
+    var body: some View {
+        Menu {
+            Picker(ExplorePeekCopy.timeLabel, selection: picked) {
+                ForEach(ExploreTimeWindow.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+        } label: {
+            label
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(Theme.text)
+                .lineLimit(1)
+                .fixedSize()
+                // The search bar keeps the rest of the row at every text size.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                .padding(.horizontal, Theme.spaceMD)
+                .frame(minHeight: Facelift.minTarget, maxHeight: .infinity)
+                .background(Theme.surface, in: shape)
+                .overlay(shape.stroke(Theme.border))
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 2)
+                .contentShape(shape)
+        }
+        .accessibilityLabel(ExplorePeekCopy.timeLabel)
+        .accessibilityValue(window.title)
+        .accessibilityIdentifier("explore.time")
     }
 }

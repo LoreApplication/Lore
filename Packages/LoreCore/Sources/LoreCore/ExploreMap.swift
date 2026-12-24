@@ -196,12 +196,14 @@ public struct ExploreRoute: Identifiable, Equatable {
     public let ownerRank: Int?
     /// A friend's night you're tagged on.
     public let includesYou: Bool
+    /// Whoever posted it and everyone tagged on it: how bright its line is (`ExploreLine`). Never shown.
+    public let peopleCount: Int
 
     public init(id: String, kind: ExploreRouteKind, nightId: String? = nil, ownerId: String? = nil,
                 ownerUsername: String? = nil, ownerDisplayName: String? = nil, ownerAvatarURL: String? = nil,
                 title: String, score: Double? = nil, nightDate: String? = nil, stops: [ExploreStop],
                 stopNames: [String]? = nil, withLine: String? = nil, note: String? = nil,
-                ownerRank: Int? = nil, includesYou: Bool = false) {
+                ownerRank: Int? = nil, includesYou: Bool = false, peopleCount: Int = 1) {
         self.id = id
         self.kind = kind
         self.nightId = nightId
@@ -219,6 +221,7 @@ public struct ExploreRoute: Identifiable, Equatable {
         self.note = note
         self.ownerRank = ownerRank
         self.includesYou = includesYou
+        self.peopleCount = max(1, peopleCount)
     }
 
     /// Where the face sits: the first stop.
@@ -274,7 +277,7 @@ public enum ExploreRouteBuilder {
                              ownerUsername: String? = nil, ownerDisplayName: String? = nil,
                              ownerAvatarURL: String? = nil, title: String, score: Double?,
                              nightDate: String?, withLine: String? = nil, ownerRank: Int? = nil,
-                             includesYou: Bool = false, stops: [ExploreStopInput]) -> ExploreRoute? {
+                             includesYou: Bool = false, peopleCount: Int = 1, stops: [ExploreStopInput]) -> ExploreRoute? {
         let drawn = points(stops)
         guard !drawn.isEmpty else { return nil }
         return ExploreRoute(id: id, kind: kind, nightId: nightId, ownerId: ownerId,
@@ -282,7 +285,7 @@ public enum ExploreRouteBuilder {
                             ownerAvatarURL: ownerAvatarURL, title: title, score: score,
                             nightDate: nightDate, stops: drawn,
                             stopNames: ordered(stops).map(\.name), withLine: withLine,
-                            ownerRank: ownerRank, includesYou: includesYou)
+                            ownerRank: ownerRank, includesYou: includesYou, peopleCount: peopleCount)
     }
 
     /// How many stops are drawn at each step of a tapped route's reveal: 1, 2, … n, one leg at
@@ -300,7 +303,7 @@ public enum ExplorePeekCopy {
     /// The sheet's title: when your friends' nights in front of you were, else what the row holds
     /// instead (`first`, its first card), else what this page becomes.
     public static func title(_ latest: ExploreLatest, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
-        if !latest.nights.isEmpty { return latest.window.title }
+        if !latest.nights.isEmpty { return latest.window == .allTime ? latestTitle : latest.window.title }
         if phase == .loading { return loadingTitle }
         switch first {
         case .pick?, .crowd?: return picksTitle
@@ -309,21 +312,30 @@ public enum ExplorePeekCopy {
         }
     }
 
-    /// Under the title: whose nights the row holds, and that they open. Nil for an empty row.
-    public static func subtitle(row: [ExploreRoute]) -> String? {
-        guard !row.isEmpty else { return nil }
-        let friends = row.contains { $0.kind == .friend }
+    /// Under the title: that the time you picked had nothing, so these are from longer ago, or whose nights
+    /// they are where the title hasn't said. Nil when there's nothing to add: suggested cards say what
+    /// they are themselves.
+    public static func subtitle(_ time: ExploreTimeFilter, row: [ExploreRoute]) -> String? {
+        if time.isWidened && time.friends.isEmpty && !time.own.isEmpty {
+            return "None of yours from " + time.asked.title.lowercased() + ", so the map goes further back"
+        }
+        guard row.contains(where: { $0.kind == .friend }) else { return nil }
+        if time.isWidened { return "None from " + time.asked.title.lowercased() + ", so this goes further back" }
         let suggested = row.contains { $0.kind == .pick || $0.kind == .crowd }
-        if friends { return suggested ? "Your friends' nights, then some to try" : "Your friends' nights · tap one to open it" }
-        return suggested ? "Suggested nights · tap one to open it" : "Tap one to open it"
+        if time.latest.window == .allTime { return suggested ? "And some nights to try" : nil }
+        return suggested ? "Your friends' nights, then some to try" : "Your friends' nights"
     }
 
     /// The same for VoiceOver, which has no faces beside it: "Your friends' nights, last night".
     public static func spokenTitle(_ latest: ExploreLatest, first: ExploreRouteKind? = nil, phase: ExploreLoadPhase) -> String {
         let words = title(latest, first: first, phase: phase)
-        return latest.nights.isEmpty ? words : "Your friends' nights, \(words.lowercased())"
+        return latest.nights.isEmpty || latest.window == .allTime ? words : "Your friends' nights, \(words.lowercased())"
     }
 
+    /// Over friends' nights from any time.
+    public static let latestTitle = "Your friends' latest"
+    /// What VoiceOver calls the time control; its window is read after it.
+    public static let timeLabel = "Nights from"
     /// Over the places friends have been, and over the page before there are any.
     public static let placesTitle = "Where your friends go"
     /// Under it when no friend's night is here: what Explore becomes.

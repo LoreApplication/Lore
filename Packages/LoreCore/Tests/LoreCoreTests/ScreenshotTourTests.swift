@@ -96,7 +96,7 @@ final class ScreenshotTourTests: XCTestCase {
     func testExploreIsInTheTour() throws {
         let screens = try defaultScreens()
         let harness = try text("LoreApp/LoreApp.swift")
-        for name in ["explore-friends", "explore-friends-up", "explore-one-night", "explore-no-friends",
+        for name in ["explore-friends", "explore-friends-up", "explore-one-night", "explore-big-night", "explore-no-friends",
                      "explore-no-friends-up", "explore-sheet-mid", "explore-try", "explore-try-plan"] {
             XCTAssertTrue(screens.contains(name) && screens.contains(name + "-dark"), "\(name) isn't shot on PRs")
             XCTAssertTrue(harness.contains("\"\(name)\""), "\(name) isn't a harness screen")

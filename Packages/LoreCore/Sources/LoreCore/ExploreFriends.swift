@@ -7,17 +7,18 @@ import Foundation
 
 // MARK: - Which nights
 
-/// How far back Explore looks. It chooses by itself (`ExploreLatest.make`); there is no control for it.
-public enum ExploreTimeWindow: CaseIterable, Sendable {
-    case lastNight, week, month, lately
+/// How far back Explore looks: what the time control at the top offers (`ExploreTimeFilter`), and what the
+/// row says its nights are from (`ExploreLatest`).
+public enum ExploreTimeWindow: CaseIterable, Hashable, Sendable {
+    case lastNight, week, month, allTime
 
-    /// What it's called on screen.
+    /// What it's called in the control.
     public var title: String {
         switch self {
         case .lastNight: return "Last night"
         case .week: return "This week"
         case .month: return "This month"
-        case .lately: return "Lately"
+        case .allTime: return "All time"
         }
     }
 
@@ -37,17 +38,18 @@ public enum ExploreTimeWindow: CaseIterable, Sendable {
         case .lastNight: back = 1...1
         case .week: back = 0...6
         case .month: back = 0...(max(1, storedDayCalendar(timeZone: calendar.timeZone).component(.day, from: tonight)) - 1)
-        case .lately: return nil
+        case .allTime: return nil
         }
         return Set(back.map { Self.stored(tonight, nightsBack: $0, calendar: calendar) })
     }
 
-    /// How many nights Explore loads: a whole month, however long.
-    static let nightsLoaded = 31
+    /// The oldest night to ask the server for ("yyyy-MM-dd"): any. It sends the newest first, up to its
+    /// limit. A month's worth left the map bare for someone whose few friends posted before that.
+    public static let earliestNight = "1970-01-01"
 
-    /// The oldest night to ask the server for ("yyyy-MM-dd").
-    public static func earliestNight(now: Date, calendar: Calendar = .current) -> String {
-        stored(currentNight(now: now, calendar: calendar), nightsBack: nightsLoaded - 1, calendar: calendar)
+    /// The first of the last 31 nights: Lore's picks step back from what friends did since then.
+    public static func recentNight(now: Date, calendar: Calendar = .current) -> String {
+        stored(currentNight(now: now, calendar: calendar), nightsBack: 30, calendar: calendar)
     }
 
     private static func stored(_ night: Date, nightsBack n: Int, calendar: Calendar) -> String {
@@ -68,25 +70,26 @@ public struct ExploreLatest: Equatable {
     /// VoiceOver always hears it (`ExploreNightWords.spoken`).
     public var cardsSayWhen: Bool { window != .lastNight }
 
-    /// Last night, then this week, then this month, then lately: the first with at least `enough`
+    /// Last night, then this week, then this month, then all of them: the first with at least `enough`
     /// nights, or with all there are. The newest night is always in it, so one posted already tonight
     /// is never hidden behind "last night".
     public static func make(_ nights: [ExploreRoute], now: Date, calendar: Calendar = .current) -> ExploreLatest {
         let sorted = newestFirst(nights)
+        let all = ExploreLatest(window: .allTime, nights: sorted)
         let tonight = storedDayString(ExploreTimeWindow.currentNight(now: now, calendar: calendar), timeZone: calendar.timeZone)
         // A night dated after tonight (a wrong date) isn't the newest.
         guard let newest = sorted.compactMap(day).first(where: { $0 <= tonight }) else {
-            return ExploreLatest(window: .lately, nights: sorted)
+            return all
         }
         for window in ExploreTimeWindow.allCases {
             guard let dates = window.nightDates(now: now, calendar: calendar), dates.contains(newest) else { continue }
             let kept = sorted.filter { night in day(night).map { dates.contains($0) } ?? false }
             if kept.count >= enough || kept.count == sorted.count { return ExploreLatest(window: window, nights: kept) }
         }
-        return ExploreLatest(window: .lately, nights: sorted)
+        return all
     }
 
-    private static func day(_ night: ExploreRoute) -> String? { night.nightDate.map { String($0.prefix(10)) } }
+    static func day(_ night: ExploreRoute) -> String? { night.nightDate.map { String($0.prefix(10)) } }
 
     /// By date, then by score, then as they came. One with no date goes last.
     static func newestFirst(_ nights: [ExploreRoute]) -> [ExploreRoute] {
@@ -98,6 +101,43 @@ public struct ExploreLatest: Equatable {
             let sa = NightScoreText.sortValue(a.element.score), sb = NightScoreText.sortValue(b.element.score)
             return sa != sb ? sa > sb : a.offset < b.offset
         }.map(\.element)
+    }
+}
+
+/// Which nights Explore is about, on the map and in the sheet: the time control's.
+///
+/// It opens on all time, so someone with a few friends, or none, sees everything there is, with the row
+/// still leading with the latest (`ExploreLatest`). A shorter stretch with nothing in it opens up to the
+/// next one that has something, and the sheet says so: never an empty map, and never last week's night
+/// under "last night".
+public struct ExploreTimeFilter: Equatable {
+    /// What was asked for, and what's shown.
+    public let asked: ExploreTimeWindow
+    public let window: ExploreTimeWindow
+    public let friends: [ExploreRoute]
+    public let own: [ExploreRoute]
+    /// The row's: all of a stretch you picked, else the latest of everything.
+    public let latest: ExploreLatest
+
+    public var isWidened: Bool { asked != window }
+
+    public static func make(friends: [ExploreRoute], own: [ExploreRoute], asked: ExploreTimeWindow = .allTime, now: Date,
+                            calendar: Calendar = .current) -> ExploreTimeFilter {
+        // Friends' nights decide; yours do when there are none of theirs.
+        let deciding = friends.isEmpty ? own : friends
+        let wider = ExploreTimeWindow.allCases.drop { $0 != asked }
+        let window = wider.first { !within($0, deciding, now: now, calendar: calendar).isEmpty } ?? .allTime
+        let shown = within(window, friends, now: now, calendar: calendar)
+        let latest = window == .allTime ? ExploreLatest.make(shown, now: now, calendar: calendar)
+            : ExploreLatest(window: window, nights: ExploreLatest.newestFirst(shown))
+        return ExploreTimeFilter(asked: asked, window: window, friends: shown,
+                                 own: within(window, own, now: now, calendar: calendar), latest: latest)
+    }
+
+    private static func within(_ window: ExploreTimeWindow, _ nights: [ExploreRoute], now: Date,
+                               calendar: Calendar) -> [ExploreRoute] {
+        guard let dates = window.nightDates(now: now, calendar: calendar) else { return nights }
+        return nights.filter { night in ExploreLatest.day(night).map { dates.contains($0) } ?? false }
     }
 }
 

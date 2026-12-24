@@ -44,9 +44,9 @@ final class ExploreFriendsTests: XCTestCase {
 
         XCTAssertEqual(latest(["2026-12-22", "2026-12-10", "2026-12-02", "2026-11-28"]).window, .month)
 
-        let lately = latest(["2026-12-22", "2026-12-10", "2026-11-29", "2026-11-28"])
-        XCTAssertEqual(lately.window, .lately)
-        XCTAssertEqual(lately.nights.count, 4)
+        let all = latest(["2026-12-22", "2026-12-10", "2026-11-29", "2026-11-28"])
+        XCTAssertEqual(all.window, .allTime)
+        XCTAssertEqual(all.nights.count, 4)
     }
 
     /// With fewer than three, it's all there are, under the closest words that are true of them.
@@ -54,9 +54,9 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertEqual(latest(["2026-12-22"]).window, .lastNight)
         XCTAssertEqual(latest(["2026-12-17"]).window, .week)
         XCTAssertEqual(latest(["2026-12-22", "2026-12-01"]).window, .month)
-        XCTAssertEqual(latest(["2026-11-28"]).window, .lately)
+        XCTAssertEqual(latest(["2026-11-28"]).window, .allTime)
         XCTAssertEqual(latest(["2026-12-22", "2026-11-28"]).nights.count, 2)
-        XCTAssertEqual(latest([]), ExploreLatest(window: .lately, nights: []))
+        XCTAssertEqual(latest([]), ExploreLatest(window: .allTime, nights: []))
     }
 
     func testTheNewestNightIsNeverHiddenAndNeverCalledLastNightWhenItIsnt() {
@@ -65,8 +65,8 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertEqual(l.nights.first?.nightDate, "2026-12-23")
         // A wrong date in the future doesn't change what the rest are called.
         XCTAssertEqual(latest(["2027-06-01", "2026-12-22", "2026-12-22", "2026-12-22"]).window, .lastNight)
-        XCTAssertEqual(latest(["2027-06-01"]).window, .lately)
-        XCTAssertEqual(latest([nil]).window, .lately)
+        XCTAssertEqual(latest(["2027-06-01"]).window, .allTime)
+        XCTAssertEqual(latest([nil]).window, .allTime)
     }
 
     /// Under the title "last night", every card said "Last night" again.
@@ -89,7 +89,7 @@ final class ExploreFriendsTests: XCTestCase {
     func testAMonthStartsOnTheFirst() {
         XCTAssertEqual(ExploreTimeWindow.month.nightDates(now: at(12, 2), calendar: nyc), ["2026-12-01", "2026-12-02"])
         XCTAssertEqual(ExploreTimeWindow.week.nightDates(now: at(12, 2), calendar: nyc)?.count, 7)
-        XCTAssertEqual(ExploreTimeWindow.earliestNight(now: at(12, 31), calendar: nyc), "2026-12-01", "a whole month is loaded")
+        XCTAssertEqual(ExploreTimeWindow.recentNight(now: at(12, 31), calendar: nyc), "2026-12-01")
     }
 
     func testNewestFirstThenByScore() {
@@ -174,21 +174,96 @@ final class ExploreFriendsTests: XCTestCase {
         XCTAssertEqual(ExplorePeekCopy.title(none, first: .pick, phase: .loaded), "Nights to try")
         XCTAssertEqual(ExplorePeekCopy.title(none, first: .crowd, phase: .failed), "Nights to try")
         XCTAssertEqual(ExplorePeekCopy.title(none, first: .mine, phase: .loaded), "Your nights")
-        XCTAssertEqual(ExploreTimeWindow.allCases.map(\.title), ["Last night", "This week", "This month", "Lately"])
-        for line in [ExplorePeekCopy.emptyLine, ExplorePeekCopy.placesTitle, ExplorePeekCopy.picksTitle,
+        XCTAssertEqual(ExploreTimeWindow.allCases.map(\.title), ["Last night", "This week", "This month", "All time"])
+        let old = latest(["2026-08-01"])
+        XCTAssertEqual(ExplorePeekCopy.title(old, phase: .loaded), "Your friends' latest", "true however old they are")
+        XCTAssertEqual(ExplorePeekCopy.spokenTitle(old, phase: .loaded), "Your friends' latest")
+        for line in [ExplorePeekCopy.latestTitle, ExplorePeekCopy.emptyLine, ExplorePeekCopy.placesTitle, ExplorePeekCopy.picksTitle,
                      ExplorePeekCopy.loadingTitle, ExplorePeekCopy.loadFailedLine] + ExploreTimeWindow.allCases.map(\.title) {
             XCTAssertNil(line.range(of: #"\d|tonight|quiet|enough"#, options: [.regularExpression, .caseInsensitive]), line)
         }
     }
 
-    /// The title is about your friends' nights, so the line under it says when the row goes on without them.
+    /// What the title hasn't said, and nothing when it has.
     func testTheLineUnderTheTitleSaysWhoseNightsTheyAre() {
         let sam = night("sam", "2026-12-22"), pick = night("pick", nil, kind: .pick), mine = night("me", "2026-12-22", kind: .mine)
-        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [sam]), "Your friends' nights · tap one to open it")
-        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [sam, pick]), "Your friends' nights, then some to try")
-        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [pick]), "Suggested nights · tap one to open it")
-        XCTAssertEqual(ExplorePeekCopy.subtitle(row: [mine]), "Tap one to open it")
-        XCTAssertNil(ExplorePeekCopy.subtitle(row: []))
+        func line(_ friends: [ExploreRoute], own: [ExploreRoute] = [], asked: ExploreTimeWindow = .allTime,
+                  row: [ExploreRoute]) -> String? {
+            ExplorePeekCopy.subtitle(time(friends, own: own, asked), row: row)
+        }
+        XCTAssertEqual(line([sam], row: [sam]), "Your friends' nights")
+        XCTAssertEqual(line([sam], row: [sam, pick]), "Your friends' nights, then some to try")
+        let old = night("old", "2026-08-01")
+        XCTAssertNil(line([old], row: [old]), "the title has said whose")
+        XCTAssertEqual(line([old], row: [old, pick]), "And some nights to try")
+        XCTAssertEqual(line([old], asked: .lastNight, row: [old]), "None from last night, so this goes further back")
+        XCTAssertNil(line([], row: [pick]), "each card says it's suggested")
+        XCTAssertNil(line([], own: [mine], row: [mine]))
+        XCTAssertEqual(line([], own: [night("me", "2026-08-01", kind: .mine)], asked: .week, row: [pick]),
+                       "None of yours from this week, so the map goes further back")
+        XCTAssertNil(line([], row: []))
+        XCTAssertNil(line([], asked: .week, row: [pick]), "nothing from any time: nothing to say about it")
+    }
+
+    // MARK: The time control
+
+    private func time(_ friends: [ExploreRoute], own: [ExploreRoute] = [], _ asked: ExploreTimeWindow) -> ExploreTimeFilter {
+        ExploreTimeFilter.make(friends: friends, own: own, asked: asked, now: wednesday, calendar: nyc)
+    }
+
+    func testItOpensOnEverythingWithTheLatestLeading() {
+        let t = time([night("a", "2026-12-22"), night("b", "2026-12-22"), night("c", "2026-12-22"), night("old", "2026-06-01")],
+                     own: [night("me", "2025-03-01", kind: .mine)], .allTime)
+        XCTAssertFalse(t.isWidened)
+        XCTAssertEqual(t.friends.count, 4)
+        XCTAssertEqual(t.own.count, 1)
+        XCTAssertEqual(t.latest.window, .lastNight)
+    }
+
+    func testAPickedTimeFiltersYoursAndTheirsAndKeepsEvenOneNight() {
+        let t = time([night("a", "2026-12-22"), night("b", "2026-12-19"), night("c", nil)],
+                     own: [night("me", "2026-12-22", kind: .mine), night("mine", "2026-12-19", kind: .mine)], .lastNight)
+        XCTAssertEqual(t.window, .lastNight)
+        XCTAssertEqual(t.latest.nights.map(\.id), ["a"])
+        XCTAssertEqual(t.own.map(\.id), ["me"])
+        // The title is the time you picked, even when last night alone had enough.
+        let week = time((0..<3).map { night("n\($0)", "2026-12-22") } + [night("b", "2026-12-19")], .week)
+        XCTAssertEqual(week.latest.window, .week)
+        XCTAssertEqual(week.latest.nights.count, 4)
+    }
+
+    func testATimeWithNothingOpensUpToTheNextThatHasSomething() {
+        XCTAssertEqual(time([night("a", "2026-12-19"), night("old", "2026-12-02")], .lastNight).window, .week)
+        XCTAssertEqual(time([night("a", "2026-12-02")], .lastNight).window, .month)
+        let old = time([night("a", "2026-05-02")], own: [night("me", "2026-12-22", kind: .mine)], .month)
+        XCTAssertEqual(old.window, .allTime)
+        XCTAssertTrue(old.isWidened)
+        XCTAssertEqual(old.own.count, 1)
+        // With no friends' nights, yours decide.
+        XCTAssertEqual(time([], own: [night("me", "2026-12-19", kind: .mine)], .lastNight).window, .week)
+        XCTAssertEqual(time([], .lastNight).window, .allTime)
+    }
+
+    func testTheMapAndTheSheetFollowTheTime() {
+        let modules = ExploreServerModules(heat: [.init(coordinate: lilia.coordinate, strength: 3)],
+                                           crowdRoutes: [.init(stops: [dante, smalls], bucket: "10+", title: "Crowd")])
+        func made(_ window: ExploreTimeWindow) -> ExploreRouteLists {
+            ExploreRouteLists(friends: [night("a", "2026-12-22", smalls), night("old", "2026-08-01", by: "Ava", dante)],
+                              own: [night("me", "2026-06-01", kind: .mine, lilia)], picks: [pick], modules: modules,
+                              now: wednesday, window: window, calendar: nyc)
+        }
+        let last = made(.lastNight), all = made(.allTime)
+        XCTAssertEqual(last.browse.map(\.kind), [.friend, .crowd, .pick], "suggested ones still fill the row")
+        XCTAssertEqual(last.places.map(\.name), ["Smalls"])
+        XCTAssertEqual(last.highlights.flatMap(\.routeIds), ["a"], "no older night, and none of the month's crowd")
+        XCTAssertTrue(last.yours.isEmpty)
+        XCTAssertFalse(last.allIds.contains("old"))
+        XCTAssertEqual(last.own.map(\.id), ["me"], "home is still where you go out")
+        XCTAssertEqual(Set(all.places.map(\.name)), ["Smalls", "Dante"])
+        XCTAssertEqual(all.yours.map(\.id), ["me"])
+        XCTAssertTrue(all.highlights.contains { $0.name == "Williamsburg" && $0.isYours })
+        XCTAssertTrue(all.hasTime)
+        XCTAssertFalse(lists([], picks: [pick]).hasTime, "nothing to choose between")
     }
 
     func testTheSmallCardsWords() {

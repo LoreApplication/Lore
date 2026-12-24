@@ -10,7 +10,7 @@ import LoreCore
 
 @MainActor
 final class ExploreModel: ObservableObject {
-    /// Your people's public posted nights from the last month, newest first.
+    /// Your people's public posted nights, newest first.
     @Published private(set) var friendRoutes: [ExploreRoute] = [] {
         didSet { revision &+= 1 }
     }
@@ -63,6 +63,24 @@ final class ExploreModel: ObservableObject {
         mapMoved(to: next.center)
     }
 
+    // MARK: The time control
+
+    /// What the time control at the top asks for (`ExploreTimeFilter` says what's shown). It opens on everything.
+    @Published private(set) var window = ExploreTimeWindow.allTime {
+        didSet { revision &+= 1 }
+    }
+
+    /// Your people's nights in the area from that time.
+    private var latest: ExploreLatest {
+        ExploreTimeFilter.make(friends: nearbyFriendRoutes, own: [], asked: window, now: now()).latest
+    }
+
+    func show(_ next: ExploreTimeWindow) {
+        guard next != window else { return }
+        window = next
+        if hasLoaded || loadFailed { chooseLead() }
+    }
+
     // MARK: The night it leads with (`ExploreLead`)
 
     /// The route id of the friend's night on the first card. Nil until the first load is over, and
@@ -94,7 +112,7 @@ final class ExploreModel: ObservableObject {
         let facts = ExploreLead.Facts(now: now(), reach: reach, nightsTogether: nightsTogether,
                                       withPhotos: Set(ExplorePhotoIndex.shared.photos.keys),
                                       yourCopies: Set(RankedCopies.all.keys))
-        leadId = leadStore.choose(from: ExploreLatest.make(nearbyFriendRoutes, now: now()).nights, facts: facts)?.id
+        leadId = leadStore.choose(from: latest.nights, facts: facts)?.id
     }
 
     /// Loading, loaded or failed, for the sheet's words.
@@ -154,7 +172,7 @@ final class ExploreModel: ObservableObject {
         return requestedRoute
     }
 
-    /// Loads a month of your people's nights.
+    /// Loads your people's nights, the newest first.
     ///
     /// The load is the model's own, not its caller's: leaving Explore cancels the page's task, and
     /// that used to land as "couldn't load" while coming straight back skipped loading at all.
@@ -176,11 +194,10 @@ final class ExploreModel: ObservableObject {
         leftDuringLoad = []
         loading = true
         loadFailed = false
-        let since = ExploreTimeWindow.earliestNight(now: now())
         // Who's close, asked at the same time. The nights wait for it a moment at most.
         let people = Task { if let fresh = await self.closeness() { self.nightsTogether = fresh } }
         do {
-            let page = try await nightsSource(since)
+            let page = try await nightsSource(ExploreTimeWindow.earliestNight)
             _ = await awaitTask(people, within: 1.5)
             // The server leaves blocked people out; a block made while this was out is applied here.
             friendRoutes = ExploreRouteFilter.visible(Self.routes(from: page),
@@ -249,8 +266,11 @@ final class ExploreModel: ObservableObject {
     /// friends' nights and near every place a server layer covers.
     var picks: [ExploreRoute] {
         let tonight = storedDayString(ExploreTimeWindow.currentNight(now: now()))
+        // The last month's: every night anyone ever posted would leave nowhere for a pick.
+        let recent = ExploreTimeWindow.recentNight(now: now())
+        let friends = nearbyFriendRoutes.filter { ($0.nightDate ?? "") >= recent }
         return ExplorePicks.picks(night: tonight, near: reach?.center,
-                                  avoiding: nearbyFriendRoutes.flatMap { $0.stops.map(\.coordinate) } + modules.coveredCoordinates,
+                                  avoiding: friends.flatMap { $0.stops.map(\.coordinate) } + modules.coveredCoordinates,
                                   limit: ExplorePicks.templates.count,
                                   venues: reach.map { area in ExplorePicks.newYork.filter { area.includes($0.coordinate) } }
                                       ?? ExplorePicks.newYork)
@@ -272,6 +292,8 @@ final class ExploreModel: ObservableObject {
                                  latitude: $0.latitude, longitude: $0.longitude,
                                  category: ExplorePlaceType.from(category: $0.category, subtype: $0.subtype).rawValue)
             }
+            // Whoever posted it and everyone tagged, each once.
+            let people = Set((night.nightTags ?? []).compactMap { $0.taggedUserId?.lowercased() } + [night.userId.lowercased()])
             return ExploreRouteBuilder.route(
                 id: "friend:" + night.id, kind: .friend, nightId: night.id, ownerId: night.userId,
                 ownerUsername: owner?.username, ownerDisplayName: owner?.displayName,
@@ -279,6 +301,7 @@ final class ExploreModel: ObservableObject {
                 nightDate: night.date, withLine: night.person,
                 ownerRank: FriendRank.position(rankIndex: night.rankIndex),
                 includesYou: (night.nightTags ?? []).contains { me != nil && $0.taggedUserId?.lowercased() == me },
+                peopleCount: people.count,
                 stops: stops)
         }
     }
@@ -297,6 +320,7 @@ final class ExploreModel: ObservableObject {
             }
             return ExploreRouteBuilder.route(id: "mine:" + id, kind: .mine, nightId: id, title: ev.title,
                                              score: scores[id], nightDate: ev.date, withLine: ev.person,
+                                             peopleCount: 1 + Set((db.nightTags[id] ?? []).map(\.friend.id)).count,
                                              stops: stops)
         }
     }
@@ -413,7 +437,8 @@ final class ExploreListsCache {
     func lists(_ key: Key, model: AppModel, explore: ExploreModel) -> ExploreRouteLists {
         keptLists.value(for: key) {
             ExploreRouteLists(friends: explore.nearbyFriendRoutes, own: own(key.own, model: model),
-                              picks: explore.picks, modules: explore.modules, now: explore.now(), reach: explore.reach,
+                              picks: explore.picks, modules: explore.modules, now: explore.now(),
+                              window: explore.window, reach: explore.reach,
                               leadId: explore.leadId, loaded: explore.firstLoadOver)
         }
     }

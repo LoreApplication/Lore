@@ -66,9 +66,15 @@ final class CircleModel: ObservableObject {
         }
     }
 
-    /// Loads, or loads again (your own Profile reloads each time you come back to it).
+    /// Loads, or loads again (your own Profile reloads each time you come back to it). In a task of
+    /// its own, as `FriendProfileModel.load`: a load cut off by the page changing under it left the
+    /// People tab loading for good.
     func load() async {
         guard !isFixture else { return }
+        await Task { await self.read() }.value
+    }
+
+    private func read() async {
         let result: CirclePayload?
         do {
             result = try await fetch(userId)
@@ -77,7 +83,6 @@ final class CircleModel: ObservableObject {
             if loaded { return }
             result = nil
         }
-        guard !Task.isCancelled else { return }
         // Each person once, never the profile's own person. The signed-in person
         // stays when they're in someone else's circle: they show as "You".
         circle = (result ?? .empty).everyone(owner: userId)
@@ -1249,11 +1254,17 @@ struct FriendProfileV2Page: View {
         }
     }
 
+    /// Their people, you among them once you've had a night together.
+    private var theirCircle: CirclePayload {
+        guard fixture == nil, !model.isMe else { return circle.circle }
+        return circle.circle.including(you: myId, nightsTogether: sharedIds.count)
+    }
+
     /// The same rule as your own profile: nights first while their web is only one person. Never
     /// moves a tab you picked.
     private func openOnTheirBestTab() {
         guard fixture == nil, !tabChosen, circle.loaded else { return }
-        let rows = PeopleList.friend(circle: circle.circle, myId: myId).rows
+        let rows = PeopleList.friend(circle: theirCircle, myId: myId).rows
         tab = .ownProfileOpening(tier: PeopleWeb.tier(people: rows, thresholds: WebTierStore.shared.thresholds))
     }
 
@@ -1296,7 +1307,7 @@ struct FriendProfileV2Page: View {
     private var tabContent: some View {
         switch tab {
         case .people:
-            FriendPeopleSection(circle: circle.circle, loaded: circle.loaded,
+            FriendPeopleSection(circle: theirCircle, loaded: circle.loaded,
                                 owner: CircleOwner(id: model.userId, firstName: firstName, initial: model.initial,
                                                    avatarURL: model.avatarURL),
                                 myId: myId, posts: model.canSeeNights ? model.posts : [],

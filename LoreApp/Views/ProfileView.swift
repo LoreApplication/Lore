@@ -748,14 +748,7 @@ struct ProfileView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !tasteTags.isEmpty {
-                WrapHStack(spacing: 6) {
-                    ForEach(tasteTags, id: \.self) { tag in
-                        Text(tag)
-                            .font(Theme.caption).foregroundColor(Theme.accent)
-                            .padding(.horizontal, 10).padding(.vertical, 5)
-                            .background(Theme.accentWash).clipShape(Capsule())
-                    }
-                }
+                TasteChips(tags: tasteTags, ink: Theme.accent, fill: Theme.accentWash)
             }
         }
     }

@@ -207,6 +207,38 @@ struct FriendTileFollowPill: View {
     }
 }
 
+/// What someone likes: a few, then "+5", which shows the rest in place (`ProfileTastes`).
+struct TasteChips: View {
+    let tags: [String]
+    let ink: Color
+    let fill: Color
+    @State private var expanded = false
+
+    var body: some View {
+        let shown = ProfileTastes.shown(tags, expanded: expanded)
+        WrapHStack(spacing: 6) {
+            ForEach(shown.tags, id: \.self) { tag in chip(tag) }
+            if shown.more > 0 {
+                Button {
+                    FaceliftHaptics.selection()
+                    expanded = true
+                } label: {
+                    chip(ProfileTastes.moreLabel(shown.more))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(ProfileTastes.moreSpoken(shown.more))
+            }
+        }
+    }
+
+    private func chip(_ text: String) -> some View {
+        Text(text)
+            .font(Theme.caption).foregroundColor(ink)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(fill))
+    }
+}
+
 /// Under the tile: their bio, as yours, and what they like. Nothing without them.
 struct FriendProfileAbout: View {
     let bio: String?
@@ -224,14 +256,7 @@ struct FriendProfileAbout: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !tags.isEmpty {
-                    WrapHStack(spacing: 6) {
-                        ForEach(tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(Theme.caption).foregroundColor(Facelift.Colors.text)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Capsule().fill(Facelift.Colors.fill))
-                        }
-                    }
+                    TasteChips(tags: tags, ink: Facelift.Colors.text, fill: Facelift.Colors.fill)
                 }
             }
             .padding(.horizontal, 24)

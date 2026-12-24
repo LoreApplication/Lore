@@ -17,9 +17,11 @@ import LoreCore
 struct ScreenStateMark: View {
     let screen: StateScreen
     var size: CGFloat = CGFloat(StateMarkSpec.size)
+    /// On an empty screen. People's faces going round and round read as still loading there.
+    var isEmptyScreen = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var still: Bool { reduceMotion || MotionEnv.still }
+    private var still: Bool { reduceMotion || MotionEnv.still || (isEmptyScreen && screen == .people) }
 
     var body: some View {
         let kind = screen.mark
@@ -65,7 +67,7 @@ struct ScreenEmpty: View {
 
     var body: some View {
         VStack(spacing: Theme.spaceMD) {
-            ScreenStateMark(screen: screen)
+            ScreenStateMark(screen: screen, isEmptyScreen: true)
             Text(line ?? screen.emptyLine)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -87,7 +89,7 @@ struct EmptyStateBlock: View {
 
     var body: some View {
         VStack(spacing: Theme.spaceMD) {
-            ScreenStateMark(screen: screen)
+            ScreenStateMark(screen: screen, isEmptyScreen: true)
             Text(copy.line)
                 .font(Theme.body).foregroundColor(Theme.textSecondary)
                 .multilineTextAlignment(.center)

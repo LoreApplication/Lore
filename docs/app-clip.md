@@ -49,25 +49,43 @@ The clip shares no app views: only LoreCore and its own few screens, so it stays
 
 The hand-off also carries the night's id when the take is on it (`ClipHandoff.nightId`), so the app's first run ends on that night (`HeldNight`), with the take at the top. An ask carries none: it isn't their night until the owner adds them.
 
-The clip writes its session to the App Group container `group.com.noahbutler.LoreApp` (`ClipHandoff`). At launch, with no session of its own, the app reads it once, signs in with it and deletes it (`SupabaseAPI.importClipHandoff`). So "your take and your account come with you to the full app" holds even though the app itself has no Sign in with Apple yet. **This needs the App Groups capability on both targets (step 1 below). Until then there's no container and nothing is written or read.**
+The clip writes its session to the App Group container `group.com.noahbutler.LoreApp` (`ClipHandoff`). At launch, with no session of its own, the app reads it once, signs in with it and deletes it (`SupabaseAPI.importClipHandoff`). With no container (the capability isn't on the App IDs) nothing is written or read, and nothing is said.
+
+**The hand-off is a shortcut, not the only way in.** The app has Continue with Apple on both sign-in forms. Apple gives both bundles the same person ID, because they belong to one team, so Supabase finds the account made in the clip and their take is there. Someone new goes on to a username, the 18+ check and the rest of first run. `LoreApp/AppleSignIn.swift` (nonce, reading Apple's answer) is compiled into both targets.
+
+### Deleting an account made in the clip
+
+In the full app: Profile → gear → Delete account (docs/delete-account.md, "Accounts that use Sign in with Apple"). The clip has no delete of its own; its end screen offers the app, and its Privacy Policy link says how, with an email address for someone who doesn't want the app.
+
+### Against Apple's rules (checked Dec 23)
+
+| Rule | Where Lore stands |
+|---|---|
+| 2.5.16(a): everything in the clip is also in the app, no ads | Seeing the night, the three takes, the favorite stop, asking to be added and Continue with Apple are all in the app. No ads |
+| 5.1.1(v): an account can be deleted in the app | Yes, for clip accounts too, and Apple's token is revoked first |
+| Same version and build on the app, the clip and the share extension | 1.0 (1) on all. `AppClipPackagingTests` fails if they drift |
+| Privacy manifest | `LoreClip/PrivacyInfo.xcprivacy` lists name, email, user ID and other user content: what the clip sends. No change needed |
+| A clip opened with no link must still work | It says to open a night a friend shared |
 
 ## Manual steps
 
 ### 1. Apple Developer and Xcode (Noah)
 
-These are signing settings this PR couldn't check, so it doesn't guess them:
+In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources) → Identifiers. Do these before the first archive: both entitlements files already ask for all of it, so signing fails until the App IDs have it. Xcode's automatic signing can add some of it by itself, but not the grouping or the key.
 
-1. Open the project in Xcode and select the **LoreClip** target, **Signing & Capabilities**. With the team already on the project and automatic signing, Xcode registers the App ID `com.noahbutler.LoreApp.Clip` the first time it builds for a device.
-2. On **both** LoreApp and LoreClip, add **App Groups** and tick (or create) `group.com.noahbutler.LoreApp`. This adds `com.apple.security.application-groups` to both entitlements files. It's left out of this PR on purpose.
-3. On LoreClip, check that **Sign in with Apple**, **Associated Domains** (`appclips:loreapplication.github.io`) and **Declared Age Range** show as capabilities (they're in `LoreClip/LoreClip.entitlements`), and that the App ID has Sign in with Apple turned on in the developer portal.
-4. On LoreApp, Associated Domains now also has `appclips:loreapplication.github.io`, and the entitlements list the clip (`com.apple.developer.associated-appclip-app-identifiers`). Xcode adds the same when it makes an App Clip target.
-5. Archive the **LoreApp** scheme as usual. The clip is embedded in it (Embed App Clips) and uploads with it. **Bump the version and build number on both targets together**: App Store Connect refuses a clip whose `MARKETING_VERSION` or `CURRENT_PROJECT_VERSION` differs from the app's (both are 1.0 / 1 today).
+1. `com.noahbutler.LoreApp`: tick **Sign in with Apple** (Configure → Enable as a primary App ID), **App Groups**, **Associated Domains** and **Declared Age Range**. Save.
+2. **+** → App IDs → **App Clip**, parent `com.noahbutler.LoreApp`, product name `Clip`. Tick the same four. For Sign in with Apple, Configure → **Group with an existing primary App ID** → `com.noahbutler.LoreApp`. Then Apple asks someone to share their name and email once, not once in the clip and again in the app.
+3. Identifiers, the menu at the top right → **App Groups** → **+** → `group.com.noahbutler.LoreApp`. Back on both App IDs: App Groups → Configure → tick it.
+4. Keys → **+** → name `Lore Sign in with Apple`, tick **Sign in with Apple** → Configure → primary App ID `com.noahbutler.LoreApp` → Register → **Download**. The file downloads once. It goes only into Supabase's secrets (step 2), never into the repo or Slack.
+5. In Xcode, open **Signing & Capabilities** on LoreApp and on LoreClip and check there's no red text.
+6. Archive the **LoreApp** scheme as usual. The clip is embedded and uploads with it. **Bump version and build on every target together.**
 
 ### 2. Supabase (Ben)
 
 1. Apply `20261219200100_night_asks.sql` (#357), then `20261220150001_app_clip.sql`. Without #357's file the clip still claims personal links, but a share opens nothing and nobody can ask.
 2. Deploy the function: `supabase functions deploy clip-night`. Keep JWT verification on (the clip sends the anon key). It needs no secrets of its own. It answers at most 60 requests a minute from one address (counted in memory; no address is stored).
-3. **Authentication → Sign In / Providers → Apple**: turn it on, and add `com.noahbutler.LoreApp.Clip` under **Client IDs** (add `com.noahbutler.LoreApp` too if the app gets Sign in with Apple later). The clip signs in natively with the identity token (`grant_type=id_token` with a nonce), so the Services ID and secret key that the web flow needs aren't used.
+3. **Authentication → Sign In / Providers → Apple**: turn it on, and put `com.noahbutler.LoreApp,com.noahbutler.LoreApp.Clip` under **Client IDs**. Both sign in natively with the identity token (`grant_type=id_token` with a nonce), so the secret key field for the web flow stays empty.
+4. **Edge Functions → Secrets**: `APPLE_SIGNIN_KEY_ID`, `APPLE_SIGNIN_TEAM_ID` and `APPLE_SIGNIN_PRIVATE_KEY` (the whole text of the file from step 1.4). Noah types them in himself. Then `supabase functions deploy apple-revoke`, with JWT verification on.
 
 ### 3. The website (Ben)
 
@@ -89,7 +107,7 @@ These are signing settings this PR couldn't check, so it doesn't guess them:
 
 ### 4. App Store Connect (Noah)
 
-On the app's version page, under **App Clip**, once a build with the clip is uploaded:
+On the app's version page, under **App Clip**, once a build with the clip is uploaded. The default experience is required to submit; the advanced one isn't. For the reviewer, put one real night link in **App Review Information → App Clip URLs** (a share link of the reviewer account's own night).
 
 1. **Default App Clip experience**
    - **Header image: 1800 × 1200 px** (3:2), PNG or JPEG, no transparency, no text. Use Lore's sky with no words (the mockup's card, screen 13): it's set once per experience, not per night, so it can't be a night's photo. The night's photo and name come through the link preview instead.
@@ -115,5 +133,4 @@ The Screenshots workflow also shoots the clip (`ClipShots` in `LoreClip/LoreClip
 ## Not in this PR
 
 - Takes in the app (Dec 23): `NightTakesPanel` shows them on the night, and someone tagged adds theirs there in one tap. Friends' takes need `supabase/migrations/20261224100000_night_takes.sql` (not applied); until then each person sees only their own.
-- Sign in with Apple in the full app. The hand-off covers someone who came through the clip.
 - The App Store ID for the Smart App Banner, and the invite page passing `s` (step 3).

@@ -204,10 +204,18 @@ struct LNButton: View {
     var style: Style = .gradient
     var disabled = false
     var glow = true
+    /// Plays the plus's haptic as a finger lands. Only for a button that never sits in a scroll view.
+    var answersOnTouch = false
     let action: () -> Void
+    /// A finger is on it, and it has already answered.
+    @State private var held = false
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            // VoiceOver and Switch Control never press, so they get it here.
+            if answersOnTouch && !held { FaceliftHaptics.answer() }
+            action()
+        } label: {
             Text(title)
                 .ln(17, .bold)
                 .foregroundColor(style == .gradient ? LN.ink : LN.bg)
@@ -226,14 +234,27 @@ struct LNButton: View {
                 .opacity(disabled ? 0.45 : 1)
                 .contentShape(Capsule())
         }
-        .buttonStyle(LNPressStyle())
+        .buttonStyle(LNPressStyle(onPress: pressed))
         .disabled(disabled)
+    }
+
+    private func pressed(_ down: Bool) {
+        guard answersOnTouch else { return }
+        if down {
+            FaceliftHaptics.answer()
+            held = true
+        } else {
+            // After the tap's own action, which reads `held`, whichever comes first.
+            DispatchQueue.main.async { held = false }
+        }
     }
 }
 
 /// The mockup's press: a quick squeeze. Reduce Motion dims instead of moving.
 struct LNPressStyle: ButtonStyle {
     var scale: CGFloat = 0.97
+    /// Told as a finger lands on it and as it leaves.
+    var onPress: ((Bool) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -241,6 +262,7 @@ struct LNPressStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
             .opacity(configuration.isPressed && reduceMotion && scale < 1 ? 0.7 : 1)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+            .onChange(of: configuration.isPressed) { _, down in onPress?(down) }
     }
 }
 

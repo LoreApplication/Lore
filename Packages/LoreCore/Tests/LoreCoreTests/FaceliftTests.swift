@@ -169,6 +169,11 @@ final class FaceliftTests: XCTestCase {
         XCTAssertEqual(FaceliftHapticPlan.steps(for: .saved, enabled: true), [FaceliftHapticStep(.success)])
     }
 
+    func testTheMainActionsFeelLikeThePlus() {
+        XCTAssertEqual(FaceliftHapticPlan.answer(adds: true), .logTap, "a yes is the plus's own pair")
+        XCTAssertEqual(FaceliftHapticPlan.answer(adds: false), .selection, "taking it back is one light tick")
+    }
+
     func testSunOpeningFromTheNavDoesNotDoubleTheLogTaps() {
         XCTAssertFalse(FaceliftHapticPlan.sunOpeningPlaysOwnHaptics(openedFromNavSun: true),
                        "the nav's sun already played medium, then soft")

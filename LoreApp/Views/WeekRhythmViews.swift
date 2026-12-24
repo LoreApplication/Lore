@@ -584,6 +584,7 @@ struct WeekPlaceCardView: View {
             .accessibilityHint("Opens the place")
             .overlay(alignment: .topTrailing) {
                 Button {
+                    FaceliftHaptics.answer(adds: !saved)
                     onSave()
                     if !saved && !reduceMotion {
                         pop = true

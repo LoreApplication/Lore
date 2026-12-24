@@ -283,6 +283,10 @@ public enum FaceliftHapticPlan {
         }
     }
 
+    /// What an action answers with as it's tapped, before the server does: the plus's own medium,
+    /// then soft for a yes (react, save, follow, add someone), a light tick for taking it back or a no.
+    public static func answer(adds: Bool) -> FaceliftHapticMoment { adds ? .logTap : .selection }
+
     /// Whether a screen's failure line changing from `old` to `new` plays `.failed`: when a line
     /// shows up or says something new. Clearing it, or the same line again, plays nothing.
     public static func playsFailure(old: String?, new: String?) -> Bool {

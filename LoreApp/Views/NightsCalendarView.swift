@@ -117,7 +117,10 @@ struct NightsCalendarView: View {
     /// A chevron on a 34 pt fill circle, in a 44 pt tap area. The chevron stops growing with the
     /// text before it leaves its circle.
     private func stepButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            FaceliftHaptics.selection()
+            action()
+        } label: {
             Image(systemName: symbol)
                 .font(Theme.caption.weight(.bold))
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -183,6 +186,7 @@ struct NightsCalendarView: View {
     private func nightDay(_ day: MonthGridDay, ids: [String]) -> some View {
         let these = ids.compactMap { id in nights.first(where: { $0.id == id }) }
         return Button {
+            FaceliftHaptics.play(.open)
             if these.count == 1 {
                 onOpen(these[0].id)
             } else {
@@ -193,7 +197,7 @@ struct NightsCalendarView: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.minTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressResponseStyle(scale: 0.9))
         .accessibilityLabel("\(formatShareCardDate(day.day)): "
                             + these.map { $0.title.isEmpty ? "a night out" : $0.title }.joined(separator: ", "))
         .accessibilityHint(these.count == 1 ? "Opens the night" : "Choose a night")

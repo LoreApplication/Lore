@@ -75,7 +75,7 @@ final class NightTakesModel: ObservableObject {
     func add(_ gut: ClipGut) async {
         guard canAdd, !busy, let me = meId(), mine?.gut != gut else { return }
         let before = mine
-        FaceliftHaptics.play(RevealHaptic.medium)
+        FaceliftHaptics.answer()
         busy = true
         problem = nil
         mine = NightTake(userId: me, name: before?.name ?? "", gut: gut, favoriteStop: before?.favoriteStop)

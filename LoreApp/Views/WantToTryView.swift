@@ -249,6 +249,7 @@ struct WantToTryView: View {
     private func addTyped() {
         let name = typedName
         guard !name.isEmpty, !adding else { return }
+        FaceliftHaptics.answer()
         adding = true; notice = nil; addError = nil
         let typed = query
         Task {
@@ -261,6 +262,7 @@ struct WantToTryView: View {
     /// A search result: resolve it for coordinates, keep the name that was shown.
     private func addResult(_ r: PlaceResult) {
         guard !adding else { return }
+        FaceliftHaptics.answer()
         adding = true; notice = nil; addError = nil
         let typed = query
         Task {
@@ -276,7 +278,6 @@ struct WantToTryView: View {
         adding = false
         switch result {
         case .added:
-            FaceliftHaptics.success()
             if query == typed { query = "" }
         case .alreadyOpen:
             if query == typed { query = "" }

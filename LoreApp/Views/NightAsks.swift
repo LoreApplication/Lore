@@ -128,10 +128,13 @@ struct NightAsksSection: View {
                         NightAskRow(ask: ask, detail: NightAskRules.activityDetail(ask, now: now()),
                                     busy: model.busy.contains(ask.id),
                                     onAdd: {
-                                        FaceliftHaptics.play(.saved)
+                                        FaceliftHaptics.answer()
                                         Task { await model.answer(ask, add: true) }
                                     },
-                                    onIgnore: { Task { await model.answer(ask, add: false) } })
+                                    onIgnore: {
+                                        FaceliftHaptics.answer(adds: false)
+                                        Task { await model.answer(ask, add: false) }
+                                    })
                         .transition(.opacity)
                     }
                 }

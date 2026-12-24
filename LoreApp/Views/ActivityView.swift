@@ -269,7 +269,10 @@ struct ActivityView: View {
                 if row.offersFollowBack && requested.contains(row.lead.actorId) {
                     FollowPill(state: .requested, busy: followBusy.contains(row.lead.actorId)) { cancelRequest(row.lead) }
                 } else if row.offersFollowBack && !following.contains(row.lead.actorId) {
-                    Button(action: { followBack(row.lead) }) {
+                    Button {
+                        FaceliftHaptics.answer()
+                        followBack(row.lead)
+                    } label: {
                         Text("Follow back")
                             .font(Theme.caption.weight(.semibold)).foregroundColor(Facelift.Colors.ink)
                             .padding(.horizontal, 14).padding(.vertical, 7)

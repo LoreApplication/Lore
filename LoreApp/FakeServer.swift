@@ -32,6 +32,9 @@ import LoreCore
 /// Launch argument, optional: `-LoreFakeContacts "Sam Okafor:+12125550177;…"`: the phone's
 /// address book, with Contacts access already on (`ContactSync`). Without it the real address
 /// book and permission are used.
+///
+/// `-LoreFakeFriendsNewYearsEve YES`, with `-LoreNewYearsNow` on January 1: Maya's newest night, with the
+/// signed-in account on it, is New Year's Eve.
 enum FakeServer {
     /// The launch argument (`-LoreFakeServer <scenario>`) and its UserDefaults key.
     static let argumentKey = "LoreFakeServer"

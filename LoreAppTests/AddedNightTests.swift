@@ -276,6 +276,26 @@ final class AddedNightTests: XCTestCase {
         XCTAssertEqual(p.shown, AddedNightShots.demo)
     }
 
+    /// Regression: a friend's link opened the night, and closing it brought up "Noah added you to last
+    /// night" for the same one.
+    func testANightOpenedFromItsLinkIsNotShownAgain() async throws {
+        let p = morning([TaggedNightRow(id: n1, ownerId: noah, date: "2026-12-12")], night: AddedNightShots.demo)
+        p.store.openedOnItsPage(try linkedNight(tagged: [me]), userId: me)
+        var asked = 0
+        let opened = await open(p, asked: { asked += 1 })
+        XCTAssertTrue(opened, "it had its turn, so nothing asks for a second one")
+        XCTAssertEqual(asked, 1)
+        XCTAssertNil(p.shown)
+    }
+
+    func testALinkOpenedBeforeYouWereAddedStillGetsTheNews() throws {
+        let store = AddedNightStore(defaults: defaults)
+        store.openedOnItsPage(try linkedNight(tagged: []), userId: me)
+        XCTAssertFalse(store.wasPresented(n1, userId: me))
+        store.openedOnItsPage(try linkedNight(tagged: [me]), userId: noah)
+        XCTAssertFalse(store.wasPresented(n1, userId: noah), "your own night")
+    }
+
     func testTheMorningGoesOnAsUsualWithNothingToOpen() async {
         var asked = 0
         let nobody = await open(morning([], night: AddedNightShots.demo), asked: { asked += 1 })

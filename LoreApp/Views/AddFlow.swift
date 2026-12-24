@@ -624,9 +624,11 @@ struct LogNightView: View {
         }
     }
 
-    /// Rank is on once there's a stop and nothing is being looked up. A best guess never blocks.
+    /// Rank is on once there's a stop and nothing is being looked up. A best guess never blocks, nor do
+    /// photos still being read once you've added a stop yourself: the night no longer waits for them
+    /// (on a slow connection they can take most of a minute).
     private var ready: Bool {
-        !drafting && BestGuess.canRank(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
+        BestGuess.canRank(flow.stops.map { LogStopState(lookingUp: $0.pending, bestGuess: $0.bestGuess) },
                                        photosLoading: photoLoads > 0)
     }
 

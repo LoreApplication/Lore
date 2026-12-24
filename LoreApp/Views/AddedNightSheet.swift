@@ -161,6 +161,16 @@ struct AddedNightStore {
         guard !old.contains(id) else { return }
         defaults.set(Array(([id] + old).prefix(Self.keep)), forKey: presentedKey(userId))
     }
+
+    /// You opened the night itself (a friend's link) and you're on it: "Noah added you to a night"
+    /// doesn't come up for it after. Not while you aren't on it: being added later is news.
+    func openedOnItsPage(_ night: LinkedNight, userId: String?) {
+        guard let userId, night.access == .full,
+              NightTakes.role(viewerId: userId, ownerId: night.ownerId, taggedIds: night.tagged.map(\.id)) == .onNight
+        else { return }
+        markShown(night.id, userId: userId)
+        markPresented(night.id, userId: userId)
+    }
 }
 
 enum AddedNightTrigger {

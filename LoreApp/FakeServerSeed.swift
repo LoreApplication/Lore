@@ -333,8 +333,13 @@ enum FakeSeed {
 
         mutating func addHeadline(maya: String, me: String?, people: [String: String]) {
             let nid = id(kind: 2, 9999)
+            // `-LoreFakeFriendsNewYearsEve YES`: it was the New Year's Eve just gone, on the clock
+            // `-LoreNewYearsNow` set.
+            var date = dayString(-1)
+            if UserDefaults.standard.bool(forKey: "LoreFakeFriendsNewYearsEve"),
+               let eve = newYearsEveToAskAbout(now: NewYearsClock.now(), calendar: .current) { date = eve }
             add("nights", ["id": nid, "user_id": maya, "title": FakeSeed.headlineTitle, "person": "Leo",
-                           "date": dayString(-1), "score": 9.2,
+                           "date": date, "score": 9.2,
                            "created_at": FakeStore.isoTimestamp(Date().addingTimeInterval(-2 * 3600)),
                            "bucket": "loved", "rank_index": 0, "tagged_from_night_id": NSNull(),
                            "visibility": "public", "card_url": NSNull()])

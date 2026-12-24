@@ -188,15 +188,18 @@ public func ourNYEVerdict(_ sides: [CompareSide]) -> String? {
 
 // MARK: - First run
 
-/// First run around New Year's. The photos step says a little about the night, and from January 1 to
-/// 7 first run ends on logging it (dated December 31, named "New Year's Eve", as the card does)
-/// instead of on your profile. On December 31 the night hasn't happened yet, so first run ends as
-/// usual and Lore opens on the night in the morning (`newYearsEveToOpenOn`). No step is added.
+/// First run around New Year's. The photos step says a little about the night, and from January 1
+/// at 7 AM to January 7 first run ends on logging it (dated December 31, named "New Year's Eve", as the
+/// card does) instead of on your profile. On December 31, and after midnight until the night is over,
+/// first run ends as usual and Lore opens on the night in the morning (`newYearsEveToOpenOn`):
+/// someone who joins at the party isn't asked to log it from there. No step is added.
 public enum NewYearsEveOnboarding {
     /// The night first run ends on at `now`, or nil for the usual ending: also nil when that night is
     /// already in `loggedNightDates` (an account that had Lore on another phone).
     public static func night(now: Date, calendar: Calendar, loggedNightDates: Set<String> = []) -> String? {
-        newYearsEveToAskAbout(now: now, calendar: calendar).flatMap { loggedNightDates.contains($0) ? nil : $0 }
+        newYearsEveToAskAbout(now: now, calendar: calendar).flatMap {
+            nightIsOver($0, now: now, calendar: calendar) && !loggedNightDates.contains($0) ? $0 : nil
+        }
     }
 
     /// What the photos step says while it asks. The line about photos staying on the phone is under
@@ -209,10 +212,11 @@ public enum NewYearsEveOnboarding {
 
     /// December 31 to January 7. Nil the rest of the year.
     public static func photosStep(now: Date, calendar: Calendar) -> Words? {
-        if NewYearsLook.at(now, calendar: calendar)?.moment == .eve {
-            return Words(overline: overline, title: FirstRunCopy.nightsTitle, line: eveLine)
-        }
-        guard newYearsEveToAskAbout(now: now, calendar: calendar) != nil else { return nil }
+        let eve = Words(overline: overline, title: FirstRunCopy.nightsTitle, line: eveLine)
+        if NewYearsLook.at(now, calendar: calendar)?.moment == .eve { return eve }
+        guard let night = newYearsEveToAskAbout(now: now, calendar: calendar) else { return nil }
+        // After midnight, with the night still going.
+        guard nightIsOver(night, now: now, calendar: calendar) else { return eve }
         return Words(overline: overline, title: headline, line: NewYearsEvePromptCopy.message)
     }
 

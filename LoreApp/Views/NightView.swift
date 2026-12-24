@@ -328,6 +328,9 @@ struct NightView: View {
             }
         }
         .task { if model.state == .loading { await model.load() } }
+        .onChange(of: model.state, initial: true) { _, state in
+            if case .loaded(let night) = state { AddedNightStore().openedOnItsPage(night, userId: viewerId) }
+        }
         .sheet(item: $shareLink) { link in
             ShareSheet(items: [URL(string: link.value) ?? link.value])
         }

@@ -188,6 +188,14 @@ final class PermissionStepsAppTests: XCTestCase {
         XCTAssertFalse(model.found.isFollowed(person.key))
     }
 
+    /// Regression: on New Year's Day the last button said "Open my profile" and opened a new night.
+    func testTheLastButtonOnlyNamesTheProfileWhenItGoesThere() {
+        let model = PermissionStepsModel(flow: fresh, services: services(Recorder()))
+        XCTAssertEqual(model.lastAction, "Open my profile")
+        model.endsOnProfile = false
+        XCTAssertEqual(model.lastAction, "Next")
+    }
+
     func testDontAllowGoesToNoRush() async {
         let model = PermissionStepsModel(flow: fresh, services: services(Recorder(), status: .denied))
         await model.findMyPeople()

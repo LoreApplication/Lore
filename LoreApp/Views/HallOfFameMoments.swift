@@ -169,6 +169,7 @@ struct JanFirstPackView: View {
     @ObservedObject var model: AppModel
     @ObservedObject var auth: AuthModel
     @ObservedObject private var store = HallOfFameStore.shared
+    @ObservedObject private var visibility = OwnNightVisibility.shared
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var torn = false
@@ -184,6 +185,12 @@ struct JanFirstPackView: View {
 
     private var liftedNight: HallOfFameMomentNight? {
         lifted.flatMap { id in nights.first { $0.id == id } }
+    }
+
+    /// The card's night: the lifted one, else the first. Never one that is Only me.
+    private var nightToShare: HallOfFameMomentNight? {
+        if let liftedNight { return visibility.hidesSharing(liftedNight.id) ? nil : liftedNight }
+        return nights.first { !visibility.hidesSharing($0.id) }
     }
 
     var body: some View {
@@ -219,7 +226,8 @@ struct JanFirstPackView: View {
 
     @ViewBuilder private var below: some View {
         if opened {
-            JanFirstPackFooter(lifted: liftedNight, preparing: preparing, onShare: makeCard, onDone: { dismiss() })
+            JanFirstPackFooter(lifted: liftedNight, preparing: preparing,
+                               onShare: nightToShare == nil ? nil : makeCard, onDone: { dismiss() })
                 .transition(.opacity)
         } else {
             SlideToOpen(onOpen: openPack)
@@ -255,7 +263,7 @@ struct JanFirstPackView: View {
     }
 
     private func makeCard() {
-        guard !preparing, let night = liftedNight ?? nights.first else { return }
+        guard !preparing, let night = nightToShare else { return }
         preparing = true
         Task { @MainActor in
             let photos = await HallOfFameMomentData.photos(night.id)
@@ -462,10 +470,12 @@ private struct JanFirstPackCard: View {
                 .lineLimit(3)
                 .minimumScaleFactor(0.7)
                 .multilineTextAlignment(.leading)
-            Text(ProfileShelf.shortDay(night.day) ?? formatDateLabel(night.day))
-                .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
-                .foregroundColor(PackInk.inkMuted)
-                .lineLimit(1)
+            OnlyMeDated(nightId: night.id, font: .caption2, color: PackInk.inkMuted) {
+                Text(ProfileShelf.shortDay(night.day) ?? formatDateLabel(night.day))
+                    .font(Facelift.Fonts.mono(11, relativeTo: .caption2))
+                    .foregroundColor(PackInk.inkMuted)
+                    .lineLimit(1)
+            }
         }
         .padding(Theme.spaceMD)
         .frame(width: 150, height: 210, alignment: .leading)
@@ -480,7 +490,8 @@ private struct JanFirstPackCard: View {
 private struct JanFirstPackFooter: View {
     let lifted: HallOfFameMomentNight?
     let preparing: Bool
-    let onShare: () -> Void
+    /// Nil when there is no night to send: the ones here are Only me.
+    let onShare: (() -> Void)?
     let onDone: () -> Void
 
     var body: some View {
@@ -497,8 +508,10 @@ private struct JanFirstPackFooter: View {
                     .font(Facelift.Fonts.mono(13, relativeTo: .caption))
                     .foregroundColor(Theme.textSecondary)
             }
-            PrimaryButton(title: JanFirstPack.makeCard, disabled: preparing, busy: preparing, action: onShare)
-                .padding(.top, Theme.spaceSM)
+            if let onShare {
+                PrimaryButton(title: JanFirstPack.makeCard, disabled: preparing, busy: preparing, action: onShare)
+                    .padding(.top, Theme.spaceSM)
+            }
             TextLinkButton(title: JanFirstPack.done, action: onDone)
                 .frame(maxWidth: .infinity)
         }
@@ -625,6 +638,7 @@ struct OnThisDayMemoryView: View {
     @State private var send: HallOfFameSendRequest?
     @State private var preparing = false
     @State private var openNight = false
+    @ObservedObject private var visibility = OwnNightVisibility.shared
 
     private var night: HallOfFameMomentNight? { HallOfFameMomentData.night(nightId, model: model) }
 
@@ -668,8 +682,10 @@ struct OnThisDayMemoryView: View {
 
     private func actions(_ night: HallOfFameMomentNight) -> some View {
         VStack(spacing: Theme.spaceSM) {
-            PrimaryButton(title: HallOfFame.sendTitle(night.friends), disabled: preparing, busy: preparing) {
-                makeCard(night)
+            if !visibility.hidesSharing(night.id) {
+                PrimaryButton(title: HallOfFame.sendTitle(night.friends), disabled: preparing, busy: preparing) {
+                    makeCard(night)
+                }
             }
             TextLinkButton(title: OnThisDay.openNight) { openNight = true }
                 .frame(maxWidth: .infinity)
@@ -700,10 +716,12 @@ private struct OnThisDayDetails: View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             HStack(spacing: Theme.spaceSM) {
                 HallOfFameOrb(size: 40)
-                Text(OnThisDay.dateLine(day: night.day, neighborhood: night.neighborhood))
-                    .font(Facelift.Fonts.mono(13, relativeTo: .caption))
-                    .foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                OnlyMeDated(nightId: night.id) {
+                    Text(OnThisDay.dateLine(day: night.day, neighborhood: night.neighborhood))
+                        .font(Facelift.Fonts.mono(13, relativeTo: .caption))
+                        .foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Text(night.title)
                 .font(Facelift.Fonts.card(28, relativeTo: .title))

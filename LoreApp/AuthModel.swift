@@ -660,6 +660,8 @@ final class AuthModel: ObservableObject {
         DeepvisionPlaces.forgetSession()
         // The covers this account chose for its nights.
         NightCoverStore.shared.removeAll()
+        // Which of its nights are Only me.
+        OwnNightVisibility.shared.reset()
         // The friends' nights this account left.
         LeftNightsStore.shared.removeAll()
         // An "Out last night?" reminder waiting to fire: it is about this account's night.

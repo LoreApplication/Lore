@@ -17,15 +17,18 @@ public struct LogDraft: Codable, Equatable {
     public var date: String
     public var stops: [LogDraftStop]
     public var savedAt: Date
+    /// "Only me" was chosen. Nil when it wasn't, and in drafts saved before it was kept.
+    public var onlyMe: Bool?
 
     public init(version: Int = LogDraft.currentVersion, ownerId: String?, title: String, date: String,
-                stops: [LogDraftStop], savedAt: Date = Date()) {
+                stops: [LogDraftStop], savedAt: Date = Date(), onlyMe: Bool? = nil) {
         self.version = version
         self.ownerId = ownerId
         self.title = title
         self.date = date
         self.stops = stops
         self.savedAt = savedAt
+        self.onlyMe = onlyMe
     }
 }
 

@@ -1132,6 +1132,9 @@ struct SimpleNightRow: View {
     /// The largest rank in the list this row is in, so every row's rank column is one width and
     /// the titles line up (`NightRankColumn`). Nil: this row's own rank.
     var widestRank: Int? = nil
+    /// One of your own nights: the lock by its date when it is Only me.
+    var ownNightId: String? = nil
+    @ObservedObject private var visibility = OwnNightVisibility.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .title3) private var thumb: CGFloat = 48
     @ScaledMetric(relativeTo: .subheadline) private var rankWidth: CGFloat = 24
@@ -1170,7 +1173,7 @@ struct SimpleNightRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([rank.map { "Number \($0)" }, title, meta.isEmpty ? nil : meta,
                              score.map { scoreIsNumber ? "Score \($0)" : $0 }]
-            .compactMap { $0 }.joined(separator: ", "))
+            .compactMap { $0 }.joined(separator: ", ") + visibility.spokenSuffix(ownNightId))
     }
 
     /// A number ("8.1"), not a band's words ("Loved it").
@@ -1210,9 +1213,11 @@ struct SimpleNightRow: View {
                 .font(Theme.title).foregroundColor(Theme.text)
                 .fixedSize(horizontal: false, vertical: true)
             if !meta.isEmpty {
-                Text(meta)
-                    .font(Theme.meta).foregroundColor(Theme.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                OnlyMeDated(nightId: ownNightId) {
+                    Text(meta)
+                        .font(Theme.meta).foregroundColor(Theme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -1357,7 +1362,7 @@ struct NightsWithPersonSheet: View {
                                                score: simpleRowScore(model.eveningScores[id],
                                                                      scoresVisible: model.nightScoresVisible,
                                                                      bandLabel: model.db.eveningBucket[id].map { band(for: $0).label }),
-                                               widestRank: widestRank)
+                                               widestRank: widestRank, ownNightId: id)
                             }
                             .buttonStyle(.plain)
                         }

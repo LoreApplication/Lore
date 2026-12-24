@@ -19,6 +19,8 @@ struct EditNightPeople: View {
         var matching: String? = nil
     }
     @State private var opening: Opening?
+    /// Only me: nobody is asked about and no invite goes out, so only the faces are here.
+    @ObservedObject private var visibility = OwnNightVisibility.shared
     /// Goes up when the screen closes: the invites under the faces are read again.
     @State private var edits = 0
     @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 64
@@ -30,20 +32,21 @@ struct EditNightPeople: View {
 
     var body: some View {
         let icons = self.icons
+        let isHidden = visibility.hidesSharing(nightId)
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
             FieldLabel(label: "People")
             if !icons.isEmpty {
                 WrapHStack(spacing: Theme.spaceSM) {
                     ForEach(icons) { icon in tile(icon) }
                 }
-                if icons.contains(where: { !$0.isOnLore }) {
+                if !isHidden, icons.contains(where: { !$0.isOnLore }) {
                     Text(WhoMatchCopy.hint).font(Theme.caption).foregroundColor(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            WhoWasThereAskRow(hasPeople: !icons.isEmpty) { opening = Opening() }
+            if !isHidden { WhoWasThereAskRow(hasPeople: !icons.isEmpty) { opening = Opening() } }
             // People who haven't joined yet: their invite.
-            if isServerUUID(nightId) {
+            if isServerUUID(nightId), !isHidden {
                 PendingInvitesSection(nightId: nightId, nightTitle: nightTitle, preview: preview).id(edits)
             }
         }
@@ -65,6 +68,7 @@ struct EditNightPeople: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(icon.name), not on Lore yet")
                 .accessibilityHint("Matches this name to a friend or contact")
+                .disabled(visibility.hidesSharing(nightId))
         }
     }
 

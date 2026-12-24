@@ -42,6 +42,8 @@ struct NightPhotoCard: View {
     let size: Size
     /// Just logged: the pastel edge, as on a night card.
     var fresh = false
+    /// For the lock by the date of your own Only me night.
+    var nightId: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -74,10 +76,12 @@ struct NightPhotoCard: View {
                 .lineLimit(size == .tall ? 4 : nil)
                 .fixedSize(horizontal: false, vertical: true)
             if let detail {
-                Text(typeSize.isAccessibilitySize ? ProfileShelf.stacked(detail) : detail)
-                    .font(Facelift.Fonts.mono(12.5, relativeTo: .caption))
-                    .foregroundColor(.white.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
+                OnlyMeDated(nightId: nightId, color: .white.opacity(0.85)) {
+                    Text(typeSize.isAccessibilitySize ? ProfileShelf.stacked(detail) : detail)
+                        .font(Facelift.Fonts.mono(12.5, relativeTo: .caption))
+                        .foregroundColor(.white.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .multilineTextAlignment(.leading)

@@ -172,7 +172,8 @@ final class ActivityPromptsModel: ObservableObject {
         }
 
         let at = now()
-        let evenings = Array(db.evenings.values)
+        // An Only me night is never asked about, or matched to a friend's.
+        let evenings = db.evenings.values.filter { $0.privacy == nil }
         // Your latest nights are enough: a take on an older one is rare, and the address has a limit.
         let mine = evenings.filter { SupabaseAPI.isUUID($0.id) }.sorted { $0.date > $1.date }.prefix(40).map(\.id)
         let close = ActivityPrompts.closeCircle(people).prefix(50).map(\.id)

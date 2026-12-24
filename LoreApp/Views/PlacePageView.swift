@@ -332,9 +332,11 @@ struct PlacePageView: View {
                     Text(night.title)
                         .font(ListsType.rowTitle).foregroundColor(Theme.text)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                    Text(PlacePage.nightLine(night))
-                        .font(Theme.caption).foregroundColor(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    OnlyMeDated(nightId: night.owner == nil ? night.id : nil) {
+                        Text(PlacePage.nightLine(night))
+                            .font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)

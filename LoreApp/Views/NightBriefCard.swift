@@ -417,7 +417,7 @@ private struct NightBriefWords: View {
     }
 
     private var dateText: some View {
-        mono(night.date)
+        OnlyMeDated(nightId: night.id, color: skyInk(NightSkyInk.date)) { mono(night.date) }
             .fixedSize(horizontal: !large, vertical: true)
             .layoutPriority(1)
     }

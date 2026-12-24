@@ -109,6 +109,7 @@ struct EditNightView: View {
                                    in: NightDate.pickable(), displayedComponents: .date)
                         .labelsHidden()
                     }
+                    if model.db.evenings[eveningId] != nil { EditNightOnlyMe(model: model, nightId: eveningId) }
 
                     if model.rerankEnabled, model.db.evenings[eveningId] != nil {
                         VStack(alignment: .leading, spacing: 6) {

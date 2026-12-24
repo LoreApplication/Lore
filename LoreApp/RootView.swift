@@ -392,6 +392,7 @@ final class AppModel: ObservableObject {
                 ranksUnsent = true
             }
             db = library
+            visibility.libraryLoaded(library.evenings, notSaved: unsavedNights)
             // Stop photos this account hadn't sent when it was signed out here.
             if StopPhotoUploads.shared.bringBack(ownerId: userId) {
                 StopPhotoUploads.shared.retryFailed(except: nightsNotYetSaved)
@@ -493,6 +494,14 @@ final class AppModel: ObservableObject {
         for night in store.nights(for: owner) {
             let id = night.id
             let isNew = !d.eveningRank.contains(id)
+            // The kept record can be older than a switch made on another phone.
+            let onServer = d.evenings[id]
+            defer {
+                if let onServer {
+                    d.evenings[id]?.privacy = NightPrivacy.merged(kept: night.evening.privacy, server: onServer.privacy,
+                                                                  savedBefore: night.nightSaved)
+                }
+            }
             let handledThisRun = syncingNights.contains(id) || syncedNights.contains(id)
                 || unsavedNights.contains(id) || failedFirstSaves.contains { $0.nightId == id }
             // The server's copy may be missing stops; the kept one has them all. A night on the
@@ -647,6 +656,8 @@ final class AppModel: ObservableObject {
         let bucket: Bucket?
         let rankIndex: Int?
         let stops: [SyncStop]
+        /// Only me: saved private from its first write (`NightPrivacy`).
+        let onlyMe: Bool
     }
 
     private func newNightSave(_ d: AppDatabase, nightId: String) -> NewNightSave? {
@@ -665,7 +676,7 @@ final class AppModel: ObservableObject {
                             score: eveningScoresFor(d, config: .standard)[nightId],
                             bucket: bucket,
                             rankIndex: bucket == nil ? nil : d.eveningRank.firstIndex(of: nightId),
-                            stops: stops)
+                            stops: stops, onlyMe: ev.privacy != nil)
     }
 
     /// `offerRetry` puts Try again on the banner. A later message joins a banner that has it
@@ -1236,8 +1247,10 @@ final class AppModel: ObservableObject {
         for (id, night) in db.evenings where id != addedId && next.evenings[id] != nil {
             next.evenings[id]?.person = night.person
             next.nightTags[id] = db.nightTags[id]
+            next.evenings[id]?.privacy = night.privacy
         }
         db = next
+        if let privacy = next.evenings[addedId]?.privacy { visibility.follow(addedId, privacy) }
         // Recorded now so a second "Rank it too" tap during the save opens the comparison;
         // taken back below if the night doesn't reach the server.
         if let source = taggedFromNightId { RankedCopies.record(source: source, copy: addedId) }
@@ -1883,7 +1896,7 @@ final class AppModel: ObservableObject {
                     _ = try await server.syncNight(
                         id: id, title: save.title, person: save.person, date: save.date,
                         score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
-                        stops: save.stops, taggedFromNightId: kept.taggedFromNightId)
+                        stops: save.stops, taggedFromNightId: kept.taggedFromNightId, onlyMe: save.onlyMe)
                     // Stops already there may be from before an edit. `saveEditedStops`, below, does
                     // this and more when one is counted.
                     if editsSent == 0 { try await server.refreshSavedStops(nightId: id, ordered: save.stops) }
@@ -2065,6 +2078,78 @@ final class AppModel: ObservableObject {
         return lines
     }
 
+    // MARK: Only me
+
+    /// Who can see your nights, as the screens read it. Tests pass their own.
+    var visibility = OwnNightVisibility.shared
+
+    /// Why this night can't be switched right now, or nil.
+    @MainActor
+    func onlyMeProblem(_ id: String, toOnlyMe on: Bool) -> String? {
+        if syncingNights.contains(id) || finishingNights.contains(id.lowercased()) || visibility.isSwitching(id) {
+            return OnlyMeCopy.stillSaving
+        }
+        // An earlier try may have landed as Only me: shared waits until the server is known to have it.
+        if unsavedNights.contains(id) { return on ? nil : OnlyMeCopy.shareOnceSaved }
+        return isServerUUID(id) ? nil : OnlyMeCopy.notSaved
+    }
+
+    /// Switches one of your nights to Only me, or back to shared. Returns nil once the server has it
+    /// that way, else the line to show. Until then the night is never shown as private, and a reply
+    /// that never came counts as shared.
+    ///
+    /// A night still waiting to save has nothing to switch: it is asked for, and its save says so.
+    @MainActor
+    func setOnlyMe(_ id: String, _ on: Bool) async -> String? {
+        if let problem = onlyMeProblem(id, toOnlyMe: on) { return problem }
+        let owner = SupabaseAPI.shared.userId
+        if unsavedNights.contains(id) {
+            if db.evenings[id]?.privacy == nil { setPrivacy(id, .onlyMePending, owner: owner) }
+            return nil
+        }
+        let server = editNightServer
+        visibility.beginSwitch(id)
+        // A library that began loading before this must not put the old answer back.
+        localEditCount += 1
+        var line: String? = OnlyMeCopy.unchanged(toOnlyMe: on)
+        // In the night's own queue, so a resend of it that is on its way can't land after this.
+        await rankWrites.enqueue { @MainActor in
+            guard isStillSignedIn(as: owner) else { return }
+            var isPrivate: Bool? = on
+            do {
+                try await server.setNightPrivate(nightId: id, on)
+            } catch {
+                // Refused, or only the reply was lost: the server says which.
+                isPrivate = await server.nightIsPrivate(nightId: id)
+                // A switch to shared that timed out can still land after that answer: "still private"
+                // is then only a guess, and a guess is never shown as private.
+                if !on, isPrivate == true, sendFailureKind(error) == .passing { isPrivate = nil }
+            }
+            guard isStillSignedIn(as: owner) else { return }
+            self.setPrivacy(id, isPrivate == true ? .onlyMe : nil, owner: owner)
+            // Nor one that began while it was out.
+            self.localEditCount += 1
+            if isPrivate == on {
+                line = nil
+            } else if isPrivate == nil {
+                line = OnlyMeCopy.unsure(toOnlyMe: on)
+            }
+        }.value
+        visibility.endSwitch(id)
+        return line
+    }
+
+    /// Writes down who can see a night: here, in its outbox record, and for the screens.
+    @MainActor
+    private func setPrivacy(_ id: String, _ privacy: NightPrivacy?, owner: String?) {
+        if db.evenings[id] != nil, db.evenings[id]?.privacy != privacy {
+            db.evenings[id]?.privacy = privacy
+            localEditCount += 1
+        }
+        refreshUnsent([id], ownerId: owner)
+        visibility.follow(id, privacy)
+    }
+
     /// Queues a new night's first save (see `commit`). `notes` are banner lines to show whether or
     /// not it works. A night that doesn't reach the server waits in `failedFirstSaves` (and on
     /// disk, in `outbox`); `announceFailure` false keeps that failure off the banner. Once
@@ -2092,7 +2177,7 @@ final class AppModel: ObservableObject {
                 messages += try await server.syncNight(
                     id: addedId, title: save.title, person: save.person, date: save.date,
                     score: save.score, bucket: save.bucket, rankIndex: save.rankIndex,
-                    stops: save.stops, taggedFromNightId: first.taggedFromNightId)
+                    stops: save.stops, taggedFromNightId: first.taggedFromNightId, onlyMe: save.onlyMe)
                 nightSaved = true
                 if first.resumed {
                     // An earlier try may have left stops there, as they were then.
@@ -2131,6 +2216,14 @@ final class AppModel: ObservableObject {
                 messages.append(line)
             }
             self.nightsAwaitingInsert.remove(addedId)
+            // Saved with Only me on: only now is a night that asked for it late private.
+            if nightSaved, isStillSignedIn(as: userId) {
+                if save.onlyMe {
+                    self.setPrivacy(addedId, .onlyMe, owner: userId)
+                } else {
+                    self.visibility.follow(addedId, nil)
+                }
+            }
             // Neighbors' scores shift too. Without the rank columns this still
             // updates `score` (the rank fields are dropped on retry). Built from `db` now,
             // leaving out new nights still waiting for their own insert.
@@ -2217,8 +2310,13 @@ final class AppModel: ObservableObject {
                 // The night is on Lore's server: what the person said its stops were, when
                 // Deepvision asked, goes to the crowd data (behind
                 // `LaunchFlags.deepvisionFeedback`, on). Never waited on, and it can't fail the save.
-                DeepvisionFeedbackOutbox.shared.nightSaved(
-                    date: save.date, venues: PrivatePlace.publicNames(save.stops.map { ($0.name, $0.subtype) }))
+                // Nothing about an Only me night goes to it (docs/privacy-policy.md).
+                if save.onlyMe {
+                    DeepvisionFeedbackOutbox.shared.discard(nightDate: save.date)
+                } else {
+                    DeepvisionFeedbackOutbox.shared.nightSaved(
+                        date: save.date, venues: PrivatePlace.publicNames(save.stops.map { ($0.name, $0.subtype) }))
+                }
                 // Saved by a second try: its stop photos failed with the first, so send them now.
                 if self.unsavedNights.remove(addedId) != nil { StopPhotoUploads.shared.retry(nightId: addedId) }
                 // Someone taken off meanwhile leaves it to `sendUntags` below, once their tag is in.
@@ -2259,7 +2357,7 @@ final class AppModel: ObservableObject {
                 if self.failedFirstSaves.isEmpty && self.unsavedNights.isEmpty { self.clearNightRetryLines() }
                 // Overlapping nights (flag on only): link its stops with friends' at the same
                 // place and time, and show "You and Sam were both at …".
-                if self.nightsToLink.remove(addedId) != nil {
+                if self.nightsToLink.remove(addedId) != nil, !save.onlyMe {
                     await self.linkAndCelebrate(nightId: addedId)
                 }
                 // Sent again on a reconnect, your rankings may have saved while the rest went out.
@@ -2566,6 +2664,9 @@ final class AppModel: ObservableObject {
     @discardableResult
     func saveRankedNewStop(_ next: AppDatabase, params: AddStopWithRankParams) -> Task<Void, Never> {
         let base = NightEditSnapshot(nightId: params.nightId, in: db)
+        // `next` was copied when the stop was added: a night switched since stays switched.
+        var next = next
+        next.keepPrivacy(from: db)
         db = next
         localEditCount += 1
         let (nightRows, stopRows) = rankRows(next, excludingStops: [params.stopId ?? ""])
@@ -3083,6 +3184,7 @@ struct RootView: View {
             // Friend profiles (sheets opened from anywhere) read your library from here.
             .onReceive(model.$db) { db in MyNightsSnapshot.shared.db = db }
             .onAppear {
+                OnlyMeHost.model = model
                 MyNightsSnapshot.shared.userId = SupabaseAPI.shared.userId
                 MyNightsSnapshot.shared.initial = String(auth.currentUsername.prefix(1)).uppercased()
             }

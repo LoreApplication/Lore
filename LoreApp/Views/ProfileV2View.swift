@@ -1489,7 +1489,8 @@ struct NightsFilmStrip: View {
                 ForEach(rows) { row in
                     Button { onOpen(row.id) } label: { frame(row) }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score))
+                        .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score)
+                            + OwnNightVisibility.shared.spokenSuffix(row.id))
                         .accessibilityHint("Opens the night")
                 }
             }
@@ -1540,9 +1541,11 @@ struct NightsFilmStrip: View {
                     .foregroundColor(.white)
                     .lineLimit(3)
                 if let d = PeopleWebCopy.shortDate(row.date) {
-                    Text(d)
-                        .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
-                        .foregroundColor(Color.white.opacity(0.66))
+                    OnlyMeDated(nightId: row.id, font: .caption2, color: .white) {
+                        Text(d)
+                            .font(Facelift.Fonts.mono(10.5, relativeTo: .caption2))
+                            .foregroundColor(Color.white.opacity(0.66))
+                    }
                 }
             }
             .padding(.leading, 9).padding(.trailing, 8).padding(.bottom, 8)
@@ -1574,9 +1577,11 @@ struct FriendOneNightCard: View {
                         .font(Facelift.Fonts.serifUpright(18, relativeTo: .headline))
                         .foregroundColor(Facelift.Colors.text)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(PeopleSharedCopy.firstWith(friendFirstName: friendFirstName, date: row.date))
-                        .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
-                        .foregroundColor(Facelift.Colors.textSecondary)
+                    OnlyMeDated(nightId: row.id) {
+                        Text(PeopleSharedCopy.firstWith(friendFirstName: friendFirstName, date: row.date))
+                            .font(Facelift.Fonts.mono(11.5, relativeTo: .caption))
+                            .foregroundColor(Facelift.Colors.textSecondary)
+                    }
                 }
                 Spacer(minLength: 0)
                 if let score = row.score {
@@ -1591,7 +1596,8 @@ struct FriendOneNightCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score))
+        .accessibilityLabel(PeopleSharedCopy.tileLabel(title: row.title, date: row.date, score: row.score)
+                            + OwnNightVisibility.shared.spokenSuffix(row.id))
         .accessibilityHint("Opens the night")
     }
 }

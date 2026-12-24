@@ -70,6 +70,7 @@ struct OwnNightsTab: View {
     @ObservedObject private var visibility = OwnNightVisibility.shared
     @State private var recap: ProfileV2NightID?
     @State private var share: ProfileV2NightID?
+    @State private var onlyMe: OnlyMeRequest?
     @State private var showsAll = false
     @State private var error: String?
 
@@ -122,7 +123,9 @@ struct OwnNightsTab: View {
         VStack(alignment: .leading, spacing: 0) {
             if let top {
                 TopNightHero(night: top, fresh: model.justAdded == top.id,
-                             menu: ShelfMenu(onHide: hide, onShare: { share = ProfileV2NightID(value: $0) }),
+                             menu: ShelfMenu(onHide: hide,
+                                             onShare: visibility.hidesSharing(top.id) ? nil : { share = ProfileV2NightID(value: $0) },
+                                             onOnlyMe: { onlyMe = $0 }),
                              onOpen: open)
                     .id(ProfileScrollID.night(top.id))
             }
@@ -162,6 +165,7 @@ struct OwnNightsTab: View {
                            isPresented: Binding(get: { share != nil }, set: { if !$0 { share = nil } }),
                            opensShareCard: true)
         }
+        .onlyMeSwitch($onlyMe, model: model)
         .sheet(isPresented: $showsAll) {
             // NightsView has its own heading ("every night", 42 nights).
             AllNightsSheet(title: "") {
@@ -406,10 +410,12 @@ struct FriendNightsTab: View {
 
 // MARK: - The pieces
 
-/// Your #1's two actions.
+/// Your #1's actions.
 struct ShelfMenu {
     let onHide: () -> Void
-    let onShare: (String) -> Void
+    /// Nil while it is Only me.
+    let onShare: ((String) -> Void)?
+    var onOnlyMe: ((OnlyMeRequest) -> Void)? = nil
 }
 
 /// The #1: a photo card as wide as the page and as tall as it is wide, "#1 all time" shimmering in
@@ -419,12 +425,13 @@ struct TopNightHero: View {
     let fresh: Bool
     let menu: ShelfMenu?
     let onOpen: (String) -> Void
+    @ObservedObject private var visibility = OwnNightVisibility.shared
 
     var body: some View {
         Button { onOpen(night.id) } label: {
             NightPhotoCard(photoURL: night.photoURL, title: night.title,
                            detail: ProfileShelf.topDetail(day: night.day, detail: night.detail),
-                           size: .hero, fresh: fresh)
+                           size: .hero, fresh: fresh, nightId: night.id)
                 .overlay(alignment: .topLeading) {
                     PhotoChip { ShimmerText(text: ProfileShelf.rankLabel) }
                         .padding(Theme.spaceLG)
@@ -432,7 +439,8 @@ struct TopNightHero: View {
         }
         .buttonStyle(.pressResponse)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ProfileShelf.topAccessibilityLabel(day: night.day, title: night.title))
+        .accessibilityLabel(ProfileShelf.topAccessibilityLabel(day: night.day, title: night.title)
+                            + visibility.spokenSuffix(night.id))
         .accessibilityAddTraits(.isButton)
         .shelfContextMenu(menu, nightId: night.id)
         .overlay(alignment: .topTrailing) {
@@ -494,7 +502,8 @@ struct LatelySection: View {
     private func card(_ night: ShelfNight, size: NightPhotoCard.Size) -> some View {
         Button { onOpen(night.id) } label: {
             NightPhotoCard(photoURL: night.photoURL, title: night.title,
-                           detail: ProfileShelf.latelyLine(day: night.day, detail: night.detail), size: size)
+                           detail: ProfileShelf.latelyLine(day: night.day, detail: night.detail), size: size,
+                           nightId: night.id)
         }
         .buttonStyle(.pressResponse)
         .accessibilityElement(children: .ignore)
@@ -598,7 +607,10 @@ private struct ShelfMenuItems: View {
 
     var body: some View {
         Button { menu.onHide() } label: { Label(ProfileShelf.hide, systemImage: "eye.slash") }
-        Button { menu.onShare(nightId) } label: { Label(ProfileShelf.share, systemImage: "square.and.arrow.up") }
+        if let onShare = menu.onShare {
+            Button { onShare(nightId) } label: { Label(ProfileShelf.share, systemImage: "square.and.arrow.up") }
+        }
+        if let onOnlyMe = menu.onOnlyMe { OnlyMeMenuItem(nightId: nightId, ask: onOnlyMe) }
     }
 }
 
@@ -609,7 +621,9 @@ private extension View {
         if let menu {
             contextMenu { ShelfMenuItems(menu: menu, nightId: nightId) }
                 .accessibilityAction(named: ProfileShelf.hide) { menu.onHide() }
-                .accessibilityAction(named: ProfileShelf.share) { menu.onShare(nightId) }
+                .accessibilityActions {
+                    if let onShare = menu.onShare { Button(ProfileShelf.share) { onShare(nightId) } }
+                }
         } else {
             self
         }

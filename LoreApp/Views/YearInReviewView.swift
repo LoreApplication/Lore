@@ -377,7 +377,7 @@ struct YearNightCard: View {
                     .font(Theme.title)
                     .foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
-                byline.font(Theme.caption)
+                OnlyMeDated(nightId: night.nightId) { byline.font(Theme.caption) }
                 if !night.stops.isEmpty {
                     WrapHStack(spacing: 5) {
                         ForEach(Array(night.stops.enumerated()), id: \.offset) { _, s in

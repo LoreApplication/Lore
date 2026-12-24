@@ -298,7 +298,9 @@ struct PeopleSearchView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             highlighted(night.title, query: trimmed)
                                 .font(.system(.body, design: .serif, weight: .semibold))
-                            Text(nightLine(night)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            OnlyMeDated(nightId: night.id) {
+                                Text(nightLine(night)).font(Theme.caption).foregroundColor(Theme.textSecondary)
+                            }
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 0)

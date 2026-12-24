@@ -455,7 +455,8 @@ struct FriendSimpleNights: View {
                     .id(Self.togetherAnchor)
                 ForEach(togetherRows) { row in
                     SimpleNightRow(rank: nil, coverURL: row.coverURL, title: row.title,
-                                   meta: togetherRowMeta(myRank: row.myRank, date: row.date), score: row.score)
+                                   meta: togetherRowMeta(myRank: row.myRank, date: row.date), score: row.score,
+                                   ownNightId: row.id)
                 }
             }
             if !listed.isEmpty {

@@ -33,6 +33,7 @@ SIZES="${SIZES:-large accessibility-extra-large}"
 DEFAULT_SCREENS="log-draft log-reopen log-discard log-keep-editing log-discard-reopen log-empty
 log-empty-close log-discard-close tap-targets tap-targets-plain who who-search who-add who-selected
 who-contacts who-match who-contacts-ask who-contacts-limited edit-night-people edit-night-people-dark
+night-only-me night-only-me-dark edit-only-me edit-only-me-dark
 who-faster who-faster-dark who-invite-batch autodraft-card autodraft-photo-ask autodraft-fallback autodraft-log
 autodraft-changed autodraft-yes autodraft-no autodraft-photos-denied autodraft-photos-limited
 overlap-settings overlap-settings-failed

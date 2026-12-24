@@ -248,6 +248,8 @@ struct OwnPeopleSection: View {
 
     /// The night the server named for their invite, else your newest night that names them.
     private func inviteFor(_ row: PeopleRow) -> PeopleInvite {
+        // Never an Only me night: an invite names its night.
+        let nights = self.nights.filter { $0.privacy == nil }
         if let id = row.inviteNightId, let night = nights.first(where: { $0.id.lowercased() == id.lowercased() }) {
             return PeopleInvite(row: row, nightId: night.id, nightTitle: night.title)
         }

@@ -551,6 +551,8 @@ struct NightSkyV4WordsView: View {
     /// "Sky over Smalls at 1:20 AM: waxing gibbous moon, Orion."
     let skySpoken: String
     let style: NightSkyV4WordsStyle
+    /// For the lock by the date of your own Only me night.
+    var nightId: String? = nil
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var faceBase: CGFloat = 28
@@ -568,7 +570,7 @@ struct NightSkyV4WordsView: View {
 
     @ViewBuilder private var dateText: some View {
         if !dateLine.isEmpty {
-            NightSkyV4DateText(line: dateLine)
+            OnlyMeDated(nightId: nightId, color: skyInk(NightSkyInk.date)) { NightSkyV4DateText(line: dateLine) }
         }
     }
 

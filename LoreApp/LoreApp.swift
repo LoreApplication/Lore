@@ -257,6 +257,7 @@ struct LoreApp: App {
 ///   and the contacts row when it's needed.
 /// - `who-match`, `who-contacts-ask`, `who-contacts-limited`, `edit-night-people` (`-dark`): matching
 ///   an old night's name, the contacts row, and Edit night's faces (`WhoPeopleShots`).
+/// - `night-only-me`, `edit-only-me` (`-dark`): an Only me night's page, and its switch (`OnlyMeShotScreen`).
 /// - `who-search`: "je" typed: On Lore (Jess, Jérémy, DJ Marco by handle), Your contacts (Jenna,
 ///   Alex Jensen) and Recent (Jessie, not on Lore).
 /// - `who-add`: "Theo" typed, matching nobody: "+ Add “Theo”".
@@ -621,6 +622,8 @@ struct ScreenshotHarness: View {
             case let name where InviteWhoShots.screens.contains(name): InviteWhoShotScreen(name: name)
             // Matching a name, the contacts row, and Edit night's people (EditNightPeople.swift).
             case let name where WhoPeopleShots.screens.contains(name): WhoPeopleShotScreen(name: name)
+            // Only me: a private night's page, and its switch on Edit night (OnlyMe.swift).
+            case let name where OnlyMeShotScreen.screens.contains(name): OnlyMeShotScreen(name: name)
             // The motion pass: first run's backdrop with its strings hung, and the rank mid count.
             case let name where MotionShots.screens.contains(name): MotionShotScreen(name: name)
             // New Year's: the look, the card and first run's photos step (NewYearsLookViews.swift).

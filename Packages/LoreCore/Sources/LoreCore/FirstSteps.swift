@@ -333,7 +333,7 @@ public enum FirstStepsCopy {
     public static let nightTitle = "Your first night goes here"
     public static let nightDetail = "Add one from your photos"
     public static let nightLit = "Your first night's in."
-    /// Under the stars: what goes there, and the one button. Your first night comes first, with who
+    /// Over the stars: what goes there, and the one button. Your first night comes first, with who
     /// was there (Noah, Dec 23 2026); then, with nobody yet, finding friends.
     public static func person(hasNight: Bool, hasSomeone: Bool) -> (line: String, action: String) {
         findsFriends(hasNight: hasNight, hasSomeone: hasSomeone)

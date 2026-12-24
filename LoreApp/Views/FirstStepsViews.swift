@@ -258,7 +258,7 @@ struct FirstNightSpot: View {
 // MARK: - People
 
 /// Your People before any night together: you, with five stars around you. Someone you follow takes
-/// one and it lights; a dim one adds someone. The button under them says the one thing to do next.
+/// one and it lights; a dim one adds someone. The button over them says the one thing to do next.
 struct FirstPeopleSky: View {
     let owner: CircleOwner
     let people: [PeopleRow]
@@ -277,20 +277,19 @@ struct FirstPeopleSky: View {
         let finds = FirstStepsCopy.findsFriends(hasNight: hasNight, hasSomeone: !people.isEmpty)
         VStack(alignment: .leading, spacing: 0) {
             WebSectionHeading(title: PeopleListCopy.heading(isOwn: true, firstName: owner.firstName))
-            PeopleStarRing(owner: owner, people: people, lit: lit, breathes: breathes ?? (store.breathing == .person),
-                           starIsSpoken: !finds, onOpen: onOpen, onStar: findFriends)
+            // Over the stars: under them, the button sat behind the nav bar on the first page anyone sees.
             Text(next.line)
                 .font(Theme.body).foregroundColor(Facelift.Colors.textSecondary)
-                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .tabSkyScrim()
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 24).padding(.top, 8)
+                .padding(.horizontal, Theme.pageEdge).padding(.top, 4)
             PrimaryButton(title: next.action) {
                 if finds { findFriends() } else { onLogNight() }
             }
             .padding(.horizontal, Theme.pageEdge).padding(.top, Theme.spaceMD)
             .accessibilityIdentifier("firstPerson")
+            PeopleStarRing(owner: owner, people: people, lit: lit, breathes: breathes ?? (store.breathing == .person),
+                           starIsSpoken: !finds, onOpen: onOpen, onStar: findFriends)
         }
         .modifier(LightsUp(piece: .person, lit: $lit))
         .onChange(of: store.sheet) { old, new in

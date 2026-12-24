@@ -348,9 +348,10 @@ struct OverlapStopSummary: View {
                 Text(stop.name).font(Theme.body).fontWeight(.semibold).foregroundColor(Theme.text)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Label(stop.isPrivatePlace ? (stop.privateKind ?? "Private place") : stop.category.label,
-                  systemImage: stop.isPrivatePlace ? "party.popper" : stop.category.icon)
-                .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            if let kind = stop.kindLine {
+                Label(kind, systemImage: stop.isPrivatePlace ? "party.popper" : stop.category.icon)
+                    .font(Theme.caption).foregroundColor(Theme.textSecondary)
+            }
             let here = display.people(at: stop)
             if !here.isEmpty {
                 HStack(spacing: 6) {

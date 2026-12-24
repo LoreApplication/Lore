@@ -154,8 +154,8 @@ private struct SharedRouteRow: View {
                     .font(onCard ? .system(size: 9) : Theme.caption)
                     .foregroundColor(onCard ? GroupCardInk.muted : Theme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else if !onCard {
-                Label(stop.isPrivatePlace ? (stop.privateKind ?? "Private place") : stop.category.label,
+            } else if !onCard, let kind = stop.kindLine {
+                Label(kind,
                       systemImage: stop.isPrivatePlace ? "party.popper" : stop.category.icon)
                     .font(Theme.caption).foregroundColor(Theme.textSecondary)
             }

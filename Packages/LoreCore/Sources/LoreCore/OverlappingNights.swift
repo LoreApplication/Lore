@@ -202,6 +202,13 @@ public struct OverlapStop: Identifiable, Hashable {
         self.longitude = longitude
         self.myStopId = myStopId
     }
+
+    /// Under the name: "Drinks", or "Private place" for one you know the name of. Nil when the name is
+    /// hidden: "A private place" has said it.
+    public var kindLine: String? {
+        guard isPrivatePlace else { return category.label }
+        return name.hasPrefix(privatePlaceLabel(area: nil)) ? nil : privateKind ?? "Private place"
+    }
 }
 
 /// A night and every linked copy of it, as the server sends it to one viewer.

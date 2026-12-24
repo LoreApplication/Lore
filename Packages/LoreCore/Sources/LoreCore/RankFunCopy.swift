@@ -130,7 +130,7 @@ public enum RankFunCopy {
         name.map { "Next: \(displayName($0))" } ?? "Next: the night"
     }
 
-    public static let autoAdvanceHint = "Moves on by itself. Tap anywhere to skip."
+    public static let tapToContinue = "Tap to continue"
 
     /// The first log's reveal: nothing to compare against yet, so it celebrates the start.
     public static let firstLogTitle = "Your first #1!"

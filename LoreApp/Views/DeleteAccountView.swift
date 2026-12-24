@@ -14,9 +14,7 @@ struct DeleteAccountView: View {
     @State private var error: String?
     /// Apple couldn't be told: asks whether to delete anyway.
     @State private var appleNotTold = false
-    /// Apple's sheet comes from UIKit (`AppleCodeRequest`), not `@Environment(\.authorizationController)`:
-    /// that value is new on every read, and this view also pushes a page, so the two redrew each other
-    /// without end and froze the phone (Noah, Dec 23).
+    /// Apple's sheet comes from UIKit (`AppleCodeRequest`), so nothing Apple owns redraws this page.
     @State private var appleSheet = AppleCodeRequest()
     /// Tests open on the second step.
     var opensConfirm = false

@@ -587,7 +587,7 @@ class SimTestCase: XCTestCase {
     /// Answers ranking the way someone with opinions does: a gut take on each stop and the night,
     /// then picks between two nights, until `isDone` says so (given the buttons on screen).
     /// One snapshot per answer. Works on both ranking UIs: a logged night's (RankFun.swift: gut
-    /// takes, the showdown, face-offs; its climb screens move on by themselves) and the
+    /// takes, the showdown, face-offs; its climb screens wait for a tap) and the
     /// bucket-then-compare one (RevealStep.swift: suggested past nights, re-rank). Both carry the
     /// same `rank.bucket.*` / `rank.compare.*` identifiers.
     func rankUntil(_ isDone: (Set<String>) -> Bool, timeout: TimeInterval = 240, preferNew: Bool = true) {
@@ -599,7 +599,11 @@ class SimTestCase: XCTestCase {
                 log("ranking done after \(answers) answers")
                 return
             }
-            if names.contains("rank.bucket.loved") {
+            if names.contains("rank.climb.continue") {
+                // Where the stop landed. It takes taps once the row is in place.
+                Thread.sleep(forTimeInterval: 0.9)
+                if exists(button("rank.climb.continue"), within: 1) { button("rank.climb.continue").tap() }
+            } else if names.contains("rank.bucket.loved") {
                 let pick = answers % 4 == 3 ? "rank.bucket.fine" : "rank.bucket.loved"
                 // The snapshot can catch the last card on its way out: let the transition end,
                 // and if the card is gone, look again.

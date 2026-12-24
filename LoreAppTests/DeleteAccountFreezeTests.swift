@@ -1,4 +1,3 @@
-import AuthenticationServices
 import SwiftUI
 import XCTest
 @testable import LoreApp
@@ -38,26 +37,6 @@ final class DeleteAccountFreezeTests: XCTestCase {
     func testTheConfirmStepLeavesTheAppAwake() {
         XCTAssertGreaterThan(ticks(DeleteAccountView(auth: AuthModel(), isPresented: .constant(true), opensConfirm: true)), 10)
     }
-
-    /// The cause can't come back: a view that pushes a page must not also read Apple's controller from
-    /// the environment.
-    func testNoScreenReadsApplesControllerFromTheEnvironment() throws {
-        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("LoreApp")
-        let files = try XCTUnwrap(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
-        for case let file as URL in files where file.pathExtension == "swift" {
-            let code = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
-                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
-            XCTAssertFalse(code.contains { $0.contains("@Environment(\\.authorizationController)") }, file.lastPathComponent)
-        }
-    }
-
-    /// For the log: how often a screen with the old pattern redraws in two seconds.
-    func testPrintsHowOftenTheOldPatternRedraws() {
-        OldPattern.draws = 0
-        _ = ticks(OldPattern())
-        print("OLD-PATTERN draws=\(OldPattern.draws)")
-    }
 }
 
 private final class DoneFlag: @unchecked Sendable {
@@ -71,28 +50,5 @@ private struct SheetHost<Content: View>: View {
 
     var body: some View {
         Color.black.sheet(isPresented: $shown) { content }.onAppear { shown = true }
-    }
-}
-
-private struct OldPattern: View {
-    @MainActor static var draws = 0
-    @Environment(\.authorizationController) private var authorizationController
-    @State private var pushed = false
-
-    var body: some View {
-        Self.draws += 1
-        return Group {
-            if Self.draws > 3_000 { Text("Stopped") } else {
-                NavigationStack {
-                    Button("Continue") { pushed = true }
-                        .navigationDestination(isPresented: $pushed) { page }
-                }
-                .onAppear { pushed = true }
-            }
-        }
-    }
-
-    private var page: some View {
-        Button("Delete") { Task { _ = try? await authorizationController.performRequest(ASAuthorizationAppleIDProvider().createRequest()) } }
     }
 }

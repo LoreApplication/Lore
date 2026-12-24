@@ -1135,7 +1135,7 @@ struct ExploreView: View {
         } else {
             photoRow(places, id: id) { place in
                 let shown = spot(place)
-                placeTile(name: shown.place.name, line: shown.place.area, type: shown.type) { photo(place) } action: {
+                placeTile(name: shown.place.name, line: shown.place.area) { photo(place) } action: {
                     FaceliftHaptics.play(.open)
                     openPlace(shown.place)
                 }
@@ -1144,7 +1144,7 @@ struct ExploreView: View {
     }
 
     /// A place tile: its picture with the name and the area under it.
-    @ViewBuilder private func placeTile<Photo: View>(name: String, line: String?, type: ExplorePlaceType,
+    @ViewBuilder private func placeTile<Photo: View>(name: String, line: String?,
                                                      @ViewBuilder photo: () -> Photo,
                                                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -1152,9 +1152,6 @@ struct ExploreView: View {
                 photo()
                     .frame(width: Self.placeTileWidth, height: Self.placeTileWidth)
                     .clipShape(RoundedRectangle(cornerRadius: Facelift.Radius.tile, style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        if type != .other { ExplorePlaceGlyph(type: type, size: 28).padding(Theme.spaceSM) }
-                    }
                 ZStack(alignment: .topLeading) {
                     // Every tile has room for a two-line name: a lazy row is as tall as its first tile, and
                     // cut the area off under a longer name further along.
@@ -1453,7 +1450,7 @@ struct ExploreView: View {
         if let id = ExploreBrowse.neighbor(of: selectedId, in: pagerRoutes.map(\.id), step: n) { select(id) }
     }
 
-    /// The open night: its photo, title, who and when, and its stops numbered with their glyphs.
+    /// The open night: its photo, title, who and when, and its stops numbered.
     /// `evenly`: with room for a title and three stops, so most cards of a row are one height.
     @ViewBuilder private func focusCard(_ r: ExploreRoute, evenly: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: Theme.spaceSM) {
@@ -1529,7 +1526,7 @@ struct ExploreView: View {
         if r.kind == .mine { recapId = id } else { friendNight = IdentifiableStr(value: id) }
     }
 
-    /// "① Noodle Bar", with the place type's glyph; places with no spot on the map are listed
+    /// "① Noodle Bar"; places with no spot on the map are listed
     /// by name after the numbered ones.
     @ViewBuilder private func stopList(_ r: ExploreRoute) -> some View {
         let total = max(r.stops.count, r.stopNames.count)
@@ -1550,13 +1547,12 @@ struct ExploreView: View {
         }
     }
 
-    /// At the accessibility sizes the name takes the glyph's room and wraps (VoiceOver still says
-    /// the type), with its number beside the first line.
+    /// At the accessibility sizes the name wraps, with its number beside the first line. VoiceOver says
+    /// what kind of place it is.
     private func stopRow(number: Int, stop: ExploreStop) -> some View {
         let large = typeSize.isAccessibilitySize
         return HStack(alignment: large ? .firstTextBaseline : .center, spacing: 6) {
             ExploreStopNumber(number: number, dark: scheme == .dark)
-            if !large { ExplorePlaceGlyph(type: stop.placeType, size: 18) }
             Text(stop.name).font(Theme.body).foregroundColor(Theme.text)
                 .lineLimit(large ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)

@@ -273,13 +273,16 @@ struct FriendNightsTab: View {
     /// The nights you were both on (`nights_together`), for "With you".
     let togetherIds: [String]
     let showScores: Bool
+    /// Screenshot screens: their Hall of Fame, given up front.
+    var hallOfFame: [SBHallOfFameNight]? = nil
     @StateObject private var topModel: FriendTopNightModel
     @State private var openNight: ProfileV2NightID?
     @State private var showsAll = false
 
     /// `preview`: screenshot screens (`.some(nil)` is no card); nothing loads.
     init(model: FriendProfileModel, firstName: String, myId: String?, togetherIds: [String], showScores: Bool,
-         preview: ShelfTopNight?? = nil) {
+         preview: ShelfTopNight?? = nil, hallOfFame: [SBHallOfFameNight]? = nil) {
+        self.hallOfFame = hallOfFame
         self.model = model
         self.firstName = firstName
         self.myId = myId
@@ -350,6 +353,11 @@ struct FriendNightsTab: View {
                 AllNightsRow(count: allNightsCount) { showsAll = true }
                     .padding(.horizontal, NightsTabLook.edge).padding(.top, Theme.spaceMD)
             }
+            if model.posts.isEmpty && top == nil && !model.nightsLoading {
+                ScreenEmpty(screen: .nights, line: FriendProfileCopy.noNights, padding: Theme.spaceXL)
+            }
+            // Their marked nights you can read (#358).
+            FriendHallOfFameShelf(model: model, preview: hallOfFame)
             if !model.nights.isEmpty {
                 NightsTabLabel(title: ProfileShelf.calendarHeading(friendFirstName: firstName))
                 NightsCalendarView(nights: model.nights.map { CalendarNight(id: $0.id, day: $0.date, title: $0.title) },
